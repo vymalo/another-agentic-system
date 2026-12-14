@@ -96,6 +96,8 @@ asks:
   maxPerJob: 16
   maxRunning: 4
   timeoutSecs: 1800
+teams:
+  approvalExpiry: 1800                # seconds a hand-off waits for the person, 60 to 86400
 models:
   endpoints:
     default:

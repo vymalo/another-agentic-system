@@ -71,6 +71,9 @@ pub struct ToolCtx {
     pub progress: ProgressSink,
     /// Cancelled when the client cancels the request or goes away: a tool that waits stops.
     pub cancel: CancellationToken,
+    /// The caller is a member of the thread's team that runs another agent than the thread's
+    /// addressed one: the endpoint offers it `checkpoint` and `read_thread` only.
+    pub team_member_only: bool,
 }
 
 /// A source of tools on the endpoint besides the built-in ones.

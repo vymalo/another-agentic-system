@@ -151,6 +151,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::Observe { .. }
             | Command::StartSession { .. }
             | Command::CloseSession { .. }
+            | Command::StartTeamTurn { .. }
             | Command::RequestVerification { .. } => None,
         })
         .collect()

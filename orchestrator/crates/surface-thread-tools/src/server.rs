@@ -58,7 +58,13 @@ fn tool_ctx(context: &RequestContext<RoleServer>) -> Result<ToolCtx, ErrorData> 
         meta: (!meta.is_empty()).then(|| meta.clone()),
         progress: ProgressSink::new(context.peer.clone(), context.meta.get_progress_token()),
         cancel: context.ct.clone(),
+        team_member_only: verified.team_member_only,
     })
+}
+
+/// The tools a member of a team gets when it runs another agent than the thread's addressed one.
+fn for_team_members(name: &str) -> bool {
+    name == crate::CHECKPOINT_TOOL_NAME || name == crate::READ_THREAD_TOOL_NAME
 }
 
 /// Runs a built-in tool for at most `timeout`: the machine route has no request timeout of its
@@ -98,7 +104,7 @@ impl<P: Ports> ServerHandler for ThreadToolsServer<P> {
         let ctx = tool_ctx(&context)?;
         // The built-in tools are the addressed agent's: an asked agent works for the agent that
         // asked it, shows the person nothing and announces no answer (ADR 0026).
-        let mut tools: Vec<_> = if ctx.claims.caller.is_main() {
+        let mut tools: Vec<_> = if ctx.claims.caller.is_main() && !ctx.team_member_only {
             ThreadTool::ALL.iter().map(|t| t.definition()).collect()
         } else {
             Vec::new()
@@ -109,6 +115,9 @@ impl<P: Ports> ServerHandler for ThreadToolsServer<P> {
             match tokio::time::timeout(self.settings.tool_timeout, provider.list(&ctx)).await {
                 Ok(listed) => {
                     for tool in listed {
+                        if ctx.team_member_only && !for_team_members(&tool.name) {
+                            continue;
+                        }
                         // The first to own a name keeps it: the order of `tools/call`.
                         if tools.iter().any(|t| t.name == tool.name) {
                             tracing::warn!(tool = %tool.name, "a provider offers a tool whose name is taken; it is left out");
@@ -133,12 +142,21 @@ impl<P: Ports> ServerHandler for ThreadToolsServer<P> {
         let ctx = tool_ctx(&context)?;
         // For an asked agent they are not on the endpoint at all, as in `tools/list`.
         if ctx.claims.caller.is_main()
+            && !ctx.team_member_only
             && let Some(tool) = ThreadTool::parse(&request.name)
         {
             let limit = self.settings.tool_timeout;
             return within(limit, tool, tool.call(&self.app, &ctx, request.arguments))
                 .await
                 .map(CallToolResponse::from);
+        }
+        // A member of another agent is given the tools of a team's member and no other: the rest
+        // are the thread's addressed agent's, and the name is unknown to it.
+        if ctx.team_member_only && !for_team_members(&request.name) {
+            return Err(ErrorData::invalid_params(
+                format!("unknown tool {:?}", request.name),
+                None,
+            ));
         }
         let args = request.arguments.unwrap_or_default();
         for provider in &self.settings.providers {

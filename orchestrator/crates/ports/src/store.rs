@@ -569,6 +569,17 @@ pub enum OutboxPayload {
         /// Cancel the working round first.
         cancel: bool,
     },
+    /// Run the turn of one member of a team thread that the log says was routed (ADR 0074,
+    /// amended 2026-12-13): `turn_started` after an approved hand-off, or `fan_in` for the member
+    /// that fanned out. Written in the commit of that event, so the two are had together. The row
+    /// names the member and **nothing else**: what the member is told is read from the thread's log
+    /// when the turn runs, so no word of a note or a result is copied into the outbox. On the
+    /// unordered lane (like [`OutboxPayload::Ask`]): the members of a fan-out run at the same time,
+    /// and the row follows its own task ([`OutboxItem::task_id`]), never the thread's binding.
+    TeamTurn {
+        /// The member whose turn runs.
+        member: orch_core::MemberName,
+    },
     /// Send one push of one notification to one device (ADR 0077, slice N3c of issue 384): the
     /// outbox row of a device that is allowed to hear of it. **Two ids and nothing else**: the
     /// notification says what it is about and when it expires, the device's sealed address says
@@ -597,7 +608,7 @@ impl OutboxPayload {
             OutboxPayload::Steer { .. }
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. } => OutboxKind::Steer,
-            OutboxPayload::Ask { .. } => OutboxKind::Ask,
+            OutboxPayload::Ask { .. } | OutboxPayload::TeamTurn { .. } => OutboxKind::Ask,
             OutboxPayload::Notify { .. } => OutboxKind::Notify,
         }
     }
@@ -648,6 +659,7 @@ impl OutboxPayload {
             | OutboxPayload::SessionStart { .. }
             | OutboxPayload::SessionClose { .. }
             | OutboxPayload::Ask { .. }
+            | OutboxPayload::TeamTurn { .. }
             | OutboxPayload::Notify { .. } => None,
         }
     }
@@ -1113,12 +1125,15 @@ impl Classify for StoreError {
 /// of their usage ledger and their search index: every `ThreadStore` is one, and an adapter for another database
 /// implements it beside its threads. It is likewise the store of a person's **team presets**
 /// ([`TeamPresetStore`](crate::TeamPresetStore), ADR 0074), and of their **devices, push settings and
-/// notifications** ([`NotificationStore`](crate::NotificationStore), ADR 0077, issue 384).
+/// notifications** ([`NotificationStore`](crate::NotificationStore), ADR 0077, issue 384), and of the
+/// **A2A binding of each member of a team thread** ([`TeamBindingStore`](crate::TeamBindingStore),
+/// ADR 0074), which the dispatcher reads and writes when it runs a member's turn.
 pub trait ThreadStore:
     crate::UsageLedger
     + crate::ThreadSearch
     + crate::PromptStore
     + crate::TeamPresetStore
+    + crate::TeamBindingStore
     + crate::ScheduleStore
     + crate::NotificationStore
     + Send

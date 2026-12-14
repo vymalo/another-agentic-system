@@ -34,8 +34,7 @@ pub use app::{
     ChildSessionStats, ClientStats, Creation, DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS,
     DEFAULT_RETENTION_DAYS, DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt,
     ForkRequest, Forked, HandoffAnswered, Inbound, NewThread, Received, RetentionSettings,
-    SharedRead, SiblingView, StartChildSession, TeamTurnWritten, ThreadExport, ThreadRead,
-    ThreadSummary,
+    SharedRead, SiblingView, StartChildSession, ThreadExport, ThreadRead, ThreadSummary,
 };
 pub use app::{
     API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,
@@ -62,9 +61,9 @@ pub use app::{
     DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode,
     DownloadModeError, HistorySettings, HistoryStats, IdentitySettings, JobFiles, LateSource,
     LeafProbe, LinkSource, LoadStats, MAX_USAGE_BREAKDOWN_LIMIT, PoolProbe, PoolReading,
-    ReadableFile, SubscriberGuard, TierStats, UploadCaller, UploadRefusal, UploadRequest,
-    UploadSettings, UploadSettingsError, UploadSlot, UsageBreakdownView, UsageDrop, UsageSettings,
-    UsageStats,
+    ReadableFile, SubscriberGuard, TeamSettings, TeamTurnWritten, TierStats, UploadCaller,
+    UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError, UploadSlot,
+    UsageBreakdownView, UsageDrop, UsageSettings, UsageStats,
 };
 pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_row_id};
 pub use asks::{AskCall, AskHandle};
@@ -88,7 +87,7 @@ pub use inbox::{
     InboxConfig, InboxWorker,
 };
 pub use locale::THREAD_LOCALE_KEY;
-pub use mentions::THREAD_MENTIONS_KEY;
+pub use mentions::{THREAD_MENTIONS_KEY, THREAD_TEAM_KEY};
 pub use orch_authz::{
     Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,
     Scope, built_in_roles,

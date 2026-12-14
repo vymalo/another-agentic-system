@@ -200,6 +200,7 @@ fn appended(cmds: &[Command]) -> impl Iterator<Item = &EventBody> {
         | Command::Observe { .. }
         | Command::StartSession { .. }
         | Command::CloseSession { .. }
+        | Command::StartTeamTurn { .. }
         | Command::RequestVerification { .. } => None,
     })
 }

@@ -931,6 +931,13 @@ impl TeamLedger {
         &self.running
     }
 
+    /// Whether the floor is the person's: no turn runs, no fan-out waits for its results and no
+    /// hand-off or checkpoint waits for an answer. A team that is idle has nothing left to do
+    /// until the person writes (ADR 0074 decision 15, `idle`), so its thread may be settled.
+    pub fn is_idle(&self) -> bool {
+        self.running.is_empty() && self.fan_in.is_none() && self.pending.is_none()
+    }
+
     /// The fan-out waiting for its results, when one is.
     pub fn fan_in(&self) -> Option<&FanIn> {
         self.fan_in.as_ref()

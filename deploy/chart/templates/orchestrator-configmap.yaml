@@ -221,6 +221,11 @@ data:
       issuerUrl: {{ .Values.orchestrator.leaf.issuerUrl | quote }}
       issuerAudience: {{ .Values.orchestrator.leaf.audience | quote }}
     {{- end }}
+    {{- /* Only when set (ADR 0074): the pinned image may not know `teams`, and the default is the orchestrator's own. */}}
+    {{- with .Values.orchestrator.teams.approvalExpiry }}
+    teams:
+      approvalExpiry: {{ int . }}
+    {{- end }}
     {{- /* The orchestrator's own model calls (titles, descriptions) go to the model gateway, each signed in process with its own
            leaf and carrying the person's signed prompt. It holds no key and sends no bearer (ADR 0123, ADR 0126). */}}
     {{- with .Values.orchestrator.tasks.baseUrl }}

@@ -27,6 +27,10 @@ pub const ROUTE: &str = "/thread-tools/{threadId}/mcp";
 pub(crate) struct Verified {
     pub(crate) claims: Claims,
     pub(crate) owner: UserId,
+    /// The caller is a member of the thread's team that runs **another agent** than the one the
+    /// thread is addressed to (ADR 0074, amended 2026-12-13): its token is accepted, and the
+    /// endpoint offers it the tools of a team's member (`checkpoint`, `read_thread`) and no other.
+    pub(crate) team_member_only: bool,
 }
 
 /// The state of the guard.
@@ -143,10 +147,25 @@ pub(crate) async fn require_grant<P: Ports>(
             return unavailable();
         }
     };
+    let mut team_member_only = false;
     match claims.caller {
         // The thread's addressed agent: the token must have been minted for it.
         Caller::Main if thread.target.agent_id == claims.agent => {}
-        Caller::Main => return refuse(Refusal::OtherAgent),
+        // A member of the thread's team that runs another agent: the token was minted for the
+        // member's agent when its turn was sent. The tools check the member and its turn
+        // themselves (`checkpoint`: one of its turns runs; `read_thread`: it is still on the team).
+        Caller::Main => match state
+            .app
+            .read_thread_offered(claims.thread, &claims.agent)
+            .await
+        {
+            Ok(true) => team_member_only = true,
+            Ok(false) => return refuse(Refusal::OtherAgent),
+            Err(e) => {
+                tracing::error!(thread = %claims.thread, error = %report(&e), "the team of a thread-tools token could not be read");
+                return unavailable();
+            }
+        },
         // An asked agent (ask_agent, ADR 0026): ask n of the token's job is on the thread's ledger
         // and is the agent the token was minted for, at the depth it says. Finished or not: a
         // call from an ask that ended is answered "this task is over" by the tools, not by a
@@ -161,6 +180,7 @@ pub(crate) async fn require_grant<P: Ports>(
     request.extensions_mut().insert(Verified {
         claims,
         owner: thread.owner,
+        team_member_only,
     });
     next.run(request).await
 }

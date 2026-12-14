@@ -46,7 +46,8 @@ mod read_thread;
 pub use handoffs::HandoffAnswered;
 pub use read_thread::{ThreadRead, ThreadSummary};
 mod team_turns;
-pub use team_turns::TeamTurnWritten;
+pub(crate) use team_turns::Settle;
+pub use team_turns::{TeamSettings, TeamTurnWritten};
 mod sessions;
 pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
@@ -230,6 +231,8 @@ pub struct AppConfig {
     /// What one page of a thread's history may hold (ADR 0059: `server.history` of the
     /// configuration).
     pub history: HistorySettings,
+    /// What a team thread's hand-offs wait for (ADR 0074: `teams` of the configuration).
+    pub teams: TeamSettings,
     /// Large files by a presigned upload (`uploads/v1`, ADR 0058: `artifacts.upload` of the
     /// configuration): the limits an agent is told and the key the upload ids are signed with.
     /// `None` (the default) offers none. The extension is activated only while the artifact store
@@ -358,6 +361,7 @@ impl Default for AppConfig {
             asks: AskLimits::default(),
             sharing: SharingSettings::default(),
             history: HistorySettings::default(),
+            teams: TeamSettings::default(),
             uploads: None,
             identity: None,
             links: None,
@@ -539,6 +543,13 @@ pub struct Inbound {
     /// the limits, and that each file is the caller's own for the thread being made), then
     /// recorded on the `user_message` and delegated with it. Empty for a message that has none.
     pub parts: Vec<orch_core::MessagePart>,
+    /// The team preset the thread starts as a team of (AG-UI `forwardedProps["vymalo.team"]`, ADR
+    /// 0074 decision 13), already read as an id by a surface. It must be the creator's own, and each
+    /// member's agent one they may use ([`TeamPresetRefusal`](crate::TeamPresetRefusal), 404 and
+    /// 422). The thread's target becomes the lead's, and `team_formed` is written in the commit of
+    /// the first message, a copy of the preset, so no turn of the thread can run before the team
+    /// exists. `None`: a thread of one agent, as ever.
+    pub team: Option<orch_core::TeamPresetId>,
 }
 
 /// Result of [`App::create_thread_as`].

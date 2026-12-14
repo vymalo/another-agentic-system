@@ -30,6 +30,10 @@ use crate::{Access, App, AppError, Permission};
 /// array of references.
 pub const THREAD_MENTIONS_KEY: &str = "vymalo.mentions";
 
+/// The `forwardedProps` key of the team preset a new thread starts as a team of (ADR 0074 decision
+/// 13): a preset id (`t-` and 12 of `a-z0-9`), `null` or absent for a thread of one agent.
+pub const THREAD_TEAM_KEY: &str = "vymalo.team";
+
 /// The longest `cardUrl` a reference may carry, in bytes. A card URL longer than this is not one
 /// the registry lists.
 const MAX_CARD_URL_BYTES: usize = 2048;
