@@ -115,6 +115,16 @@ fn intent(thread: ThreadId, kind: NotifyKind, cause: i64, count: u32) -> NotifyI
     }
 }
 
+/// The pushes of waits that reached `path`. The thread of these tests is worked by the dispatcher, and its end is
+/// a `done` push of its own (it is told from the log, `tests/notify_from_log.rs`): these tests are about the waits.
+fn waits_at(f: &Fixture, path: &str) -> Vec<orch_ports::Push> {
+    f.sender
+        .delivered(&address(path))
+        .into_iter()
+        .filter(|push| push.kind == PushKind::NeedsYou)
+        .collect()
+}
+
 fn notify_rows(f: &Fixture, thread: ThreadId) -> Vec<orch_ports::OutboxItem> {
     f.w.store
         .outbox_of(thread)
@@ -179,7 +189,7 @@ async fn a_wait_is_one_push_that_holds_ids_and_a_count_and_no_word_of_the_thread
         OutboxStatus::Delivered
     );
 
-    let delivered = f.sender.delivered(&address("laptop"));
+    let delivered = waits_at(&f, "laptop");
     assert_eq!(delivered.len(), 1, "one push for one wait on one device");
     let push = &delivered[0];
     assert_eq!(push.id, told.notification);
@@ -255,14 +265,10 @@ async fn an_open_stream_keeps_its_thread_quiet_on_that_device_and_on_no_other() 
     let run = spawn_dispatcher(&f.app, fast(), "d1");
     all_notify_rows_end(&f, thread.id).await;
     assert!(
-        f.sender.delivered(&address("watching")).is_empty(),
+        waits_at(&f, "watching").is_empty(),
         "the device that shows the thread hears nothing of it"
     );
-    assert_eq!(
-        f.sender.delivered(&address("away")).len(),
-        1,
-        "the other device does"
-    );
+    assert_eq!(waits_at(&f, "away").len(), 1, "the other device does");
 
     // the stream closes: the lease ends at once, and the next wait is told here too
     drop(guard);
@@ -439,7 +445,7 @@ async fn a_push_is_never_sent_after_its_expiry() {
     let run = spawn_dispatcher(&f.app, fast(), "d1");
     all_notify_rows_end(&f, thread.id).await;
     run.shutdown().await;
-    assert!(f.sender.delivered(&address("late")).is_empty());
+    assert!(waits_at(&f, "late").is_empty());
     assert_eq!(notify_rows(&f, thread.id)[0].status, OutboxStatus::Skipped);
 }
 
@@ -463,7 +469,7 @@ async fn an_answered_wait_is_withdrawn_before_it_is_sent() {
     let run = spawn_dispatcher(&f.app, fast(), "d1");
     all_notify_rows_end(&f, thread.id).await;
     run.shutdown().await;
-    assert!(f.sender.delivered(&address("answered")).is_empty());
+    assert!(waits_at(&f, "answered").is_empty());
 }
 
 #[tokio::test]

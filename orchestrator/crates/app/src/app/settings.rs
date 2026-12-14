@@ -7,6 +7,7 @@
 //! | [`set_notification_settings`](App::set_notification_settings) | `thread.read` | the settings now kept |
 //! | [`thread_notification`](App::thread_notification) | `thread.read` | the thread's level, `inherit` before any change |
 //! | [`set_thread_notification`](App::set_thread_notification) | `thread.read` | the level now kept |
+//! | [`notification`](App::notification) | `thread.read` | one of the caller's notifications: `{id, kind, thread, count, at}` |
 //! | [`test_device`](App::test_device) | `thread.read` | nothing: one push of kind `test` was accepted |
 //!
 //! Every call answers 404 `notifications_disabled` on a deployment that sends no push. A thread that is not the
@@ -112,6 +113,28 @@ impl<P: Ports> App<P> {
             .get_thread_level(who.user(), id)
             .await
             .map_err(device_store_error)
+    }
+
+    /// The caller's notification `id`: what a push said, read back by a client that was given the id alone (the
+    /// APNs service extension, a push that arrived twice). It is the notification as the store keeps it, which
+    /// holds no word of the thread: its kind, the thread's id, the count and the time.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] for a notification of another person, one that never was, and one that expired
+    /// (the three are one answer), and those of [`notification_settings`](Self::notification_settings).
+    pub async fn notification(
+        &self,
+        who: &impl Requester,
+        id: NotificationId,
+    ) -> Result<orch_ports::Notification, AppError> {
+        self.require_thread_read(who)?;
+        self.device_settings()?;
+        self.ports()
+            .store()
+            .get_notification(who.user(), id, self.ports().clock().now())
+            .await
+            .map_err(device_store_error)?
+            .ok_or(AppError::NotFound)
     }
 
     /// Sets the caller's level for their thread `id`: `all`, `needs_you`, `off`, or `inherit` to follow the

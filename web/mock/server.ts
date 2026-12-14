@@ -43,6 +43,7 @@ import {
   configure as configureDevices,
   type Devices,
   deleteDevice,
+  getNotification,
   getNotificationSettings,
   getThreadNotifications,
   listMyDevices,
@@ -2546,6 +2547,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (method === "PUT") {
         return reply(res, putNotificationSettings(devices, may, await readBody(req)));
       }
+    }
+    if (/^\/api\/me\/notifications\/[^/]+$/.test(path) && method === "GET") {
+      const devices = registryOf(sessionOf(req)).devices;
+      return reply(res, getNotification(devices, holds(meOf(req), "thread.read")));
     }
     const threadNotifications = /^\/api\/threads\/([^/]+)\/notifications$/.exec(path);
     if (threadNotifications && (method === "GET" || method === "PUT")) {

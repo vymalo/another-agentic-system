@@ -129,6 +129,30 @@ procedure getNotificationSettings(): NotificationSettings
 mutation procedure putNotificationSettings(body: NotificationSettingsRequest): NotificationSettings
   @allow(auth() != null)
 
+/// What a push stands for, closed: a client that meets a kind it does not know shows a generic text and opens the
+/// thread.
+enum NotificationKind {
+  needs_you
+  done
+  failed
+  pull_request
+}
+
+/// A notification as a person reads it back by its id: never a title of the thread, a message, an agent's name or an
+/// address. `thread` is the thread's id; `count` is what waits for `needs_you` and `1` otherwise; `at` is RFC 3339 text.
+type NotificationView {
+  id String
+  kind NotificationKind
+  thread String
+  count Int
+  at String
+}
+
+// GET /api/me/notifications/{notificationId}. The person's own notification. A notification of another person, one
+// that never was and one that expired are the same 404. 404 `notifications_disabled`.
+procedure getNotification(notificationId: String): NotificationView
+  @allow(auth() != null)
+
 // GET /api/threads/{threadId}/notifications. `inherit` until the person sets a level. A thread that is not theirs is
 // a 404.
 procedure getThreadNotifications(threadId: String): ThreadNotification
