@@ -10,7 +10,7 @@ Memory is **tools, not context**: nothing in this page is ever put into a prompt
 note only through the three built-in tools of [`thread-tools/v1`](thread-tools-v1.md), and every call is a step of the
 thread with its input and output.
 
-**Status:** contract accepted 2026-11-24 with the decision. **Built:** the store (2026-11-28: the port, its testkit, the in-memory and Postgres adapters); the erase with the account (`MemoryNoteStore::delete_all_for`, called by `AccountErase` since slice M1); and **slice M1, the person's own notes and settings** (the routes below, behind the `memory` section, **off unless written**). **Not built:** slice **M2**, the three agent tools, the `memory_switched` event, the thread's switch and the web page. M1 has no way for an agent to reach a note, so the grants it stores change nothing yet.
+**Status:** contract accepted 2026-11-24 with the decision. **Built:** the store (2026-11-28: the port, its testkit, the in-memory and Postgres adapters). The erase with the account is built too: `AccountErase` calls `MemoryNoteStore::delete_all_for` since slice M1. So is **slice M1, the person's own notes and settings**: the routes below, behind the `memory` section, **off unless written**. **Not built:** slice **M2**, the three agent tools, the `memory_switched` event, the thread's switch and the web page. M1 has no way for an agent to reach a note, so the grants it stores change nothing yet.
 
 ## Constants
 
@@ -132,8 +132,8 @@ gives one, and no agent can reach a note in M1 at all.
 
 - **A list** is the person's own notes, newest first. `limit` is 1 to 100 (default 50), `offset` from 0. The answer is
   `{notes, total, nextOffset?}`; `nextOffset` is absent on the last page.
-- **A write** stores the note at once. Empty after trimming, or with a NUL character, is 400 `invalid`; over `MAX_NOTE_BYTES`
-  is 400 `too_long`; the person's 201st is 409 `too_many` and nothing is evicted.
+- **A write** stores the note at once. Text that is empty after trimming, or holds a NUL character, is 400 `invalid`.
+  One over `MAX_NOTE_BYTES` is 400 `too_long`. The person's 201st is 409 `too_many`, and nothing is evicted.
 - **An edit** replaces the words and keeps the note's id, place and `savedAt`; `writtenBy` becomes `person`, because the words
   are theirs now. It has the same bounds as a write.
 - **Another person's note** is never found. An edit answers the 404 of an id that never existed; a delete answers the success
@@ -183,4 +183,5 @@ Where the contract was silent, M1 chose the following. These are drafts, not dec
   account.
 - **Not context.** Nothing here is ever prepended to a message; an agent that wants a note must call `memory_read`.
 - **Not approval-gated.** A person who does not want an agent to write does not enable it; they are not asked per note.
-  What protects them is the switch, the visible step of every call, and their own page (slice M1 for the notes and grants, M2 for the web page).
+  Three things protect them: the switch, the visible step of every call, and their own page. Slice M1 gives the notes and
+  grants; M2 gives the web page.
