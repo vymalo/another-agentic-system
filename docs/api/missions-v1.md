@@ -16,7 +16,7 @@ a verifier that did not write them. This page is the contract for any client; th
 | `id` | `m-` and 12 base-36 characters | assigned by the server |
 | `state` | `drafted`, `planned`, `running`, `waiting`, `paused`, `done`, `stopped` | a fold of the log; never set by a client |
 | `goal` | text, 1 to 8,192 bytes | data, never an instruction to the orchestrator |
-| `limit` | `{tokens, wall_clock_secs, tasks_at_once}` | all three required; the role's limits cap them (ADR 0081); `tokens` has no default |
+| `limit` | `{tokens, wall_clock_secs, tasks_at_once}` | all three required; the person's [limits](limits.md) cap them (ADR 0081); `tokens` has no default |
 | `repositories` | 1 to 5 of `{repo, base}` | the person's linked repositories; `base` is a branch |
 | `team` | `{preset}` or `{members: [{name, agent, role}]}`, 2 to 8 members, one `lead` | a preset is **copied** at drafting |
 | `done` | 1 to 8 checks | `{kind: ci, repo, checks[]}`, `{kind: command, argv[]}` or `{kind: verdict, agent}`; empty is refused at approval |

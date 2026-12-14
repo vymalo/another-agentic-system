@@ -3,7 +3,7 @@
 use orch_config::AuthMode;
 use std::time::Duration;
 
-use orch_app::{AdmissionLimit, AgentScope, Permission, Policy, RoleGrant, built_in_roles};
+use orch_app::{AgentScope, Permission, Policy, RoleGrant, built_in_roles};
 
 /// How requests are authenticated: `auth.mode` and `auth.jwt` (ADR 0033). Without a file, the
 /// proxy header, as before the file existed.
@@ -162,57 +162,9 @@ pub(super) fn policy_of(auth: &orch_config::Auth) -> Policy {
         Some(None) => None,
         Some(Some(name)) => Some(name.trim().to_owned()),
     };
-    // The limits each role is held to (ADR 0081): its own `limits` block, or else, when the file
-    // writes `auth.defaultLimits` (issue #282), those. With neither, a role enforces nothing, as
-    // before. The built-in roles are held to `defaultLimits` too, since they have no block.
-    let role_names: Vec<&str> = match &auth.roles {
-        Some(roles) => roles.keys().map(String::as_str).collect(),
-        None => vec!["user", "admin"],
-    };
-    let fallback = auth
-        .default_limits
-        .as_ref()
-        .map(orch_config::AuthDefaultLimits::as_limits);
-    let limits_of = |name: &str| -> Option<orch_config::AuthLimits> {
-        match auth.roles.as_ref().and_then(|roles| roles.get(name)) {
-            Some(role) if role.limits.is_some() => Some(role.effective_limits()),
-            _ => fallback.clone(),
-        }
-    };
-    let allowances: std::collections::BTreeMap<orch_ports::Role, u64> = role_names
-        .iter()
-        .filter_map(|name| {
-            let tokens = limits_of(name)?.tokens_per_period?;
-            Some((orch_ports::Role::new(*name), tokens))
-        })
-        .collect();
-    let mut policy = Policy::new(roles, default_role.map(orch_ports::Role::new))
+    Policy::new(roles, default_role.map(orch_ports::Role::new))
         .unwrap_or_else(|e| {
             tracing::error!(error = %e, "auth.defaultRole is not one of auth.roles; no role grants anything");
             Policy::deny_all()
         })
-        .with_token_allowances(allowances);
-    for name in role_names {
-        // `limits.runsAtOnce` and `limits.admissionWaitSecs` (ADR 0081, decisions 2 and 4): a role
-        // held to limits admits its people's jobs at the value (4 by default) and its wait (5 s by
-        // default). `limits.messagesPerMinute` has no default of its own: a deployment that sets
-        // none refuses nothing.
-        let Some(limits) = limits_of(name) else {
-            continue;
-        };
-        let wait = limits
-            .admission_wait_secs
-            .unwrap_or(orch_config::DEFAULT_ADMISSION_WAIT_SECS);
-        policy = policy.with_admission(
-            name,
-            AdmissionLimit {
-                runs_at_once: limits.runs_at_once,
-                wait: Duration::from_secs(wait),
-            },
-        );
-        if let Some(max) = limits.messages_per_minute {
-            policy = policy.with_messages_per_minute(name, max);
-        }
-    }
-    policy
 }

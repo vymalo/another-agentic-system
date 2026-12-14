@@ -472,6 +472,27 @@ impl Harness {
         .await
     }
 
+    /// With the `limits` of a deployment (issue #282): `table` holds the rules, the assignments are in memory.
+    pub async fn start_with_limits(table: orch_ports::LimitTable) -> Self {
+        let api = ApiConfig {
+            sse_keepalive: Duration::from_millis(150),
+            ..ApiConfig::default()
+        };
+        Self::start_full_with(
+            api,
+            TestAuth::new(),
+            orch_app::Policy::default(),
+            orch_app::SharingSettings::default(),
+            None,
+            orch_surface_agui::Intake::default(),
+            Some(orch_app::LimitsSettings::new(
+                table,
+                orch_ports::memory::MemoryProfileAssignments::new(),
+            )),
+        )
+        .await
+    }
+
     async fn start_full(
         api: ApiConfig,
         auth: TestAuth,
@@ -479,6 +500,18 @@ impl Harness {
         sharing: orch_app::SharingSettings,
         provisioning: Option<orch_app::Provisioning>,
         intake: orch_surface_agui::Intake,
+    ) -> Self {
+        Self::start_full_with(api, auth, policy, sharing, provisioning, intake, None).await
+    }
+
+    async fn start_full_with(
+        api: ApiConfig,
+        auth: TestAuth,
+        policy: orch_app::Policy,
+        sharing: orch_app::SharingSettings,
+        provisioning: Option<orch_app::Provisioning>,
+        intake: orch_surface_agui::Intake,
+        limits: Option<orch_app::LimitsSettings>,
     ) -> Self {
         let store = MemoryStore::new();
         let agent = ScriptedAgent::new().with_releases("coder", sample_releases());
@@ -519,6 +552,7 @@ impl Harness {
                     policy,
                     sharing,
                     provisioning,
+                    limits,
                     // the servers a run may attach to the thread it creates (ADR 0024); `repos` is
                     // the coder's only
                     tool_servers: vec![

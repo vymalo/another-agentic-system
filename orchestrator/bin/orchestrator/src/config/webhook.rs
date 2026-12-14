@@ -78,6 +78,8 @@ pub(super) struct Resolved {
     pub(super) signup: Option<orch_config::Signup>,
     /// `killSwitch` (issue #295), as the file said it (it has no variable).
     pub(super) kill_switch: Option<orch_config::KillSwitch>,
+    /// `limits` (issue #282), as the file said it (it has no variable).
+    pub(super) limits: Option<orch_config::Limits>,
     /// `cloudAgents`, read as the file said it (it has no variable).
     pub(super) cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).

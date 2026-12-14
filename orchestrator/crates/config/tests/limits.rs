@@ -1,10 +1,11 @@
-//! `auth.roles.<role>.limits` (ADR 0081): the shapes the schema accepts and refuses, the defaults,
-//! and that a file with no `limits` loads as it did. Nothing reads the limits yet.
+//! `limits` (issue #282): absent, nothing is limited and the file renders as before; written, every rule fits its
+//! resource, names a role, group or person that exists, and is written once. The former `auth.defaultLimits` and
+//! `auth.roles.<role>.limits` are refused.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;
 
-use orch_config::AuthLimits;
+use orch_config::{LimitAppliesTo, LimitOnExceed, LimitResource, LimitWindow};
 use support::{Fake, lines, load};
 
 const MINIMAL: &str = "\
@@ -19,168 +20,207 @@ fn env() -> Fake {
     Fake::default().env("DATABASE_URL", "postgres://u:pw@db/orch")
 }
 
-fn with_role(role_body: &str) -> String {
-    format!("{MINIMAL}auth:\n  roles:\n    member:\n      permissions: [agent.invoke]\n{role_body}")
+fn refused(body: &str) -> Vec<String> {
+    lines(load(&format!("{MINIMAL}{body}"), &env()))
 }
 
-fn limits_of(text: &str) -> AuthLimits {
-    let valid = load(text, &env()).unwrap();
-    valid.config.auth.roles.unwrap()["member"].effective_limits()
-}
-
-#[test]
-fn a_role_with_no_limits_gets_four_runs_at_once_and_no_other_limit() {
-    let limits = limits_of(&with_role(""));
-    assert_eq!(limits, AuthLimits::default());
-    assert_eq!(limits.runs_at_once, 4);
-    assert_eq!(limits.model_calls_in_flight, 4);
-    assert_eq!(limits.messages_per_minute, None);
-    assert_eq!(limits.webhook_jobs_per_minute, None);
-    assert_eq!(limits.tokens_per_period, None);
-    assert_eq!(limits.admission_wait_secs, None);
+fn accepted(body: &str) -> orch_config::Limits {
+    load(&format!("{MINIMAL}{body}"), &env())
+        .unwrap()
+        .config
+        .limits
+        .expect("the section is there")
 }
 
 #[test]
-fn a_file_with_no_limits_loads_and_renders_as_before() {
-    let valid = load(&with_role(""), &env()).unwrap();
+fn absent_nothing_is_limited_and_nothing_renders() {
+    let valid = load(MINIMAL, &env()).unwrap();
+    assert_eq!(valid.config.limits, None);
     let json = serde_json::to_value(valid.config.effective()).unwrap();
-    assert!(json["auth"]["roles"]["member"].get("limits").is_none());
+    assert!(json.get("limits").is_none());
 }
 
 #[test]
-fn an_empty_limits_block_is_the_defaults() {
-    assert_eq!(
-        limits_of(&with_role("      limits: {}\n")),
-        AuthLimits::default()
-    );
+fn written_empty_it_is_on_and_limits_nobody() {
+    let limits = accepted("limits: {}\n");
+    assert!(limits.rules.is_empty() && limits.profiles.is_empty() && limits.groups.is_empty());
 }
 
 #[test]
 fn every_key_is_read() {
-    let limits = limits_of(&with_role(
-        "      limits:\n        runsAtOnce: 2\n        messagesPerMinute: 30\n        \
-         webhookJobsPerMinute: 10\n        tokensPerPeriod: 5000000\n        \
-         modelCallsInFlight: 1\n        admissionWaitSecs: 20\n",
-    ));
-    assert_eq!(limits.runs_at_once, 2);
-    assert_eq!(limits.messages_per_minute, Some(30));
-    assert_eq!(limits.webhook_jobs_per_minute, Some(10));
-    assert_eq!(limits.tokens_per_period, Some(5_000_000));
-    assert_eq!(limits.model_calls_in_flight, 1);
-    assert_eq!(limits.admission_wait_secs, Some(20));
-}
-
-#[test]
-fn a_key_left_out_keeps_its_default_beside_one_that_is_set() {
-    let limits = limits_of(&with_role("      limits: { messagesPerMinute: 9 }\n"));
-    assert_eq!(limits.runs_at_once, 4);
-    assert_eq!(limits.messages_per_minute, Some(9));
-}
-
-#[test]
-fn a_zero_or_a_negative_limit_is_refused_naming_its_key() {
-    for key in [
-        "runsAtOnce",
-        "messagesPerMinute",
-        "webhookJobsPerMinute",
-        "tokensPerPeriod",
-        "modelCallsInFlight",
-        "admissionWaitSecs",
-    ] {
-        for bad in ["0", "-1"] {
-            let text = with_role(&format!("      limits: {{ {key}: {bad} }}\n"));
-            let errors = lines(load(&text, &env()));
-            assert!(
-                errors.iter().any(|l| l.contains(key)),
-                "{key}: {bad} should be refused: {errors:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_text_a_fraction_and_an_unknown_key_are_refused() {
-    for body in [
-        "      limits: { runsAtOnce: many }\n",
-        "      limits: { runsAtOnce: 1.5 }\n",
-        "      limits: { runs_at_once: 2 }\n",
-        "      limits: { perHour: 2 }\n",
-        "      limits: 4\n",
-    ] {
-        let errors = lines(load(&with_role(body), &env()));
-        assert!(!errors.is_empty(), "{body} should be refused");
-    }
-}
-
-fn with_defaults(body: &str) -> String {
-    format!("{MINIMAL}auth:\n  defaultLimits:{body}")
-}
-
-#[test]
-fn a_file_with_no_default_limits_loads_and_renders_as_before() {
-    let valid = load(MINIMAL, &env()).unwrap();
-    assert!(valid.config.auth.default_limits.is_none());
-    let json = serde_json::to_value(valid.config.effective()).unwrap();
-    assert!(json["auth"].get("defaultLimits").is_none());
-}
-
-#[test]
-fn an_empty_default_limits_section_is_the_conservative_defaults() {
-    let valid = load(&with_defaults(" {}\n"), &env()).unwrap();
-    let limits = valid.config.auth.default_limits.unwrap();
-    assert_eq!(limits, orch_config::AuthDefaultLimits::default());
-    assert_eq!(limits.runs_at_once, 2);
-    assert_eq!(limits.messages_per_minute, 20);
-    assert_eq!(limits.tokens_per_period, 2_000_000);
-    assert_eq!(limits.admission_wait_secs, None);
-    let as_limits = limits.as_limits();
-    assert_eq!(as_limits.messages_per_minute, Some(20));
-    assert_eq!(as_limits.tokens_per_period, Some(2_000_000));
-}
-
-#[test]
-fn every_default_limits_key_is_read_and_a_key_left_out_keeps_its_default() {
-    let valid = load(
-        &with_defaults(
-            "\n    runsAtOnce: 1\n    messagesPerMinute: 6\n    tokensPerPeriod: 100\n    \
-             admissionWaitSecs: 3\n",
-        ),
-        &env(),
-    )
-    .unwrap();
-    let limits = valid.config.auth.default_limits.unwrap();
-    assert_eq!(
-        (
-            limits.runs_at_once,
-            limits.messages_per_minute,
-            limits.tokens_per_period,
-            limits.admission_wait_secs
-        ),
-        (1, 6, 100, Some(3))
+    let limits = accepted(
+        "\
+limits:
+  groups:
+    pilots: [A@x.io, b@x.io]
+  profiles:
+    free:
+      - { resource: runsAtOnce, max: 2, onExceed: queue, waitSecs: 5 }
+      - { resource: messages, window: minute, max: 20 }
+      - { resource: tokens, window: month, max: 2000000, onExceed: pause }
+  rules:
+    - { resource: messages, window: hour, max: 100 }
+    - { resource: messages, window: minute, max: 60, appliesTo: { role: user } }
+    - { resource: messages, window: minute, max: 90, appliesTo: { group: pilots } }
+    - { resource: messages, window: minute, max: 120, appliesTo: { person: me@x.io } }
+",
     );
-    let valid = load(&with_defaults("\n    messagesPerMinute: 6\n"), &env()).unwrap();
-    assert_eq!(valid.config.auth.default_limits.unwrap().runs_at_once, 2);
+    assert_eq!(limits.groups["pilots"].len(), 2);
+    let free = &limits.profiles["free"];
+    assert_eq!(free[0].resource, LimitResource::RunsAtOnce);
+    assert_eq!(free[0].window, None);
+    assert_eq!(free[0].on_exceed, Some(LimitOnExceed::Queue));
+    assert_eq!(free[0].wait_secs, Some(5));
+    assert_eq!(free[2].window, Some(LimitWindow::Month));
+    assert_eq!(limits.rules[0].applies_to, None);
+    assert_eq!(
+        limits.rules[1].applies_to,
+        Some(LimitAppliesTo::Role("user".to_owned()))
+    );
+    assert_eq!(
+        limits.rules[3].applies_to,
+        Some(LimitAppliesTo::Person("me@x.io".to_owned()))
+    );
 }
 
 #[test]
-fn a_bad_default_limit_is_refused_naming_its_key() {
-    for key in [
-        "runsAtOnce",
-        "messagesPerMinute",
-        "tokensPerPeriod",
-        "admissionWaitSecs",
+fn a_rule_must_fit_its_resource() {
+    for (body, needle) in [
+        ("{ resource: runsAtOnce, window: minute, max: 1 }", "window"),
+        ("{ resource: messages, max: 1 }", "window"),
+        ("{ resource: messages, window: month, max: 1 }", "window"),
+        ("{ resource: tokens, window: day, max: 1 }", "window"),
+        ("{ resource: messages, window: minute, max: 0 }", "max"),
+        (
+            "{ resource: messages, window: minute, max: 1, onExceed: queue }",
+            "onExceed",
+        ),
+        (
+            "{ resource: runsAtOnce, max: 1, onExceed: pause }",
+            "onExceed",
+        ),
+        ("{ resource: runsAtOnce, max: 1, waitSecs: 3 }", "waitSecs"),
+        (
+            "{ resource: runsAtOnce, max: 1, onExceed: queue, waitSecs: 0 }",
+            "waitSecs",
+        ),
     ] {
-        for bad in ["0", "-1", "many", "1.5"] {
-            let errors = lines(load(
-                &with_defaults(&format!(" {{ {key}: {bad} }}\n")),
-                &env(),
-            ));
-            assert!(
-                errors.iter().any(|l| l.contains(key)),
-                "{key}: {bad} should be refused: {errors:?}"
-            );
-        }
+        let errors = refused(&format!("limits:\n  rules:\n    - {body}\n"));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.contains(needle) && l.contains("limits.rules[0]")),
+            "{body} should be refused naming {needle}: {errors:?}"
+        );
     }
-    let errors = lines(load(&with_defaults(" { perHour: 2 }\n"), &env()));
-    assert!(!errors.is_empty());
+}
+
+#[test]
+fn a_target_must_exist_and_a_rule_is_written_once() {
+    let errors = refused(
+        "limits:\n  rules:\n    - { resource: runsAtOnce, max: 1, appliesTo: { role: nobody } }\n",
+    );
+    assert!(
+        errors.iter().any(|l| l.contains("appliesTo.role")),
+        "{errors:?}"
+    );
+    let errors = refused(
+        "limits:\n  rules:\n    - { resource: runsAtOnce, max: 1, appliesTo: { group: nobody } }\n",
+    );
+    assert!(
+        errors.iter().any(|l| l.contains("appliesTo.group")),
+        "{errors:?}"
+    );
+    let errors = refused(
+        "limits:\n  rules:\n    - { resource: runsAtOnce, max: 1 }\n    - { resource: runsAtOnce, max: 2 }\n",
+    );
+    assert!(
+        errors.iter().any(|l| l.contains("limits.rules[1]")),
+        "{errors:?}"
+    );
+    // another window of the same resource is another rule
+    accepted(
+        "limits:\n  rules:\n    - { resource: messages, window: minute, max: 1 }\n    - { resource: messages, window: day, max: 2 }\n",
+    );
+}
+
+#[test]
+fn a_role_defined_by_auth_roles_can_be_named() {
+    accepted(
+        "\
+auth:
+  roles:
+    member: { permissions: [agent.invoke] }
+limits:
+  rules:
+    - { resource: runsAtOnce, max: 1, appliesTo: { role: member } }
+",
+    );
+    let errors = refused(
+        "\
+auth:
+  roles:
+    member: { permissions: [agent.invoke] }
+limits:
+  rules:
+    - { resource: runsAtOnce, max: 1, appliesTo: { role: user } }
+",
+    );
+    assert!(
+        errors.iter().any(|l| l.contains("appliesTo.role")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_profile_names_no_target_and_names_are_plain() {
+    let errors = refused(
+        "limits:\n  profiles:\n    free:\n      - { resource: runsAtOnce, max: 1, appliesTo: { role: user } }\n",
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.contains("limits.profiles.free[0].appliesTo")),
+        "{errors:?}"
+    );
+    let errors = refused("limits:\n  profiles:\n    Free Plan: []\n");
+    assert!(
+        errors.iter().any(|l| l.contains("limits.profiles")),
+        "{errors:?}"
+    );
+    let errors = refused("limits:\n  groups:\n    g: [a@x.io, A@x.io]\n");
+    assert!(errors.iter().any(|l| l.contains("twice")), "{errors:?}");
+}
+
+#[test]
+fn an_unknown_key_is_refused_naming_it() {
+    for body in [
+        "limits: { mode: all }\n",
+        "limits: on\n",
+        "limits:\n  rules:\n    - { resource: disk, max: 1 }\n",
+        "limits:\n  rules:\n    - { resource: runsAtOnce, max: 1, appliesTo: { team: a } }\n",
+        "limits:\n  rules:\n    - { resource: runsAtOnce, max: 1, unit: gb }\n",
+    ] {
+        let errors = refused(body);
+        assert!(
+            errors.iter().any(|l| l.contains("limits")),
+            "{body} should be refused naming limits: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn the_former_keys_are_refused() {
+    for body in [
+        "auth:\n  defaultLimits: {}\n",
+        "auth:\n  roles:\n    m:\n      permissions: [agent.invoke]\n      limits: { runsAtOnce: 2 }\n",
+    ] {
+        let errors = refused(body);
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.contains("defaultLimits") || l.contains("limits")),
+            "{body} should be refused: {errors:?}"
+        );
+    }
 }

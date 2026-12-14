@@ -114,10 +114,9 @@ impl<P: Ports> App<P> {
             .checked_tools(who, user, &req.target.agent_id, &[], &wanted)
             .await?;
 
-        let now = self.ports.clock().now();
-        // The first message is a message: over the person's role's `messages_per_minute` it is
+        // The first message is a message: over a `messages` rule of the person it is
         // refused before anything is written (ADR 0081, decision 4).
-        self.check_message_limit(&access, now).await?;
+        self.check_message_limit(&access, user).await?;
         // The person's own agent, made or resumed and ready, before the thread is written
         // (ANR-806). A thread of this person's with this id exists already when the request is
         // a repeat: nothing is written, so the platform is not asked either.
@@ -199,7 +198,7 @@ impl<P: Ports> App<P> {
         // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the
         // guard is in the create's own transaction, and a person with no room waits and then parks
         // exactly as a message on an existing thread does (`apply`).
-        let created = match access.admission() {
+        let created = match self.runs_limit(&access, user).await? {
             Some(limit) => {
                 let mut waiting_since: Option<Instant> = None;
                 loop {
@@ -226,7 +225,7 @@ impl<P: Ports> App<P> {
                                     limit: "runs_at_once",
                                     in_use: running,
                                     max: limit.runs_at_once,
-                                    retry_after: limit.wait,
+                                    retry_after: super::limits::retry_of(limit.wait),
                                 });
                             }
                             tokio::time::sleep(ADMISSION_POLL.min(limit.wait - waited)).await;

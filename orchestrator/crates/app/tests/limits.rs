@@ -1,0 +1,469 @@
+//! Limits (issue #282): off, they change nothing; on, the most specific rule holds (person, with their assigned
+//! profile, over group over role over default), an administrator is held only to a rule that names them, `pause`
+//! is a hold until the window turns, only an operator assigns a profile, a store that fails refuses, and erasing an
+//! account deletes the assignment.
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+mod support;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use orch_app::{
+    AccountEraseSettings, AgentScope, AppConfig, AppError, Creation, Inbound, LimitsRefusal,
+    LimitsSettings, NewThread, Permission, Policy, Requester, RoleGrant,
+};
+use orch_core::{
+    Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ModelUsageData, ThreadId,
+    ThreadState, TokenCounts, UserId, UserMessageData,
+};
+use orch_ports::memory::MemoryProfileAssignments;
+use orch_ports::{
+    Applies, Commit, LimitResource, LimitRule, LimitTable, LimitWindow, NewEvent, NewThreadRecord,
+    OnExceed, Principal, ProfileAssignments as _, Role, ThreadStore as _,
+};
+use support::*;
+use uuid::Uuid;
+
+fn grant(extra: &[Permission]) -> RoleGrant {
+    RoleGrant {
+        permissions: BTreeSet::from([
+            Permission::AgentRead,
+            Permission::AgentInvoke,
+            Permission::ThreadRead,
+            Permission::ThreadWrite,
+            Permission::AccountDelete,
+        ])
+        .into_iter()
+        .chain(extra.iter().copied())
+        .collect(),
+        agents: AgentScope::All,
+        max_tier: None,
+    }
+}
+
+fn policy() -> Policy {
+    Policy::new(
+        BTreeMap::from([
+            (Role::new("member"), grant(&[])),
+            (Role::new("operator"), grant(&[Permission::Admin])),
+        ]),
+        Some(Role::new("member")),
+    )
+    .unwrap()
+}
+
+fn operator() -> Principal {
+    Principal {
+        roles: [Role::new("operator")].into(),
+        ..Principal::of(UserId::new("operator@example.com"))
+    }
+}
+
+fn messages(window: LimitWindow, max: u64, to: Applies) -> LimitRule {
+    LimitRule {
+        resource: LimitResource::Messages,
+        window: Some(window),
+        max,
+        applies_to: to,
+        on_exceed: OnExceed::Refuse,
+        wait: None,
+    }
+}
+
+fn tokens(max: u64, on_exceed: OnExceed, to: Applies) -> LimitRule {
+    LimitRule {
+        resource: LimitResource::Tokens,
+        window: Some(LimitWindow::Month),
+        max,
+        applies_to: to,
+        on_exceed,
+        wait: None,
+    }
+}
+
+fn app(w: &World, table: Option<LimitTable>, store: &MemoryProfileAssignments) -> Arc<TestApp> {
+    w.app_with(AppConfig {
+        policy: policy(),
+        limits: table.map(|t| LimitsSettings::new(t, store.clone())),
+        account_erase: Some(
+            AccountEraseSettings::new(
+                90,
+                "Delete it at the identity provider.",
+                b"limits-test-pseudonym-key-0123456789abcdef0123",
+            )
+            .unwrap(),
+        ),
+        ..AppConfig::default()
+    })
+}
+
+/// The default of one message a minute, a profile `big` of four, a person rule of two for bob, a group `pilots`
+/// of three for carol, and a rule that names the role `operator`.
+fn table() -> LimitTable {
+    LimitTable::new(
+        vec![
+            messages(LimitWindow::Minute, 1, Applies::Default),
+            messages(LimitWindow::Minute, 2, Applies::Person(bob())),
+            messages(LimitWindow::Minute, 3, Applies::Group("pilots".to_owned())),
+        ],
+        BTreeMap::from([(
+            "big".to_owned(),
+            vec![messages(LimitWindow::Minute, 4, Applies::Default)],
+        )]),
+        BTreeMap::from([("pilots".to_owned(), BTreeSet::from([carol()]))]),
+    )
+    .unwrap()
+}
+
+fn carol() -> UserId {
+    UserId::new("carol@example.com")
+}
+
+async fn start(app: &TestApp, user: &impl Requester) -> Result<Creation, AppError> {
+    app.create_thread_as(
+        user,
+        ThreadId(Uuid::now_v7()),
+        NewThread {
+            title: None,
+            target: target("plain"),
+            text: "hello".into(),
+        },
+        Inbound::default(),
+    )
+    .await
+}
+
+/// How many threads the person can start before the first refusal (at most `cap`).
+async fn allowed(app: &TestApp, user: &impl Requester, cap: usize) -> usize {
+    for n in 0..cap {
+        match start(app, user).await {
+            Ok(_) => {}
+            Err(AppError::LimitReached { limit, .. }) => {
+                assert_eq!(limit, "messages_per_minute");
+                return n;
+            }
+            Err(other) => panic!("{other:?}"),
+        }
+    }
+    cap
+}
+
+#[tokio::test]
+async fn with_no_limits_nothing_changes_and_the_procedures_say_so() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let off = app(&w, None, &store);
+    assert!(!off.limits_on());
+    assert_eq!(allowed(&off, &alice(), 6).await, 6);
+    for error in [
+        off.assign_profile(&operator(), "alice@example.com", "big")
+            .await
+            .unwrap_err(),
+        off.unassign_profile(&operator(), "alice@example.com")
+            .await
+            .unwrap_err(),
+        off.list_profile_assignments(&operator()).await.unwrap_err(),
+    ] {
+        assert!(matches!(error, AppError::Limits(LimitsRefusal::Disabled)));
+        assert_eq!(error.class(), ErrorClass::NotFound);
+    }
+}
+
+#[tokio::test]
+async fn the_most_specific_rule_holds_person_over_group_over_default() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let on = app(&w, Some(table()), &store);
+    assert_eq!(allowed(&on, &alice(), 6).await, 1, "the default");
+    assert_eq!(allowed(&on, &bob(), 6).await, 2, "the person's own rule");
+    assert_eq!(allowed(&on, &carol(), 6).await, 3, "the group's rule");
+}
+
+#[tokio::test]
+async fn an_assigned_profile_counts_at_the_persons_level_and_unassigning_ends_it() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let on = app(&w, Some(table()), &store);
+    on.assign_profile(&operator(), " Alice@Example.COM ", "big")
+        .await
+        .unwrap();
+    assert_eq!(
+        allowed(&on, &alice(), 8).await,
+        4,
+        "the profile over the default"
+    );
+    // a profile is the person's level: it wins over a group
+    on.assign_profile(&operator(), "carol@example.com", "big")
+        .await
+        .unwrap();
+    assert_eq!(allowed(&on, &carol(), 8).await, 4);
+    let (names, listed) = on.list_profile_assignments(&operator()).await.unwrap();
+    assert_eq!(names, ["big"]);
+    assert_eq!(listed.len(), 2);
+    assert!(
+        listed
+            .iter()
+            .all(|a| a.assigned_by.as_str() == "operator@example.com")
+    );
+    on.unassign_profile(&operator(), "alice@example.com")
+        .await
+        .unwrap();
+    assert!(matches!(
+        on.unassign_profile(&operator(), "alice@example.com")
+            .await
+            .unwrap_err(),
+        AppError::NotFound
+    ));
+    // the window has her earlier messages: a fresh person shows the default again
+    let w2 = World::new();
+    let again = app(&w2, Some(table()), &store);
+    assert_eq!(allowed(&again, &alice(), 8).await, 1);
+}
+
+#[tokio::test]
+async fn only_an_operator_assigns_and_a_bad_key_or_profile_writes_nothing() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let on = app(&w, Some(table()), &store);
+    for who in [alice(), bob()] {
+        assert!(matches!(
+            on.assign_profile(&who, "carol@example.com", "big")
+                .await
+                .unwrap_err(),
+            AppError::Forbidden {
+                permission: Permission::Admin,
+                ..
+            }
+        ));
+        assert!(
+            on.unassign_profile(&who, "carol@example.com")
+                .await
+                .is_err()
+        );
+        assert!(on.list_profile_assignments(&who).await.is_err());
+    }
+    for (person, profile) in [
+        ("", "big"),
+        ("a\u{7}b", "big"),
+        ("carol@example.com", ""),
+        ("carol@example.com", "not-defined"),
+        ("carol@example.com", &"x".repeat(65)),
+    ] {
+        assert!(
+            matches!(
+                on.assign_profile(&operator(), person, profile)
+                    .await
+                    .unwrap_err(),
+                AppError::Invalid(_)
+            ),
+            "{person:?} {profile:?}"
+        );
+    }
+    assert!(store.list().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_administrator_is_exempt_unless_a_rule_names_them() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let on = app(&w, Some(table()), &store);
+    // the default rule of one a minute does not hold for an operator
+    assert_eq!(allowed(&on, &operator(), 6).await, 6);
+    // a rule that names the role `operator` does
+    let named = LimitTable::new(
+        vec![
+            messages(LimitWindow::Minute, 1, Applies::Default),
+            messages(LimitWindow::Minute, 2, Applies::Role(Role::new("operator"))),
+        ],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let w = World::new();
+    let on = app(&w, Some(named), &store);
+    assert_eq!(allowed(&on, &operator(), 6).await, 2);
+}
+
+/// A finished thread of `owner` whose log holds one call of `total` tokens made now.
+async fn spend(w: &World, owner: &UserId, total: u64) {
+    let now = jiff::Timestamp::now();
+    let events = vec![
+        NewEvent {
+            at: now,
+            actor: Actor::agent(&AgentId::new("plain"), None),
+            body: EventBody::ModelUsage(Box::new(ModelUsageData {
+                client_kind: None,
+                job: 1,
+                agent: "plain".into(),
+                task: "t1".into(),
+                call: "c1".into(),
+                path: Vec::new(),
+                provider: Some("openai".into()),
+                model: "glm".into(),
+                tokens: TokenCounts {
+                    input_tokens: total,
+                    output_tokens: 0,
+                    total_tokens: total,
+                    ..TokenCounts::default()
+                },
+                context_window: None,
+                billing_id: None,
+                response_id: None,
+                tools_bytes: None,
+                tools_tokens: None,
+                counted: true,
+            })),
+            idempotency_key: None,
+        },
+        NewEvent {
+            at: now,
+            actor: Actor::user(owner),
+            body: EventBody::UserMessage(UserMessageData::new("earlier")),
+            idempotency_key: None,
+        },
+    ];
+    w.store
+        .create_thread(
+            NewThreadRecord {
+                id: ThreadId(Uuid::now_v7()),
+                owner: owner.clone(),
+                title: "earlier".into(),
+                description: None,
+                target: AgentTarget {
+                    agent_id: AgentId::new("plain"),
+                    release: None,
+                },
+                context_id: None,
+                rail_parent: None,
+                child_of: None,
+                now,
+            },
+            Commit {
+                new_state: ThreadState::Done,
+                job: None,
+                events,
+                outbox: Vec::new(),
+                binding: None,
+                now,
+                lease: None,
+                watches: Vec::new(),
+                timers: Vec::new(),
+                inbox: None,
+                finishes_outbox: None,
+                title: None,
+                description: None,
+                sharing: None,
+                skip_unsent_delegates: false,
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn refuse_is_403_allowance_spent_and_pause_is_a_429_hold_until_the_month_turns() {
+    let store = MemoryProfileAssignments::new();
+    let refuse = LimitTable::new(
+        vec![tokens(100, OnExceed::Refuse, Applies::Default)],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let w = World::new();
+    let on = app(&w, Some(refuse), &store);
+    spend(&w, &alice(), 100).await;
+    let error = start(&on, &alice()).await.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            AppError::AllowanceSpent {
+                limit: 100,
+                used: 100
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(error.class(), ErrorClass::Forbidden);
+    assert!(start(&on, &bob()).await.is_ok(), "bob spent nothing");
+
+    let pause = LimitTable::new(
+        vec![tokens(100, OnExceed::Pause, Applies::Default)],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let w = World::new();
+    let on = app(&w, Some(pause), &store);
+    spend(&w, &alice(), 150).await;
+    let error = start(&on, &alice()).await.unwrap_err();
+    let AppError::LimitReached {
+        limit,
+        in_use,
+        max,
+        retry_after,
+    } = error
+    else {
+        panic!("{error:?}");
+    };
+    assert_eq!((limit, in_use, max), ("tokens_per_month", 150, 100));
+    assert!(retry_after.as_secs() >= 1 && retry_after.as_secs() <= 31 * 86_400);
+}
+
+#[tokio::test]
+async fn a_store_that_fails_refuses_a_person_and_never_lets_them_through_unlimited() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let on = app(&w, Some(table()), &store);
+    store.set_down(true);
+    let error = start(&on, &alice()).await.unwrap_err();
+    assert!(matches!(
+        error,
+        AppError::Limits(LimitsRefusal::Unavailable)
+    ));
+    assert_eq!(error.class(), ErrorClass::Transient);
+    assert!(matches!(
+        on.list_profile_assignments(&operator()).await.unwrap_err(),
+        AppError::Limits(LimitsRefusal::Unavailable)
+    ));
+}
+
+#[tokio::test]
+async fn a_profile_the_file_no_longer_defines_is_ignored() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    store
+        .assign(&orch_ports::NewAssignment {
+            person: alice(),
+            profile: "gone".into(),
+            by: UserId::new("operator@example.com"),
+            at: jiff::Timestamp::now(),
+        })
+        .await
+        .unwrap();
+    let on = app(&w, Some(table()), &store);
+    assert_eq!(allowed(&on, &alice(), 6).await, 1, "the default holds");
+}
+
+#[tokio::test]
+async fn erasing_an_account_deletes_the_assignment_of_the_person() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let on = app(&w, Some(table()), &store);
+    let ana = Principal {
+        roles: [Role::new("member")].into(),
+        ..Principal::of(UserId::new("ana@example.test"))
+    };
+    on.assign_profile(&operator(), "ana@example.test", "big")
+        .await
+        .unwrap();
+    on.assign_profile(&operator(), "ben@example.test", "big")
+        .await
+        .unwrap();
+    on.erase_account(&ana, "ana@example.test", "ana@example.test")
+        .await
+        .unwrap();
+    let left = store.list().await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].person.as_str(), "ben@example.test");
+}

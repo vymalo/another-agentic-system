@@ -54,7 +54,9 @@ pub use app::{
 pub use app::{
     AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
 };
-pub use app::{BlockRefusal, BlockStore, KillSwitchSettings};
+pub use app::{
+    BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,
+};
 pub use app::{
     DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode,
     DownloadModeError, HistorySettings, HistoryStats, IdentitySettings, JobFiles, LateSource,
@@ -87,8 +89,8 @@ pub use inbox::{
 pub use locale::THREAD_LOCALE_KEY;
 pub use mentions::THREAD_MENTIONS_KEY;
 pub use orch_authz::{
-    Access, AdmissionLimit, AgentScope, Denied, Permission, Policy, PolicyError, Requester,
-    Resource, RoleGrant, Scope, built_in_roles,
+    Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,
+    Scope, built_in_roles,
 };
 pub use orch_schedules::{NewSchedule, TimetableInput};
 pub use orch_user_tools::{

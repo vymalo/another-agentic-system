@@ -729,6 +729,19 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
         ));
     }
+    // The limits (issue #282): present only when the file has a `limits` section, with the assignments kept in the
+    // thread store's own pool, by a process that serves routes. Without the section nothing is read
+    // and no answer changes.
+    if let Some(limits) = cfg
+        .limits
+        .as_ref()
+        .filter(|_| cfg.role.runs_control_plane())
+    {
+        app_config.limits = Some(crate::limits::settings(
+            limits,
+            orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
+        )?);
+    }
     #[cfg(feature = "push-webpush")]
     {
         app_config.devices = devices;
