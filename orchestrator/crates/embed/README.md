@@ -155,6 +155,15 @@ CI runs both examples in the `embed` job of `.github/workflows/orchestrator.yml`
 holds `axum`, `sqlx`, `tokio-postgres` or `hyper`: a request from ADR 0076 decision 4, checked on
 the tree rather than on a planted crate.
 
+The `embed-targets` job (E5) builds the embedded set for `aarch64-apple-ios`, `aarch64-linux-android`,
+`aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`, and reports the size of each result in its log and
+its summary. The set is `orch-embed` and `orch-agent-adam` with only `embedded`, the same two trees
+`tools/embedded-deps/check.sh` guards. What it measures is a release staticlib of each, which holds the crate and
+every dependency (SQLite included): an application links that file, and an rlib would say little about its size.
+The figure is a ceiling, because the application's own link strips and dead-strips it. The logic is
+`tools/ci/embed-targets.sh <target>`, which you can run for your host target (Linux, or macOS for the Apple
+targets); Android needs `ANDROID_NDK_HOME`.
+
 ## The chat contract
 
 `stream_agui_from` (replay after a seq), `post_message_with_id` (a client message id: a retry is one
@@ -177,7 +186,5 @@ ADR 0076's later slices are not this crate's:
   `PersonFiles` adapter. The ports to hand them through, `EmbedPorts`, exist. `tests/ports.rs`
   proves the supplied model is the one asked. The in-memory file store is the fake that passes its
   testkit.
-- **E5**: the compile check of the embedded set for iOS, Android, macOS and Linux, and its size.
-
 A thread on the device is read and written through this root only; it is not shared with a
 deployment (ADR 0076 decision 6).
