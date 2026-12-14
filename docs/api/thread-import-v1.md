@@ -67,7 +67,7 @@ A file with no message, a file that is not JSON and a file of another format are
 
 ## Verification
 
-- `orchestrator/crates/core/src/import.rs`: the reader, its bounds and the text the agent is told.
+- `orchestrator/crates/core/src/import.rs`: the reader, its bounds and the text the agent is told ([core notes](../../orchestrator/crates/core/import.md), [app notes](../../orchestrator/crates/app/import.md)).
 - `orchestrator/crates/api/tests/thread_import.rs`: the route: the log, the refusals, `401`, `403`.
 - `orchestrator/crates/e2e/tests/followup.rs`: a real export is imported, and the agent of the next message is told the conversation.
 - `orchestrator/crates/agui-projection/tests/import.rs`: the frames.
