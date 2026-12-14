@@ -1720,7 +1720,8 @@ macro_rules! cloud_agent_store_conformance {
             a_row_reads_back_for_its_owner_alone an_id_that_exists_is_refused
             a_delete_is_the_owners_alone the_lock_is_one_at_a_time_per_person
             a_waiting_lock_takes_the_place_when_the_first_ends
-            an_update_replaces_the_form_of_the_owners_row_alone);
+            an_update_replaces_the_form_of_the_owners_row_alone
+            a_forms_skills_are_kept_whole_and_replaced_by_an_update);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(

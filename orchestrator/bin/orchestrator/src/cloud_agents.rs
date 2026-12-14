@@ -71,6 +71,18 @@ impl CloudAgentsSettings {
             kinds,
             models: section.models.iter().map(|m| m.id.clone()).collect(),
             tool_servers: section.tool_servers.iter().cloned().collect(),
+            skills: {
+                let mut limits = orch_core::SkillLimits::default();
+                if let Some(skills) = &section.skills {
+                    if let Some(n) = skills.max_skill_bytes {
+                        limits.max_skill_bytes = n as usize;
+                    }
+                    if let Some(n) = skills.max_total_bytes {
+                        limits.max_total_bytes = n as usize;
+                    }
+                }
+                limits
+            },
         };
         let tool_server_names = valid
             .config

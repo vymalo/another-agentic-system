@@ -74,8 +74,8 @@ pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_ro
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agents::{
-    CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService, CloudAgentSettings,
-    CloudAgentView, OfferedModel, OfferedToolServer,
+    CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,
+    CloudAgentService, CloudAgentSettings, CloudAgentView, OfferedModel, OfferedToolServer,
 };
 pub use directory::{AgentDirectory, AgentEntry};
 pub use dispatcher::{

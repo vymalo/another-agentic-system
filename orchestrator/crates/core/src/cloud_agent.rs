@@ -24,6 +24,32 @@ pub const MAX_INSTRUCTIONS_BYTES: usize = 32 * 1024;
 pub const MAX_TOOL_SERVERS: usize = 8;
 /// The longest tier, in bytes.
 pub const MAX_TIER_BYTES: usize = 64;
+/// The most skills a Kombi may have (ADR 0131, amendment 14, row 898). They load on demand: only a
+/// skill's name and description sit in the prompt.
+pub const MAX_SKILLS: usize = 1000;
+/// The default most bytes of one skill: its description, its text and its files together, 256 KiB.
+/// **Not decided by the owner** (open question 1 of amendment 14): a deployment sets it with
+/// `cloudAgents.skills.maxSkillBytes`.
+pub const DEFAULT_MAX_SKILL_BYTES: usize = 256 * 1024;
+/// The default most bytes of all the skills of one Kombi together, 8 MiB. A bound of this code, so
+/// 1000 skills cannot make a row or a request of hundreds of megabytes; a deployment sets it with
+/// `cloudAgents.skills.maxTotalBytes`.
+pub const DEFAULT_MAX_SKILLS_TOTAL_BYTES: usize = 8 * 1024 * 1024;
+/// The longest skill name, in characters (the Agent Skills format).
+pub const MAX_SKILL_NAME_CHARS: usize = 64;
+/// The longest skill description, in characters (the Agent Skills format). It is one line.
+pub const MAX_SKILL_DESCRIPTION_CHARS: usize = 1024;
+/// The most extra files one skill may have.
+pub const MAX_SKILL_FILES: usize = 32;
+/// The longest path of a skill's file, in bytes.
+pub const MAX_SKILL_PATH_BYTES: usize = 128;
+/// The longest segment of a skill file's path, in bytes.
+const MAX_SKILL_SEGMENT_BYTES: usize = 64;
+/// The most segments of a skill file's path, the folder (`references` or `assets`) included.
+const MAX_SKILL_PATH_SEGMENTS: usize = 4;
+/// The folders a skill's extra files may sit in (the Agent Skills format's `references/` and
+/// `assets/`; `scripts/` is not offered).
+const SKILL_FILE_FOLDERS: [&str; 2] = ["references", "assets"];
 /// Characters of the random part of an id.
 pub const ID_SUFFIX_CHARS: usize = 6;
 /// Hex digits of the owner part of an id (the owner key of the provisioner).
@@ -159,6 +185,119 @@ pub struct CloudAgentForm {
     /// The ids of the deployment's tool servers it has on every new thread.
     #[serde(default)]
     pub tool_servers: BTreeSet<String>,
+    /// Its skills (ADR 0131, amendment 14): up to [`MAX_SKILLS`], written to the agent's folder as
+    /// `skills/<name>/SKILL.md`. A skill is text the agent follows and grants no tool. A form with
+    /// none, or from a client that predates skills, has an empty list; an update replaces the list.
+    #[serde(default)]
+    pub skills: Vec<CloudAgentSkill>,
+}
+
+/// One skill of a Kombi, in the Agent Skills format (ADR 0131, amendment 14): a `name` and a
+/// `description` that sit in the prompt, and the `text` that loads when the agent uses the skill.
+///
+/// The `text` is the body only. The orchestrator writes the frontmatter itself from `name` and
+/// `description` ([`skill_md`](Self::skill_md)), so a skill cannot carry a setting of its own: a
+/// `text` that opens a frontmatter block is refused ([`FormRule::Frontmatter`]).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudAgentSkill {
+    /// 1 to 64 of `a-z`, `0-9` and `-`, not opening or closing with `-`, no `--`: the folder's name.
+    pub name: String,
+    /// When to use the skill, one line of 1 to 1024 characters.
+    pub description: String,
+    /// The skill's Markdown body.
+    pub text: String,
+    /// Extra text files by path, `references/...` or `assets/...`. Absent: none.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
+}
+
+/// A skill as a member of a shared Kombi sees it: the name and the description, never the text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillSummary {
+    /// The skill's name.
+    pub name: String,
+    /// When to use it.
+    pub description: String,
+}
+
+impl fmt::Debug for CloudAgentSkill {
+    /// The name, and the sizes; never the person's text.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CloudAgentSkill")
+            .field("name", &self.name)
+            .field("bytes", &self.size_bytes())
+            .finish_non_exhaustive()
+    }
+}
+
+impl CloudAgentSkill {
+    /// The bytes the size limit counts: the description, the text and the text of every file.
+    pub fn size_bytes(&self) -> usize {
+        self.description.len()
+            + self.text.len()
+            + self.files.values().map(String::len).sum::<usize>()
+    }
+
+    /// The name and the description, which a member of a shared Kombi may see.
+    pub fn summary(&self) -> SkillSummary {
+        SkillSummary {
+            name: self.name.clone(),
+            description: self.description.clone(),
+        }
+    }
+
+    /// The path of the skill's `SKILL.md` in the agent's folder.
+    pub fn path(&self) -> String {
+        format!("skills/{}/SKILL.md", self.name)
+    }
+
+    /// The `SKILL.md` the engine reads: a frontmatter block of the name and the description, then the
+    /// text. The description is a YAML double-quoted string (JSON is one), so no description can add
+    /// a key. Call it for a skill that [`check_form`] passed.
+    pub fn skill_md(&self) -> String {
+        let quoted = serde_json::to_string(&self.description).unwrap_or_default();
+        format!(
+            "---\nname: {}\ndescription: {quoted}\n---\n\n{}",
+            self.name, self.text
+        )
+    }
+
+    /// Whether the skill may be written to a folder: its name and its file paths are plain. An adapter
+    /// asks it again before it builds a path, so a form that did not pass [`check_form`] writes
+    /// nothing outside `skills/<name>/`.
+    pub fn is_writable(&self) -> bool {
+        skill_name_rule(&self.name).is_none()
+            && self.files.len() <= MAX_SKILL_FILES
+            && self.files.keys().all(|path| skill_file_path_ok(path))
+    }
+
+    /// The path of an extra file in the agent's folder.
+    pub fn file_path(&self, file: &str) -> String {
+        format!("skills/{}/{file}", self.name)
+    }
+}
+
+/// What a form's skills may weigh: the count and the sizes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkillLimits {
+    /// The most skills, [`MAX_SKILLS`].
+    pub max_skills: usize,
+    /// The most bytes of one skill ([`DEFAULT_MAX_SKILL_BYTES`] unless the deployment sets it).
+    pub max_skill_bytes: usize,
+    /// The most bytes of all the skills of one agent ([`DEFAULT_MAX_SKILLS_TOTAL_BYTES`] unless set).
+    pub max_total_bytes: usize,
+}
+
+impl Default for SkillLimits {
+    fn default() -> Self {
+        SkillLimits {
+            max_skills: MAX_SKILLS,
+            max_skill_bytes: DEFAULT_MAX_SKILL_BYTES,
+            max_total_bytes: DEFAULT_MAX_SKILLS_TOTAL_BYTES,
+        }
+    }
 }
 
 /// What the deployment offers a form: the kinds it makes, its models and its tool servers, by id.
@@ -170,6 +309,8 @@ pub struct CloudAgentOffer {
     pub models: BTreeSet<String>,
     /// The tool server ids a form may name.
     pub tool_servers: BTreeSet<String>,
+    /// The limits of a form's skills.
+    pub skills: SkillLimits,
 }
 
 /// Which rule a field breaks. Closed: the client maps each to its own words.
@@ -191,6 +332,10 @@ pub enum FormRule {
     /// The instructions open a frontmatter block: the first line is `---`. The agent engine reads
     /// such a block as the agent's own settings, so a person may not write one.
     Frontmatter,
+    /// Not in the shape the format wants: a skill's name, or the path of a skill's file.
+    Format,
+    /// Names something another item of the form already names: a skill's name.
+    Duplicate,
 }
 
 impl FormRule {
@@ -204,6 +349,8 @@ impl FormRule {
             FormRule::NotOffered => "not_offered",
             FormRule::TooMany => "too_many",
             FormRule::Frontmatter => "frontmatter",
+            FormRule::Format => "format",
+            FormRule::Duplicate => "duplicate",
         }
     }
 }
@@ -275,11 +422,116 @@ pub fn check_form(form: &CloudAgentForm, offer: &CloudAgentOffer) -> Result<(), 
             ));
         }
     }
+    check_skills(&form.skills, &offer.skills, &mut issues);
     if issues.is_empty() {
         Ok(())
     } else {
         Err(issues)
     }
+}
+
+/// The issues of a form's skills (ADR 0131, amendment 14), each at `skills[<index>]`.
+fn check_skills(skills: &[CloudAgentSkill], limits: &SkillLimits, issues: &mut Vec<FormIssue>) {
+    if skills.len() > limits.max_skills {
+        // Nothing else is read: a list this long is refused whole.
+        issues.push(FormIssue::new("skills", FormRule::TooMany));
+        return;
+    }
+    let total = skills
+        .iter()
+        .fold(0usize, |sum, s| sum.saturating_add(s.size_bytes()));
+    if total > limits.max_total_bytes {
+        issues.push(FormIssue::new("skills", FormRule::TooLong));
+    }
+    let mut seen = BTreeSet::new();
+    for (i, skill) in skills.iter().enumerate() {
+        let at = format!("skills[{i}]");
+        if let Some(rule) = skill_name_rule(&skill.name) {
+            issues.push(FormIssue::new(format!("{at}.name"), rule));
+        } else if !seen.insert(skill.name.as_str()) {
+            issues.push(FormIssue::new(format!("{at}.name"), FormRule::Duplicate));
+        }
+        if let Some(rule) = text_rule(&skill.description, MAX_SKILL_DESCRIPTION_CHARS, true) {
+            issues.push(FormIssue::new(format!("{at}.description"), rule));
+        }
+        let text = if skill.text.trim().is_empty() {
+            Some(FormRule::Empty)
+        } else if has_control(&skill.text) {
+            Some(FormRule::ControlCharacter)
+        } else if opens_frontmatter(&skill.text) {
+            Some(FormRule::Frontmatter)
+        } else {
+            None
+        };
+        if let Some(rule) = text {
+            issues.push(FormIssue::new(format!("{at}.text"), rule));
+        }
+        if skill.files.len() > MAX_SKILL_FILES {
+            issues.push(FormIssue::new(format!("{at}.files"), FormRule::TooMany));
+        } else {
+            for (path, body) in &skill.files {
+                if !skill_file_path_ok(path) {
+                    issues.push(FormIssue::new(
+                        format!("{at}.files[{path}]"),
+                        FormRule::Format,
+                    ));
+                } else if has_control(body) {
+                    issues.push(FormIssue::new(
+                        format!("{at}.files[{path}]"),
+                        FormRule::ControlCharacter,
+                    ));
+                }
+            }
+        }
+        if skill.size_bytes() > limits.max_skill_bytes {
+            issues.push(FormIssue::new(at, FormRule::TooLong));
+        }
+    }
+}
+
+/// Whether `text` holds a control character other than a line break or a tab.
+fn has_control(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+}
+
+/// The rule a skill's name breaks, if any: 1 to 64 of `a-z`, `0-9` and `-`, no `-` at either end and
+/// no `--`.
+fn skill_name_rule(name: &str) -> Option<FormRule> {
+    if name.is_empty() {
+        Some(FormRule::Empty)
+    } else if name.chars().count() > MAX_SKILL_NAME_CHARS {
+        Some(FormRule::TooLong)
+    } else if name
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
+        && !name.contains("--")
+    {
+        None
+    } else {
+        Some(FormRule::Format)
+    }
+}
+
+/// Whether `path` is a plain path of at most four segments under `references/` or `assets/`: each
+/// segment of letters, digits, `.`, `_` and `-`, none opening with a dot.
+fn skill_file_path_ok(path: &str) -> bool {
+    if path.len() > MAX_SKILL_PATH_BYTES {
+        return false;
+    }
+    let segments: Vec<&str> = path.split('/').collect();
+    segments.len() >= 2
+        && segments.len() <= MAX_SKILL_PATH_SEGMENTS
+        && SKILL_FILE_FOLDERS.contains(&segments[0])
+        && segments[1..].iter().all(|s| {
+            !s.is_empty()
+                && s.len() <= MAX_SKILL_SEGMENT_BYTES
+                && !s.starts_with('.')
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        })
 }
 
 /// Whether `text` opens a frontmatter block as the agent engine reads one: after an optional
@@ -502,6 +754,7 @@ mod tests {
             kinds: [CloudAgentKind::Folder].into(),
             models: ["m1".to_owned()].into(),
             tool_servers: ["websearch".to_owned()].into(),
+            skills: SkillLimits::default(),
         }
     }
 
@@ -513,6 +766,16 @@ mod tests {
             instructions: "You plan trips.\n\nAsk first.".to_owned(),
             model: "m1".to_owned(),
             tool_servers: ["websearch".to_owned()].into(),
+            skills: Vec::new(),
+        }
+    }
+
+    fn skill(name: &str) -> CloudAgentSkill {
+        CloudAgentSkill {
+            name: name.to_owned(),
+            description: "Plans a trip step by step.".to_owned(),
+            text: "# Steps\n\n1. Ask where.\n".to_owned(),
+            files: BTreeMap::new(),
         }
     }
 
@@ -725,5 +988,280 @@ mod tests {
             "model": "m1", "toolServers": [], "secret": "x"
         });
         assert!(serde_json::from_value::<CloudAgentForm>(json).is_err());
+    }
+
+    fn with_skills(skills: Vec<CloudAgentSkill>) -> CloudAgentForm {
+        let mut f = form();
+        f.skills = skills;
+        f
+    }
+
+    #[test]
+    fn a_form_with_skills_passes_and_a_form_without_the_member_still_reads() {
+        let f = with_skills(vec![skill("trip-planner"), skill("a1")]);
+        assert_eq!(check_form(&f, &offer()), Ok(()));
+        // an old client's body has no `skills`: it is none
+        let json = serde_json::json!({
+            "kind": "folder", "title": "t", "description": "d", "instructions": "i",
+            "model": "m1", "toolServers": []
+        });
+        let f: CloudAgentForm = serde_json::from_value(json).unwrap();
+        assert!(f.skills.is_empty());
+    }
+
+    #[test]
+    fn a_skill_name_follows_the_agent_skills_rules() {
+        for ok in ["a", "trip-planner", "x1-y2", &"a".repeat(64)] {
+            assert_eq!(
+                check_form(&with_skills(vec![skill(ok)]), &offer()),
+                Ok(()),
+                "{ok}"
+            );
+        }
+        for (bad, rule) in [
+            ("", FormRule::Empty),
+            ("Trip", FormRule::Format),
+            ("-trip", FormRule::Format),
+            ("trip-", FormRule::Format),
+            ("trip--planner", FormRule::Format),
+            ("trip planner", FormRule::Format),
+            ("trip_planner", FormRule::Format),
+            ("../x", FormRule::Format),
+            ("tr\u{ef}p", FormRule::Format),
+            (&"a".repeat(65), FormRule::TooLong),
+        ] {
+            assert_eq!(
+                rules(&with_skills(vec![skill(bad)])),
+                [("skills[0].name".to_owned(), rule)],
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_skills_may_not_share_a_name() {
+        let f = with_skills(vec![skill("a"), skill("b"), skill("a")]);
+        assert_eq!(
+            rules(&f),
+            [("skills[2].name".to_owned(), FormRule::Duplicate)]
+        );
+    }
+
+    #[test]
+    fn a_skill_description_is_one_line_of_at_most_1024_characters() {
+        let cases: [(String, FormRule); 4] = [
+            ("  ".into(), FormRule::Empty),
+            ("a\nb".into(), FormRule::LineBreak),
+            ("x".repeat(1025), FormRule::TooLong),
+            ("a\u{7}b".into(), FormRule::ControlCharacter),
+        ];
+        for (text, rule) in cases {
+            let mut s = skill("a");
+            s.description = text;
+            assert_eq!(
+                rules(&with_skills(vec![s])),
+                [("skills[0].description".to_owned(), rule)]
+            );
+        }
+        let mut s = skill("a");
+        s.description = "x".repeat(1024);
+        assert_eq!(check_form(&with_skills(vec![s]), &offer()), Ok(()));
+    }
+
+    #[test]
+    fn a_skill_text_may_not_open_a_frontmatter_block_so_it_sets_no_tools_and_no_model() {
+        for text in [
+            "---\nallowed-tools: Bash\n---\nhi",
+            "---\nmodel: other\n---\nhi",
+            "---\ntools: [x]\n---\nhi",
+            "\u{feff}---\r\ntools: [x]\r\n---\r\nhi",
+        ] {
+            let mut s = skill("a");
+            s.text = text.into();
+            assert_eq!(
+                rules(&with_skills(vec![s])),
+                [("skills[0].text".to_owned(), FormRule::Frontmatter)],
+                "{text:?}"
+            );
+        }
+        let mut s = skill("a");
+        s.text = "Use it.\n\n---\n\nThen stop.".into();
+        assert_eq!(check_form(&with_skills(vec![s]), &offer()), Ok(()));
+    }
+
+    #[test]
+    fn a_skill_text_is_not_empty_and_has_no_control_character() {
+        let mut s = skill("a");
+        s.text = "\n ".into();
+        assert_eq!(
+            rules(&with_skills(vec![s])),
+            [("skills[0].text".to_owned(), FormRule::Empty)]
+        );
+        let mut s = skill("a");
+        s.text = "a\u{0}b".into();
+        assert_eq!(
+            rules(&with_skills(vec![s])),
+            [("skills[0].text".to_owned(), FormRule::ControlCharacter)]
+        );
+    }
+
+    #[test]
+    fn a_skill_over_the_size_limit_is_refused_and_the_limit_is_configurable() {
+        let mut big = skill("a");
+        big.text = "x".repeat(DEFAULT_MAX_SKILL_BYTES + 1);
+        assert_eq!(
+            rules(&with_skills(vec![big.clone()])),
+            [("skills[0]".to_owned(), FormRule::TooLong)]
+        );
+        // the files count too
+        let mut s = skill("a");
+        s.text = "x".repeat(DEFAULT_MAX_SKILL_BYTES - 10);
+        s.files.insert("references/a.md".into(), "y".repeat(100));
+        assert_eq!(
+            rules(&with_skills(vec![s])),
+            [("skills[0]".to_owned(), FormRule::TooLong)]
+        );
+        let mut roomy = offer();
+        roomy.skills.max_skill_bytes = DEFAULT_MAX_SKILL_BYTES * 2;
+        roomy.skills.max_total_bytes = DEFAULT_MAX_SKILL_BYTES * 4;
+        assert_eq!(check_form(&with_skills(vec![big]), &roomy), Ok(()));
+        let mut tight = offer();
+        tight.skills.max_skill_bytes = 10;
+        let mut s = skill("a");
+        s.description = "d".into();
+        s.text = "x".repeat(11);
+        assert_eq!(
+            check_form(&with_skills(vec![s]), &tight)
+                .unwrap_err()
+                .iter()
+                .map(|i| (i.field.as_str(), i.rule))
+                .collect::<Vec<_>>(),
+            [("skills[0]", FormRule::TooLong)]
+        );
+    }
+
+    #[test]
+    fn more_than_1000_skills_are_refused_and_1000_pass() {
+        let many = |n: usize| -> Vec<CloudAgentSkill> {
+            (0..n)
+                .map(|i| {
+                    let mut s = skill(&format!("s{i}"));
+                    s.text = "x".into();
+                    s.description = "d".into();
+                    s
+                })
+                .collect()
+        };
+        assert_eq!(MAX_SKILLS, 1000);
+        assert_eq!(check_form(&with_skills(many(1000)), &offer()), Ok(()));
+        assert_eq!(
+            rules(&with_skills(many(1001))),
+            [("skills".to_owned(), FormRule::TooMany)]
+        );
+    }
+
+    #[test]
+    fn all_the_skills_together_have_a_limit_too() {
+        let mut o = offer();
+        o.skills.max_total_bytes = 100;
+        let mut a = skill("a");
+        a.description = "d".into();
+        a.text = "x".repeat(60);
+        let mut b = a.clone();
+        b.name = "b".into();
+        assert_eq!(
+            check_form(&with_skills(vec![a, b]), &o)
+                .unwrap_err()
+                .iter()
+                .map(|i| (i.field.as_str(), i.rule))
+                .collect::<Vec<_>>(),
+            [("skills", FormRule::TooLong)]
+        );
+    }
+
+    #[test]
+    fn a_skill_file_sits_under_references_or_assets_with_a_plain_path() {
+        for ok in ["references/api.md", "assets/a/b.txt", "references/x-1_2.v3"] {
+            let mut s = skill("a");
+            s.files.insert(ok.into(), "text".into());
+            assert_eq!(check_form(&with_skills(vec![s]), &offer()), Ok(()), "{ok}");
+        }
+        for bad in [
+            "SKILL.md",
+            "references",
+            "references/",
+            "/etc/passwd",
+            "references/../SKILL.md",
+            "references//a",
+            "references/./a",
+            "scripts/run.sh",
+            "other/a.md",
+            "references/a\\b",
+            "references/.hidden",
+            "references/a/b/c/d/e.md",
+        ] {
+            let mut s = skill("a");
+            s.files.insert(bad.into(), "text".into());
+            assert_eq!(
+                rules(&with_skills(vec![s])),
+                [(format!("skills[0].files[{bad}]"), FormRule::Format)],
+                "{bad}"
+            );
+        }
+        let mut s = skill("a");
+        s.files.insert("references/a.md".into(), "a\u{0}".into());
+        assert_eq!(
+            rules(&with_skills(vec![s])),
+            [(
+                "skills[0].files[references/a.md]".to_owned(),
+                FormRule::ControlCharacter
+            )]
+        );
+        let mut s = skill("a");
+        for i in 0..=MAX_SKILL_FILES {
+            s.files.insert(format!("references/f{i}.md"), "t".into());
+        }
+        assert_eq!(
+            rules(&with_skills(vec![s])),
+            [("skills[0].files".to_owned(), FormRule::TooMany)]
+        );
+    }
+
+    #[test]
+    fn a_skill_renders_as_a_skill_md_the_engine_reads() {
+        let mut s = skill("trip-planner");
+        s.description = "Use when: planning \"a\" trip\\".into();
+        let md = s.skill_md();
+        assert!(md.starts_with("---\nname: trip-planner\ndescription: \"Use when: planning \\\"a\\\" trip\\\\\"\n---\n\n# Steps"));
+        assert_eq!(s.path(), "skills/trip-planner/SKILL.md");
+    }
+
+    #[test]
+    fn a_member_sees_a_skills_name_and_description_only() {
+        let mut s = skill("a");
+        s.files.insert("references/a.md".into(), "secret".into());
+        let summary = s.summary();
+        assert_eq!(summary.name, "a");
+        assert_eq!(summary.description, s.description);
+        let json = serde_json::to_string(&summary).unwrap();
+        assert!(
+            !json.contains("Steps") && !json.contains("secret"),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn the_wire_form_of_a_skill_refuses_a_member_it_does_not_know() {
+        let json = serde_json::json!({
+            "name": "a", "description": "d", "text": "t", "tools": ["x"]
+        });
+        assert!(serde_json::from_value::<CloudAgentSkill>(json).is_err());
+        let json = serde_json::json!({"name": "a", "description": "d", "text": "t"});
+        assert!(
+            serde_json::from_value::<CloudAgentSkill>(json)
+                .unwrap()
+                .files
+                .is_empty()
+        );
     }
 }
