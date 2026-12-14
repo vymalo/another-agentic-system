@@ -25,8 +25,9 @@ use crate::types::{
     LimitRule, LimitWindow, Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
     MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
     MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
-    MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS,
-    MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
+    MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
+    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_TTL_SECS,
+    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
     MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner,
     ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
     ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
@@ -98,6 +99,8 @@ pub struct Secrets {
     pub links_github_client_secret: Option<Secret>,
     /// `person.agents.<id>.leaseKey`, by agent id; an agent that has none has no entry.
     pub person_lease_keys: BTreeMap<String, Secret>,
+    /// `signup.hook.secret`; `None` without the hook.
+    pub signup_hook_secret: Option<Secret>,
     /// `push.addressKey`; `None` without the section.
     pub push_address_key: Option<Secret>,
     /// `push.webPush.vapidPrivateKey`; `None` without it.
@@ -2390,6 +2393,33 @@ impl Checker<'_> {
             }
             None => None,
         };
+        // the secret of the sign-up hook (issue #295): as long as a key, and never the secret of another purpose
+        let signup_hook_secret = match cfg.signup.as_ref().and_then(|s| s.hook.as_ref()) {
+            Some(hook) => {
+                let secret = self.resolve(&hook.secret, "signup.hook.secret", true);
+                if let Some(secret) = &secret {
+                    self.at_least(secret, "signup.hook.secret");
+                    for (other, name) in [
+                        (&thread_tools_secret, "threadTools.secret"),
+                        (&thread_tools_previous_secret, "threadTools.previousSecret"),
+                        (&sharing_secret, "sharing.secret"),
+                        (&sharing_previous_secret, "sharing.previousSecret"),
+                    ] {
+                        if other
+                            .as_ref()
+                            .is_some_and(|o| o.expose() == secret.expose())
+                        {
+                            self.invalid(
+                                "signup.hook.secret",
+                                format!("is the same as {name}: a hook and another purpose are not signed with one key"),
+                            );
+                        }
+                    }
+                }
+                secret
+            }
+            None => None,
+        };
         let (push_address_key, push_vapid_private_key) = match &cfg.push {
             Some(push) => self.push_secrets(
                 push,
@@ -2474,6 +2504,7 @@ impl Checker<'_> {
             person_signing_keys,
             links_github_client_secret,
             person_lease_keys,
+            signup_hook_secret,
             push_address_key,
             push_vapid_private_key,
             account_erase_pseudonym_key,
@@ -3321,6 +3352,30 @@ impl Checker<'_> {
                 "signup.inviteDays",
                 format!("expected 1 to {MAX_SIGNUP_INVITE_DAYS} days"),
             );
+        }
+        if let Some(hook) = &signup.hook {
+            let url_ok = Url::parse(&hook.url).is_ok_and(|u| {
+                u.scheme() == "https"
+                    && u.host_str().is_some_and(|h| !h.is_empty())
+                    && u.username().is_empty()
+                    && u.password().is_none()
+                    && u.fragment().is_none()
+            });
+            if !url_ok {
+                self.invalid(
+                    "signup.hook.url",
+                    "expected an https URL with a host, no user name or password and no fragment",
+                );
+            }
+            if !(MIN_SIGNUP_HOOK_TIMEOUT_MS..=MAX_SIGNUP_HOOK_TIMEOUT_MS).contains(&hook.timeout_ms)
+            {
+                self.invalid(
+                    "signup.hook.timeoutMs",
+                    format!(
+                        "expected {MIN_SIGNUP_HOOK_TIMEOUT_MS} to {MAX_SIGNUP_HOOK_TIMEOUT_MS} milliseconds"
+                    ),
+                );
+            }
         }
         if reads_sub(&cfg.auth) {
             self.invalid(

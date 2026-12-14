@@ -25,6 +25,9 @@ others. A file leaves as a stream of `FileFrame` and arrives as `Bytes`; the con
 `orch-app`, which decides the permission, the owner, the size and the type. The tests are in `tests/files.rs`, `tests/attachments.rs`,
 `tests/artifacts.rs` and `tests/downloads.rs`.
 
+`listThreadArtifacts` (`GET /api/threads/{threadId}/artifacts`, `artifacts::list_artifacts`) lists the files a thread's log names, by name, with their versions
+([`docs/api/artifact-versions-v1.md`](../../../docs/api/artifact-versions-v1.md)). `App::thread_artifacts` reads and folds the log. The tests are in `tests/thread_artifacts.rs`.
+
 Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
 
@@ -137,7 +140,7 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 
 ## The sign-up gate (issue #295)
 
-`src/signup.rs` holds the handlers behind `createInvitation` (`POST /api/admin/invitations`), `listInvitations` (`GET /api/admin/invitations`), `revokeInvitation` (`DELETE /api/admin/invitations/{invitationId}`) and `redeemInvitation` (`POST /api/me/invitation`). The first three need `admin`. The token is in the answer of `createInvitation` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `signup_disabled` (404), `signup_closed` (403, from the gate when a person starts a run), `invitation_invalid` (403), `too_many_invitations` (409) and `signup_unavailable` (503). `tests/signup.rs` runs them over HTTP. The contract is [`docs/api/signup.md`](../../../docs/api/signup.md).
+`src/signup.rs` holds the handlers behind `createInvitation` (`POST /api/admin/invitations`), `listInvitations` (`GET /api/admin/invitations`), `revokeInvitation` (`DELETE /api/admin/invitations/{invitationId}`) and `redeemInvitation` (`POST /api/me/invitation`). The first three need `admin`. The token is in the answer of `createInvitation` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `signup_disabled` (404), `signup_closed` (403, from the gate when a person starts a run), `invitation_invalid` (403), `too_many_invitations` (409) and `signup_unavailable` (503). The operator's hook adds `signup_denied` (403) and `signup_hook_unavailable` (503). `tests/signup.rs` runs them over HTTP. The contract is [`docs/api/signup.md`](../../../docs/api/signup.md).
 
 ## The kill switch (issue #295)
 

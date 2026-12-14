@@ -56,7 +56,7 @@ webhook secrets of a role that serves no routes are not resolved (a worker is no
 Every object has `additionalProperties: false`. The doc comment of a key is its description, so an editor shows it.
 A test compares the generated schema with the file and fails on any difference.
 Regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema` and review the diff.
-The same test lists the secret fields of the schema and asserts they are the twenty-eight the contract names.
+The same test lists the secret fields of the schema and asserts they are the twenty-nine the contract names.
 They are:
 
 * the eight of ADR 0034, and the two credentials of the S3 store (ADR 0032);
@@ -107,7 +107,7 @@ These sections of it are not on this page:
 
 ## The `signup` section (issue #295)
 
-`Signup` is `{ mode, inviteDays }`. Absent: the gate is off. Written, even as `{}`: `invite_only` for 14 days. The rules refuse `inviteDays` outside 1 to 90. They also refuse a deployment that names people by `sub` or by the edge, because an invitation is for an e-mail address. `tests/signup.rs` has the cases.
+`Signup` is `{ mode, inviteDays, hook? }`. Absent: the gate is off. Written, even as `{}`: `invite_only` for 14 days. The rules refuse `inviteDays` outside 1 to 90. They also refuse a deployment that names people by `sub` or by the edge, because an invitation is for an e-mail address. `signup.hook` is `{ url, secret, timeoutMs }`: `url` is `https`, `secret` is a reference of at least 32 bytes (`Secrets.signup_hook_secret`) and `timeoutMs` is 100 to 10000. It is refused when equal to the thread-tools or sharing secret. [The hook page](../../../docs/api/signup-hook.md) has the contract. `tests/signup.rs` has the cases.
 
 ## The `killSwitch` section (issue #295)
 

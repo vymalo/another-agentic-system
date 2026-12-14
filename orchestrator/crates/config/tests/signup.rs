@@ -5,7 +5,10 @@
 
 mod support;
 
-use orch_config::{DEFAULT_SIGNUP_INVITE_DAYS, MAX_SIGNUP_INVITE_DAYS, Signup, SignupMode};
+use orch_config::{
+    DEFAULT_SIGNUP_HOOK_TIMEOUT_MS, DEFAULT_SIGNUP_INVITE_DAYS, MAX_SIGNUP_INVITE_DAYS, Signup,
+    SignupMode,
+};
 use support::{Fake, lines, load};
 
 const MINIMAL: &str = "\
@@ -86,6 +89,114 @@ fn people_named_by_sub_are_refused() {
         errors
             .iter()
             .any(|l| l.contains("signup") && l.contains("e-mail")),
+        "{errors:?}"
+    );
+}
+
+const HOOK: &str = "signup:\n  hook:\n    url: https://hook.example.test/verify\n    secret: { env: HOOK_SECRET }\n";
+
+fn hook_env() -> Fake {
+    env().env("HOOK_SECRET", &"h".repeat(40))
+}
+
+#[test]
+fn without_a_hook_nothing_of_it_is_read_or_rendered() {
+    let valid = load(&format!("{MINIMAL}signup: {{}}\n"), &env()).unwrap();
+    assert!(valid.secrets.signup_hook_secret.is_none());
+    let json = serde_json::to_value(valid.config.effective()).unwrap();
+    assert!(json["signup"].get("hook").is_none());
+}
+
+#[test]
+fn a_hook_is_read_with_its_default_timeout_and_its_secret_by_reference() {
+    let valid = load(&format!("{MINIMAL}{HOOK}"), &hook_env()).unwrap();
+    let hook = valid.config.signup.as_ref().unwrap().hook.clone().unwrap();
+    assert_eq!(hook.url, "https://hook.example.test/verify");
+    assert_eq!(hook.timeout_ms, DEFAULT_SIGNUP_HOOK_TIMEOUT_MS);
+    assert_eq!(
+        valid.secrets.signup_hook_secret.as_ref().unwrap().expose(),
+        "h".repeat(40)
+    );
+    // the reference is rendered, the value never
+    let shown = serde_json::to_string(&valid.config.effective()).unwrap();
+    assert!(shown.contains("HOOK_SECRET") && !shown.contains(&"h".repeat(40)));
+    let timed = load(&format!("{MINIMAL}{HOOK}    timeoutMs: 250\n"), &hook_env()).unwrap();
+    assert_eq!(timed.config.signup.unwrap().hook.unwrap().timeout_ms, 250);
+}
+
+#[test]
+fn a_bad_hook_is_refused_naming_the_key() {
+    for (body, key) in [
+        (
+            "    url: http://hook.example.test/verify\n    secret: { env: HOOK_SECRET }\n",
+            "signup.hook.url",
+        ),
+        (
+            "    url: https://u:p@hook.example.test/\n    secret: { env: HOOK_SECRET }\n",
+            "signup.hook.url",
+        ),
+        (
+            "    url: https://hook.example.test/#x\n    secret: { env: HOOK_SECRET }\n",
+            "signup.hook.url",
+        ),
+        (
+            "    url: not a url\n    secret: { env: HOOK_SECRET }\n",
+            "signup.hook.url",
+        ),
+        (
+            "    url: https://hook.example.test/\n    secret: { env: HOOK_SECRET }\n    timeoutMs: 99\n",
+            "signup.hook.timeoutMs",
+        ),
+        (
+            "    url: https://hook.example.test/\n    secret: { env: HOOK_SECRET }\n    timeoutMs: 10001\n",
+            "signup.hook.timeoutMs",
+        ),
+        (
+            "    url: https://hook.example.test/\n    secret: { env: HOOK_SECRET }\n    timeoutMs: 0\n",
+            "signup.hook",
+        ),
+        (
+            "    url: https://hook.example.test/\n    secret: { env: NOT_SET }\n",
+            "signup.hook.secret",
+        ),
+        (
+            "    url: https://hook.example.test/\n    secret: { env: SHORT }\n",
+            "signup.hook.secret",
+        ),
+        ("    url: https://hook.example.test/\n", "signup.hook"),
+        ("    secret: { env: HOOK_SECRET }\n", "signup.hook"),
+        (
+            "    url: https://hook.example.test/\n    secret: plain-text-secret-plain-text-secret-xx\n",
+            "signup.hook",
+        ),
+        (
+            "    url: https://hook.example.test/\n    secret: { env: HOOK_SECRET }\n    followRedirects: true\n",
+            "signup.hook",
+        ),
+    ] {
+        let errors = lines(load(
+            &format!("{MINIMAL}signup:\n  hook:\n{body}"),
+            &hook_env().env("SHORT", "short"),
+        ));
+        assert!(
+            errors.iter().any(|l| l.contains(key)),
+            "{body} should be refused naming {key}: {errors:?}"
+        );
+        assert!(
+            errors.iter().all(|l| !l.contains("plain-text-secret")),
+            "no value is quoted: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn the_hook_secret_is_not_the_secret_of_another_purpose() {
+    let text = format!("{MINIMAL}{HOOK}threadTools:\n  secret: {{ env: HOOK_SECRET }}\n");
+    let errors = lines(load(&text, &hook_env()));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.contains("signup.hook.secret") && l.contains("threadTools.secret")),
         "{errors:?}"
     );
 }

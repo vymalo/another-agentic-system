@@ -55,7 +55,7 @@ const referencePage = { text: "Chat API reference", link: "/api/reference" };
 const apiPages: { text: string; link: string }[] = [
   { text: "API index", link: "/api/" },
   page("api/more-contracts"),
-  ...["api-catalog", "attachments", "chat-rpc", "files", "history", "memory-v1", "message-parts-v1", "message-text-v1", "missions-v1", "notifications-v1", "projects-v1", "prompts-v1", "schedules-v1", "signed-tool-requests-v1", "team-checkpoints-v1", "team-dispatch-v1", "team-handoffs-v1", "team-reading-v1", "teams-v1", "thread-markdown-v1", "thread-search-v1", "webhooks", "windows-v1", "wire-v1"].map((f) => page(`api/${f}`)),
+  ...["api-catalog", "artifact-versions-v1", "attachments", "chat-rpc", "files", "history", "memory-v1", "message-parts-v1", "message-text-v1", "missions-v1", "notifications-v1", "projects-v1", "prompts-v1", "schedules-v1", "signed-tool-requests-v1", "team-checkpoints-v1", "team-dispatch-v1", "team-handoffs-v1", "team-reading-v1", "teams-v1", "thread-markdown-v1", "thread-search-v1", "webhooks", "windows-v1", "wire-v1"].map((f) => page(`api/${f}`)),
 ];
 // Reference > Extensions: only the extensions. The index first, then each contract page its table links, in the table's
 // order (a page that two rows share is listed once), then the AG-UI binding and A2UI, which is a section of one of its parts (a page of the folder agui/).
@@ -69,7 +69,7 @@ const extensionPages = [
   { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui#a2ui-generative-ui` },
 ];
 // Reference > Configuration: what an operator sets or a deployment must honour.
-const configurationPages = ["config", "client-version", "model-injector", "signup", "kill-switch", "limits", "api-keys"].map((f) => page(`api/${f}`));
+const configurationPages = ["config", "client-version", "model-injector", "signup", "signup-hook", "kill-switch", "limits", "api-keys"].map((f) => page(`api/${f}`));
 
 // Every page of docs/api/ must be placed: a page in none of the groups would be on the site and in no sidebar.
 {

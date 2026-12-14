@@ -21,7 +21,7 @@ The App is the same one the coder uses. The orchestrator holds its client secret
 | `links.github.leaseTtlSecs` | 60 to 3600, `600`. Seconds a lease of the person's access token lasts. Used when an agent has a `person.agents.<id>.leaseKey` | now |
 | `links.github.redirectUris` | 1 to 8 pages the browser may come back to. Each is `https`, or `http` on `127.0.0.1` or `[::1]` with a port (a desktop app's listener). A request names one of them exactly. List each one as a callback URL of the App | now |
 
-`links.github.clientSecret` is one more of the secrets of the contract, which `the_secrets_are_the_twenty_eight_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup with an error that names the key and never its text.
+`links.github.clientSecret` is one more of the secrets of the contract, which `the_secrets_are_the_twenty_nine_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup with an error that names the key and never its text.
 
 *Built 2026-12-14, the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md).* The lease route hands the token to a coder for one job. It is `POST /thread-tools/{threadId}/person/lease` on the thread-tools surface, and an agent that holds a [lease key](person.md) may call it. The token is refreshed first when it would end within the lease, so a lease is never longer than the token. See [the lease](../person-v1/the-lease.md).
 

@@ -129,6 +129,26 @@ impl SignupInvites for PgSignupInvites {
         .transpose()
     }
 
+    async fn redeemable(
+        &self,
+        id: InvitationId,
+        person: &UserId,
+        now: Timestamp,
+    ) -> Result<bool, SignupError> {
+        let (found,): (bool,) = query_as(
+            "SELECT EXISTS (SELECT 1 FROM signup_invitations \
+               WHERE id = $1 AND email = $2 AND redeemed_at IS NULL AND revoked_at IS NULL \
+                 AND expires_at > $3)",
+        )
+        .bind(id.0)
+        .bind(person.as_str())
+        .bind(to_db(now))
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(found)
+    }
+
     async fn redeem(
         &self,
         id: InvitationId,

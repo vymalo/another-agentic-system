@@ -755,10 +755,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     if let Some(signup) = cfg.signup.as_ref()
         && cfg.role.runs_control_plane()
     {
-        app_config.signup = Some(orch_app::SignupSettings::new(
+        let mut settings = orch_app::SignupSettings::new(
             orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
             signup.invite_days,
-        ));
+        );
+        // The operator's verification hook (`signup.hook`): built here so that a client that cannot be made
+        // stops the process at startup (78), and not at a person's first redemption.
+        if let Some(hook) = cfg.signup_hook.clone() {
+            let hook = orch_signup_hook::HttpHook::new(hook).map_err(|e| ConfigError::Invalid {
+                var: "signup.hook",
+                reason: e.to_string(),
+            })?;
+            settings = settings.with_hook(Arc::new(hook));
+            tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
+        }
+        app_config.signup = Some(settings);
     }
     // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
     // store's own pool, by a process that serves routes. Without the section nothing is read and no answer
