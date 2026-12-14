@@ -8,6 +8,9 @@
 //! | `GET /api/me/devices` | `listMyDevices` | `thread.read` | 200 `{devices: [{id, channel, platform, label, createdAt, lastPushAt?}]}` |
 //! | `POST /api/me/devices` | `registerDevice` | `thread.read` | 201 `{id}` |
 //! | `DELETE /api/me/devices/{deviceId}` | `deleteDevice` | `thread.read` | 204 |
+//! | `POST /api/me/devices/{deviceId}/test` | `sendTestPush` | `thread.read` | 202 |
+//! | `GET`, `PUT /api/me/notification-settings` | `getNotificationSettings`, `putNotificationSettings` | `thread.read` | 200 `{level, language}` |
+//! | `GET`, `PUT /api/threads/{threadId}/notifications` | `getThreadNotifications`, `putThreadNotifications` | `thread.read` | 200 `{level}` |
 //!
 //! **No answer carries an address**, and no request is echoed: the body of a registration holds an endpoint and
 //! two keys, so it is read without serde's messages (which would quote a value), an unknown member is refused
@@ -122,6 +125,137 @@ pub(crate) async fn delete<P: Ports>(
     Ok(response)
 }
 
+/// Contract `NotificationSettings`: the person's level and the language of the fixed text.
+#[derive(Serialize)]
+struct SettingsView {
+    level: &'static str,
+    language: String,
+}
+
+/// Contract `ThreadNotification`: the thread's own level, or `inherit`.
+#[derive(Serialize)]
+struct ThreadView {
+    level: &'static str,
+}
+
+/// How many test pushes a person may send: a burst of five, and one more every 12 seconds, in this process.
+pub(crate) const TEST_PUSH_LIMITS: crate::AuthorizeLimits = crate::AuthorizeLimits {
+    burst: 5,
+    refill: std::time::Duration::from_secs(12),
+};
+
+/// `POST /api/me/devices/{deviceId}/test` (`sendTestPush`): one push of kind `test` to the caller's device, in
+/// one try. 202 when the push service accepted it. Limited per person: 429 `rate_limited` with `Retry-After`,
+/// before anything else is looked at. 404 `notifications_disabled`, or for a device that is not the caller's;
+/// 409 `no_sealed_address`, `device_gone` or `push_refused`; 422 `channel_unavailable`; 503
+/// `push_unavailable`.
+pub(crate) async fn test<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    if let Err(limited) = state.test_push.admit(&principal.user) {
+        let mut response = Problem::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many test pushes: try again shortly",
+        )
+        .with_code("rate_limited")
+        .into_response();
+        let headers = response.headers_mut();
+        headers.insert(
+            header::RETRY_AFTER,
+            HeaderValue::from(limited.retry_after_secs),
+        );
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return Ok(response);
+    }
+    let id = uuid::Uuid::parse_str(&id)
+        .map(DeviceId)
+        .map_err(|_| orch_app::AppError::NotFound)?;
+    let app = Arc::clone(&state.app);
+    // a push that was handed over and a device that was dropped must not be undone by a hung-up client
+    to_the_end(async move { app.test_device(&principal, id).await }).await?;
+    let mut response = StatusCode::ACCEPTED.into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+/// `GET /api/me/notification-settings` (`getNotificationSettings`): `{level, language}`; `all` and `en` until
+/// the person changes them.
+pub(crate) async fn get_settings<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult<Response> {
+    let settings = state.app.notification_settings(&principal).await?;
+    Ok(no_store(StatusCode::OK, settings_view(&settings)))
+}
+
+/// `PUT /api/me/notification-settings` (`putNotificationSettings`): body `{level, language?}`; the settings
+/// now kept. 422 `invalid_level` or `invalid_language`.
+pub(crate) async fn put_settings<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    SecretBody(mut body): SecretBody,
+) -> ApiResult<Response> {
+    only(&body, &["level", "language"])?;
+    let level = required(&mut body, "level")?;
+    let language = text(&mut body, "language")?;
+    let settings = state
+        .app
+        .set_notification_settings(&principal, &level, language.as_deref())
+        .await?;
+    Ok(no_store(StatusCode::OK, settings_view(&settings)))
+}
+
+fn settings_view(settings: &orch_ports::NotificationSettings) -> SettingsView {
+    SettingsView {
+        level: settings.level.as_str(),
+        language: settings.language.as_str().to_owned(),
+    }
+}
+
+/// `GET /api/threads/{threadId}/notifications` (`getThreadNotifications`): `{level}`; `inherit` until the
+/// person sets one. A thread that is not the caller's is 404.
+pub(crate) async fn get_thread<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(thread): Path<String>,
+) -> ApiResult<Response> {
+    let thread = crate::routes::parse_thread_id(&thread)?;
+    let level = state.app.thread_notification(&principal, thread).await?;
+    Ok(no_store(
+        StatusCode::OK,
+        ThreadView {
+            level: level.as_str(),
+        },
+    ))
+}
+
+/// `PUT /api/threads/{threadId}/notifications` (`putThreadNotifications`): body `{level}`, one of `all`,
+/// `needs_you`, `off` and `inherit`; the level now kept. 422 `invalid_level`.
+pub(crate) async fn put_thread<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(thread): Path<String>,
+    SecretBody(mut body): SecretBody,
+) -> ApiResult<Response> {
+    let thread = crate::routes::parse_thread_id(&thread)?;
+    only(&body, &["level"])?;
+    let level = required(&mut body, "level")?;
+    let level = state
+        .app
+        .set_thread_notification(&principal, thread, &level)
+        .await?;
+    Ok(no_store(
+        StatusCode::OK,
+        ThreadView {
+            level: level.as_str(),
+        },
+    ))
+}
+
 // ---------------------------------------------------------------------------- the request
 
 fn bad(sentence: &'static str) -> Problem {
@@ -218,6 +352,25 @@ pub(crate) fn device_problem(refusal: &DeviceRefusal) -> (Problem, Option<u64>) 
             StatusCode::SERVICE_UNAVAILABLE,
             Some("notifications_unavailable"),
             Some(crate::problem::RETRY_AFTER_UNAVAILABLE),
+        ),
+        DeviceRefusal::InvalidLevel => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("invalid_level"),
+            None,
+        ),
+        DeviceRefusal::InvalidLanguage => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("invalid_language"),
+            None,
+        ),
+        DeviceRefusal::NoSealedAddress => (StatusCode::CONFLICT, Some("no_sealed_address"), None),
+        DeviceRefusal::DeviceGone => (StatusCode::CONFLICT, Some("device_gone"), None),
+        // 409 and not 502: a procedure turns a 5xx other than 503 and 504 into an internal error
+        DeviceRefusal::PushRefused => (StatusCode::CONFLICT, Some("push_refused"), None),
+        DeviceRefusal::PushBusy { retry_after_secs } => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Some("push_unavailable"),
+            Some(retry_after_secs.unwrap_or(crate::problem::RETRY_AFTER_UNAVAILABLE)),
         ),
         // a refusal added later: a bug until it is mapped
         _ => (StatusCode::INTERNAL_SERVER_ERROR, None, None),

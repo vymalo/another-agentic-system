@@ -186,6 +186,7 @@ async fn drive(client: chat::client::Client, thread: &str) {
             threadId: thread.to_owned(),
             lastEventId: None,
             mode: None,
+            deviceId: None,
         })
         .await
         .unwrap();

@@ -61,6 +61,7 @@ mod identity;
 mod limits;
 mod links;
 mod notify;
+mod settings;
 mod signup;
 mod uploads;
 pub use account::{
@@ -83,6 +84,7 @@ pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
 pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
+pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
 pub use signup::{
     CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
     SignupRefusal, SignupSettings, SignupStore,

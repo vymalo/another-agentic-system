@@ -43,10 +43,15 @@ import {
   configure as configureDevices,
   type Devices,
   deleteDevice,
+  getNotificationSettings,
+  getThreadNotifications,
   listMyDevices,
   newDevices,
   notificationsConfig,
+  putNotificationSettings,
+  putThreadNotifications,
   registerDevice,
+  sendTestPush,
 } from "./devices";
 import { FILES, fileHeaders } from "./files";
 import {
@@ -2528,6 +2533,33 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (device && method === "DELETE") {
         return reply(res, deleteDevice(devices, may, decodeURIComponent(device[1] ?? "")));
       }
+      const test = /^\/api\/me\/devices\/([^/]+)\/test$/.exec(path);
+      if (test && method === "POST") {
+        return reply(res, sendTestPush(devices, may, decodeURIComponent(test[1] ?? "")));
+      }
+    }
+    // The person's notification settings and a thread's own level (ADR 0077, slice N3d).
+    if (path === "/api/me/notification-settings") {
+      const devices = registryOf(sessionOf(req)).devices;
+      const may = holds(meOf(req), "thread.read");
+      if (method === "GET") return reply(res, getNotificationSettings(devices, may));
+      if (method === "PUT") {
+        return reply(res, putNotificationSettings(devices, may, await readBody(req)));
+      }
+    }
+    const threadNotifications = /^\/api\/threads\/([^/]+)\/notifications$/.exec(path);
+    if (threadNotifications && (method === "GET" || method === "PUT")) {
+      const devices = registryOf(sessionOf(req)).devices;
+      const may = holds(meOf(req), "thread.read");
+      const id = decodeURIComponent(threadNotifications[1] ?? "");
+      // the permission and the deployment come before the thread, as in the orchestrator
+      if (may && devices.config.enabled && !owned(req, res, id)) return;
+      return reply(
+        res,
+        method === "GET"
+          ? getThreadNotifications(devices, may, id)
+          : putThreadNotifications(devices, may, id, await readBody(req)),
+      );
     }
     // The sign-up gate (issue #295): the mock models a deployment with no `signup` section, so each of the four
     // procedures is a 404 `signup_disabled`, as the orchestrator answers it.

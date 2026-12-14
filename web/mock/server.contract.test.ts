@@ -7440,6 +7440,131 @@ describe("a person's push devices (ADR 0077), as the mock does them", () => {
     expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).devices).toEqual([]);
   });
 
+  it("the settings are all and English until changed, then what was put", async () => {
+    type Settings = components["schemas"]["NotificationSettings"];
+    const SETTINGS = "/api/me/notification-settings";
+    const who = await session();
+    expect(await ok<Settings>(SETTINGS, "get", await send("GET", SETTINGS, who))).toEqual({
+      level: "all",
+      language: "en",
+    });
+    const put = await ok<Settings>(
+      SETTINGS,
+      "put",
+      await send("PUT", SETTINGS, who, { level: "needs_you" }),
+    );
+    expect(put).toEqual({ level: "needs_you", language: "en" });
+    expect(await ok<Settings>(SETTINGS, "get", await send("GET", SETTINGS, who))).toEqual(put);
+    await refused(
+      SETTINGS,
+      "put",
+      await send("PUT", SETTINGS, who, { level: "inherit" }),
+      422,
+      "invalid_level",
+    );
+    await refused(
+      SETTINGS,
+      "put",
+      await send("PUT", SETTINGS, who, { level: "all", language: "fr" }),
+      422,
+      "invalid_language",
+    );
+    await refused(SETTINGS, "put", await send("PUT", SETTINGS, who, { level: 1 }), 400);
+    expect(await ok<Settings>(SETTINGS, "get", await send("GET", SETTINGS, who))).toEqual(put);
+    const off = await session("user", { enabled: false });
+    await refused(SETTINGS, "get", await send("GET", SETTINGS, off), 404, "notifications_disabled");
+    const none = await session("no-access");
+    await refused(SETTINGS, "get", await send("GET", SETTINGS, none), 403, "no_access");
+  });
+
+  it("a thread's level is inherit until set, and a thread of another person is a 404", async () => {
+    type Level = components["schemas"]["ThreadNotification"];
+    const ONE_THREAD = "/api/threads/{threadId}/notifications";
+    const who = await session();
+    const { threadId: id } = await startThread("hello");
+    const at = `/api/threads/${id}/notifications`;
+    expect(await ok<Level>(ONE_THREAD, "get", await send("GET", at, who))).toEqual({
+      level: "inherit",
+    });
+    for (const level of ["off", "needs_you", "all", "inherit"]) {
+      const put = await ok<Level>(ONE_THREAD, "put", await send("PUT", at, who, { level }));
+      expect(put).toEqual({ level });
+      expect(await ok<Level>(ONE_THREAD, "get", await send("GET", at, who))).toEqual({ level });
+    }
+    await refused(
+      ONE_THREAD,
+      "put",
+      await send("PUT", at, who, { level: "loud" }),
+      422,
+      "invalid_level",
+    );
+    await refused(
+      ONE_THREAD,
+      "get",
+      await send("GET", "/api/threads/not-a-thread/notifications", who),
+      404,
+    );
+  });
+
+  it("a test push is accepted, goes only to the person's own device, and tells why it cannot go", async () => {
+    const TEST = "/api/me/devices/{deviceId}/test";
+    const who = await session();
+    const made = await ok<Registered>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a")),
+    );
+    await ok(TEST, "post", await send("POST", `${LIST}/${made.id}/test`, who));
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(listed.devices[0]?.lastPushAt).toBeDefined();
+    for (const id of [made.id.replace(/.$/, "f"), "not-an-id"]) {
+      await refused(TEST, "post", await send("POST", `${LIST}/${id}/test`, who), 404);
+    }
+    const foreign = await session("user", { enabled: true, foreignDevice: true });
+    await refused(
+      TEST,
+      "post",
+      await send("POST", `${LIST}/0198c2d4-0000-7000-8000-000000000001/test`, foreign),
+      404,
+    );
+    for (const [service, status, code] of [
+      ["refuses", 409, "push_refused"],
+      ["busy", 503, "push_unavailable"],
+      ["gone", 409, "device_gone"],
+    ] as const) {
+      const w = await session("user", { enabled: true, service });
+      const device = await ok<Registered>(
+        LIST,
+        "post",
+        await send("POST", LIST, w, subscription("a")),
+      );
+      const res = await send("POST", `${LIST}/${device.id}/test`, w);
+      await refused(TEST, "post", res, status, code);
+      const after = await ok<Listing>(LIST, "get", await send("GET", LIST, w));
+      expect(after.devices).toHaveLength(service === "gone" ? 0 : 1);
+    }
+  });
+
+  it("the sixth test push in a row is a 429", async () => {
+    const TEST = "/api/me/devices/{deviceId}/test";
+    const who = await session();
+    const made = await ok<Registered>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, subscription("a")),
+    );
+    for (let n = 0; n < 5; n++) {
+      await ok(TEST, "post", await send("POST", `${LIST}/${made.id}/test`, who));
+    }
+    await refused(
+      TEST,
+      "post",
+      await send("POST", `${LIST}/${made.id}/test`, who),
+      429,
+      "rate_limited",
+    );
+  });
+
   it("a channel this build does not take is a 422, a bad body a 400, the eleventh device a 409 and a store that is down a 503", async () => {
     const who = await session();
     await refused(

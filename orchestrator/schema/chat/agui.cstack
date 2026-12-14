@@ -55,8 +55,10 @@ procedure runAgent(agentId: String, body: Json, promptUserSignature: String?): A
   @allow(auth() != null)
   @stream
 
-// GET /agui/threads/{threadId}/connect. lastEventId is the Last-Event-ID header.
-procedure connectThread(threadId: String, lastEventId: Int?, mode: ConnectMode?): AguiFrame[]
+// GET /agui/threads/{threadId}/connect. lastEventId is the Last-Event-ID header. deviceId is the X-Vymalo-Device header:
+// the id of the caller's push device that shows the thread, which then gets no push for it while the stream is open
+// (ADR 0077). One that is not the caller's is ignored.
+procedure connectThread(threadId: String, lastEventId: Int?, mode: ConnectMode?, deviceId: String?): AguiFrame[]
   @allow(auth() != null)
   @stream
 

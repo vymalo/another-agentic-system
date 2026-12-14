@@ -1950,7 +1950,7 @@
         "orphanFilesDays": {
           "$ref": "#/$defs/RetentionAge",
           "default": 90,
-          "description": "Objects of the artifact store that no artifact names, older than this."
+          "description": "Objects of the artifact store that no artifact names, older than this. Below 7 days it is refused: a presigned upload URL can live that long."
         },
         "sweepIntervalSecs": {
           "default": 600,
@@ -2218,7 +2218,7 @@
     },
     "ServerCors": {
       "additionalProperties": false,
-      "description": "The origins that may call this API from a page of their own (`server.cors`, ADR 0047). The answer allows the methods of the API, the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version`, exposes `WWW-Authenticate`, `Date` and `Content-Disposition`, and **never credentials**: a cross-origin caller sends a DPoP-bound token, never a cookie.",
+      "description": "The origins that may call this API from a page of their own (`server.cors`, ADR 0047). The answer allows the methods of the API, the request headers `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision`, `X-Client-Version` and `X-Vymalo-Device`, exposes `WWW-Authenticate`, `Date` and `Content-Disposition`, and **never credentials**: a cross-origin caller sends a DPoP-bound token, never a cookie.",
       "properties": {
         "allowedOrigins": {
           "description": "Each an origin compared exactly with the request's `Origin`: `scheme://host[:port]`, with no path, query, fragment, credentials or trailing slash, for example `tauri://localhost` or `http://tauri.localhost`. Never `*` or `null`. In production `http://` is refused, but for `localhost`, `127.0.0.1`, `[::1]` and a name under `.localhost` (Tauri's own on Windows and Android).",

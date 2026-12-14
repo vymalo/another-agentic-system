@@ -75,3 +75,65 @@ mutation procedure registerDevice(body: RegisterDeviceRequest): RegisteredDevice
 // device of another person is a 404, whoever asks.
 mutation procedure deleteDevice(deviceId: String): NoContent
   @allow(auth() != null)
+
+enum NotifyLevel {
+  all
+  needs_you
+  off
+}
+
+/// A thread's own level, or `inherit` to follow the person's.
+enum ThreadNotifyLevel {
+  all
+  needs_you
+  off
+  inherit
+}
+
+/// How much a person wants to hear, and the language of the fixed text of a push. `all` and `en` until they change it.
+/// The only language is `en`.
+type NotificationSettings {
+  level NotifyLevel
+  language String
+}
+
+/// `level` is `all`, `needs_you` or `off`, else 422 `invalid_level`. `language` is optional and `en` when left out;
+/// another is 422 `invalid_language`. Both are text here so that a wrong word is told by its code.
+type NotificationSettingsRequest {
+  level String
+  language String?
+}
+
+type ThreadNotification {
+  level ThreadNotifyLevel
+}
+
+/// `level` is `all`, `needs_you`, `off` or `inherit`, else 422 `invalid_level`.
+type ThreadNotificationRequest {
+  level String
+}
+
+// POST /api/me/devices/{deviceId}/test (202). One push of kind `test` to the person's device, now, in one try; it
+// has no `thread` and lives 60 seconds. Limited per person (429 `rate_limited`). 404 `notifications_disabled` or a
+// device that is not theirs, 409 `no_sealed_address`, `device_gone` (the device is removed) or `push_refused`, 422
+// `channel_unavailable`, 503 `push_unavailable`.
+mutation procedure sendTestPush(deviceId: String): NoContent
+  @allow(auth() != null)
+
+// GET /api/me/notification-settings. 404 `notifications_disabled`.
+procedure getNotificationSettings(): NotificationSettings
+  @allow(auth() != null)
+
+// PUT /api/me/notification-settings. Replaces the settings and answers them. 404 `notifications_disabled`, 422
+// `invalid_level` or `invalid_language`.
+mutation procedure putNotificationSettings(body: NotificationSettingsRequest): NotificationSettings
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}/notifications. `inherit` until the person sets a level. A thread that is not theirs is
+// a 404.
+procedure getThreadNotifications(threadId: String): ThreadNotification
+  @allow(auth() != null)
+
+// PUT /api/threads/{threadId}/notifications. Answers the level now kept (`inherit` included). 422 `invalid_level`.
+mutation procedure putThreadNotifications(threadId: String, body: ThreadNotificationRequest): ThreadNotification
+  @allow(auth() != null)

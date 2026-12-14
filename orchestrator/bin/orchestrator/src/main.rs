@@ -112,6 +112,10 @@ fn exit_code(err: &anyhow::Error) -> u8 {
         if let Some(Fatal::Listen { .. }) = cause.downcast_ref::<Fatal>() {
             return EX_OSERR;
         }
+        // The bucket's lifecycle rule could not be read: the bucket is down, not misconfigured.
+        if let Some(Fatal::LifecycleRule(_)) = cause.downcast_ref::<Fatal>() {
+            return EX_UNAVAILABLE;
+        }
         // A component (the HTTP server, the dispatcher) stopped, ended early or panicked.
         if cause.downcast_ref::<HostError>().is_some() {
             return EX_SOFTWARE;

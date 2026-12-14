@@ -56,6 +56,8 @@ type Schemas = {
   CreatedApiKey: Absent<M.CreatedApiKey>;
   MyApiKeys: Absent<M.MyApiKeys>;
   RegisteredDevice: Absent<M.RegisteredDevice>;
+  NotificationSettings: Absent<M.NotificationSettings>;
+  ThreadNotification: Absent<M.ThreadNotification>;
   PublicConfig: Absent<M.PublicConfig>;
   DeletedGithubLink: Absent<M.DeletedGithubLink>;
   StartedGithubLink: Absent<M.StartedGithubLink>;

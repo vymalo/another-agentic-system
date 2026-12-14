@@ -7,7 +7,7 @@ mod support;
 
 use orch_config::{
     DEFAULT_RETENTION_DAYS, DEFAULT_SWEEP_INTERVAL_SECS, INBOX_REDELIVERY_FLOOR_DAYS,
-    MAX_RETENTION_DAYS, RetentionAge, RetentionFiles,
+    MAX_RETENTION_DAYS, ORPHAN_FILES_FLOOR_DAYS, RetentionAge, RetentionFiles,
 };
 use support::{Fake, lines, load};
 
@@ -86,7 +86,7 @@ fn every_class_has_a_key_of_its_own() {
 #[test]
 fn forever_keeps_a_class_and_the_ends_of_the_range_are_valid() {
     let r = load(
-        &with("  agentJournalDays: forever\n  inboxDays: forever\n  orphanFilesDays: 1\n  filesDays: 36500\n"),
+        &with("  agentJournalDays: forever\n  inboxDays: forever\n  orphanFilesDays: 7\n  filesDays: 36500\n"),
         &env(),
     )
     .unwrap()
@@ -94,7 +94,7 @@ fn forever_keeps_a_class_and_the_ends_of_the_range_are_valid() {
     .retention;
     assert_eq!(r.agent_journal_days, RetentionAge::Forever);
     assert_eq!(r.inbox_days, RetentionAge::Forever);
-    assert_eq!(r.orphan_files_days, RetentionAge::Days(1));
+    assert_eq!(r.orphan_files_days, RetentionAge::Days(7));
     assert_eq!(r.files_days, RetentionAge::Days(MAX_RETENTION_DAYS));
     assert_eq!(RetentionAge::Forever.days(), None);
     assert_eq!(RetentionAge::Days(3).days(), Some(3));
@@ -265,8 +265,21 @@ fn the_floor_itself_ninety_days_and_forever_start() {
 #[test]
 fn the_floor_is_about_the_inbox_alone() {
     load(
-        &with_webhooks("  agentJournalDays: 1\n  filesDays: 1\n  orphanFilesDays: 1\n"),
+        &with_webhooks("  agentJournalDays: 1\n  filesDays: 1\n"),
         &env(),
     )
     .unwrap();
+}
+
+#[test]
+fn an_orphan_age_below_a_presigned_upload_url_life_is_refused() {
+    assert_eq!(ORPHAN_FILES_FLOOR_DAYS, 7);
+    for bad in ["1", "6"] {
+        let line = only(&with(&format!("  orphanFilesDays: {bad}\n")));
+        assert!(line.starts_with("retention.orphanFilesDays: "), "{line}");
+        assert!(line.contains("7 days"), "{line}");
+    }
+    for ok in ["7", "90", "forever"] {
+        load(&with(&format!("  orphanFilesDays: {ok}\n")), &env()).unwrap();
+    }
 }

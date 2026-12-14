@@ -26,10 +26,10 @@ use crate::types::{
     MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
     MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_PERSON_ASSERTION_TTL_SECS,
-    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, Person, Prompt, Provisioner,
-    ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
-    UserSecrets, UserToolServers,
+    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
+    Person, Prompt, Provisioner, ProvisionerCredentials, Push, RetentionAge, RetentionFiles,
+    SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Signup, Surface, ToolServer,
+    ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -882,6 +882,21 @@ impl Checker<'_> {
                     ),
                 );
             }
+        }
+
+        // retention.orphanFilesDays: a presigned upload URL can live seven days, and the object it
+        // writes is named by no artifact until the run says so, so a younger age would remove a
+        // file still on its way in
+        if let RetentionAge::Days(days) = cfg.retention.orphan_files_days
+            && days < ORPHAN_FILES_FLOOR_DAYS
+        {
+            self.invalid(
+                "retention.orphanFilesDays",
+                format!(
+                    "below {ORPHAN_FILES_FLOOR_DAYS} days, the life of a presigned upload URL: an \
+                     upload still in flight would be removed; raise it or write forever"
+                ),
+            );
         }
 
         // retention.files (ADR 0094, decision 2): the lifecycle rule is the bucket's, so only the S3

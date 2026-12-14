@@ -289,6 +289,8 @@ pub(crate) struct ApiState<P: Ports> {
     pub(crate) links: Arc<AuthorizeLimiter>,
     /// The brake on searching (per person, in this process).
     pub(crate) search: Arc<AuthorizeLimiter>,
+    /// The brake on test pushes (per person, in this process).
+    pub(crate) test_push: Arc<AuthorizeLimiter>,
     /// The searches this process runs at once, for everybody (`search::MAX_CONCURRENT_SEARCHES`).
     pub(crate) search_slots: Arc<tokio::sync::Semaphore>,
     /// [`ApiConfig::signing_clients`].
@@ -306,6 +308,7 @@ impl<P: Ports> Clone for ApiState<P> {
             authorize: Arc::clone(&self.authorize),
             links: Arc::clone(&self.links),
             search: Arc::clone(&self.search),
+            test_push: Arc::clone(&self.test_push),
             search_slots: Arc::clone(&self.search_slots),
             signing_clients: Arc::clone(&self.signing_clients),
             route_prefix: Arc::clone(&self.route_prefix),
@@ -446,6 +449,7 @@ pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
             authorize: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             links: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             search: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
+            test_push: Arc::new(AuthorizeLimiter::new(devices::TEST_PUSH_LIMITS)),
             search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
             // no resource route is served here
             signing_clients: Arc::from([]),
@@ -502,6 +506,7 @@ pub fn router_with_surfaces<P: Ports>(
         authorize: Arc::new(AuthorizeLimiter::new(cfg.authorize_limits)),
         links: Arc::new(AuthorizeLimiter::new(cfg.authorize_limits)),
         search: Arc::new(AuthorizeLimiter::new(cfg.search_limits)),
+        test_push: Arc::new(AuthorizeLimiter::new(devices::TEST_PUSH_LIMITS)),
         search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
         signing_clients: Arc::from(cfg.signing_clients.clone()),
         route_prefix: Arc::from(cfg.route_prefix()),
@@ -676,6 +681,15 @@ pub fn router_with_surfaces<P: Ports>(
                     get(devices::list::<P>).post(devices::register::<P>),
                 )
                 .route("/api/me/devices/{deviceId}", delete(devices::delete::<P>))
+                .route("/api/me/devices/{deviceId}/test", post(devices::test::<P>))
+                .route(
+                    "/api/me/notification-settings",
+                    get(devices::get_settings::<P>).put(devices::put_settings::<P>),
+                )
+                .route(
+                    "/api/threads/{threadId}/notifications",
+                    get(devices::get_thread::<P>).put(devices::put_thread::<P>),
+                )
                 .with_state(state.clone()),
         )
         .merge(
