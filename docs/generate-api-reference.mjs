@@ -101,6 +101,7 @@ const WHAT = {
   getSharedThreadHistory: "Reads a page of a shared thread's history.",
   getAgentCapabilities: "Reads what an agent can do.",
   exportThread: "Streams a thread as one JSON file: its job, binding and whole log.",
+  listThreadArtifacts: "Lists the files a thread's log names, by name, each with its versions. It reads: nothing is written.",
   readArtifact: "Streams a file an agent handed over to a thread the person may read, or says `file_erased` when the age sweep removed it.",
   readSharedArtifact: "Streams a file of a thread shared with the signed-in person, or says `file_erased` when the age sweep removed it.",
   uploadAttachment: "Keeps a file the person sends to one of their threads, and returns its reference.",
