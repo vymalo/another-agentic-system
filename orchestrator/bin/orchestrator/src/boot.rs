@@ -686,12 +686,14 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     // a process that serves routes (the devices, the presence of a stream) or runs workers (the dispatcher that
     // sends).
     #[cfg(feature = "push-webpush")]
-    let devices = crate::push::build_for_role(
+    // Boxed: `push-webpush` is a default feature now, and this await sat inline in the large future of the start-up,
+    // which a debug build (the system e2e stack) gives a stack too large for a tokio worker.
+    let devices = Box::pin(crate::push::build_for_role(
         cfg.role,
         cfg.push.as_ref(),
         &cfg.database_url,
         cfg.database_direct_url.as_deref(),
-    )
+    ))
     .await?;
     // A person's own agents (ANR-806): built from the file here, so that a bad `provisioner` section
     // stops the process at startup (78) and not at a person's first message, and handed to the
