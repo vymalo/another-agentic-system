@@ -155,11 +155,12 @@ CI runs both examples in the `embed` job of `.github/workflows/orchestrator.yml`
 holds `axum`, `sqlx`, `tokio-postgres` or `hyper`: a request from ADR 0076 decision 4, checked on
 the tree rather than on a planted crate.
 
-The `embed-targets` job (E5) builds the embedded set for `aarch64-apple-ios`, `aarch64-linux-android`,
-`aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`, and reports the size of each result in its log and
-its summary. The set is `orch-embed` and `orch-agent-adam` with only `embedded`, the same two trees
-`tools/embedded-deps/check.sh` guards. What it measures is a release staticlib of each, which holds the crate and
-every dependency (SQLite included): an application links that file, and an rlib would say little about its size.
+The `embed-targets` job (E5) builds the embedded set for four targets: `aarch64-apple-ios`,
+`aarch64-linux-android`, `aarch64-apple-darwin` and `x86_64-unknown-linux-gnu`. It reports the size of
+each result in its log and its summary. The set is `orch-embed` and `orch-agent-adam` with only
+`embedded`, the same two trees `tools/embedded-deps/check.sh` guards. The job measures a release
+staticlib of each. A staticlib holds the crate and every dependency, SQLite included. An application
+links that file, so its size is the useful figure; an rlib would say little.
 The figure is a ceiling, because the application's own link strips and dead-strips it. The logic is
 `tools/ci/embed-targets.sh <target>`, which you can run for your host target (Linux, or macOS for the Apple
 targets); Android needs `ANDROID_NDK_HOME`.
