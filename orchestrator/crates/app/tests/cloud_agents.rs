@@ -9,8 +9,8 @@ use orch_app::{
     AppError, CloudAgentDraw, CloudAgentRefusal, CloudAgentService, CloudAgentSettings,
 };
 use orch_core::{
-    CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentState, FormRule, Tier,
-    TierLimits, Timestamp, UserId,
+    CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentSkill,
+    CloudAgentState, FormRule, SkillLimits, Tier, TierLimits, Timestamp, UserId,
 };
 use orch_ports::memory::{FixedTier, MemoryCloudAgentStore, MemoryCloudAgents};
 use orch_ports::{CloudAgentStore, CloudAgents, Principal};
@@ -24,6 +24,7 @@ fn offer() -> CloudAgentOffer {
         kinds: BTreeSet::from([CloudAgentKind::Folder]),
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::from(["websearch".to_owned()]),
+        skills: SkillLimits::default(),
     }
 }
 
@@ -35,6 +36,16 @@ fn form(title: &str) -> CloudAgentForm {
         instructions: "You help.\n".to_owned(),
         model: "m1".to_owned(),
         tool_servers: BTreeSet::from(["websearch".to_owned()]),
+        skills: Vec::new(),
+    }
+}
+
+fn skill(name: &str, text: &str) -> CloudAgentSkill {
+    CloudAgentSkill {
+        name: name.to_owned(),
+        description: format!("Use for {name}."),
+        text: text.to_owned(),
+        files: BTreeMap::new(),
     }
 }
 
@@ -625,4 +636,162 @@ async fn a_listed_entry_carries_the_instructions_and_the_model_of_the_create_and
     let listed = r.service.list(&who("ann")).await.unwrap();
     assert_eq!(listed[0].state, CloudAgentState::Failed);
     assert_eq!(listed[0].instructions, new.instructions);
+}
+
+#[tokio::test]
+async fn a_create_and_an_update_keep_the_skills_and_the_owners_list_carries_their_text() {
+    let r = rig();
+    let mut f = form("One");
+    f.skills = vec![
+        skill("trip-planner", "# Steps\n"),
+        skill("budget", "Add up.\n"),
+    ];
+    let made = r
+        .service
+        .create(&who("ann"), None, &f, draw(1))
+        .await
+        .unwrap();
+    assert_eq!(made.skills, f.skills);
+    let row = r.store.list(&UserId::new("ann")).await.unwrap().remove(0);
+    assert_eq!(row.form.skills, f.skills);
+    let listed = r.service.list(&who("ann")).await.unwrap();
+    assert_eq!(listed[0].skills[0].text, "# Steps\n");
+    // an update replaces the list
+    f.skills = vec![skill("budget", "Add up again.\n")];
+    let updated = r
+        .service
+        .update(&who("ann"), made.id.as_str(), &f)
+        .await
+        .unwrap();
+    assert_eq!(updated.skills, f.skills);
+    let listed = r.service.list(&who("ann")).await.unwrap();
+    assert_eq!(listed[0].skills.len(), 1);
+    assert_eq!(listed[0].skills[0].text, "Add up again.\n");
+    // and none removes them
+    f.skills.clear();
+    r.service
+        .update(&who("ann"), made.id.as_str(), &f)
+        .await
+        .unwrap();
+    assert!(
+        r.service.list(&who("ann")).await.unwrap()[0]
+            .skills
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_form_with_a_bad_skill_is_refused_by_create_and_update_and_nothing_is_kept() {
+    let r = rig();
+    let made = r
+        .service
+        .create(&who("ann"), None, &form("One"), draw(1))
+        .await
+        .unwrap();
+    let too_big = {
+        let mut s = skill("big", "x");
+        s.text = "x".repeat(orch_core::DEFAULT_MAX_SKILL_BYTES + 1);
+        s
+    };
+    let many: Vec<_> = (0..1001).map(|i| skill(&format!("s{i}"), "t")).collect();
+    let cases: Vec<(Vec<CloudAgentSkill>, &str, FormRule)> = vec![
+        (
+            vec![skill("a", "---\nallowed-tools: Bash\n---\nhi")],
+            "skills[0].text",
+            FormRule::Frontmatter,
+        ),
+        (
+            vec![skill("a", "---\nmodel: other\n---\nhi")],
+            "skills[0].text",
+            FormRule::Frontmatter,
+        ),
+        (
+            vec![skill("a", "x"), skill("a", "y")],
+            "skills[1].name",
+            FormRule::Duplicate,
+        ),
+        (
+            vec![skill("Bad Name", "x")],
+            "skills[0].name",
+            FormRule::Format,
+        ),
+        (vec![too_big], "skills[0]", FormRule::TooLong),
+        (many, "skills", FormRule::TooMany),
+    ];
+    for (skills, field, rule) in cases {
+        let mut f = form("Two");
+        f.skills = skills;
+        for err in [
+            r.service.create(&who("ann"), None, &f, draw(2)).await,
+            r.service.update(&who("ann"), made.id.as_str(), &f).await,
+        ] {
+            let CloudAgentRefusal::Invalid(issues) = refusal(err.unwrap_err()) else {
+                panic!("not invalid");
+            };
+            assert!(
+                issues.iter().any(|i| i.field == field && i.rule == rule),
+                "{field} {rule:?} in {issues:?}"
+            );
+        }
+    }
+    assert_eq!(r.store.rows(), 1);
+    assert_eq!(r.service.list(&who("ann")).await.unwrap()[0].title, "One");
+}
+
+#[tokio::test]
+async fn a_member_of_a_shared_kombi_reads_names_and_descriptions_never_the_text() {
+    let r = rig();
+    let mut f = form("One");
+    let mut s = skill("trip-planner", "SECRET-SKILL-TEXT");
+    s.files
+        .insert("references/a.md".into(), "SECRET-SKILL-FILE".into());
+    f.instructions = "SECRET-INSTRUCTIONS\n".into();
+    f.skills = vec![s, skill("budget", "SECRET-OTHER")];
+    let made = r
+        .service
+        .create(&who("ann"), None, &f, draw(1))
+        .await
+        .unwrap();
+    let member = made.member_view();
+    assert_eq!(member.id, made.id);
+    assert_eq!(member.title, "One");
+    assert_eq!(
+        member
+            .skills
+            .iter()
+            .map(|s| (s.name.as_str(), s.description.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("trip-planner", "Use for trip-planner."),
+            ("budget", "Use for budget.")
+        ]
+    );
+    let shown = format!("{member:?} {}", serde_json::to_string(&member).unwrap());
+    for secret in [
+        "SECRET-SKILL-TEXT",
+        "SECRET-SKILL-FILE",
+        "SECRET-OTHER",
+        "SECRET-INSTRUCTIONS",
+    ] {
+        assert!(!shown.contains(secret), "{secret} in {shown}");
+    }
+    // and the owner's view never prints text in its Debug
+    assert!(!format!("{made:?}").contains("SECRET"));
+}
+
+#[tokio::test]
+async fn the_offer_says_the_skill_limits_and_a_deployment_may_change_the_size() {
+    let r = rig();
+    let view = r.service.offer();
+    assert_eq!(view.skills.max_skills, 1000);
+    assert_eq!(view.skills.max_skill_bytes, 256 * 1024);
+    let mut roomy = offer();
+    roomy.skills.max_skill_bytes = 1024 * 1024;
+    let service = CloudAgentService::new(
+        MemoryCloudAgentStore::new(),
+        MemoryCloudAgents::new(),
+        FixedTier(None),
+        CloudAgentSettings::new(roomy, None),
+    );
+    assert_eq!(service.offer().skills.max_skill_bytes, 1024 * 1024);
 }
