@@ -3470,9 +3470,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       lead,
       members: names.map((name) => ({
         name,
-        agentId: "adam",
+        agent: "adam",
         role: `the ${name}`,
-        history: "agent-keeps",
       })),
     } as unknown as Event["data"]);
     append(created.id, "turn_started", orchestrator, { member: lead });

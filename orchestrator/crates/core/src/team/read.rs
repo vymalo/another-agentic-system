@@ -12,12 +12,12 @@
 //!
 //! [ADR 0074]: ../../../../docs/architecture/09-architecture-decisions.md
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
+use super::TeamRoster;
 use super::push::{clean, one_line};
-use super::{Member, MemberName};
 use crate::event::{Event, EventBody};
 use crate::fork::{HistoryEntry, HistoryRole, render_entry, safe_name};
 use crate::ids::ThreadId;
@@ -311,8 +311,7 @@ pub fn page_steps<S: AsRef<str>>(
 /// at the same place on every read of a longer log: a cursor stays good.
 #[derive(Debug, Clone, Default)]
 pub struct StepsFold {
-    members: Vec<Member>,
-    running: BTreeSet<MemberName>,
+    roster: TeamRoster,
     entries: Vec<String>,
 }
 
@@ -325,20 +324,14 @@ impl StepsFold {
     /// Takes the next event of the log. Events must come in order.
     pub fn push(&mut self, event: &Event) {
         match &event.body {
-            EventBody::TeamFormed(d) => self.members.clone_from(&d.members),
-            EventBody::TeamMemberAdded(d) => {
-                self.members.retain(|m| m.name != d.member.name);
-                self.members.push(d.member.clone());
-            }
-            EventBody::TeamMemberRemoved(d) => {
-                self.members.retain(|m| m.name != d.name);
-                self.running.remove(&d.name);
-            }
-            EventBody::TurnStarted(d) => {
-                self.running.insert(d.member.clone());
+            EventBody::TeamFormed(_)
+            | EventBody::TeamMemberAdded(_)
+            | EventBody::TeamMemberRemoved(_)
+            | EventBody::TurnStarted(_) => {
+                self.roster.push(&event.body);
             }
             EventBody::TurnFinished(d) => {
-                self.running.remove(&d.member);
+                self.roster.push(&event.body);
                 if let Some(result) = d.result.as_deref() {
                     self.add(format!("@{} [result]", d.member), result);
                 }
@@ -384,18 +377,10 @@ impl StepsFold {
     /// Who an agent's words are: the one member that agent runs, or the one of its members whose
     /// turn runs, else the agent itself.
     fn who(&self, agent: &str) -> String {
-        let mut of_agent = self.members.iter().filter(|m| m.agent.as_str() == agent);
-        if let (Some(only), None) = (of_agent.next(), of_agent.next()) {
-            return format!("@{}", only.name);
+        match self.roster.member_of(agent) {
+            Some(name) => format!("@{name}"),
+            None => format!("agent.{}", safe_name(agent)),
         }
-        let mut running = self
-            .members
-            .iter()
-            .filter(|m| m.agent.as_str() == agent && self.running.contains(&m.name));
-        if let (Some(only), None) = (running.next(), running.next()) {
-            return format!("@{}", only.name);
-        }
-        format!("agent.{}", safe_name(agent))
     }
 
     fn add(&mut self, name: String, text: &str) {

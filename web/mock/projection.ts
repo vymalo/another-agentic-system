@@ -31,7 +31,7 @@ const SESSION_KINDS: readonly string[] = [
 const isSessionKind = (kind: string): boolean => SESSION_KINDS.includes(kind);
 export type Frame = { id?: number; event: Ev };
 
-/** The seven kinds of a team's log (ADR 0074) that say no frame yet: the hand-off's two and the checkpoint's are the projection's. */
+/** The seven kinds of a team's log (ADR 0074) that say no frame of their own: the hand-off's two, the checkpoint's and the members' (`vymalo.team`) are the projection's. */
 const TEAM_QUIET: ReadonlySet<string> = new Set([
   "team_formed",
   "team_member_added",
@@ -131,7 +131,20 @@ const actorMeta = (e: Event) => actorMetaOf(e.actor);
 
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
-type Invocation = { id: string; event: Event };
+type Invocation = { id: string; event: Event; member?: string };
+
+/** One member of a team thread (ADR 0074): a name, the agent behind it and its role. */
+type TeamMember = { name: string; agent: string; role: string };
+
+/** The members of a team thread and the turns that run (`vymalo.team`, slice T8b). */
+type Roster = { lead?: string; members: TeamMember[]; running: Set<string> };
+
+const teamMemberOf = (v: unknown): TeamMember | null => {
+  if (typeof v !== "object" || v === null) return null;
+  const m = v as Record<string, unknown>;
+  if (typeof m.name !== "string" || typeof m.agent !== "string") return null;
+  return { name: m.name, agent: m.agent, role: typeof m.role === "string" ? m.role : "" };
+};
 
 /**
  * A step of the agent's work that has not ended (ADR 0025): what the projection says about it, so
@@ -456,6 +469,8 @@ export class Projector {
     /** A checkpoint's interrupt (ADR 0074): answered by `decideCheckpoint`, so it too has no questions and no schema. */
     checkpoint?: true;
   } | null = null;
+  /** The members of the team and the turns that run (ADR 0074, `vymalo.team`). */
+  private roster: Roster = { members: [], running: new Set() };
   /** The team's hand-off that waits for the person (ADR 0074): what its card said last. */
   private handoff: HandoffCard | null = null;
   /** How many `handoff_proposed` events the log has had: the number of a proposal written before numbers. */
@@ -1254,6 +1269,66 @@ export class Projector {
     if (opened) this.settle(out);
   }
 
+  /**
+   * Folds a team event into the roster. Returns whether the list of members changed: the moment the
+   * `vymalo.team` card is said again.
+   */
+  private foldRoster(e: Event): boolean {
+    const r = this.roster;
+    const d = e.data as unknown as Record<string, unknown>;
+    switch (e.kind) {
+      case "team_formed": {
+        const members = (Array.isArray(d.members) ? d.members : [])
+          .map(teamMemberOf)
+          .filter((m): m is TeamMember => m !== null);
+        if (members.length === 0) return false;
+        r.members = members;
+        r.lead = typeof d.lead === "string" ? d.lead : undefined;
+        return true;
+      }
+      case "team_member_added": {
+        const m = teamMemberOf(d.member);
+        if (!m) return false;
+        r.members = [...r.members.filter((x) => x.name !== m.name), m];
+        return true;
+      }
+      case "team_member_removed":
+        r.members = r.members.filter((x) => x.name !== d.name);
+        r.running.delete(String(d.name));
+        return true;
+      case "turn_started":
+        r.running.add(String(d.member));
+        return false;
+      case "turn_finished":
+        r.running.delete(String(d.member));
+        return false;
+      default:
+        return false;
+    }
+  }
+
+  /** The member an agent's words are: its one member, or the one of its members whose turn runs. */
+  private memberOf(actor: Event["actor"]): string | undefined {
+    if (actor.type !== "agent") return undefined;
+    const of = this.roster.members.filter((m) => m.agent === actor.name);
+    if (of.length === 1) return of[0]?.name;
+    const running = of.filter((m) => this.roster.running.has(m.name));
+    return running.length === 1 ? running[0]?.name : undefined;
+  }
+
+  /** The members changed: the `vymalo.team` card again, one id (`team`) that replaces. */
+  private onTeamRoster(e: Event, out: Ev[]) {
+    const opened = this.ensureRun(e, out);
+    const r = this.roster;
+    out.push(
+      this.card(e, "team", "vymalo.team", {
+        ...(r.lead !== undefined ? { lead: r.lead } : {}),
+        members: r.members.map(({ name, agent, role }) => ({ name, agent, role })),
+      }),
+    );
+    if (opened) this.settle(out);
+  }
+
   /** The `vymalo.handoff` card of a hand-off in a state: one id for its whole life. */
   private handoffCard(
     open: HandoffCard,
@@ -1676,7 +1751,11 @@ export class Projector {
       subagentRunId: inv.id,
       name: inv.event.actor.name,
       // when the invocation began, in the log (`vymalo.at`): a reader dates the turn by it
-      metadata: { ...actorMeta(inv.event), "vymalo.at": inv.event.at },
+      metadata: {
+        ...actorMeta(inv.event),
+        "vymalo.at": inv.event.at,
+        ...(inv.member !== undefined ? { "vymalo.member": inv.member } : {}),
+      },
     };
   }
 
@@ -1722,6 +1801,7 @@ export class Projector {
     const inv: Invocation = {
       id: this.suspended ? this.suspended.id : `sub-${e.seq}`,
       event: e,
+      ...(this.memberOf(e.actor) !== undefined ? { member: this.memberOf(e.actor) } : {}),
     };
     this.suspended = null;
     this.invocation = inv;
@@ -1775,6 +1855,10 @@ export class Projector {
         ...attr,
         metadata: {
           ...actorMeta(e),
+          // the team member that spoke (`vymalo.member`), when the log says which
+          ...(role === "assistant" && this.memberOf(e.actor) !== undefined
+            ? { "vymalo.member": this.memberOf(e.actor) }
+            : {}),
           // when a person's message was sent, in the log (`vymalo.at`): a reader dates it by this
           ...(role === "user" ? { "vymalo.at": e.at } : {}),
           ...(purpose?.purpose ? { "vymalo.purpose": purpose.purpose } : {}),
@@ -1930,7 +2014,13 @@ export class Projector {
     }
     // The rest of a team's log (ADR 0074) says no frame yet, and opens no run (`vymalo.team` comes
     // with the web slice).
-    if (TEAM_QUIET.has(e.kind)) return [];
+    if (TEAM_QUIET.has(e.kind)) {
+      if (!this.foldRoster(e)) return [];
+      const said: Ev[] = [];
+      this.now = e.at;
+      this.onTeamRoster(e, said);
+      return said.map((event, i) => (i === said.length - 1 ? { id: e.seq, event } : { event }));
+    }
     // Who may read the thread is not part of the transcript (ADR 0040): the log moves, nothing is said
     // (no frame, so no resume point). A reader's copy of an event it may not see is such an event.
     if (e.kind === "thread_shared" || e.kind === "thread_unshared") return [];

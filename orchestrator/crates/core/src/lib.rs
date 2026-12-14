@@ -232,7 +232,7 @@ pub use team::{
     StepsCursor, StepsFold, StepsPage, StepsPiece, SummaryCache, SummaryRange, TeamCappedData,
     TeamCheckpointData, TeamCommand, TeamEvent, TeamFormedData, TeamLedger, TeamMember,
     TeamMemberAddedData, TeamMemberInput, TeamMemberRemovedData, TeamPreset, TeamPresetError,
-    TeamPresetId, TeamPresetInput, TeamRefusal, TeamState, TeamSummaryData, TurnEnd,
+    TeamPresetId, TeamPresetInput, TeamRefusal, TeamRoster, TeamState, TeamSummaryData, TurnEnd,
     TurnFinishedData, TurnOutcome, TurnRefusal, TurnStartedData, WrittenEvent, WrittenTurn,
     cut_summary, fan_in_results, fan_out_branches, member_branch, member_results, page_steps,
     read_scope, routed_note, routed_turns, summary_prompt, summary_range, summary_text,
