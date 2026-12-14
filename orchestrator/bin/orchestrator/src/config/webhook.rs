@@ -76,6 +76,8 @@ pub(super) struct Resolved {
     pub(super) account_erase: Option<orch_app::AccountEraseSettings>,
     /// `signup` (issue #295), as the file said it (it has no variable).
     pub(super) signup: Option<orch_config::Signup>,
+    /// `signup.hook` (issue #295) with its secret read: the URL, the signing secret and the timeout.
+    pub(super) signup_hook: Option<orch_signup_hook::HookSettings>,
     /// `killSwitch` (issue #295), as the file said it (it has no variable).
     pub(super) kill_switch: Option<orch_config::KillSwitch>,
     /// `memory` (ADR 0091), as the file said it (it has no variable).

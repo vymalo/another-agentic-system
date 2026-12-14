@@ -61,7 +61,8 @@ mutation procedure revokeInvitation(invitationId: String): NoContent
   @allow(auth() != null)
 
 // POST /api/me/invitation (204): the caller is admitted. Any signed-in person. 403 `invitation_invalid` for every way it can fail (a
-// wrong, spent, expired or revoked token, or an invitation for another address) so that a caller cannot tell them apart. 404
-// `signup_disabled`, 503 `signup_unavailable`.
+// wrong, spent, expired or revoked token, or an invitation for another address) so that a caller cannot tell them apart. 403
+// `signup_denied` when the operator's hook (`signup.hook`) says no. 404 `signup_disabled`, 503 `signup_unavailable`, 503
+// `signup_hook_unavailable` when the hook gives no valid answer.
 mutation procedure redeemInvitation(body: RedeemInvitationRequest): NoContent
   @allow(auth() != null)

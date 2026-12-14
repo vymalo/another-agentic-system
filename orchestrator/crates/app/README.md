@@ -161,7 +161,7 @@ These sections of it are not on this page:
 
 ## The sign-up gate
 
-[The page](signup.md).
+[Page](signup.md), [hook](../../../docs/api/signup-hook.md).
 
 ## A person's memory
 

@@ -202,6 +202,10 @@ pub struct Config {
     /// root builds the sign-up gate from it, with the store of invitations. `None` without it (it has no
     /// variable): nobody is gated and nothing changes.
     pub signup: Option<orch_config::Signup>,
+    /// `signup.hook` of the configuration file (issue #295), with its secret read: `Some` only when the hook
+    /// is written. The composition root builds the HTTP hook from it. Its `Debug` shows neither the URL nor
+    /// the secret.
+    pub signup_hook: Option<orch_signup_hook::HookSettings>,
     /// `killSwitch` of the configuration file (issue #295): `Some` only when the section is there. The
     /// composition root builds the kill switch from it, with the store of blocks. `None` without it (it has
     /// no variable): nobody can be stopped and nothing changes.
@@ -370,6 +374,7 @@ impl fmt::Debug for Config {
             .field("push", &self.push)
             .field("account_erase", &self.account_erase)
             .field("signup", &self.signup)
+            .field("signup_hook", &self.signup_hook)
             .field("kill_switch", &self.kill_switch)
             .field("memory", &self.memory)
             .field("limits", &self.limits)
@@ -896,6 +901,7 @@ impl Config {
             push: resolved.push,
             account_erase: resolved.account_erase,
             signup: resolved.signup,
+            signup_hook: resolved.signup_hook,
             kill_switch: resolved.kill_switch,
             memory: resolved.memory,
             limits: resolved.limits,

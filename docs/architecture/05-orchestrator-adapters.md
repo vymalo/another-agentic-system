@@ -70,6 +70,7 @@ flowchart LR
 | `orch-secrets-openbao` | A person's secrets in an OpenBao or Vault KV v2 mount. | Implements `SecretStore`. |
 | `orch-credential-broker` | Keeps the credentials of a person's MCP servers, runs OAuth with PKCE and refresh, and lends short leases. | Implements `CredentialBroker` and `RunLeases`; uses `SecretStore` and `UserToolServerStore`. |
 | `orch-link-github` | Links a person's GitHub account with the user authorization of a GitHub App, PKCE and expiring tokens. It revokes the grant at GitHub on unlink. | Implements `LinkFlow`; uses `SecretStore`, `PendingAuthorizations` and `AccountLinks`. |
+| `orch-signup-hook` | The operator's sign-up verification hook: one HMAC-signed HTTPS request per admitted person, answered allow or deny. No redirect, a short timeout, and every failure refuses the sign-up. | Implements its own `SignupHook` trait, which the sign-up gate in `orch-app` holds. |
 | `orch-platform-credentials-openbao` | The orchestrator's workload certificate from an OpenBao PKI, renewed before it expires. | Implements `PlatformClientCertificates`. |
 
 ## Push senders
