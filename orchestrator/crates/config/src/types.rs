@@ -897,7 +897,7 @@ impl Default for ServerHistory {
 
 /// The origins that may call this API from a page of their own (`server.cors`, ADR 0047). The answer
 /// allows the methods of the API, the request headers `Authorization`, `DPoP`, `Content-Type`,
-/// `Accept`, `Last-Event-ID`, `X-Web-Revision` and `X-Client-Version`, exposes `WWW-Authenticate`, `Date` and
+/// `Accept`, `Last-Event-ID`, `X-Web-Revision`, `X-Client-Version` and `X-Vymalo-Device`, exposes `WWW-Authenticate`, `Date` and
 /// `Content-Disposition`, and **never credentials**: a cross-origin caller sends a DPoP-bound token,
 /// never a cookie.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -132,7 +132,13 @@ async fn a_preflight_of_an_allowed_origin_is_answered_before_identity_without_cr
             Some(origin)
         );
         let allowed = header(&preflight, "access-control-allow-headers").unwrap();
-        for name in ["authorization", "dpop", "content-type", "last-event-id"] {
+        for name in [
+            "authorization",
+            "dpop",
+            "content-type",
+            "last-event-id",
+            "x-vymalo-device",
+        ] {
             assert!(allowed.contains(name), "{name} in {allowed}");
         }
         assert!(

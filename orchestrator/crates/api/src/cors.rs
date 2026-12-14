@@ -51,6 +51,8 @@ pub fn layer(origins: &[String]) -> Option<CorsLayer> {
                 HeaderName::from_static("cratestack-contract"),
                 HeaderName::from_static("x-cratestack-schema-sha"),
                 HeaderName::from_static("x-web-revision"),
+                // the device whose page shows a thread (ADR 0077, `connectThread`'s `deviceId`)
+                HeaderName::from_static("x-vymalo-device"),
                 HeaderName::from_static(crate::client_version::HEADER),
             ])
             .expose_headers([WWW_AUTHENTICATE, DATE, CONTENT_DISPOSITION])

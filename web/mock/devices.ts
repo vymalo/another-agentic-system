@@ -14,6 +14,14 @@ import type { components } from "./schema-types";
 import type { Reply } from "./user-tools";
 
 export type DeviceView = components["schemas"]["DeviceView"];
+export type NotificationSettings = components["schemas"]["NotificationSettings"];
+
+/** The levels of a person, and a thread's own as well as `inherit` (ADR 0077, slice N3d). */
+const LEVELS = ["all", "needs_you", "off"] as const;
+/** The languages the fixed text of a push exists in; the first is the default. */
+export const LANGUAGES = ["en"] as const;
+/** A burst of test pushes, as the orchestrator limits them (five, then one every 12 seconds; here the burst only). */
+export const TEST_PUSH_BURST = 5;
 
 /** The most devices a person has: the eleventh is a 409. */
 export const MAX_DEVICES = 10;
@@ -32,6 +40,8 @@ export type DevicesConfig = {
   enabled: boolean;
   /** True: the secret store is down, so a registration is a 503 and keeps nothing. */
   sealDown: boolean;
+  /** What the push service answers a test push with: accepted (the default), gone, refuses or busy. */
+  service: "accepts" | "gone" | "refuses" | "busy";
 };
 
 type Stored = {
@@ -47,12 +57,21 @@ export type Devices = {
   config: DevicesConfig;
   items: Stored[];
   seq: number;
+  /** The person's settings; `all` and `en` until they change them. */
+  settings: NotificationSettings;
+  /** The thread levels the person set; a thread not here is `inherit`. */
+  threadLevels: Map<string, string>;
+  /** Test pushes sent, by device id, in order: what a test reads back. Holds no address. */
+  tests: string[];
 };
 
 export const newDevices = (): Devices => ({
-  config: { enabled: false, sealDown: false },
+  config: { enabled: false, sealDown: false, service: "accepts" },
   items: [],
   seq: 0,
+  settings: { level: "all", language: "en" },
+  threadLevels: new Map(),
+  tests: [],
 });
 
 const problem = (status: number, title: string, detail: string, code?: string): Reply => ({
@@ -74,7 +93,7 @@ export function configure(devices: Devices, body: unknown): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return "a JSON object";
   const set = body as Record<string, unknown>;
   for (const key of Object.keys(set)) {
-    if (key !== "enabled" && key !== "sealDown" && key !== "foreignDevice") {
+    if (key !== "enabled" && key !== "sealDown" && key !== "foreignDevice" && key !== "service") {
       return `unknown member ${key}`;
     }
   }
@@ -83,6 +102,12 @@ export function configure(devices: Devices, body: unknown): string | null {
       if (typeof set[key] !== "boolean") return `${key} must be a boolean`;
       devices.config[key] = set[key];
     }
+  }
+  if ("service" in set) {
+    if (!["accepts", "gone", "refuses", "busy"].includes(String(set.service))) {
+      return "service must be accepts, gone, refuses or busy";
+    }
+    devices.config.service = set.service as DevicesConfig["service"];
   }
   if (set.foreignDevice === true) {
     devices.seq += 1;
@@ -250,4 +275,128 @@ export function deleteDevice(devices: Devices, may: boolean, id: string): Reply 
   if (at < 0) return problem(404, "Not found", "not found");
   devices.items.splice(at, 1);
   return { status: 204 };
+}
+
+/** `getNotificationSettings`. */
+export function getNotificationSettings(devices: Devices, may: boolean): Reply {
+  if (!may) return forbidden();
+  if (!devices.config.enabled) return OFF;
+  return { status: 200, body: { ...devices.settings } };
+}
+
+/** `putNotificationSettings`: the level is judged first, then the language, as the orchestrator does. */
+export function putNotificationSettings(devices: Devices, may: boolean, body: unknown): Reply {
+  if (!may) return forbidden();
+  if (!devices.config.enabled) return OFF;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return bad("the body must be a JSON object");
+  }
+  const set = body as Record<string, unknown>;
+  if (Object.keys(set).some((k) => k !== "level" && k !== "language")) {
+    return bad("the body has a member this request does not take");
+  }
+  if (typeof set.level !== "string") return bad("a member the body needs is missing");
+  if (set.language !== undefined && set.language !== null && typeof set.language !== "string") {
+    return bad("a member of the body is not text");
+  }
+  if (!(LEVELS as readonly string[]).includes(set.level)) {
+    return problem(
+      422,
+      "Unprocessable Content",
+      "the level is not one of all, needs_you, off",
+      "invalid_level",
+    );
+  }
+  const language = typeof set.language === "string" ? set.language : LANGUAGES[0];
+  if (!(LANGUAGES as readonly string[]).includes(language)) {
+    return problem(
+      422,
+      "Unprocessable Content",
+      "the language is not one this deployment has text in",
+      "invalid_language",
+    );
+  }
+  devices.settings = { level: set.level as NotificationSettings["level"], language };
+  return { status: 200, body: { ...devices.settings } };
+}
+
+/** `getThreadNotifications`: the caller has checked that the thread is theirs. */
+export function getThreadNotifications(devices: Devices, may: boolean, thread: string): Reply {
+  if (!may) return forbidden();
+  if (!devices.config.enabled) return OFF;
+  return { status: 200, body: { level: devices.threadLevels.get(thread) ?? "inherit" } };
+}
+
+/** `putThreadNotifications`: `inherit` forgets the thread's own level. */
+export function putThreadNotifications(
+  devices: Devices,
+  may: boolean,
+  thread: string,
+  body: unknown,
+): Reply {
+  if (!may) return forbidden();
+  if (!devices.config.enabled) return OFF;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return bad("the body must be a JSON object");
+  }
+  const set = body as Record<string, unknown>;
+  if (Object.keys(set).some((k) => k !== "level")) {
+    return bad("the body has a member this request does not take");
+  }
+  if (typeof set.level !== "string") return bad("a member the body needs is missing");
+  if (set.level === "inherit") devices.threadLevels.delete(thread);
+  else if ((LEVELS as readonly string[]).includes(set.level)) {
+    devices.threadLevels.set(thread, set.level);
+  } else {
+    return problem(
+      422,
+      "Unprocessable Content",
+      "the level is not one of all, needs_you, off",
+      "invalid_level",
+    );
+  }
+  return { status: 200, body: { level: set.level } };
+}
+
+/**
+ * `sendTestPush`: one push of kind `test` to the person's device, in one try. A device of another person, one that
+ * never was and an id that is not one are the same 404. The burst is the orchestrator's: the sixth in a row is a 429.
+ */
+export function sendTestPush(devices: Devices, may: boolean, id: string): Reply {
+  if (!may) return forbidden();
+  // the limiter is in front of everything but the permission, as in `orchestrator/crates/api/src/devices.rs`
+  if (devices.tests.length >= TEST_PUSH_BURST) {
+    return problem(
+      429,
+      "Too Many Requests",
+      "too many test pushes: try again shortly",
+      "rate_limited",
+    );
+  }
+  if (!devices.config.enabled) return OFF;
+  const at = devices.items.findIndex((d) => !d.foreign && d.view.id === id);
+  if (at < 0) return problem(404, "Not found", "not found");
+  devices.tests.push(id);
+  switch (devices.config.service) {
+    case "gone":
+      devices.items.splice(at, 1);
+      return problem(
+        409,
+        "Conflict",
+        "the push service says the device is gone; it was removed",
+        "device_gone",
+      );
+    case "refuses":
+      return problem(409, "Conflict", "the push service refused the push", "push_refused");
+    case "busy":
+      return {
+        ...problem(503, "Service Unavailable", "the push service is busy", "push_unavailable"),
+        headers: { "retry-after": "30" },
+      };
+    default: {
+      const device = devices.items[at];
+      if (device) device.view = { ...device.view, lastPushAt: new Date().toISOString() };
+      return { status: 202, body: "" };
+    }
+  }
 }

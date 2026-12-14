@@ -9,15 +9,19 @@ use std::sync::Arc;
 
 use orch_api::ApiConfig;
 use orch_app::{
-    AgentDirectory, App, AppConfig, DeviceSettings, NotificationsPublic, Permission, Policy,
-    RoleGrant, SealedByStore,
+    AgentDirectory, App, AppConfig, Delivering, DeviceSettings, NotificationsPublic, Permission,
+    Policy, RoleGrant, SealedByStore,
 };
-use orch_core::UserId;
+use orch_core::{
+    Actor, AgentId, AgentTarget, EventBody, ThreadId, ThreadState, UserId, UserMessageData,
+};
 use orch_ports::memory::{
-    MemoryAuth, MemorySecretStore, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
+    MemoryAuth, MemoryPushSender, MemorySecretStore, MemoryStore, MemoryWakeup, ScriptedAgent,
+    SeqIds,
 };
 use orch_ports::{
-    Channel, FixedRegistry, NoModel, NotificationStore, PortSet, Principal, Role, SystemClock,
+    Channel, Commit, FixedRegistry, NewEvent, NewThreadRecord, NoModel, NotificationStore, PortSet,
+    Principal, Role, SystemClock, ThreadStore,
 };
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
@@ -59,6 +63,7 @@ struct Api {
     client: orch_rpc::testing::Client,
     store: MemoryStore,
     secrets: MemorySecretStore,
+    sender: MemoryPushSender,
     server: JoinHandle<()>,
 }
 
@@ -90,6 +95,7 @@ async fn start(push: bool) -> Api {
     .unwrap();
     let store = MemoryStore::new();
     let secrets = MemorySecretStore::new();
+    let sender = MemoryPushSender::new();
     let directory = AgentDirectory::new(vec![]);
     let app: Arc<App<Stack>> = Arc::new(
         App::new(
@@ -118,6 +124,7 @@ async fn start(push: bool) -> Api {
                             vapid_public_key: Some(VAPID_PUBLIC.to_owned()),
                         },
                     )
+                    .with_delivery(Arc::new(Delivering(sender.clone())))
                 }),
                 ..AppConfig::default()
             },
@@ -135,6 +142,7 @@ async fn start(push: bool) -> Api {
         client: orch_rpc::testing::Client::new(),
         store,
         secrets,
+        sender,
         server,
     }
 }
@@ -395,4 +403,331 @@ async fn a_secret_store_that_is_down_is_503_with_a_retry_and_keeps_no_device() {
     api.secrets.set_down(false);
     let listed = api.call("ana", "GET", "/api/me/devices", None).await;
     assert_eq!(listed.body, json!({"devices": []}));
+}
+
+// ---------------------------------------------------------------------------- slice N3d: settings and the test push
+
+impl Api {
+    async fn thread(&self, owner: &str) -> ThreadId {
+        let at: jiff::Timestamp = "2026-12-14T12:00:00Z".parse().unwrap();
+        let owner = UserId::new(owner);
+        let id = ThreadId(uuid::Uuid::now_v7());
+        self.store
+            .create_thread(
+                NewThreadRecord {
+                    id,
+                    owner: owner.clone(),
+                    title: "t".into(),
+                    description: None,
+                    target: AgentTarget {
+                        agent_id: AgentId::new("coder"),
+                        release: None,
+                    },
+                    context_id: None,
+                    rail_parent: None,
+                    child_of: None,
+                    now: at,
+                },
+                Commit {
+                    new_state: ThreadState::Done,
+                    job: None,
+                    events: vec![NewEvent {
+                        at,
+                        actor: Actor::user(&owner),
+                        body: EventBody::UserMessage(UserMessageData::new("hi")),
+                        idempotency_key: None,
+                    }],
+                    outbox: Vec::new(),
+                    binding: None,
+                    now: at,
+                    lease: None,
+                    watches: Vec::new(),
+                    timers: Vec::new(),
+                    inbox: None,
+                    finishes_outbox: None,
+                    title: None,
+                    description: None,
+                    sharing: None,
+                    skip_unsent_delegates: false,
+                },
+            )
+            .await
+            .unwrap();
+        id
+    }
+
+    async fn registered(&self, token: &str, path: &str) -> String {
+        let created = self
+            .call(token, "POST", "/api/me/devices", Some(&subscription(path)))
+            .await;
+        created.body["id"].as_str().unwrap().to_owned()
+    }
+}
+
+#[tokio::test]
+async fn the_settings_are_all_and_english_until_changed_then_what_was_put() {
+    let api = start(true).await;
+    let first = api
+        .call("ana", "GET", "/api/me/notification-settings", None)
+        .await;
+    assert_eq!(first.status, 200);
+    assert!(first.no_store);
+    assert_eq!(first.body, json!({"level": "all", "language": "en"}));
+    let put = api
+        .call(
+            "ana",
+            "PUT",
+            "/api/me/notification-settings",
+            Some(&json!({"level": "needs_you"})),
+        )
+        .await;
+    assert_eq!(put.status, 200, "{}", put.text);
+    assert_eq!(put.body, json!({"level": "needs_you", "language": "en"}));
+    let again = api
+        .call("ana", "GET", "/api/me/notification-settings", None)
+        .await;
+    assert_eq!(again.body, put.body);
+    let other = api
+        .call("bob", "GET", "/api/me/notification-settings", None)
+        .await;
+    assert_eq!(other.body, json!({"level": "all", "language": "en"}));
+}
+
+#[tokio::test]
+async fn a_bad_level_or_language_is_422_with_its_code_and_a_bad_body_is_400() {
+    let api = start(true).await;
+    for (body, code) in [
+        (json!({"level": "inherit"}), "invalid_level"),
+        (json!({"level": "loud"}), "invalid_level"),
+        (
+            json!({"level": "all", "language": "fr"}),
+            "invalid_language",
+        ),
+        (
+            json!({"level": "all", "language": "EN"}),
+            "invalid_language",
+        ),
+    ] {
+        let resp = api
+            .call("ana", "PUT", "/api/me/notification-settings", Some(&body))
+            .await;
+        assert_eq!(resp.status, 422, "{body}: {}", resp.text);
+        assert_eq!(resp.body["code"], code, "{body}");
+    }
+    for body in [json!({}), json!({"level": 1})] {
+        let resp = api
+            .call("ana", "PUT", "/api/me/notification-settings", Some(&body))
+            .await;
+        assert_eq!(resp.status, 400, "{body}");
+    }
+    let kept = api
+        .call("ana", "GET", "/api/me/notification-settings", None)
+        .await;
+    assert_eq!(kept.body, json!({"level": "all", "language": "en"}));
+}
+
+#[tokio::test]
+async fn a_thread_level_is_inherit_until_set_and_inherit_puts_it_back() {
+    let api = start(true).await;
+    let thread = api.thread("ana@example.com").await;
+    let path = format!("/api/threads/{thread}/notifications");
+    let first = api.call("ana", "GET", &path, None).await;
+    assert_eq!(first.status, 200, "{}", first.text);
+    assert!(first.no_store);
+    assert_eq!(first.body, json!({"level": "inherit"}));
+    for level in ["off", "needs_you", "all", "inherit"] {
+        let put = api
+            .call("ana", "PUT", &path, Some(&json!({"level": level})))
+            .await;
+        assert_eq!(put.status, 200, "{level}: {}", put.text);
+        assert_eq!(put.body, json!({"level": level}));
+        assert_eq!(api.call("ana", "GET", &path, None).await.body, put.body);
+    }
+    let bad = api
+        .call("ana", "PUT", &path, Some(&json!({"level": "loud"})))
+        .await;
+    assert_eq!(bad.status, 422);
+    assert_eq!(bad.body["code"], "invalid_level");
+}
+
+#[tokio::test]
+async fn a_thread_of_another_person_or_a_bad_id_is_404_for_both_calls() {
+    let api = start(true).await;
+    let thread = api.thread("ana@example.com").await;
+    let path = format!("/api/threads/{thread}/notifications");
+    assert_eq!(api.call("bob", "GET", &path, None).await.status, 404);
+    assert_eq!(
+        api.call("bob", "PUT", &path, Some(&json!({"level": "off"})))
+            .await
+            .status,
+        404
+    );
+    assert_eq!(
+        api.call("ana", "GET", &path, None).await.body,
+        json!({"level": "inherit"})
+    );
+    for junk in ["not-an-id", "0198c2d4-0000-7000-8000-000000000001"] {
+        let path = format!("/api/threads/{junk}/notifications");
+        assert_eq!(api.call("ana", "GET", &path, None).await.status, 404);
+    }
+}
+
+#[tokio::test]
+async fn a_test_push_is_202_and_reaches_the_device_without_a_thread() {
+    let api = start(true).await;
+    let id = api.registered("ana", "a").await;
+    let resp = api
+        .call("ana", "POST", &format!("/api/me/devices/{id}/test"), None)
+        .await;
+    assert!(matches!(resp.status, 200 | 202), "{}", resp.text);
+    assert!(resp.no_store);
+    let listed = api.call("ana", "GET", "/api/me/devices", None).await;
+    assert!(listed.body["devices"][0]["lastPushAt"].is_string());
+    for word in [SECRET, P256DH, AUTH] {
+        assert!(!resp.text.contains(word));
+    }
+}
+
+#[tokio::test]
+async fn a_test_push_to_a_device_that_is_not_the_callers_or_does_not_exist_is_404() {
+    let api = start(true).await;
+    let id = api.registered("ana", "a").await;
+    let stranger = api
+        .call("bob", "POST", &format!("/api/me/devices/{id}/test"), None)
+        .await;
+    assert_eq!(stranger.status, 404);
+    for junk in ["not-an-id", "0198c2d4-0000-7000-8000-000000000001"] {
+        let resp = api
+            .call("ana", "POST", &format!("/api/me/devices/{junk}/test"), None)
+            .await;
+        assert_eq!(resp.status, 404, "{junk}");
+    }
+}
+
+#[tokio::test]
+async fn a_test_push_is_limited_to_five_in_a_burst_with_a_retry_after() {
+    let api = start(true).await;
+    let id = api.registered("ana", "a").await;
+    let path = format!("/api/me/devices/{id}/test");
+    for n in 0..5 {
+        let resp = api.call("ana", "POST", &path, None).await;
+        assert!(matches!(resp.status, 200 | 202), "{n}: {}", resp.text);
+    }
+    let limited = api.call("ana", "POST", &path, None).await;
+    assert_eq!(limited.status, 429);
+    assert_eq!(limited.body["code"], "rate_limited");
+    // the limit is the person's own
+    let other = api.registered("bob", "b").await;
+    let resp = api
+        .call(
+            "bob",
+            "POST",
+            &format!("/api/me/devices/{other}/test"),
+            None,
+        )
+        .await;
+    assert!(matches!(resp.status, 200 | 202));
+}
+
+#[tokio::test]
+async fn a_test_push_that_cannot_go_says_why() {
+    let api = start(true).await;
+    let id = api.registered("ana", "half-made").await;
+    let ana = UserId::new("ana@example.com");
+    use orch_ports::{SecretServer, SecretStore};
+    api.secrets
+        .delete(
+            &ana,
+            &SecretServer::device(orch_ports::DeviceId(id.parse().unwrap())),
+        )
+        .await
+        .unwrap();
+    let resp = api
+        .call("ana", "POST", &format!("/api/me/devices/{id}/test"), None)
+        .await;
+    assert_eq!(resp.status, 409);
+    assert_eq!(resp.body["code"], "no_sealed_address");
+
+    let id = api.registered("bob", "dead").await;
+    let address = orch_ports::DeviceAddress::new(
+        &format!("https://push.example.test/dead/{SECRET}"),
+        Some(orch_ports::DeviceKeys::new(P256DH, AUTH).unwrap()),
+    )
+    .unwrap();
+    for (outcome, status, code) in [
+        (
+            orch_ports::testkit::notifications::PushOutcome::Refuses,
+            409,
+            "push_refused",
+        ),
+        (
+            orch_ports::testkit::notifications::PushOutcome::Busy {
+                retry_after: Some(std::time::Duration::from_secs(30)),
+            },
+            503,
+            "push_unavailable",
+        ),
+        (
+            orch_ports::testkit::notifications::PushOutcome::Gone,
+            409,
+            "device_gone",
+        ),
+    ] {
+        api.sender.script(&address, outcome);
+        let resp = api
+            .call("bob", "POST", &format!("/api/me/devices/{id}/test"), None)
+            .await;
+        assert_eq!(resp.status, status, "{code}: {}", resp.text);
+        assert_eq!(resp.body["code"], code);
+        assert!(!resp.text.contains(SECRET));
+    }
+    // a gone device was removed
+    let listed = api.call("bob", "GET", "/api/me/devices", None).await;
+    assert_eq!(listed.body, json!({"devices": []}));
+}
+
+#[tokio::test]
+async fn the_new_procedures_say_not_enabled_without_push_and_forbid_a_person_without_thread_read() {
+    let off = start(false).await;
+    let thread = off.thread("ana@example.com").await;
+    for (method, path, body) in [
+        ("GET", "/api/me/notification-settings".to_owned(), None),
+        (
+            "PUT",
+            "/api/me/notification-settings".to_owned(),
+            Some(json!({"level": "all"})),
+        ),
+        ("GET", format!("/api/threads/{thread}/notifications"), None),
+        (
+            "PUT",
+            format!("/api/threads/{thread}/notifications"),
+            Some(json!({"level": "all"})),
+        ),
+        (
+            "POST",
+            "/api/me/devices/0198c2d4-0000-7000-8000-000000000001/test".to_owned(),
+            None,
+        ),
+    ] {
+        let resp = off.call("ana", method, &path, body.as_ref()).await;
+        assert_eq!(resp.status, 404, "{method} {path}");
+        assert_eq!(resp.body["code"], "notifications_disabled", "{path}");
+    }
+    let on = start(true).await;
+    for (method, path, body) in [
+        ("GET", "/api/me/notification-settings", None),
+        (
+            "PUT",
+            "/api/me/notification-settings",
+            Some(json!({"level": "all"})),
+        ),
+        (
+            "POST",
+            "/api/me/devices/0198c2d4-0000-7000-8000-000000000001/test",
+            None,
+        ),
+    ] {
+        let resp = on.call("eve", method, path, body.as_ref()).await;
+        assert_eq!(resp.status, 403, "{method} {path}");
+    }
 }

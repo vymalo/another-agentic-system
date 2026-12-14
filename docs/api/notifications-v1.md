@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **Not built:** the settings routes, the test push, ntfy and APNs. Also not built is the call that makes a notification from the log. `App::tell` is built and tested but has no caller yet. The connect stream reads `X-Vymalo-Device`. The procedure `connectThread` has no argument that carries it, so a client cannot send it yet (an open decision, see *Presence*). The names, limits and timings
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. Also not built is the call that makes a notification from the log. `App::tell` is built and tested but has no caller yet. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -51,7 +51,8 @@ Never in a push: a message, a thread's title or description, a tool's input or o
 ## The routes, in short
 
 The routes are served as [CrateStack procedures](chat-rpc.md), not as REST ([ADR 0133](../architecture/09-architecture-decisions.md)): the paths below are the handlers behind them.
-**Built:** `GET /api/me/devices` (`listMyDevices`), `POST /api/me/devices` (`registerDevice`) and `DELETE /api/me/devices/{id}` (`deleteDevice`). The `PATCH`, test and settings routes and
+**Built:** `GET /api/me/devices` (`listMyDevices`), `POST /api/me/devices` (`registerDevice`), `DELETE /api/me/devices/{id}` (`deleteDevice`), the test push (`sendTestPush`) and the settings
+(`getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications`). The `PATCH` route and
 `GET /api/me/notifications/{id}` are not built. `GET /api/config` is the procedure `getConfig`, whose answer gains `notifications` ([the configuration](config/push.md)).
 
 Every route needs a signed-in person and `thread.read`. A device, a setting or a notification of another person is
@@ -63,9 +64,9 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 | `POST /api/me/devices` | `{channel: "webpush" \| "unifiedpush" \| "ntfy" \| "apns", platform: "web" \| "android" \| "ios" \| "desktop", label, subscription?: {endpoint, keys: {p256dh, auth}}, token?}` | `201 {id}`; for `ntfy`, also `{topic, server}` once, for the ntfy app to subscribe to. The same endpoint or token again is the same device |
 | `PATCH /api/me/devices/{id}` | `{label?, subscription?}` | `200`: a renamed device, or a rotated Web Push subscription (`pushsubscriptionchange`) |
 | `DELETE /api/me/devices/{id}` | | `204`: consent withdrawn for that device |
-| `POST /api/me/devices/{id}/test` | | `202`: one push of `kind: test` |
-| `GET`, `PUT /api/me/notification-settings` | `{level: "all" \| "needs_you" \| "off", language}` | the person's level, `all` until they change it (a new device starts at `all`, the owner's decision), and the language of ntfy's fixed text |
-| `GET`, `PUT /api/threads/{id}/notifications` | `{level: "all" \| "needs_you" \| "off" \| "inherit"}` | the thread's level |
+| `POST /api/me/devices/{id}/test` | | `202`: one push of `kind: test` (`sendTestPush`). Sent now, in one try, with no `thread`, and kept for 60 s for an offline device. At most five in a burst, then one every 12 s, per person and per process: `429 rate_limited` with `Retry-After`. `409 no_sealed_address`, `409 device_gone` (the device is removed), `409 push_refused`, `422 channel_unavailable`, `503 push_unavailable` |
+| `GET`, `PUT /api/me/notification-settings` | `{level: "all" \| "needs_you" \| "off", language?: "en"}` | the person's level, `all` until they change it (a new device starts at `all`, the owner's decision), and the language of ntfy's fixed text, `en` (the only one). `PUT` replaces both and answers them. `422 invalid_level`, `422 invalid_language` |
+| `GET`, `PUT /api/threads/{id}/notifications` | `{level: "all" \| "needs_you" \| "off" \| "inherit"}` | the thread's own level, `inherit` until set. `PUT` answers the level kept. `422 invalid_level`. A thread that is not the caller's is `404` |
 | `GET /api/me/notifications/{id}` | | `{id, kind, thread, count, at}`; `404` after it expired |
 | `GET /api/config` | | gains `notifications: {channels: [...], vapidPublicKey}` |
 
@@ -104,10 +105,8 @@ notification store, not in a process, so the stream and the dispatcher may be on
 client closes its stream when the page has been hidden for 30 s, and catches up on return with the history read
 ([`history.md`](history.md)).
 
-**Not decided yet.** The web calls the stream as the procedure `connectThread` ([ADR 0133](../architecture/09-architecture-decisions.md)), which forwards `Last-Event-ID`
-and no other header. For `X-Vymalo-Device` to reach the stream, the procedure needs an optional argument. The table of
-[`orch-rpc`](../../orchestrator/crates/rpc/README.md) would map it to that header, as it maps `lastEventId` to `Last-Event-ID`. Its name and the CORS list of `server.cors` are wire values, so
-they wait for an ADR.
+The web calls the stream as the procedure `connectThread` ([ADR 0133](../architecture/09-architecture-decisions.md)). It takes the optional argument `deviceId`, which
+[`orch-rpc`](../../orchestrator/crates/rpc/README.md) sends as the header `X-Vymalo-Device`, as it sends `lastEventId` as `Last-Event-ID`. `server.cors` allows that header.
 
 ## The dispatcher
 

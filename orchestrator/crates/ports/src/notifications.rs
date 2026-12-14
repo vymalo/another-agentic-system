@@ -477,6 +477,22 @@ pub enum ThreadLevel {
 }
 
 impl ThreadLevel {
+    /// The word of the level in a route: the level's own, or `inherit`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ThreadLevel::Inherit => "inherit",
+            ThreadLevel::Set(level) => level.as_str(),
+        }
+    }
+
+    /// The level named `name`, exactly: `inherit` or a [`NotifyLevel`]'s word.
+    pub fn parse(name: &str) -> Option<ThreadLevel> {
+        if name == "inherit" {
+            return Some(ThreadLevel::Inherit);
+        }
+        NotifyLevel::parse(name).map(ThreadLevel::Set)
+    }
+
     /// The level that counts for the thread, given the person's.
     pub const fn effective(self, person: NotifyLevel) -> NotifyLevel {
         match self {

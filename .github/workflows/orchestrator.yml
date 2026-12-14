@@ -213,8 +213,9 @@ jobs:
       # binary hosting an echo agent, and the roles splitting the work) against the database.
       - run: cargo clippy -p orchestrator --features agent-local --all-targets --locked -- -D warnings
       - run: cargo clippy -p orchestrator --features window-fake --bins --locked -- -D warnings
-      # The Web Push sender (ADR 0077, slice N4) is a Cargo feature of the binary, off by default and not wired yet: lint it on.
-      - run: cargo clippy -p orchestrator --features push-webpush --bins --locked -- -D warnings
+      # The Web Push sender (ADR 0077) is a default feature of the binary, so the workspace commands above lint it on. Lint the build
+      # that drops it (and so refuses a `push` section) with the sealed store its tests need.
+      - run: cargo clippy -p orchestrator --no-default-features --features auth-header,secrets-pg --bins --locked -- -D warnings
 
   test:
     runs-on: ubuntu-latest
@@ -309,6 +310,8 @@ jobs:
         with:
           tool: nextest
       - run: cargo test -p orchestrator --no-default-features --features auth-header --bins --locked
+      # the build without `push-webpush` refuses a `push` section (`a_build_without_the_feature_refuses_the_section`)
+      - run: cargo test -p orchestrator --no-default-features --features auth-header,secrets-pg --bins --locked
       # The other combinations of the authenticators must build: only tokens, and none (a worker).
       # nextest runs every test of the workspace in parallel, one process per test (the profile is orchestrator/.config/nextest.toml);
       # it does not run doctests, so those have their own step. Together they run what `cargo test --workspace` ran.
