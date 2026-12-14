@@ -128,7 +128,7 @@ const GROUPS = {
   "chat/blocks.cstack": ["Kill switch", "An operator stops one person from starting new work. Off unless the deployment sets `killSwitch`; see [the kill switch](kill-switch.md)."],
   "chat/profiles.cstack": ["Limit profiles", "An operator gives a person a named profile of the `limits` section. Off unless the deployment sets `limits`; see [the limits](limits.md)."],
   "chat/devices.cstack": ["Push devices", "A person's own push devices. No address is in an answer."],
-  "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills, each a `name`, a `description` and a `text`; the offer says the limits, and [the configuration page](config/cloud-agents.md) says the rules."],
+  "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/cloud-agents.md) says the rules."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/teams.cstack": ["Teams", "A person's saved teams, and the answers to a team's hand-off and checkpoint."],
   "chat/prompts.cstack": ["Prompts", "A person's prompt library."],
