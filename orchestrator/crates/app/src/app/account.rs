@@ -11,7 +11,7 @@
 //! | 1 | the GitHub link: revoked at GitHub, then removed | what lives elsewhere goes first, so no credential is left that nobody can name (ADR 0064) |
 //! | 2 | the person's own MCP servers: revoked at the broker, then deleted | the same (ADR 0046) |
 //! | 3 | the person's schedules: deleted at the agent that keeps them, then here | nothing fires into a thread that is about to go (ADR 0074) |
-//! | 4 | every thread, in **one transaction**, with all that hangs on it, then its files | ADR 0043's erase |
+//! | 4 | every thread, in **batches** of one transaction each, a thread with its edits and children in one batch, then its files | ADR 0043's erase |
 //! | 5 | the person's files of the account, prompts and their shares, team presets, devices and settings | rows keyed by the person |
 //! | 6 | the counts of the usage ledger: owner replaced by a pseudonym, `keep_until` set | the only thing kept (decision 4) |
 //!
@@ -30,12 +30,13 @@
 //! Nothing here reads a secret, and nothing names a key, a thread or a title in a log line: the log holds
 //! counts only, and no record keeps that a person was erased (decision 7).
 
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hmac::{Hmac, Mac};
 use jiff::{SignedDuration, Timestamp};
-use orch_core::{ThreadId, ThreadRecord, UserId, deletable};
+use orch_core::{ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
     Clock, LinkProvider, NotificationStore, Ports, ScheduleStore, ScheduleStoreError, StoreError,
     ThreadListing, ThreadStore, Topic, UsageLedger,
@@ -213,6 +214,64 @@ impl Found {
 
 /// Threads read in one page of the walk over a person's threads.
 const PAGE: u32 = 500;
+
+/// The most threads one transaction of the erase deletes, a family (a thread, its edits and its
+/// children, which the store deletes together) never split: a family larger than this is one batch.
+const ERASE_BATCH: usize = 100;
+
+/// The thread `thread` was made from by an edit, or is the child of: the one the store demands go in
+/// the same transaction. A fork stands alone and has none.
+fn made_from(thread: &ThreadRecord) -> Option<ThreadId> {
+    thread
+        .forked_from
+        .filter(|from| from.kind == ForkKind::Edit)
+        .and_then(|from| from.thread_id)
+        .or_else(|| thread.child_of.as_ref().map(|of| of.thread))
+}
+
+/// Cuts `(thread, version, made from)` into batches of about `size` threads, each family whole.
+/// A family is a thread with every thread made from it, transitively, among `nodes`; a parent that is
+/// not among them (gone already) makes its child the root of a family. Order is the order of `nodes`
+/// by the first member of each family.
+fn erase_batches(
+    nodes: &[(ThreadId, i64, Option<ThreadId>)],
+    size: usize,
+) -> Vec<Vec<(ThreadId, i64)>> {
+    let index: HashMap<ThreadId, usize> = nodes.iter().enumerate().map(|(i, n)| (n.0, i)).collect();
+    // the root of each node: follow the parents that are present (a cycle cannot be: ids are made
+    // in time order; the step bound is a guard all the same)
+    let root = |start: usize| {
+        let mut at = start;
+        for _ in 0..nodes.len() {
+            match nodes[at].2.and_then(|parent| index.get(&parent)) {
+                Some(&parent) if parent != at => at = parent,
+                _ => break,
+            }
+        }
+        at
+    };
+    let mut families: Vec<Vec<(ThreadId, i64)>> = Vec::new();
+    let mut slot: HashMap<usize, usize> = HashMap::new();
+    for (i, node) in nodes.iter().enumerate() {
+        let family = *slot.entry(root(i)).or_insert_with(|| {
+            families.push(Vec::new());
+            families.len() - 1
+        });
+        families[family].push((node.0, node.1));
+    }
+    let mut batches: Vec<Vec<(ThreadId, i64)>> = Vec::new();
+    let mut open: Vec<(ThreadId, i64)> = Vec::new();
+    for family in families {
+        if !open.is_empty() && open.len() + family.len() > size {
+            batches.push(std::mem::take(&mut open));
+        }
+        open.extend(family);
+    }
+    if !open.is_empty() {
+        batches.push(open);
+    }
+    batches
+}
 
 impl<P: Ports> App<P> {
     /// Whether this deployment lets a person erase their account (`account.erase` is configured).
@@ -437,15 +496,21 @@ impl<P: Ports> App<P> {
         Ok(found)
     }
 
-    /// Step 4: every thread of `owner` in one transaction ([`ThreadStore::delete_threads`]), each at the
-    /// version it was read at, then its files. A thread that changed, or one made since, is read again; one
-    /// that works is [`AccountRefusal::Busy`]. Returns how many threads went and how many of them have
-    /// files the purge sweep still has to erase.
+    /// Step 4: every thread of `owner`, in **batches**, each batch in one transaction
+    /// ([`ThreadStore::delete_threads`]) with each thread at the version it was read at, then its files.
+    /// A thread and the threads made from it by an edit, or as its children, go in the same batch (the
+    /// store demands it), so a thread is erased whole or not at all; a family larger than a batch is one
+    /// batch. A batch that committed stays committed: a call that stops part-way, and the call that
+    /// follows it, find the rest. A thread that changed, or one made since, is read again; one that works
+    /// is [`AccountRefusal::Busy`]. Returns how many threads went and how many of them have files the
+    /// purge sweep still has to erase.
     async fn erase_all_threads(&self, owner: &UserId) -> Result<(u64, u64), AppError> {
         let store = self.ports.store();
         let mut erased = 0_u64;
         let mut pending = 0_u64;
-        for _ in 0..self.cfg.max_commit_attempts.max(1) {
+        // only a read that lost to another writer spends an attempt: a long account takes many rounds
+        let mut conflicts = 0_u32;
+        while conflicts < self.cfg.max_commit_attempts.max(1) {
             let threads = self.all_threads(owner).await?;
             if threads.is_empty() {
                 return Ok((erased, pending));
@@ -457,23 +522,34 @@ impl<P: Ports> App<P> {
             if running > 0 {
                 return Err(AccountRefusal::Busy { running }.into());
             }
-            let versions: Vec<(ThreadId, i64)> =
-                threads.iter().map(|t| (t.id, t.version)).collect();
-            let now = self.ports.clock().now();
-            match store.delete_threads(owner, &versions, now).await {
-                Ok(()) => {}
-                // changed since it was read, or one went meanwhile: read again and decide again
-                Err(StoreError::VersionConflict | StoreError::NotFound) => continue,
-                Err(e) => return Err(e.into()),
-            }
-            self.note_deleted(versions.len() as u64);
-            erased += versions.len() as u64;
-            for (thread, _) in &versions {
-                // The files, now that nothing can reference them. A failure is the sweep's: the row stays.
-                if !self.purge_files(*thread, Some(owner)).await {
-                    pending += 1;
+            let nodes: Vec<(ThreadId, i64, Option<ThreadId>)> = threads
+                .iter()
+                .map(|t| (t.id, t.version, made_from(t)))
+                .collect();
+            let mut lost = false;
+            for versions in erase_batches(&nodes, ERASE_BATCH) {
+                let now = self.ports.clock().now();
+                match store.delete_threads(owner, &versions, now).await {
+                    Ok(()) => {}
+                    // changed since it was read, or one went meanwhile: read again and decide again
+                    Err(StoreError::VersionConflict | StoreError::NotFound) => {
+                        lost = true;
+                        break;
+                    }
+                    Err(e) => return Err(e.into()),
                 }
-                self.notify(Topic::Thread(*thread)).await;
+                self.note_deleted(versions.len() as u64);
+                erased += versions.len() as u64;
+                for (thread, _) in &versions {
+                    // The files, now that nothing can reference them. A failure is the sweep's: the row stays.
+                    if !self.purge_files(*thread, Some(owner)).await {
+                        pending += 1;
+                    }
+                    self.notify(Topic::Thread(*thread)).await;
+                }
+            }
+            if lost {
+                conflicts += 1;
             }
             // read again: a thread made while this one was erasing is the person's too
         }
@@ -506,5 +582,56 @@ impl<P: Ports> App<P> {
             .await
             .map_err(|e| AppError::Store(StoreError::unavailable(e)))?;
         Ok(devices)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    fn id(n: u128) -> ThreadId {
+        ThreadId(uuid::Uuid::from_u128(n))
+    }
+
+    fn lens(batches: &[Vec<(ThreadId, i64)>]) -> Vec<usize> {
+        batches.iter().map(Vec::len).collect()
+    }
+
+    #[test]
+    fn threads_with_no_family_fill_batches_of_the_size() {
+        let nodes: Vec<_> = (1..=7).map(|n| (id(n), 1, None)).collect();
+        assert_eq!(lens(&erase_batches(&nodes, 3)), [3, 3, 1]);
+        assert!(erase_batches(&[], 3).is_empty());
+    }
+
+    #[test]
+    fn a_family_is_never_split_and_a_large_one_is_a_batch_of_its_own() {
+        // 1 <- 2 <- 3 (an edit of an edit), and 4 a child of 1; 5 and 6 alone
+        let nodes = vec![
+            (id(1), 1, None),
+            (id(5), 1, None),
+            (id(2), 1, Some(id(1))),
+            (id(6), 1, None),
+            (id(3), 1, Some(id(2))),
+            (id(4), 1, Some(id(1))),
+        ];
+        let batches = erase_batches(&nodes, 2);
+        let family: Vec<_> = batches
+            .iter()
+            .filter(|b| b.iter().any(|(t, _)| *t == id(1)))
+            .collect();
+        assert_eq!(family.len(), 1);
+        let mut named: Vec<_> = family[0].iter().map(|(t, _)| *t).collect();
+        named.sort();
+        assert_eq!(named, [id(1), id(2), id(3), id(4)]);
+        // every thread is in exactly one batch, with its version
+        assert_eq!(lens(&batches).iter().sum::<usize>(), 6);
+    }
+
+    #[test]
+    fn a_parent_already_gone_makes_its_child_a_root() {
+        let nodes = vec![(id(2), 7, Some(id(1))), (id(3), 8, Some(id(2)))];
+        assert_eq!(erase_batches(&nodes, 1), [vec![(id(2), 7), (id(3), 8)]]);
     }
 }
