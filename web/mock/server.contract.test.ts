@@ -855,6 +855,30 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("artifacts: the files a thread's log names, by name, answer the schema (listThreadArtifacts)", async () => {
+    const { threadId } = await startThread("file make a chart", "reviewer");
+    await waitForState(threadId, ["done"]);
+    const doc = (await (await fetch(`${base}/api/threads/${threadId}/export`)).json()) as {
+      events: { kind: string; data: { file?: { sha256: string } } }[];
+    };
+    const sha = doc.events.find((e) => e.kind === "artifact")?.data.file?.sha256 ?? "";
+    const res = await fetch(`${base}/api/threads/${threadId}/artifacts`);
+    expect(res.status).toBe(200);
+    const listed = (await expectDocumented("/api/threads/{threadId}/artifacts", "get", res)) as {
+      artifacts: { name: string; versions: { version: number; sha256: string }[] }[];
+      truncated: boolean;
+      filesErased: boolean;
+    };
+    expect(listed.truncated).toBe(false);
+    expect(listed.filesErased).toBe(false);
+    expect(listed.artifacts.flatMap((a) => a.versions.map((v) => v.sha256))).toContain(sha);
+    expect(listed.artifacts.every((a) => a.versions[0]?.version === 1)).toBe(true);
+    // another thread is a 404, answered as the schema's refusal
+    const missing = await fetch(`${base}/api/threads/${newId()}/artifacts`);
+    expect(missing.status).toBe(404);
+    await expectDocumented("/api/threads/{threadId}/artifacts", "get", missing);
+  });
+
   it("artifact: a file the age sweep erased is `file_erased`, a not-found error whose code tells it from a file that never was (ADR 0094)", async () => {
     const { threadId } = await startThread("file make a chart", "reviewer");
     await waitForState(threadId, ["done"]);

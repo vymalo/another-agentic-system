@@ -298,6 +298,7 @@ pub mod chat_table {
         unary list_branches = "listBranches" Get "/api/threads/{threadId}/branches" query [] headers [] body false;
         unary search_threads = "searchThreads" Post "/api/search/threads" query [] headers [] body true;
         file export_thread = "exportThread" Get "/api/threads/{threadId}/export" query [] headers ["webRevision" => "X-Web-Revision"] body false;
+        unary list_thread_artifacts = "listThreadArtifacts" Get "/api/threads/{threadId}/artifacts" query [] headers [] body false;
         file read_artifact = "readArtifact" Get "/api/threads/{threadId}/artifacts/{sha256}" query ["download"] headers [] body false;
         file read_shared_artifact = "readSharedArtifact" Get "/api/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
         upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;

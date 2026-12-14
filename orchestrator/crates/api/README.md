@@ -25,6 +25,9 @@ others. A file leaves as a stream of `FileFrame` and arrives as `Bytes`; the con
 `orch-app`, which decides the permission, the owner, the size and the type. The tests are in `tests/files.rs`, `tests/attachments.rs`,
 `tests/artifacts.rs` and `tests/downloads.rs`.
 
+`listThreadArtifacts` (`GET /api/threads/{threadId}/artifacts`, `artifacts::list_artifacts`) lists the files a thread's log names, by name, with their versions
+([`docs/api/artifact-versions-v1.md`](../../../docs/api/artifact-versions-v1.md)). `App::thread_artifacts` reads and folds the log. The tests are in `tests/thread_artifacts.rs`.
+
 Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
 

@@ -863,6 +863,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "listThreadArtifacts",
+    stream: false,
+    verb: "GET",
+    path: "/api/threads/{threadId}/artifacts",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "readArtifact",
     stream: false,
     verb: "GET",

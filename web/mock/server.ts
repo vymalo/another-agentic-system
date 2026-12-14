@@ -53,7 +53,7 @@ import {
   registerDevice,
   sendTestPush,
 } from "./devices";
-import { FILES, fileHeaders } from "./files";
+import { FILES, fileHeaders, foldArtifacts } from "./files";
 import {
   AGENTS,
   DEV_USER,
@@ -2863,6 +2863,20 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         omitted: read.omitted,
         cut: read.cut,
         truncated: read.truncated,
+      });
+    }
+
+    // `GET /api/threads/{id}/artifacts` (`listThreadArtifacts`): the files the log names, by name, with their versions
+    const artifactList = /^\/api\/threads\/([^/]+)\/artifacts$/.exec(path);
+    if (artifactList && method === "GET") {
+      const me = meOf(req);
+      if (!holds(me, "artifact.read")) return forbid(res, "artifact.read");
+      const thread = threads.get(decodeURIComponent(artifactList[1] ?? ""));
+      if (!thread || thread.owner !== me.user) return problem(res, 404, "Not found");
+      return sendJson(res, 200, {
+        artifacts: foldArtifacts(events.get(thread.id) ?? []),
+        truncated: false,
+        filesErased: erasedFiles.has(thread.id),
       });
     }
 

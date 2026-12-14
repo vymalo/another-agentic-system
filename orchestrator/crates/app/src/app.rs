@@ -25,6 +25,10 @@ mod forks;
 pub use attachments::{AttachmentRefusal, StoredAttachment};
 mod person_files;
 pub use person_files::PersonFile;
+mod thread_artifacts;
+pub use thread_artifacts::{
+    ARTIFACT_LIST_WINDOW, ThreadArtifact, ThreadArtifactVersion, ThreadArtifacts, fold_artifacts,
+};
 mod delete;
 pub use delete::{DeleteStats, LateSource};
 mod downloads;

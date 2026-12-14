@@ -780,6 +780,10 @@ pub fn router_with_surfaces<P: Ports>(
             get(routes::export_thread::<P>),
         )
         .route(
+            "/api/threads/{thread_id}/artifacts",
+            get(artifacts::list_artifacts::<P>),
+        )
+        .route(
             "/api/threads/{thread_id}/artifacts/{sha256}",
             get(artifacts::get_artifact::<P>),
         )

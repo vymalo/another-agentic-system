@@ -36,6 +36,39 @@ procedure exportThread(threadId: String, webRevision: String?): FileFrame[]
   @allow(auth() != null)
   @stream
 
+/// One version of a thread's artifact: the content an agent handed over under this name at `seq`.
+/// `version` counts from 1 in the order of the log. The file is read with `readArtifact` (the thread and
+/// `sha256`); no answer holds a URL.
+type ThreadArtifactVersion {
+  version Int
+  seq Int
+  at String
+  sha256 String
+  size Int
+  mediaType String
+  filename String?
+}
+
+/// A thread's artifact: the files an agent handed over under one name, oldest version first.
+type ThreadArtifact {
+  name String
+  versions ThreadArtifactVersion[]
+}
+
+/// A thread's artifacts, the one revised last first. `truncated` is true when the log holds more
+/// artifact events than were read, so the oldest versions of an artifact may be missing. `filesErased` is
+/// true after the retention sweep erased the files of the thread for age: the log still names them.
+type ThreadArtifacts {
+  artifacts ThreadArtifact[]
+  truncated Boolean
+  filesErased Boolean
+}
+
+// GET /api/threads/{threadId}/artifacts (`artifact.read`, the thread's owner): the files the log names, grouped by
+// name, with their versions. Artifacts that are links or text only are not listed.
+procedure listThreadArtifacts(threadId: String): ThreadArtifacts
+  @allow(auth() != null)
+
 // GET /api/threads/{threadId}/artifacts/{sha256}[?download=1]. A file that the retention sweep erased for age (ADR 0094,
 // `retention.filesDays`) is the not-found error `file_erased` and, on the legacy route, `410`; the log still names it.
 procedure readArtifact(threadId: String, sha256: String, download: Boolean?): FileFrame[]
