@@ -24,7 +24,9 @@ macro_rules! method {
             _authorized: crate::$schema::procedures::$method::Authorized,
         ) -> Result<crate::$schema::procedures::$method::Output, CratestackError> {
             const ROUTE: Route = $route;
-            self.forwarder.unary(&ROUTE, ctx, &args).await
+            // boxed: the forwarder's future is large in a debug build, and the generated dispatch holds one of these for
+            // every procedure of the schema, so each new procedure grew the stack of every call (system e2e overflowed)
+            Box::pin(self.forwarder.unary(&ROUTE, ctx, &args)).await
         }
     };
     (upload, $schema:ident, $method:ident, $route:expr) => {
@@ -38,7 +40,7 @@ macro_rules! method {
             const ROUTE: Route = $route;
             // the file is the body of the request, never a member of a JSON value
             let data = std::mem::take(&mut args.data);
-            self.forwarder.upload(&ROUTE, ctx, &args, data).await
+            Box::pin(self.forwarder.upload(&ROUTE, ctx, &args, data)).await
         }
     };
     (file, $schema:ident, $method:ident, $route:expr) => {
