@@ -1,0 +1,17 @@
+# orch-app: a person's files
+
+The files a person attaches to their messages (ADR 0128, amended). The crate's [README](README.md) has the rest of the crate.
+
+`App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128,
+amended) over the `PersonFiles` port. Each builds the key from the caller's own account. So another person's id reads as not
+found.
+
+An upload needs `thread.write`. The thread is the caller's, or one the orchestrator does not hold (a device's). The body must be
+within `attachment_limit()` (10 MiB at most), checked before the put. The type is read from the bytes by `person_file_type`.
+A declared type is a hint.
+
+Other code reaches the files too:
+
+- A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
+- `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
+- A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).

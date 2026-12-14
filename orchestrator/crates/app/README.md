@@ -59,19 +59,7 @@ A thread's title, description and suggestions are asked of the model with the si
 
 ## A person's files
 
-`App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128,
-amended) over the `PersonFiles` port. Each builds the key from the caller's own account. So another person's id reads as not
-found.
-
-An upload needs `thread.write`. The thread is the caller's, or one the orchestrator does not hold (a device's). The body must be
-within `attachment_limit()` (10 MiB at most), checked before the put. The type is read from the bytes by `person_file_type`.
-A declared type is a hint.
-
-Other code reaches the files too:
-
-- A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
-- `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
-- A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
+`App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128, amended) over the `PersonFiles` port: [the person's files page](person-files.md) has the rules, the limits and the code that reaches them.
 
 ## The parts of a message
 
