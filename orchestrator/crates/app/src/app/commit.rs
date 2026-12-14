@@ -390,7 +390,7 @@ impl<P: Ports> App<P> {
         key: Option<String>,
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
-        let admission = self.runs_limit(&access, who.user()).await?;
+        let admission = Box::pin(self.runs_limit(&access, who.user())).await?;
         let claim = Claim {
             detach_own_tools: !self.may_add_own(who),
             admit: admission.map(|a| Admit {

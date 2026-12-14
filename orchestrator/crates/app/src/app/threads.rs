@@ -198,7 +198,7 @@ impl<P: Ports> App<P> {
         // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the
         // guard is in the create's own transaction, and a person with no room waits and then parks
         // exactly as a message on an existing thread does (`apply`).
-        let created = match self.runs_limit(&access, user).await? {
+        let created = match Box::pin(self.runs_limit(&access, user)).await? {
             Some(limit) => {
                 let mut waiting_since: Option<Instant> = None;
                 loop {

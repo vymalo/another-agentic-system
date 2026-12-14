@@ -236,10 +236,10 @@ impl<P: Ports> App<P> {
         user: &UserId,
         resource: LimitResource,
     ) -> Result<(), AppError> {
-        let rules = self.limit_rules(access, user).await?;
+        let rules = Box::pin(self.limit_rules(access, user)).await?;
         let now = self.ports.clock().now();
         for rule in rules.iter().filter(|r| r.resource == resource) {
-            let Some(usage) = self.read_usage(rule, user, now).await? else {
+            let Some(usage) = Box::pin(self.read_usage(rule, user, now)).await? else {
                 continue;
             };
             if usage.used < rule.max {
@@ -277,8 +277,8 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
     ) -> Result<(), AppError> {
-        self.check_read_rules(access, user, LimitResource::Tokens)
-            .await
+        // boxed: the future of a store's read is large in a debug build, and this sits under every send
+        Box::pin(self.check_read_rules(access, user, LimitResource::Tokens)).await
     }
 
     /// Refuses a message when the person is at a `messages` rule (ADR 0081, decision 4): 429, `Retry-After` until
@@ -289,8 +289,7 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
     ) -> Result<(), AppError> {
-        self.check_read_rules(access, user, LimitResource::Messages)
-            .await
+        Box::pin(self.check_read_rules(access, user, LimitResource::Messages)).await
     }
 
     /// The admission the commit of a job of `user` is held to: their `runsAtOnce` rule. `None` when no rule holds,
@@ -300,7 +299,7 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
     ) -> Result<Option<RunsLimit>, AppError> {
-        let rules = self.limit_rules(access, user).await?;
+        let rules = Box::pin(self.limit_rules(access, user)).await?;
         Ok(rules
             .iter()
             .find(|r| r.resource == LimitResource::RunsAtOnce)
