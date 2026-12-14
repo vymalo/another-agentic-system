@@ -504,6 +504,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::TeamDecided { .. }
         | Input::TeamTurnEnded { .. }
         | Input::TeamCheckpointAsked { .. }
+        | Input::TeamSummaryWritten { .. }
         | Input::TeamTimed { .. }
         | Input::TeamTurnBegan { .. }
         | Input::ScheduleFired { .. } => {}
@@ -605,6 +606,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::TeamDecided { .. }
         | Input::TeamTurnEnded { .. }
         | Input::TeamCheckpointAsked { .. }
+        | Input::TeamSummaryWritten { .. }
         | Input::TeamTimed { .. }
         | Input::TeamTurnBegan { .. }
         | Input::ScheduleFired { .. } => None,

@@ -8,7 +8,7 @@ the tools of the MCP servers attached to the thread (the **relay**, slice 8, [be
 
 `checkpoint` (`src/team.rs`, `TeamTools`, ADR 0074) is a provider too. A running member of a team asks the person to look. The tool is listed only on a team thread. Only the one member of the caller's agent that runs a turn outside a fan-out sees it. `tests/team_checkpoint.rs` holds it.
 
-`read_thread` (`src/read.rs`, `ReadTools`, ADR 0074) is the next provider. A member of a team reads its thread, or a child thread of it, a page at a time. The tool is read only. It is offered to the thread's addressed agent while that agent runs a member still on the team. Every result carries a `notice`: the text is data. `tests/team_read.rs` holds it.
+`read_thread` (`src/read.rs`, `ReadTools`, ADR 0074) is the next provider. A member of a team reads its thread, or a child thread of it, a page at a time. It may ask for a model summary instead (`include: "summary"`). The tool is read only. It is offered to the thread's addressed agent while that agent runs a member still on the team. Every result carries a `notice`: the text is data. `tests/team_read.rs` holds it.
 
 ## Where it sits
 

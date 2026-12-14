@@ -117,7 +117,7 @@ async fn the_tool_is_listed_to_a_member_s_agent_on_a_team_and_to_nobody_else() {
     assert_eq!(tool.input_schema["additionalProperties"], json!(false));
     assert_eq!(
         tool.output_schema.as_ref().expect("an output schema")["required"],
-        json!(["thread", "notice", "pieces"])
+        json!(["thread", "notice"])
     );
     let hints = tool.annotations.as_ref().unwrap();
     assert_eq!(hints.read_only_hint, Some(true));
@@ -248,7 +248,8 @@ async fn a_bad_argument_is_a_protocol_error_and_no_argument_names_a_tier() {
     let client = client_as(&h, thread).await;
     for bad in [
         json!({}),
-        json!({"include": "summary"}),
+        json!({"include": "all"}),
+        json!({"include": "summary", "cursor": "1.0"}),
         json!({"include": 1}),
         json!({"include": "steps", "thread": "not-an-id"}),
         json!({"include": "steps", "cursor": 3}),
@@ -349,4 +350,29 @@ async fn a_member_that_runs_another_agent_than_the_threads_is_let_in_with_the_to
     // read_thread keeps its own checks: the member is on the team, so it reads
     let out = call(&client, "read_thread", json!({"include": "steps"})).await;
     assert!(!out.is_error, "{out:?}");
+}
+
+#[tokio::test]
+async fn a_summary_where_no_utility_model_is_configured_is_a_result_that_says_why() {
+    let h = start().await;
+    let thread = team(&h).await;
+    let client = client_as(&h, thread).await;
+    let out = call(&client, "read_thread", json!({"include": "summary"})).await;
+    assert!(out.is_error, "{out:?}");
+    assert_eq!(
+        out.text,
+        "this deployment writes no summaries: read the steps"
+    );
+    // nothing was written
+    let log = h
+        .app
+        .ports()
+        .store()
+        .list_events(thread, 0, 100)
+        .await
+        .unwrap();
+    assert!(
+        log.iter()
+            .all(|e| e.kind() != orch_core::EventKind::TeamSummary)
+    );
 }

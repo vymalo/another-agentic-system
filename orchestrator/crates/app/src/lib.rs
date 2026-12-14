@@ -34,7 +34,7 @@ pub use app::{
     ChildSessionStats, ClientStats, Creation, DEFAULT_MAX_EXPORT_BYTES, DEFAULT_MAX_EXPORT_EVENTS,
     DEFAULT_RETENTION_DAYS, DEFAULT_THREAD_RETENTION_DAYS, FeedItem, FirstMessage, ForkAt,
     ForkRequest, Forked, HandoffAnswered, Inbound, NewThread, Received, RetentionSettings,
-    SharedRead, SiblingView, StartChildSession, ThreadExport, ThreadRead,
+    SharedRead, SiblingView, StartChildSession, ThreadExport, ThreadRead, ThreadSummary,
 };
 pub use app::{
     API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,

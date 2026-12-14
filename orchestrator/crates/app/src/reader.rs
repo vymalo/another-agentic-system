@@ -261,6 +261,7 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         | EventBody::FanIn(_)
         | EventBody::TeamCapped(_)
         | EventBody::TeamCheckpoint(_)
+        | EventBody::TeamSummary(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),
@@ -621,6 +622,7 @@ mod tests {
                     | EventBody::ToolApprovalAsked(_)
                     | EventBody::ToolApprovalAnswered(_)
                     | EventBody::TeamCheckpoint(_)
+                    | EventBody::TeamSummary(_)
             );
             assert_eq!(is_inert(&out), expect_inert, "{:?}", event.kind());
             if !expect_inert {
