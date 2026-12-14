@@ -1,7 +1,7 @@
 # The web of a team (v1)
 
 - **Status:** written 2026-12-14 for [ADR 0074](../architecture/09-architecture-decisions.md), slice T8. It describes what the web does with the routes and frames of [Teams](teams-v1.md), [Hand-offs](team-handoffs-v1.md) and [Checkpoints](team-checkpoints-v1.md). *Verified 2026-12-14*: the web's Vitest tests (components, the agent's fold of the cards, the mock) and its mock server. *Unverified*: a browser run of the Playwright spec `web/e2e/team-cards.spec.ts` against a real orchestrator, and a team that real agents run.
-- **What it covers:** the pages of the web that concern teams, the picker at a new chat, the hand-off card and the checkpoint card, and what is not drawn yet.
+- **What it covers:** the team pages of the web. They are the picker at a new chat, the hand-off card and the checkpoint card. It also says what is not drawn yet.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
 ## My teams
@@ -18,7 +18,7 @@ The web's mock server (`web/mock/teams.ts`) holds the same rules and serves `tea
 
 It is a chip in the box's toolbar. It is drawn only while `getConfig` has `teams` and `listTeams` gave the person at least one preset. For a person with none, nothing is drawn.
 
-It offers "No team" and each preset by title, with its lead and member count. A chosen preset rides the run that creates the thread as `forwardedProps["vymalo.team"]` ([Running a team's turns](team-dispatch-v1.md#forming-a-team)), and nothing otherwise. The thread is the lead's, whatever agent the agent menu names. If the preset is deleted meanwhile, the choice goes.
+It offers "No team" and each preset by title, with its lead and member count. A chosen preset rides the run that creates the thread as `forwardedProps["vymalo.team"]` ([Running a team's turns](team-dispatch-v1.md#forming-a-team)), and nothing otherwise. The thread is the lead's, whatever agent the agent menu names. The choice goes if the person deletes the preset meanwhile.
 
 ## The hand-off card
 
