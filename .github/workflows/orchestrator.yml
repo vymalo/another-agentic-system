@@ -15,10 +15,12 @@ name: Orchestrator
 # embed: the library composition root (ADR 0076 E3): its example runs a thread on the in-process scripted agent and
 #        asserts the AG-UI events, with no HTTP server; the job also fails when the embedded build's normal dependency
 #        tree holds axum, sqlx or tokio-postgres.
+# embed-targets: the embedded crate set compiled for iOS, Android, macOS and Linux (ADR 0076 E5, sys#382), each as a
+#        staticlib, with its size in the job's log and summary. The work is tools/ci/embed-targets.sh.
 #
 # Which of those jobs run is decided by one cheap first job, `changes` (card ANR-1682): it diffs the range once
 # (tools/ci/changes.sh, whose rules are tested by tools/ci/changes-test.sh) and turns an area on per path. `store-floor`,
-# `embed`, `pooler` and the pull request's `image` are gated on `rust` — any path under orchestrator/ (the schemas included), the
+# `embed`, `embed-targets`, `pooler` and the pull request's `image` are gated on `rust` — any path under orchestrator/ (the schemas included), the
 # documents it is tested against (docs/api/config.md, docs/api/config.schema.json, docs/api/examples/**), the AG-UI schema, and web/src/features/chat/lib/a2ui/catalog/** (crates/core/src/prompt/tests.rs
 # include_str!s its catalog.json). `check` is NOT gated: every path this workflow triggers on is an input of it — the
 # workspace, the configuration the two `--check` steps read, the contract, the catalog, the three tools scripts — so a
@@ -51,6 +53,7 @@ on:
       - "tools/projection-digests-check.sh"
       - "tools/sqlx-out-check.sh"
       - "tools/embedded-deps/check.sh"
+      - "tools/ci/embed-targets.sh"
       - ".github/workflows/orchestrator.yml"
   push:
     branches: [main]
@@ -70,6 +73,7 @@ on:
       - "dev/mcp-tokens.yaml"
       - "tools/sqlx-out-check.sh"
       - "tools/embedded-deps/check.sh"
+      - "tools/ci/embed-targets.sh"
       - ".github/workflows/orchestrator.yml"
 
 permissions:
@@ -440,6 +444,41 @@ jobs:
             exit 1
           fi
 
+  # ADR 0076 E5 (sys#382): the embedded set must compile for the platforms an application targets, and its size is
+  # reported so that growth is seen in a pull request. One runner per target: the Apple targets need Xcode's SDK, so they
+  # run on macOS (arm64); Android compiles SQLite with the NDK that ubuntu-latest carries. The cost is the point of the
+  # `rust` gate: four release builds, about 5 to 10 minutes each in parallel.
+  embed-targets:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    name: embed-targets (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+          - target: aarch64-linux-android
+            runner: ubuntu-latest
+          - target: aarch64-apple-darwin
+            runner: macos-26
+          - target: aarch64-apple-ios
+            runner: macos-26
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the pinned toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "orchestrator -> target"
+          key: ${{ matrix.target }}
+      - name: Build the embedded set and report its size
+        run: sh tools/ci/embed-targets.sh "${{ matrix.target }}"
+
   # Gated on `rust` (25 min, the biggest cost this gate saves). What it runs: orch-store-postgres, orch-secrets-pg,
   # orch-secrets-openbao, orch-agent-adam (`--test direct`), orch-e2e and the binary with `agent-local`, through a real
   # PgBouncer. Those six compile most of the workspace, which is why the area is the whole Rust side: a change to
@@ -772,7 +811,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [changes, check, store-floor, embed, pooler, image, image-push, bump]
+    needs: [changes, check, store-floor, embed, embed-targets, pooler, image, image-push, bump]
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a needed job failed

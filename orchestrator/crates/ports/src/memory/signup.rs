@@ -91,6 +91,21 @@ impl SignupInvites for MemorySignupInvites {
         }))
     }
 
+    async fn redeemable(
+        &self,
+        id: InvitationId,
+        person: &UserId,
+        now: Timestamp,
+    ) -> Result<bool, SignupError> {
+        Ok(self.up()?.with(|state| {
+            state
+                .rows
+                .iter()
+                .find(|(i, _)| i.id == id)
+                .is_some_and(|(i, _)| open(i, now) && i.email == person.as_str())
+        }))
+    }
+
     async fn redeem(
         &self,
         id: InvitationId,

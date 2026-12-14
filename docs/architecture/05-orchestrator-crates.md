@@ -31,7 +31,7 @@ flowchart TB
   proj["AG-UI projection<br/>[2 crates]<br/>Event log to AG-UI frames"]
   ports["orch-ports and orch-window<br/>[2 crates]<br/>One trait per boundary"]
   core["Core and pure crates<br/>[9 crates]<br/>Types, transition, codecs"]
-  adapt["Adapters<br/>[18 crates, next page]<br/>Stores, agents, tools, secrets"]
+  adapt["Adapters<br/>[19 crates, next page]<br/>Stores, agents, tools, secrets"]
   bin --> surf
   bin --> app
   bin --> adapt

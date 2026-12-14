@@ -14,6 +14,7 @@ signup: {}          # invite_only, invitations last 14 days
 |---|---|---|
 | `signup.mode` | `invite_only`, the only value | `invite_only` |
 | `signup.inviteDays` | Days an invitation can be redeemed, 1 to 90 | `14` |
+| `signup.hook` | The operator's [verification hook](signup-hook.md), off unless written | none |
 
 The file is refused (exit 78) when people are named by the provider's `sub` or by the edge. An invitation is for an e-mail address, and a person's key must be that address to redeem it.
 
@@ -48,7 +49,7 @@ At most 1000 invitations are open at a time (409 `too_many_invitations`).
 
 ## What it does not stop
 
-- **A person who signs up again with another e-mail.** An invitation list cannot tell that two addresses are one person. Stopping that needs something that costs an abuser effort and that only the operator's own systems can check. It is an open question for the owner.
+- **A person who signs up again with another e-mail.** An invitation list cannot tell that two addresses are one person. Only the operator's own systems can check that. The [verification hook](signup-hook.md) asks them when a person is admitted. Without it, nothing stops this.
 - **Sharing a token.** An invitation is bound to its address, so the token alone admits nobody. An operator who invites an address an abuser controls admits the abuser.
 
 The per-person [kill switch](kill-switch.md) is a separate section. Mining detection is another change.
@@ -59,9 +60,11 @@ The per-person [kill switch](kill-switch.md) is a separate section. Mining detec
 |---|---|---|
 | 403 | `signup_closed` | A person who was not admitted starts or continues a run. |
 | 403 | `invitation_invalid` | Every way a redemption can fail. |
+| 403 | `signup_denied` | The operator's [hook](signup-hook.md) said no. |
 | 403 | `forbidden` | A caller without `admin` issues, lists or revokes. |
 | 404 | `signup_disabled` | The deployment has no `signup` section. |
 | 409 | `too_many_invitations` | 1000 invitations are open. |
 | 503 | `signup_unavailable` | The store cannot be reached. `Retry-After: 5`. |
+| 503 | `signup_hook_unavailable` | The hook gave no valid answer. `Retry-After: 5`. |
 
 The procedures are in [`chat.cstack`](../../orchestrator/schema/chat/signup.cstack) and listed in [the reference](reference.md).

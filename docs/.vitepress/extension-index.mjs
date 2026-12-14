@@ -1,10 +1,10 @@
 // The table of docs/api/extensions.md, read once for both of its users: the Reference > Extensions group of the sidebar
-// (config.ts) and the status rule of tools/docs-check, which also reads the Status column of docs/api/README.md. No dependency, so the checker needs none of the site's packages.
+// (config.ts) and the status rule of tools/docs-check, which also reads the Status column of the contract tables of docs/api/contracts-*.md. No dependency, so the checker needs none of the site's packages.
 
 // Each table is cut in two pages, so that no page is over 2,400 words: a reader reads the pages in this order, the
 // rows of the first table then the rows of the second. The paths are relative to docs/api/.
 export const EXTENSION_INDEX_PAGES = ["extensions.md", "more-extensions.md"];
-export const CONTRACT_TABLE_PAGES = ["README.md", "more-contracts.md"];
+export const CONTRACT_TABLE_PAGES = ["contracts-service.md", "contracts-threads.md", "contracts-agents.md", "contracts-trust.md", "contracts-person.md"];
 
 // The index's words, each with its icon (the legend in api/README.md#status-icons).
 export const STATUS_ICONS = { built: "✅", experimental: "🧪", partial: "⚠️", planned: "🚧", retired: "➖" };
@@ -93,7 +93,7 @@ function tableRows(source, headerPattern) {
   return rows;
 }
 
-// The contract table of api/README.md (| Page | What it is | Status |): one row per page it links first, with its line and
+// The contract table of the docs/api/contracts-*.md pages (| Page | What it is | Status |): one row per page it links first, with its line and
 // status (or null if the cell does not start with a legend icon and word). A malformed row is `{ line, malformed }`.
 export function readContractTable(source) {
   return tableRows(source, /^\|\s*Page\s*\|\s*What it is\s*\|\s*Status\s*\|/).flatMap(({ line, cells, malformed }) => {

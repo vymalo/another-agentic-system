@@ -183,6 +183,20 @@ pub trait SignupInvites: Send + Sync + 'static {
         id: InvitationId,
     ) -> impl Future<Output = Result<Option<KeyDigest>, SignupError>> + Send;
 
+    /// Whether [`redeem`](SignupInvites::redeem) would admit `person` with `id` at `now`: the invitation
+    /// exists, is for `person`'s key, and is not redeemed, revoked or expired. Changes nothing. It lets the
+    /// caller do a step between the check and the spend (the operator's hook) only for a redemption that can
+    /// succeed; the spend itself stays the one atomic [`redeem`](SignupInvites::redeem).
+    ///
+    /// # Errors
+    /// [`SignupError::Unavailable`].
+    fn redeemable(
+        &self,
+        id: InvitationId,
+        person: &UserId,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<bool, SignupError>> + Send;
+
     /// Admits `person` with the invitation `id`, once: `true` when the invitation exists, is for
     /// `person`'s key, and is not redeemed, revoked or expired at `now`; it is then marked redeemed.
     /// Every other case is `false`.
