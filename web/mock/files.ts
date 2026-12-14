@@ -244,3 +244,54 @@ export function fileHeaders(f: MockFile, download: boolean): Record<string, stri
     ETag: `"${f.sha256}"`,
   };
 }
+
+/** The part of an event `foldArtifacts` reads. */
+export interface LoggedEvent {
+  seq: number;
+  at: string;
+  kind: string;
+  data: unknown;
+}
+
+/** One version of an artifact (`ThreadArtifactVersion` of `orchestrator/schema/chat/files.cstack`). */
+export interface ArtifactVersion {
+  version: number;
+  seq: number;
+  at: string;
+  sha256: string;
+  size: number;
+  mediaType: string;
+  filename?: string;
+}
+
+/**
+ * What `listThreadArtifacts` answers for a log, as the orchestrator folds it (`fold_artifacts` of `orch-app`): the artifacts that
+ * carry a file, grouped by name, versions oldest first. The same content twice in a row is one version; the artifact revised last
+ * comes first.
+ */
+export function foldArtifacts(
+  log: readonly LoggedEvent[],
+): { name: string; versions: ArtifactVersion[] }[] {
+  const byName = new Map<string, ArtifactVersion[]>();
+  for (const e of log) {
+    if (e.kind !== "artifact") continue;
+    const data = e.data as { name?: string; mimeType?: string; file?: unknown } | null;
+    const f = data?.file as { sha256?: string; size?: number; filename?: string } | undefined;
+    if (!data || typeof data.name !== "string" || !f || typeof f.sha256 !== "string") continue;
+    const versions = byName.get(data.name) ?? [];
+    byName.set(data.name, versions);
+    if (versions.at(-1)?.sha256 === f.sha256) continue;
+    versions.push({
+      version: versions.length + 1,
+      seq: e.seq,
+      at: e.at,
+      sha256: f.sha256,
+      size: f.size ?? 0,
+      mediaType: data.mimeType ?? "application/octet-stream",
+      ...(f.filename === undefined ? {} : { filename: f.filename }),
+    });
+  }
+  return [...byName.entries()]
+    .map(([name, versions]) => ({ name, versions }))
+    .sort((a, b) => (b.versions.at(-1)?.seq ?? 0) - (a.versions.at(-1)?.seq ?? 0));
+}
