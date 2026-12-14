@@ -30,6 +30,9 @@ const DPOP_ALGS: &str = "ES256 EdDSA";
 /// The header that carries a DPoP proof.
 const DPOP_HEADER: &str = "dpop";
 
+/// What a refused API key is told, whichever way it was refused: not a key, never made, revoked or expired.
+const KEY_REFUSED: &str = "the API key is not valid";
+
 /// Seconds to wait before asking again when authentication is unavailable.
 const RETRY_AFTER_SECS: &str = "5";
 
@@ -202,7 +205,28 @@ pub(crate) async fn require_identity<P: Ports>(
     next: Next,
 ) -> Response {
     let auth = app.ports().auth();
-    let principal = {
+    // An API key (ADR 0083): `Authorization: Bearer ak_…`, beside the OAuth token. It is the key store's to judge and
+    // needs no DPoP proof, so it never reaches the token authenticator, whose refusal would be about a JWT. A
+    // process that keeps no keys has none to accept: the token goes on to the authenticator, which refuses it.
+    let key = bearer(req.headers())
+        .filter(|token| orch_app::is_api_key_bearer(token) && app.api_keys_enabled())
+        .map(str::to_owned);
+    let principal = if let Some(key) = key {
+        // boxed: the debug build's request path is deep, and one await more must not overflow a worker's stack
+        match Box::pin(app.authenticate_api_key(&key)).await {
+            Ok(principal) => principal,
+            Err(orch_app::ApiKeyAuthError::Invalid) => {
+                return refusal(&AuthError::invalid_bearer(KEY_REFUSED), true, false);
+            }
+            Err(_) => {
+                return refusal(
+                    &AuthError::unavailable("API keys cannot be checked now"),
+                    true,
+                    false,
+                );
+            }
+        }
+    } else {
         let headers = req.headers();
         let proofs = dpop_proofs(headers);
         // The path as the orchestrator received it (a nested router would have stripped its prefix

@@ -8,7 +8,7 @@ use crate::error::{DbFailure, SqlError};
 use crate::sql::{PgPool, Tx, query, query_as};
 use jiff::Timestamp;
 use orch_core::UserId;
-use orch_ports::{ApiKey, ApiKeyError, ApiKeyId, ApiKeys, NewApiKey};
+use orch_ports::{ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, KeyDigest, NewApiKey};
 use uuid::Uuid;
 
 /// How long a statement waits for a lock before it gives up as [`ApiKeyError::Unavailable`].
@@ -21,11 +21,21 @@ const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// `hashtext(owner)`.
 const API_KEYS_LOCK_CLASS: i32 = 0x616b_6579;
 
+/// A key a digest names: id, owner, roles, scopes, expiry, last use.
+type GrantRow = (
+    Uuid,
+    String,
+    Vec<String>,
+    String,
+    Timestamp,
+    Option<Timestamp>,
+);
+
 /// A key as a read returns it.
 type KeyRow = (Uuid, String, String, String, Timestamp, Timestamp);
 
 /// [`ApiKeys`] in the orchestrator's own Postgres: one row per key in `api_keys`, created by
-/// [`PgStore::migrate`](crate::PgStore::migrate) (migration `0060`).
+/// [`PgStore::migrate`](crate::PgStore::migrate) (migrations `0061` and `0067`).
 ///
 /// Cheap to clone: clones share the pool. It holds **no key**: only the SHA-256 digest of each.
 ///
@@ -97,8 +107,8 @@ impl ApiKeys for PgApiKeys {
                 return Ok(false);
             }
             query(
-                "INSERT INTO api_keys (id, owner, name, scopes, digest, last4, created_at, expires_at) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                "INSERT INTO api_keys (id, owner, name, scopes, digest, last4, created_at, expires_at, roles) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
             )
             .bind(key.id.0)
             .bind(owner.as_str())
@@ -108,6 +118,7 @@ impl ApiKeys for PgApiKeys {
             .bind(key.last4.as_str())
             .bind(to_db(key.created_at))
             .bind(to_db(key.expires_at))
+            .bind(&key.roles)
             .execute(&mut *tx)
             .await?;
             Ok::<bool, SqlError>(true)
@@ -174,6 +185,51 @@ impl ApiKeys for PgApiKeys {
             .await
             .map_err(db_err)?;
         Ok(done.rows_affected())
+    }
+
+    async fn find(
+        &self,
+        digest: &KeyDigest,
+        now: Timestamp,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyError> {
+        let row: Option<GrantRow> = query_as(
+            "SELECT id, owner, roles, scopes, expires_at, last_used_at FROM api_keys \
+             WHERE digest = $1 AND expires_at > $2",
+        )
+        .bind(digest.as_str())
+        .bind(to_db(now))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(row.map(
+            |(id, owner, roles, scopes, expires_at, last_used_at)| ApiKeyGrant {
+                id: ApiKeyId(id),
+                owner: UserId::new(&owner),
+                roles,
+                scopes: scopes_of(&scopes),
+                expires_at,
+                last_used_at,
+            },
+        ))
+    }
+
+    async fn touch(
+        &self,
+        id: ApiKeyId,
+        now: Timestamp,
+        stale_before: Timestamp,
+    ) -> Result<bool, ApiKeyError> {
+        let done = query(
+            "UPDATE api_keys SET last_used_at = $2 \
+             WHERE id = $1 AND (last_used_at IS NULL OR last_used_at <= $3)",
+        )
+        .bind(id.0)
+        .bind(to_db(now))
+        .bind(to_db(stale_before))
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
     }
 }
 

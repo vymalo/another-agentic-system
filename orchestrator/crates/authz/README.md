@@ -24,7 +24,9 @@ configuration. Fail closed: a role the policy does not name grants nothing.
 | `built_in_roles()` | the built-in `user` and `admin` grants |
 | `Access<'p>` | a person's grants, the union over their roles; `Access::allows` and `Access::check` are where a check is made; `check_scope` asks the roles' half only, for an agent known by its id; for a cloud agent's id it asks the permission alone |
 | `Denied` | `Permission` (403), `OutOfScope` and `Audience` (404): told apart so that an existence never leaks |
-| `Requester` | the seam: `user()`, `roles()`, `edge_client()`; implemented for `Principal` and `UserId` |
+| `Requester` | the seam: `user()`, `roles()`, `edge_client()`, `key_scopes()`; implemented for `Principal` and `UserId` |
+
+An API key (ADR 0083) is a `Principal` with `key_scopes`. `Policy::access` cuts its roles to those scopes, and `Permission::barred_for_a_key` (`apikey.create`, `account.delete`, `tools.user.add`) is never in the cut. `Access::is_api_key` says it.
 
 ## A person's own cloud agent (ADR 0131, amendment 12)
 

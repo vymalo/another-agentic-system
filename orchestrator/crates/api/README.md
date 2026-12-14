@@ -111,6 +111,8 @@ These sections of it are not on this page:
 
 `src/api_keys.rs` holds the handlers behind `listMyApiKeys` (`GET /api/me/api-keys`), `createApiKey` (`POST /api/me/api-keys`) and `revokeApiKey` (`DELETE /api/me/api-keys/{keyId}`). The key is in the answer of `createApiKey` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `api_keys_disabled` (404), `too_many_api_keys` (409), `scope_not_grantable` (422) and `api_keys_unavailable` (503). `tests/api_keys.rs` runs them over HTTP.
 
+A key is also a credential. `src/auth.rs` sends `Authorization: Bearer ak_…` to `App::authenticate_api_key` instead of the token authenticator, with the call boxed. A bad key is a 401 `invalid_token` with one fixed detail, and a store that is down is a 503. The key needs no DPoP proof. `tests/api_key_auth.rs` runs this over HTTP and [API keys as credentials](../../../docs/api/api-keys.md) says it for readers.
+
 `src/devices.rs` holds the handlers behind the procedures `listMyDevices` (`GET /api/me/devices`), `registerDevice` (`POST /api/me/devices`) and `deleteDevice` (`DELETE /api/me/devices/{deviceId}`), served as procedures (ADR 0133). The body of a registration holds an endpoint and two keys. It is read without serde's messages. An unknown member is refused without being named. Every refusal of a body is a fixed sentence. No answer holds an address. `AppError::Device` is a 404 `notifications_disabled`, 409 `too_many_devices`, 422 (`invalid_endpoint`, `channel_unavailable`) or 503 `notifications_unavailable` with `Retry-After`. `getConfig` gains `notifications: {channels, vapidPublicKey}` when the deployment sends push. The tests are in `tests/devices.rs`.
 
 ## Erasing an account (ADR 0098)

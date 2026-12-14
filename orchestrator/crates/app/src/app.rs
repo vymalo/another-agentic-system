@@ -68,8 +68,9 @@ pub use account::{
     MIN_PSEUDONYM_KEY_BYTES,
 };
 pub use api_keys::{
-    API_KEY_PREFIX, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings, ApiKeyStore, CreatedApiKey,
-    DEFAULT_API_KEY_DAYS, MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS,
+    API_KEY_LEN, API_KEY_PREFIX, ApiKeyAuthError, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings,
+    ApiKeyStore, CreatedApiKey, DEFAULT_API_KEY_DAYS, LAST_USED_GRANULARITY, MAX_ACTIVE_API_KEYS,
+    MAX_API_KEY_DAYS, is_api_key_bearer,
 };
 pub use blocks::{BlockRefusal, BlockStore, KillSwitchSettings};
 pub use devices::{

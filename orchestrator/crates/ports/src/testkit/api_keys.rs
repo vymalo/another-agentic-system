@@ -41,6 +41,7 @@ fn key(name: &str, created: Timestamp, days: i64) -> NewApiKey {
         id: ApiKeyId(Uuid::now_v7()),
         name: name.to_owned(),
         scopes: vec!["thread.read".to_owned(), "agent.read".to_owned()],
+        roles: vec!["user".to_owned(), "team lead".to_owned()],
         digest: digest(),
         last4: "a1b2".to_owned(),
         created_at: created,
@@ -200,6 +201,92 @@ pub async fn nothing_printed_names_the_owner_or_the_digest<S: ApiKeys>(store: S)
         assert!(!printed.contains(SENTINEL) && !printed.contains(&hex));
         let listed = format!("{:?}", store.list(&alice).await.unwrap());
         assert!(!listed.contains(&hex));
+    })
+    .await;
+}
+
+/// A digest finds its key while the key is good, with the maker, the roles and the scopes it was kept with; a
+/// revoked key, an expired one, one that never was and an erased owner's are the same `None`.
+pub async fn find_reads_a_good_key_by_its_digest_and_nothing_else<S: ApiKeys>(store: S) {
+    within(async {
+        let (alice, bob) = (owner(), owner());
+        let mine = key("mine", t0(), 30);
+        let other = key("other", t0(), 30);
+        store.insert(&alice, &mine, 10).await.unwrap();
+        store.insert(&bob, &other, 10).await.unwrap();
+        let now = t0() + SignedDuration::from_hours(1);
+        let found = store.find(&mine.digest, now).await.unwrap().expect("good");
+        assert_eq!(found.id, mine.id);
+        assert_eq!(found.owner, alice);
+        assert_eq!(found.roles, mine.roles, "a role with a space survives");
+        assert_eq!(found.scopes, mine.scopes);
+        assert_eq!(found.expires_at, mine.expires_at);
+        assert_eq!(found.last_used_at, None);
+        let printed = format!("{found:?}");
+        assert!(!printed.contains(alice.as_str()) && !printed.contains("team lead"));
+        // the digest of another key is another key
+        assert_eq!(
+            store.find(&other.digest, now).await.unwrap().unwrap().owner,
+            bob
+        );
+        // a digest that was never kept
+        assert!(store.find(&digest(), now).await.unwrap().is_none());
+        // expired: good until expires_at, and not at it
+        assert!(
+            store
+                .find(&mine.digest, mine.expires_at - SignedDuration::from_secs(1))
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            store
+                .find(&mine.digest, mine.expires_at)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // revoked
+        assert!(store.revoke(&alice, mine.id).await.unwrap());
+        assert!(store.find(&mine.digest, now).await.unwrap().is_none());
+        // erased
+        assert_eq!(store.erase_owner(&bob).await.unwrap(), 1);
+        assert!(store.find(&other.digest, now).await.unwrap().is_none());
+    })
+    .await;
+}
+
+/// A use is written when none is recorded or the recorded one is stale, and not otherwise; a key that is gone is
+/// not written.
+pub async fn touch_writes_only_when_the_last_use_is_stale<S: ApiKeys>(store: S) {
+    within(async {
+        let alice = owner();
+        let mine = key("mine", t0(), 30);
+        store.insert(&alice, &mine, 10).await.unwrap();
+        let hour = SignedDuration::from_hours(1);
+        let first = t0() + hour;
+        assert!(store.touch(mine.id, first, first - hour).await.unwrap());
+        let found = store.find(&mine.digest, first).await.unwrap().unwrap();
+        assert_eq!(found.last_used_at, Some(first));
+        // a minute later, with an hour of grace: no write
+        let soon = first + SignedDuration::from_mins(1);
+        assert!(!store.touch(mine.id, soon, soon - hour).await.unwrap());
+        let found = store.find(&mine.digest, soon).await.unwrap().unwrap();
+        assert_eq!(found.last_used_at, Some(first));
+        // two hours later it is stale
+        let later = first + hour + hour;
+        assert!(store.touch(mine.id, later, later - hour).await.unwrap());
+        let found = store.find(&mine.digest, later).await.unwrap().unwrap();
+        assert_eq!(found.last_used_at, Some(later));
+        // a key that is gone
+        assert!(store.revoke(&alice, mine.id).await.unwrap());
+        assert!(!store.touch(mine.id, later + hour, later).await.unwrap());
+        assert!(
+            !store
+                .touch(ApiKeyId(Uuid::now_v7()), later, later)
+                .await
+                .unwrap()
+        );
     })
     .await;
 }

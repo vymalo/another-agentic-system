@@ -125,6 +125,7 @@ impl TokenTable {
             entries.push(Entry {
                 principal: Principal {
                     edge_client: None,
+                    key_scopes: None,
                     subject: None,
                     email,
                     user,

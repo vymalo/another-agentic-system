@@ -247,7 +247,7 @@ and the cap on the scopes.
 
 | Rule | Value |
 |---|---|
-| Scopes | permission names the person holds now, 1 to 32. Never `apikey.create` (a key does not make keys) and never `account.delete`. Anything else is 422 `scope_not_grantable` |
+| Scopes | permission names the person holds now, 1 to 32. Never `apikey.create` (a key does not make keys), never `account.delete` and never `tools.user.add`. Anything else is 422 `scope_not_grantable` |
 | Expiry | required: `expiresInDays` 1 to 90, 30 when absent. The agent's hint may name up to 3650; the client shows at most 90 |
 | Count | at most 10 keys that are still good per person. The eleventh is 409 `too_many_api_keys`. Expired keys are removed first |
 | Name | 1 to 80 characters, no control character |
@@ -262,8 +262,7 @@ when the person says they saved it.
 **The receipt.** `{status: "created", id, name, scopes, last4}`, where `last4` is the four characters the API
 answered. `version` and `where` stay absent: they belong to the vault's components.
 
-**Not built.** No authenticator accepts these keys yet. A key is made, listed and revoked, and accepting one as a
-credential is a later slice with its own decision.
+**Using a key.** A key is a bearer credential. How the orchestrator accepts one is on [API keys as credentials](api-keys.md).
 
 ```mermaid
 sequenceDiagram

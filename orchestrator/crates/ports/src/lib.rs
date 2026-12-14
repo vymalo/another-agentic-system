@@ -131,8 +131,9 @@ pub use agent_schedules::{
     ScheduleCall, ScheduledFiring,
 };
 pub use api_keys::{
-    ApiKey, ApiKeyError, ApiKeyId, ApiKeys, BadDigest, KeyDigest, MAX_API_KEY_NAME_CHARS,
-    MAX_API_KEY_SCOPE_BYTES, MAX_API_KEY_SCOPES, NewApiKey,
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, BadDigest, KeyDigest,
+    MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
+    MAX_API_KEY_SCOPES, NewApiKey,
 };
 pub use artifacts::{
     ArtifactError, ArtifactHead, ArtifactKey, ArtifactListing, ArtifactMeta, ArtifactStore,

@@ -6,7 +6,7 @@
  * It is a function of its state and the request, with no I/O of its own (`server.ts` reads the body and writes the
  * answer). What it checks is what the orchestrator checks, in the same order
  * (`orchestrator/crates/api/src/api_keys.rs`, `orchestrator/crates/app/src/app/api_keys.rs`): the permission, the
- * deployment, the name, the scopes (each one the person holds, never `apikey.create` or `account.delete`), the days, the
+ * deployment, the name, the scopes (each one the person holds, never `apikey.create`, `account.delete` or `tools.user.add`), the days, the
  * limit. **The key is in the one answer of `createApiKey` and in no other**: the mock keeps a one-way digest of it.
  */
 import { createHash, randomBytes } from "node:crypto";
@@ -85,7 +85,7 @@ export function configure(keys: ApiKeys, body: unknown): string | null {
 const keyId = (n: number): string => `0198c2d4-0000-7000-8000-${n.toString(16).padStart(12, "1")}`;
 
 /** What a key may never hold, whoever asks. */
-const NEVER = ["apikey.create", "account.delete"];
+const NEVER = ["apikey.create", "account.delete", "tools.user.add"];
 
 /** `listMyApiKeys`. */
 export function listMyApiKeys(keys: ApiKeys, may: boolean): Reply {

@@ -7,11 +7,21 @@ use std::sync::Arc;
 use orch_cell::Cell;
 use orch_core::UserId;
 
-use crate::{ApiKey, ApiKeyError, ApiKeyId, ApiKeys, KeyDigest, NewApiKey};
+use jiff::Timestamp;
+
+use crate::{ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, KeyDigest, NewApiKey};
+
+#[derive(Debug)]
+struct Kept {
+    key: ApiKey,
+    digest: KeyDigest,
+    roles: Vec<String>,
+    last_used_at: Option<Timestamp>,
+}
 
 #[derive(Debug, Default)]
 struct State {
-    keys: HashMap<UserId, Vec<(ApiKey, KeyDigest)>>,
+    keys: HashMap<UserId, Vec<Kept>>,
     down: bool,
 }
 
@@ -44,7 +54,7 @@ impl MemoryApiKeys {
     /// Whether any kept digest equals `digest`: for a test that the key itself is not kept.
     pub fn holds_digest(&self, digest: &KeyDigest) -> bool {
         self.state
-            .with(|state| state.keys.values().flatten().any(|(_, d)| d == digest))
+            .with(|state| state.keys.values().flatten().any(|k| &k.digest == digest))
     }
 }
 
@@ -57,7 +67,7 @@ impl ApiKeys for MemoryApiKeys {
     ) -> Result<ApiKey, ApiKeyError> {
         self.up()?.with(|state| {
             let kept = state.keys.entry(owner.clone()).or_default();
-            kept.retain(|(k, _)| k.expires_at > key.created_at);
+            kept.retain(|k| k.key.expires_at > key.created_at);
             if kept.len() >= max_active {
                 return Err(ApiKeyError::TooMany { limit: max_active });
             }
@@ -69,7 +79,12 @@ impl ApiKeys for MemoryApiKeys {
                 created_at: key.created_at,
                 expires_at: key.expires_at,
             };
-            kept.push((made.clone(), key.digest.clone()));
+            kept.push(Kept {
+                key: made.clone(),
+                digest: key.digest.clone(),
+                roles: key.roles.clone(),
+                last_used_at: None,
+            });
             Ok(made)
         })
     }
@@ -79,7 +94,7 @@ impl ApiKeys for MemoryApiKeys {
             let mut keys: Vec<ApiKey> = state
                 .keys
                 .get(owner)
-                .map(|kept| kept.iter().map(|(k, _)| k.clone()).collect())
+                .map(|kept| kept.iter().map(|k| k.key.clone()).collect())
                 .unwrap_or_default();
             keys.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
             keys
@@ -92,7 +107,7 @@ impl ApiKeys for MemoryApiKeys {
                 return false;
             };
             let before = kept.len();
-            kept.retain(|(k, _)| k.id != id);
+            kept.retain(|k| k.key.id != id);
             kept.len() != before
         }))
     }
@@ -101,5 +116,44 @@ impl ApiKeys for MemoryApiKeys {
         Ok(self
             .up()?
             .with(|state| state.keys.remove(owner).map_or(0, |kept| kept.len() as u64)))
+    }
+
+    async fn find(
+        &self,
+        digest: &KeyDigest,
+        now: Timestamp,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyError> {
+        Ok(self.up()?.with(|state| {
+            state.keys.iter().find_map(|(owner, kept)| {
+                kept.iter()
+                    .find(|k| &k.digest == digest && k.key.expires_at > now)
+                    .map(|k| ApiKeyGrant {
+                        id: k.key.id,
+                        owner: owner.clone(),
+                        roles: k.roles.clone(),
+                        scopes: k.key.scopes.clone(),
+                        expires_at: k.key.expires_at,
+                        last_used_at: k.last_used_at,
+                    })
+            })
+        }))
+    }
+
+    async fn touch(
+        &self,
+        id: ApiKeyId,
+        now: Timestamp,
+        stale_before: Timestamp,
+    ) -> Result<bool, ApiKeyError> {
+        Ok(self.up()?.with(|state| {
+            let found = state.keys.values_mut().flatten().find(|k| k.key.id == id);
+            match found {
+                Some(k) if k.last_used_at.is_none_or(|at| at <= stale_before) => {
+                    k.last_used_at = Some(now);
+                    true
+                }
+                _ => false,
+            }
+        }))
     }
 }
