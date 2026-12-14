@@ -9,9 +9,9 @@ mod support;
 
 use orch_app::{Creation, Inbound, NewThread};
 use orch_core::{
-    AgentId, AgentTarget, CheckpointRules, DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS, EventBody,
-    EventKind, HandoffApproval, HandoffDecision, MemberHistory, TeamMemberInput, TeamPresetId,
-    TeamPresetInput, ThreadId, ThreadState,
+    AgentId, AgentTarget, CheckpointDecision, CheckpointRules, DEFAULT_MAX_HANDOFFS,
+    DEFAULT_PUSH_TOKENS, EventBody, EventKind, HandoffApproval, HandoffDecision, MemberHistory,
+    TeamMemberInput, TeamPresetId, TeamPresetInput, ThreadId, ThreadState,
 };
 use orch_ports::memory::Call;
 use orch_ports::{TeamBindingStore, ThreadStore};
@@ -236,5 +236,80 @@ async fn auto_approval_routes_without_the_person_and_the_thread_still_settles() 
     let id = start(&app, preset.preset().id().clone(), "plan it\n@coder build").await;
     wait_state(&app, &alice(), id, ThreadState::Done).await;
     assert_eq!(w.agent.sends().len(), 2);
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_continued_checkpoint_settles_the_thread_done_with_a_note_and_runs_nobody_more() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    // the lead's turn ends with a checkpoint line, so the team pauses for the person
+    let id = start(
+        &app,
+        preset.preset().id().clone(),
+        "plan it\n[checkpoint: check the plan]",
+    )
+    .await;
+    wait_state(&app, &alice(), id, ThreadState::Blocked).await;
+    let log = kinds_of(&app, id).await;
+    for kind in [
+        EventKind::TeamFormed,
+        EventKind::TurnStarted,
+        EventKind::TurnFinished,
+        EventKind::TeamCheckpoint,
+    ] {
+        assert!(log.contains(&kind), "{kind:?} in {log:?}");
+    }
+    assert_eq!(w.agent.sends().len(), 1, "only the lead was sent anything");
+
+    let answered = app
+        .decide_checkpoint(&alice(), id, 1, CheckpointDecision::Continue)
+        .await
+        .unwrap();
+    assert_eq!(answered.checkpoint, 1);
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+
+    // the answer is in the log, by the person, after the question
+    let all = events(&app, &alice(), id).await;
+    let checkpoints: Vec<_> = all
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::TeamCheckpoint(d) => Some(d.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(checkpoints.len(), 2, "the question and the answer");
+    assert_eq!(checkpoints[0].decision, None);
+    assert_eq!(checkpoints[1].decision, Some(CheckpointDecision::Continue));
+    // the question holds the number; the answer carries none, it is read from the question
+    assert_eq!(checkpoints[0].checkpoint, 1);
+    assert_eq!(checkpoints[1].checkpoint, 0);
+    // the continue starts no turn: nobody else ran, and the thread says why it is idle
+    let log = kinds_of(&app, id).await;
+    let count = |k: EventKind| log.iter().filter(|e| **e == k).count();
+    assert_eq!(count(EventKind::TurnStarted), 1);
+    assert_eq!(count(EventKind::TurnFinished), 1);
+    assert_eq!(w.agent.sends().len(), 1, "a continue sends nothing");
+    let note = all
+        .into_iter()
+        .rev()
+        .find_map(|e| match e.body {
+            EventBody::AgentStatus(s) => s.detail,
+            _ => None,
+        })
+        .expect("a status with a note");
+    assert!(note.contains("continued the checkpoint"), "{note}");
+    // a second answer to the same checkpoint is refused, and the thread stays done
+    let again = app
+        .decide_checkpoint(&alice(), id, 1, CheckpointDecision::Continue)
+        .await;
+    assert!(again.is_err());
+    let thread = w.store.get_thread(None, id).await.unwrap().unwrap();
+    assert_eq!(thread.state, ThreadState::Done);
     run.shutdown().await;
 }
