@@ -168,6 +168,7 @@ pub use mission::{
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
+    may_answer as may_answer_notification, may_make_intent as may_make_notification,
 };
 pub use parts::{
     MAX_DATA_BYTES, MAX_DATA_PART_BYTES, MAX_FILE_BYTES, MAX_FILE_PARTS, MAX_FILENAME_BYTES,

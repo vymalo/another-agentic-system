@@ -3003,6 +3003,12 @@ pub enum LimitResource {
     Messages,
     /// The person's tokens in the UTC calendar `window`: `month`. `onExceed`: `refuse` or `pause`.
     Tokens,
+    /// The threads the person owns, archived ones included. No `window`. `max` is a number of threads. `onExceed`:
+    /// `refuse` only.
+    Threads,
+    /// The bytes of the files the person keeps (their uploads). No `window`. `max` is in bytes. `onExceed`:
+    /// `refuse` only.
+    FileStorage,
 }
 
 /// The window a rule counts in.

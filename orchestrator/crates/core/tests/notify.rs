@@ -89,6 +89,24 @@ vector!(
     "replay-makes-no-second-intent"
 );
 
+vector!(
+    a_handoff_waits_as_long_as_it_lives_and_its_decision_withdraws_it,
+    "handoff-wait-then-decision"
+);
+
+#[test]
+fn only_a_wait_an_end_or_a_pull_request_may_make_an_intent_and_only_an_answer_withdraws() {
+    use orch_core::{may_answer_notification, may_make_notification};
+    let (_, _, waits, _) = load("needs-you-then-answer");
+    let made: Vec<bool> = waits.iter().map(may_make_notification).collect();
+    let answered: Vec<bool> = waits.iter().map(may_answer_notification).collect();
+    assert_eq!(made, [false, false, true, false, false][..waits.len()]);
+    assert!(answered.iter().any(|a| *a));
+    let (_, _, handoff, _) = load("handoff-wait-then-decision");
+    assert!(may_make_notification(&handoff[0]) && !may_answer_notification(&handoff[0]));
+    assert!(may_answer_notification(&handoff[1]) && !may_make_notification(&handoff[1]));
+}
+
 #[test]
 fn folding_the_whole_log_twice_makes_each_intent_once() {
     let (role, _, events, _) = load("done-and-pull-request");

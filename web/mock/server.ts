@@ -43,6 +43,7 @@ import {
   configure as configureDevices,
   type Devices,
   deleteDevice,
+  getNotification,
   getNotificationSettings,
   getThreadNotifications,
   listMyDevices,
@@ -162,6 +163,7 @@ import {
   newSessionsConfig,
   type SessionsConfig,
 } from "./sessions";
+import { teamOf } from "./team-start";
 import {
   addTeam,
   handleTeams,
@@ -2548,6 +2550,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         return reply(res, putNotificationSettings(devices, may, await readBody(req)));
       }
     }
+    if (/^\/api\/me\/notifications\/[^/]+$/.test(path) && method === "GET") {
+      const devices = registryOf(sessionOf(req)).devices;
+      return reply(res, getNotification(devices, holds(meOf(req), "thread.read")));
+    }
     const threadNotifications = /^\/api\/threads\/([^/]+)\/notifications$/.exec(path);
     if (threadNotifications && (method === "GET" || method === "PUT")) {
       const devices = registryOf(sessionOf(req)).devices;
@@ -4632,12 +4638,24 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (refused !== undefined) {
         return problem(res, 422, "Unprocessable", refused.detail, refused.code);
       }
+      // a team preset (ADR 0074): the thread is the lead's, and the team is formed in the commit of the first message
+      const team = teamOf(body.forwardedProps, registryOf(sessionOf(req)).teams.items);
+      if (team && "refusal" in team) {
+        return problem(
+          res,
+          team.refusal.status,
+          (team.refusal.body as { title: string }).title,
+          (team.refusal.body as { detail: string }).detail,
+        );
+      }
       const now = new Date().toISOString();
       const created: Thread = {
         id: threadId,
         owner: me.user,
         title: text.slice(0, 60),
-        target: { agentId: agent.id, ...(typeof release === "string" ? { release } : {}) },
+        target: team
+          ? { agentId: team.agentId }
+          : { agentId: agent.id, ...(typeof release === "string" ? { release } : {}) },
         state: "queued",
         createdAt: now,
         updatedAt: now,
@@ -4669,6 +4687,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           ...(tier ? { tier } : {}),
         },
       );
+      if (team) {
+        append(
+          created.id,
+          "team_formed",
+          { type: "system", name: "orchestrator" },
+          team.formed as unknown as Event["data"],
+        );
+      }
       // the creation commit holds the message, then the servers attached with it (ADR 0024)
       setTools(created, tools, { type: "user", name: me.user });
       if (script.gate) gates.set(created.id, script.gate);
