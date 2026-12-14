@@ -583,7 +583,7 @@ pub async fn a_credential_is_not_lent_to_a_definition_made_again<F: BrokerFixtur
             .expect("store");
 
         f.servers()
-            .delete(&owner, server.id())
+            .delete(&owner, server.id(), None)
             .await
             .expect("delete the definition");
         let target = f

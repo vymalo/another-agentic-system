@@ -41,7 +41,7 @@ async fn clones_share_the_definitions_and_the_store_can_be_looked_into() {
     assert_eq!(store.len(), 1);
     assert!(!store.is_empty());
     store
-        .delete(&owner, definition("0000000001").id())
+        .delete(&owner, definition("0000000001").id(), None)
         .await
         .unwrap();
     assert!(clone.is_empty());
@@ -75,7 +75,7 @@ async fn a_store_that_is_down_is_unavailable_until_it_is_up() {
             .await
             .map(|_| ())
             .unwrap_err(),
-        store.delete(&owner, &id).await.unwrap_err(),
+        store.delete(&owner, &id, None).await.unwrap_err(),
     ];
     for error in errors {
         assert!(
@@ -105,7 +105,7 @@ async fn revisions_are_counted_for_the_whole_store_so_a_deleted_one_is_never_rep
         .await
         .unwrap();
     store
-        .delete(&owner, definition("0000000001").id())
+        .delete(&owner, definition("0000000001").id(), None)
         .await
         .unwrap();
     let c = store

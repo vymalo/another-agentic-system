@@ -706,7 +706,7 @@ async fn a_credential_is_lent_only_for_the_url_it_was_issued_for() {
     );
 
     // a definition made again under the same id, at another URL, is the same
-    servers.delete(&owner, moved.id()).await.unwrap();
+    servers.delete(&owner, moved.id(), None).await.unwrap();
     servers
         .insert(
             &owner,

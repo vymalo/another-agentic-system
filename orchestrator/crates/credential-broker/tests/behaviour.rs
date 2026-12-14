@@ -995,7 +995,7 @@ async fn revoke_finds_the_authorization_server_in_the_grant_not_in_the_definitio
     let fx = Fx::new().await;
     let (who, id) = authorized(&fx).await;
     // the definition is gone; the credential is not (it was left behind)
-    fx.servers.delete(&who, &id).await.unwrap();
+    fx.servers.delete(&who, &id, None).await.unwrap();
     fx.broker.revoke(&who, &id).await.expect("revoke");
     assert_eq!(fx.mock.seen_on("/revoke").len(), 1);
     assert!(

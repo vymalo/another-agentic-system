@@ -76,7 +76,7 @@ async fn the_definitions_of_a_deployment_with_the_feature_off_refuse_every_call(
             )
             .await
             .map(|_| ()),
-        store.delete(&owner(), &id()).await,
+        store.delete(&owner(), &id(), None).await,
     ];
     for result in results {
         let error = result.expect_err("a store that is off refuses");

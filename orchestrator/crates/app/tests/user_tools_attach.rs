@@ -738,7 +738,10 @@ async fn a_fork_detaches_a_server_its_owner_does_not_own_in_its_first_events() {
 
     // the server is deleted; then somebody else adds a definition under the very same id (the owner
     // of a definition is part of its key, so Bob's `u-…` is not Alice's)
-    rig.servers.delete(&alice().user, &mine).await.unwrap();
+    rig.servers
+        .delete(&alice().user, &mine, None)
+        .await
+        .unwrap();
     let target = EgressPolicy::new()
         .check_url("https://mcp.example.com/mcp")
         .unwrap();
@@ -782,7 +785,10 @@ async fn a_fork_of_a_thread_whose_server_is_deleted_detaches_it() {
     let rig = Rig::full();
     let mine = rig.server(&alice(), UserToolServerState::Connected).await;
     let parent = ended_with(&rig, &[mine.as_str()]).await;
-    rig.servers.delete(&alice().user, &mine).await.unwrap();
+    rig.servers
+        .delete(&alice().user, &mine, None)
+        .await
+        .unwrap();
     let fork = rig
         .app
         .fork_thread(&alice(), parent.id, after_first_turn())

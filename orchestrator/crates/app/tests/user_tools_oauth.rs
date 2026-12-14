@@ -147,8 +147,9 @@ impl UserToolServerStore for Store {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
-        self.inner.delete(owner, id).await
+        self.inner.delete(owner, id, expected).await
     }
 }
 
@@ -411,7 +412,12 @@ impl Oauth {
                         .await
                         .unwrap();
                 }
-                Meanwhile::Delete => self.servers.inner.delete(owner, server).await.unwrap(),
+                Meanwhile::Delete => self
+                    .servers
+                    .inner
+                    .delete(owner, server, None)
+                    .await
+                    .unwrap(),
                 Meanwhile::Mark => {
                     self.servers
                         .inner
@@ -1248,7 +1254,11 @@ async fn a_server_that_is_gone_or_changed_kind_before_the_callback_is_an_invalid
         .await
         .unwrap();
     let callback = rig.callback(&alice, &id);
-    rig.servers.inner.delete(&alice.user, &id).await.unwrap();
+    rig.servers
+        .inner
+        .delete(&alice.user, &id, None)
+        .await
+        .unwrap();
     assert_eq!(
         rig.app.finish_user_tool_authorization(callback).await,
         AuthorizationOutcome::InvalidLink

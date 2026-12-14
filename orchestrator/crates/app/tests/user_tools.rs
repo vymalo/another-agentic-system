@@ -49,11 +49,12 @@ enum Step {
     Gone,
 }
 
-/// What the next calls of `get` and `replace` do, one entry per call; a call with no entry passes.
+/// What the next calls of `get`, `replace` and `delete` do, one entry per call; a call with no entry passes.
 #[derive(Default)]
 struct Script {
     gets: VecDeque<Step>,
     replaces: VecDeque<Step>,
+    deletes: VecDeque<Step>,
 }
 
 /// The definitions' store with the switches a test throws: a row that does not read back, a store
@@ -104,6 +105,11 @@ impl Faulty {
         self.script.with(|state| state.replaces.extend(steps));
     }
 
+    /// The next calls of `delete` do these things, in order.
+    fn script_deletes(&self, steps: impl IntoIterator<Item = Step>) {
+        self.script.with(|state| state.deletes.extend(steps));
+    }
+
     /// Another writer: the row's revision moves and nothing else changes.
     async fn another_writer(&self, owner: &UserId, id: &UserToolServerId) {
         if let Some(now) = self.inner.get(owner, id).await.unwrap() {
@@ -137,7 +143,7 @@ impl UserToolServerStore for Faulty {
             Step::Pass => {}
             Step::Fail => return Err(UserToolServerStoreError::unavailable("scripted")),
             Step::Race => self.another_writer(owner, id).await,
-            Step::Gone => self.inner.delete(owner, id).await.unwrap(),
+            Step::Gone => self.inner.delete(owner, id, None).await.unwrap(),
         }
         self.inner.get(owner, id).await
     }
@@ -160,7 +166,7 @@ impl UserToolServerStore for Faulty {
             Step::Pass => {}
             Step::Fail => return Err(UserToolServerStoreError::unavailable("scripted")),
             Step::Race => self.another_writer(owner, server.id()).await,
-            Step::Gone => self.inner.delete(owner, server.id()).await.unwrap(),
+            Step::Gone => self.inner.delete(owner, server.id(), None).await.unwrap(),
         }
         self.inner.replace(owner, server, expected).await
     }
@@ -180,9 +186,17 @@ impl UserToolServerStore for Faulty {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         self.up()?;
-        self.inner.delete(owner, id).await
+        let step = self.script.with(|state| state.deletes.pop_front());
+        match step.unwrap_or(Step::Pass) {
+            Step::Pass => {}
+            Step::Fail => return Err(UserToolServerStoreError::unavailable("scripted")),
+            Step::Race => self.another_writer(owner, id).await,
+            Step::Gone => self.inner.delete(owner, id, None).await.unwrap(),
+        }
+        self.inner.delete(owner, id, expected).await
     }
 }
 
@@ -1382,6 +1396,66 @@ async fn a_delete_at_a_stale_revision_revokes_and_deletes_nothing() {
             .iter()
             .any(|c| matches!(c, Call::Revoke { .. }))
     );
+}
+
+#[tokio::test]
+async fn an_edit_between_the_read_and_the_delete_is_stale_with_a_revision_and_read_again_without() {
+    let revokes = |rig: &Rig| {
+        rig.broker
+            .calls()
+            .iter()
+            .filter(|c| matches!(c, Call::Revoke { .. }))
+            .count()
+    };
+    // with the revision the person read: the store's compare-and-delete refuses, nothing is deleted
+    let rig = Rig::full();
+    let added = rig.add(&alice(), bearer("k", URL, SENTINEL)).await;
+    rig.servers.script_deletes([Step::Race]);
+    let error = rig
+        .app
+        .delete_user_tool_server(&alice(), added.id().as_str(), Some(added.revision()))
+        .await
+        .unwrap_err();
+    assert!(is(&error, &UserToolRefusal::StaleRevision), "{error:?}");
+    assert_eq!(
+        rig.listed(&alice()).await.len(),
+        1,
+        "the edited server stays"
+    );
+
+    // without one: the definition is read again, the credential revoked again, and it goes
+    let rig = Rig::full();
+    let added = rig.add(&alice(), bearer("k", URL, SENTINEL)).await;
+    rig.servers.script_deletes([Step::Race]);
+    rig.app
+        .delete_user_tool_server(&alice(), added.id().as_str(), None)
+        .await
+        .unwrap();
+    assert!(rig.listed(&alice()).await.is_empty());
+    assert_eq!(revokes(&rig), 2, "once for each definition read");
+
+    // a writer that never stops: Busy, and the server stays
+    let rig = Rig::full();
+    let added = rig.add(&alice(), bearer("k", URL, SENTINEL)).await;
+    rig.servers.script_deletes([Step::Race; 10]);
+    let error = rig
+        .app
+        .delete_user_tool_server(&alice(), added.id().as_str(), None)
+        .await
+        .unwrap_err();
+    assert!(is(&error, &UserToolRefusal::Busy), "{error:?}");
+    assert_eq!(rig.listed(&alice()).await.len(), 1);
+
+    // deleted by somebody else after the read: not found, the same as the second delete
+    let rig = Rig::full();
+    let added = rig.add(&alice(), bearer("k", URL, SENTINEL)).await;
+    rig.servers.script_deletes([Step::Gone]);
+    let error = rig
+        .app
+        .delete_user_tool_server(&alice(), added.id().as_str(), Some(added.revision()))
+        .await
+        .unwrap_err();
+    assert!(is(&error, &UserToolRefusal::NotFound), "{error:?}");
 }
 
 #[tokio::test]

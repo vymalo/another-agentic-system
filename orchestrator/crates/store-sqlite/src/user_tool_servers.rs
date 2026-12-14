@@ -270,20 +270,29 @@ impl UserToolServerStore for SqliteStore {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), UserToolServerStoreError> {
         let (owner, id) = (owner.as_str().to_owned(), id.as_str().to_owned());
-        self.call(move |conn| {
-            write(conn, |tx| {
-                tx.execute(
-                    "DELETE FROM user_tool_servers WHERE owner = ?1 AND id = ?2",
-                    params![owner, id],
-                )
-                .map_err(store_err)?;
-                Ok(())
+        let expected = expected.map(stored_revision);
+        let outcome = self
+            .call(move |conn| {
+                write(conn, |tx| {
+                    // the compare and the delete are one write transaction: no edit is between them
+                    if let Some(expected) = expected
+                        && let Some(refusal) = compare(tx, &owner, &id, expected)?
+                    {
+                        return Ok(Err(refusal));
+                    }
+                    tx.execute(
+                        "DELETE FROM user_tool_servers WHERE owner = ?1 AND id = ?2",
+                        params![owner, id],
+                    )
+                    .map_err(store_err)?;
+                    Ok(Ok(()))
+                })
             })
-        })
-        .await
-        .map_err(port_err)
+            .await;
+        outcome.map_err(port_err)?
     }
 }
 

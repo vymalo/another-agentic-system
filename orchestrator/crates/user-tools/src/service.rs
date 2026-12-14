@@ -294,7 +294,7 @@ impl<H: UserToolHost> UserToolService<'_, H> {
                 }
                 // take the definition back, so the failed add costs no place and a retry does not
                 // leave two
-                if let Err(e) = ports.servers().delete(owner, server.id()).await {
+                if let Err(e) = ports.servers().delete(owner, server.id(), None).await {
                     tracing::warn!(
                         error = %report(&e),
                         "a server whose credential could not be kept could not be taken back; it stays `added` and its owner can delete it"
@@ -428,10 +428,14 @@ impl<H: UserToolHost> UserToolService<'_, H> {
     /// revision (nothing is revoked or deleted), [`UserToolRefusal::CredentialsUnavailable`],
     /// [`UserToolError::Store`].
     ///
-    /// `expected` is the revision the person's last read gave. The check is made on the definition as
-    /// read here, before the revoke: an edit that lands between that read and the delete is not seen
-    /// (the port deletes "whatever its revision"). A definition that does not read back has no
-    /// revision to compare and is deleted by its id.
+    /// `expected` is the revision the person's last read gave. It is checked on the definition as
+    /// read here, before the revoke, and again by the store's **compare and delete**, in one step
+    /// with the removal: an edit that lands in between is [`UserToolRefusal::StaleRevision`], and
+    /// nothing is deleted (the credential may have been revoked by then, and the server then wants
+    /// its credential again). Without `expected` the delete is of the revision read here: an edit
+    /// that lands after the read makes the service read again, a few times, and then
+    /// [`UserToolRefusal::Busy`]; the revoke runs again for the new definition. A definition that does
+    /// not read back has no revision to compare and is deleted by its id.
     pub async fn delete_user_tool_server(
         &self,
         who: &Person<'_>,
@@ -442,30 +446,38 @@ impl<H: UserToolHost> UserToolService<'_, H> {
         let id = parse_id(id)?;
         let ports = self.user_tools();
         let owner = who.user();
-        let holds_credential = match ports.servers().get(owner, &id).await {
-            Ok(Some(stored)) => {
-                if expected.is_some_and(|revision| revision != stored.revision()) {
-                    return Err(UserToolRefusal::StaleRevision.into());
+        for _ in 0..EDIT_ATTEMPTS {
+            let (holds_credential, read) = match ports.servers().get(owner, &id).await {
+                Ok(Some(stored)) => {
+                    if expected.is_some_and(|revision| revision != stored.revision()) {
+                        return Err(UserToolRefusal::StaleRevision.into());
+                    }
+                    (
+                        stored.server().auth().needs_credential(),
+                        Some(stored.revision()),
+                    )
                 }
-                stored.server().auth().needs_credential()
+                Ok(None) => return Err(UserToolRefusal::NotFound.into()),
+                // by its id: the kind is not known, so whatever credential there is goes too
+                Err(UserToolServerStoreError::Corrupt(_)) => (true, None),
+                Err(e) => return Err(store_error(e)),
+            };
+            if holds_credential && mode.keeps_credentials() {
+                ports
+                    .broker()
+                    .revoke(owner, &id)
+                    .await
+                    .map_err(|e| credentials_failure("revoke", &e))?;
             }
-            Ok(None) => return Err(UserToolRefusal::NotFound.into()),
-            // by its id: the kind is not known, so whatever credential there is goes too
-            Err(UserToolServerStoreError::Corrupt(_)) => true,
-            Err(e) => return Err(store_error(e)),
-        };
-        if holds_credential && mode.keeps_credentials() {
-            ports
-                .broker()
-                .revoke(owner, &id)
-                .await
-                .map_err(|e| credentials_failure("revoke", &e))?;
+            match ports.servers().delete(owner, &id, read).await {
+                Ok(()) => return Ok(()),
+                // the definition changed after the read: the person's revision is stale, and
+                // without one the delete is of the definition as it is now
+                Err(UserToolServerStoreError::Conflict) if expected.is_none() => {}
+                Err(e) => return Err(store_error(e)),
+            }
         }
-        ports
-            .servers()
-            .delete(owner, &id)
-            .await
-            .map_err(store_error)
+        Err(UserToolRefusal::Busy.into())
     }
 
     /// Whether this deployment has people's own MCP servers on: the routes are 404 when it has not.
