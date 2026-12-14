@@ -6,11 +6,11 @@ sidebarTitle: "Temporary chat (v1)"
 
 - **Status:** contract written 2026-12-14 for slice 13 of the plan of [ADR 0067](../architecture/09-architecture-decisions.md)
   ([epic #335](https://github.com/vymalo/another-agentic-system/issues/335)). **Draft**: the owner has not reconciled it into an ADR. Built in the
-  orchestrator (the flag, the erase, the read) and in the web (the switch at a new chat, the mark on the thread), proven on the mock server and on the
-  in-memory, SQLite and Postgres stores' tests.
-- **What it covers:** the one request member that makes a thread temporary, the one member the thread read gains, what the orchestrator does with a
-  temporary thread (it erases it a day after its last activity and keeps its usage) and what the memory feature must do in it. The erase is the person's own
-  delete ([ADR 0043](../architecture/09-architecture-decisions.md)) run by the retention sweep, so what a delete removes, this removes.
+  orchestrator (the flag, the erase, the read). The web has the switch at a new chat and the mark on the thread. It is proven on the mock server and on the
+  tests of the in-memory, SQLite and Postgres stores.
+- **What it covers:** the one request member that makes a thread temporary and the one member the thread read gains. It says what the orchestrator does
+  with a temporary thread: it erases it a day after its last activity and keeps its usage. It also says what the memory feature must do in it. The erase
+  is the person's own delete ([ADR 0043](../architecture/09-architecture-decisions.md)) run by the retention sweep, so what a delete removes, this removes.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
 The **orchestrator enforces every rule here**. A client offers the switch and draws the mark; it never erases anything itself.
@@ -34,18 +34,18 @@ A run that **creates** a thread MAY carry `forwardedProps["vymalo.temporary"]`:
 | `false`, `null` or absent | an ordinary thread |
 | anything else | `400`, before anything is written, on every run (as `vymalo.tier` is) |
 
-The flag is **fixed when the thread is created**. On a run that continues a thread, or forks one, the member is checked and then ignored: a thread never
+The flag is **fixed when the thread is created**. A run that continues a thread, or forks one, has its member checked and then ignored. A thread never
 becomes temporary, and a temporary thread never becomes ordinary. A person who wants to keep what was said copies it out (the export) before the day ends.
 
 What inherits the flag:
 
-- an **edit** of a temporary thread and a **fork** of it are temporary, so that what was said in a temporary chat does not outlive it in a branch;
+- an **edit** of a temporary thread and a **fork** of it are temporary. What was said in a temporary chat does not outlive it in a branch;
 - a **child session** of a temporary thread is temporary, and goes with its parent.
 
 ## Reading it
 
-Every read that carries a thread (`listThreads`, `getThread`, `patchThread`, the export) holds `"temporary": true` for a temporary thread and no member for
-any other, as `pinned` and `archived` are written. A shared reader's view of a thread holds none of it.
+Every read that carries a thread holds `"temporary": true` for a temporary thread. These are `listThreads`, `getThread`, `patchThread` and the export.
+Any other thread has no member, as `pinned` and `archived` are written. A shared reader's view of a thread holds none of it.
 
 ## What the orchestrator does
 
@@ -78,27 +78,27 @@ sequenceDiagram
 
 ## Memory
 
-A thread with `temporary` set is a thread where [memory](memory-v1.md) is **off**: the memory tools MUST NOT read a note into it and MUST NOT save one from
-it, whatever the person's switch for the agent says. The flag is the whole contract; the memory feature reads it from the thread.
+In a thread with `temporary` set, [memory](memory-v1.md) is **off**. The memory tools MUST NOT read a note into it and MUST NOT save one from it,
+whatever the person's switch for the agent says. The flag is the whole contract, and the memory feature reads it from the thread.
 
 ## The client recipe
 
 1. At a new chat, offer a switch. When it is on, add `"vymalo.temporary": true` to the `forwardedProps` of the run that creates the thread. Send nothing on
    later runs.
-2. Draw a mark on every thread whose read holds `temporary: true`, in the list and in the thread's header, and say it is erased a day after its last
-   message.
+2. Draw a mark on every thread whose read holds `temporary: true`, in the list and in the thread's header. Say that a day after its last message the
+   thread goes.
 3. Do not offer to turn the flag on or off for an existing thread: there is no such call.
 
 ## Not promised
 
 - The second at which a thread goes. It goes in the first pass after its day ends.
-- That an export, a copy-paste or a fork the person made by hand of a temporary thread's text is erased: it is the person's own data now.
+- That an export is erased, or a copy-paste, or a fork the person made by hand of a temporary thread's text. It is the person's own data now.
 
 ## Verification
 
 - The store conformance suites (memory, SQLite, Postgres) read the flag back and offer only idle temporary threads, oldest first after a cursor.
-- `orchestrator/crates/app/tests/temporary_chat.rs` runs the sweep: a thread past its day goes with its edits and child sessions, a younger one, a working
-  one and an ordinary one stay, and the month's usage is the same after the erase.
+- `orchestrator/crates/app/tests/temporary_chat.rs` runs the sweep. A thread past its day goes with its edits and child sessions. A younger one, a working
+  one and an ordinary one stay. The month's usage is the same after the erase.
 - `orchestrator/crates/surface-agui/tests/temporary.rs` runs the member: set, `false`, `null`, absent, malformed, and on a continuing run.
 - The web's mock server serves the same flag, and its tests read it into the list and the header.
 - *Unverified*: a client other than the web's mock, and the whole stack against a real database in a deployment.
