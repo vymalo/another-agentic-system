@@ -1,3 +1,7 @@
+---
+sidebarTitle: "Team frame (v1)"
+---
+
 # The members of a team thread, as a client sees them (v1)
 
 - **Status:** contract written 2026-12-14 for [ADR 0074](../architecture/09-architecture-decisions.md), slice T8b (a draft amendment, in the pull request that built it). It describes what the orchestrator does. *Verified 2026-12-14*: the tests of `orch-core`, `orch-agui-projection` and the web's mock server. *Unverified*: a client that draws it, and a deployed stack.
