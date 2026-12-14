@@ -57,6 +57,7 @@ mod blocks;
 mod cloud_agents;
 mod devices;
 mod identity;
+mod limits;
 mod links;
 mod notify;
 mod signup;
@@ -76,6 +77,7 @@ pub use devices::{
     address_digest,
 };
 pub use identity::{IdentitySettings, LinkSource};
+pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
 pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
@@ -253,6 +255,10 @@ pub struct AppConfig {
     /// (the default) stops nobody, reads no store and changes no answer; the procedures of the switch then
     /// answer 404 `kill_switch_disabled`.
     pub kill_switch: Option<KillSwitchSettings>,
+    /// The limits (issue #282: `limits` of the configuration): the rules and where the profile assignments are
+    /// kept. `None` (the default) limits nobody, reads no store and changes no answer; the procedures of the
+    /// profiles then answer 404 `limits_disabled`.
+    pub limits: Option<LimitsSettings>,
     /// What deleting an account does here (ADR 0098: `account.erase` of the configuration): how long the
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
@@ -357,6 +363,7 @@ impl Default for AppConfig {
             api_keys: None,
             signup: None,
             kill_switch: None,
+            limits: None,
             account_erase: None,
             cloud_agents: None,
             downloads: DownloadMode::Stream,

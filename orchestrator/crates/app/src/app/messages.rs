@@ -1,11 +1,9 @@
 //! What a person or the system says to a thread: validation, the message limits, steps and answers, the
 //! inbox `receive` and the run bindings.
 
-use std::time::Duration;
-
 use orch_core::{
-    AgentId, Event, EventKind, Input, Origin, ThreadId, ThreadState, Timestamp, WatchKey,
-    check_answer, check_description, check_title, is_commit_hash, repo_key,
+    AgentId, Event, EventKind, Input, Origin, ThreadId, ThreadState, WatchKey, check_answer,
+    check_description, check_title, is_commit_hash, repo_key,
 };
 use orch_ports::{
     BindingUpdate, Clock, Commit, CommitOutcome, IdGen, InboxId, InboxPayload, Lease, NewInbox,
@@ -17,12 +15,9 @@ use super::{
     check_catalog, describe_watch_key, validate_text,
 };
 use crate::tier::TierPin;
-use crate::{Access, AppError, Requester};
+use crate::{AppError, Requester};
 
 impl<P: Ports> App<P> {
-    /// The window of a role's `messages_per_minute` (ADR 0081, decision 2): one minute.
-    const MESSAGE_WINDOW_SECS: i64 = 60;
-
     /// Whether `key` is recorded in the log of `thread`: the request that carries it was applied
     /// already, so applying it again writes nothing. No key, no replay.
     pub(crate) async fn is_replay_of_key(
@@ -34,46 +29,6 @@ impl<P: Ports> App<P> {
             Some(key) => Ok(self.ports.store().key_recorded(thread, key).await?),
             None => Ok(false),
         }
-    }
-
-    /// Refuses a message when the person is at their role's `messages_per_minute` (ADR 0081,
-    /// decision 4): 429, `Retry-After` until the oldest message in the window leaves it, and a
-    /// problem that names the limit and its value. The count is a query over the log
-    /// ([`ThreadStore::messages_since`]), never an in-memory counter, so every replica counts the
-    /// same and a restart loses nothing (decision 3). It runs before the commit, so a refused
-    /// message writes nothing and no agent is asked.
-    pub(super) async fn check_message_limit(
-        &self,
-        access: &Access<'_>,
-        now: Timestamp,
-    ) -> Result<(), AppError> {
-        let Some(max) = access.messages_per_minute() else {
-            return Ok(());
-        };
-        let window = jiff::SignedDuration::from_secs(Self::MESSAGE_WINDOW_SECS);
-        let since = now.checked_sub(window).unwrap_or(now);
-        let messages = self
-            .ports
-            .store()
-            .messages_since(access.user(), since)
-            .await?;
-        if messages.len() < usize::try_from(max).unwrap_or(usize::MAX) {
-            return Ok(());
-        }
-        // The oldest message leaves the window in whole seconds, rounded up, at least one.
-        let oldest = messages.first().copied().unwrap_or(now);
-        let frees_at = oldest.checked_add(window).unwrap_or(now);
-        let millis = frees_at.duration_since(now).as_millis().max(0);
-        let seconds = u64::try_from(millis)
-            .unwrap_or(u64::MAX)
-            .div_ceil(1000)
-            .max(1);
-        Err(AppError::LimitReached {
-            limit: "messages_per_minute",
-            in_use: u32::try_from(messages.len()).unwrap_or(u32::MAX),
-            max,
-            retry_after: Duration::from_secs(seconds),
-        })
     }
 
     /// Appends a user message and queues its delegation. Returns the `user_message` event.
@@ -435,11 +390,10 @@ impl<P: Ports> App<P> {
             };
             (*tier, *tier_cap) = (pin.tier, pin.cap);
         }
-        // A message over the person's role's `messages_per_minute` is refused here, before
+        // A message over a `messages` rule of the person is refused here, before
         // anything is written (ADR 0081, decision 4); a card action is not a message.
         if matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. }) {
-            self.check_message_limit(&access, self.ports.clock().now())
-                .await?;
+            self.check_message_limit(&access, who.user()).await?;
         }
         // The person's own agent, made or resumed and ready, before what starts its work is written
         // (ANR-806): a message, a Stop & send and an action on a card. A repeat of a request whose

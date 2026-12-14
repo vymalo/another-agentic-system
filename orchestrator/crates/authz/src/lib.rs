@@ -40,7 +40,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::time::Duration;
 
 use orch_core::{AccessTier, AgentId, CloudAgentId, UserId, Visibility};
 use orch_ports::{AgentAudience, AgentOwner, Principal, Role};
@@ -329,28 +328,6 @@ pub enum PolicyError {
 pub struct Policy {
     roles: BTreeMap<Role, RoleGrant>,
     default_role: Option<Role>,
-    /// The token allowance per period of the roles that set one (`limits.tokensPerPeriod`, ADR
-    /// 0081). A role that is not here has none.
-    allowances: BTreeMap<Role, u64>,
-    /// The per-minute message limit of each role that sets one (`auth.roles.<role>.limits.
-    /// messagesPerMinute`, ADR 0081, decision 2). A role left out sets none, and a deployment that
-    /// sets none refuses nothing.
-    message_limits: BTreeMap<Role, u32>,
-    /// The admission of each role that sets one (`auth.roles.<role>.limits.runsAtOnce` and
-    /// `admissionWaitSecs`, ADR 0081, decisions 2 and 4). A role left out admits every job, and a
-    /// deployment that sets none behaves as before.
-    admissions: BTreeMap<Role, AdmissionLimit>,
-}
-
-/// A role's admission of one person's jobs (ADR 0081, decision 2): how many of their jobs may be
-/// unfinished, and how long a job waits for a slot before it parks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AdmissionLimit {
-    /// The person's jobs that have not finished (queued, working or waiting for an ask).
-    pub runs_at_once: u32,
-    /// How long a message that starts a job waits for a room before it is refused with
-    /// `RateLimited` and a `Retry-After` (decision 4). At least a second.
-    pub wait: Duration,
 }
 
 /// The roles of a deployment that defines none (`auth.roles` absent): `user` and `admin`, as ADR
@@ -370,9 +347,6 @@ impl Default for Policy {
         Policy {
             roles: built_in_roles(),
             default_role: Some(Role::new("user")),
-            allowances: BTreeMap::new(),
-            message_limits: BTreeMap::new(),
-            admissions: BTreeMap::new(),
         }
     }
 }
@@ -394,40 +368,7 @@ impl Policy {
         Ok(Policy {
             roles,
             default_role,
-            allowances: BTreeMap::new(),
-            message_limits: BTreeMap::new(),
-            admissions: BTreeMap::new(),
         })
-    }
-
-    /// The policy with the token allowances of the roles (`limits.tokensPerPeriod`, ADR 0081): a
-    /// role absent from `allowances` has none, and a role the policy does not define is ignored.
-    #[must_use]
-    pub fn with_token_allowances(mut self, allowances: BTreeMap<Role, u64>) -> Policy {
-        self.allowances = allowances
-            .into_iter()
-            .filter(|(role, _)| self.roles.contains_key(role))
-            .collect();
-        self
-    }
-
-    /// The same policy with `role`'s **messages per minute** limit (`auth.roles.<role>.limits.
-    /// messagesPerMinute`, ADR 0081, decision 2). A limit, not a permission: it needs no entry in
-    /// `roles` and grants nothing; a role that sets none refuses nothing.
-    #[must_use]
-    pub fn with_messages_per_minute(mut self, role: &str, max: u32) -> Policy {
-        self.message_limits.insert(Role::new(role), max);
-        self
-    }
-
-    /// The same policy with `role`'s **admission** (`auth.roles.<role>.limits.runsAtOnce` and
-    /// `admissionWaitSecs`, ADR 0081, decisions 2 and 4): how many of the person's jobs may be
-    /// unfinished, and how long a message that starts one waits for a slot before it parks. A
-    /// limit, not a permission: a role that sets none admits every job, as before.
-    #[must_use]
-    pub fn with_admission(mut self, role: &str, limit: AdmissionLimit) -> Policy {
-        self.admissions.insert(Role::new(role), limit);
-        self
     }
 
     /// The policy with the agent ids of every role replaced by `canonical(id)`, so that a role
@@ -447,9 +388,6 @@ impl Policy {
         Policy {
             roles: BTreeMap::new(),
             default_role: None,
-            allowances: BTreeMap::new(),
-            message_limits: BTreeMap::new(),
-            admissions: BTreeMap::new(),
         }
     }
 
@@ -515,9 +453,6 @@ impl Policy {
             user: who.user().clone(),
             claims: who.roles().into_iter().cloned().collect(),
             roles,
-            allowances: &self.allowances,
-            message_limits: &self.message_limits,
-            admissions: &self.admissions,
         }
     }
 
@@ -642,12 +577,6 @@ pub struct Access<'p> {
     /// holds only the roles the policy maps to permissions.
     claims: Vec<Role>,
     roles: Vec<(&'p Role, &'p RoleGrant)>,
-    allowances: &'p BTreeMap<Role, u64>,
-    /// The policy's per-role message limits (ADR 0081): read by
-    /// [`messages_per_minute`](Self::messages_per_minute).
-    message_limits: &'p BTreeMap<Role, u32>,
-    /// The policy's per-role admissions (ADR 0081): read by [`admission`](Self::admission).
-    admissions: &'p BTreeMap<Role, AdmissionLimit>,
 }
 
 impl<'p> Access<'p> {
@@ -656,35 +585,13 @@ impl<'p> Access<'p> {
         &self.user
     }
 
-    /// The **lowest** `messages_per_minute` among the person's roles that set one (ADR 0081,
-    /// decision 2): the role's limit is a ceiling, so a second role never raises it. `None` when
-    /// no role of the person sets one, and a deployment that sets none refuses nothing.
-    pub fn messages_per_minute(&self) -> Option<u32> {
+    /// The roles of the person that hold `permission`: what the `limits` section reads to tell an administrator's
+    /// roles from the others (issue #282).
+    pub fn roles_holding(&self, permission: Permission) -> impl Iterator<Item = &'p Role> + '_ {
         self.roles
             .iter()
-            .filter_map(|(role, _)| self.message_limits.get(*role).copied())
-            .min()
-    }
-
-    /// The person's **admission** to start a job (ADR 0081, decisions 2 and 4): the lowest
-    /// `runs_at_once` among the person's roles that set one, and the shortest `admission_wait` of
-    /// those roles. A role's limits are a ceiling, so a second role never raises either. `None`
-    /// when no role of the person sets one, and a deployment that sets none behaves as before.
-    pub fn admission(&self) -> Option<AdmissionLimit> {
-        let mut limit: Option<AdmissionLimit> = None;
-        for (role, _) in &self.roles {
-            let Some(role) = self.admissions.get(*role) else {
-                continue;
-            };
-            limit = Some(match limit {
-                None => *role,
-                Some(current) => AdmissionLimit {
-                    runs_at_once: current.runs_at_once.min(role.runs_at_once),
-                    wait: current.wait.min(role.wait),
-                },
-            });
-        }
-        limit
+            .filter(move |(_, grant)| grant.holds(permission))
+            .map(|(role, _)| *role)
     }
 
     /// The roles that count: the known roles the credential carried, or the default role.
@@ -728,23 +635,6 @@ impl<'p> Access<'p> {
                 })
                 .map(|(_, grant)| grant.max_tier),
         )
-    }
-
-    /// The tokens the person may use in a period (ADR 0081, `limits.tokensPerPeriod`): over the
-    /// roles that hold `agent.invoke`, the highest allowance, and none (no limit) when any of them
-    /// sets none or when there are none. A role that cannot start an agent does not lift it.
-    pub fn tokens_per_period(&self) -> Option<u64> {
-        let mut highest: Option<u64> = None;
-        let mut any = false;
-        for (role, grant) in &self.roles {
-            if !grant.holds(Permission::AgentInvoke) {
-                continue;
-            }
-            any = true;
-            let allowance = *self.allowances.get(*role)?;
-            highest = Some(highest.map_or(allowance, |h| h.max(allowance)));
-        }
-        if any { highest } else { None }
     }
 
     /// The highest of some caps, `None` (no cap) when one of them is none, or when there are none.

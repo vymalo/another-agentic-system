@@ -152,6 +152,10 @@ pub enum AppError {
     /// blocked, a block stands already. None holds a person or a reason.
     #[error(transparent)]
     Block(crate::BlockRefusal),
+    /// A request about limits is refused (issue #282): the deployment has none, or the store of profile
+    /// assignments cannot answer. None holds a person.
+    #[error(transparent)]
+    Limits(crate::LimitsRefusal),
     /// An account is not erased (ADR 0098): the confirmation is not the person's key, or a thread of
     /// theirs works. See [`AccountRefusal`].
     #[error(transparent)]
@@ -432,6 +436,7 @@ impl Classify for AppError {
             AppError::ApiKey(refusal) => refusal.class(),
             AppError::Signup(refusal) => refusal.class(),
             AppError::Block(refusal) => refusal.class(),
+            AppError::Limits(refusal) => refusal.class(),
             AppError::Account(refusal) => match refusal {
                 AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
@@ -515,6 +520,7 @@ impl Classify for AppError {
             | AppError::ApiKey(_)
             | AppError::Signup(_)
             | AppError::Block(_)
+            | AppError::Limits(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
             | AppError::Prompt(_)
@@ -734,6 +740,7 @@ mod tests {
                 AppError::ApiKey(refusal) => refusal.class(),
                 AppError::Signup(refusal) => refusal.class(),
                 AppError::Block(refusal) => refusal.class(),
+                AppError::Limits(refusal) => refusal.class(),
                 AppError::Account(refusal) => match refusal {
                     AccountRefusal::ConfirmationMismatch => ErrorClass::Invalid,
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,

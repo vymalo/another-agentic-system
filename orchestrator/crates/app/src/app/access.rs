@@ -3,7 +3,7 @@
 
 use orch_core::{ThreadId, ThreadRecord, UserId};
 use orch_ports::{
-    ArtifactError, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, Clock, Ports, ThreadStore,
+    ArtifactError, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, Ports, ThreadStore,
 };
 
 use super::downloads::ReadableFile;
@@ -113,28 +113,6 @@ impl<P: Ports> App<P> {
     /// The agent is read from the registry now, as sending will; one the registry does not list has
     /// no audience to keep the person out of, and the dispatcher says it is no longer listed. A
     /// registry that cannot say is [`AppError::RegistryUnavailable`].
-    /// Refuses, before anything is written or sent, a person who has used the token allowance of
-    /// their roles in the current UTC month (ADR 0081, `limits.tokensPerPeriod`), read from the
-    /// usage ledger (ADR 0065). Nothing is read when no allowance is set, which is the default.
-    pub(super) async fn check_allowance(
-        &self,
-        access: &Access<'_>,
-        user: &UserId,
-    ) -> Result<(), AppError> {
-        let Some(limit) = access.tokens_per_period() else {
-            return Ok(());
-        };
-        let month = orch_core::UsageMonth::of(self.ports.clock().now());
-        let totals = orch_ports::UsageLedger::month(self.ports.store(), user, month).await?;
-        let used = totals.models.iter().fold(0_u64, |sum, line| {
-            sum.saturating_add(line.tokens.total_tokens)
-        });
-        if used >= limit {
-            return Err(AppError::AllowanceSpent { limit, used });
-        }
-        Ok(())
-    }
-
     pub(super) async fn may_invoke(
         &self,
         access: &Access<'_>,

@@ -1,4 +1,4 @@
-//! The token allowance of a role (ADR 0081, `limits.tokensPerPeriod`): a person who has used what
+//! The token allowance of a `tokens` rule (ADR 0081, issue #282): a person who has used what
 //! their roles allow in the month is refused with `allowance_spent` before anything is written or
 //! sent to an agent, and a role that sets none changes nothing.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -9,14 +9,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use orch_app::{
-    AgentScope, AppConfig, AppError, Creation, Inbound, NewThread, Permission, Policy, RoleGrant,
+    AgentScope, AppConfig, AppError, Creation, Inbound, LimitsSettings, NewThread, Permission,
+    Policy, RoleGrant,
 };
 use orch_core::{
     Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ModelUsageData, ThreadId,
     ThreadState, TokenCounts, UserId, UserMessageData,
 };
 use orch_ports::memory::Call;
-use orch_ports::{Commit, NewEvent, NewThreadRecord, Role, ThreadStore};
+use orch_ports::memory::MemoryProfileAssignments;
+use orch_ports::{
+    Applies, Commit, LimitResource, LimitRule, LimitTable, LimitWindow, NewEvent, NewThreadRecord,
+    OnExceed, Role, ThreadStore,
+};
 use support::*;
 use uuid::Uuid;
 
@@ -33,20 +38,32 @@ fn grant() -> RoleGrant {
     }
 }
 
-/// An application whose only role `member` has `allowance` tokens a month, or none.
+/// An application whose only role `member` has `allowance` tokens a month (a default rule), or no `limits`.
 fn app_with(w: &World, allowance: Option<u64>) -> std::sync::Arc<TestApp> {
-    let allowances: BTreeMap<Role, u64> = allowance
-        .into_iter()
-        .map(|tokens| (Role::new("member"), tokens))
-        .collect();
     let policy = Policy::new(
         BTreeMap::from([(Role::new("member"), grant())]),
         Some(Role::new("member")),
     )
-    .unwrap()
-    .with_token_allowances(allowances);
+    .unwrap();
+    let limits = allowance.map(|tokens| {
+        let table = LimitTable::new(
+            vec![LimitRule {
+                resource: LimitResource::Tokens,
+                window: Some(LimitWindow::Month),
+                max: tokens,
+                applies_to: Applies::Default,
+                on_exceed: OnExceed::Refuse,
+                wait: None,
+            }],
+            BTreeMap::new(),
+            BTreeMap::new(),
+        )
+        .unwrap();
+        LimitsSettings::new(table, MemoryProfileAssignments::new())
+    });
     w.app_with(AppConfig {
         policy,
+        limits,
         stream_poll: Duration::from_millis(100),
         ..AppConfig::default()
     })
@@ -226,35 +243,4 @@ async fn with_no_allowance_set_the_same_person_passes() {
     app.post_message(&alice(), earlier, "again".into(), None)
         .await
         .unwrap();
-}
-
-#[tokio::test]
-async fn a_person_with_two_roles_has_the_highest_allowance_and_one_without_lifts_it() {
-    let mut roles = BTreeMap::new();
-    roles.insert(Role::new("small"), grant());
-    roles.insert(Role::new("big"), grant());
-    roles.insert(Role::new("open"), grant());
-    let policy = Policy::new(roles, None)
-        .unwrap()
-        .with_token_allowances(BTreeMap::from([
-            (Role::new("small"), 10),
-            (Role::new("big"), 100),
-        ]));
-    let who = |names: &[&str]| {
-        let mut principal = orch_ports::Principal::of(alice());
-        principal.roles = names.iter().map(|n| Role::new(*n)).collect();
-        principal
-    };
-    assert_eq!(
-        policy.access(&who(&["small"])).tokens_per_period(),
-        Some(10)
-    );
-    assert_eq!(
-        policy.access(&who(&["small", "big"])).tokens_per_period(),
-        Some(100)
-    );
-    assert_eq!(
-        policy.access(&who(&["small", "open"])).tokens_per_period(),
-        None
-    );
 }

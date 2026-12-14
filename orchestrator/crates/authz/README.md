@@ -20,8 +20,7 @@ configuration. Fail closed: a role the policy does not name grants nothing.
 | `Resource<'a>` | what a permission is asked over: `Thread { owner }`, `SharedThread { effective }`, `Agent { id, audience }`, `Anything` |
 | `Scope`, `AgentScope` | the reach of a grant; a thread scope is own and nothing wider, an agent scope is all or a list of patterns |
 | `RoleGrant` | the permissions a role holds, the agents they are about, and an optional tier cap; `none()`, `user()`, `admin()` |
-| `AdmissionLimit` | the admission limits of a role |
-| `Policy`, `PolicyError` | role name to `RoleGrant`, the default role, the admissions; `new`, the `with_*` builders, `deny_all()`, `access(&who)`, `allows`, `check` |
+| `Policy`, `PolicyError` | role name to `RoleGrant`, the default role; `new`, `with_canonical_agents`, `deny_all()`, `access(&who)`, `allows`, `check` |
 | `built_in_roles()` | the built-in `user` and `admin` grants |
 | `Access<'p>` | a person's grants, the union over their roles; `Access::allows` and `Access::check` are where a check is made; `check_scope` asks the roles' half only, for an agent known by its id; for a cloud agent's id it asks the permission alone |
 | `Denied` | `Permission` (403), `OutOfScope` and `Audience` (404): told apart so that an existence never leaks |
@@ -36,5 +35,5 @@ Any role that holds `agent.read` or `agent.invoke` is enough. The audience keeps
 ## Tests
 
 `cargo test -p orch-authz --locked`: the unit tests in `src/tests.rs` (grants, scopes, audience, shared threads,
-admission limits, the built-in roles) and a property test of the fail-closed rule. `cargo tree -p orch-authz -e normal`
+the built-in roles) and a property test of the fail-closed rule. `cargo tree -p orch-authz -e normal`
 shows the two workspace crates and nothing of an I/O stack.

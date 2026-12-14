@@ -83,15 +83,18 @@ mod egress;
 mod entitlement;
 mod inbox;
 mod key_provider;
+mod limits;
 mod link_flow;
 mod links;
 mod lookup;
+mod meter;
 mod model;
 mod notes;
 mod notifications;
 mod pending;
 mod person_files;
 mod platform_credentials;
+mod profiles;
 mod prompts;
 mod provisioner;
 mod registry;
@@ -169,12 +172,17 @@ pub use inbox::{
 pub use key_provider::{
     KeyFormatError, KeyProofError, KeyProver, KeyProvider, MAX_KEY_BYTES, NoKeyProver, check_format,
 };
+pub use limits::{
+    Applies, DEFAULT_QUEUE_WAIT, Level, LimitResource, LimitRule, LimitTable, LimitWindow,
+    MAX_GROUP_MEMBERS, MAX_GROUPS, MAX_PROFILES, MAX_RULES, OnExceed, Subject, TableError,
+};
 pub use link_flow::{LinkFlow, LinkFlowError, LinkRemoved, LinkStart};
 pub use links::{
     AccountLink, AccountLinkError, AccountLinks, BadLogin, ExternalId, ExternalLogin, LinkProvider,
     LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,
 };
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
+pub use meter::{Enforcement, MessagesMeter, Meter, RunsMeter, TokensMeter, Usage};
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{
@@ -194,6 +202,10 @@ pub use person_files::{
 pub use platform_credentials::{
     PlatformCertificateFuture, PlatformClientCertificate, PlatformClientCertificates,
     PlatformCredentials, PlatformCredentialsError, PlatformToken, PlatformTokenFuture,
+};
+pub use profiles::{
+    Assignment, MAX_LISTED_ASSIGNMENTS, MAX_PROFILE_NAME_CHARS, NewAssignment, ProfileAssignments,
+    ProfileError,
 };
 pub use prompts::{
     MAX_PROMPTS, PROMPT_PAGE, PromptPage, PromptRevision, PromptScope, PromptStore,
