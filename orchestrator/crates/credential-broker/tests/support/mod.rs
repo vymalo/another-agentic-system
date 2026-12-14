@@ -1224,8 +1224,9 @@ impl<D: UserToolServerStore> UserToolServerStore for PausedAfterReplace<D> {
         &self,
         owner: &UserId,
         id: &UserToolServerId,
+        expected: Option<ServerRevision>,
     ) -> Result<(), orch_ports::UserToolServerStoreError> {
-        self.inner.delete(owner, id).await
+        self.inner.delete(owner, id, expected).await
     }
 }
 

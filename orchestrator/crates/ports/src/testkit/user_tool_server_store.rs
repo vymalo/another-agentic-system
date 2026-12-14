@@ -190,7 +190,7 @@ pub async fn another_owner_sees_nothing<S: UserToolServerStore>(store: S) {
         assert_eq!(error.class(), ErrorClass::NotFound, "{error}");
         assert!(store.get(&bob, definition.id()).await.unwrap().is_none());
         store
-            .delete(&bob, definition.id())
+            .delete(&bob, definition.id(), None)
             .await
             .expect("delete is idempotent");
 
@@ -216,7 +216,7 @@ pub async fn the_same_id_can_belong_to_two_owners<S: UserToolServerStore>(store:
             &a
         );
         assert_eq!(store.get(&bob, b.id()).await.unwrap().unwrap().server(), &b);
-        store.delete(&alice, a.id()).await.unwrap();
+        store.delete(&alice, a.id(), None).await.unwrap();
         assert!(store.get(&alice, a.id()).await.unwrap().is_none());
         assert_eq!(store.get(&bob, b.id()).await.unwrap().unwrap().server(), &b);
     })
@@ -449,7 +449,7 @@ pub async fn a_write_after_a_delete_is_not_found_and_brings_nothing_back<S: User
         let owner = owner();
         let definition = server_with("00000000aa", UserAuth::Bearer);
         let revision = store.insert(&owner, &definition).await.unwrap();
-        store.delete(&owner, definition.id()).await.unwrap();
+        store.delete(&owner, definition.id(), None).await.unwrap();
 
         let error = store
             .replace(&owner, &definition, revision)
@@ -514,7 +514,7 @@ pub async fn revisions_are_new_with_every_write_and_never_given_twice<S: UserToo
         let r4 = store.replace(&owner, &definition, r3).await.unwrap();
         assert!(r1 < r2 && r2 < r3 && r3 < r4, "{r1:?} {r2:?} {r3:?} {r4:?}");
 
-        store.delete(&owner, definition.id()).await.unwrap();
+        store.delete(&owner, definition.id(), None).await.unwrap();
         let again = store.insert(&owner, &definition).await.unwrap();
         for old in [r1, r2, r3, r4] {
             assert_ne!(
@@ -592,7 +592,7 @@ pub async fn at_most_eight_servers_per_owner<S: UserToolServerStore>(store: S) {
             .insert(&other, &ninth)
             .await
             .expect("another owner's count is their own");
-        store.delete(&owner, edit.id()).await.unwrap();
+        store.delete(&owner, edit.id(), None).await.unwrap();
         store
             .insert(&owner, &ninth)
             .await
@@ -766,7 +766,7 @@ pub async fn a_replace_racing_a_delete_never_brings_the_server_back<S: UserToolS
             let delete = {
                 let (store, owner, id) =
                     (Arc::clone(&store), owner.clone(), definition.id().clone());
-                tokio::spawn(async move { store.delete(&owner, &id).await })
+                tokio::spawn(async move { store.delete(&owner, &id, None).await })
             };
             // each write either landed before the delete, was refused because the other write
             // landed first, or found nothing: never anything else
@@ -838,7 +838,7 @@ pub async fn delete_removes_the_server_and_is_idempotent<S: UserToolServerStore>
         store.insert(&owner, &a).await.unwrap();
         store.insert(&owner, &b).await.unwrap();
 
-        store.delete(&owner, a.id()).await.expect("delete");
+        store.delete(&owner, a.id(), None).await.expect("delete");
         assert!(store.get(&owner, a.id()).await.unwrap().is_none());
         assert_eq!(
             store.get(&owner, b.id()).await.unwrap().unwrap().server(),
@@ -847,15 +847,113 @@ pub async fn delete_removes_the_server_and_is_idempotent<S: UserToolServerStore>
         assert_eq!(servers_of(&store, &owner).await.len(), 1);
 
         store
-            .delete(&owner, a.id())
+            .delete(&owner, a.id(), None)
             .await
             .expect("the second delete");
         let never = UserToolServerId::parse("u-00000000zz").unwrap();
         store
-            .delete(&owner, &never)
+            .delete(&owner, &never, None)
             .await
             .expect("delete of what never was");
         assert_eq!(servers_of(&store, &owner).await.len(), 1);
+    })
+    .await;
+}
+
+/// A delete that names the revision removes the definition when it is the current one, and when it
+/// is not, removes nothing: a stale revision is a `Conflict`, a revision of nothing is `NotFound`.
+pub async fn a_delete_by_revision_is_compare_and_delete<S: UserToolServerStore>(store: S) {
+    within(async {
+        let owner = owner();
+        let definition = server("00000000aa");
+        let first = store.insert(&owner, &definition).await.unwrap();
+        let second = store
+            .replace(&owner, &definition, first)
+            .await
+            .expect("an edit");
+
+        // the revision read before the edit is stale: nothing goes
+        let err = store
+            .delete(&owner, definition.id(), Some(first))
+            .await
+            .expect_err("stale");
+        assert!(matches!(err, UserToolServerStoreError::Conflict), "{err:?}");
+        let kept = store.get(&owner, definition.id()).await.unwrap().unwrap();
+        assert_eq!(kept.revision(), second);
+
+        // the current one goes
+        store
+            .delete(&owner, definition.id(), Some(second))
+            .await
+            .expect("current revision");
+        assert!(store.get(&owner, definition.id()).await.unwrap().is_none());
+
+        // gone: there is no revision to compare, so it is not found, never a success
+        let err = store
+            .delete(&owner, definition.id(), Some(second))
+            .await
+            .expect_err("gone");
+        assert!(matches!(err, UserToolServerStoreError::NotFound), "{err:?}");
+    })
+    .await;
+}
+
+/// A delete by revision is the owner's: another owner's revision of the same id is not this one's.
+pub async fn a_delete_by_revision_never_reaches_another_owner<S: UserToolServerStore>(store: S) {
+    within(async {
+        let (alice, bob) = (owner(), owner());
+        let definition = server("00000000aa");
+        let revision = store.insert(&alice, &definition).await.unwrap();
+        let err = store
+            .delete(&bob, definition.id(), Some(revision))
+            .await
+            .expect_err("bob holds nothing");
+        assert!(matches!(err, UserToolServerStoreError::NotFound), "{err:?}");
+        assert!(store.get(&alice, definition.id()).await.unwrap().is_some());
+    })
+    .await;
+}
+
+/// An edit and a delete that name the same revision have one winner: the delete never removes a
+/// definition an edit has changed, and the edit never brings back one the delete removed.
+pub async fn a_delete_by_revision_racing_an_edit_has_one_winner<S: UserToolServerStore>(store: S) {
+    within(async {
+        let store = Arc::new(store);
+        for round in 0..RACE_ROUNDS {
+            let owner = owner();
+            let definition = server("00000000aa");
+            let revision = store.insert(&owner, &definition).await.unwrap();
+            let edit = {
+                let (store, owner, definition) = (store.clone(), owner.clone(), definition.clone());
+                tokio::spawn(async move { store.replace(&owner, &definition, revision).await })
+            };
+            let delete = {
+                let (store, owner, id) = (store.clone(), owner.clone(), definition.id().clone());
+                tokio::spawn(async move { store.delete(&owner, &id, Some(revision)).await })
+            };
+            let edited = edit.await.expect("the task ran");
+            let deleted = delete.await.expect("the task ran");
+            let present = store.get(&owner, definition.id()).await.unwrap().is_some();
+            match (edited.is_ok(), deleted.is_ok()) {
+                // the edit spent the revision first: the delete is a conflict and the server stays
+                (true, false) => {
+                    assert!(
+                        matches!(deleted, Err(UserToolServerStoreError::Conflict)),
+                        "round {round}: {deleted:?}"
+                    );
+                    assert!(present, "round {round}: the edited server is gone");
+                }
+                // the delete went first: the edit finds nothing and brings nothing back
+                (false, true) => {
+                    assert!(
+                        matches!(edited, Err(UserToolServerStoreError::NotFound)),
+                        "round {round}: {edited:?}"
+                    );
+                    assert!(!present, "round {round}: the deleted server is back");
+                }
+                other => panic!("round {round}: not one winner: {other:?}"),
+            }
+        }
     })
     .await;
 }

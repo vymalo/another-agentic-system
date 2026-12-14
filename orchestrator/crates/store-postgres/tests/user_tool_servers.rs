@@ -350,7 +350,7 @@ async fn a_write_that_waits_for_a_row_gives_up_as_unavailable_and_changes_nothin
         tokio::join!(
             store.replace(&owner, &edit, revision),
             store.set_state(&owner, first.id(), UserToolServerState::Connected, revision),
-            store.delete(&owner, first.id()),
+            store.delete(&owner, first.id(), None),
         )
     })
     .await
@@ -460,7 +460,7 @@ async fn writers_do_not_depend_on_the_isolation_the_database_defaults_to() {
         let (a, b, c) = tokio::join!(
             store.set_state(&edit_owner, first.id(), UserToolServerState::Connected, r2),
             store.replace(&edit_owner, &first, r2),
-            store.delete(&edit_owner, first.id()),
+            store.delete(&edit_owner, first.id(), None),
         );
         for outcome in [a.map(|_| ()), b.map(|_| ())] {
             assert!(
@@ -765,7 +765,7 @@ async fn a_row_that_is_not_a_definition_is_corrupt_and_the_message_holds_nothing
         }
         // and it can still be removed
         store
-            .delete(&owner, &id)
+            .delete(&owner, &id, None)
             .await
             .expect("a corrupt row can be deleted");
         assert!(store.get(&owner, &id).await.expect("gone").is_none());
@@ -935,7 +935,7 @@ async fn a_server_that_todays_lists_refuse_still_reads_back() {
     assert_eq!(listed[0].server().url(), "https://10.0.0.5/mcp");
     for stored in &listed {
         store
-            .delete(&owner, stored.server().id())
+            .delete(&owner, stored.server().id(), None)
             .await
             .expect("delete");
     }
@@ -1038,7 +1038,7 @@ async fn a_closed_pool_is_unavailable_and_says_nothing_of_the_definition() {
             .set_state(&owner, first.id(), UserToolServerState::Revoked, revision)
             .await
             .map(|_| ()),
-        store.delete(&owner, first.id()).await,
+        store.delete(&owner, first.id(), None).await,
     ];
     for result in results {
         let error = result.expect_err("the pool is closed");
@@ -1199,7 +1199,7 @@ async fn the_definitions_that_hold_a_credential_are_counted_over_every_owner() {
         .expect("replace");
     assert_eq!(store.count_with_credential().await.expect("count"), 4);
     store
-        .delete(&alice, definition("0000000002").id())
+        .delete(&alice, definition("0000000002").id(), None)
         .await
         .expect("delete");
     assert_eq!(store.count_with_credential().await.expect("count"), 3);
