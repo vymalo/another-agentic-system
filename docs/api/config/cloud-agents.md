@@ -26,8 +26,8 @@ platform has none by default either.
 | `limit.unknown` | The limit of a person whose tier is not in `tiers`, or who has none, at least 1. A person whose tier cannot be read gets it (fail closed). |
 
 **Instructions that open a frontmatter block are refused.** The agent engine reads a file whose first line is `---` as
-settings for the agent (its tools, model and limits). A create or an update whose `instructions` start with a `---` line
-(after an optional byte order mark, with only trailing whitespace) is `422` `cloud_agent_invalid` with `field`
+settings for the agent (its tools, model and limits). A create or an update whose `instructions` start with such a line is refused. The line may follow
+a byte order mark and end in whitespace. The answer is `422` `cloud_agent_invalid` with `field`
 `instructions` and `rule` `frontmatter`. A `---` line later in the text is a Markdown rule and is accepted.
 
 A `limit` needs `auth.mode` `edge` or `jwt_or_edge`, because the tier comes from the edge's stamp. The orchestrator reads
