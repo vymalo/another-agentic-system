@@ -53,6 +53,7 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod answer_reports;
 mod api_keys;
 mod blocks;
 mod cloud_agents;
@@ -68,6 +69,7 @@ pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
     MIN_PSEUDONYM_KEY_BYTES,
 };
+pub use answer_reports::{AnswerReportRequest, AnswerReportStats};
 pub use api_keys::{
     API_KEY_LEN, API_KEY_PREFIX, ApiKeyAuthError, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings,
     ApiKeyStore, CreatedApiKey, DEFAULT_API_KEY_DAYS, LAST_USED_GRANULARITY, MAX_ACTIVE_API_KEYS,
@@ -745,6 +747,7 @@ pub struct App<P: Ports> {
     account_counters: account::AccountCounters,
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
+    answer_report_counters: answer_reports::AnswerReportCounters,
     client_counters: ClientCounters,
     echo_counters: EchoCounters,
     child_session_counters: ChildSessionCounters,
@@ -896,6 +899,7 @@ impl<P: Ports> App<P> {
             account_counters: account::AccountCounters::default(),
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
+            answer_report_counters: answer_reports::AnswerReportCounters::default(),
             client_counters: ClientCounters::default(),
             echo_counters: EchoCounters::default(),
             child_session_counters: ChildSessionCounters::default(),

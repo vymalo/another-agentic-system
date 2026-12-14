@@ -174,3 +174,5 @@ These sections of it are not on this page:
 ## The kill switch
 
 [The page](kill-switch.md).
+
+Answer reports: `App::report_answer` keeps one 90 days ([page](../../../docs/api/answer-reports.md)).

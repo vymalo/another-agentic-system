@@ -163,3 +163,5 @@ Migration `0023_cloud_agents` adds the table `cloud_agents`, the SQLite form of 
 Migration `0026_person_blocks` adds the table `person_blocks`, and `SqliteStore` implements `PersonBlocks` over it (`src/blocks.rs`, issue #295), the SQLite form of the Postgres store. `tests/blocks.rs` runs `blocks_conformance!`.
 
 Migration `0028_person_profiles` adds the table `person_profiles`, and `SqliteStore` implements `ProfileAssignments` over it (`src/profiles.rs`, issue #282). `tests/profiles.rs` runs `profiles_conformance!`.
+
+Migration `0030_answer_reports` adds the table `answer_reports`, the SQLite form of the Postgres table, and `SqliteStore` implements the four answer-report methods of `ThreadStore` over it.

@@ -162,6 +162,9 @@ macro_rules! thread_store_conformance {
             a_commit_with_no_events_creates_a_thread
             the_skip_of_unsent_delegates_leaves_observe_rows
             the_skip_of_unsent_delegates_leaves_session_start_and_close_rows a_session_id_is_bounded
+            an_answer_report_keeps_the_question_and_the_answer
+            answer_reports_older_than_ninety_days_are_deleted_and_the_rest_stay
+            erasing_a_person_deletes_their_answer_reports_only
         );
     };
     (@cases $make:path; $($case:ident)*) => {

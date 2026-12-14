@@ -52,6 +52,7 @@ pub use app::{
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
     address_digest,
 };
+pub use app::{AnswerReportRequest, AnswerReportStats};
 pub use app::{
     AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
 };

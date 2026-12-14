@@ -120,3 +120,5 @@ Migration `0060_cloud_agents` adds the table `cloud_agents` and `PgCloudAgents` 
 Migration `0064_person_blocks` adds the table `person_blocks`, and `PgPersonBlocks` implements `PersonBlocks` over it (`src/blocks.rs`, issue #295). A partial unique index holds one standing block per person, so `block` is one `INSERT ... ON CONFLICT DO NOTHING`. `person_blocks.owner` is named `owner`, so the owner-key migration moves it. `tests/conformance.rs` runs `blocks_conformance!`. The binary builds it when the file has a `killSwitch` section.
 
 Migration `0066_person_profiles` adds the table `person_profiles`, and `PgProfileAssignments` implements `ProfileAssignments` over it (`src/profiles.rs`, issue #282). The primary key on `owner` holds one profile per person, so `assign` is one upsert. `tests/conformance.rs` runs `profiles_conformance!`. The binary builds it when the file has a `limits` section.
+
+Migration `0068_answer_reports` adds the table `answer_reports` (the reports on an answer, with the question and the answer text, kept 90 days). `PgStore` implements the four `ThreadStore` methods over it; the sweep locks with `SKIP LOCKED` as the inbox sweep does.

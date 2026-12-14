@@ -66,6 +66,8 @@ struct Inner {
     inbox: Vec<InboxItem>,
     /// `watches.key` to the thread; the first thread to watch a key keeps it.
     watches: HashMap<String, ThreadId>,
+    /// The `answer_reports` table, in insertion order.
+    answer_reports: Vec<crate::AnswerReport>,
     /// Failures the next `commit`s return instead of running (fault injection).
     commit_faults: std::collections::VecDeque<StoreError>,
     /// Commits that win the race against the next `commit`s, one each (fault injection).
@@ -2267,6 +2269,60 @@ impl ThreadStore for MemoryStore {
                 }
             });
             Ok(u32::try_from(before_len - inner.inbox.len()).unwrap_or(u32::MAX))
+        })
+    }
+
+    async fn add_answer_report(&self, report: &crate::AnswerReport) -> Result<(), StoreError> {
+        self.inner.with(|inner| {
+            inner.answer_reports.push(report.clone());
+            Ok(())
+        })
+    }
+
+    async fn answer_reports_of(
+        &self,
+        owner: &UserId,
+        limit: u32,
+    ) -> Result<Vec<crate::AnswerReport>, StoreError> {
+        self.inner.with(|inner| {
+            let mut mine: Vec<_> = inner
+                .answer_reports
+                .iter()
+                .filter(|r| &r.owner == owner)
+                .cloned()
+                .collect();
+            mine.sort_by_key(|r| std::cmp::Reverse((r.created_at, r.id)));
+            mine.truncate(limit as usize);
+            Ok(mine)
+        })
+    }
+
+    async fn delete_expired_answer_reports(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        self.inner.with(|inner| {
+            let mut due: Vec<_> = inner
+                .answer_reports
+                .iter()
+                .filter(|r| r.delete_after <= now)
+                .map(|r| (r.delete_after, r.id))
+                .collect();
+            due.sort();
+            due.truncate(limit as usize);
+            inner
+                .answer_reports
+                .retain(|r| !due.iter().any(|(_, id)| *id == r.id));
+            Ok(u32::try_from(due.len()).unwrap_or(u32::MAX))
+        })
+    }
+
+    async fn erase_answer_reports_of(&self, owner: &UserId) -> Result<u64, StoreError> {
+        self.inner.with(|inner| {
+            let before = inner.answer_reports.len();
+            inner.answer_reports.retain(|r| &r.owner != owner);
+            Ok((before - inner.answer_reports.len()) as u64)
         })
     }
 

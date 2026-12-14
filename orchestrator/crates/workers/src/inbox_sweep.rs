@@ -15,6 +15,11 @@
 //! One line of the log says what a pass removed, when it removed anything: the age and two counts.
 //! It names no row, no key and no person.
 //!
+//! The same pass removes the reports on an answer whose `delete_after` has come (90 days after they were
+//! made, [`ANSWER_REPORT_KEEP_DAYS`](orch_ports::ANSWER_REPORT_KEEP_DAYS)). That age is fixed by the
+//! privacy decision, not by `retention.inboxDays`: it runs even when the inbox is kept `forever`. It
+//! reuses this timer on purpose, so no second free-running timer exists.
+//!
 //! It runs wherever the dispatcher runs (the `worker` and `all` roles).
 
 use std::sync::Arc;
@@ -101,13 +106,14 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
     }
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
+        let reports = self.sweep_answer_reports(shutdown).await;
         let Some(days) = self.app.inbox_retention_days() else {
-            return 0;
+            return reports;
         };
         let now = self.app.ports().clock().now();
         let Ok(before) = now.checked_sub(jiff::SignedDuration::from_hours(24 * i64::from(days)))
         else {
-            return 0;
+            return reports;
         };
         let batch = self.cfg.batch.max(1);
         let store = self.app.ports().store();
@@ -157,7 +163,37 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
                 "the inbox was swept"
             );
         }
-        rows + watches
+        rows + watches + reports
+    }
+
+    /// Removes the reports on an answer that are due, a batch at a time, the oldest first; returns how many.
+    async fn sweep_answer_reports(&self, shutdown: &CancellationToken) -> u64 {
+        let now = self.app.ports().clock().now();
+        let batch = self.cfg.batch.max(1);
+        let store = self.app.ports().store();
+        let mut removed = 0_u64;
+        for _ in 0..MAX_BATCHES_PER_PASS {
+            match store.delete_expired_answer_reports(now, batch).await {
+                Ok(n) => {
+                    removed += u64::from(n);
+                    if n < batch {
+                        break;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(error = %report(&e), "the answer reports sweep failed");
+                    break;
+                }
+            }
+            if self.rest(shutdown).await {
+                break;
+            }
+        }
+        self.app.removed(RetentionClass::AnswerReports, removed);
+        if removed > 0 {
+            tracing::info!(answer_reports = removed, "the answer reports were swept");
+        }
+        removed
     }
 
     /// Waits between two full batches; `true` when the process is stopping.
