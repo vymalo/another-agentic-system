@@ -1950,7 +1950,7 @@
         "orphanFilesDays": {
           "$ref": "#/$defs/RetentionAge",
           "default": 90,
-          "description": "Objects of the artifact store that no artifact names, older than this."
+          "description": "Objects of the artifact store that no artifact names, older than this. Below 7 days it is refused: a presigned upload URL can live that long."
         },
         "sweepIntervalSecs": {
           "default": 600,

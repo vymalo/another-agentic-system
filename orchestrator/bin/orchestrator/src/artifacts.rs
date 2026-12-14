@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use orch_app::DownloadMode;
-use orch_core::ThreadId;
+use orch_core::{Classify as _, ErrorClass, ThreadId};
 use orch_ports::{
     AccountSegment, ArtifactError, ArtifactHead, ArtifactKey, ArtifactMeta, ArtifactStore,
     ByteStream, NoArtifacts, NoPersonFiles, PersonFileKey, PersonFiles, PresignedGet, PresignedPut,
@@ -21,28 +21,60 @@ use orch_ports::{
 };
 use secrecy::SecretString;
 
+/// Why `retention.files: bucket` cannot start (ADR 0094, decision 2).
+#[derive(Debug, thiserror::Error)]
+pub enum LifecycleRuleError {
+    /// There is no rule, or the store cannot say: an operator's fix, a restart changes nothing (exit 78).
+    #[error("{0}")]
+    Refused(String),
+    /// The bucket's rule could not be read now: a transient failure of the bucket, and a restart may
+    /// succeed (exit 69).
+    #[error("{words}")]
+    Unreadable {
+        /// The words for the operator, naming the key.
+        words: String,
+        /// The store's own error.
+        #[source]
+        source: ArtifactError,
+    },
+}
+
 /// The check of `retention.files: bucket` (ADR 0094, decision 2): the orchestrator runs no age sweep
 /// for files then, so it starts only when the bucket has a lifecycle rule that does the work. A
-/// store that cannot say, a bucket without an enabled rule and a bucket that cannot be read all
-/// refuse the start. Only whether a rule exists is asked, never what it says.
+/// bucket without an enabled rule and a store that cannot say refuse the start as a configuration
+/// error; a bucket that cannot be read refuses it as unavailable when the failure is transient.
+/// Only whether a rule exists is asked, never what it says.
 ///
 /// # Errors
 /// The words for the operator, naming the key and never a credential.
-pub async fn require_lifecycle_rule<S: ArtifactStore>(store: &S) -> Result<(), String> {
+pub async fn require_lifecycle_rule<S: ArtifactStore>(store: &S) -> Result<(), LifecycleRuleError> {
+    lifecycle_answer(store.has_lifecycle_rule().await)
+}
+
+/// What the store's answer to "is there a rule" means for the start.
+fn lifecycle_answer(answer: Result<bool, ArtifactError>) -> Result<(), LifecycleRuleError> {
     const KEY: &str = "retention.files";
-    match store.has_lifecycle_rule().await {
+    match answer {
         Ok(true) => Ok(()),
-        Ok(false) => Err(format!(
+        Ok(false) => Err(LifecycleRuleError::Refused(format!(
             "{KEY}: bucket needs an enabled lifecycle rule on the bucket, and it has none; add the rule \
              or use orchestrator"
-        )),
-        Err(ArtifactError::Unsupported | ArtifactError::NotConfigured) => Err(format!(
-            "{KEY}: bucket needs a store that can tell whether the bucket has a lifecycle rule, and \
-             this one cannot; use orchestrator"
-        )),
-        Err(e) => Err(format!(
+        ))),
+        Err(ArtifactError::Unsupported | ArtifactError::NotConfigured) => {
+            Err(LifecycleRuleError::Refused(format!(
+                "{KEY}: bucket needs a store that can tell whether the bucket has a lifecycle rule, and \
+                 this one cannot; use orchestrator"
+            )))
+        }
+        Err(e) if e.class() == ErrorClass::Transient => Err(LifecycleRuleError::Unreadable {
+            words: format!(
+                "{KEY}: bucket needs a readable lifecycle rule, and the bucket's could not be read now: {e}"
+            ),
+            source: e,
+        }),
+        Err(e) => Err(LifecycleRuleError::Refused(format!(
             "{KEY}: bucket needs a readable lifecycle rule, and the bucket's could not be read: {e}"
-        )),
+        ))),
     }
 }
 
@@ -533,7 +565,9 @@ mod tests {
         let with_rule = orch_ports::memory::MemoryArtifacts::new().with_lifecycle_rule(true);
         require_lifecycle_rule(&with_rule).await.unwrap();
 
-        let refused = |words: String| {
+        let refused = |error: LifecycleRuleError| {
+            assert!(matches!(error, LifecycleRuleError::Refused(_)), "{error:?}");
+            let words = error.to_string();
             assert!(words.starts_with("retention.files: "), "{words}");
             words
         };
@@ -547,6 +581,24 @@ mod tests {
         assert!(words.contains("cannot"), "{words}");
         let none = ConfiguredArtifacts::Off(NoArtifacts);
         refused(require_lifecycle_rule(&none).await.unwrap_err());
+    }
+
+    /// A bucket that cannot be read now is an outage, not a wrong configuration.
+    #[test]
+    fn an_unreadable_bucket_is_an_outage() {
+        let error = lifecycle_answer(Err(ArtifactError::unavailable("x"))).unwrap_err();
+        assert!(
+            matches!(error, LifecycleRuleError::Unreadable { .. }),
+            "{error:?}"
+        );
+        let words = error.to_string();
+        assert!(words.starts_with("retention.files: "), "{words}");
+        let error = anyhow::Error::from(crate::boot::Fatal::LifecycleRule(error));
+        assert_eq!(crate::exit_code(&error), 69);
+
+        // a refused credential is not an outage: a restart changes nothing
+        let error = lifecycle_answer(Err(ArtifactError::Unauthenticated)).unwrap_err();
+        assert!(matches!(error, LifecycleRuleError::Refused(_)), "{error:?}");
     }
 
     /// The error a refusal becomes at startup is a configuration error: exit 78, not a restart loop.
