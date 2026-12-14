@@ -4,7 +4,7 @@
 - **What it covers:** the one frame that says who is on a team thread, and the one metadata key that says which member spoke. The log events they come from are in [Teams](teams-v1.md#the-log-and-the-bindings-of-a-team-thread). The rest of the binding is in [the AG-UI log-event table](agui/outbound-log-event-ag-ui-continued-2.md).
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
-A client needs two things that no other frame says: which member wrote a message, and the members of the thread, for a picker that redirects a hand-off ([Answering a hand-off](teams-v1.md#answering-a-hand-off)). Both come from the team's log, and both are the owner's alone: **a reader of a shared thread gets neither**, because the reader's copy of every team event says nothing.
+A client needs two things that no other frame says. One is the member that wrote a message. The other is the list of members, for a picker that redirects a hand-off ([Answering a hand-off](teams-v1.md#answering-a-hand-off)). Both come from the team's log. Both are the owner's alone. **A reader of a shared thread gets neither**, because the reader's copy of every team event says nothing.
 
 ## The `vymalo.team` card
 
@@ -16,7 +16,7 @@ A client needs two things that no other frame says: which member wrote a message
 | Run | inside the run. An event that arrives with no run open opens one and closes it, as a hand-off does |
 | Not said | for a thread that is no team's, and for `turn_started`, `turn_finished`, `fan_in` and `team_capped`, which still say no frame |
 
-`lead` is the member an unaddressed message goes to. Every `name` and `lead` is a member name the core checked, and `agent` is an agent id. **`role` is the preset's text**, at most 280 characters, and it is untrusted: a client shows it as plain text, never as markup, a link or something to run. The card replaces itself under one id, so a client keeps the last one it saw.
+`lead` is the member an unaddressed message goes to. Every `name` and `lead` is a member name the core checked, and `agent` is an agent id. **`role` is the preset's text**, at most 280 characters. Treat it as untrusted. A client shows it as plain text, never as markup, a link or something to run. The card replaces itself under one id, so a client keeps the last one it saw.
 
 A client that reconnects with a cursor past the card keeps the card it already holds. The stream does not say it again. A client that connects with no cursor gets it in its place in the replay.
 

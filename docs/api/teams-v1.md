@@ -107,7 +107,7 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 
 A decision that sends the hand-off on also starts the members' turns ([Routing](team-handoffs-v1.md#routing-an-approved-hand-off)). The web draws no card yet.
 
-**Who spoke.** A client labels a message by member and offers the members in a redirect from the `vymalo.team` card and `vymalo.member`: [the members of a team thread](team-frame-v1.md).
+**Who spoke.** The `vymalo.team` card and `vymalo.member` let a client label a message and offer the members in a redirect. See [the members of a team thread](team-frame-v1.md).
 
 ## Writing, timing and routing a hand-off
 
