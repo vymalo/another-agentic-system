@@ -3639,6 +3639,13 @@ fn busy_job() -> Job {
                 by: orch_core::ToolApprovalBy::Mode("plan".to_owned()),
             }),
         },
+        // `docs/api/limits.md`: a run a limit deferred, the allowance it is held to and its stop survive a restart
+        deferred_until: Some("2027-01-01T00:00:00Z".parse().unwrap()),
+        token_cap: Some(orch_core::TokenCap {
+            max: 1_000,
+            code: "over_limit".to_owned(),
+        }),
+        limit_stopped: true,
         builds: vec![orch_core::AgentBuild::new(
             AgentId::new("coder"),
             Some("Adam"),
@@ -4498,6 +4505,47 @@ pub async fn thread_described_roundtrip<S: ThreadStore>(store: S) {
             .any(|r| r.id == outbox_id(201) && r.kind == OutboxKind::Description),
         "not held back by the delegate of its thread"
     );
+}
+
+/// A run a limit held (`docs/api/limits.md`): the `run_limited` event is stored and read back as it was written,
+/// and the job's hold and allowance survive with the job. The delegation of a deferred run is an ordinary row; the
+/// hold is the job's `deferred_until`, which the dispatcher reads.
+pub async fn run_limited_roundtrip<S: ThreadStore>(store: S) {
+    use orch_core::{RunLimitAction, RunLimitedData, TokenCap};
+    seed(&store, &alice(), 1).await;
+    let until: Timestamp = "2027-01-01T00:00:00Z".parse().unwrap();
+    let event = NewEvent {
+        at: t0(),
+        actor: Actor::system(),
+        body: EventBody::RunLimited(RunLimitedData {
+            action: RunLimitAction::Deferred,
+            code: "over_limit".to_owned(),
+            limit: "tokens_per_month".to_owned(),
+            in_use: 150,
+            max: 100,
+            until: Some(until),
+        }),
+        idempotency_key: Some("limit".to_owned()),
+    };
+    let mut c = commit(ThreadState::Queued, vec![event], vec![]);
+    c.job = Some(Job {
+        deferred_until: Some(until),
+        token_cap: Some(TokenCap {
+            max: 100,
+            code: "over_limit".to_owned(),
+        }),
+        ..Job::default()
+    });
+    let (record, events) = applied(store.commit(thread_id(1), 1, c).await.unwrap());
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].kind(), EventKind::RunLimited);
+    assert_eq!(events[0].kind().as_str(), "run_limited");
+    assert_eq!(record.job.deferred_until, Some(until));
+    let read = store.list_events(thread_id(1), 1, 10).await.unwrap();
+    assert_eq!(read, events, "the event reads back as it was written");
+    let again = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
+    assert_eq!(again.job.deferred_until, Some(until));
+    assert_eq!(again.job.token_cap.map(|c| c.max), Some(100));
 }
 
 /// A `thread_suggested` is one transaction like a description, but nothing of the thread's row

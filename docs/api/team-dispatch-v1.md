@@ -1,7 +1,7 @@
 # Running a team's turns (v1)
 
 - **Status:** contract written 2026-12-14 for [ADR 0074](../architecture/09-architecture-decisions.md), slice T3d (the dispatcher). It describes what the orchestrator does. *Verified 2026-12-14*: the in-memory tests of `orch-core`, `orch-app` and `orch-surface-thread-tools` on scripted agents. *Unverified*: the Postgres store behind it in a deployed stack, and real agents.
-- **What it covers:** how a thread becomes a team and which rows run a member's turn. It also covers what a member is told, how a turn ends, how the thread settles and `teams.approvalExpiry`.
+- **What it covers:** how a thread becomes a team and which rows run a member's turn. It also covers what a member is told, how a turn ends, how the thread settles (`idle`, `done` or `failed`) and `teams.approvalExpiry`.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
 ## Forming a team
@@ -12,7 +12,7 @@ The thread is addressed to the preset's lead, whatever agent the request named. 
 
 ## Which rows run a turn
 
-- **A person's message** to a team thread that is not over is the **lead's** turn. The delegation row is taken by the team path, which writes `turn_started` for the lead.
+- **A person's message** to a team thread is the **lead's** turn, on a thread that is `idle`, `done` or any other state. The delegation row is taken by the team path, which writes `turn_started` for the lead.
 - **A routed turn** is an approved hand-off, `auto`, `after` or the fan-in. It is an outbox row `team_turn{member}`, written in the commit of the `turn_started` or `fan_in` that routed it. It is on the unordered `ask` lane, so the members of a fan-out run at the same time. It names the member only: what the member is told is read from the log when it runs. A row whose turn the log no longer lists is skipped.
 
 ## A member's turn
@@ -29,7 +29,57 @@ The thread-tools endpoint accepts a `main` token for the thread's addressed agen
 
 ## Settling the thread
 
-The floor goes back to the person when the team is idle: no turn runs, no fan-out waits and nothing waits for an answer. Then the thread's job ends as an agent's own completion does. It is `done`, or `failed` when the last turn failed, so the gate and the notification of a finished job apply. After a `stop`, an `expired` hand-off, a hand-off over the cap or a checkpoint's `continue`, the status carries a plain note of what happened. A write that fails leaves the thread as it was, and the person's next message starts the next job.
+The floor goes back to the person when the team is idle: no turn runs, no fan-out waits and nothing waits for an answer. Then the thread's job ends, and how it ends depends on why:
+
+- **`idle`** after a `stop`, an `expired` hand-off, a hand-off over the cap or a checkpoint's `continue`. The job is over and the work is not finished. The thread waits for the person, and the status carries a plain note of what happened. Owner decision of 2026-12-15 (question Q117.1). No gate runs, because the work did not end.
+- **`done`** when the last turn ended and nothing is routed, proposed or paused. It ends as an agent's own completion does, so the gate and the notification of a finished job apply.
+- **`failed`** when the last turn failed and nothing else runs.
+
+`idle` is not a finished state. `isTerminal` is true for it, so no tool call, ask or upload is taken for the job. A client MUST NOT show it as finished: the web says "Idle". A message from the person starts the next job, as it does on a `done` thread, and is the lead's turn. None of the four `idle` causes sends a push.
+
+The write that settles the thread is its own commit, after the decision. When it fails, the thread stays as it was (`blocked` after a decision, `working` after a turn). The orchestrator logs the failure, and the person's next message starts the next job.
+
+```mermaid
+stateDiagram-v2
+  accTitle: Lifecycle: a team thread and its idle state
+  accDescr: A state diagram with 6 states: Queued, Working, Blocked, Idle, Done, Failed. A stop, an expiry, a cap or a continue leaves Blocked for Idle, and a message of the person leaves Idle for Queued.
+  [*] --> Queued: the first message forms the team
+  Queued --> Working: the lead's turn starts
+  Working --> Blocked: a hand-off or a checkpoint waits for the person
+  Blocked --> Working: approve, edit, redirect, auto or after: the member's turn starts
+  Blocked --> Idle: stop, expired, over the cap, or continue
+  Working --> Done: the last turn ended, nothing routed or waiting
+  Working --> Failed: the last turn failed, nothing else runs
+  Working --> Idle: a turn ended over the cap
+  Blocked --> Blocked: settling write failed: the thread stays as it was
+  Idle --> Queued: a message of the person: the next job
+  Done --> Queued: a message of the person: the next job
+  Failed --> Queued: a message of the person: the next job
+```
+
+```mermaid
+sequenceDiagram
+  accTitle: Settling a team thread as idle after a stop
+  accDescr: The person stops a hand-off, the orchestrator writes the decision and then settles the thread as idle. A stale answer is refused with 409, and a failed settling write leaves the thread blocked.
+  participant P as Person
+  participant O as Orchestrator
+  participant L as Event log
+  P->>O: POST handoffs/{n} stop
+  alt the hand-off no longer waits
+    O-->>P: 409 no_pending_handoff, nothing written
+  else it waits
+    O->>L: handoff_decided stop
+    O-->>P: 200 decision
+    O->>O: the ledger says the team is idle
+    alt the settling write succeeds
+      O->>L: agent_status with the note, thread_state idle
+    else the settling write fails
+      O->>O: logged, the thread stays blocked
+    end
+  end
+  P->>O: a message later
+  O->>L: user_message, job_started, thread_state queued
+```
 
 ## teams.approvalExpiry
 

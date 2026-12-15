@@ -194,8 +194,9 @@ pub async fn a_grant_round_trips_and_replaces<S: MemoryNoteStore>(store: S) {
 }
 
 /// **The decisive case**: one person never reads, writes over or deletes another's note, and never
-/// counts it. There is no edit in the contract, so "edits" is the other write: a save under the id
-/// another person holds, which neither fails because of it nor changes it. Settings are as private.
+/// counts it. "Edits" is both writes: a save under the id another person holds, which neither fails
+/// because of it nor changes it, and an edit of it, which finds nothing (the case below holds the edit
+/// to the answer of an id that never existed). Settings are as private.
 pub async fn another_person_never_reads_edits_or_deletes_a_note<S: MemoryNoteStore>(store: S) {
     within(async {
         let a = owner();
@@ -263,6 +264,138 @@ pub async fn another_person_never_reads_edits_or_deletes_a_note<S: MemoryNoteSto
                 .expect("forget")
         );
         assert_eq!(ids(&store, &a).await.len(), 1);
+    })
+    .await;
+}
+
+/// An edit replaces the words of the person's own note and nothing else: the id, the time it was saved
+/// and its place in the newest-first order stay, the writer becomes `person`, the answer is the note as
+/// a read returns it, and the other notes are unchanged. An id that is not there is `None`, a second
+/// edit replaces the first, and an edit never makes a note that was not there.
+pub async fn an_edit_replaces_the_words_and_keeps_the_rest<S: MemoryNoteStore>(store: S) {
+    within(async {
+        let a = owner();
+        let first = store
+            .save_note(&a, &text("I deploy with Helm"), "coder", &fresh_id(), at(1))
+            .await
+            .expect("save");
+        let second = store
+            .save_note(&a, &text("I use pnpm"), "person", &fresh_id(), at(2))
+            .await
+            .expect("save");
+        let before = ids(&store, &a).await;
+
+        let edited = store
+            .edit_note(
+                &a,
+                &ForgetInput(first.id.clone()),
+                &text("I deploy with Kustomize\nnow"),
+            )
+            .await
+            .expect("edit")
+            .expect("the note is there");
+        assert_eq!(
+            edited,
+            Note {
+                id: first.id.clone(),
+                text: "I deploy with Kustomize\nnow".to_owned(),
+                saved_at: first.saved_at.clone(),
+                written_by: "person".to_owned(),
+            },
+            "the answer of the edit"
+        );
+        assert_eq!(ids(&store, &a).await, before, "the order changed");
+        let read = store.read_notes(&a, &everything()).await.expect("read");
+        assert_eq!(read.total, 2);
+        assert!(read.notes.contains(&edited), "the read lacks the edit");
+        assert!(read.notes.contains(&second), "another note changed");
+        let found = store.read_notes(&a, &query("helm")).await.expect("read");
+        assert_eq!(found.total, 0, "the old words are still found");
+
+        // the longest allowed text, and a second edit replaces the first
+        let long = "b".repeat(MAX_NOTE_BYTES);
+        let again = store
+            .edit_note(&a, &ForgetInput(first.id.clone()), &text(&long))
+            .await
+            .expect("edit")
+            .expect("the note is there");
+        assert_eq!(again.text, long);
+        assert_eq!(store.list_notes(&a).await.expect("list").len(), 2);
+
+        // an id that is not there is `None`, and nothing is made
+        let nothing = store
+            .edit_note(&a, &ForgetInput(fresh_id()), &text("ghost"))
+            .await
+            .expect("edit");
+        assert_eq!(nothing, None);
+        assert_eq!(ids(&store, &a).await, before);
+
+        // a deleted note cannot be edited back
+        assert!(
+            store
+                .forget_note(&a, &ForgetInput(first.id.clone()))
+                .await
+                .expect("forget")
+        );
+        assert_eq!(
+            store
+                .edit_note(&a, &ForgetInput(first.id), &text("back"))
+                .await
+                .expect("edit"),
+            None
+        );
+        assert_eq!(ids(&store, &a).await.len(), 1);
+    })
+    .await;
+}
+
+/// **The decisive case for the edit**: one person never edits another's note. The answer is the one of
+/// an id that never existed, the note of the owner is unchanged, and an edit under an id both hold
+/// changes the editor's own note alone.
+pub async fn another_person_never_edits_a_note<S: MemoryNoteStore>(store: S) {
+    within(async {
+        let a = owner();
+        let b = owner();
+        let held = fresh_id();
+        let kept = store
+            .save_note(&a, &text("a-secret-of-person-a"), "coder", &held, at(1))
+            .await
+            .expect("save");
+
+        let theirs = store
+            .edit_note(&b, &ForgetInput(held.clone()), &text("overwritten by b"))
+            .await
+            .expect("edit");
+        let nobodys = store
+            .edit_note(&b, &ForgetInput(fresh_id()), &text("overwritten by b"))
+            .await
+            .expect("edit");
+        assert_eq!(theirs, None, "b edited a's note");
+        assert_eq!(theirs, nobodys, "the answer tells whose an id is");
+        assert_eq!(
+            store.list_notes(&a).await.expect("list"),
+            vec![kept.clone()],
+            "a's note changed"
+        );
+        assert!(store.list_notes(&b).await.expect("list").is_empty());
+
+        // both hold the id: each edit is the editor's own
+        let mine = store
+            .save_note(&b, &text("what b wrote"), "person", &held, at(2))
+            .await
+            .expect("b may use an id a holds");
+        let edited = store
+            .edit_note(&b, &ForgetInput(held.clone()), &text("what b wrote next"))
+            .await
+            .expect("edit")
+            .expect("b's note is there");
+        assert_eq!(edited.id, mine.id);
+        assert_eq!(edited.text, "what b wrote next");
+        assert_eq!(
+            store.list_notes(&a).await.expect("list"),
+            vec![kept],
+            "b's edit reached a"
+        );
     })
     .await;
 }

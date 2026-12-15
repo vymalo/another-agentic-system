@@ -1,0 +1,141 @@
+//! What a limit does to a run that is already accepted (`docs/api/limits.md`): a run **deferred** to the
+//! turn of its window (`onExceed: pause`), and a run **stopped** mid-run because a limit was crossed.
+//!
+//! Both are decided here, in the pure core. The application reads the meters and tells the core what it read
+//! ([`RunTerms`] with a message, [`StopFacts`] at a safe point); the core decides, records the reason in the log
+//! ([`RunLimitedData`]) and asks for what follows (hold the delegation, or cancel the task).
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+/// What the limit did to the run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunLimitAction {
+    /// The run was accepted and will start at [`RunLimitedData::until`], when the window turns.
+    Deferred,
+    /// The run crossed the limit and was stopped at the next safe point.
+    Stopped,
+}
+
+/// `data` of a `run_limited` event: which limit held the run, how far the person was, and when it turns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunLimitedData {
+    /// What the limit did.
+    pub action: RunLimitAction,
+    /// The problem code a refusal of the same limit carries: `over_limit` or `allowance_spent`.
+    pub code: String,
+    /// The name of the limit, as `over_limit` names it (`tokens_per_month`, `messages_per_minute`).
+    pub limit: String,
+    /// What the person had used.
+    pub in_use: u64,
+    /// What the rule allows.
+    pub max: u64,
+    /// For `deferred`, when the run starts; for `stopped`, when the window turns, so when the person may
+    /// send again. Absent when no moment is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<Timestamp>,
+}
+
+/// A run to start at `until`, because the person is over a `pause` rule now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deferral {
+    /// When the window turns: the run starts then, never before.
+    pub until: Timestamp,
+    /// The problem code a refusal of the limit would carry.
+    pub code: String,
+    /// The name of the limit.
+    pub limit: String,
+    /// What the person had used.
+    pub in_use: u64,
+    /// What the rule allows.
+    pub max: u64,
+}
+
+impl Deferral {
+    /// The event that records it.
+    pub fn event(&self) -> RunLimitedData {
+        RunLimitedData {
+            action: RunLimitAction::Deferred,
+            code: self.code.clone(),
+            limit: self.limit.clone(),
+            in_use: self.in_use,
+            max: self.max,
+            until: Some(self.until),
+        }
+    }
+}
+
+/// What the application knows about the limits of the person when a message is accepted, put on the job the
+/// message starts or continues. Only a deployment with a `limits` section sends one.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RunTerms {
+    /// The person is over a `pause` rule: the run starts at the turn of the window, not now.
+    pub defer: Option<Deferral>,
+    /// The token allowance of the month the person has (the lowest `tokens` rule that holds for them), kept on
+    /// the job so that the dispatcher can stop the job when the person's use crosses it. The dispatcher has no
+    /// requester and so no roles: the cap is read when the person's message is accepted.
+    pub token_cap: Option<TokenCap>,
+}
+
+/// The token allowance a job is held to, as the rule said when the job's message was accepted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenCap {
+    /// The most tokens the person may use in the UTC month.
+    pub max: u64,
+    /// The problem code the rule gives: `allowance_spent` for `refuse`, `over_limit` for `pause`.
+    pub code: String,
+}
+
+/// What the application read at a safe point of a running job: the person is at or over the allowance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StopFacts {
+    /// The name of the limit.
+    pub limit: String,
+    /// What the person had used.
+    pub in_use: u64,
+    /// What the rule allows.
+    pub max: u64,
+    /// The problem code.
+    pub code: String,
+    /// When the window turns.
+    pub until: Option<Timestamp>,
+}
+
+impl StopFacts {
+    /// The event that records it.
+    pub fn event(&self) -> RunLimitedData {
+        RunLimitedData {
+            action: RunLimitAction::Stopped,
+            code: self.code.clone(),
+            limit: self.limit.clone(),
+            in_use: self.in_use,
+            max: self.max,
+            until: self.until,
+        }
+    }
+}
+
+/// The message the person reads for a run held by a limit.
+pub fn message(data: &RunLimitedData) -> String {
+    match (data.action, data.until) {
+        (RunLimitAction::Deferred, Some(until)) => format!(
+            "You are over a limit ({}): this message waits, and the run starts at {until}.",
+            data.limit
+        ),
+        (RunLimitAction::Deferred, None) => format!(
+            "You are over a limit ({}): this message waits for the limit to turn.",
+            data.limit
+        ),
+        (RunLimitAction::Stopped, Some(until)) => format!(
+            "The run was stopped: you reached a limit ({}, {} of {}). You can send again at {until}.",
+            data.limit, data.in_use, data.max
+        ),
+        (RunLimitAction::Stopped, None) => format!(
+            "The run was stopped: you reached a limit ({}, {} of {}).",
+            data.limit, data.in_use, data.max
+        ),
+    }
+}

@@ -32,6 +32,8 @@ zeroize.workspace = true
 subtle.workspace = true
 sha2.workspace = true
 jiff.workspace = true
+# The renewal handle is a secret until it is written into the answer (`src/lease.rs`).
+secrecy.workspace = true
 
 [dev-dependencies]
 orch-rpc = { workspace = true, features = ["testing"] }
@@ -50,7 +52,6 @@ orch-log-filter.workspace = true
 tracing-subscriber.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 reqwest.workspace = true
-secrecy.workspace = true
 uuid.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

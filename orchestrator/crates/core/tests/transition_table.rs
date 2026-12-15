@@ -12,11 +12,11 @@ fn transition(
     orch_core::transition(&Snapshot::new(*state), input).map(|(next, cmds)| (next.state, cmds))
 }
 
-use ThreadState::{Blocked, Cancelled, Done, Failed, Queued, Verifying, Working};
+use ThreadState::{Blocked, Cancelled, Done, Failed, Idle, Queued, Verifying, Working};
 
-const ALL: [ThreadState; 6] = [Queued, Working, Blocked, Done, Failed, Cancelled];
+const ALL: [ThreadState; 7] = [Queued, Working, Blocked, Idle, Done, Failed, Cancelled];
 const OPEN: [ThreadState; 3] = [Queued, Working, Blocked];
-const TERMINAL: [ThreadState; 3] = [Done, Failed, Cancelled];
+const TERMINAL: [ThreadState; 4] = [Idle, Done, Failed, Cancelled];
 
 fn user() -> UserId {
     UserId::new("Me@Example.com")
@@ -494,6 +494,13 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 tier: None,
                 tier_cap: Some(orch_core::AccessTier::Plan),
                 mentioned_caps: [(AgentId::new("researcher"), orch_core::AccessTier::Plan)].into(),
+                // a limit's hold and stop belong to the finished job; the allowance belongs to the person
+                deferred_until: Some("2026-12-31T00:00:00Z".parse().unwrap()),
+                limit_stopped: true,
+                token_cap: Some(orch_core::TokenCap {
+                    max: 100,
+                    code: "over_limit".into(),
+                }),
             },
         };
         let (after, cmds) = orch_core::transition(&before, &um("next")).unwrap();
@@ -519,6 +526,11 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 sessions: sessions.clone(),
                 session_starts: starts.clone(),
                 child: Some(child.clone()),
+                // the person's allowance goes on; the deferral and the stop of the finished job do not
+                token_cap: Some(orch_core::TokenCap {
+                    max: 100,
+                    code: "over_limit".into(),
+                }),
                 ..Job::default()
             }
         );

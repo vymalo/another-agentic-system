@@ -156,6 +156,9 @@ pub enum EventKind {
     TeamCheckpoint,
     /// A model's summary of a range of a thread's events, kept for the team's members (ADR 0074).
     TeamSummary,
+    /// A limit held a run: it was deferred to the turn of its window, or stopped mid-run
+    /// (`docs/api/limits.md`, [`RunLimitedData`]).
+    RunLimited,
 }
 
 impl EventKind {
@@ -213,6 +216,7 @@ impl EventKind {
             EventKind::TeamCapped => "team_capped",
             EventKind::TeamCheckpoint => "team_checkpoint",
             EventKind::TeamSummary => "team_summary",
+            EventKind::RunLimited => "run_limited",
         }
     }
 }
@@ -782,6 +786,8 @@ pub enum EventBody {
     FanIn(FanInData),
     /// See [`TeamCappedData`].
     TeamCapped(TeamCappedData),
+    /// See [`RunLimitedData`].
+    RunLimited(crate::run_limit::RunLimitedData),
     /// See [`TeamCheckpointData`].
     TeamCheckpoint(TeamCheckpointData),
     /// See [`TeamSummaryData`].
@@ -843,6 +849,7 @@ impl EventBody {
             EventBody::TeamCapped(_) => EventKind::TeamCapped,
             EventBody::TeamCheckpoint(_) => EventKind::TeamCheckpoint,
             EventBody::TeamSummary(_) => EventKind::TeamSummary,
+            EventBody::RunLimited(_) => EventKind::RunLimited,
         }
     }
 
@@ -900,6 +907,7 @@ impl EventBody {
             EventBody::TeamCapped(d) => serde_json::to_value(d),
             EventBody::TeamCheckpoint(d) => serde_json::to_value(d),
             EventBody::TeamSummary(d) => serde_json::to_value(d),
+            EventBody::RunLimited(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -981,6 +989,7 @@ impl EventBody {
             EventKind::TeamCapped => EventBody::TeamCapped(serde_json::from_value(data)?),
             EventKind::TeamCheckpoint => EventBody::TeamCheckpoint(serde_json::from_value(data)?),
             EventKind::TeamSummary => EventBody::TeamSummary(serde_json::from_value(data)?),
+            EventKind::RunLimited => EventBody::RunLimited(serde_json::from_value(data)?),
         })
     }
 }

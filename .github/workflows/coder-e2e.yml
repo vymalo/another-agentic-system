@@ -169,12 +169,12 @@ jobs:
           # as `build.args` of the `web` service in compose.yaml: a 401 sends the page to oauth2-proxy's sign-in
           build-args: NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start
           cache-from: type=gha,scope=web
-      - name: Pull the coder and build the git server, the mock CI, the mock web search and the mock OIDC issuer
+      - name: Pull the coder and build the git server, the mock CI, the mock web search, the mock push service and the mock OIDC issuer
         # One adam-rs image is the coder and, with another entrypoint, the chat and the researcher (compose.yaml,
         # `x-adam-image`): pulling `coder` pulls all three. The model mock of the two is WireMock, pulled by `up`.
         run: |
           docker compose pull coder
-          docker compose build git-server mock-ci mock-mcp-search mock-oidc model-unwrap
+          docker compose build git-server mock-ci mock-mcp-search mock-oidc model-unwrap mock-push
       - name: Start the stack
         run: docker compose up -d --no-build --wait --wait-timeout 600
       - name: Every scenario of the local stack (dev/e2e-all.sh)
@@ -266,6 +266,12 @@ jobs:
         # model (`[mock:own-search]`) call `<u-id>__web_search`, a name it reads from the request: one step with `icon: mcp-server:<u-id>`, the mock sent exactly that token, and the token is in no
         # answer, export, frame, model request, journal or log; the same person with the role taken away (`OIDC_ROLES=user`) has the server detached by their next message; an alias of the mock
         # that only a `*.strangers.test` entry admits is accepted, attached and refused at the connection, with nothing sent to the mock under it; a wrong key is a 401 and `needs_reauth`.
+        # A push notification, end to end (dev/notify-e2e.sh, ADR 0077, slice N8 of #384): `notify@example.com` registers two devices (test keypairs) with the mock push service (`mock-push`: https
+        # with the stack's own CA, which the orchestrator trusts through `SSL_CERT_FILE`; the egress guard of ADR 0046 lets that one host through by `push.webPush.testOnlyEgressAllow`, which
+        # `push.webPush.testOnly` must also say and production refuses, and the script shows the guard still refuses `http`, a private address and `localhost`). A thread of `mock-coder` that asks
+        # while no stream is open pushes `needs_you` to both devices; the mock verifies the VAPID token and the aes128gcm body, decrypts it and finds exactly `{v, id, kind, thread, count}`;
+        # `getNotification` reads the same back, and another person's read is a 404. A device that holds the thread's connect stream open gets no push for it while the other device does; a thread
+        # that ends pushes `done` or `pull_request` once per kind; the orchestrator's log has the warning that the allowance is set and no endpoint, key or payload.
         # The window tools (dev/windows-e2e.sh, ADR 0092 slice 3), on the fake adapter of an orchestrator built with `ORCH_FEATURES=window-fake`: `GET /api/config` says `windows`, a chat created with
         # `[mock:window]` has its scripted model open a window on a public address, look at it and close it through `window_open`, `window_look` and `window_close` of the thread's endpoint; the model
         # was offered the four tools, each call names the window the open result named, the frame is an `artifact:` reference and never bytes, and the last result is `{"closed":true}`.

@@ -77,8 +77,9 @@ pub use ask::{
 pub use guard::ROUTE;
 pub use jwks::{CACHE_CONTROL as JWKS_CACHE_CONTROL, JWKS_PATH, MEDIA_TYPE as JWKS_MEDIA_TYPE};
 pub use lease::{
-    GithubLease, LEASE_ROUTE, LeaseConfigError, MAX_BODY_BYTES as LEASE_MAX_BODY_BYTES,
-    MEDIA_TYPE as LEASE_MEDIA_TYPE, lease_path,
+    DEFAULT_RATE_PER_MINUTE as LEASE_DEFAULT_RATE_PER_MINUTE, GithubLease, LEASE_ROUTE,
+    LeaseConfigError, MAX_BODY_BYTES as LEASE_MAX_BODY_BYTES, MEDIA_TYPE as LEASE_MEDIA_TYPE,
+    RENEW_ROUTE, lease_path, renew_path,
 };
 pub use provider::{ProgressSink, ThreadToolProvider, ToolCtx};
 pub use read::{NOTICE as READ_THREAD_NOTICE, ReadTools, TOOL_NAME as READ_THREAD_TOOL_NAME};

@@ -12,13 +12,15 @@ import { STATE_SHAPE } from "./state-shapes";
 /**
  * One pill, in words a person uses (a thread is a conversation, not a job queue). A blocked thread
  * is "Your turn" when the agent asked something (an interrupt is open), "Needs attention" when it
- * waits for another reason (a hold, a delivery error). The words are the state's name and its tooltip.
+ * waits for another reason (a hold, a delivery error). An idle team (stopped, expired or continued) is
+ * "Idle": done for now and resumable, a message from the person goes on. The words are the state's name and its tooltip.
  */
 const LABELS: Record<ThreadState, string> = {
   queued: "Starting…",
   working: "Working…",
   verifying: "Checking the work…",
   blocked: "Needs attention",
+  idle: "Idle",
   done: "Done",
   failed: "Failed",
   cancelled: "Stopped",
@@ -32,6 +34,8 @@ const TONE: Record<ThreadState, string> = {
   working: "bg-muted text-foreground",
   verifying: "bg-verifying/10 text-verifying",
   blocked: "bg-warning-soft text-warning",
+  // not finished and not running: a team that waits for the person, so quiet ink, not the green of done
+  idle: "bg-muted text-muted-foreground",
   done: "bg-success/10 text-success",
   failed: "bg-destructive-soft text-destructive",
   cancelled: "bg-muted text-muted-foreground",
@@ -44,6 +48,7 @@ const ICON: Record<ThreadState, LucideIcon> = {
   working: STATE_SHAPE.working,
   verifying: STATE_SHAPE.verifying,
   blocked: TriangleAlertIcon,
+  idle: STATE_SHAPE.idle,
   done: STATE_SHAPE.done,
   failed: STATE_SHAPE.failed,
   cancelled: STATE_SHAPE.stopped,
@@ -55,6 +60,7 @@ const ICON: Record<ThreadState, LucideIcon> = {
  */
 const SPOKEN: Partial<Record<ThreadState, string>> = {
   verifying: "Checking the agent's work",
+  idle: "Idle: the team waits for your next message",
 };
 
 /**
@@ -78,7 +84,8 @@ export function StateBadge({
   const spins = state === "working";
   const pulses = state === "queued" || state === "verifying";
   const spoken = SPOKEN[state] ?? label;
-  const words = state === "blocked";
+  // a thread that waits for the person keeps its words; so does an idle team, which is not finished
+  const words = state === "blocked" || state === "idle";
   return (
     <Hint label={spoken}>
       <span
