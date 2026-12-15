@@ -111,6 +111,22 @@ impl ScheduleStore for MemoryStore {
         }))
     }
 
+    async fn skip_schedule(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+        next: Option<Timestamp>,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let row = shelf.rows.get_mut(id)?;
+            if row.next_due != Some(armed) {
+                return None;
+            }
+            row.next_due = next;
+            Some(row.clone())
+        }))
+    }
+
     async fn agent_schedules(&self, limit: u32) -> Result<Vec<Schedule>, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
             shelf

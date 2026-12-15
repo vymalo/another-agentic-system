@@ -31,9 +31,11 @@
 //! A schedule of the orchestrator's is **refused at fire time** while its owner is blocked: nothing is
 //! claimed, so the schedule stays armed, and the first pass after the lift fires it once (a late firing
 //! fires once, missed slots are not replayed). Nothing is paused or deleted, so a lift restores every
-//! schedule. A schedule an agent keeps still fires at the agent, which has no pause; the orchestrator does
-//! not record its firings in the person's thread while the block stands, and records those still inside the
-//! look-back window after the lift. A schedule made under an `admin` role is never stopped.
+//! schedule. A slot that came due while the owner was blocked is **not fired late** after the lift: the
+//! schedule waits for its next slot (owner decision of 2026-12-15; `skip_schedule` of the store). A schedule
+//! an agent keeps is paused at the agent when the agent's card declares `pause` (draft `schedules/v1`
+//! amendment) and resumed on the lift; for an agent that does not declare it, the orchestrator records no
+//! firing whose due time fell inside a block. A schedule made under an `admin` role is never stopped.
 //!
 //! # The record
 //!
@@ -76,6 +78,8 @@ pub trait BlockStore: Send + Sync + 'static {
     ) -> Boxed<'a, Result<bool, BlockError>>;
     /// See [`PersonBlocks::list`].
     fn list(&self) -> Boxed<'_, Result<Vec<Block>, BlockError>>;
+    /// See [`PersonBlocks::blocks_of`].
+    fn blocks_of<'a>(&'a self, person: &'a UserId) -> Boxed<'a, Result<Vec<Block>, BlockError>>;
     /// See [`PersonBlocks::erase_person`].
     fn erase_person<'a>(&'a self, person: &'a UserId) -> Boxed<'a, Result<u64, BlockError>>;
 }
@@ -98,6 +102,9 @@ impl<S: PersonBlocks> BlockStore for S {
     }
     fn list(&self) -> Boxed<'_, Result<Vec<Block>, BlockError>> {
         Box::pin(PersonBlocks::list(self))
+    }
+    fn blocks_of<'a>(&'a self, person: &'a UserId) -> Boxed<'a, Result<Vec<Block>, BlockError>> {
+        Box::pin(PersonBlocks::blocks_of(self, person))
     }
     fn erase_person<'a>(&'a self, person: &'a UserId) -> Boxed<'a, Result<u64, BlockError>> {
         Box::pin(PersonBlocks::erase_person(self, person))
@@ -262,7 +269,11 @@ impl<P: Ports> App<P> {
         let fresh = settings.store.block(&new).await.map_err(store_error)?;
         // The jobs are stopped on a repeat too, so that an operator whose first call failed half way
         // asks again and finishes it (the sweep is idempotent: a stopped job is not stopped twice).
-        self.stop_jobs_of(&person).await?;
+        let stopped = self.stop_jobs_of(&person).await;
+        // The agent-kept schedules are paused too, whether or not the sweep failed: best effort, and the
+        // schedule worker repeats it every pass, so a failure here only delays it.
+        self.reconcile_pauses_of(&person).await;
+        stopped?;
         if fresh {
             Ok(())
         } else {
@@ -329,11 +340,12 @@ impl<P: Ports> App<P> {
             .lift(&person, who.user(), now, &reason)
             .await
             .map_err(store_error)?;
-        if done {
-            Ok(())
-        } else {
-            Err(AppError::NotFound)
+        if !done {
+            return Err(AppError::NotFound);
         }
+        // resume what the block paused at the agents (best effort; the schedule worker repeats it)
+        self.reconcile_pauses_of(&person).await;
+        Ok(())
     }
 
     /// The newest blocks, standing and lifted. Needs `admin`.
@@ -344,6 +356,17 @@ impl<P: Ports> App<P> {
         let settings = self.kill_switch_settings()?;
         self.require_admin(who)?;
         settings.store.list().await.map_err(store_error)
+    }
+
+    /// Every block of `person`, standing and lifted, newest first; empty when the deployment has no switch.
+    ///
+    /// # Errors
+    /// [`AppError::Block`] with [`BlockRefusal::Unavailable`].
+    pub(crate) async fn blocks_of_person(&self, person: &UserId) -> Result<Vec<Block>, AppError> {
+        let Some(settings) = self.cfg.kill_switch.as_ref() else {
+            return Ok(Vec::new());
+        };
+        settings.store.blocks_of(person).await.map_err(store_error)
     }
 
     /// Deletes the blocks that name `owner` as the person stopped, for the erasure of an account. How many.

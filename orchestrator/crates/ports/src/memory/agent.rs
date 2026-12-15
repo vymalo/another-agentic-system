@@ -254,6 +254,8 @@ struct KeptSchedules {
     /// Refuses the next `create` as `invalid params` with this text.
     refuse_next: Option<String>,
     firings: Vec<crate::ScheduledFiring>,
+    /// The ids it holds paused (`pause`).
+    paused: std::collections::BTreeSet<String>,
 }
 
 /// How a scripted agent gets the session report of the round it makes for a person's start or
@@ -420,6 +422,7 @@ impl ScriptedAgent {
                     child_sessions: None,
                     trusted_components: None,
                     build: std::collections::BTreeMap::new(),
+                    schedules_pause: false,
                 },
             )
         });
@@ -514,6 +517,31 @@ impl ScriptedAgent {
                 .extensions
                 .insert(KnownExtension::Schedules);
             st.kept.entry(id).or_default().cap = cap;
+        })
+    }
+
+    /// Makes `agent` declare `pause` on its `schedules/v1` entry (draft amendment): it takes `pause`
+    /// and `resume`, and keeps which schedules are paused. Call after
+    /// [`keep_schedules`](Self::keep_schedules).
+    pub fn keep_schedules_with_pause(&self, agent: &str) {
+        self.shared.state.with(|st| {
+            st.cards
+                .entry(AgentId::new(agent))
+                .or_insert_with(default_card)
+                .schedules_pause = true;
+        })
+    }
+
+    /// The ids of the schedules the agent holds paused.
+    pub fn paused_schedule_ids(&self, agent: &str) -> Vec<String> {
+        self.shared.state.with(|st| {
+            let mut ids: Vec<String> = st
+                .kept
+                .get(&AgentId::new(agent))
+                .map(|k| k.paused.iter().cloned().collect())
+                .unwrap_or_default();
+            ids.sort();
+            ids
         })
     }
 
@@ -834,6 +862,7 @@ fn default_card() -> AgentCardInfo {
         child_sessions: None,
         trusted_components: None,
         build: std::collections::BTreeMap::new(),
+        schedules_pause: false,
     }
 }
 
@@ -2433,15 +2462,26 @@ impl AgentClient for ScriptedAgent {
             if !listed {
                 return Err(AgentScheduleError::NotOffered);
             }
+            let can_pause = st.cards.get(&ep.id).is_some_and(|c| c.schedules_pause);
+            // a card that does not declare `pause` is sent nothing, as the A2A adapter does
+            if !can_pause
+                && matches!(
+                    call,
+                    ScheduleCall::Pause { .. } | ScheduleCall::Resume { .. }
+                )
+            {
+                return Err(AgentScheduleError::PauseNotOffered);
+            }
             st.calls.push(Call::Schedule {
                 agent: ep.id.clone(),
                 call: call.clone(),
             });
             let kept = st.kept.entry(ep.id.clone()).or_default();
-            let record = |id: &str| AgentScheduleRecord {
+            let record = |id: &str, kept: &KeptSchedules| AgentScheduleRecord {
                 id: id.to_owned(),
                 next: None,
                 last_fired: None,
+                paused: kept.paused.contains(id),
             };
             match call {
                 ScheduleCall::Create { when, prompt } => {
@@ -2454,10 +2494,13 @@ impl AgentClient for ScriptedAgent {
                     kept.next += 1;
                     let id = format!("r-{}", kept.next);
                     kept.rows.push((id.clone(), when, prompt));
-                    Ok(ScheduleAnswer::Created(record(&id)))
+                    Ok(ScheduleAnswer::Created(record(&id, kept)))
                 }
                 ScheduleCall::List => Ok(ScheduleAnswer::Listed(
-                    kept.rows.iter().map(|(id, _, _)| record(id)).collect(),
+                    kept.rows
+                        .iter()
+                        .map(|(id, _, _)| record(id, kept))
+                        .collect(),
                 )),
                 ScheduleCall::Delete { id } => {
                     let before = kept.rows.len();
@@ -2465,7 +2508,22 @@ impl AgentClient for ScriptedAgent {
                     if kept.rows.len() == before {
                         return Err(AgentScheduleError::Refused("no such schedule".to_owned()));
                     }
+                    kept.paused.remove(&id);
                     Ok(ScheduleAnswer::Deleted(id))
+                }
+                ScheduleCall::Pause { id } => {
+                    if !kept.rows.iter().any(|(i, _, _)| *i == id) {
+                        return Err(AgentScheduleError::Refused("no such schedule".to_owned()));
+                    }
+                    kept.paused.insert(id.clone());
+                    Ok(ScheduleAnswer::Paused(id))
+                }
+                ScheduleCall::Resume { id } => {
+                    if !kept.rows.iter().any(|(i, _, _)| *i == id) {
+                        return Err(AgentScheduleError::Refused("no such schedule".to_owned()));
+                    }
+                    kept.paused.remove(&id);
+                    Ok(ScheduleAnswer::Resumed(id))
                 }
             }
         })

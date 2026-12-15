@@ -41,4 +41,4 @@ These sections of it are not on this page:
 
 **Input modes.** `FakeAgentOptions::input_modes` sets the card's `defaultInputModes` (default `["text/plain"]`). The binary takes `file-refs` in `FAKE_AGENT_EXTENSIONS`.
 
-**Schedules.** `FakeAgentOptions::schedules` (`FakeSchedules`) makes the fake agent play `schedules/v1` when its card lists it. Each schedule can fire once after a delay, as a task in `schedule/<id>@<due>`. The binary takes `schedules` in `FAKE_AGENT_EXTENSIONS` and `FAKE_AGENT_SCHEDULE_FIRE_SECS`.
+**Schedules.** `FakeAgentOptions::schedules` (`FakeSchedules`) makes the fake agent play `schedules/v1` when its card lists it. Each schedule can fire once after a delay, as a task in `schedule/<id>@<due>`. The binary takes `schedules` in `FAKE_AGENT_EXTENSIONS` and `FAKE_AGENT_SCHEDULE_FIRE_SECS`. `FakeSchedules::pause` adds `pause: true` to the card's entry and plays the draft operations `pause` and `resume`: a paused schedule is listed with `paused: true` and does not fire.

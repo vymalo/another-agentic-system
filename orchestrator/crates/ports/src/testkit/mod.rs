@@ -998,6 +998,7 @@ macro_rules! schedule_store_conformance {
             due_is_earliest_first_bounded_and_skips_the_future
             a_claim_advances_the_schedule_and_a_stale_claim_changes_nothing
             a_claim_with_no_next_spends_the_schedule
+            a_skip_moves_the_slot_on_and_keeps_the_last_firing
             concurrent_claims_have_one_winner the_thread_is_bound_once
             a_deleted_schedule_is_not_claimed
             an_agent_schedule_keeps_its_remote_id_and_is_never_due
@@ -1153,6 +1154,7 @@ macro_rules! blocks_conformance {
             concurrent_blocks_of_one_person_write_exactly_one
             a_lift_ends_the_block_and_is_recorded
             the_list_is_newest_first
+            blocks_of_one_person_say_when_they_were_stopped
             erase_person_removes_every_block_of_that_person
             nothing_printed_names_the_person_or_the_reason
         );

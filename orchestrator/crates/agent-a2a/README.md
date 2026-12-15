@@ -84,7 +84,7 @@ These sections of it are not on this page:
 - API at a glance
 - Tests
 
-**Schedules.** `A2aAgentClient` implements `AgentClient::schedule_call` and `scheduled_firings` (`schedules/v1`). The first sends a message that activates the extension, only when the card read for that call lists it. The second runs a bounded `ListTasks` for the contexts `schedule/<id>@<due>`. An endpoint on the compact wire gets `NotOffered`.
+**Schedules.** `A2aAgentClient` implements `AgentClient::schedule_call` and `scheduled_firings` (`schedules/v1`). The first sends a message that activates the extension, only when the card read for that call lists it. The second runs a bounded `ListTasks` for the contexts `schedule/<id>@<due>`. An endpoint on the compact wire gets `NotOffered`. Draft: `pause` and `resume` go only to a card whose `schedules/v1` entry has `params.pause == true` (`pause_from_card`, also read into `AgentCardInfo::schedules_pause`); any other card gets `PauseNotOffered` and nothing is sent.
 
 ## `identity/v1` (ADR 0064, slice 2)
 

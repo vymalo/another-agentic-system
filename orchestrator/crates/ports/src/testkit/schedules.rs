@@ -218,6 +218,45 @@ pub async fn a_claim_advances_the_schedule_and_a_stale_claim_changes_nothing<S: 
     .await;
 }
 
+pub async fn a_skip_moves_the_slot_on_and_keeps_the_last_firing<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        let skipped = store
+            .skip_schedule(&s.id, at(10), Some(at(100)))
+            .await
+            .unwrap()
+            .expect("the skip");
+        assert_eq!(skipped.next_due, Some(at(100)));
+        assert_eq!(skipped.last_fired, None);
+        // the slot it was read at is not the armed one any more
+        assert!(
+            store
+                .skip_schedule(&s.id, at(10), Some(at(200)))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // nothing is due at the old slot, and `None` spends the schedule
+        assert!(
+            store
+                .due_schedules(at(50), 1000)
+                .await
+                .unwrap()
+                .iter()
+                .all(|d| d.id != s.id)
+        );
+        let spent = store
+            .skip_schedule(&s.id, at(100), None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((spent.next_due, spent.last_fired), (None, None));
+    })
+    .await;
+}
+
 pub async fn a_claim_with_no_next_spends_the_schedule<S: ScheduleStore>(store: S) {
     within(async {
         let me = owner();

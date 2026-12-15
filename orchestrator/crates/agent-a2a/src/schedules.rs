@@ -31,7 +31,26 @@ pub(crate) fn entry(call: &ScheduleCall) -> Value {
         }
         ScheduleCall::List => json!({ "op": "list" }),
         ScheduleCall::Delete { id } => json!({ "op": "delete", "id": id }),
+        ScheduleCall::Pause { id } => json!({ "op": "pause", "id": id }),
+        ScheduleCall::Resume { id } => json!({ "op": "resume", "id": id }),
     }
+}
+
+/// Whether the card's `schedules/v1` entry declares `pause: true` in its `params`: the agent takes
+/// `pause` and `resume` (draft amendment). Any other value, or no `params`, is not a declaration.
+pub fn pause_from_card(card: &a2a::AgentCard) -> bool {
+    card.capabilities
+        .extensions
+        .iter()
+        .flatten()
+        .filter(|e| e.uri == SCHEDULES_EXTENSION)
+        .any(|e| {
+            e.params
+                .as_ref()
+                .and_then(|p| p.get("pause"))
+                .and_then(Value::as_bool)
+                == Some(true)
+        })
 }
 
 /// The message that carries `call`: one text part, the extension activated.
@@ -40,6 +59,8 @@ pub(crate) fn message(call: &ScheduleCall, message_id: String) -> Message {
         ScheduleCall::Create { .. } => "create a schedule",
         ScheduleCall::List => "list the schedules",
         ScheduleCall::Delete { .. } => "delete a schedule",
+        ScheduleCall::Pause { .. } => "pause a schedule",
+        ScheduleCall::Resume { .. } => "resume a schedule",
     };
     let mut message = Message::new(Role::User, vec![Part::text(words)]);
     message.message_id = message_id;
@@ -64,6 +85,7 @@ fn record(value: &Value) -> Result<AgentScheduleRecord, AgentScheduleError> {
         id: id.to_owned(),
         next: time(value.get("next")),
         last_fired: time(value.get("last_fired")),
+        paused: value.get("paused").and_then(Value::as_bool) == Some(true),
     })
 }
 
@@ -103,6 +125,18 @@ pub(crate) fn answer(
             Some(deleted) if deleted == id => Ok(ScheduleAnswer::Deleted(deleted.to_owned())),
             _ => Err(AgentScheduleError::malformed(
                 "a delete answers the id it deleted",
+            )),
+        },
+        ScheduleCall::Pause { id } => match data.get("paused").and_then(Value::as_str) {
+            Some(paused) if paused == id => Ok(ScheduleAnswer::Paused(paused.to_owned())),
+            _ => Err(AgentScheduleError::malformed(
+                "a pause answers the id it paused",
+            )),
+        },
+        ScheduleCall::Resume { id } => match data.get("resumed").and_then(Value::as_str) {
+            Some(resumed) if resumed == id => Ok(ScheduleAnswer::Resumed(resumed.to_owned())),
+            _ => Err(AgentScheduleError::malformed(
+                "a resume answers the id it resumed",
             )),
         },
     }
@@ -196,5 +230,43 @@ mod tests {
             entry(&ScheduleCall::Delete { id: "r-1".into() })["id"],
             "r-1"
         );
+    }
+
+    #[test]
+    fn pause_and_resume_name_the_schedule_and_the_card_must_declare_pause() {
+        let pause = entry(&ScheduleCall::Pause { id: "r-1".into() });
+        assert_eq!(
+            (pause["op"].as_str(), pause["id"].as_str()),
+            (Some("pause"), Some("r-1"))
+        );
+        let resume = entry(&ScheduleCall::Resume { id: "r-1".into() });
+        assert_eq!(
+            (resume["op"].as_str(), resume["id"].as_str()),
+            (Some("resume"), Some("r-1"))
+        );
+        let card = |params: Option<serde_json::Value>| {
+            let mut card: a2a::AgentCard = serde_json::from_value(json!({
+                "name": "a", "description": "d", "version": "1",
+                "supportedInterfaces": [], "capabilities": {},
+                "defaultInputModes": [], "defaultOutputModes": [], "skills": []
+            }))
+            .unwrap();
+            card.capabilities.extensions = Some(vec![a2a::AgentExtension {
+                uri: SCHEDULES_EXTENSION.to_owned(),
+                description: None,
+                required: None,
+                params: params.map(|p| serde_json::from_value(p).unwrap()),
+            }]);
+            card
+        };
+        assert!(pause_from_card(&card(Some(json!({"pause": true})))));
+        for not in [
+            None,
+            Some(json!({})),
+            Some(json!({"pause": false})),
+            Some(json!({"pause": "yes"})),
+        ] {
+            assert!(!pause_from_card(&card(not.clone())), "{not:?}");
+        }
     }
 }

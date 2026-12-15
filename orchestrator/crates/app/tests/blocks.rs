@@ -16,6 +16,7 @@ use orch_app::{
     Requester, RoleGrant, TimetableInput,
 };
 use orch_core::{AgentId, AgentTaskState, Classify, ErrorClass, ThreadId, UserId};
+use orch_ports::ScheduleCall;
 use orch_ports::memory::{Call, MemoryPersonBlocks};
 use orch_ports::{OutboxKind, PersonBlocks as _, Principal, Role, ThreadListing, ThreadStore as _};
 use support::*;
@@ -617,4 +618,244 @@ async fn an_operator_is_not_stopped_from_erasing_their_account() {
         .erase_account(&op, op.user.as_str(), op.user.as_str())
         .await;
     assert!(answer.is_ok(), "{answer:?}");
+}
+
+/// A block and its lift written by hand at the instants given, as a store that holds history does.
+async fn blocked_between(
+    store: &MemoryPersonBlocks,
+    person: &str,
+    from: jiff::Timestamp,
+    to: Option<jiff::Timestamp>,
+) {
+    store
+        .block(&orch_ports::NewBlock {
+            id: orch_ports::BlockId(Uuid::now_v7()),
+            person: UserId::new(person),
+            by: UserId::new("second@example.com"),
+            at: from,
+            reason: "r".to_owned(),
+        })
+        .await
+        .unwrap();
+    if let Some(to) = to {
+        store
+            .lift(
+                &UserId::new(person),
+                &UserId::new("second@example.com"),
+                to,
+                "ok",
+            )
+            .await
+            .unwrap();
+    }
+}
+
+async fn orchestrator_kept(on: &TestApp, who: &Principal, prompt: &str) -> orch_core::Schedule {
+    on.create_schedule(
+        who,
+        NewSchedule {
+            agent: AgentId::new("plain"),
+            prompt: prompt.to_owned(),
+            timetable: TimetableInput::Cron {
+                expr: "0 9 * * *".to_owned(),
+                zone: "UTC".to_owned(),
+            },
+            source: Some(orch_core::ScheduleSource::Orchestrator),
+        },
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_slot_that_came_due_while_blocked_is_not_fired_late_after_the_lift() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let ben = member("ben@example.test");
+    let hers = orchestrator_kept(&on, &ana, "morning").await;
+    let his = orchestrator_kept(&on, &ben, "morning").await;
+    let due = hers.next_due.unwrap();
+    let hour = jiff::SignedDuration::from_hours(1);
+    // ana was blocked from an hour before the slot to an hour after it; ben was never blocked
+    blocked_between(&store, "ana@example.test", due - hour, Some(due + hour)).await;
+    let now = due + hour + hour;
+    // ben's slot fires; ana's is skipped: nothing is sent, no thread is made, `lastFired` stays
+    assert_eq!(on.fire_due_schedules(now, 10).await, 1);
+    assert!(
+        on.get_schedule(&ben, &his.id)
+            .await
+            .unwrap()
+            .thread
+            .is_some()
+    );
+    let skipped = on.get_schedule(&ana, &hers.id).await.unwrap();
+    assert_eq!((skipped.thread, skipped.last_fired), (None, None));
+    let next = skipped.next_due.unwrap();
+    assert!(next > now, "the schedule waits for its next slot");
+    assert_eq!(on.fire_due_schedules(now, 10).await, 0);
+    // the next slot is not in a block: it fires
+    assert_eq!(on.fire_due_schedules(next, 10).await, 2);
+    assert!(
+        on.get_schedule(&ana, &hers.id)
+            .await
+            .unwrap()
+            .thread
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn a_slot_before_the_block_still_fires_once_late_and_a_one_time_slot_in_a_block_is_spent() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let s = orchestrator_kept(&on, &ana, "morning").await;
+    let due = s.next_due.unwrap();
+    let hour = jiff::SignedDuration::from_hours(1);
+    // the block began after the slot came due and ended before the worker looked: a late firing, once
+    blocked_between(
+        &store,
+        "ana@example.test",
+        due + hour,
+        Some(due + hour + hour),
+    )
+    .await;
+    assert_eq!(on.fire_due_schedules(due + hour * 3, 10).await, 1);
+    assert!(on.get_schedule(&ana, &s.id).await.unwrap().thread.is_some());
+
+    let ben = member("ben@example.test");
+    let at = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24);
+    let once = on
+        .create_schedule(
+            &ben,
+            NewSchedule {
+                agent: AgentId::new("plain"),
+                prompt: "once".to_owned(),
+                timetable: TimetableInput::At(at),
+                source: Some(orch_core::ScheduleSource::Orchestrator),
+            },
+        )
+        .await
+        .unwrap();
+    blocked_between(&store, "ben@example.test", at - hour, Some(at + hour)).await;
+    // (ana's next daily slot fires here too; only ben's is looked at)
+    on.fire_due_schedules(at + hour * 2, 10).await;
+    let spent = on.get_schedule(&ben, &once.id).await.unwrap();
+    assert_eq!((spent.next_due, spent.thread), (None, None));
+}
+
+/// How many `pause` and how many `resume` calls reached the agent.
+fn pauses(w: &World) -> (usize, usize) {
+    let calls = w.agent.calls();
+    let count = |want_pause: bool| {
+        calls
+            .iter()
+            .filter(|c| match c {
+                Call::Schedule { call, .. } => matches!(
+                    (call, want_pause),
+                    (ScheduleCall::Pause { .. }, true) | (ScheduleCall::Resume { .. }, false)
+                ),
+                _ => false,
+            })
+            .count()
+    };
+    (count(true), count(false))
+}
+
+#[tokio::test]
+async fn a_block_pauses_the_schedules_an_agent_keeps_and_the_lift_resumes_them() {
+    let w = World::new();
+    w.agent.keep_schedules("plain", None);
+    w.agent.keep_schedules_with_pause("plain");
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let ben = member("ben@example.test");
+    let hers = daily_for(&on, &ana).await.unwrap().remote.unwrap();
+    let his = daily_for(&on, &ben).await.unwrap().remote.unwrap();
+    on.block_person(&operator(), "ana@example.test", "mining")
+        .await
+        .unwrap();
+    assert_eq!(w.agent.paused_schedule_ids("plain"), vec![hers.clone()]);
+    // a pass of the worker finds the agent and the switch agreeing and calls nothing more
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    on.import_agent_firings(since, 100).await;
+    assert_eq!(pauses(&w), (1, 0));
+    on.unblock_person(&operator(), "ana@example.test", "reviewed")
+        .await
+        .unwrap();
+    assert!(w.agent.paused_schedule_ids("plain").is_empty());
+    assert_eq!(pauses(&w), (1, 1));
+    assert_ne!(hers, his);
+}
+
+#[tokio::test]
+async fn a_pass_of_the_worker_repeats_a_pause_or_a_resume_that_did_not_happen() {
+    let w = World::new();
+    w.agent.keep_schedules("plain", None);
+    w.agent.keep_schedules_with_pause("plain");
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let s = daily_for(&on, &ana).await.unwrap();
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    // a block written behind the application's back (a call that failed, a restart): the pass catches up
+    blocked_between(&store, "ana@example.test", jiff::Timestamp::now(), None).await;
+    on.import_agent_firings(since, 100).await;
+    assert_eq!(
+        w.agent.paused_schedule_ids("plain"),
+        vec![s.remote.clone().unwrap()]
+    );
+    store
+        .lift(
+            &UserId::new("ana@example.test"),
+            &UserId::new("second@example.com"),
+            jiff::Timestamp::now(),
+            "ok",
+        )
+        .await
+        .unwrap();
+    on.import_agent_firings(since, 100).await;
+    assert!(w.agent.paused_schedule_ids("plain").is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_without_pause_is_sent_neither_call_and_its_firings_in_a_block_are_withheld() {
+    let w = World::new();
+    w.agent.keep_schedules("plain", None);
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let s = daily_for(&on, &ana).await.unwrap();
+    let remote = s.remote.clone().unwrap();
+    let t0: jiff::Timestamp = "2026-12-06T00:00:00Z".parse().unwrap();
+    let hour = jiff::SignedDuration::from_hours(1);
+    // blocked from 08:00 to 10:00; the agent fired at 07:00, 09:00 and 11:00
+    blocked_between(
+        &store,
+        "ana@example.test",
+        t0 + hour * 8,
+        Some(t0 + hour * 10),
+    )
+    .await;
+    let firing = |at: i32, task: &str| orch_ports::ScheduledFiring {
+        remote_id: remote.clone(),
+        due: (t0 + hour * at).to_string(),
+        task_id: task.to_owned(),
+        state: AgentTaskState::Completed,
+        answer: "done".to_owned(),
+    };
+    w.agent.set_firings(
+        "plain",
+        vec![firing(7, "t7"), firing(9, "t9"), firing(11, "t11")],
+    );
+    assert_eq!(
+        on.import_agent_firings(t0 - hour, 100).await,
+        2,
+        "07:00 and 11:00, not 09:00"
+    );
+    assert_eq!(pauses(&w), (0, 0));
 }

@@ -106,6 +106,20 @@ impl PersonBlocks for MemoryPersonBlocks {
         }))
     }
 
+    async fn blocks_of(&self, person: &UserId) -> Result<Vec<Block>, BlockError> {
+        Ok(self.up()?.with(|state| {
+            let mut mine: Vec<Block> = state
+                .rows
+                .iter()
+                .filter(|b| &b.person == person)
+                .cloned()
+                .collect();
+            mine.sort_by(|a, b| b.blocked_at.cmp(&a.blocked_at).then(b.id.cmp(&a.id)));
+            mine.truncate(MAX_LISTED_BLOCKS);
+            mine
+        }))
+    }
+
     async fn erase_person(&self, person: &UserId) -> Result<u64, BlockError> {
         Ok(self.up()?.with(|state| {
             let before = state.rows.len();
