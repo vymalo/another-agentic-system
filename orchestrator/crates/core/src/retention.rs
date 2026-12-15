@@ -19,17 +19,20 @@ pub enum RetentionClass {
     FilesByAge,
     /// Objects no artifact names, removed after `retention.orphanFilesDays`.
     OrphanFiles,
+    /// Reports on an answer, removed 90 days after they were made.
+    AnswerReports,
 }
 
 impl RetentionClass {
     /// Every class, in the order the counter lists them.
-    pub const ALL: [RetentionClass; 6] = [
+    pub const ALL: [RetentionClass; 7] = [
         RetentionClass::Threads,
         RetentionClass::Inbox,
         RetentionClass::Watches,
         RetentionClass::AgentJournal,
         RetentionClass::FilesByAge,
         RetentionClass::OrphanFiles,
+        RetentionClass::AnswerReports,
     ];
 
     /// The label value.
@@ -41,6 +44,7 @@ impl RetentionClass {
             RetentionClass::AgentJournal => "agent_journal",
             RetentionClass::FilesByAge => "files_by_age",
             RetentionClass::OrphanFiles => "orphan_files",
+            RetentionClass::AnswerReports => "answer_reports",
         }
     }
 
@@ -53,6 +57,7 @@ impl RetentionClass {
             RetentionClass::AgentJournal => 3,
             RetentionClass::FilesByAge => 4,
             RetentionClass::OrphanFiles => 5,
+            RetentionClass::AnswerReports => 6,
         }
     }
 }

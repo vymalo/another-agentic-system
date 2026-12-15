@@ -6,7 +6,7 @@ mod keys;
 
 pub use assertion::{
     Assertion, AssertionError, Claims, Expect, GithubLink, Links, MAX_ASSERTION_BYTES,
-    MAX_CLAIM_BYTES, MintError, SKEW_SECS, TYP, mint, verify,
+    MAX_CLAIM_BYTES, MintError, SKEW_SECS, TYP, mint, verify, verify_as_issuer,
 };
 pub use issuer::{
     DEFAULT_TTL_SECS, IdentityIssuer, IssuerError, JWKS_PATH, MAX_TTL_SECS, MIN_TTL_SECS,

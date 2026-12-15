@@ -270,3 +270,73 @@ describe("the answer to a hand-off", () => {
     );
   });
 });
+
+describe("the members of a team thread (vymalo.team)", () => {
+  const members = [
+    { name: "lead", agent: "planner", role: "plans <b>the work</b>" },
+    { name: "coder", agent: "coder", role: "writes it" },
+  ];
+  const team = (log: Event[]) =>
+    frames(log).filter((e) => e.type === "ACTIVITY_SNAPSHOT" && e.activityType === "vymalo.team");
+  const starts = (log: Event[], type: string) =>
+    frames(log)
+      .filter((e) => e.type === type && (type !== "TEXT_MESSAGE_START" || e.role === "assistant"))
+      .map((e) => (e.metadata as Record<string, unknown>)["vymalo.member"]);
+  const opening = event(1, "user_message", user, { text: "x", messageId: "m-1", runId: "r-1" });
+  const said = (n: number, who: string) =>
+    event(
+      n,
+      "agent_message",
+      { type: "agent", name: who },
+      {
+        text: "hi",
+        messageId: `a-${n}`,
+        final: true,
+      },
+    );
+
+  it("says the members as one replacing card, and again when the list changes", () => {
+    const log = [
+      opening,
+      event(2, "team_formed", system, { lead: "lead", members }),
+      event(3, "team_member_removed", user, { name: "coder" }),
+    ];
+    expect(team(log)).toEqual([
+      expect.objectContaining({
+        messageId: "team",
+        replace: true,
+        content: { lead: "lead", members, at: at(2) },
+      }),
+      expect.objectContaining({
+        messageId: "team",
+        content: { lead: "lead", members: [members[0]], at: at(3) },
+      }),
+    ]);
+  });
+
+  it("labels the turn and its message by the member, and leaves a thread that is no team's alone", () => {
+    const log = [
+      opening,
+      event(2, "team_formed", system, { lead: "lead", members }),
+      said(3, "planner"),
+    ];
+    expect(starts(log, "SUBAGENT_STARTED")).toEqual(["lead"]);
+    expect(starts(log, "TEXT_MESSAGE_START")).toEqual(["lead"]);
+    expect(starts([opening, said(2, "planner")], "TEXT_MESSAGE_START")).toEqual([undefined]);
+  });
+
+  it("tells two members of one agent apart by the turn that runs", () => {
+    const same = [
+      { name: "lead", agent: "coder", role: "" },
+      { name: "reviewer", agent: "coder", role: "" },
+    ];
+    const log = (turn: boolean) => [
+      opening,
+      event(2, "team_formed", system, { lead: "lead", members: same }),
+      ...(turn ? [event(3, "turn_started", system, { member: "reviewer" })] : []),
+      said(4, "coder"),
+    ];
+    expect(starts(log(true), "TEXT_MESSAGE_START")).toEqual(["reviewer"]);
+    expect(starts(log(false), "TEXT_MESSAGE_START")).toEqual([undefined]);
+  });
+});

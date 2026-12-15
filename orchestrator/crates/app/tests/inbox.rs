@@ -1069,6 +1069,11 @@ impl ThreadStore for RacyStore {
         purges_pending() -> Result<u64, StoreError>;
         delete_finished_inbox(before: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
         delete_idle_watches(before: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
+        add_answer_report(report: &orch_ports::AnswerReport) -> Result<(), StoreError>;
+        answer_reports_of(owner: &orch_core::UserId, limit: u32)
+            -> Result<Vec<orch_ports::AnswerReport>, StoreError>;
+        delete_expired_answer_reports(now: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
+        erase_answer_reports_of(owner: &orch_core::UserId) -> Result<u64, StoreError>;
         idle_threads_with_files(before: orch_core::Timestamp, after: Option<(orch_core::Timestamp, ThreadId)>, limit: u32)
             -> Result<Vec<orch_ports::IdleThread>, StoreError>;
         mark_files_erased(thread: ThreadId, idle_since: orch_core::Timestamp, now: orch_core::Timestamp)

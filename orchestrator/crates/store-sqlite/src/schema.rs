@@ -191,8 +191,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 31,
+        description: "answer_reports",
+        sql: include_str!("../migrations/0031_answer_reports.sql"),
+    },
+    Migration {
+        version: 32,
         description: "temporary_threads",
-        sql: include_str!("../migrations/0031_temporary_threads.sql"),
+        sql: include_str!("../migrations/0032_temporary_threads.sql"),
     },
 ];
 

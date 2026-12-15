@@ -70,6 +70,7 @@ mod account_erase;
 mod agent;
 mod agent_metrics;
 mod agent_schedules;
+mod answer_reports;
 mod api_keys;
 mod artifacts;
 mod auth;
@@ -130,6 +131,10 @@ pub use agent_schedules::{
     AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,
     ScheduleCall, ScheduledFiring,
 };
+pub use answer_reports::{
+    ANSWER_REPORT_KEEP_DAYS, AnswerReport, MAX_REPORT_ID_CHARS, MAX_REPORT_NOTE_CHARS,
+    MAX_REPORT_TEXT_BYTES, ReportHome, ReportKind,
+};
 pub use api_keys::{
     ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, BadDigest, KeyDigest,
     MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
@@ -177,7 +182,7 @@ pub use limits::{
     Applies, DEFAULT_QUEUE_WAIT, Level, LimitResource, LimitRule, LimitTable, LimitWindow,
     MAX_GROUP_MEMBERS, MAX_GROUPS, MAX_PROFILES, MAX_RULES, OnExceed, Subject, TableError,
 };
-pub use link_flow::{LinkFlow, LinkFlowError, LinkRemoved, LinkStart};
+pub use link_flow::{LinkFlow, LinkFlowError, LinkRemoved, LinkStart, TokenLease};
 pub use links::{
     AccountLink, AccountLinkError, AccountLinks, BadLogin, ExternalId, ExternalLogin, LinkProvider,
     LinkState, MAX_LOGIN_CHARS, NoAccountLinks, UnknownProvider,

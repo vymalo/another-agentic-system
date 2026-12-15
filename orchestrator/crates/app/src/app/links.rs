@@ -10,16 +10,19 @@
 //! | [`complete_link`](App::complete_link) | the person who started | 404 |
 //! | [`unlink`](App::unlink) | any signed-in person (**never** `account.link`: what a person linked, they can remove) | 404 |
 //!
-//! Nothing here reads a token: the flow never hands one out.
+//! Nothing here reads a token but [`lease_github_token`](App::lease_github_token), which hands the person's
+//! GitHub token to the one agent that holds the lease key and the person's assertion for a running job.
 
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use orch_core::{Timestamp, UserId};
+use jiff::SignedDuration;
+use orch_core::{AgentId, Caller, ThreadId, Timestamp, UserId};
 use orch_ports::{
     AccountLink, Clock, LinkFlow, LinkFlowError, LinkProvider, LinkRemoved, LinkStart, Ports,
+    TokenLease,
 };
 
 use super::App;
@@ -63,6 +66,14 @@ pub trait LinkFlows: Send + Sync + 'static {
         force: bool,
         now: Timestamp,
     ) -> Boxed<'a, Result<LinkRemoved, LinkFlowError>>;
+    /// See [`LinkFlow::lease`].
+    fn lease<'a>(
+        &'a self,
+        owner: &'a UserId,
+        provider: LinkProvider,
+        ttl: SignedDuration,
+        now: Timestamp,
+    ) -> Boxed<'a, Result<TokenLease, LinkFlowError>>;
 }
 
 impl<F: LinkFlow> LinkFlows for F {
@@ -107,6 +118,16 @@ impl<F: LinkFlow> LinkFlows for F {
         now: Timestamp,
     ) -> Boxed<'a, Result<LinkRemoved, LinkFlowError>> {
         Box::pin(LinkFlow::unlink(self, owner, provider, force, now))
+    }
+
+    fn lease<'a>(
+        &'a self,
+        owner: &'a UserId,
+        provider: LinkProvider,
+        ttl: SignedDuration,
+        now: Timestamp,
+    ) -> Boxed<'a, Result<TokenLease, LinkFlowError>> {
+        Box::pin(LinkFlow::lease(self, owner, provider, ttl, now))
     }
 }
 
@@ -256,5 +277,100 @@ impl<P: Ports> App<P> {
         flow.unlink(who.user(), provider, force, self.ports().clock().now())
             .await
             .map_err(AppError::Link)
+    }
+}
+
+/// What an agent says when it redeems the lease of a person's GitHub token (`POST
+/// /thread-tools/{threadId}/person/lease`): the claims of the person's assertion it holds, and the agent its lease key
+/// names. Built by the route after it checked the key and the assertion's signature, issuer and times.
+#[derive(Debug, Clone)]
+pub struct LeaseCall<'a> {
+    /// The agent the lease key belongs to.
+    pub agent: &'a AgentId,
+    /// `thr` of the assertion.
+    pub thread: ThreadId,
+    /// `job` of the assertion.
+    pub job: u32,
+    /// `caller` of the assertion.
+    pub caller: Caller,
+    /// `depth` of the assertion.
+    pub depth: u8,
+}
+
+/// Why a lease was not handed out. The first four say nothing the holder of a key and an assertion did not
+/// know; none holds an owner, a token or a link.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum LeaseRefusal {
+    /// The thread is unknown, is another agent's, or the assertion's pseudonym is not the thread owner's:
+    /// one answer, so that a caller learns nothing about whose thread it is.
+    #[error("the lease is not for this caller")]
+    NotForThisCaller,
+    /// The assertion's job is not the thread's current one, or that job has ended.
+    #[error("the job is over")]
+    JobOver,
+    /// The link, the refresh or a store said no. See [`LinkFlowError`].
+    #[error(transparent)]
+    Flow(LinkFlowError),
+    /// The thread could not be read.
+    #[error("the thread could not be read")]
+    Unavailable,
+}
+
+impl<P: Ports> App<P> {
+    /// Leases the GitHub token of the owner of a thread to the agent that runs its job, for `ttl`
+    /// (ADR 0064, the last slice). `subject_matches` is asked with the thread's owner and says whether the
+    /// assertion's pseudonym is the one the orchestrator derives for that agent and owner: the owner is
+    /// never taken from the request.
+    ///
+    /// The checks, in order, each refusing before the next reads anything of the person:
+    /// 1. the thread exists and its addressed agent is `call.agent` (for `main`), or the job's ledger holds
+    ///    the ask, as that agent at that depth (for `ask:n`);
+    /// 2. the pseudonym is the owner's, for that agent;
+    /// 3. the job is the thread's current one and the thread is not finished;
+    /// 4. the link, then the lease.
+    ///
+    /// # Errors
+    /// [`LeaseRefusal`].
+    pub async fn lease_github_token(
+        &self,
+        call: LeaseCall<'_>,
+        subject_matches: impl FnOnce(&UserId) -> bool,
+        ttl: SignedDuration,
+    ) -> Result<TokenLease, LeaseRefusal> {
+        let flow = self
+            .link_flow(LinkProvider::GitHub)
+            .map_err(|_| LeaseRefusal::Flow(LinkFlowError::NotConfigured))?;
+        let thread = match self.thread_for_tools(call.thread).await {
+            Ok(Some(thread)) => thread,
+            Ok(None) => return Err(LeaseRefusal::NotForThisCaller),
+            Err(e) => {
+                tracing::error!(thread = %call.thread, error = %orch_core::report(&e), "the thread of a lease could not be read");
+                return Err(LeaseRefusal::Unavailable);
+            }
+        };
+        let bound = match call.caller {
+            Caller::Main => thread.target.agent_id == *call.agent,
+            Caller::Ask(n) => {
+                thread.job.number == call.job
+                    && thread.job.asks.iter().any(|ask| {
+                        ask.n == n && ask.agent == *call.agent && ask.depth == call.depth
+                    })
+            }
+        };
+        if !bound || !subject_matches(&thread.owner) {
+            return Err(LeaseRefusal::NotForThisCaller);
+        }
+        if thread.job.number != call.job || thread.state.is_terminal() {
+            return Err(LeaseRefusal::JobOver);
+        }
+        flow.lease(
+            &thread.owner,
+            LinkProvider::GitHub,
+            ttl,
+            self.ports().clock().now(),
+        )
+        .await
+        .map_err(LeaseRefusal::Flow)
     }
 }

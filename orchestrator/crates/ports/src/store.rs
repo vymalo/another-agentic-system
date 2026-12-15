@@ -10,6 +10,7 @@ use orch_core::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::answer_reports::AnswerReport;
 use crate::inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, NewInbox, NewTimer, Parking, Received,
 };
@@ -1861,6 +1862,35 @@ pub trait ThreadStore:
         before: Timestamp,
         limit: u32,
     ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
+    /// Keeps a report on an answer. The caller has checked the report (the sizes, the home, the thread's
+    /// owner); the store writes it as it is.
+    fn add_answer_report(
+        &self,
+        report: &AnswerReport,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// The reports `owner` made, newest first, at most `limit`.
+    fn answer_reports_of(
+        &self,
+        owner: &UserId,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<AnswerReport>, StoreError>> + Send;
+
+    /// The answer reports sweep: deletes up to `limit` reports whose `delete_after` is not later than
+    /// `now`, the oldest first. Returns how many it deleted. Safe to repeat and to run on several
+    /// replicas at once: a row another sweep holds is left to it.
+    fn delete_expired_answer_reports(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
+    /// Deletes every report `owner` made (the erasure of an account); how many. Idempotent.
+    fn erase_answer_reports_of(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send;
 
     /// The watches sweep (ADR 0094): deletes up to `limit` watches whose thread has no live job
     /// (its state is not `queued`, `working` or `verifying`) and whose `updated_at` is earlier

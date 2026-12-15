@@ -106,7 +106,8 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0066_person_profiles.sql",
         "0067_api_key_authentication.sql",
         "0068_thread_import.sql",
-        "0069_temporary_threads.sql",
+        "0069_answer_reports.sql",
+        "0070_temporary_threads.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -3188,6 +3189,118 @@ impl ThreadStore for PgStore {
         .map_err(store_err)
     }
 
+    async fn add_answer_report(&self, r: &orch_ports::AnswerReport) -> Result<(), StoreError> {
+        query(
+            "INSERT INTO answer_reports (id, owner, home, thread_id, seq, run_id, model, billing_id, \
+                                        kind, note, question_text, answer_text, created_at, delete_after) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+        )
+        .bind(r.id)
+        .bind(r.owner.as_str())
+        .bind(r.home.as_str())
+        .bind(r.thread_id.map(|t| t.0))
+        .bind(r.seq)
+        .bind(r.run_id.clone())
+        .bind(r.model.clone())
+        .bind(r.billing_id.clone())
+        .bind(r.kind.as_str())
+        .bind(r.note.clone())
+        .bind(r.question_text.as_str())
+        .bind(r.answer_text.as_str())
+        .bind(to_db(r.created_at))
+        .bind(to_db(r.delete_after))
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(store_err)
+    }
+
+    async fn answer_reports_of(
+        &self,
+        owner: &orch_core::UserId,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::AnswerReport>, StoreError> {
+        type Row = (
+            uuid::Uuid,
+            String,
+            Option<uuid::Uuid>,
+            Option<i64>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+            Option<String>,
+            String,
+            String,
+            Timestamp,
+            Timestamp,
+        );
+        let rows = query_as::<Row>(
+            "SELECT id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
+                    answer_text, created_at, delete_after \
+             FROM answer_reports WHERE owner = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+        )
+        .bind(owner.as_str())
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        rows.into_iter()
+            .map(|r| {
+                let (id, home, thread, seq, run_id, model, billing_id, kind, note, q, a, at, due) =
+                    r;
+                Ok(orch_ports::AnswerReport {
+                    id,
+                    owner: owner.clone(),
+                    home: orch_ports::ReportHome::parse(&home)
+                        .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+                    thread_id: thread.map(ThreadId),
+                    seq,
+                    run_id,
+                    model,
+                    billing_id,
+                    kind: orch_ports::ReportKind::parse(&kind)
+                        .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+                    note,
+                    question_text: q,
+                    answer_text: a,
+                    created_at: at,
+                    delete_after: due,
+                })
+            })
+            .collect()
+    }
+
+    async fn delete_expired_answer_reports(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        // the oldest due rows first (`answer_reports_due_idx`), locked without waiting: a row another
+        // replica's sweep holds is left to it
+        query(
+            "WITH c AS ( \
+               SELECT id FROM answer_reports WHERE delete_after <= $1 \
+               ORDER BY delete_after, id LIMIT $2 FOR UPDATE SKIP LOCKED) \
+             DELETE FROM answer_reports WHERE id IN (SELECT id FROM c)",
+        )
+        .bind(to_db(now))
+        .bind(i64::from(limit))
+        .execute(&self.pool)
+        .await
+        .map(|r| u32::try_from(r.rows_affected()).unwrap_or(u32::MAX))
+        .map_err(store_err)
+    }
+
+    async fn erase_answer_reports_of(&self, owner: &orch_core::UserId) -> Result<u64, StoreError> {
+        query("DELETE FROM answer_reports WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&self.pool)
+            .await
+            .map(|r| r.rows_affected())
+            .map_err(store_err)
+    }
+
     async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
         query(
             "WITH c AS ( \
@@ -3285,7 +3398,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 69);
+        assert_eq!(migrator.migrations().len(), 70);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

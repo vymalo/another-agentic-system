@@ -10,8 +10,8 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{
-    ChildSessionStats, ClientStats, DeleteStats, HistoryStats, LoadStats, PoolReading,
-    RetentionStats, SharingStats, TierStats, UsageStats,
+    AnswerReportStats, ChildSessionStats, ClientStats, DeleteStats, HistoryStats, LoadStats,
+    PoolReading, RetentionStats, SharingStats, TierStats, UsageStats,
 };
 use orch_ports::{OutboxStats, Ports};
 
@@ -147,6 +147,24 @@ pub(crate) fn render_retention(stats: &RetentionStats) -> String {
         out.push_str(&format!(
             "retention_removed_total{{class=\"{}\"}} {n}\n",
             class.as_str()
+        ));
+    }
+    out
+}
+
+/// What the reports on an answer count: `answer_reports_total{home,kind}`, the reports this process kept. `home`
+/// is `cloud` or `device`, `kind` the reason chip (`wrong`, `harmful`, `unhelpful`, `other`); every pair is
+/// listed, at `0` before its first report. Counts only: no thread, person, model or text is ever a label.
+pub(crate) fn render_answer_reports(stats: &AnswerReportStats) -> String {
+    let mut out = String::from(
+        "# HELP answer_reports_total Reports on an answer kept by this process, by where the thread lives and the reason.\n\
+         # TYPE answer_reports_total counter\n",
+    );
+    for (home, kind, n) in stats.made {
+        out.push_str(&format!(
+            "answer_reports_total{{home=\"{}\",kind=\"{}\"}} {n}\n",
+            home.as_str(),
+            kind.as_str()
         ));
     }
     out
@@ -310,6 +328,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_accounts(state.app.accounts_erased()));
             text.push_str(&render_usage(&state.app.usage_stats()));
             text.push_str(&render_retention(&state.app.retention_stats()));
+            text.push_str(&render_answer_reports(&state.app.answer_report_stats()));
             text.push_str(&render_clients(&state.app.client_stats()));
             text.push_str(&render_tier(&state.app.tier_stats()));
             text.push_str(&render_child_sessions(&state.app.child_session_stats()));
@@ -616,7 +635,8 @@ shared_reads_total{visibility=\"public\"} 9
              retention_removed_total{class=\"watches\"} 2\n\
              retention_removed_total{class=\"agent_journal\"} 3\n\
              retention_removed_total{class=\"files_by_age\"} 4\n\
-             retention_removed_total{class=\"orphan_files\"} 5\n"
+             retention_removed_total{class=\"orphan_files\"} 5\n\
+             retention_removed_total{class=\"answer_reports\"} 6\n"
         );
     }
 
