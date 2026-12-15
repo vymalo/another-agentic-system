@@ -154,7 +154,7 @@ life, at least one second.
 
 ## The push path
 
-The steps from a commit to a device, with each failing edge and what the row ends as, are on their own page: [the push path](notifications-v1/push-path.md).
+The steps from a commit to a device are on their own page: [the push path](notifications-v1/push-path.md). It shows each failing edge and what the row ends as.
 
 ## The client recipe
 

@@ -2,7 +2,7 @@
 
 This page is part of [Push notifications (v1)](../notifications-v1.md).
 
-It follows one push from the commit of a thread's log to a device, and says which step fails and what the row of the outbox ends as. The two diagrams are a pair: the first is the interaction, the second is the life of one `notify` row.
+It follows one push from the commit of a thread's log to a device. It says which step can fail and what the row of the outbox ends as. The two diagrams are a pair: the first is the interaction, the second is the life of one `notify` row.
 
 ## The interaction
 
@@ -80,8 +80,8 @@ The egress guard refuses a host that resolves to a private address. A local stac
 - `testOnly: true` says the process is a development or test stack. The file is refused when `server.environment` is `production`.
 - `testOnlyEgressAllow` lists exact host names. It is refused unless `testOnly` is also `true`, and refused in production. The orchestrator logs a warning at startup while it is set.
 
-The guard is as strict as before for every other host: `https` only, no address, no `*.` entry, and every other private, loopback and link-local address is still refused, at the registration of a device and again at the connection.
+The guard is as strict as before for every other host. It still wants `https`. It still refuses every other private, loopback and link-local address, at the registration of a device and again at the connection. The allowance takes no address and no `*.` entry.
 
 ## The end-to-end scenario
 
-[`dev/notify-e2e.sh`](../../../dev/notify-e2e.sh) runs this path on the local stack ([the mock push service](../../../dev/mock-push/README.md)). It checks that a thread that waits pushes `needs_you` to each device with exactly `{v, id, kind, thread, count}`, that `getNotification` answers the same, that a device which shows the thread gets none while the person's other device does, and that a thread that ends pushes `done` or `pull_request` once.
+[`dev/notify-e2e.sh`](../../../dev/notify-e2e.sh) runs this path on the local stack ([the mock push service](../../../dev/mock-push/README.md)). It checks four things. A thread that waits pushes `needs_you` to each device with exactly `{v, id, kind, thread, count}`. `getNotification` answers the same. A device that shows the thread gets no push while the person's other device does. A thread that ends pushes `done` or `pull_request` once.
