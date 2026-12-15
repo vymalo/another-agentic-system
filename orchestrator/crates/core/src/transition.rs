@@ -2449,6 +2449,7 @@ fn decide(
             | ThreadState::Working
             | ThreadState::Blocked
             | ThreadState::Verifying
+            | ThreadState::Idle
             | ThreadState::Done
             | ThreadState::Failed
             | ThreadState::Cancelled => Ok((state, vec![])),
