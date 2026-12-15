@@ -372,6 +372,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "reportAnswer",
+    stream: false,
+    verb: "POST",
+    path: "/api/answer-reports",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
     name: "listMyCloudAgents",
     stream: false,
     verb: "GET",

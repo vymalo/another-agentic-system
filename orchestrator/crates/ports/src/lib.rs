@@ -70,6 +70,7 @@ mod account_erase;
 mod agent;
 mod agent_metrics;
 mod agent_schedules;
+mod answer_reports;
 mod api_keys;
 mod artifacts;
 mod auth;
@@ -129,6 +130,10 @@ pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{
     AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,
     ScheduleCall, ScheduledFiring,
+};
+pub use answer_reports::{
+    ANSWER_REPORT_KEEP_DAYS, AnswerReport, MAX_REPORT_ID_CHARS, MAX_REPORT_NOTE_CHARS,
+    MAX_REPORT_TEXT_BYTES, ReportHome, ReportKind,
 };
 pub use api_keys::{
     ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, BadDigest, KeyDigest,

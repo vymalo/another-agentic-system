@@ -2841,6 +2841,113 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn add_answer_report(&self, r: &orch_ports::AnswerReport) -> Result<(), StoreError> {
+        let r = r.clone();
+        self.call(move |conn| {
+            exec(
+                conn,
+                "INSERT INTO answer_reports (id, owner, home, thread_id, seq, run_id, model, billing_id, \
+                                             kind, note, question_text, answer_text, created_at, delete_after) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                &[
+                    &r.id.to_string(),
+                    &r.owner.as_str(),
+                    &r.home.as_str(),
+                    &r.thread_id.map(|t| t.0.to_string()),
+                    &r.seq,
+                    &r.run_id,
+                    &r.model,
+                    &r.billing_id,
+                    &r.kind.as_str(),
+                    &r.note,
+                    &r.question_text,
+                    &r.answer_text,
+                    &to_db(r.created_at)?,
+                    &to_db(r.delete_after)?,
+                ],
+            )
+            .map(|_| ())
+        })
+        .await
+    }
+
+    async fn answer_reports_of(
+        &self,
+        owner: &orch_core::UserId,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::AnswerReport>, StoreError> {
+        let owner = owner.clone();
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
+                        answer_text, created_at, delete_after \
+                 FROM answer_reports WHERE owner = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
+                &[&owner.as_str(), &i64::from(limit)],
+                |r| {
+                    let corrupt = |_: uuid::Error| StoreError::corrupt("a row of the answer reports does not decode");
+                    let id: String = r.get(0).map_err(store_err)?;
+                    let home: String = r.get(1).map_err(store_err)?;
+                    let thread: Option<String> = r.get(2).map_err(store_err)?;
+                    let kind: String = r.get(7).map_err(store_err)?;
+                    Ok(orch_ports::AnswerReport {
+                        id: uuid::Uuid::parse_str(&id).map_err(corrupt)?,
+                        owner: owner.clone(),
+                        home: orch_ports::ReportHome::parse(&home)
+                            .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+                        thread_id: thread
+                            .map(|t| uuid::Uuid::parse_str(&t).map(ThreadId).map_err(corrupt))
+                            .transpose()?,
+                        seq: r.get(3).map_err(store_err)?,
+                        run_id: r.get(4).map_err(store_err)?,
+                        model: r.get(5).map_err(store_err)?,
+                        billing_id: r.get(6).map_err(store_err)?,
+                        kind: orch_ports::ReportKind::parse(&kind)
+                            .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+                        note: r.get(8).map_err(store_err)?,
+                        question_text: r.get(9).map_err(store_err)?,
+                        answer_text: r.get(10).map_err(store_err)?,
+                        created_at: from_db(r.get(11).map_err(store_err)?)?,
+                        delete_after: from_db(r.get(12).map_err(store_err)?)?,
+                    })
+                },
+            )
+        })
+        .await
+    }
+
+    async fn delete_expired_answer_reports(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        let now = to_db(now)?;
+        self.call(move |conn| {
+            exec(
+                conn,
+                "DELETE FROM answer_reports WHERE id IN ( \
+                   SELECT id FROM answer_reports WHERE delete_after <= ?1 \
+                   ORDER BY delete_after, id LIMIT ?2)",
+                &[&now, &i64::from(limit)],
+            )
+            .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        })
+        .await
+    }
+
+    async fn erase_answer_reports_of(&self, owner: &orch_core::UserId) -> Result<u64, StoreError> {
+        let owner = owner.clone();
+        self.call(move |conn| {
+            exec(
+                conn,
+                "DELETE FROM answer_reports WHERE owner = ?1",
+                &[&owner.as_str()],
+            )
+            .map(|n| n as u64)
+        })
+        .await
+    }
+
     async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
         let before = to_db(before)?;
         self.call(move |conn| {
