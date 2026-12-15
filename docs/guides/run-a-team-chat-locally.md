@@ -85,7 +85,7 @@ The chat now waits for you. To start the same chat from a script, send a run who
 Press **Approve**. The web calls `decideHandoff`. By hand:
 
 ```sh [terminal]
-rpc decideHandoff threadId="$THREAD" proposal:=1 body='{"decision":"approve"}'
+rpc decideHandoff threadId="$THREAD" proposal:=1 body:='{"decision":"approve"}'
 ```
 
 The card changes to approved. The writer's turn runs, and a second hand-off card appears: `@writer hands off to @reviewer`. Approve it too, with `proposal:=2`.
@@ -99,7 +99,7 @@ The reviewer ends with `[checkpoint: ...]`, so the chat pauses and shows a **che
 Press **Continue**, or:
 
 ```sh [terminal]
-rpc decideCheckpoint threadId="$THREAD" checkpoint:=1 body='{"decision":"continue"}'
+rpc decideCheckpoint threadId="$THREAD" checkpoint:=1 body:='{"decision":"continue"}'
 ```
 
 The chat ends `done` and the floor is yours again. Continue starts no turn.

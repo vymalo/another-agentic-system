@@ -201,18 +201,18 @@ fi
 
 echo "== the person approves hand-off 1: the writer's turn and its hand-off"
 expect "decideHandoff approve answers with the member it goes to" \
-  "$(rpc decideHandoff threadId="$thread" proposal:=1 body='{"decision":"approve"}' 2>"$tmp/err" | jq -r '"\(.decision) \(.to | join(",")) \(.capped)"')" "approve writer false"
+  "$(rpc decideHandoff threadId="$thread" proposal:=1 body:='{"decision":"approve"}' 2>"$tmp/err" | jq -r '"\(.decision) \(.to | join(",")) \(.capped)"')" "approve writer false"
 wait_log "$thread" '.kind == "handoff_proposed"' 2 "a second hand-off proposal" || finish
 expect "handoff_decided by the person: approve" \
   "$(jq -r '[.events[] | select(.kind == "handoff_decided")] | first | .data.decision | if type == "object" then .kind else . end' "$tmp/log.json")" "approve"
 expect "the writer's hand-off (proposal 2) goes to the reviewer" \
   "$(jq -r '[.events[] | select(.kind == "handoff_proposed")] | last | .data | "\(.proposal) \(.from) \([.to] | flatten | join(","))"' "$tmp/log.json")" "2 writer reviewer"
 expect "a second approve of proposal 1 is stale (409)" \
-  "$(rpc_http decideHandoff threadId="$thread" proposal:=1 body='{"decision":"approve"}' 2>/dev/null || true)" "409"
+  "$(rpc_http decideHandoff threadId="$thread" proposal:=1 body:='{"decision":"approve"}' 2>/dev/null || true)" "409"
 
 echo "== the person approves hand-off 2: the reviewer's turn and its checkpoint"
 expect "decideHandoff approve of proposal 2 goes to the reviewer" \
-  "$(rpc decideHandoff threadId="$thread" proposal:=2 body='{"decision":"approve"}' 2>"$tmp/err" | jq -r '"\(.decision) \(.to | join(","))"')" "approve reviewer"
+  "$(rpc decideHandoff threadId="$thread" proposal:=2 body:='{"decision":"approve"}' 2>"$tmp/err" | jq -r '"\(.decision) \(.to | join(","))"')" "approve reviewer"
 wait_log "$thread" '.kind == "team_checkpoint" and .data.reason != null' 1 "a checkpoint" || finish
 expect "the checkpoint is the reviewer's, number 1, with the reason it wrote" \
   "$(jq -r '[.events[] | select(.kind == "team_checkpoint" and .data.reason != null)] | first | .data | "\(.member) \(.checkpoint) \(.reason)"' "$tmp/log.json")" \
@@ -223,7 +223,7 @@ expect "the thread is blocked on the checkpoint" "$(wait_state "$thread" blocked
 
 echo "== the person continues the checkpoint"
 expect "decideCheckpoint continue answers with the number" \
-  "$(rpc decideCheckpoint threadId="$thread" checkpoint:=1 body='{"decision":"continue"}' 2>"$tmp/err" | jq -r '"\(.checkpoint) \(.decision)"')" "1 continue"
+  "$(rpc decideCheckpoint threadId="$thread" checkpoint:=1 body:='{"decision":"continue"}' 2>"$tmp/err" | jq -r '"\(.checkpoint) \(.decision)"')" "1 continue"
 expect "the thread ends done: the floor is the person's" "$(wait_state "$thread" "done")" "done"
 log "$thread"
 expect "the person's answer is the second team_checkpoint, with a decision" \
