@@ -14,8 +14,8 @@ use orch_app::{
 use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::memory::MemorySecretStore;
 use orch_ports::{
-    Channel, DeviceAddress, DeviceId, MAX_DEVICES, NotificationStore, Platform, Principal,
-    SecretServer, SecretStore,
+    Channel, DeviceAddress, DeviceId, EgressPolicy, MAX_DEVICES, NotificationStore, Platform,
+    Principal, SecretServer, SecretStore,
 };
 use support::World;
 
@@ -48,6 +48,10 @@ struct Fixture {
 }
 
 fn fixture(on: bool) -> Fixture {
+    fixture_with(on, EgressPolicy::new())
+}
+
+fn fixture_with(on: bool, egress: EgressPolicy) -> Fixture {
     let secrets = MemorySecretStore::new();
     let world = World::new();
     let devices = on.then(|| {
@@ -59,6 +63,7 @@ fn fixture(on: bool) -> Fixture {
                 vapid_public_key: Some("BPublicKeyTestOnly".to_owned()),
             },
         )
+        .with_egress(egress)
     });
     let app = world.app_with(AppConfig {
         devices,
@@ -366,4 +371,53 @@ async fn nothing_an_error_or_a_debug_prints_holds_the_address() {
         shown.push_str(&format!(" {error} {error:?}"));
     }
     assert!(!shown.contains(SECRET), "{shown}");
+}
+
+#[tokio::test]
+async fn the_test_only_allowance_admits_its_host_at_registration_and_no_other() {
+    // ADR 0046, draft amendment: `push.webPush.testOnlyEgressAllow` is an allow entry for one exact name
+    let ana = who("ana@example.test");
+    let endpoint = |host: &str| {
+        let mut request = registration("a");
+        request.subscription.as_mut().unwrap().endpoint = format!("https://{host}/push/a");
+        request
+    };
+    // the default guard refuses a loopback name
+    let plain = fixture(true);
+    let refused = plain
+        .app
+        .register_device(&ana, endpoint("localhost"))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        refused,
+        AppError::Device(DeviceRefusal::InvalidEndpoint)
+    ));
+    // with the allowance that name is taken, and every other private host is still refused
+    let allowing = fixture_with(
+        true,
+        EgressPolicy::from_lists(["localhost"], std::iter::empty::<&str>()).unwrap(),
+    );
+    allowing
+        .app
+        .register_device(&ana, endpoint("localhost"))
+        .await
+        .unwrap();
+    for other in [
+        "127.0.0.1",
+        "10.0.0.5",
+        "[::1]",
+        "169.254.169.254",
+        "other.localhost",
+    ] {
+        let error = allowing
+            .app
+            .register_device(&ana, endpoint(other))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, AppError::Device(DeviceRefusal::InvalidEndpoint)),
+            "{other}: {error:?}"
+        );
+    }
 }

@@ -137,10 +137,10 @@ jobs:
       - name: Start the orchestrator beside the cluster
         # Only what the scenario needs: Postgres, the mock OIDC issuer (its token is what the orchestrator validates) and the orchestrator,
         # with the agents file of dev/kagent and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it, and
-        # `model-unwrap`, the shim in front of its mock model, is built here because `up --no-build` cannot build it.
+        # `model-unwrap`, the shim in front of its mock model, is built here because `up --no-build` cannot build it. So is `mock-push-init`, the TLS maker of the orchestrator's push section, which the orchestrator waits for.
         run: |
           # shellcheck disable=SC2086
-          docker compose $COMPOSE_FILES build mock-oidc model-unwrap
+          docker compose $COMPOSE_FILES build mock-oidc model-unwrap mock-push-init
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 postgres mock-oidc orchestrator
       - name: The scenario (dev/kagent-e2e.sh)
@@ -228,10 +228,10 @@ jobs:
       - name: Start the orchestrator beside the cluster
         # Only what the scenario needs: Postgres, the mock OIDC issuer (its token is what the orchestrator validates) and the orchestrator, with the agents
         # file of kagent 0.10 (KAGENT_AGENTS_FILE above) and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it, and
-        # `model-unwrap`, the shim in front of its mock model, is built here because `up --no-build` cannot build it.
+        # `model-unwrap`, the shim in front of its mock model, is built here because `up --no-build` cannot build it. So is `mock-push-init`, the TLS maker of the orchestrator's push section, which the orchestrator waits for.
         run: |
           # shellcheck disable=SC2086
-          docker compose $COMPOSE_FILES build mock-oidc model-unwrap
+          docker compose $COMPOSE_FILES build mock-oidc model-unwrap mock-push-init
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 postgres mock-oidc orchestrator
       - name: The scenario (dev/kagent-e2e.sh, KAGENT_VERSION=0.10)

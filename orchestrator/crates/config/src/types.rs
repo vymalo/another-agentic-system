@@ -3198,6 +3198,20 @@ pub struct PushWebPush {
     /// or an `https:` URI of at most 256 characters, none a control character or a double quote.
     #[schemars(length(min = 8, max = 256))]
     pub subject: String,
+    /// **For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says
+    /// that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when
+    /// `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.
+    #[serde(default)]
+    pub test_only: bool,
+    /// **For a development or test stack only.** Exact host names (`mock-push`, never an address or a `*.`
+    /// entry) that the egress guard of ADR 0046 lets a push endpoint name even when they resolve to a private
+    /// address: the one host of a mock push service on the stack's own network. Default none. **Refused unless
+    /// `testOnly` is `true`**, and refused when `server.environment` is `production`. The guard is not weakened
+    /// for any other host: `https` is still required, and every other private, loopback and link-local address
+    /// is still refused. At most 8 entries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 8))]
+    pub test_only_egress_allow: Vec<String>,
 }
 
 /// The most redirect addresses `links.github.redirectUris` lists.
