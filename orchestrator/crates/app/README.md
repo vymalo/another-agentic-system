@@ -102,17 +102,7 @@ agent. `["*"]` in `defaultFor` is every agent (`EVERY_AGENT`), bounded by `allow
 
 ## Stack headroom
 
-The dispatcher runs on tokio's workers, whose stack is 2 MiB. In a debug build, every `.await` of a large future takes a
-stack slot of its own in the poll frame. So the frames of a long chain add up. The restart-recovery path (`process`,
-`delegate`, `follow_task`, `poll_task`, `apply_snapshot`, `apply_envelope`, `App::apply`) once needed 1.6 MiB.
-
-Each large async method of `Dispatcher` is a small shim that boxes its `*_body`. These are the row handlers, `follow_task`,
-`poll_task`, `apply_envelope`, `apply_snapshot`, `finish` and `apply_quiet`. `App::apply` boxes `apply_fenced` and
-`commit_loop`. So a caller holds a pointer-sized future, and the same path now needs about 0.4 MiB.
-
-`tests/stack_headroom.rs` runs the recovery of a task on a thread of 1 MiB with a current-thread runtime. It covers recovery
-by resubscribing, by polling, and after a restart. A change that makes the path deeper aborts there, not in production. Keep
-a new large async method behind the same shim; do not raise the test's stack.
+[The stack headroom page](stack-headroom.md) has it.
 
 ## Features and environment
 
@@ -122,22 +112,14 @@ No Cargo features. The crate reads no environment variables; the binary maps
 `INBOX_PARKED_TTL_SECS` and `INBOX_MAX_ATTEMPTS` onto `InboxConfig` (see
 [`orchestrator`](../../bin/orchestrator/README.md)).
 
-**Schedules (issue #414).** `App::create_schedule`, `list_schedules`, `get_schedule` and `delete_schedule` serve the routes. `ScheduleWorker` (in [`orch-workers`](../workers/README.md), started by the binary, driving `App` through the `ScheduleFirer` trait) calls `App::fire_due_schedules`, which claims each due schedule and calls `App::fire_into_thread`. That is the one place a firing becomes a message, with origin `Origin::Schedule`. The first firing makes the thread. The refusals are `AppError::Schedule` (a 422 with a code) and `AppError::TooManySchedules`. `docs/api/schedules-v1.md` is the contract.
-
-**Agent-kept schedules.** `NewSchedule` has a `source: Option<ScheduleSource>` field (breaking for callers that build it). With an agent whose live card lists `schedules/v1`, `create_schedule` makes the schedule at the agent and keeps a row (`ScheduleSource::Agent`). List, get and delete go through the agent. `ScheduleWorker` also calls `App::import_agent_firings` every `ScheduleConfig::agent_poll_interval` (of `orch-workers`). That call tells each finished firing to the schedule's thread with `Input::ScheduleFired`, which starts no job. `Inbound` has a new field `agent_firing` (use `..Inbound::default()`). See [schedules](../../../docs/api/schedules-v1.md).
+**Schedules (issue #414).** [The schedules page](schedules.md) has the routes, the worker, agent-kept schedules and the contracts.
 
 ## See also
 
 [`orch-ports`](../ports/README.md), [`orch-api`](../api/README.md),
 [`orch-e2e`](../e2e/README.md).
 
-**The client the edge stamped (ADR 0119, additive):** `Requester::edge_client` (`None` by default; a `Principal` answers its own). `create_thread_as`, `submit` and `fork_thread` take the client from the requester alone and overwrite what a surface put on the input. The export takes the devices out of the job ledger. `App::client_stats` (`ClientStats`) counts the threads created and the messages logged by kind, `unknown` for none.
-
-**Usage breakdown (ADR 0065, amended 2026-12-11, additive).** `App::usage_breakdown(owner, month, by, limit)` reads the caller's own month cut by day, kind, conversation or agent. It returns a `UsageBreakdownView`: the ledger's `UsageBreakdown` and the title of each conversation it names. The ledger keeps no title, so each is read from the thread, only from one the person owns. An erased thread has none. `limit` is `DEFAULT_USAGE_BREAKDOWN_LIMIT` (50) when `None` and at most `MAX_USAGE_BREAKDOWN_LIMIT` (200). `tests/usage.rs` of [`orch-api`](../api/README.md) holds it.
-
-**Team events (ADR 0074).** Shared readers get the ten team kinds inert. `App::decide_handoff` (`src/app/handoffs.rs`) answers the hand-off that waits. It writes `TeamLedger::decide`'s events under `handoff-decided:<n>`, so a second answer, or a timer that decided first, is a 409 `stale_handoff`. Another person's thread is a 404, and a thread with no team a 422 `not_team_thread`. No note is logged (`tests/handoffs.rs`). `App::end_team_turn` (`src/app/team_turns.rs`) is the dispatcher's, with no requester. It replays the log, takes the events from `TeamLedger::end_turn` and writes them under `team-turn:<member>:<turn>`. It also writes an `auto`'s `turn_started` and the last fan-out member's `fan_in`, and holds only if the thread has not moved (`tests/team_turns.rs`). The timers are inbox rows armed in that commit. `App::fire_handoff_timer` writes `handoff_decided` under `handoff-decided:<n>` only if the hand-off still waits, with the members' `turn_started` when it sends the hand-off on. `App::routed_team_turns` lists those turns with their text (`tests/handoff_timers.rs`). `src/app/checkpoints.rs` holds `App::ask_checkpoint`, the `checkpoint` tool's write. `App::checkpoint_offered` says whether it is listed. `App::decide_checkpoint` is the owner's answer: a 409 `no_pending_checkpoint` or `stale_checkpoint` when nothing waits. No reason is logged (`tests/checkpoints.rs`). `src/app/read_thread.rs`: `App::read_thread` (read only), `read_thread_summary` (a kept range, else the `description` task's model, counted as a small job; `tests/team_summary.rs`) and `read_thread_offered` (`tests/read_thread.rs`).
-
-**Tool approvals (ADR 0135, experimental).** `tool_approval_asked` and `tool_approval_answered` are the owner's alone: a reader of a shared thread gets them inert. With `record_step_io` off, the app drops the ask's `arguments` and sets `arguments_cut`, because a client must not offer Allow on arguments it never saw. The embedded engine writes the ask. `submit` takes `Input::Approval` as it takes an action: the owner who may invoke the agent, with the job's tier. Its refusals are 409s with a code: `approval_answered` (names who), `approval_not_waiting`, `approval_pending` (a message while a call waits), and `approval_of_helper` (an arrangement).
+**Client stamp, usage breakdown, team events, tool approvals.** [The page](requests-and-teams.md) has them.
 
 ## The full description
 
@@ -149,11 +131,7 @@ These sections of it are not on this page:
 
 ## Who the person is (ADR 0064, slice 2)
 
-`AppConfig.identity` (`IdentitySettings`) holds the deployment's `IdentityPolicy` and, when linking is configured, a `LinkSource` (every `AccountLinks` store is one). `App::identity_grant` builds the `IdentityGrant` of a send. For an agent the policy names for `github`, it reads the person's link **at the send**. A store that cannot answer is `AgentError::Unavailable`: the send is retried, and the person is never reported as unlinked. With `links.github`, every role gives `IdentitySettings` the link rows. Tests: `tests/identity.rs`, `tests/ask_dispatch.rs`.
-
-`AppConfig.account_erase` (`AccountEraseSettings`) holds what deleting an account does here (ADR 0098). It holds the keep time, the identity note and the pseudonym key. `App::erase_account` checks the permission `account.delete`, the account (another's is a `NotFound`) and the confirmation. It refuses while a thread works (`AccountRefusal::Busy`), and then erases in a fixed order. The link is revoked at GitHub first, then the person's tool servers at the broker and their schedules at the agents. Threads go in batches of about 100, edits and children kept together. The files, prompts, saved teams, devices and settings follow, and the usage is kept under a pseudonym. Every step can repeat. A second call is a `NotFound`. `tests/account.rs` tests it.
-
-`AppConfig.links` (`LinkSettings`) holds the flow that links a person's accounts (ADR 0064, slice 3) behind the object-safe `LinkFlows`, which every `LinkFlow` is. `App::my_links` lists the caller's own links and says `available: false` for a deployment that links nothing. `App::start_link` needs `account.link` and is refused before the flow is asked. `App::complete_link` and `App::unlink` need no permission: what a person linked, they can always remove. A refusal of the flow is `AppError::Link`, class unchanged. `App::lease_github_token` hands a thread owner's GitHub token to the agent that runs the job (ADR 0064), after checks. `tests/lease.rs` tests it. The tests are in `tests/links.rs`, over a double of the flow.
+[The identity page](identity.md) has it.
 
 ## Push devices and notifications (ADR 0077)
 
