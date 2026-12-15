@@ -90,9 +90,9 @@ The kill switch ([kill switch](kill-switch.md)) stops a person's schedules. An a
 - An id that is not the caller's, or does not exist, is `invalid params`, as for `delete`. A card that does not declare `pause` is answered by the agent as `invalid params`, and the orchestrator never sends the operation to it.
 - `create` and `list` records carry `"paused": true` while the schedule is paused. Absent means not paused. A task already running when the schedule is paused runs to its end.
 
-**Who calls it.** Only the orchestrator, for the kill switch. It pauses the agent-kept schedules of a person when an operator blocks them, and resumes them when the operator lifts the block. It does not use the operations for anything else, and a person has no route for them. The orchestrator asks the agent's `list` what is paused now and calls only where the agent and the switch disagree, on each pass of the schedule worker, so a call that failed is made again.
+**Who calls it.** Only the orchestrator, for the kill switch. It pauses the agent-kept schedules of a person when an operator blocks them, and resumes them when the operator lifts the block. It does not use the operations for anything else, and a person has no route for them. On each pass of the schedule worker it asks the agent's `list` what is paused now. It calls only where the agent and the switch disagree, so a call that failed is made again.
 
-**An agent that does not declare it.** Nothing is paused. The orchestrator records no firing of the person while they are blocked, and no firing whose due time fell inside a time they were blocked, in the person's thread. The agent still runs them.
+**An agent that does not declare it.** Nothing is paused. The agent still runs the schedules. The orchestrator records no firing in the person's thread while they are blocked. It records none whose due time fell inside a block.
 
 ## The routes
 
