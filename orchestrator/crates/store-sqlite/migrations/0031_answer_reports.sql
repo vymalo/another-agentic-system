@@ -1,4 +1,4 @@
--- Reports on an answer: the SQLite form of `store-postgres/migrations/0068_answer_reports.sql`, which has
+-- Reports on an answer: the SQLite form of `store-postgres/migrations/0069_answer_reports.sql`, which has
 -- the reasons for each column. Times are microseconds since the epoch, as in the other tables; the ids are
 -- text.
 --

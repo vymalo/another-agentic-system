@@ -98,6 +98,7 @@ const CHAT: [&str; 93] = [
     "listThreadArtifacts",
     "readArtifact",
     "readSharedArtifact",
+    "importThread",
     "uploadAttachment",
     "uploadFile",
     "readFile",
@@ -256,7 +257,10 @@ fn the_files_of_the_schemas_are_the_files_of_the_server() {
         .filter(|route| route.upload)
         .map(|route| route.name.to_owned())
         .collect();
-    assert_eq!(uploads, names(&["uploadAttachment", "uploadFile"]));
+    assert_eq!(
+        uploads,
+        names(&["importThread", "uploadAttachment", "uploadFile"])
+    );
 }
 
 #[test]

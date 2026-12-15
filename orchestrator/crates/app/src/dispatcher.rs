@@ -14,9 +14,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
-    AccessTier, AgentId, AgentTaskState, AgentUpdate, Classify, Event, ForkHistory, Input, Mention,
-    SessionNews, ThreadId, ThreadState, ToolsGrant, TransitionError, UsageUpdate, UserId,
-    fork_history, report,
+    AccessTier, AgentId, AgentTaskState, AgentUpdate, Classify, Event, EventKind, ForkHistory,
+    Input, Mention, SessionNews, ThreadId, ThreadState, ToolsGrant, TransitionError, UsageUpdate,
+    UserId, fork_history, report,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, BindingUpdate, ClaimOrder,
@@ -1104,6 +1104,18 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 || matches!(row.payload, OutboxPayload::Observe { .. }))
             .then(|| binding.context_id.clone().unwrap_or_default()),
         };
+        // a fork is told the conversation it copied; so is a thread imported from a file
+        // (`thread-import/v1`), until its agent has a task: the cut is the import's own event
+        let forked_at = match thread.forked_from.map(|origin| origin.seq) {
+            Some(cut) => Some(cut),
+            None if binding.task_id.is_none() => self
+                .store()
+                .latest_events(thread.id, EventKind::ThreadImported, 1)
+                .await?
+                .first()
+                .map(|e| e.seq),
+            None => None,
+        };
         Ok(Some(Loaded {
             ctx,
             state: thread.state,
@@ -1111,7 +1123,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tools: thread.job.tools,
             binding,
             is_child: thread.child_of.is_some(),
-            forked_at: thread.forked_from.map(|origin| origin.seq),
+            forked_at,
             own_unlisted,
             routed: route.is_some(),
         }))

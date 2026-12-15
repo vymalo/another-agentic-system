@@ -57,6 +57,10 @@ A thread's title, description and suggestions are asked of the model with the si
 
 `App::thread_artifacts` serves `listThreadArtifacts`. It reads the newest 1000 `artifact` events of a thread the caller owns (`artifact.read`) with one bounded store read. `fold_artifacts` groups the ones that carry a file by name and numbers the versions. The same content twice in a row is one version. Nothing new is stored. The contract is [`docs/api/artifact-versions-v1.md`](../../../docs/api/artifact-versions-v1.md).
 
+## Importing a conversation
+
+`App::import_thread` serves `importThread`: [the import notes](import.md) have it.
+
 ## A person's files
 
 Four methods serve `/api/files/...` over the `PersonFiles` port (ADR 0128, amended). [The person's files page](person-files.md) has them, the rules and the limits.

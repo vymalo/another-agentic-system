@@ -304,6 +304,7 @@ pub mod chat_table {
         file read_artifact = "readArtifact" Get "/api/threads/{threadId}/artifacts/{sha256}" query ["download"] headers [] body false;
         file read_shared_artifact = "readSharedArtifact" Get "/api/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
         upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;
+        upload import_thread = "importThread" Post "/api/thread-imports" query ["agentId", "title"] headers [] body false;
         upload upload_file = "uploadFile" Post "/api/files/{threadId}" query [] headers [] body false;
         file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
         unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;

@@ -121,4 +121,6 @@ Migration `0064_person_blocks` adds the table `person_blocks`, and `PgPersonBloc
 
 Migration `0066_person_profiles` adds the table `person_profiles`, and `PgProfileAssignments` implements `ProfileAssignments` over it (`src/profiles.rs`, issue #282). The primary key on `owner` holds one profile per person, so `assign` is one upsert. `tests/conformance.rs` runs `profiles_conformance!`. The binary builds it when the file has a `limits` section.
 
-Migration `0068_answer_reports` adds the table `answer_reports` (the reports on an answer, with the question and the answer text, kept 90 days). `PgStore` implements the four `ThreadStore` methods over it; the sweep locks with `SKIP LOCKED` as the inbox sweep does.
+Migration `0068_thread_import` adds the event kind `thread_imported` to the check on `events.kind` (`thread-import/v1`).
+
+Migration `0069_answer_reports` adds the table `answer_reports` (the reports on an answer, with the question and the answer text, kept 90 days). `PgStore` implements the four `ThreadStore` methods over it; the sweep locks with `SKIP LOCKED` as the inbox sweep does.
