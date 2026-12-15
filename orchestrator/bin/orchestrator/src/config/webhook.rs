@@ -80,6 +80,8 @@ pub(super) struct Resolved {
     pub(super) signup_hook: Option<orch_signup_hook::HookSettings>,
     /// `killSwitch` (issue #295), as the file said it (it has no variable).
     pub(super) kill_switch: Option<orch_config::KillSwitch>,
+    /// `memory` (ADR 0091), as the file said it (it has no variable).
+    pub(super) memory: Option<orch_config::PersonMemory>,
     /// `limits` (issue #282), as the file said it (it has no variable).
     pub(super) limits: Option<orch_config::Limits>,
     /// `cloudAgents`, read as the file said it (it has no variable).

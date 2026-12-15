@@ -1584,6 +1584,11 @@
       ],
       "type": "string"
     },
+    "PersonMemory": {
+      "additionalProperties": false,
+      "description": "A person's memory (ADR 0091). The section as a whole is off until it is written, and it has no key today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added without changing the file's shape. The limits (200 notes of 1,024 bytes) are the contract's, not keys.",
+      "type": "object"
+    },
     "PersonSigning": {
       "additionalProperties": false,
       "description": "The Ed25519 keys of `person`: one signs, the others stay published.",
@@ -3361,6 +3366,10 @@
         "waitMaxSecs": 3600
       },
       "description": "The MCP server surface (ADR 0019)."
+    },
+    "memory": {
+      "$ref": "#/$defs/PersonMemory",
+      "description": "A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which agents may read and write them. **Off unless the section is written**: absent, no store is read, no note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may write notes, and every agent still has no grant until the person gives one."
     },
     "models": {
       "$ref": "#/$defs/Models",

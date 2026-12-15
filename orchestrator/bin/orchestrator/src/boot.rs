@@ -779,6 +779,11 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
         ));
     }
+    // A person's memory (ADR 0091, M1): present only when the file has a `memory` section, kept in the thread
+    // store's own pool, by a process that serves routes. Without the section no note is kept and no answer changes.
+    if cfg.memory.is_some() && cfg.role.runs_control_plane() {
+        app_config.memory = Some(orch_app::PersonMemorySettings::new(store.clone()));
+    }
     // The limits (issue #282): present only when the file has a `limits` section, with the assignments kept in the
     // thread store's own pool, by a process that serves routes. Without the section nothing is read
     // and no answer changes.

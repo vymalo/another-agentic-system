@@ -146,6 +146,10 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 
 `src/blocks.rs` holds the handlers behind `blockPerson` (`POST /api/admin/blocks`), `unblockPerson` (`POST /api/admin/blocks/lift`) and `listBlocks` (`GET /api/admin/blocks`). All three need `admin`. The person's key is in the body, never in the path. Every answer is `no-store`. The codes are `kill_switch_disabled` (404), `already_blocked` (409) and `kill_switch_unavailable` (503). `person_blocked` (403) comes from the check when a person starts a run and from the erasure of their account. `tests/blocks.rs` runs them over HTTP. The contract is [`docs/api/kill-switch.md`](../../../docs/api/kill-switch.md).
 
+## A person's memory (ADR 0091, slice M1)
+
+`src/memory.rs` holds the handlers behind `listMyMemories`, `createMyMemory`, `editMyMemory`, `deleteMyMemory`, `getMyMemorySettings` and `putMyMemorySettings` (`/api/me/memories` and `/api/me/memory-settings`). They need no permission: the owner is the caller. The body is read without serde's words, so a note never reaches an error. Every answer is `no-store`. The codes are `memory_disabled` (404), `invalid` and `too_long` (400), `too_many` and `too_many_agents` (409) and `memory_unavailable` (503). `tests/memory.rs` has the cases. [The page](../../../docs/api/memory-v1.md).
+
 ## The limit profiles (issue #282)
 
 `src/profiles.rs` holds the handlers behind `assignProfile` (`POST /api/admin/limit-profiles/assign`), `unassignProfile` (`POST /api/admin/limit-profiles/unassign`) and `listProfileAssignments` (`GET /api/admin/limit-profiles`). All three need `admin`; the person's key is in the body. Without a `limits` section each answers 404 `limits_disabled`.

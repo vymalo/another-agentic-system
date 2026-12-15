@@ -16,6 +16,9 @@ use orch_core::{
 use super::MemoryStore;
 use crate::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 
+/// The writer of a note whose words the person wrote or edited themselves.
+const PERSON: &str = "person";
+
 /// One saved note and whose it is.
 #[derive(Debug, Clone)]
 struct Row {
@@ -92,6 +95,25 @@ impl MemoryNoteStore for MemoryStore {
                     })?;
             }
             Ok(memory.read(input))
+        })
+    }
+
+    async fn edit_note(
+        &self,
+        owner: &UserId,
+        id: &ForgetInput,
+        text: &SaveInput,
+    ) -> Result<Option<Note>, MemoryNoteStoreError> {
+        self.memory_notes.with(|shelf| {
+            Ok(shelf
+                .rows
+                .iter_mut()
+                .find(|row| row.owner == owner.as_str() && row.note.id == id.0)
+                .map(|row| {
+                    row.note.text.clone_from(&text.0);
+                    PERSON.clone_into(&mut row.note.written_by);
+                    row.note.clone()
+                }))
         })
     }
 
