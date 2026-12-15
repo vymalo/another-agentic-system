@@ -130,7 +130,7 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
   accTitle: Lifecycle: verifying, the rework loop and attempts
-  accDescr: A state diagram with 7 states: Queued, Working, Done, Verifying, Failed, Blocked, Cancelled.
+  accDescr: A state diagram with 8 states: Queued, Working, Done, Verifying, Failed, Blocked, Idle, Cancelled.
   [*] --> Queued
   Queued --> Working
   Working --> Done: completed, empty gate
@@ -143,6 +143,8 @@ stateDiagram-v2
   Verifying --> Queued: a user message (no attempt counted)
   Verifying --> Cancelled: cancel
   Blocked --> Queued: a user message
+  Blocked --> Idle: a team is stopped, its hand-off expired or went over the cap, or its checkpoint was continued
+  Idle --> Queued: a user message: the next job, attempt 1
   Done --> Queued: a user message: the next job, attempt 1
   Failed --> Queued: a user message: the next job, attempt 1
   Cancelled --> Queued: a user message: the next job, attempt 1

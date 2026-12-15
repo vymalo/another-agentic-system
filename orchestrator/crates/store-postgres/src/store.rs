@@ -108,6 +108,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0068_thread_import.sql",
         "0069_answer_reports.sql",
         "0070_temporary_threads.sql",
+        "0071_thread_idle.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

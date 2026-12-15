@@ -724,7 +724,7 @@ pub(crate) fn record_usage(
         | ThreadState::Working
         | ThreadState::Blocked
         | ThreadState::Verifying => {}
-        ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+        ThreadState::Idle | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
             return (state, Vec::new());
         }
     }

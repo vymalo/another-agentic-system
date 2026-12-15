@@ -8,7 +8,7 @@ the components and the lifecycles. [Orchestrator](orchestrator.md) says how the 
 One conversation, with an owner, a state and an event log.
 
 ::: in-depth More on the thread
-Its state is one of `queued`, `working`, `verifying`, `blocked`, `done`, `failed` or `cancelled`. Only the pure core moves
+Its state is one of `queued`, `working`, `verifying`, `blocked`, `idle`, `done`, `failed` or `cancelled`. `idle` is a team that was stopped, whose hand-off expired or whose checkpoint was continued: not finished, and a message from the person goes on. Only the pure core moves
 it, by `transition(&state, &event)`. [Thread state](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/orchestrator.md#thread-state-and-transitions)
 :::
 
