@@ -58,7 +58,18 @@ pub(crate) enum Settle {
 }
 
 impl Settle {
-    /// The state the thread's job ends in.
+    /// Whether the thread rests as `idle` (ADR 0074, amended 2026-12-15) and not as a job that
+    /// ended: the person stopped the team, a hand-off expired or went over the cap, or a
+    /// checkpoint was continued. The work did not end, the person's next message resumes it, and
+    /// no gate runs.
+    fn rests(self) -> bool {
+        match self {
+            Settle::Stopped | Settle::Expired | Settle::Continued | Settle::Capped => true,
+            Settle::Finished | Settle::Failed => false,
+        }
+    }
+
+    /// The state the thread's job ends in when it is not [`rests`](Self::rests).
     fn state(self) -> AgentTaskState {
         match self {
             Settle::Failed => AgentTaskState::Failed,
@@ -280,11 +291,13 @@ impl<P: Ports> App<P> {
     }
 
     /// Settles the thread of a team whose floor went back to the person (ADR 0074 decision 15,
-    /// the owner's decision of 2026-12-13): the thread's job ends (`done`, or `failed`) with a
-    /// note that says what happened, so the thread is not left `blocked` or `working` with nobody
-    /// to answer. A thread whose team is not idle is left alone: a turn still runs, or something
-    /// still waits. It ends the way an agent's own completion does, so the gate, the title and the
-    /// notification of a finished job are those of any other.
+    /// the owner's decision of 2026-12-13): the thread's job ends with a note that says what
+    /// happened, so the thread is not left `blocked` or `working` with nobody to answer. It is
+    /// `idle` after a stop, an expired or capped hand-off and a continued checkpoint (the owner's
+    /// decision of 2026-12-15), `done` when the work ended and `failed` when the last turn failed. A thread whose team is not idle is left alone: a turn still runs, or something
+    /// still waits. A `done` or `failed` thread ends the way an
+    /// agent's own completion does, so the gate, the title and the notification of a finished job
+    /// are those of any other; an `idle` one runs no gate.
     ///
     /// The write is its own commit under `key`, after the one that put the floor back: a crash
     /// between the two leaves the thread as it was, and the person's next message starts the next
@@ -310,14 +323,21 @@ impl<P: Ports> App<P> {
         let Some(lead) = ledger.member(ledger.lead()) else {
             return Ok(());
         };
-        let input = Input::Agent {
-            agent: lead.agent.clone(),
-            revision: None,
-            update: AgentUpdate::Status {
-                state: how.state(),
+        let input = if how.rests() {
+            Input::TeamIdle {
+                agent: lead.agent.clone(),
                 detail: how.note().map(str::to_owned),
-                tier: None,
-            },
+            }
+        } else {
+            Input::Agent {
+                agent: lead.agent.clone(),
+                revision: None,
+                update: AgentUpdate::Status {
+                    state: how.state(),
+                    detail: how.note().map(str::to_owned),
+                    tier: None,
+                },
+            }
         };
         match self
             .apply(
@@ -359,5 +379,27 @@ impl<P: Ports> App<P> {
             TeamRefusal::NotFormed => AppError::arrangement("not_team_thread"),
             other => AppError::internal(format!("a team's log does not replay: {other}")),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stop, an expiry, a cap and a continue rest as `idle`; only the end of the work and a
+    /// failed turn end the job (ADR 0074, the owner's decision of 2026-12-15). A new variant must
+    /// be placed here: the match has no wildcard.
+    #[test]
+    fn the_four_floor_returns_rest_and_the_two_ends_do_not() {
+        for (how, rests) in [
+            (Settle::Finished, false),
+            (Settle::Failed, false),
+            (Settle::Stopped, true),
+            (Settle::Expired, true),
+            (Settle::Continued, true),
+            (Settle::Capped, true),
+        ] {
+            assert_eq!(how.rests(), rests, "{how:?}");
+        }
     }
 }

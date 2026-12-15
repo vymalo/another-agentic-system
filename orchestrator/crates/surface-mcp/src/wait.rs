@@ -116,7 +116,8 @@ pub fn effective_timeout(
 fn stopped(thread: &ThreadRecord) -> Option<WaitEnd> {
     match thread.state {
         ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => Some(WaitEnd::Finished),
-        ThreadState::Blocked => Some(WaitEnd::Blocked),
+        // An idle team waits for the person, as a blocked job does.
+        ThreadState::Blocked | ThreadState::Idle => Some(WaitEnd::Blocked),
         ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => None,
     }
 }

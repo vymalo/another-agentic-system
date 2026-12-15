@@ -39,8 +39,11 @@ pub fn deletable(state: ThreadState, job: &Job) -> Result<(), NotDeletable> {
         ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => {
             return Err(NotDeletable::Active(state));
         }
-        ThreadState::Blocked | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-        }
+        ThreadState::Blocked
+        | ThreadState::Idle
+        | ThreadState::Done
+        | ThreadState::Failed
+        | ThreadState::Cancelled => {}
     }
     if job.asks.iter().any(crate::ask::Ask::is_running) {
         return Err(NotDeletable::AskRunning);

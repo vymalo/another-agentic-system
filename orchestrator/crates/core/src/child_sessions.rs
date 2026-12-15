@@ -1361,7 +1361,11 @@ pub(crate) fn round_started(
     match state {
         // a thread made at rest (nothing to follow when it was made) starts its first job in place
         ThreadState::Queued | ThreadState::Done if fresh => {}
-        ThreadState::Blocked | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+        ThreadState::Blocked
+        | ThreadState::Idle
+        | ThreadState::Done
+        | ThreadState::Failed
+        | ThreadState::Cancelled => {
             *job = job.next();
         }
         ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => {

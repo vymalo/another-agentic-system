@@ -270,6 +270,7 @@ impl<P: Ports> App<P> {
             | Input::UtilityUsage { .. }
             | Input::Titled { .. }
             | Input::TitleDeclined { .. }
+            | Input::TeamIdle { .. }
             | Input::Described { .. }
             | Input::DescriptionDeclined { .. }
             | Input::Suggested { .. }

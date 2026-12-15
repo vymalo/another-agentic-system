@@ -479,6 +479,7 @@ pub(crate) fn request(
         ThreadState::Queued | ThreadState::Working => {}
         ThreadState::Blocked
         | ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => return refuse(AskRefusal::TaskOver),

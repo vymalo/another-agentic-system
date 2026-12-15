@@ -528,6 +528,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::TeamSummaryWritten { .. }
         | Input::TeamTimed { .. }
         | Input::TeamTurnBegan { .. }
+        | Input::TeamIdle { .. }
         | Input::ScheduleFired { .. } => {}
     }
     input
@@ -632,6 +633,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::TeamSummaryWritten { .. }
         | Input::TeamTimed { .. }
         | Input::TeamTurnBegan { .. }
+        | Input::TeamIdle { .. }
         | Input::ScheduleFired { .. } => None,
     }
 }
