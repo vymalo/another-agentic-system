@@ -20,6 +20,7 @@ import {
 import type { ThreadDescriber } from "@/features/chat/hooks/use-describe-thread";
 import type { ThreadExporter } from "@/features/chat/hooks/use-export-thread";
 import type { ThreadRenamer } from "@/features/chat/hooks/use-rename-thread";
+import { ThreadNotifyItems } from "@/features/notifications/components/thread-notify-items";
 import { ShareDialog } from "@/features/sharing/components/share-dialog";
 import type { ThreadSharer } from "@/features/sharing/hooks/use-share-thread";
 import type { Sharing } from "@/lib/api/types";
@@ -42,6 +43,7 @@ export function ThreadMenu({
   disabled,
   readOnly,
   share,
+  threadId,
 }: {
   exporter: ThreadExporter;
   renamer: ThreadRenamer;
@@ -53,6 +55,8 @@ export function ThreadMenu({
   readOnly?: string;
   /** Sharing the thread: who it is shared with and what the person may share as. Absent: no "Share…". */
   share?: { sharer: ThreadSharer; cap: Sharing };
+  /** The thread's id, for its notification level (ADR 0077). Absent: no such item. */
+  threadId?: string;
 }) {
   /** The menu closes and would hand the focus back to its button: the field being edited has it instead. */
   const editing = useRef<ThreadRenamer | null>(null);
@@ -142,6 +146,7 @@ export function ThreadMenu({
               Share…
             </DropdownMenuItem>
           ) : null}
+          {threadId ? <ThreadNotifyItems threadId={threadId} /> : null}
         </DropdownMenuContent>
       </DropdownMenu>
       {share ? (

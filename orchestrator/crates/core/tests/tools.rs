@@ -324,6 +324,7 @@ fn a_thread_serialises_its_servers_whatever_its_gate() {
         last_seq: 2,
         created_at: orch_core::Timestamp::UNIX_EPOCH,
         updated_at: orch_core::Timestamp::UNIX_EPOCH,
+        temporary: false,
     };
     let plain = serde_json::to_value(record(&["docs"], GatePolicy::default())).unwrap();
     assert_eq!(plain["tools"], serde_json::json!(["docs"]));

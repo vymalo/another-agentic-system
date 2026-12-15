@@ -181,6 +181,7 @@ start. Each sweep also logs one line with a count when it removed anything, and 
 | `agent_journal` | Finished runs of the local agents removed, with their journals | `retention.agentJournalDays` |
 | `files_by_age` | Objects removed from the store for idle threads | `retention.filesDays` |
 | `orphan_files` | Objects removed that no artifact names | `retention.orphanFilesDays` |
+| `answer_reports` | [Reports on an answer](api/answer-reports.md) removed after 90 days | none: the age is fixed |
 
 A class set to `forever` stays at `0`, and so does `files_by_age` in the `bucket` mode. The `control-plane` role runs no sweep.
 

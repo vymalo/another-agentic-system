@@ -39,6 +39,7 @@ import { MentionsProvider } from "@/features/mentions/components/mentioned-text"
 import { MentionsWarning } from "@/features/mentions/components/mentions-warning";
 import { useBoxMentions } from "@/features/mentions/hooks/use-mentions";
 import { MentionsStore } from "@/features/mentions/lib/store";
+import { PushPrompt } from "@/features/notifications/components/push-prompt";
 import { ThreadPanel } from "@/features/panel/components/thread-panel";
 import { PanelProvider } from "@/features/panel/hooks/use-panel";
 import { PickChips } from "@/features/pick/components/pick-chip";
@@ -57,6 +58,7 @@ import { REFUSAL_CODES, refusalWords } from "@/features/sessions/lib/refusals";
 import { CHILD_PART_OF_PARENT, THREAD_NOT_KNOWN } from "@/features/sessions/lib/words";
 import { TeamPicker } from "@/features/teams/components/team-picker";
 import { useTeamPresets } from "@/features/teams/hooks/use-team-presets";
+import { TemporaryNotice, TemporaryToggle } from "@/features/temporary/components/temporary-toggle";
 import { BranchesProvider } from "@/features/threads/components/branches-provider";
 import { ForkProvider } from "@/features/threads/components/fork-provider";
 import {
@@ -171,6 +173,8 @@ function Chat({ threadId }: { threadId: string | null }) {
   const toolServers = useToolServers(mayAttach);
   // a new chat keeps its choice here until the run that creates the thread carries it
   const [newTools, setNewTools] = useState<string[]>([]);
+  // a new chat is temporary when the person switched it on (docs/api/temporary-chat-v1.md); it rides the run that creates the thread
+  const [newTemporary, setNewTemporary] = useState(false);
   const { servers: offered } = toolServers;
   const chosenAgent = effective.agentId;
   useEffect(() => {
@@ -212,6 +216,7 @@ function Chat({ threadId }: { threadId: string | null }) {
         ? {
             ...effective,
             tools: newTools,
+            ...(newTemporary ? { temporary: true } : {}),
             ...(newTeam ? { team: newTeam } : {}),
             tier: tier.send,
             ...pick.send,
@@ -222,7 +227,16 @@ function Chat({ threadId }: { threadId: string | null }) {
             tier: tier.send,
             ...pick.send,
           },
-    [threadId, effective, newTools, newTeam, meta.thread?.target.agentId, tier.send, pick.send],
+    [
+      threadId,
+      effective,
+      newTools,
+      newTeam,
+      newTemporary,
+      meta.thread?.target.agentId,
+      tier.send,
+      pick.send,
+    ],
   );
 
   // the mentions of the message in the box (ADR 0026), asked for by the agent when it sends it
@@ -408,7 +422,10 @@ function Chat({ threadId }: { threadId: string | null }) {
               />
             )}
             {threadId === null && !child && known ? (
-              <TeamPicker presets={presets} chosen={newTeam} onChange={setNewTeam} />
+              <>
+                <TeamPicker presets={presets} chosen={newTeam} onChange={setNewTeam} />
+                <TemporaryToggle on={newTemporary} onChange={setNewTemporary} />
+              </>
             ) : null}
             <TierChip view={tier} capabilities={capabilities} agentName={toolsAgentName} />
             <PickChips view={pick} refresh={retryAgents} agentName={toolsAgentName} />
@@ -436,6 +453,7 @@ function Chat({ threadId }: { threadId: string | null }) {
               </InlineStatus>
             ) : null}
             <TierNotice view={tier} agentName={toolsAgentName} />
+            {threadId === null && newTemporary ? <TemporaryNotice /> : null}
             {attached.error ? (
               <InlineStatus tone="error" role="alert">
                 {attached.error}
@@ -621,6 +639,8 @@ function Chat({ threadId }: { threadId: string | null }) {
                                       leading={leading}
                                       onRenamed={meta.apply}
                                     />
+                                    {/* asked only while a thread waits for the person (ADR 0077), never on load */}
+                                    <PushPrompt waiting={snapshot.waiting && !readOnly} />
                                     <ChildBanner
                                       thread={thread}
                                       threadId={threadId}

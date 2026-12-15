@@ -10,6 +10,7 @@ use orch_core::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::answer_reports::AnswerReport;
 use crate::inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, NewInbox, NewTimer, Parking, Received,
 };
@@ -54,6 +55,9 @@ pub struct NewThreadRecord {
     /// [`ThreadStore::fork_thread`] refuse a thread that sets it ([`StoreError::Refused`]
     /// `child_of`), so a child is only ever made with its place in the parent's sessions.
     pub child_of: Option<orch_core::ChildOf>,
+    /// A temporary chat ([`ThreadRecord::temporary`](orch_core::ThreadRecord::temporary)): set at
+    /// creation and kept for the life of the thread.
+    pub temporary: bool,
     /// Creation time.
     pub now: Timestamp,
 }
@@ -1244,6 +1248,19 @@ pub trait ThreadStore:
         limit: u32,
     ) -> impl Future<Output = Result<Vec<IdleThread>, StoreError>> + Send;
 
+    /// Temporary chats nobody has touched since `before`, for the retention sweep (issue #335): as
+    /// [`idle_threads`](Self::idle_threads) (top-level, no live job, `updated_at` earlier than
+    /// `before`, oldest first, strictly after the `after` position, at most `limit`), but only the
+    /// threads made temporary ([`ThreadRecord::temporary`](orch_core::ThreadRecord::temporary)).
+    /// The edits and forks of a temporary thread are temporary too, and the application erases a
+    /// thread with its edits, so a branch the list does not show goes with its root.
+    fn idle_temporary_threads(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<IdleThread>, StoreError>> + Send;
+
     /// The file age sweep (ADR 0094, `retention.filesDays`): threads whose files are still to be
     /// erased for age. As [`idle_threads`](Self::idle_threads) (idle since `before`, top-level, no
     /// live job, oldest first, strictly after the `after` position), but only a thread whose files
@@ -1845,6 +1862,35 @@ pub trait ThreadStore:
         before: Timestamp,
         limit: u32,
     ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
+    /// Keeps a report on an answer. The caller has checked the report (the sizes, the home, the thread's
+    /// owner); the store writes it as it is.
+    fn add_answer_report(
+        &self,
+        report: &AnswerReport,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// The reports `owner` made, newest first, at most `limit`.
+    fn answer_reports_of(
+        &self,
+        owner: &UserId,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<AnswerReport>, StoreError>> + Send;
+
+    /// The answer reports sweep: deletes up to `limit` reports whose `delete_after` is not later than
+    /// `now`, the oldest first. Returns how many it deleted. Safe to repeat and to run on several
+    /// replicas at once: a row another sweep holds is left to it.
+    fn delete_expired_answer_reports(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
+    /// Deletes every report `owner` made (the erasure of an account); how many. Idempotent.
+    fn erase_answer_reports_of(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send;
 
     /// The watches sweep (ADR 0094): deletes up to `limit` watches whose thread has no live job
     /// (its state is not `queued`, `working` or `verifying`) and whose `updated_at` is earlier

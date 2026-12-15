@@ -284,6 +284,7 @@ fn new_thread(
         rail_parent: None,
         child_of: None,
         now: t0(),
+        temporary: false,
     }
 }
 

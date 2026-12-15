@@ -81,6 +81,7 @@ async fn thread(
                 rail_parent: None,
                 child_of: None,
                 now: at,
+                temporary: false,
             },
             Commit {
                 new_state: state,
