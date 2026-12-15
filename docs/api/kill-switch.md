@@ -1,6 +1,6 @@
 # The kill switch
 
-An operator can stop one person from starting new work. It can be undone. Off by default: without a `killSwitch` section nothing changes.
+An operator can stop one person: no new work, no running jobs, no schedules, no account erasure. It can be undone. Off by default: without a `killSwitch` section nothing changes.
 
 The identity provider still owns sign-in. The switch sits after it. It decides whether a person who is signed in may start a thread, send a message or fork one.
 
@@ -14,7 +14,13 @@ killSwitch: {}      # the section has no key today; writing it turns the switch 
 
 A person with a standing block gets 403 `person_blocked` when they start a thread, send a message (an approval too) or fork. The check runs before anything is written and before any agent is asked. It sits next to the sign-up gate and the token allowance, and runs first. It reads the person's key from the authenticated credential, so no header or body of the request changes it.
 
-A block stops **new work only**. A run that is already working finishes. The person can still read their own threads, cancel a run and erase their account.
+The person can still read their own threads and cancel a run. They cannot erase their account while the block stands: `eraseAccount` answers 403 `person_blocked`, before anything is touched. The same call works after the lift.
+
+## What a block stops that is already going
+
+- **Running jobs.** `blockPerson` cancels every queued, working or verifying job of the person, the way their own Stop does. A `cancel` input goes through the log and the commit, so the log, the agent's stop request and the state follow the usual path. A thread that waits for the person (`blocked`) runs nothing and stays as it is. If the sweep fails for a thread, the call fails but the block stands. Call `blockPerson` again: it repeats the sweep, and answers 409 `already_blocked` once the sweep is done.
+- **Schedules the orchestrator keeps.** While the owner is blocked, a due schedule is not fired and not claimed. It stays armed; nothing is paused or deleted. After the lift the next pass fires it once (a late firing fires once; missed slots are not replayed). A schedule that was made under an `admin` role is never stopped.
+- **Schedules an agent keeps** (`source: "agent"`). The agent runs its own clock and has no pause in `schedules/v1`, so it still fires. The orchestrator does not record its firings in the person's thread while the block stands. After the lift it records those still inside the look-back window.
 
 The refusal is one fixed sentence. The reason an operator gave is for the operators and is never shown to the person.
 
@@ -38,23 +44,26 @@ The person's key is in the body, never in the path. `reason` is 1 to 500 charact
 
 Every switch is a row. It keeps the person, the operator who blocked, when and why. A lift adds the operator who lifted, when and why. A lift deletes nothing. A person has at most one standing block (409 `already_blocked`). Blocking them again after a lift writes a new row.
 
-Erasing an account deletes the rows that name the person as the one stopped. Rows where the person was the operator stay: they record an operator's act.
+Erasing an account (after the lift) deletes the rows that name the person as the one stopped. Rows where the person was the operator stay: they record an operator's act.
 
 ## What it does not do
 
-- It does not stop a run that is already working. The sign-in provider's session also stays. The owner has not decided this yet; the draft decision in the pull request says why this is the default.
+- It does not end the sign-in provider's session.
 - It does not stop a person who signs up again with another e-mail.
-- Scheduled runs that an agent already holds keep firing. Creating a new schedule is a new thread and is refused.
+- It does not stop an agent from running the schedules it keeps; see above.
+- A message accepted a moment before the block can still start its job after the sweep has read the person's threads. The next message is refused.
 
 ## Problems
 
 | Status | Code | When |
 |---|---|---|
-| 403 | `person_blocked` | A person with a standing block starts a thread, sends a message or forks. |
+| 403 | `person_blocked` | A person with a standing block starts a thread, sends a message, forks, imports a thread or erases their account. |
 | 403 | `forbidden` | A caller without `admin` switches or lists. |
 | 404 | `kill_switch_disabled` | The deployment has no `killSwitch` section. |
 | 404 | (none) | `unblockPerson` for a person with no standing block. |
 | 409 | `already_blocked` | `blockPerson` for a person who has a standing block. |
 | 503 | `kill_switch_unavailable` | The store cannot be reached. `Retry-After: 5`. |
+
+The refusal sentence is the same for every call: `this account is blocked; ask the operator of this deployment`.
 
 The procedures are in [`chat.cstack`](../../orchestrator/schema/chat/blocks.cstack) and listed in [the reference](reference.md).

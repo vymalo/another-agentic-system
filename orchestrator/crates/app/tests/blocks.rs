@@ -1,7 +1,8 @@
 //! The kill switch (issue #295): off, it changes nothing; on, a person with a standing block is refused before
 //! a thread, a message or a fork is written and no agent is called; only an operator switches it, with a reason
-//! that is recorded; a lift lets the person back; a block does not stop a run already working; a store that
-//! fails refuses; an operator is never stopped; erasing an account deletes the person's blocks.
+//! that is recorded; a lift lets the person back; a block stops the person's running jobs and their schedules
+//! (owner decision of 2026-12-15) and a lift restores the schedules; a store that fails refuses; an operator is
+//! never stopped; a blocked person cannot erase their account, and erasing it after a lift deletes their blocks.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;
@@ -11,11 +12,12 @@ use std::sync::Arc;
 
 use orch_app::{
     AccountEraseSettings, AgentScope, AppConfig, AppError, BlockRefusal, Creation, ForkAt,
-    ForkRequest, Inbound, KillSwitchSettings, NewThread, Permission, Policy, Requester, RoleGrant,
+    ForkRequest, Inbound, KillSwitchSettings, NewSchedule, NewThread, Permission, Policy,
+    Requester, RoleGrant, TimetableInput,
 };
-use orch_core::{Classify, ErrorClass, ThreadId, UserId};
+use orch_core::{AgentId, AgentTaskState, Classify, ErrorClass, ThreadId, UserId};
 use orch_ports::memory::{Call, MemoryPersonBlocks};
-use orch_ports::{PersonBlocks as _, Principal, Role, ThreadListing};
+use orch_ports::{OutboxKind, PersonBlocks as _, Principal, Role, ThreadListing, ThreadStore as _};
 use support::*;
 use uuid::Uuid;
 
@@ -214,7 +216,7 @@ async fn a_blocked_person_starts_no_thread_message_or_fork_and_no_agent_is_asked
 }
 
 #[tokio::test]
-async fn a_lift_lets_the_person_back_and_a_block_does_not_stop_a_run_in_flight() {
+async fn a_lift_lets_the_person_back_and_the_person_may_still_cancel_a_run() {
     let w = World::new();
     let store = MemoryPersonBlocks::new();
     let on = app(&w, Some(&store));
@@ -385,6 +387,15 @@ async fn erasing_an_account_deletes_the_blocks_that_name_the_person() {
     on.block_person(&operator(), "ben@example.test", "other")
         .await
         .unwrap();
+    // a block refuses the erasure; the lift lets it through and it deletes the person's rows
+    blocked(
+        &on.erase_account(&ana, "ana@example.test", "ana@example.test")
+            .await
+            .unwrap_err(),
+    );
+    on.unblock_person(&operator(), "ana@example.test", "reviewed")
+        .await
+        .unwrap();
     on.erase_account(&ana, "ana@example.test", "ana@example.test")
         .await
         .unwrap();
@@ -397,4 +408,213 @@ async fn erasing_an_account_deletes_the_blocks_that_name_the_person() {
             .await
             .unwrap()
     );
+}
+
+fn member(user: &str) -> Principal {
+    Principal {
+        roles: [Role::new("member")].into(),
+        ..Principal::of(UserId::new(user))
+    }
+}
+
+async fn daily_for(on: &TestApp, who: &Principal) -> Result<orch_core::Schedule, AppError> {
+    on.create_schedule(
+        who,
+        NewSchedule {
+            agent: AgentId::new("plain"),
+            prompt: "morning".to_owned(),
+            timetable: TimetableInput::Cron {
+                expr: "0 9 * * *".to_owned(),
+                zone: "UTC".to_owned(),
+            },
+            source: None,
+        },
+    )
+    .await
+}
+
+async fn stop_rows(w: &World, thread: ThreadId) -> usize {
+    w.store
+        .list_open_outbox(thread)
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.kind == OutboxKind::Cancel)
+        .count()
+}
+
+#[tokio::test]
+async fn a_block_cancels_the_running_jobs_of_the_person_and_no_one_elses() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let Creation::Created { thread: ana1, .. } =
+        start(&on, &member("ana@example.test")).await.unwrap()
+    else {
+        panic!("created");
+    };
+    let Creation::Created { thread: ana2, .. } =
+        start(&on, &member("ana@example.test")).await.unwrap()
+    else {
+        panic!("created");
+    };
+    let Creation::Created { thread: ben, .. } =
+        start(&on, &member("ben@example.test")).await.unwrap()
+    else {
+        panic!("created");
+    };
+    assert_eq!(stop_rows(&w, ana1.id).await, 0);
+    on.block_person(&operator(), "ana@example.test", "mining")
+        .await
+        .unwrap();
+    // each job is asked to stop through the log and the commit, as the person's own Stop does
+    assert_eq!(stop_rows(&w, ana1.id).await, 1);
+    assert_eq!(stop_rows(&w, ana2.id).await, 1);
+    assert_eq!(
+        stop_rows(&w, ben.id).await,
+        0,
+        "another person's job runs on"
+    );
+    // a repeat finishes the sweep and says the block stands
+    assert!(matches!(
+        on.block_person(&operator(), "ana@example.test", "again")
+            .await
+            .unwrap_err(),
+        AppError::Block(BlockRefusal::AlreadyBlocked)
+    ));
+}
+
+#[tokio::test]
+async fn a_schedule_does_not_fire_while_its_owner_is_blocked_and_fires_after_the_lift() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let ben = member("ben@example.test");
+    let hers = daily_for(&on, &ana).await.unwrap();
+    let his = daily_for(&on, &ben).await.unwrap();
+    let due = hers.next_due.unwrap();
+    on.block_person(&operator(), "ana@example.test", "mining")
+        .await
+        .unwrap();
+    // only ben's fires; ana's stays armed, nothing claimed, no thread made
+    assert_eq!(on.fire_due_schedules(due, 10).await, 1);
+    let kept = on.get_schedule(&ana, &hers.id).await.unwrap();
+    assert_eq!(kept.next_due, Some(due));
+    assert_eq!(kept.thread, None);
+    assert!(
+        on.get_schedule(&ben, &his.id)
+            .await
+            .unwrap()
+            .thread
+            .is_some()
+    );
+    assert_eq!(on.fire_due_schedules(due, 10).await, 0);
+    on.unblock_person(&operator(), "ana@example.test", "reviewed")
+        .await
+        .unwrap();
+    assert_eq!(on.fire_due_schedules(due, 10).await, 1);
+    let fired = on.get_schedule(&ana, &hers.id).await.unwrap();
+    assert!(fired.thread.is_some());
+    assert_ne!(fired.next_due, Some(due));
+}
+
+#[tokio::test]
+async fn a_schedule_of_an_operator_fires_whatever_blocks_name_the_key() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let op = operator();
+    let s = daily_for(&on, &op).await.unwrap();
+    // a block that names an operator (a row written by hand, as `block_person` refuses it)
+    store
+        .block(&orch_ports::NewBlock {
+            id: orch_ports::BlockId(Uuid::now_v7()),
+            person: op.user.clone(),
+            by: UserId::new("second@example.com"),
+            at: jiff::Timestamp::now(),
+            reason: "r".to_owned(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(on.fire_due_schedules(s.next_due.unwrap(), 10).await, 1);
+}
+
+#[tokio::test]
+async fn the_firings_an_agent_ran_are_not_told_to_a_blocked_persons_thread_until_the_lift() {
+    let w = World::new();
+    w.agent.keep_schedules("plain", None);
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    let s = daily_for(&on, &ana).await.unwrap();
+    let remote = s.remote.clone().expect("the agent keeps it");
+    w.agent.set_firings(
+        "plain",
+        vec![orch_ports::ScheduledFiring {
+            remote_id: remote,
+            due: "2026-12-06T09:00:00Z".parse().unwrap(),
+            task_id: "t1".to_owned(),
+            state: AgentTaskState::Completed,
+            answer: "done".to_owned(),
+        }],
+    );
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    on.block_person(&operator(), "ana@example.test", "mining")
+        .await
+        .unwrap();
+    assert_eq!(on.import_agent_firings(since, 100).await, 0);
+    assert_eq!(on.get_schedule(&ana, &s.id).await.unwrap().thread, None);
+    on.unblock_person(&operator(), "ana@example.test", "reviewed")
+        .await
+        .unwrap();
+    assert_eq!(on.import_agent_firings(since, 100).await, 1);
+    assert!(on.get_schedule(&ana, &s.id).await.unwrap().thread.is_some());
+}
+
+#[tokio::test]
+async fn a_blocked_person_cannot_erase_their_account_until_the_lift() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let ana = member("ana@example.test");
+    on.block_person(&operator(), "ana@example.test", "mining")
+        .await
+        .unwrap();
+    // the refusal is 403 `person_blocked`, asked before anything is touched
+    blocked(
+        &on.erase_account(&ana, "ana@example.test", "ana@example.test")
+            .await
+            .unwrap_err(),
+    );
+    assert!(store.is_blocked(&ana.user).await.unwrap());
+    on.unblock_person(&operator(), "ana@example.test", "reviewed")
+        .await
+        .unwrap();
+    on.erase_account(&ana, "ana@example.test", "ana@example.test")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_operator_is_not_stopped_from_erasing_their_account() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let op = operator();
+    store
+        .block(&orch_ports::NewBlock {
+            id: orch_ports::BlockId(Uuid::now_v7()),
+            person: op.user.clone(),
+            by: UserId::new("second@example.com"),
+            at: jiff::Timestamp::now(),
+            reason: "r".to_owned(),
+        })
+        .await
+        .unwrap();
+    // the check passes whatever block names them
+    let answer = on
+        .erase_account(&op, op.user.as_str(), op.user.as_str())
+        .await;
+    assert!(answer.is_ok(), "{answer:?}");
 }
