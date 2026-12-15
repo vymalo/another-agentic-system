@@ -12,11 +12,11 @@ fn transition(
     orch_core::transition(&Snapshot::new(*state), input).map(|(next, cmds)| (next.state, cmds))
 }
 
-use ThreadState::{Blocked, Cancelled, Done, Failed, Queued, Verifying, Working};
+use ThreadState::{Blocked, Cancelled, Done, Failed, Idle, Queued, Verifying, Working};
 
-const ALL: [ThreadState; 6] = [Queued, Working, Blocked, Done, Failed, Cancelled];
+const ALL: [ThreadState; 7] = [Queued, Working, Blocked, Idle, Done, Failed, Cancelled];
 const OPEN: [ThreadState; 3] = [Queued, Working, Blocked];
-const TERMINAL: [ThreadState; 3] = [Done, Failed, Cancelled];
+const TERMINAL: [ThreadState; 4] = [Idle, Done, Failed, Cancelled];
 
 fn user() -> UserId {
     UserId::new("Me@Example.com")

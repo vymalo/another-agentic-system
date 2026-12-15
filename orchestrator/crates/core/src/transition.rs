@@ -445,6 +445,18 @@ pub enum Input {
         /// The member whose turn begins.
         member: crate::team::MemberName,
     },
+    /// The team is idle and the floor went back to the person after a `stop`, an expired
+    /// hand-off, a hand-off over the cap or a checkpoint's `continue` (ADR 0074): the job is over
+    /// and the thread rests as `idle`. It is not a completion: no gate runs, because the work did
+    /// not end. Valid in `queued`, `working` and `blocked`; any other state is refused, because the
+    /// thread is over already or a gate holds it. The caller has checked that the team's ledger
+    /// says nothing runs and nothing waits ([`crate::team::TeamLedger::is_idle`]).
+    TeamIdle {
+        /// The lead of the team, who the note is attributed to.
+        agent: AgentId,
+        /// What the thread says of how it came to rest: plain words of the orchestrator.
+        detail: Option<String>,
+    },
     /// The owner shared the thread, widened or narrowed the share, or made a new link
     /// (ADR 0040). Valid in every state, finished or not: a thread is shared as a conversation,
     /// not as a job. The caller has checked everything this input does not know: that `user`
@@ -798,6 +810,7 @@ impl Input {
             Input::TeamSummaryWritten { .. } => "team summary",
             Input::TeamTimed { .. } => "team timer",
             Input::TeamTurnBegan { .. } => "team turn began",
+            Input::TeamIdle { .. } => "team idle",
             Input::Share { .. } => "share",
             Input::Unshare { .. } => "unshare",
             Input::Titled { .. } => "title",
@@ -1820,6 +1833,7 @@ pub fn transition(
     }
     match state {
         ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => job.approval.close(),
@@ -1831,6 +1845,7 @@ pub fn transition(
         ThreadState::Queued
         | ThreadState::Working
         | ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => job.hold = None,
@@ -1841,6 +1856,7 @@ pub fn transition(
         ThreadState::Queued | ThreadState::Working => {}
         ThreadState::Blocked
         | ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => job.title.reply_over(),
@@ -1871,6 +1887,7 @@ fn end_asks(
     let live = |state: ThreadState| match state {
         ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => true,
         ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => false,
@@ -2098,7 +2115,7 @@ fn message(
         // The thread is a conversation (ADR 0020): the next message is the next job, on the
         // same agent and under the same gate, whatever state the last one ended in. The next
         // job keeps the catalogs the conversation has seen.
-        ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+        ThreadState::Idle | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
             *job = job.next();
             note_task(job, said.text);
             let mut cmds = user_message(job, said);
@@ -2284,7 +2301,7 @@ fn decide(
                     ),
                 ))
             }
-            ThreadState::Done | ThreadState::Failed => {
+            ThreadState::Idle | ThreadState::Done | ThreadState::Failed => {
                 *job = job.next();
                 note_task(job, text);
                 let mut cmds = vec![job_started(job)];
@@ -2333,9 +2350,10 @@ fn decide(
                     ui_action(job, user, action, catalog, *tier, *tier_cap),
                 ))
             }
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-                Err(TransitionError::Finished { state })
-            }
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Err(TransitionError::Finished { state }),
         },
         Input::Approval {
             user,
@@ -2367,7 +2385,10 @@ fn decide(
                 ThreadState::Cancelled,
                 vec![entered(ThreadState::Cancelled)],
             )),
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => Ok((state, vec![])),
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
         },
         Input::Agent {
             agent,
@@ -2385,12 +2406,13 @@ fn decide(
             Ok((next, cmds))
         }
         Input::Step { actor, report } => match state {
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-                Err(TransitionError::InvalidInState {
-                    state,
-                    input: input.name(),
-                })
-            }
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Err(TransitionError::InvalidInState {
+                state,
+                input: input.name(),
+            }),
             ThreadState::Queued
             | ThreadState::Working
             | ThreadState::Blocked
@@ -2436,7 +2458,10 @@ fn decide(
                             job.hold = Some(Hold::VerifierFailed);
                             cmds.push(entered(ThreadState::Blocked));
                         }
-                        ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {}
+                        ThreadState::Idle
+                        | ThreadState::Done
+                        | ThreadState::Failed
+                        | ThreadState::Cancelled => {}
                     }
                     Ok((ThreadState::Blocked, cmds))
                 } else {
@@ -2446,9 +2471,10 @@ fn decide(
                     ))
                 }
             }
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-                Ok((state, vec![error_event(reason, false)]))
-            }
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![error_event(reason, false)])),
         },
         Input::CancelledBeforeStart => match state {
             // The agent was never sent the delegation of the job being replaced: there is
@@ -2463,7 +2489,10 @@ fn decide(
                 ThreadState::Cancelled,
                 vec![entered(ThreadState::Cancelled)],
             )),
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => Ok((state, vec![])),
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
         },
         Input::CancelRejected {
             agent,
@@ -2522,7 +2551,10 @@ fn decide(
             | ThreadState::Working
             | ThreadState::Blocked
             | ThreadState::Verifying => Ok((state, vec![error_event(reason, *retryable)])),
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => Ok((state, vec![])),
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
         },
         Input::CiReported(report) => Ok(ci_reported(state, job, report)),
         Input::VerifierReported {
@@ -2728,12 +2760,13 @@ fn decide(
             revision,
             usage,
         } => match state {
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-                Err(TransitionError::InvalidInState {
-                    state,
-                    input: input.name(),
-                })
-            }
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Err(TransitionError::InvalidInState {
+                state,
+                input: input.name(),
+            }),
             ThreadState::Queued
             | ThreadState::Working
             | ThreadState::Blocked
@@ -2904,6 +2937,31 @@ fn decide(
                 Ok((ThreadState::Working, cmds))
             }
             ThreadState::Verifying
+            | ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Err(TransitionError::InvalidInState {
+                state,
+                input: input.name(),
+            }),
+        },
+        // The floor went back to the person: the job is over and the thread waits, resumable.
+        Input::TeamIdle { agent, detail } => match state {
+            ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => {
+                job.steps.close_all();
+                let mut cmds = vec![
+                    agent_status(
+                        Actor::agent(agent, None),
+                        AgentStatus::Completed,
+                        detail.clone(),
+                    ),
+                    entered(ThreadState::Idle),
+                ];
+                ask_for_title(job, &mut cmds);
+                Ok((ThreadState::Idle, cmds))
+            }
+            ThreadState::Verifying
+            | ThreadState::Idle
             | ThreadState::Done
             | ThreadState::Failed
             | ThreadState::Cancelled => Err(TransitionError::InvalidInState {
@@ -3063,7 +3121,7 @@ fn agent_input(
     input: &Input,
 ) -> Result<(ThreadState, Vec<Command>), TransitionError> {
     match state {
-        ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+        ThreadState::Idle | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
             return Err(TransitionError::InvalidInState {
                 state,
                 input: input.name(),
@@ -3100,7 +3158,7 @@ fn agent_input(
                     }
                 }
                 ThreadState::Verifying
-                | ThreadState::Done
+                | ThreadState::Idle | ThreadState::Done
                 | ThreadState::Failed
                 | ThreadState::Cancelled => {}
             }
@@ -3428,6 +3486,7 @@ fn blocked(
         },
         // The agent's task is over; a late wait changes nothing.
         ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => (state, vec![]),
@@ -3458,6 +3517,7 @@ fn status_input(
                 },
                 // A late update of a task that is over: the verification goes on.
                 ThreadState::Verifying
+                | ThreadState::Idle
                 | ThreadState::Done
                 | ThreadState::Failed
                 | ThreadState::Cancelled => Ok((state, vec![])),
@@ -3479,6 +3539,7 @@ fn status_input(
             ThreadState::Queued
             | ThreadState::Working
             | ThreadState::Blocked
+            | ThreadState::Idle
             | ThreadState::Done
             | ThreadState::Failed
             | ThreadState::Cancelled => Ok(completed(state, job, actor, detail)),
@@ -3521,7 +3582,9 @@ fn completed(
     detail: &Option<String>,
 ) -> (ThreadState, Vec<Command>) {
     match state {
-        ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => return (state, vec![]),
+        ThreadState::Idle | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+            return (state, vec![]);
+        }
         ThreadState::Queued
         | ThreadState::Working
         | ThreadState::Blocked
@@ -3709,7 +3772,7 @@ fn ci_reported(
 ) -> (ThreadState, Vec<Command>) {
     let card = append(Actor::system(), EventBody::CiResult(report.clone()));
     match state {
-        ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+        ThreadState::Idle | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
             return (state, vec![card]);
         }
         ThreadState::Queued
@@ -3745,6 +3808,7 @@ fn ci_reported(
         ThreadState::Queued
         | ThreadState::Working
         | ThreadState::Blocked
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => (state, vec![card]),
@@ -3803,6 +3867,7 @@ fn verifier_reported(
         ThreadState::Queued
         | ThreadState::Working
         | ThreadState::Blocked
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => false,
@@ -3834,6 +3899,7 @@ fn verifier_failed(
         ThreadState::Queued
         | ThreadState::Working
         | ThreadState::Blocked
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => false,
@@ -3871,6 +3937,7 @@ fn timer_fired(state: ThreadState, job: &mut Job, timer: Timer) -> (ThreadState,
         ThreadState::Queued
         | ThreadState::Working
         | ThreadState::Blocked
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => return (state, vec![]),

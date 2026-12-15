@@ -3,7 +3,7 @@ part of "../chat.cstack"
 // The kill switch (issue #295; the `killSwitch` section of the configuration). Served as procedures, not as REST (ADR 0133).
 // OFF unless the section is written: a deployment with no switch answers each procedure 404 `kill_switch_disabled`, and no person
 // is stopped. With the switch on, a person with a standing block is refused 403 `person_blocked` when they start a thread, send a
-// message or fork, before anything is written. A block stops NEW work only: a run already working finishes.
+// message or fork, before anything is written. `blockPerson` also cancels the person's running jobs, a due schedule of theirs is not fired while the block stands, and `eraseAccount` is refused 403 `person_blocked` until the lift.
 //
 // An operator (the permission `admin`) blocks one person by the person's key (the owner key: normally the e-mail), with a reason.
 // The key is in the body, never in the path. Every switch is recorded: who, when and why, for the block and for its lift. The

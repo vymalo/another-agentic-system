@@ -782,6 +782,7 @@ fn thread_state_spelling() {
         (ThreadState::Queued, "queued"),
         (ThreadState::Working, "working"),
         (ThreadState::Blocked, "blocked"),
+        (ThreadState::Idle, "idle"),
         (ThreadState::Done, "done"),
         (ThreadState::Failed, "failed"),
         (ThreadState::Cancelled, "cancelled"),

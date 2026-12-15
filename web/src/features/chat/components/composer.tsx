@@ -181,7 +181,9 @@ export function Composer({
         ? "Reply…"
         : state === "failed" || state === "cancelled"
           ? "Tell the agent how to go on…"
-          : "Send a follow-up…";
+          : state === "idle"
+            ? "Tell the team how to go on…"
+            : "Send a follow-up…";
 
   // While the agent works (and does not wait for an answer) a message goes out with how it is
   // delivered; the runtime's own send would be a 409 on an open run.

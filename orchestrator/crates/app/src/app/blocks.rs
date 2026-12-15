@@ -4,10 +4,13 @@
 //!
 //! A block stops **new work**: a thread, a message (an answer or an approval included) or a fork is refused
 //! 403 `person_blocked`, **before anything is written and before any agent is asked**, in the same three
-//! places that ask [`check_signup`](App) and `check_allowance`. The person's key is read from the
-//! authenticated credential and nothing the request says. A block does **not** stop work already running: a
-//! run in flight finishes (draft ADR, decision 3). It does not delete anything, and the person can still read
-//! their own threads.
+//! places that ask [`check_signup`](App) and `check_allowance`. The person's key is read from the authenticated
+//! credential and nothing the request says. It also **stops what runs** (owner decision of 2026-12-15):
+//! [`block_person`](App::block_person) cancels the person's queued, working and verifying jobs the way their
+//! own Stop does (`Input::Cancel`, through the log), and a schedule of the person's does not fire while the
+//! block stands (see below). It does not delete anything, the person can still read their own threads and
+//! cancel a run, and they **cannot erase their account** until the block is lifted: that answers 403
+//! `person_blocked` too.
 //!
 //! | Call | Needs | Where the deployment has no switch |
 //! |---|---|---|
@@ -23,6 +26,15 @@
 //! at the identity provider. A store that cannot answer refuses (503, fail closed): the check never lets a
 //! person through because it could not look.
 //!
+//! # Schedules
+//!
+//! A schedule of the orchestrator's is **refused at fire time** while its owner is blocked: nothing is
+//! claimed, so the schedule stays armed, and the first pass after the lift fires it once (a late firing
+//! fires once, missed slots are not replayed). Nothing is paused or deleted, so a lift restores every
+//! schedule. A schedule an agent keeps still fires at the agent, which has no pause; the orchestrator does
+//! not record its firings in the person's thread while the block stands, and records those still inside the
+//! look-back window after the lift. A schedule made under an `admin` role is never stopped.
+//!
 //! # The record
 //!
 //! Every switch is a row: who was stopped, the operator who stopped them, when and why, and, once lifted, the
@@ -36,7 +48,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use orch_core::{Classify, ErrorClass, UserId};
+use orch_core::{Classify, ErrorClass, Input, ThreadState, UserId};
 use orch_ports::{
     Block, BlockError, BlockId, Clock as _, IdGen as _, MAX_BLOCK_PERSON_CHARS,
     MAX_BLOCK_REASON_CHARS, NewBlock, PersonBlocks, Ports,
@@ -125,7 +137,7 @@ pub enum BlockRefusal {
     #[error("the kill switch is not on in this deployment")]
     Disabled,
     /// The person is blocked: 403 `person_blocked`. One fixed sentence, whatever the reason of the block.
-    #[error("this account is blocked from starting new work; ask the operator of this deployment")]
+    #[error("this account is blocked; ask the operator of this deployment")]
     Blocked,
     /// A block stands for that person already: 409 `already_blocked`. Nothing was written.
     #[error("a block stands for that person already")]
@@ -242,15 +254,56 @@ impl<P: Ports> App<P> {
         }
         let new = NewBlock {
             id: BlockId(self.ports().ids().new_id()),
-            person,
+            person: person.clone(),
             by: who.user().clone(),
             at: self.ports().clock().now(),
             reason,
         };
-        if settings.store.block(&new).await.map_err(store_error)? {
+        let fresh = settings.store.block(&new).await.map_err(store_error)?;
+        // The jobs are stopped on a repeat too, so that an operator whose first call failed half way
+        // asks again and finishes it (the sweep is idempotent: a stopped job is not stopped twice).
+        self.stop_jobs_of(&person).await?;
+        if fresh {
             Ok(())
         } else {
             Err(AppError::Block(BlockRefusal::AlreadyBlocked))
+        }
+    }
+
+    /// Cancels every queued, working or verifying job of `person`, as their own Stop does: the input
+    /// [`Input::Cancel`] goes through the log and the commit, never a side effect outside the store. A
+    /// thread that waits for the person (`blocked`) runs nothing and is left. One thread that fails does
+    /// not keep the others from being stopped; the first failure is returned afterwards.
+    async fn stop_jobs_of(&self, person: &UserId) -> Result<(), AppError> {
+        let mut failed = None;
+        for thread in self.all_threads(person).await? {
+            if !matches!(
+                thread.state,
+                ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
+            ) {
+                continue;
+            }
+            let input = Input::Cancel {
+                user: person.clone(),
+            };
+            if let Err(e) = self.apply(thread.id, input, None, None, None).await {
+                tracing::warn!(thread = %thread.id, "a job of a blocked person could not be stopped");
+                failed.get_or_insert(e);
+            }
+        }
+        failed.map_or(Ok(()), Err)
+    }
+
+    /// Whether `who` is blocked now, for a path with no request to refuse (a schedule firing). An `admin`
+    /// is never blocked. A store that cannot answer is an error: the caller does not go on.
+    ///
+    /// # Errors
+    /// [`AppError::Block`] with [`BlockRefusal::Unavailable`].
+    pub(crate) async fn is_blocked_now(&self, who: &impl Requester) -> Result<bool, AppError> {
+        match self.check_block(&self.access(who), who).await {
+            Ok(()) => Ok(false),
+            Err(AppError::Block(BlockRefusal::Blocked)) => Ok(true),
+            Err(e) => Err(e),
         }
     }
 

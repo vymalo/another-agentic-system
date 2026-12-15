@@ -7097,6 +7097,9 @@ describe("answering a team's hand-off (ADR 0074, amended 2026-12-12), as the moc
     )) as Decided;
     expect(stopped).toEqual({ proposal: 1, decision: "stop", to: [], capped: false });
     expect(cards(await stream(who, stop, 2))[1]).toMatchObject({ content: { state: "stopped" } });
+    // the floor is the person's and the team did not finish: the thread rests as `idle`, not `done`
+    const rested = (await (await send("GET", `/api/threads/${stop}`, who)).json()) as Thread;
+    expect(rested.state).toBe("idle");
   });
 
   it("is the owner's alone: another person's thread is a 404 that tells nothing", async () => {
@@ -7256,6 +7259,8 @@ describe("answering a team's checkpoint (ADR 0074, amended 2026-12-13), as the m
       messageId: "checkpoint-1",
       content: { state: "continued", decision: { kind: "continue" } },
     });
+    const rested = (await (await send("GET", `/api/threads/${thread}`, who)).json()) as Thread;
+    expect(rested.state).toBe("idle");
   });
 
   it("is the owner's alone: another person's thread is a 404 that tells nothing", async () => {
