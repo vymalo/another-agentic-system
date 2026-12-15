@@ -65,12 +65,22 @@ async fn serve(State(keys): State<Keys>) -> Response {
 
 /// Refuses a request whose `Host` is not an allowed one: `421 Misdirected Request`.
 async fn require_host(State(keys): State<Keys>, request: Request, next: Next) -> Response {
+    require_host_for(State(keys.allowed_hosts), request, next).await
+}
+
+/// [`require_host`] over a list of hosts, for the other routes of the surface that are not behind the thread
+/// token (`lease.rs`).
+pub(crate) async fn require_host_for(
+    State(allowed): State<Arc<[String]>>,
+    request: Request,
+    next: Next,
+) -> Response {
     let host = request
         .headers()
         .get(header::HOST)
         .and_then(|value| value.to_str().ok());
     match host {
-        Some(host) if host_allowed(host, &keys.allowed_hosts) => next.run(request).await,
+        Some(host) if host_allowed(host, &allowed) => next.run(request).await,
         _ => StatusCode::MISDIRECTED_REQUEST.into_response(),
     }
 }

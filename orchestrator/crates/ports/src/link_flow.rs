@@ -4,8 +4,9 @@
 //! [`PendingAuthorizations`](crate::PendingAuthorizations); the application is written against this trait
 //! and names none.
 //!
-//! The tokens never cross it: an implementation seals them and no call hands one out. A lease of one to a
-//! thread's tool is another call of a later slice.
+//! The tokens never cross it, but for one call: [`lease`](LinkFlow::lease) hands out the person's access token
+//! for a short time to the one caller the application has checked (ADR 0064, the last slice). Everything
+//! else seals them and hands none out.
 //!
 //! # What an implementation owes
 //!
@@ -15,15 +16,20 @@
 //! - **One account, one person**: [`LinkFlowError::AccountTaken`], and the token made is revoked.
 //! - **Unlink is revoke, then delete.** A provider that cannot be reached keeps the link
 //!   ([`LinkFlowError::ProviderUnavailable`]) unless the caller forces the removal.
+//! - **A lease is short and never longer than the token.** [`lease`](LinkFlow::lease) refreshes the token when
+//!   it would end within the lease's time, so that `expires_at` of the answer is `now + ttl` and the token is
+//!   good until then. A person who never linked is [`LinkFlowError::NotLinked`]; one whose link needs them
+//!   again, or whose refresh was refused, is [`LinkFlowError::NeedsRelink`].
 //! - **No secret, owner, state, code, id or login in an error, a log line or a `Debug`.**
 
 use std::fmt;
 use std::future::Future;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use orch_core::{Classify, ErrorClass, UserId};
 
 use crate::links::{AccountLink, LinkProvider};
+use crate::tools::ToolSecret;
 
 /// A flow that has begun: where to send the person, and until when the flow lasts.
 #[derive(Clone, PartialEq, Eq)]
@@ -52,6 +58,40 @@ pub struct LinkRemoved {
     pub revoked_at_provider: bool,
 }
 
+/// The person's access token, leased to one caller for a short time (ADR 0064, the last slice). `Debug`
+/// shows the end and not the token; the token is wiped on drop.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TokenLease {
+    token: ToolSecret,
+    expires_at: Timestamp,
+}
+
+impl TokenLease {
+    /// A lease of `token` that ends at `expires_at`.
+    pub fn new(token: ToolSecret, expires_at: Timestamp) -> Self {
+        TokenLease { token, expires_at }
+    }
+
+    /// The token, for the one answer that carries it. Never log it.
+    pub fn token(&self) -> &ToolSecret {
+        &self.token
+    }
+
+    /// When the lease ends: the holder asks again after it.
+    pub fn expires_at(&self) -> Timestamp {
+        self.expires_at
+    }
+}
+
+impl fmt::Debug for TokenLease {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TokenLease")
+            .field("token", &"[redacted]")
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
 /// Why the flow did not do what it was asked. None holds an owner, a state, a code, a token or a URL.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -68,6 +108,13 @@ pub enum LinkFlowError {
     /// Another person holds that account.
     #[error("that account is linked to another person")]
     AccountTaken,
+    /// The person has no link for this provider: nothing to lease.
+    #[error("the person has not linked an account")]
+    NotLinked,
+    /// The link needs the person to authorize again (a refresh was refused, or they revoked the
+    /// authorization at the provider): nothing to lease until they do.
+    #[error("the person's link needs them to authorize again")]
+    NeedsRelink,
     /// The provider's answer has no expiring token and refresh token.
     #[error("the provider answered with a token that does not expire")]
     NoRefreshToken,
@@ -88,7 +135,10 @@ pub enum LinkFlowError {
 impl Classify for LinkFlowError {
     fn class(&self) -> ErrorClass {
         match self {
-            LinkFlowError::NotConfigured | LinkFlowError::UnknownFlow => ErrorClass::NotFound,
+            LinkFlowError::NotConfigured
+            | LinkFlowError::UnknownFlow
+            | LinkFlowError::NotLinked => ErrorClass::NotFound,
+            LinkFlowError::NeedsRelink => ErrorClass::Conflict,
             LinkFlowError::RedirectNotListed => ErrorClass::Invalid,
             LinkFlowError::AccountTaken => ErrorClass::Conflict,
             LinkFlowError::NoRefreshToken | LinkFlowError::AuthorizationRefused => {
@@ -156,4 +206,20 @@ pub trait LinkFlow: Send + Sync + 'static {
         force: bool,
         now: Timestamp,
     ) -> impl Future<Output = Result<LinkRemoved, LinkFlowError>> + Send;
+
+    /// Leases the person's access token for `ttl`: the token is refreshed first when it would end within
+    /// `ttl` (and always when it ends within the refresh margin), and the lease ends at `now + ttl`. The
+    /// caller has been checked by the application; nothing here knows who asked.
+    ///
+    /// # Errors
+    /// [`LinkFlowError::NotLinked`], [`LinkFlowError::NeedsRelink`],
+    /// [`LinkFlowError::ProviderUnavailable`] when a refresh could not be made, and
+    /// [`LinkFlowError::Unavailable`] when a store fails.
+    fn lease(
+        &self,
+        owner: &UserId,
+        provider: LinkProvider,
+        ttl: SignedDuration,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<TokenLease, LinkFlowError>> + Send;
 }

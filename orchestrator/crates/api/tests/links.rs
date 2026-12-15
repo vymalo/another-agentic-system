@@ -124,6 +124,15 @@ impl LinkFlow for Double {
             },
         )
     }
+    async fn lease(
+        &self,
+        _: &UserId,
+        _: LinkProvider,
+        _: jiff::SignedDuration,
+        _: orch_core::Timestamp,
+    ) -> Result<orch_ports::TokenLease, LinkFlowError> {
+        Err(LinkFlowError::NotConfigured)
+    }
 }
 
 fn principal(email: &str, roles: &[&str]) -> Principal {

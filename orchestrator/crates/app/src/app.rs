@@ -87,7 +87,7 @@ pub use devices::{
 };
 pub use identity::{IdentitySettings, LinkSource};
 pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
-pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
+pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks};
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};

@@ -4,6 +4,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 pub mod hostile_logs;
+pub mod lease;
 pub mod wire;
 
 use orch_cell::Cell;

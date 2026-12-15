@@ -10,6 +10,7 @@
 //! | [`begin`](GithubLinks::begin) | Checks the `redirect_uri` against the deployment's list, seals a PKCE verifier, keeps a `state` of 128 random bits (as a digest) for 10 minutes, and answers the URL to send the person to. |
 //! | [`complete`](GithubLinks::complete) | Takes the `state` once, only if it is the caller's. Redeems the code, reads the account (`GET /user`), writes the link and seals the tokens. |
 //! | [`unlink`](GithubLinks::unlink) | Revokes the grant at GitHub, then removes the link and the sealed tokens. |
+//! | [`lease`](GithubLinks::lease) | Hands out the access token for a short time, refreshed first when it would end within the lease. The caller was checked by the application. |
 //!
 //! # What it owes
 //!
@@ -44,7 +45,7 @@ use orch_ports::{
     AccountLink, AccountLinkError, AccountLinks, ExternalId, ExternalLogin, LinkFlow, LinkProvider,
     LinkRemoved, LinkStart, LinkState, OAuthState, PendingAuthorizationError,
     PendingAuthorizations, PendingTarget, RedirectUri, SecretError, SecretServer, SecretStore,
-    SecretVersion, StateDigest, ToolSecret,
+    SecretVersion, StateDigest, TokenLease, ToolSecret,
 };
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -331,6 +332,35 @@ where
         Ok(link)
     }
 
+    /// Leases `owner`'s access token for `ttl` (ADR 0064, the last slice): the token is refreshed when it
+    /// would end within `ttl` or within [`REFRESH_MARGIN`], so the lease, which ends at `now + ttl`, is
+    /// never longer than the token. The caller was checked by the application.
+    ///
+    /// # Errors
+    /// [`LinkError::NotLinked`] for a person with no link; [`LinkError::NeedsRelink`] for a link that needs
+    /// them again, and for a refresh GitHub refused (the link is then marked); [`LinkError::ProviderUnavailable`]
+    /// when GitHub could not be reached to refresh; [`LinkError::Unavailable`] when a store fails.
+    pub async fn lease(
+        &self,
+        owner: &UserId,
+        ttl: SignedDuration,
+        now: Timestamp,
+    ) -> Result<TokenLease, LinkError> {
+        let link = self.status(owner).await?.ok_or(LinkError::NotLinked)?;
+        if link.state() != LinkState::Linked {
+            return Err(LinkError::NeedsRelink);
+        }
+        let margin = ttl.max(REFRESH_MARGIN);
+        let tokens = self
+            .fresh_tokens(owner, &link, now, margin)
+            .await?
+            .ok_or(LinkError::NeedsRelink)?;
+        Ok(TokenLease::new(
+            ToolSecret::new(tokens.access().to_owned()),
+            plus(now, ttl),
+        ))
+    }
+
     /// Unlinks `owner`'s GitHub account: revokes the grant at GitHub, then removes the link and the
     /// sealed tokens. Removing what is not there succeeds.
     ///
@@ -391,7 +421,7 @@ where
         link: &AccountLink,
         now: Timestamp,
     ) -> Result<bool, LinkError> {
-        let Some(tokens) = self.fresh_tokens(owner, link, now).await? else {
+        let Some(tokens) = self.fresh_tokens(owner, link, now, REFRESH_MARGIN).await? else {
             return Ok(false);
         };
         match self.github.revoke_grant(tokens.access()).await {
@@ -400,7 +430,7 @@ where
         }
     }
 
-    /// The person's tokens, refreshed when fewer than [`REFRESH_MARGIN`] are left. One refresh at a time
+    /// The person's tokens, refreshed when fewer than `margin` are left. One refresh at a time
     /// of a person in this process, and a compare-and-swap in the store across processes: a refresh token
     /// is used once. `None` when the refresh was refused (the link is then marked as needing the person)
     /// or when nothing is sealed.
@@ -409,13 +439,14 @@ where
         owner: &UserId,
         link: &AccountLink,
         now: Timestamp,
+        margin: SignedDuration,
     ) -> Result<Option<Tokens>, LinkError> {
         let key = SecretServer::link(LinkProvider::GitHub);
         let _one_at_a_time = self.refreshing.lock(owner).await;
         let Some((version, tokens)) = self.read_tokens(owner, &key).await? else {
             return Ok(None);
         };
-        if plus(now, REFRESH_MARGIN) < tokens.access_expires_at() {
+        if plus(now, margin) < tokens.access_expires_at() {
             return Ok(Some(tokens));
         }
         match self.github.refresh(tokens.refresh()).await {
@@ -552,6 +583,19 @@ where
     ) -> Result<Unlinked, LinkError> {
         match provider {
             LinkProvider::GitHub => GithubLinks::unlink(self, owner, force, now).await,
+            _ => Err(LinkError::NotConfigured),
+        }
+    }
+
+    async fn lease(
+        &self,
+        owner: &UserId,
+        provider: LinkProvider,
+        ttl: SignedDuration,
+        now: Timestamp,
+    ) -> Result<TokenLease, LinkError> {
+        match provider {
+            LinkProvider::GitHub => GithubLinks::lease(self, owner, ttl, now).await,
             _ => Err(LinkError::NotConfigured),
         }
     }

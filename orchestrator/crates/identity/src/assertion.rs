@@ -221,6 +221,31 @@ pub fn verify(
     expect: Expect<'_>,
     now: Timestamp,
 ) -> Result<Claims, AssertionError> {
+    verify_for(keys, token, expect.issuer, Some(expect.audience), now)
+}
+
+/// [`verify`] for the issuer itself, which signed the assertion and does not know the card URL of the agent
+/// that presents it: the same checks, in the same order, **but `aud`**. The caller binds the assertion to
+/// an agent by other means (the orchestrator compares the pseudonym `sub`, which is derived per agent).
+///
+/// # Errors
+/// [`AssertionError`], naming the first check that fails.
+pub fn verify_as_issuer(
+    keys: &PublicKeys,
+    token: &str,
+    issuer: &str,
+    now: Timestamp,
+) -> Result<Claims, AssertionError> {
+    verify_for(keys, token, issuer, None, now)
+}
+
+fn verify_for(
+    keys: &PublicKeys,
+    token: &str,
+    issuer: &str,
+    audience: Option<&str>,
+    now: Timestamp,
+) -> Result<Claims, AssertionError> {
     if token.len() > MAX_ASSERTION_BYTES {
         return Err(AssertionError::Malformed);
     }
@@ -246,10 +271,10 @@ pub fn verify(
     if !claims.is_well_formed() {
         return Err(AssertionError::Claims);
     }
-    if claims.iss != expect.issuer {
+    if claims.iss != issuer {
         return Err(AssertionError::Issuer);
     }
-    if claims.aud != expect.audience {
+    if audience.is_some_and(|audience| claims.aud != audience) {
         return Err(AssertionError::Audience);
     }
     let now = now.as_second();
