@@ -23,9 +23,10 @@ use crate::types::{
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
     INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LimitAppliesTo, LimitOnExceed, LimitResource,
     LimitRule, LimitWindow, Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
-    MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
-    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_SIGNUP_HOOK_TIMEOUT_MS,
-    MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS,
+    MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
+    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
+    MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
+    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_TTL_SECS,
     MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
     MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner,
     ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
@@ -96,6 +97,8 @@ pub struct Secrets {
     pub person_signing_keys: Vec<PersonSigningKeyValue>,
     /// `links.github.clientSecret`; `None` without the section.
     pub links_github_client_secret: Option<Secret>,
+    /// `person.agents.<id>.leaseKey`, by agent id; an agent that has none has no entry.
+    pub person_lease_keys: BTreeMap<String, Secret>,
     /// `signup.hook.secret`; `None` without the hook.
     pub signup_hook_secret: Option<Secret>,
     /// `push.addressKey`; `None` without the section.
@@ -2361,6 +2364,23 @@ impl Checker<'_> {
             ),
             None => (None, Vec::new()),
         };
+        let person_lease_keys = match &cfg.person {
+            Some(person) => self.person_lease_keys(
+                person,
+                &[
+                    (&thread_tools_secret, "threadTools.secret"),
+                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
+                    (&sharing_secret, "sharing.secret"),
+                    (&sharing_previous_secret, "sharing.previousSecret"),
+                    (&person_subject_key, "person.subjectKey"),
+                    (&internal_token, "server.internal.token"),
+                    (&internal_meter_token, "server.internal.meter"),
+                    (&internal_injector_token, "server.internal.injector"),
+                ],
+                &internal_agent_tokens,
+            ),
+            None => BTreeMap::new(),
+        };
         let links_github_client_secret = match cfg.links.as_ref().and_then(|l| l.github.as_ref()) {
             Some(github) => {
                 let secret = self.resolve(&github.client_secret, "links.github.clientSecret", true);
@@ -2483,6 +2503,7 @@ impl Checker<'_> {
             person_subject_key,
             person_signing_keys,
             links_github_client_secret,
+            person_lease_keys,
             signup_hook_secret,
             push_address_key,
             push_vapid_private_key,
@@ -3212,6 +3233,60 @@ impl Checker<'_> {
         (subject, keys)
     }
 
+    /// The lease keys of `person.agents` (ADR 0064, the last slice): each as long as a key, and never the
+    /// key of another purpose or of another agent. A key that does not resolve is an error naming its
+    /// reference, never its text.
+    fn person_lease_keys(
+        &mut self,
+        person: &Person,
+        others: &[(&Option<Secret>, &str)],
+        internal_agents: &BTreeMap<String, Secret>,
+    ) -> BTreeMap<String, Secret> {
+        let mut keys: BTreeMap<String, Secret> = BTreeMap::new();
+        for (agent, entry) in &person.agents {
+            let Some(reference) = &entry.lease_key else {
+                continue;
+            };
+            let at = format!("person.agents.{}.leaseKey", crate::tree::display_key(agent));
+            let Some(secret) = self.resolve(reference, &at, true) else {
+                continue;
+            };
+            self.at_least(&secret, &at);
+            let clash = others
+                .iter()
+                .find(|(other, _)| {
+                    other
+                        .as_ref()
+                        .is_some_and(|o| o.expose() == secret.expose())
+                })
+                .map(|(_, name)| (*name).to_owned())
+                .or_else(|| {
+                    internal_agents
+                        .iter()
+                        .find(|(_, o)| o.expose() == secret.expose())
+                        .map(|(a, _)| {
+                            format!("server.internal.agents.{}", crate::tree::display_key(a))
+                        })
+                })
+                .or_else(|| {
+                    keys.iter()
+                        .find(|(_, o)| o.expose() == secret.expose())
+                        .map(|(a, _)| {
+                            format!("person.agents.{}.leaseKey", crate::tree::display_key(a))
+                        })
+                });
+            if let Some(name) = clash {
+                self.invalid(
+                    &at,
+                    format!("is the same as {name}: each key has one purpose and one holder"),
+                );
+            } else {
+                keys.insert(agent.clone(), secret);
+            }
+        }
+        keys
+    }
+
     /// `person` (ADR 0064): the address, the ids and the lifetime. The keys are resolved with the
     /// secrets.
     fn person(&mut self, cfg: &Config, person: &Person) {
@@ -3272,6 +3347,14 @@ impl Checker<'_> {
                 self.invalid(
                     format!("person.agents.{id}"),
                     "the agent id is empty or has space around it",
+                );
+            }
+            if agent.lease_key.is_some()
+                && cfg.links.as_ref().and_then(|l| l.github.as_ref()).is_none()
+            {
+                self.invalid(
+                    format!("person.agents.{id}.leaseKey"),
+                    "needs links.github: a lease is of the token a person linked there",
                 );
             }
             let mut claims = BTreeSet::new();
@@ -3647,6 +3730,15 @@ impl Checker<'_> {
                     "expected an http:// or https:// URL with a host, without credentials, query, fragment or trailing slash",
                 );
             }
+        }
+        if !(MIN_GITHUB_LEASE_TTL_SECS..=MAX_GITHUB_LEASE_TTL_SECS).contains(&github.lease_ttl_secs)
+        {
+            self.invalid(
+                "links.github.leaseTtlSecs",
+                format!(
+                    "expected {MIN_GITHUB_LEASE_TTL_SECS} to {MAX_GITHUB_LEASE_TTL_SECS} seconds"
+                ),
+            );
         }
         let uris = &github.redirect_uris;
         if uris.is_empty() || uris.len() > MAX_LINK_REDIRECT_URIS {

@@ -88,7 +88,7 @@ pub use devices::{
 };
 pub use identity::{IdentitySettings, LinkSource};
 pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
-pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
+pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks};
 pub use memory::{
     DEFAULT_MEMORY_PAGE, MAX_MEMORY_AGENT_BYTES, MAX_MEMORY_AGENTS, MAX_MEMORY_PAGE, MemoryPage,
     MemoryRefusal, PersonMemorySettings, PersonMemoryStore,

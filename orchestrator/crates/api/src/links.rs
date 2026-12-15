@@ -252,6 +252,10 @@ pub(crate) fn link_problem(refusal: &LinkFlowError) -> (Problem, Option<u64>) {
         LinkFlowError::NotConfigured => (StatusCode::NOT_FOUND, None, None),
         LinkFlowError::UnknownFlow => (StatusCode::NOT_FOUND, Some("unknown_flow"), None),
         LinkFlowError::AccountTaken => (StatusCode::CONFLICT, Some("account_taken"), None),
+        // only the lease route of the thread-tools surface reaches these two; mapped here so that a
+        // refusal of the flow is never a 500
+        LinkFlowError::NotLinked => (StatusCode::NOT_FOUND, Some("not_linked"), None),
+        LinkFlowError::NeedsRelink => (StatusCode::CONFLICT, Some("needs_relink"), None),
         LinkFlowError::RedirectNotListed => (
             StatusCode::UNPROCESSABLE_ENTITY,
             Some("redirect_not_listed"),

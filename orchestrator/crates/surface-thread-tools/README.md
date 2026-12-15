@@ -39,6 +39,10 @@ These sections of it are not on this page:
 - API at a glance
 - Tests
 
+## The lease of a GitHub token (ADR 0064, the last slice)
+
+`ThreadToolsConfig::with_github_lease(GithubLease)` mounts `POST /thread-tools/{threadId}/person/lease` on the machine router. A coder sends its lease key (`person.agents.<id>.leaseKey`, a bearer) and the person's assertion for the job. The key names the agent, in constant time. The route checks the assertion: this orchestrator's own, inside its times, `thr` equal to the path. Then the application checks the thread, the agent, the pseudonym `sub` for the thread's owner, the job and the link (`App::lease_github_token`). It answers `{token, tokenType, expiresAt}` with `Cache-Control: no-store`, or one of the refusals of [the lease page](../../../docs/api/person-v1/the-lease.md). The token, the key and the assertion are in no log. The call into the application is `Box::pin`ned. `tests/lease.rs` runs every case over a real port, and `tests/lease_logs.rs` looks for the token in every log line.
+
 ## The keys of `identity/v1` (ADR 0064, slice 2)
 
 `ThreadToolsConfig::with_identity_jwks` mounts `GET /identity/v1/jwks.json` on the machine router: no token, a `Host` that must be on the allowed list (else `421`), `Cache-Control: public, max-age=300` and `application/jwk-set+json`. Without the call the route does not exist. `tests/jwks.rs` runs it.

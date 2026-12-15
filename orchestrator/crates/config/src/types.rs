@@ -2914,6 +2914,12 @@ pub struct PersonAgent {
     /// only `github`: the account the person linked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claims: Vec<PersonClaim>,
+    /// The key this agent redeems the lease of a person's GitHub token with (ADR 0064, the last slice): a
+    /// secret of at least 32 bytes, sent as `Authorization: Bearer` to `POST /thread-tools/{threadId}/person/lease` with
+    /// the person's assertion. **Never the same as another key of the file.** Absent: the agent cannot lease
+    /// a token. It needs `links.github`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease_key: Option<SecretRef>,
 }
 
 /// A claim an agent may be told beyond the pseudonym (ADR 0064). Closed: a new claim is a new word.
@@ -3253,6 +3259,23 @@ pub struct LinksGithub {
     /// is also a callback URL of the GitHub App.
     #[schemars(length(min = 1, max = 8))]
     pub redirect_uris: Vec<String>,
+    /// Seconds a lease of the person's access token lasts, 60 to 3600 (default 600; ADR 0064, the last slice).
+    /// A coder that redeems a lease may use the token until then and asks again after. The token is
+    /// refreshed first when it would end sooner. It is used only when an agent has a `person.agents.<id>.leaseKey`.
+    #[serde(default = "default_github_lease_ttl_secs")]
+    #[schemars(range(min = 60, max = 3600))]
+    pub lease_ttl_secs: u64,
+}
+
+/// The fewest seconds a lease of a token lasts.
+pub const MIN_GITHUB_LEASE_TTL_SECS: u64 = 60;
+/// The most seconds a lease of a token lasts.
+pub const MAX_GITHUB_LEASE_TTL_SECS: u64 = 3600;
+/// The lifetime of a lease when `links.github.leaseTtlSecs` is not set.
+pub const DEFAULT_GITHUB_LEASE_TTL_SECS: u64 = 600;
+
+fn default_github_lease_ttl_secs() -> u64 {
+    DEFAULT_GITHUB_LEASE_TTL_SECS
 }
 
 fn default_github_web_url() -> String {

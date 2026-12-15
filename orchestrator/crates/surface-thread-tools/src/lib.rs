@@ -44,6 +44,7 @@
 mod ask;
 mod guard;
 mod jwks;
+mod lease;
 mod provider;
 mod read;
 mod relay;
@@ -75,6 +76,10 @@ pub use ask::{
 };
 pub use guard::ROUTE;
 pub use jwks::{CACHE_CONTROL as JWKS_CACHE_CONTROL, JWKS_PATH, MEDIA_TYPE as JWKS_MEDIA_TYPE};
+pub use lease::{
+    GithubLease, LEASE_ROUTE, LeaseConfigError, MAX_BODY_BYTES as LEASE_MAX_BODY_BYTES,
+    MEDIA_TYPE as LEASE_MEDIA_TYPE, lease_path,
+};
 pub use provider::{ProgressSink, ThreadToolProvider, ToolCtx};
 pub use read::{NOTICE as READ_THREAD_NOTICE, ReadTools, TOOL_NAME as READ_THREAD_TOOL_NAME};
 pub use relay::{
@@ -120,6 +125,7 @@ pub struct ThreadToolsConfig {
     tool_timeout: Duration,
     providers: Vec<Arc<dyn DynProvider>>,
     identity_jwks: Option<Arc<str>>,
+    github_lease: Option<GithubLease>,
 }
 
 impl std::fmt::Debug for ThreadToolsConfig {
@@ -130,6 +136,7 @@ impl std::fmt::Debug for ThreadToolsConfig {
             .field("tool_timeout", &self.tool_timeout)
             .field("providers", &self.providers.len())
             .field("identity_jwks", &self.identity_jwks.is_some())
+            .field("github_lease", &self.github_lease)
             .finish()
     }
 }
@@ -162,6 +169,7 @@ impl ThreadToolsConfig {
             tool_timeout: DEFAULT_TOOL_TIMEOUT,
             providers: Vec::new(),
             identity_jwks: None,
+            github_lease: None,
         })
     }
 
@@ -189,6 +197,14 @@ impl ThreadToolsConfig {
         self
     }
 
+    /// Serves the lease of a person's GitHub token (`identity/v1`, ADR 0064) at [`LEASE_ROUTE`], to the agents
+    /// that hold a lease key, behind the same `Host` check as the tools. Without it the route does not exist.
+    #[must_use]
+    pub fn with_github_lease(mut self, lease: GithubLease) -> Self {
+        self.github_lease = Some(lease);
+        self
+    }
+
     /// Adds a provider of tools. Its tools come after the built-in ones and after those of the
     /// providers added before it.
     #[must_use]
@@ -213,7 +229,10 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: ThreadToolsConfig) -> SurfaceR
         tool_timeout,
         providers,
         identity_jwks,
+        github_lease,
     } = config;
+    let lease_app = Arc::clone(&app);
+    let lease_hosts = github_lease.as_ref().map(|_| allowed_hosts.clone());
     let jwks_hosts = identity_jwks.as_ref().map(|_| allowed_hosts.clone());
     let settings = Arc::new(Settings {
         providers,
@@ -244,8 +263,12 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: ThreadToolsConfig) -> SurfaceR
     let router = Router::new().route_service(ROUTE, service);
     let guard = from_fn_with_state(GuardState { app, keys }, guard::require_grant::<P>);
     let routes = SurfaceRoutes::new().machine(router, guard);
-    match (identity_jwks, jwks_hosts) {
+    let routes = match (identity_jwks, jwks_hosts) {
         (Some(jwks), Some(hosts)) => jwks::mount(routes, jwks, hosts),
+        _ => routes,
+    };
+    match (github_lease, lease_hosts) {
+        (Some(lease), Some(hosts)) => lease::mount(routes, lease_app, lease, hosts),
         _ => routes,
     }
 }
