@@ -25,6 +25,8 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { type ChildOf, childOf } from "@/features/sessions/lib/cards";
 import { subagentStateWords } from "@/features/sessions/lib/words";
 import { ShareMark } from "@/features/sharing/components/share-chip";
+import { TemporaryMark } from "@/features/temporary/components/temporary-mark";
+import { isTemporary } from "@/features/temporary/lib/temporary";
 import type { ArrangeAction } from "@/features/threads/hooks/use-threads";
 import { actionsFor, type RowAction, type Section } from "@/features/threads/lib/rail";
 import type { ApiThread } from "@/lib/api/types";
@@ -243,6 +245,7 @@ export function ThreadRow({
         {fork ? <span className="sr-only"> (fork)</span> : null}
         {helper ? <span className="sr-only"> (subagent)</span> : null}
       </span>
+      {isTemporary(thread) ? <TemporaryMark /> : null}
       {thread.share ? <ShareMark share={thread.share} /> : null}
       {helper ? (
         words ? (

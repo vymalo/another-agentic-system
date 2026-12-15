@@ -249,6 +249,7 @@ pub mod chat_table {
         unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
         unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
+        unary report_answer = "reportAnswer" Post "/api/answer-reports" query [] headers [] body true;
         unary list_my_cloud_agents = "listMyCloudAgents" Get "/api/cloud-agents" query [] headers [] body false;
         unary get_cloud_agent_offer = "getCloudAgentOffer" Get "/api/cloud-agents/offer" query [] headers [] body false;
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;

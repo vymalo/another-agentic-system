@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BellIcon,
   CalendarClockIcon,
   ChartNoAxesColumnIcon,
   ChevronsUpDownIcon,
@@ -40,6 +41,7 @@ export const USAGE_LABEL = "Usage";
 export const TOOL_SERVERS_LABEL = "My tool servers";
 export const PROMPTS_LABEL = "My prompts";
 export const SCHEDULES_LABEL = "My schedules";
+export const NOTIFICATIONS_LABEL = "Notifications";
 export const TEAMS_LABEL = "My teams";
 export const LANGUAGE_LABEL = "Language";
 
@@ -192,6 +194,13 @@ export function AccountMenu() {
             <Link href="/schedules" className="text-foreground no-underline">
               <CalendarClockIcon aria-hidden="true" />
               {SCHEDULES_LABEL}
+            </Link>
+          </DropdownMenuItem>
+          {/* a deployment that sends no push answers the page in words */}
+          <DropdownMenuItem asChild>
+            <Link href="/notifications" className="text-foreground no-underline">
+              <BellIcon aria-hidden="true" />
+              {NOTIFICATIONS_LABEL}
             </Link>
           </DropdownMenuItem>
           {/* a deployment without team presets answers the page in words (a 404 of the list) */}

@@ -106,6 +106,8 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0066_person_profiles.sql",
         "0067_api_key_authentication.sql",
         "0068_thread_import.sql",
+        "0069_answer_reports.sql",
+        "0070_temporary_threads.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -439,9 +441,10 @@ impl PgStore {
         let inserted = query(
             "INSERT INTO threads (id, owner, title, description, agent_id, release, state, job, \
              version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, \
-             rail_parent, rail_rank, title_terms, description_terms, child_of, child_session) \
+             rail_parent, rail_rank, title_terms, description_terms, child_of, child_session, \
+             temporary) \
              VALUES ($1, $2, $3, $13, $4, $5, $6, $7, 1, $9, $8, $8, $10, $11, $12, $14, $15, \
-             array_to_tsvector($16::text[]), array_to_tsvector($17::text[]), $18, $19)",
+             array_to_tsvector($16::text[]), array_to_tsvector($17::text[]), $18, $19, $20)",
         )
         .bind(new.id.0)
         .bind(new.owner.as_str())
@@ -464,6 +467,7 @@ impl PgStore {
         ))
         .bind(new.child_of.as_ref().map(|of| of.thread.0))
         .bind(new.child_of.as_ref().map(|of| of.session.as_str()))
+        .bind(new.temporary)
         .execute(&mut *tx)
         .await;
         if let Err(e) = inserted {
@@ -2195,6 +2199,42 @@ impl ThreadStore for PgStore {
             .collect()
     }
 
+    async fn idle_temporary_threads(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> Result<Vec<IdleThread>, StoreError> {
+        let (after_at, after_id) = match after {
+            Some((at, id)) => (Some(to_db(at)), Some(id.0)),
+            None => (None, None),
+        };
+        let rows = query(
+            "SELECT id, owner, updated_at FROM threads \
+             WHERE temporary AND child_of IS NULL \
+               AND state NOT IN ('queued', 'working', 'verifying') \
+               AND updated_at < $1 \
+               AND ($2::timestamptz IS NULL OR (updated_at, id) > ($2, $3::uuid)) \
+             ORDER BY updated_at, id LIMIT $4",
+        )
+        .bind(to_db(before))
+        .bind(after_at)
+        .bind(after_id)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        rows.iter()
+            .map(|row| {
+                Ok(IdleThread {
+                    id: ThreadId(row.try_get::<_, uuid::Uuid>("id").map_err(store_err)?),
+                    owner: UserId::new(&row.try_get::<_, String>("owner").map_err(store_err)?),
+                    updated_at: get_ts(row, "updated_at")?,
+                })
+            })
+            .collect()
+    }
+
     async fn idle_threads_with_files(
         &self,
         before: Timestamp,
@@ -3149,6 +3189,118 @@ impl ThreadStore for PgStore {
         .map_err(store_err)
     }
 
+    async fn add_answer_report(&self, r: &orch_ports::AnswerReport) -> Result<(), StoreError> {
+        query(
+            "INSERT INTO answer_reports (id, owner, home, thread_id, seq, run_id, model, billing_id, \
+                                        kind, note, question_text, answer_text, created_at, delete_after) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+        )
+        .bind(r.id)
+        .bind(r.owner.as_str())
+        .bind(r.home.as_str())
+        .bind(r.thread_id.map(|t| t.0))
+        .bind(r.seq)
+        .bind(r.run_id.clone())
+        .bind(r.model.clone())
+        .bind(r.billing_id.clone())
+        .bind(r.kind.as_str())
+        .bind(r.note.clone())
+        .bind(r.question_text.as_str())
+        .bind(r.answer_text.as_str())
+        .bind(to_db(r.created_at))
+        .bind(to_db(r.delete_after))
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(store_err)
+    }
+
+    async fn answer_reports_of(
+        &self,
+        owner: &orch_core::UserId,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::AnswerReport>, StoreError> {
+        type Row = (
+            uuid::Uuid,
+            String,
+            Option<uuid::Uuid>,
+            Option<i64>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+            Option<String>,
+            String,
+            String,
+            Timestamp,
+            Timestamp,
+        );
+        let rows = query_as::<Row>(
+            "SELECT id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
+                    answer_text, created_at, delete_after \
+             FROM answer_reports WHERE owner = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+        )
+        .bind(owner.as_str())
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        rows.into_iter()
+            .map(|r| {
+                let (id, home, thread, seq, run_id, model, billing_id, kind, note, q, a, at, due) =
+                    r;
+                Ok(orch_ports::AnswerReport {
+                    id,
+                    owner: owner.clone(),
+                    home: orch_ports::ReportHome::parse(&home)
+                        .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+                    thread_id: thread.map(ThreadId),
+                    seq,
+                    run_id,
+                    model,
+                    billing_id,
+                    kind: orch_ports::ReportKind::parse(&kind)
+                        .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+                    note,
+                    question_text: q,
+                    answer_text: a,
+                    created_at: at,
+                    delete_after: due,
+                })
+            })
+            .collect()
+    }
+
+    async fn delete_expired_answer_reports(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        // the oldest due rows first (`answer_reports_due_idx`), locked without waiting: a row another
+        // replica's sweep holds is left to it
+        query(
+            "WITH c AS ( \
+               SELECT id FROM answer_reports WHERE delete_after <= $1 \
+               ORDER BY delete_after, id LIMIT $2 FOR UPDATE SKIP LOCKED) \
+             DELETE FROM answer_reports WHERE id IN (SELECT id FROM c)",
+        )
+        .bind(to_db(now))
+        .bind(i64::from(limit))
+        .execute(&self.pool)
+        .await
+        .map(|r| u32::try_from(r.rows_affected()).unwrap_or(u32::MAX))
+        .map_err(store_err)
+    }
+
+    async fn erase_answer_reports_of(&self, owner: &orch_core::UserId) -> Result<u64, StoreError> {
+        query("DELETE FROM answer_reports WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&self.pool)
+            .await
+            .map(|r| r.rows_affected())
+            .map_err(store_err)
+    }
+
     async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
         query(
             "WITH c AS ( \
@@ -3246,7 +3398,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 68);
+        assert_eq!(migrator.migrations().len(), 70);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

@@ -3,6 +3,10 @@
 //! person's own delete (ADR 0043): the log, the files, the search index and the notifications go,
 //! and a fork it was copied into is kept.
 //!
+//! The same pass erases the **temporary chats** (the thread's `temporary` flag, issue #335) that no one
+//! has touched for [`TEMPORARY_THREAD_HOURS`], whatever the retention says, through the same erase:
+//! the edits and child sessions of a thread go with it, and its usage stays (ADR 0043).
+//!
 //! A pass reads the idle threads oldest first ([`ThreadStore::idle_threads`](orch_ports::ThreadStore::idle_threads)),
 //! a batch at a time after a cursor, so a thread the delete refuses (a running ask) never holds up
 //! the ones behind it. It runs once when the process starts and then every hour, in the `worker`
@@ -53,6 +57,8 @@ pub trait IdleSweep: Send + Sync + 'static {
 pub const DEFAULT_THREAD_SWEEP_INTERVAL_SECS: u64 = 600;
 /// Default of [`ThreadSweepConfig::batch`]: threads read and erased at a time.
 pub const DEFAULT_THREAD_SWEEP_BATCH: u32 = 100;
+/// How long a temporary chat is kept after its last activity, hours: a day.
+pub const TEMPORARY_THREAD_HOURS: i64 = 24;
 /// The most batches one pass takes; a pass that has not caught up leaves the rest for the next.
 const MAX_BATCHES_PER_PASS: u32 = 1000;
 
@@ -104,11 +110,48 @@ impl<A: IdleSweep> ThreadSweepWorker<A> {
     }
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
-        let days = i64::from(self.app.retention_days());
         let now = self.app.ports().clock().now();
-        let Ok(before) = now.checked_sub(jiff::SignedDuration::from_hours(24 * days)) else {
-            return 0;
-        };
+        let days = i64::from(self.app.retention_days());
+        let mut erased = 0_u64;
+        // A temporary chat goes first and after a day, whatever the retention says: a thread that
+        // is both is erased once, by whichever pass finds it first.
+        if let Ok(before) =
+            now.checked_sub(jiff::SignedDuration::from_hours(TEMPORARY_THREAD_HOURS))
+        {
+            let n = self.erase_before(before, Kind::Temporary, shutdown).await;
+            if n > 0 {
+                tracing::info!(
+                    threads = n,
+                    "temporary chats were erased {TEMPORARY_THREAD_HOURS} hours after their last activity"
+                );
+            }
+            erased += n;
+        }
+        if let Ok(before) = now.checked_sub(jiff::SignedDuration::from_hours(24 * days)) {
+            let n = self.erase_before(before, Kind::Retention, shutdown).await;
+            if n > 0 {
+                tracing::info!(
+                    retention_days = days,
+                    threads = n,
+                    "idle threads were erased by the retention sweep"
+                );
+            }
+            erased += n;
+        }
+        if erased > 0 {
+            self.app.erased(erased);
+        }
+        erased
+    }
+
+    /// Erases the idle threads of `kind` that nobody has touched since `before`, a batch at a
+    /// time; returns how many threads went (edits and children included).
+    async fn erase_before(
+        &self,
+        before: jiff::Timestamp,
+        kind: Kind,
+        shutdown: &CancellationToken,
+    ) -> u64 {
         let batch = self.cfg.batch.max(1);
         let store = self.app.ports().store();
         let mut erased = 0_u64;
@@ -117,7 +160,11 @@ impl<A: IdleSweep> ThreadSweepWorker<A> {
             if shutdown.is_cancelled() {
                 break;
             }
-            let idle = match store.idle_threads(before, after, batch).await {
+            let read = match kind {
+                Kind::Retention => store.idle_threads(before, after, batch).await,
+                Kind::Temporary => store.idle_temporary_threads(before, after, batch).await,
+            };
+            let idle = match read {
                 Ok(idle) => idle,
                 Err(e) => {
                     tracing::warn!(error = %report(&e), "the thread retention sweep failed");
@@ -141,14 +188,15 @@ impl<A: IdleSweep> ThreadSweepWorker<A> {
                 break;
             }
         }
-        if erased > 0 {
-            self.app.erased(erased);
-            tracing::info!(
-                retention_days = days,
-                threads = erased,
-                "idle threads were erased by the retention sweep"
-            );
-        }
         erased
     }
+}
+
+/// Which idle threads a read of the sweep asks for.
+#[derive(Clone, Copy)]
+enum Kind {
+    /// Any thread, idle for `retention.threads.days`.
+    Retention,
+    /// A temporary chat, idle for [`TEMPORARY_THREAD_HOURS`].
+    Temporary,
 }

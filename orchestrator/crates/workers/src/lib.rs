@@ -30,7 +30,7 @@ pub use purge::{
 pub use schedules::{ScheduleConfig, ScheduleFirer, ScheduleWorker};
 pub use thread_sweep::{
     DEFAULT_THREAD_SWEEP_BATCH, DEFAULT_THREAD_SWEEP_INTERVAL_SECS, IdleRefusal, IdleSweep,
-    ThreadSweepConfig, ThreadSweepWorker,
+    TEMPORARY_THREAD_HOURS, ThreadSweepConfig, ThreadSweepWorker,
 };
 pub use usage_sweep::{
     DEFAULT_USAGE_SWEEP_BATCH, DEFAULT_USAGE_SWEEP_INTERVAL_SECS, DEFAULT_USAGE_SWEEP_PAUSE_MS,

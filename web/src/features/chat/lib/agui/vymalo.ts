@@ -82,6 +82,13 @@ export const ACTOR_KEY = "vymalo.actor";
 export const TOOLS_PROP = "vymalo.tools";
 
 /**
+ * `forwardedProps["vymalo.temporary"]` on the run that creates a thread (docs/api/temporary-chat-v1.md): `true` makes it
+ * a temporary chat, erased 24 hours after its last activity with its usage kept. Fixed at creation; ignored by a run
+ * on a thread that exists, so it is sent for a new chat only.
+ */
+export const TEMPORARY_PROP = "vymalo.temporary";
+
+/**
  * ADR 0036: `forwardedProps["vymalo.send"]` on a run that carries a message while a run is open:
  * how the message is delivered. `steer` is Send (the agent reads it at its next step, or after its
  * turn), `interrupt` is Stop and send (the running task is cancelled and the message starts the

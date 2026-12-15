@@ -83,6 +83,7 @@ import {
   SEND_PROP,
   type SendMode,
   TEAM_PROP,
+  TEMPORARY_PROP,
   TOOLS_PROP,
   WHEN_KEY,
 } from "./vymalo";
@@ -351,6 +352,11 @@ export type Target = {
    */
   tools?: readonly string[] | undefined;
   /**
+   * A new chat is temporary (docs/api/temporary-chat-v1.md): sent as `forwardedProps["vymalo.temporary"]` on the run
+   * that creates the thread, and only then. Absent for an open thread: a thread's flag is fixed when it is made.
+   */
+  temporary?: boolean | undefined;
+  /**
    * The team preset a new chat starts with (ADR 0074): sent as `forwardedProps["vymalo.team"]` on the run that creates the
    * thread, and only then. Absent for an open thread: a team is formed once.
    */
@@ -427,6 +433,12 @@ export type ThreadAgentOptions = {
    * the thread opens at its end and says so (`HistoryView.anchorMissed`).
    */
   anchor?: () => number | undefined;
+  /**
+   * The id of this device as the person's push device (ADR 0077, docs/api/notifications-v1.md "Presence"), asked for each time the
+   * owner's connect stream is opened: sent as `deviceId` (the header `X-Vymalo-Device`), so that device gets no push for a
+   * thread it shows. Absent, or returning undefined: the device is not registered and sends none. Not sent on a share link.
+   */
+  deviceId?: () => string | undefined;
   /** Delay before reconnect attempt `attempt` (0-based), in ms. */
   backoff?: (attempt: number) => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -734,7 +746,12 @@ export class ThreadAgent extends AbstractAgent {
     const resume = cursor > 0 ? { lastEventId: cursor } : {};
     const source = this.options.source;
     if (!source) {
-      return this.rpc.frames("connectThread", { threadId: this.threadId, ...resume }, options);
+      const deviceId = this.options.deviceId?.();
+      return this.rpc.frames(
+        "connectThread",
+        { threadId: this.threadId, ...(deviceId ? { deviceId } : {}), ...resume },
+        options,
+      );
     }
     const args = { token: source.token, ...resume };
     return source.audience === "public"
@@ -1679,7 +1696,7 @@ export class ThreadAgent extends AbstractAgent {
     send: SendMode | undefined,
     signal: AbortSignal,
   ): Promise<BaseEvent> {
-    const { agentId, release, tools, team, tier, model, effort } = this.options.target();
+    const { agentId, release, tools, team, temporary, tier, model, effort } = this.options.target();
     if (!agentId) throw new SendError("Choose an agent first.", undefined, !!action);
     const resume = input.resume?.length ? input.resume : undefined;
     // The orchestrator owns the history: it wants the one new user message, or the `resume`
@@ -1739,6 +1756,8 @@ export class ThreadAgent extends AbstractAgent {
                   : {}),
               // the servers of a new chat ride the run that creates it; an action carries nothing else
               ...(tools?.length && !action ? { [TOOLS_PROP]: [...tools] } : {}),
+              // a temporary chat is made so by the run that creates it (docs/api/temporary-chat-v1.md); no member otherwise
+              ...(temporary && !action ? { [TEMPORARY_PROP]: true } : {}),
               // the preset of a new chat (ADR 0074); the orchestrator forms the team in the commit of the first message
               ...(team && !action ? { [TEAM_PROP]: team } : {}),
               // how a message sent while a run is open is delivered (ADR 0036); no member otherwise
