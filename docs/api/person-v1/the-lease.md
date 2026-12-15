@@ -68,13 +68,13 @@ Content-Type: application/json
 
 The answer is the answer of a lease, with a new `renewal`. The body is at most 8 KiB and holds the one member `renewal`.
 
-The handle is an Ed25519 JWS signed with the keys of the assertion and published in the same JWKS. Its header is `{"alg":"EdDSA","typ":"lease-renewal+jwt","kid":…}`, so it is never read as an assertion, nor an assertion as a handle. Its claims are `iss`, `sub` (the person's pseudonym for the agent, as in the assertion), `thr`, `job`, `caller`, `depth`, `ori` (when the first lease of the chain was made), `iat` and `exp`. It holds no token, no login and no owner. Its `exp` is the end of the lease it came with, with no skew: a handle is no good at the second its lease ends.
+The handle is an Ed25519 JWS signed with the keys of the assertion and published in the same JWKS. Its header is `{"alg":"EdDSA","typ":"lease-renewal+jwt","kid":…}`, so it is never read as an assertion, nor an assertion as a handle. Its claims are `iss`, `sub`, `thr`, `job`, `caller`, `depth`, `ori`, `iat` and `exp`. `sub` is the person's pseudonym for the agent, as in the assertion. `ori` is when the first lease of the chain began. It holds no token, no login and no owner. Its `exp` is the end of the lease it came with, with no skew: a handle is no good at the second its lease ends.
 
 The orchestrator checks, in order:
 
 1. The rate limit and the lease key, as for a lease.
 2. The handle: its form, signature, `iss` and times, and `renewal` is on. The `thr` is the `{threadId}` of the path. `ori` is no more than `links.github.leaseRenewMaxSecs` ago.
-3. Every check of a lease that does not need the assertion, made again from the store: the thread is the agent's (or the ask is at that depth), `sub` is the pseudonym of that agent and the thread's **owner**, the job is the thread's current one and the thread is not finished, the link is `linked` and the token can be used.
+3. Every check of a lease that does not need the assertion, made again from the store. The thread is the agent's, or the ask is at that depth. `sub` is the pseudonym of that agent and the thread's **owner**. The job is the thread's current one, and the thread is not finished. The link is `linked`, and the token can be used.
 
 Steps 2 and 3 are one answer, `403 lease_refused`, for every handle that is not accepted. An agent that is refused with `403` falls back to a lease with an assertion, when it still holds a valid one. `409 job_over`, `404 not_linked`, `409 needs_relink` and `503` are as for a lease.
 
@@ -82,7 +82,7 @@ The handle **rotates**: each answer carries a new one, with the same `ori`. The 
 
 ### Rate limit
 
-*Draft, 2026-12-15.* Each lease key may make `links.github.leaseRatePerMinute` requests a minute, a lease and a renewal together (default 30; a token bucket with that burst). The next request is `429`, `code` `rate_limited`, with `Retry-After` in whole seconds, and nothing of the person is read. A request that presents no known key takes from one bucket shared by all such requests, of the same size. It answers `401` until the bucket is empty and `429` after, so guessing keys is slowed and cannot use up the requests of a real key. Each orchestrator replica counts in its own memory.
+*Draft, 2026-12-15.* Each lease key may make `links.github.leaseRatePerMinute` requests a minute, a lease and a renewal together (default 30; a token bucket with that burst). The next request is `429`, `code` `rate_limited`, with `Retry-After` in whole seconds, and nothing of the person is read. A request that presents no known key takes from one bucket shared by all such requests, of the same size. It answers `401` until the bucket is empty, then `429`. This slows guessing and cannot use up the requests of a real key. Each orchestrator replica counts in its own memory.
 
 ### Refusals
 
