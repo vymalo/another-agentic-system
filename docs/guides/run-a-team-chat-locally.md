@@ -124,16 +124,17 @@ For this run you read:
 
 ## See who spoke
 
-Each member's turn is a sub-agent in the AG-UI stream, and its words carry `metadata["vymalo.member"]`. The `vymalo.team` card lists the members and the lead ([the team frame](../api/team-frame-v1.md)). To print them:
+The `vymalo.team` card lists the members and the lead ([the team frame](../api/team-frame-v1.md)). A member's turn is a sub-agent in the AG-UI stream, and it carries `metadata["vymalo.member"]`. To print them:
 
 ```sh [terminal]
-rpc_events connectThread threadId="$THREAD" mode=run | jq -c 'select(.type == "SUBAGENT_STARTED" or .type == "TEXT_MESSAGE_START") | {type, member: .metadata["vymalo.member"]}'
+rpc_events connectThread threadId="$THREAD" mode=run | jq -c 'select(.type == "SUBAGENT_STARTED") | {member: .metadata["vymalo.member"]}'
 ```
 
-`dev/team-e2e.sh` asserts that the order is planner, writer, reviewer.
+On this stack the stream shows the label for the lead's turn only. The later members' turns are not in this replay, and the lead's words carry no label. Read who said what in the log instead: each `agent_message` is the member's final words, in order. `dev/team-e2e.sh` asserts the lead's label and the order of the words in the log.
 
 ## What this example does not show
 
+- **The label of the later members.** See the section above. It is an open question for the owner.
 - **The web does not draw the member label yet.** The stream carries it, and the web does not read it ([the web of a team](../api/team-web-v1.md#not-drawn-yet)). The chat shows the agent's name, not the member's.
 - **`read_thread` and the team summary.** A member reads the thread with the `read_thread` tool, which an agent calls over MCP. A WireMock agent calls no tool, and a summary needs 50 events and a utility model. The tool is tested in Rust ([Reading a team's thread](../api/team-reading-v1.md)).
 - **The members' own tokens.** Only the lead's agent may call the team tools today.
