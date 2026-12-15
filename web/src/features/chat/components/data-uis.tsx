@@ -7,6 +7,7 @@ import {
   activityPartName,
   PURPOSE_PART,
   parseError,
+  parseLimit,
   parseStatus,
 } from "@/features/chat/lib/agui/vymalo";
 import { SessionCard } from "@/features/sessions/components/session-card";
@@ -15,6 +16,7 @@ import { HandoffCardView } from "@/features/teams/components/handoff-card";
 import { ACTIVITY_CHECKPOINT, ACTIVITY_HANDOFF } from "@/features/teams/lib/cards";
 import { TrustedRequestCard } from "@/features/trusted/components/trusted-request";
 import { ErrorCallout, FailedCallout } from "./parts/error-callout";
+import { LimitNote } from "./parts/limit-note";
 import { SurfaceActivity } from "./surface/surface-activity";
 
 /*
@@ -43,6 +45,15 @@ const ErrorDataUI = makeAssistantDataUI<unknown>({
   render: ({ data }) => {
     const error = parseError(data);
     return error ? <ErrorCallout data={error} /> : null;
+  },
+});
+
+/** `vymalo.limit`: a limit deferred the run to the turn of its window, or stopped it mid-run. */
+const LimitDataUI = makeAssistantDataUI<unknown>({
+  name: activityPartName(ACTIVITY.limit),
+  render: ({ data }) => {
+    const limit = parseLimit(data);
+    return limit ? <LimitNote data={limit} /> : null;
   },
 });
 
@@ -118,6 +129,7 @@ export function DataUIs() {
     <>
       <StatusDataUI />
       <ErrorDataUI />
+      <LimitDataUI />
       <ActorDataUI />
       <PurposeDataUI />
       <JobDataUI />

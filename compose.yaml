@@ -73,9 +73,14 @@ x-orchestrator: &orchestrator
     - orchestrator-artifacts:/var/lib/orchestrator/artifacts
     # The orchestrator's own leaf (`leaf` of dev/orchestrator.yaml, ADR 0126), made by `leaf-init`.
     - orchestrator-leaf:/etc/orchestrator/leaf:ro
+    # The dev CA of the mock push service (`push` of dev/orchestrator.yaml, dev/notify-e2e.sh), made by `mock-push-init`: the only root `SSL_CERT_FILE` names.
+    - mock-push-tls:/etc/orchestrator/push-tls:ro
   depends_on:
     # The leaf exists before the orchestrator starts, and the shim its model calls go through is up.
     leaf-init:
+      condition: service_completed_successfully
+    # The dev CA of the mock push service exists before the orchestrator reads `SSL_CERT_FILE`.
+    mock-push-init:
       condition: service_completed_successfully
     model-unwrap:
       condition: service_healthy
@@ -123,6 +128,13 @@ x-orchestrator-env: &orchestrator-env
   # mock journals and dev/tools-e2e.sh reads, and looks for in everything the system says (it must never be there). Every role reads them.
   WEBSEARCH_TOKEN: dev-search-token # local development only
   WEBSEARCH_TENANT: dev-tenant-5c1f0a7e # local development only
+  # Push notifications (`push` of dev/orchestrator.yaml, ADR 0077, dev/notify-e2e.sh): the key the digest of a device's address is made with (at least
+  # 32 bytes) and the VAPID private key (32 octets, base64url). Both are made up for this stack: a real deployment makes its own (`npx web-push
+  # generate-vapid-keys`). EVERY role gets them (every role checks the section). `SSL_CERT_FILE` makes the dev CA of `mock-push` the one root the
+  # orchestrator trusts for https (nothing else of this stack is https); it is for this stack only.
+  PUSH_ADDRESS_KEY: dev-push-address-key-0123456789abcdef0123456789abcdef # local development only
+  PUSH_VAPID_KEY: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA # local development only: the test key of the crate's tests, never a real one
+  SSL_CERT_FILE: /etc/orchestrator/push-tls/ca.pem
   # No ORCH_SURFACES and no AUTH_DEV_USER: the surfaces are in the file, and the identity is the token oauth2-proxy forwards (or a
   # script's own), validated against the keys of `mock-oidc` (`auth.mode: jwt` of dev/orchestrator.yaml). The legacy chat API surface was removed on 2026-09-30: naming `chat-api` stops the orchestrator at startup
   # (see orchestrator/bin/orchestrator/README.md).
@@ -489,7 +501,7 @@ services:
   mock-team:
     <<: *wiremock
     ports:
-      - "127.0.0.1:${MOCK_TEAM_PORT:-8105}:8080"
+      - "127.0.0.1:${MOCK_TEAM_PORT:-8108}:8080"
     volumes:
       - ./dev/wiremock/team/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/team/__files:/home/wiremock/__files:ro
@@ -504,6 +516,7 @@ services:
       - ./dev/mcp-tokens.yaml:/etc/orchestrator/mcp-tokens.yaml:ro
       - orchestrator-artifacts:/var/lib/orchestrator/artifacts
       - orchestrator-leaf:/etc/orchestrator/leaf:ro
+      - mock-push-tls:/etc/orchestrator/push-tls:ro
     environment:
       <<: *orchestrator-env
       # `all` (control plane and dispatcher in one process) unless the split profile is in use, where
@@ -799,6 +812,42 @@ services:
         aliases: [mock-mcp-search.strangers.test]
     ports:
       - "127.0.0.1:${MOCK_MCP_SEARCH_PORT:-8096}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 2s
+
+  # The TLS of the mock push service: a throwaway CA and a certificate for `mock-push`, in a volume, once. The CA's key is deleted when the
+  # certificate is signed. Dev only. No profile of its own, like `leaf-init`: the orchestrator waits for it too (it trusts the CA).
+  mock-push-init:
+    build:
+      context: ./dev/mock-push
+    image: another-agentic-system/mock-push:dev
+    user: "0:0" # writes the volume; the files are made readable by every user
+    entrypoint: ["sh", "/app/init-tls.sh", "/tls"]
+    volumes:
+      - mock-push-tls:/tls
+    restart: "no"
+
+  # A mock Web Push service (dev/mock-push, dev/README.md "Mock push service"): https at https://mock-push:8443 with the certificate of
+  # `mock-push-init`, the push service a device of dev/notify-e2e.sh points at. It verifies the VAPID token and the aes128gcm body of every push,
+  # decrypts it for a device the script registered with it, and records what it got (GET /__admin/deliveries). The host `mock-push` is the one
+  # `push.webPush.testOnlyEgressAllow` of dev/orchestrator.yaml names, so that it passes the egress guard of ADR 0046 although it resolves to a private
+  # address. From the host: https://127.0.0.1:8107 with `--cacert` the CA (`docker compose cp`, dev/README.md).
+  mock-push:
+    profiles: [app]
+    build:
+      context: ./dev/mock-push
+    image: another-agentic-system/mock-push:dev
+    depends_on:
+      mock-push-init:
+        condition: service_completed_successfully
+    volumes:
+      - mock-push-tls:/tls:ro
+    ports:
+      - "127.0.0.1:${MOCK_PUSH_PORT:-8107}:8443"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 5s
@@ -1261,6 +1310,8 @@ volumes:
   orchestrator-artifacts:
   # The dev leaf of the orchestrator (`leaf-init`).
   orchestrator-leaf:
+  # The dev CA and the certificate of the mock push service (`mock-push-init`).
+  mock-push-tls:
   coder-postgres-data:
   agents-postgres-data:
   git-data:

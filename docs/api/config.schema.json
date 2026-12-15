@@ -1584,6 +1584,11 @@
       ],
       "type": "string"
     },
+    "PersonMemory": {
+      "additionalProperties": false,
+      "description": "A person's memory (ADR 0091). The section as a whole is off until it is written, and it has no key today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added without changing the file's shape. The limits (200 notes of 1,024 bytes) are the contract's, not keys.",
+      "type": "object"
+    },
     "PersonSigning": {
       "additionalProperties": false,
       "description": "The Ed25519 keys of `person`: one signs, the others stay published.",
@@ -1885,6 +1890,19 @@
           "maxLength": 256,
           "minLength": 8,
           "type": "string"
+        },
+        "testOnly": {
+          "default": false,
+          "description": "**For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.",
+          "type": "boolean"
+        },
+        "testOnlyEgressAllow": {
+          "description": "**For a development or test stack only.** Exact host names (`mock-push`, never an address or a `*.` entry) that the egress guard of ADR 0046 lets a push endpoint name even when they resolve to a private address: the one host of a mock push service on the stack's own network. Default none. **Refused unless `testOnly` is `true`**, and refused when `server.environment` is `production`. The guard is not weakened for any other host: `https` is still required, and every other private, loopback and link-local address is still refused. At most 8 entries.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
         },
         "vapidPrivateKey": {
           "$ref": "#/$defs/SecretRef",
@@ -3348,6 +3366,10 @@
         "waitMaxSecs": 3600
       },
       "description": "The MCP server surface (ADR 0019)."
+    },
+    "memory": {
+      "$ref": "#/$defs/PersonMemory",
+      "description": "A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which agents may read and write them. **Off unless the section is written**: absent, no store is read, no note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may write notes, and every agent still has no grant until the person gives one."
     },
     "models": {
       "$ref": "#/$defs/Models",

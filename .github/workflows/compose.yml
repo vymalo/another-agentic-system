@@ -132,7 +132,7 @@ jobs:
       - name: Start the infrastructure and the mocks
         run: docker compose up -d --wait postgres mock-agent mock-agent-releases mock-verifier mock-registry mock-researcher mock-browser mock-usage mock-tiered mock-sessions mock-team
       - name: Every mock scenario answers as documented
-        run: dev/check-mocks.sh http://127.0.0.1:8081 http://127.0.0.1:8082 http://127.0.0.1:8083 http://127.0.0.1:8084 http://127.0.0.1:8086 http://127.0.0.1:8087 http://127.0.0.1:8088 http://127.0.0.1:8089 http://127.0.0.1:8102 http://127.0.0.1:8105
+        run: dev/check-mocks.sh http://127.0.0.1:8081 http://127.0.0.1:8082 http://127.0.0.1:8083 http://127.0.0.1:8084 http://127.0.0.1:8086 http://127.0.0.1:8087 http://127.0.0.1:8088 http://127.0.0.1:8089 http://127.0.0.1:8102 http://127.0.0.1:8108
       - name: The mock web-search MCP server (built here) and the scripted models of the agents (WireMock) answer as documented
         # `mock-persona` greets from the persona lines of an agent folder, `mock-researcher` calls the search tool and
         # names the first link of the results (dev/wiremock/model, dev/README.md, "Several agents"), and the `[mock:share]` script of
@@ -163,7 +163,7 @@ jobs:
         run: docker compose --profile app down -v
 
   # Gated on `dev`: every script it shellchecks (dev/*.sh, dev/lib, dev/coder, dev/mock-ci, dev/smee, dev/kagent) and every server
-  # it tests (dev/mock-mcp-search, dev/mock-oidc, dev/browser-auth, dev/searxng-mcp) lives there. A change to compose.yaml
+  # it tests (dev/mock-mcp-search, dev/mock-push, dev/mock-oidc, dev/browser-auth, dev/searxng-mcp) lives there. A change to compose.yaml
   # or to the orchestrator crates does not need it.
   scripts:
     needs: changes
@@ -172,7 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shellcheck the dev scripts
-        run: shellcheck dev/*.sh dev/lib/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/smee/*.sh dev/kagent/*.sh
+        run: shellcheck dev/*.sh dev/lib/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/mock-push/*.sh dev/smee/*.sh dev/kagent/*.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -180,6 +180,10 @@ jobs:
         run: |
           node --check dev/mock-mcp-search/server.mjs
           node --test dev/mock-mcp-search/server.test.mjs
+      - name: The mock push service (the VAPID token, the aes128gcm body, the device's keys) parses and passes its tests
+        run: |
+          node --check dev/mock-push/server.mjs
+          node --test dev/mock-push/server.test.mjs
       - name: The mock OIDC issuer (discovery, keys, the code flow with PKCE, client_credentials for a user, the public client with DPoP, refresh and revocation) parses and passes its tests
         run: |
           node --check dev/mock-oidc/server.mjs

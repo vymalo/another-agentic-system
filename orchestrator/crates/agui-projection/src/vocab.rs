@@ -132,6 +132,18 @@ pub const INTERRUPT_HANDOFF: &str = "handoff";
 /// `decideCheckpoint`, not a `resume`.
 pub const ACTIVITY_CHECKPOINT: &str = "vymalo.checkpoint";
 
+/// Activity type of a run a limit held (`vymalo.limit`, `docs/api/limits.md`): `deferred` to the turn of a
+/// window, or `stopped` mid-run. Its id is `limit-<seq>` and it does not `replace`. The content is
+/// `{action, code, limit, inUse, max, until?, message, at}`: `code` is the problem code a refusal of the same
+/// limit has (`over_limit`, `allowance_spent`), `until` the start time of a deferred run or the turn of the
+/// window of a stopped one, `message` the words for the person.
+pub const ACTIVITY_LIMIT: &str = "vymalo.limit";
+
+/// `RUN_ERROR.code` of a run a limit stopped mid-run, for a rule with `pause` (or `queue`): as the problem code.
+pub const CODE_OVER_LIMIT: &str = "over_limit";
+/// `RUN_ERROR.code` of a run stopped mid-run for the token allowance of a rule with `refuse`.
+pub const CODE_ALLOWANCE_SPENT: &str = "allowance_spent";
+
 /// The reason of the interrupt a pending checkpoint makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
 /// the member's name only and never the reason.

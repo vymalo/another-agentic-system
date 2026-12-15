@@ -60,6 +60,7 @@ pushed branches (`-v` matters: see [Troubleshooting](https://github.com/vymalo/a
 | The mocks' journals | http://127.0.0.1:8091/__admin/requests (the coder's model), :8094 (the model of the chat and the researcher), :8092 (GitHub), :8085 (the GitHub MCP server), :8081 (mock agent), :8083 (verifier) | What each mock was asked, and `/unmatched` for what it did not know |
 | The git remote | http://127.0.0.1:8093/local/sandbox.git | Seeded (with `local/library.git`, which only a second repository of a workspace reads); the branches the coder pushes are here, and so are the repositories it creates under `scratch/` ([Workspaces](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/dev/README.md#workspaces-github-over-mcp-and-a-github-app-the-coder-without-a-repository)). `/__repos/` lists what it holds, as JSON |
 | The mock web search | http://127.0.0.1:8096/mcp (MCP, bearer `dev-search-token`), `/__journal` | An MCP server with one canned `web_search` tool; [Mock web search (MCP)](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/dev/README.md#mock-web-search-mcp) |
+| The mock push service | https://127.0.0.1:8107 (`GET /__admin/deliveries`) | A Web Push service with the stack's own CA; [The notification scenario](#the-notification-scenario) |
 
 ### Share a chat with a developer
 
@@ -126,7 +127,11 @@ every project and directory it makes.
 
 ## A team chat
 
-Three mock agents form a team: a preset, a hand-off between members, a checkpoint you approve, and the log that says who spoke. Run `dev/team-e2e.sh`, or follow the steps by hand in [Run a team chat locally](../docs/guides/run-a-team-chat-locally.md). The mock is `dev/wiremock/team/` (`mock-team`, port `MOCK_TEAM_PORT`, 8105).
+Three mock agents form a team: a preset, a hand-off between members, a checkpoint you approve, and the log that says who spoke. Run `dev/team-e2e.sh`, or follow the steps by hand in [Run a team chat locally](../docs/guides/run-a-team-chat-locally.md). The mock is `dev/wiremock/team/` (`mock-team`, port `MOCK_TEAM_PORT`, 8108).
+
+## The notification scenario
+
+`dev/notify-e2e.sh` proves a push notification from the log of a thread to a device, on the local stack (`notify` in `dev/e2e-all.sh`). The stack has a push service of its own, `mock-push`, which speaks https with a throwaway CA. What the scenario checks, and how to read the mock by hand: [`mock-push/README.md`](mock-push/README.md).
 
 ## The full description
 

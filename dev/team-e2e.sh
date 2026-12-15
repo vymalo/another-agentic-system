@@ -33,7 +33,7 @@
 # Environment (defaults match compose.yaml on one machine):
 #   BASE_URL        http://127.0.0.1:${EDGE_PORT:-8080}, the compose `edge`
 #   AUTH_EMAIL      team@example.com
-#   MOCK_TEAM_URL   http://127.0.0.1:${MOCK_TEAM_PORT:-8105}   the agent (WireMock admin API)
+#   MOCK_TEAM_URL   http://127.0.0.1:${MOCK_TEAM_PORT:-8108}   the agent (WireMock admin API)
 #   TIMEOUT         120    seconds to wait for each step
 #
 # It EMPTIES the request journal of `mock-team` first. Needs curl and jq (and python3 for a v7 UUID; /proc or uuidgen are the fallback).
@@ -49,7 +49,7 @@ email=${AUTH_EMAIL:-team@example.com}
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
-mock=${MOCK_TEAM_URL:-http://127.0.0.1:${MOCK_TEAM_PORT:-8105}}
+mock=${MOCK_TEAM_URL:-http://127.0.0.1:${MOCK_TEAM_PORT:-8108}}
 mock=${mock%/}
 timeout=${TIMEOUT:-120}
 

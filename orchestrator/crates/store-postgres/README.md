@@ -124,3 +124,5 @@ Migration `0066_person_profiles` adds the table `person_profiles`, and `PgProfil
 Migration `0068_thread_import` adds the event kind `thread_imported` to the check on `events.kind` (`thread-import/v1`).
 
 Migration `0069_answer_reports` adds the table `answer_reports` (the reports on an answer, with the question and the answer text, kept 90 days). `PgStore` implements the four `ThreadStore` methods over it; the sweep locks with `SKIP LOCKED` as the inbox sweep does.
+
+Migration `0072_run_limited` adds the event kind `run_limited` to the check on `events.kind` (a run a limit deferred or stopped, `docs/api/limits.md`). The deferral itself is the job ledger's `deferred_until` and the delegation row's `next_attempt_at`: no column.

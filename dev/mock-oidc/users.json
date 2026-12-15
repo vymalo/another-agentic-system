@@ -144,6 +144,18 @@
       "roles": [
         "user"
       ]
+    },
+    "notify@example.com": {
+      "name": "Notify E2E",
+      "roles": [
+        "user"
+      ]
+    },
+    "notify-other@example.com": {
+      "name": "Notify Other",
+      "roles": [
+        "user"
+      ]
     }
   }
 }

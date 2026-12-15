@@ -34,6 +34,7 @@ export type EventKind =
   | "thread_suggested"
   | "thread_forked"
   | "thread_imported"
+  | "run_limited"
   | "tools_attached"
   | "tools_detached"
   | "ask_started"
