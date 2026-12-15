@@ -333,6 +333,7 @@ impl TeamEvent {
             | EventBody::AgentStep(_)
             | EventBody::ThreadTitled(_)
             | EventBody::ThreadForked(_)
+            | EventBody::ThreadImported(_)
             | EventBody::ThreadDescribed(_)
             | EventBody::ThreadSuggested(_)
             | EventBody::ToolsAttached(_)

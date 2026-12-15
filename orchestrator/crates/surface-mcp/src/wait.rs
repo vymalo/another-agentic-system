@@ -214,6 +214,8 @@ pub fn describe(event: &Event) -> Option<String> {
         EventBody::ThreadForked(f) => {
             format!("forked from thread {} at #{}", f.from.thread_id, f.from.seq)
         }
+        // said without the imported words, which are a record and not progress
+        EventBody::ThreadImported(i) => format!("imported {} turns", i.turns.len()),
     };
     Some(format!("#{} {}", event.seq, one_line(&text)))
 }
