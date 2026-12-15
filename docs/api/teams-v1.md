@@ -109,6 +109,8 @@ A decision that sends the hand-off on also starts the members' turns ([Routing](
 
 The web draws this card with four buttons: [The web of a team](team-web-v1.md#the-hand-off-card).
 
+**Who spoke.** The `vymalo.team` card and `vymalo.member` let a client label a message and offer the members in a redirect. See [the members of a team thread](team-frame-v1.md).
+
 ## Writing, timing and routing a hand-off
 
 Writing, timing and routing a hand-off have their own page: [Hand-offs of a team](team-handoffs-v1.md).

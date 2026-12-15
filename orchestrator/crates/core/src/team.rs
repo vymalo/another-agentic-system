@@ -63,6 +63,7 @@ mod events;
 mod presets;
 mod push;
 mod read;
+mod roster;
 mod route;
 mod writer;
 
@@ -82,6 +83,7 @@ pub use read::{
     StepsPiece, SummaryCache, SummaryRange, cut_summary, page_steps, read_scope, summary_prompt,
     summary_range, summary_text, window_start, window_start_of,
 };
+pub use roster::TeamRoster;
 pub use route::{RoutedTask, RoutedTurn, routed_turns};
 pub use writer::{
     CheckpointAskRefusal, HandoffFate, TurnEnd, TurnRefusal, WrittenEvent, WrittenTurn,
