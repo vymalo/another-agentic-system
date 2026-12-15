@@ -12,7 +12,17 @@
 //!   existed. The deployment's roles have no "admin sees all" here: nobody lists or deletes another
 //!   person's schedule.
 //! * **Making one needs what sending a message needs**: `thread.write`, and `agent.invoke` over an
-//!   agent the person may see (ADR 0045). The roles of the credential are kept with the schedule.
+//!   agent the person may see (ADR 0045). The credential is kept with the schedule: for a person's own
+//!   credential, its roles (the ceiling); for an API key, the key's id and **nothing else**.
+//!
+//! # The credential of a schedule
+//!
+//! A firing has no credential, so it reads the one the schedule was made with
+//! ([`App::schedule_principal`]). A schedule made with an API key **re-reads the key at each firing**: its roles
+//! (the kept ones, or the maker's current ones for a `follow` key), its scopes and its expiry. So it is never
+//! wider than its key, in permissions or in time. A key that is revoked, expired or no longer followed refuses the
+//! firing; stopping the schedule for it is a later slice. A schedule made with a key whose first time is at or
+//! after the key's expiry is refused at creation (422 `schedule_outlives_key`).
 //!
 //! # Firing
 //!
@@ -42,12 +52,12 @@
 use orch_core::report;
 use orch_core::schedule::{Due, due};
 use orch_core::{
-    AgentId, AgentTarget, Input, KnownExtension, Origin, Schedule, ScheduleId, ScheduleRefusal,
-    ScheduleSource, ThreadId, Timestamp,
+    AgentId, AgentTarget, Input, KnownExtension, Origin, Schedule, ScheduleCredential, ScheduleId,
+    ScheduleRefusal, ScheduleSource, ThreadId, Timestamp,
 };
 use orch_ports::{
-    AgentClient, AgentEndpoint, AgentRegistry, Clock, IdGen, Ports, Principal, RegistryError, Role,
-    ScheduleStore, ScheduleStoreError, ScheduledFiring, ThreadStore,
+    AgentClient, AgentEndpoint, AgentRegistry, ApiKeyId, Clock, IdGen, Ports, Principal,
+    RegistryError, Role, ScheduleStore, ScheduleStoreError, ScheduledFiring, ThreadStore,
 };
 use orch_schedules::{
     NewSchedule, ScheduleError, ScheduleHost, ScheduleService, firing_thread, schedule_store_error,
@@ -152,11 +162,40 @@ impl<P: Ports> App<P> {
             }
             Err(_) => return Err(ScheduleRefusal::PromptTooLong.into()),
         }
-        let mut roles: Vec<String> = who.roles().iter().map(|r| r.as_str().to_owned()).collect();
-        roles.sort();
+        // The credential: a key is recorded by its id and holds the roles itself, so the schedule keeps none.
+        let (credential, key_expires_at, roles) = match who.key_id() {
+            None => {
+                let mut roles: Vec<String> =
+                    who.roles().iter().map(|r| r.as_str().to_owned()).collect();
+                roles.sort();
+                (ScheduleCredential::Person, None, roles)
+            }
+            Some(id) => {
+                let grant = self
+                    .good_api_key(id)
+                    .await
+                    .map_err(|_| AppError::ApiKey(crate::ApiKeyRefusal::Unavailable))?
+                    .ok_or_else(|| AppError::Forbidden {
+                        permission: Permission::ThreadWrite,
+                        detail: "the API key is no longer valid".to_owned(),
+                    })?;
+                (
+                    ScheduleCredential::ApiKey(id.0),
+                    Some(grant.expires_at),
+                    Vec::new(),
+                )
+            }
+        };
         let req = NewSchedule { agent, ..req };
         Ok(ScheduleService::new(self)
-            .create(who.user(), roles, &entry.endpoint, req)
+            .create(
+                who.user(),
+                credential,
+                key_expires_at,
+                roles,
+                &entry.endpoint,
+                req,
+            )
             .await?)
     }
 
@@ -247,23 +286,63 @@ impl<P: Ports> App<P> {
         fired
     }
 
+    /// Who a firing of `schedule` acts as: the credential it was made with, read again now.
+    ///
+    /// - **A person's own credential**: the person, with the roles kept with the schedule (the ceiling), under the
+    ///   policy of today.
+    /// - **An API key**: the person, with what the key gives now: its roles (kept, or the maker's current ones), cut
+    ///   to its scopes, ending when the key does. Never more than the key holds.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`] when the key is revoked, expired or no longer followed, or is not the owner's;
+    /// [`AppError::ApiKey`] when a store cannot be reached (the caller may try again).
+    pub async fn schedule_principal(&self, schedule: &Schedule) -> Result<Principal, AppError> {
+        let ScheduleCredential::ApiKey(id) = schedule.credential else {
+            let mut who = Principal::of(schedule.owner.clone());
+            who.roles = schedule
+                .roles
+                .iter()
+                .map(|r| Role::new(r.as_str()))
+                .collect();
+            return Ok(who);
+        };
+        let refused = || AppError::Forbidden {
+            permission: Permission::ThreadWrite,
+            detail: "the API key the schedule was made with is gone, expired or no longer valid"
+                .to_owned(),
+        };
+        let now = self.ports().clock().now();
+        let grant = self
+            .good_api_key(ApiKeyId(id))
+            .await
+            .map_err(AppError::ApiKey)?
+            .ok_or_else(refused)?;
+        // a key is its maker's: a row that says otherwise is not one this owner made
+        if grant.owner != schedule.owner {
+            return Err(refused());
+        }
+        self.principal_of_grant(&grant, now)
+            .await
+            .map_err(|e| match e {
+                crate::ApiKeyAuthError::Unavailable => {
+                    AppError::ApiKey(crate::ApiKeyRefusal::Unavailable)
+                }
+                _ => refused(),
+            })
+    }
+
     /// Puts the schedule's prompt in its thread as the person's message, with the origin
     /// [`Origin::Schedule`]: the first firing makes the thread, and the schedule keeps it from then
     /// on. `key` makes a repeat of the same firing a no-op.
     ///
-    /// The person's rights are those of the roles kept with the schedule, under the policy of today.
-    /// This is the one place a firing becomes a message: a schedule an agent keeps would call it.
+    /// The person's rights are those of the credential the schedule was made with, read now
+    /// ([`schedule_principal`](Self::schedule_principal)). This is the one place a firing becomes a message: a schedule an agent keeps would call it.
     ///
     /// # Errors
     /// Whatever sending a message of the person's refuses (their allowance, their agent, a thread
     /// that is gone).
     pub async fn fire_into_thread(&self, schedule: &Schedule, key: &str) -> Result<(), AppError> {
-        let mut who = Principal::of(schedule.owner.clone());
-        who.roles = schedule
-            .roles
-            .iter()
-            .map(|r| Role::new(r.as_str()))
-            .collect();
+        let who = self.schedule_principal(schedule).await?;
         let text = schedule.spec.prompt.clone();
         match schedule.thread {
             Some(thread) => self.post_scheduled(&who, thread, text, key).await,
@@ -385,12 +464,7 @@ impl<P: Ports> App<P> {
         {
             return Ok(false);
         }
-        let mut who = Principal::of(schedule.owner.clone());
-        who.roles = schedule
-            .roles
-            .iter()
-            .map(|r| Role::new(r.as_str()))
-            .collect();
+        let who = self.schedule_principal(schedule).await?;
         let req = NewThread {
             title: None,
             target: AgentTarget {

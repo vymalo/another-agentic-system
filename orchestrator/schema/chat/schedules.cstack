@@ -14,6 +14,14 @@ type ScheduleTimetable {
 /// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
 /// `schedules/v1`; its `nextDue` and `lastFired` are the agent's own, read when the schedule is).
 /// `nextDue` is absent once the schedule is spent, `threadId` until its first firing.
+/// What a schedule was made with. `kind` is `person` (the person's own credential; the schedule is allowed what
+/// their roles of that day are allowed) or `api_key` (the schedule is never wider than the key: each firing reads the
+/// key again, its roles, scopes and expiry). `id` is the key's id, for `api_key` only.
+type ScheduleCredential {
+  kind String
+  id String?
+}
+
 type Schedule {
   id String
   source String
@@ -24,6 +32,7 @@ type Schedule {
   nextDue String?
   lastFired String?
   threadId String?
+  credential ScheduleCredential
 }
 
 type ScheduleList {

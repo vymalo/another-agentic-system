@@ -529,6 +529,12 @@ pub trait Requester {
     fn key_scopes(&self) -> Option<&BTreeSet<String>> {
         None
     }
+
+    /// The id of the API key the request is made with ([`Principal::key_id`]): `None` for every other
+    /// requester. A schedule made with a key records it.
+    fn key_id(&self) -> Option<orch_ports::ApiKeyId> {
+        None
+    }
 }
 
 impl Requester for Principal {
@@ -550,6 +556,10 @@ impl Requester for Principal {
 
     fn key_scopes(&self) -> Option<&BTreeSet<String>> {
         self.key_scopes.as_ref()
+    }
+
+    fn key_id(&self) -> Option<orch_ports::ApiKeyId> {
+        self.key_id
     }
 }
 

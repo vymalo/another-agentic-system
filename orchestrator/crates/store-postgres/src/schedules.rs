@@ -17,8 +17,8 @@ use crate::error::{DbFailure, SqlError, is_unique_violation};
 use crate::sql::{FromRow, Row as DbRow, query, query_as, query_scalar};
 use crate::store::PgStore;
 use orch_core::{
-    AgentId, ErrorClass, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ScheduleSpec,
-    ThreadId, Timestamp, Timetable, UserId,
+    AgentId, ErrorClass, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleSource,
+    ScheduleSpec, ThreadId, Timestamp, Timetable, UserId,
 };
 use orch_ports::{ScheduleStore, ScheduleStoreError};
 
@@ -28,7 +28,7 @@ pub const SCHEDULE_OWNER_LOCK_CLASS: i32 = 0x7363_6864;
 const PRIMARY_KEY: &str = "schedules_pk";
 
 const COLUMNS: &str = "id, owner, source, agent, prompt, kind, cron_expr, zone, at_instant, \
-     created_at, next_due, last_fired, thread, roles, remote_id";
+     created_at, next_due, last_fired, thread, roles, remote_id, credential_kind, credential_id";
 
 struct ScheduleRow {
     id: String,
@@ -46,6 +46,8 @@ struct ScheduleRow {
     thread: Option<uuid::Uuid>,
     roles: Vec<String>,
     remote_id: Option<String>,
+    credential_kind: String,
+    credential_id: Option<uuid::Uuid>,
 }
 
 impl FromRow for ScheduleRow {
@@ -66,6 +68,8 @@ impl FromRow for ScheduleRow {
             thread: row.try_get(12)?,
             roles: row.try_get(13)?,
             remote_id: row.try_get(14)?,
+            credential_kind: row.try_get(15)?,
+            credential_id: row.try_get(16)?,
         })
     }
 }
@@ -102,6 +106,8 @@ fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
         thread: row.thread.map(ThreadId),
         remote: row.remote_id,
         roles: row.roles,
+        credential: ScheduleCredential::from_parts(&row.credential_kind, row.credential_id)
+            .ok_or_else(corrupt)?,
     })
 }
 
@@ -276,8 +282,9 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
     };
     let inserted = query(
         "INSERT INTO schedules (id, owner, source, agent, prompt, kind, cron_expr, zone, \
-            at_instant, created_at, next_due, last_fired, thread, roles, remote_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
+            at_instant, created_at, next_due, last_fired, thread, roles, remote_id, credential_kind, \
+            credential_id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)",
     )
     .bind(schedule.id.as_str())
     .bind(schedule.owner.as_str())
@@ -294,6 +301,8 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
     .bind(schedule.thread.map(|t| t.0))
     .bind(&schedule.roles)
     .bind(schedule.remote.as_deref())
+    .bind(schedule.credential.kind())
+    .bind(schedule.credential.key_id())
     .execute(&mut **tx)
     .await;
     match inserted {

@@ -552,6 +552,21 @@ impl<P: Ports> App<P> {
         {
             tracing::debug!("the last use of an API key could not be recorded");
         }
+        self.principal_of_grant(&grant, now).await
+    }
+
+    /// The person a good key acts as: its maker, with the roles its mode gives (the ones kept with a `snapshot`
+    /// key, the maker's current ones for a `follow` key), cut to the key's scopes, ending when the key does.
+    /// What an authenticated request and the firing of a schedule made with the key both read.
+    ///
+    /// # Errors
+    /// [`ApiKeyAuthError::Invalid`] for a `follow` key whose maker was not seen within
+    /// `auth.followRoles.maxAgeHours`; [`ApiKeyAuthError::Unavailable`] when the store of roles fails.
+    pub(crate) async fn principal_of_grant(
+        &self,
+        grant: &ApiKeyGrant,
+        now: jiff::Timestamp,
+    ) -> Result<Principal, ApiKeyAuthError> {
         let mut principal = Principal::of(grant.owner.clone());
         principal.email = grant
             .owner
@@ -575,7 +590,28 @@ impl<P: Ports> App<P> {
         };
         principal.expires_at = Some(grant.expires_at);
         principal.key_scopes = Some(grant.scopes.iter().cloned().collect());
+        principal.key_id = Some(grant.id);
         Ok(principal)
+    }
+
+    /// The key `id`, when it is still good now: what a schedule made with a key reads. `None` for a key that
+    /// is revoked, expired or never was, and in a deployment that keeps no keys.
+    ///
+    /// # Errors
+    /// [`ApiKeyRefusal::Unavailable`] when the store fails.
+    pub(crate) async fn good_api_key(
+        &self,
+        id: ApiKeyId,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyRefusal> {
+        let Some(settings) = self.cfg.api_keys.as_ref() else {
+            return Ok(None);
+        };
+        let now = self.ports().clock().now();
+        settings
+            .store
+            .find_by_id(id, now)
+            .await
+            .map_err(|_| ApiKeyRefusal::Unavailable)
     }
 
     /// Deletes every key of `owner`, for the erasure of an account. How many there were.

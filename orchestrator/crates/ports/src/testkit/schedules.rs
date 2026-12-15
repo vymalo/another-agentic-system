@@ -6,7 +6,9 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_core::{AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ScheduleSpec};
+use orch_core::{
+    AgentId, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleSource, ScheduleSpec,
+};
 use orch_core::{ThreadId, Timestamp, Timetable, UserId};
 use uuid::Uuid;
 
@@ -42,6 +44,7 @@ fn schedule(owner: &UserId, agent: &str, next: Option<Timestamp>) -> Schedule {
         thread: None,
         remote: None,
         roles: vec!["admin".to_owned(), "user".to_owned()],
+        credential: ScheduleCredential::Person,
     }
 }
 
@@ -344,6 +347,34 @@ pub async fn an_agent_schedule_keeps_its_remote_id_and_is_never_due<S: ScheduleS
         // the thread binds as for any schedule
         let thread = ThreadId(Uuid::now_v7());
         assert!(store.bind_schedule_thread(&kept.id, thread).await.unwrap());
+    })
+    .await;
+}
+
+/// The credential a schedule was made with reads back: a person's, and a key's by its id with no roles.
+pub async fn the_credential_reads_back<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let person = schedule(&me, "chat", Some(at(60)));
+        let key_id = Uuid::now_v7();
+        let keyed = Schedule {
+            credential: ScheduleCredential::ApiKey(key_id),
+            roles: Vec::new(),
+            ..schedule(&me, "chat", Some(at(60)))
+        };
+        store.insert_schedule(&person).await.unwrap();
+        store.insert_schedule(&keyed).await.unwrap();
+        let back = store.get_schedule(&me, &person.id).await.unwrap().unwrap();
+        assert_eq!(back.credential, ScheduleCredential::Person);
+        let back = store.get_schedule(&me, &keyed.id).await.unwrap().unwrap();
+        assert_eq!(back.credential, ScheduleCredential::ApiKey(key_id));
+        assert!(back.roles.is_empty());
+        let claimed = store
+            .claim_schedule(&keyed.id, at(60), Some(at(120)), at(61))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed.credential, ScheduleCredential::ApiKey(key_id));
     })
     .await;
 }

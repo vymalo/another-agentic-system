@@ -198,8 +198,8 @@ pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
 pub use retention::RetentionClass;
 pub use schedule::{
-    BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource,
-    ScheduleSpec, Timetable,
+    BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
+    ScheduleSource, ScheduleSpec, Timetable,
 };
 pub use share::{
     NONCE_LEN, ShareLevel, ShareNonce, ThreadShare, ThreadSharedData, ThreadUnsharedData,

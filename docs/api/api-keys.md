@@ -56,3 +56,7 @@ The 401 is the same for every bad key, so it never says whether a key once exist
 The store holds the SHA-256 digest of the key, never the key. Each key has 256 random bits, so a plain digest is enough. The store also holds the roles mode and the scopes. It holds the kept roles of a `snapshot` key. A `follow` key keeps none. It holds the time of the last use.
 
 The orchestrator records the last use at most once an hour for each key. A failure to record it never fails the request.
+
+## Schedules made with a key
+
+A schedule made with a key records the key's id and keeps no roles. Each firing reads the key again, with its roles, scopes and expiry, so the schedule is never wider than the key. See [schedules](schedules-v1.md#firing).

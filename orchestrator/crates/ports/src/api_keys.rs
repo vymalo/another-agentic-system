@@ -80,7 +80,10 @@ impl ApiKeyRolesMode {
 }
 
 /// The id of a key: not secret, and what a person revokes it by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
 pub struct ApiKeyId(pub Uuid);
 
 impl fmt::Display for ApiKeyId {
