@@ -155,6 +155,11 @@ pub struct ThreadRecord {
     /// The thread's place among the owner's top-level threads: a key of [`crate::rank`], compared
     /// bytewise, ties broken by id (newest first). Never serialised.
     pub rail_rank: String,
+    /// Whether the thread is a temporary chat (`vymalo.temporary`, ADR 0067): fixed when it is
+    /// created, never changed, and inherited by an edit or a fork of it. The retention sweep
+    /// erases it 24 hours after its last change, whatever `retention.threads.days` says, and the
+    /// memory feature reads the flag to keep itself off in it. Its usage is kept.
+    pub temporary: bool,
     /// Sequence number of the last event, 0 when empty.
     pub last_seq: i64,
     /// Creation time.
@@ -191,6 +196,8 @@ impl Serialize for ThreadRecord {
             child_of: Option<ChildOfView<'a>>,
             #[serde(skip_serializing_if = "Option::is_none")]
             client_kind: Option<ClientKind>,
+            #[serde(skip_serializing_if = "is_false")]
+            temporary: bool,
             last_seq: i64,
             created_at: Timestamp,
             updated_at: Timestamp,
@@ -238,6 +245,7 @@ impl Serialize for ThreadRecord {
             }),
             // the kind only: the device is personal data and stays in the ledger
             client_kind: self.job.thread_edge_client.as_ref().and_then(|c| c.kind),
+            temporary: self.temporary,
             last_seq: self.last_seq,
             created_at: self.created_at,
             updated_at: self.updated_at,

@@ -110,6 +110,7 @@ fn a_thread() -> NewThreadRecord {
         rail_parent: None,
         child_of: None,
         now: t0(),
+        temporary: false,
     }
 }
 

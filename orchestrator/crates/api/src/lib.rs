@@ -25,6 +25,7 @@
 //! [ADR 0033]: ../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md
 
 mod account;
+mod answer_reports;
 mod api_keys;
 mod artifacts;
 mod attachments;
@@ -723,6 +724,13 @@ pub fn router_with_surfaces<P: Ports>(
                     delete(signup::revoke::<P>),
                 )
                 .route("/api/me/invitation", post(signup::redeem::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // Reports on an answer: the caller's own, kept 90 days, with the question and the answer text. Never
+            // kept by a cache, and no body is logged.
+            Router::new()
+                .route("/api/answer-reports", post(answer_reports::report::<P>))
                 .with_state(state.clone()),
         )
         .merge(

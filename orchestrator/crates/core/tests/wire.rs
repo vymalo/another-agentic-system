@@ -541,6 +541,7 @@ fn thread_wire_has_the_owner_and_hides_the_version() {
         last_seq: 2,
         created_at: "2026-09-29T10:00:00Z".parse().unwrap(),
         updated_at: "2026-09-29T10:00:01Z".parse().unwrap(),
+        temporary: false,
     };
     assert_eq!(
         serde_json::to_value(&t).unwrap(),
@@ -587,6 +588,7 @@ fn a_forked_thread_says_where_it_came_from() {
         last_seq: 42,
         created_at: "2026-09-29T10:00:00Z".parse().unwrap(),
         updated_at: "2026-09-29T10:00:01Z".parse().unwrap(),
+        temporary: false,
     };
     assert_eq!(
         serde_json::to_value(&t).unwrap()["forkedFrom"],
@@ -637,6 +639,7 @@ fn a_thread_under_a_gate_carries_its_job_and_one_without_carries_none() {
         last_seq: 2,
         created_at: "2026-09-29T10:00:00Z".parse().unwrap(),
         updated_at: "2026-09-29T10:00:01Z".parse().unwrap(),
+        temporary: false,
     };
     let v = serde_json::to_value(&t).unwrap();
     assert_eq!(v["state"], "verifying");
@@ -1266,6 +1269,7 @@ fn a_thread_says_its_description_only_when_it_has_one() {
         last_seq: 2,
         created_at: Timestamp::from_second(1_790_000_000).unwrap(),
         updated_at: Timestamp::from_second(1_790_000_001).unwrap(),
+        temporary: false,
     };
     assert_eq!(
         serde_json::to_value(&t).unwrap()["description"],
@@ -1307,6 +1311,7 @@ fn a_thread_says_what_the_owner_did_to_their_list_only_when_they_did_it() {
         last_seq: 0,
         created_at: at,
         updated_at: at,
+        temporary: false,
     };
     let plain = serde_json::to_value(&t).unwrap();
     for member in [

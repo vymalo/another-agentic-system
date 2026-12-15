@@ -15,6 +15,8 @@ export type Call = {
   /** The path of the route, without its query. */
   path: string;
   lastEventId?: string;
+  /** `X-Vymalo-Device`: the push device of the page that opened a connect stream (ADR 0077). */
+  deviceId?: string;
   body?: unknown;
 };
 
@@ -82,6 +84,9 @@ export function legacyFetch(handler: Handler): { fetch: typeof fetch; calls: Cal
       path: rest.path,
       ...(rest.headers["Last-Event-ID"] !== undefined
         ? { lastEventId: rest.headers["Last-Event-ID"] }
+        : {}),
+      ...(rest.headers["X-Vymalo-Device"] !== undefined
+        ? { deviceId: rest.headers["X-Vymalo-Device"] }
         : {}),
       ...(rest.body !== undefined ? { body: rest.body } : {}),
     };
