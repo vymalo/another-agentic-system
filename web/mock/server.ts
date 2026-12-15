@@ -78,6 +78,7 @@ import {
   readPage,
   type Window,
 } from "./history";
+import { MAX_IMPORT_BYTES, readExport } from "./imports";
 import { type BrowserAuthOptions, createIssuer } from "./issuer";
 import {
   completeGithubLink,
@@ -2819,6 +2820,56 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     const connect = /^\/agui\/threads\/([^/]+)\/connect$/.exec(path);
     if (connect && method === "GET") {
       return connectThread(req, res, url, decodeURIComponent(connect[1] ?? ""));
+    }
+
+    // `POST /api/thread-imports?agentId=&title=` (`importThread`, `thread-import/v1`): the person's own export file
+    // becomes a thread that is `done`, whose log holds one `thread_imported` and no message
+    if (path === "/api/thread-imports" && method === "POST") {
+      const me = meOf(req);
+      if (!holds(me, "thread.write")) return forbid(res, "thread.write");
+      const agentId = url.searchParams.get("agentId") ?? "";
+      const configured = AGENTS.find((a) => a.id === agentId);
+      if (!configured) return problem(res, 400, "Bad Request", "that agent is not listed");
+      const declared = Number(req.headers["content-length"] ?? 0);
+      if (declared > MAX_IMPORT_BYTES) {
+        return problem(res, 413, "Payload Too Large", "the file is too large", "too_large");
+      }
+      const read = readExport(await readBytes(req));
+      if (typeof read === "string") {
+        return read === "too_large"
+          ? problem(res, 413, "Payload Too Large", "the file is too large", "too_large")
+          : problem(res, 400, "Bad Request", `the file is not an import: ${read}`);
+      }
+      const given = (url.searchParams.get("title") ?? "").trim();
+      const title = given !== "" ? given : (read.title ?? "Imported conversation");
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const created: Thread = {
+        id,
+        owner: me.user,
+        title,
+        target: { agentId: configured.id },
+        state: "done",
+        createdAt: now,
+        updatedAt: now,
+        lastSeq: 0,
+      };
+      addThread(created);
+      append(id, "thread_imported", { type: "user", name: me.user }, {
+        source: "export",
+        title,
+        turns: read.turns,
+        ...(read.omitted > 0 ? { omitted: read.omitted } : {}),
+        ...(read.cut > 0 ? { cut: read.cut } : {}),
+        ...(read.truncated ? { truncated: true } : {}),
+      } as unknown as Event["data"]);
+      return sendJson(res, 200, {
+        threadId: id,
+        turns: read.turns.length,
+        omitted: read.omitted,
+        cut: read.cut,
+        truncated: read.truncated,
+      });
     }
 
     // `GET /api/threads/{id}/artifacts` (`listThreadArtifacts`): the files the log names, by name, with their versions

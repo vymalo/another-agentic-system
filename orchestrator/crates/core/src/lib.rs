@@ -25,6 +25,7 @@ mod fork;
 mod gate;
 mod identity;
 mod ids;
+mod import;
 mod language;
 mod live;
 mod locale;
@@ -141,6 +142,11 @@ pub use identity::{IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPol
 pub use ids::{
     AccountId, AccountIdError, AgentId, MAX_ACCOUNT_ID_LEN, MAX_AGENT_ID_LEN, ThreadId, UserId,
     is_valid_agent_id,
+};
+pub use import::{
+    EXPORT_FORMAT, EXPORT_VERSION, ImportError, ImportedRole, ImportedTurn, MAX_IMPORT_BYTES,
+    MAX_IMPORT_EVENTS, MAX_IMPORT_TITLE_CHARS, MAX_IMPORT_TURN_BYTES, MAX_IMPORT_TURNS, ReadExport,
+    SOURCE_EXPORT, ThreadImportedData, import_commit, read_export,
 };
 pub use language::{
     INSTRUCTION_UNKNOWN, Lang, Script, ScriptMismatch, detect, instruction_unknown_for,
