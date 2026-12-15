@@ -945,6 +945,7 @@ async fn run_routes(
 type LeaseLimiter = Option<Arc<dyn orch_ports::RateLimiter>>;
 
 /// The name of a store, for the log line that says what is served.
+#[cfg(feature = "surface-thread-tools")]
 fn lease_rate_limit_name(settings: &crate::config::LeaseRateLimitSettings) -> &'static str {
     match settings {
         crate::config::LeaseRateLimitSettings::Memory => "memory",
