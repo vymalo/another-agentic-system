@@ -130,7 +130,7 @@ The `vymalo.team` card lists the members and the lead ([the team frame](../api/t
 rpc_events connectThread threadId="$THREAD" mode=run | jq -c 'select(.type == "SUBAGENT_STARTED") | {member: .metadata["vymalo.member"]}'
 ```
 
-On this stack the stream shows the label for the lead's turn only. The later members' turns are not in this replay, and the lead's words carry no label. Read who said what in the log instead: the `turn_started` and `turn_finished` events name the member, and the words are in the log in turn order. `dev/team-e2e.sh` asserts the lead's label and that the log holds each member's words.
+On this stack the stream shows the label for the lead's turn only. The later members' turns are not in this replay, and the lead's words carry no label. Read who said what in the log instead. The `turn_started` and `turn_finished` events name the member. The words are in the log in turn order. `dev/team-e2e.sh` asserts the lead's label and that the log holds each member's words.
 
 ## What this example does not show
 
