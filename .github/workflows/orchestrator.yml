@@ -254,6 +254,17 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
+      # A Redis for orch-rate-limit-redis's testkit (the lease routes' token buckets, ADR 0064 amendment; it reads ORCH_TEST_REDIS_URL, and
+      # without it those cases are skipped). The tag is the 7.4 line; the digest is not pinned yet (*unverified*: no pull was made when this
+      # was written). No password: the service is reachable from this job only.
+      redis:
+        image: redis:7.4
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
       # A dev-mode OpenBao (KV v2 at `secret/`, in memory, root token below) for orch-secrets-openbao's testkit; without
       # ORCH_TEST_OPENBAO_URL those cases are skipped. Dummy token, CI only.
       openbao:
@@ -266,6 +277,7 @@ jobs:
       ORCH_TEST_OPENBAO_URL: http://127.0.0.1:8200
       ORCH_TEST_OPENBAO_TOKEN: ci-dev-only-token
       ORCH_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/orch_test
+      ORCH_TEST_REDIS_URL: redis://127.0.0.1:6379
       # A test thread has 2 MiB of stack, and the debug build of the e2e Postgres variants ran past it ("has overflowed its stack" in
       # tests/mcp.rs on 2cb56964 and dbaf83fe, which made `orchestrator.yml` red on main and so left a release without images).
       # 8 MiB for the test threads: the same tests, with room. The release build is not a test and is unchanged.

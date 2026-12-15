@@ -1,7 +1,7 @@
 //! `PersonRoles` over SQLite: the roles a person was last seen with (draft ADR amendment to ADR 0083), the
 //! SQLite form of `store-postgres/src/person_roles.rs`.
 //!
-//! The table is `person_roles` (migration `0033`), **beside the log**. [`record`](PersonRoles::record) is one
+//! The table is `person_roles` (migration `0035`), **beside the log**. [`record`](PersonRoles::record) is one
 //! upsert statement whose `DO UPDATE` carries the condition, so with one writer or many exactly one of the
 //! callers of one new set writes. Every statement binds every value as a parameter. Nothing of an error
 //! names a person or a role.

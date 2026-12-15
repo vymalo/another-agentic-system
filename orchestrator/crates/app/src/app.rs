@@ -67,6 +67,7 @@ mod devices;
 mod identity;
 mod limits;
 mod links;
+mod memory;
 mod notify;
 mod person_roles;
 mod settings;
@@ -91,6 +92,10 @@ pub use devices::{
 pub use identity::{IdentitySettings, LinkSource};
 pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
 pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks};
+pub use memory::{
+    DEFAULT_MEMORY_PAGE, MAX_MEMORY_AGENT_BYTES, MAX_MEMORY_AGENTS, MAX_MEMORY_PAGE, MemoryPage,
+    MemoryRefusal, PersonMemorySettings, PersonMemoryStore,
+};
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
@@ -277,6 +282,10 @@ pub struct AppConfig {
     /// (the default) stops nobody, reads no store and changes no answer; the procedures of the switch then
     /// answer 404 `kill_switch_disabled`.
     pub kill_switch: Option<KillSwitchSettings>,
+    /// A person's memory (ADR 0091: `memory` of the configuration): where the notes and the grants are
+    /// kept. `None` (the default) keeps nothing, reads no store and changes no answer; the procedures
+    /// of memory then answer 404 `memory_disabled`.
+    pub memory: Option<PersonMemorySettings>,
     /// The limits (issue #282: `limits` of the configuration): the rules and where the profile assignments are
     /// kept. `None` (the default) limits nobody, reads no store and changes no answer; the procedures of the
     /// profiles then answer 404 `limits_disabled`.
@@ -387,6 +396,7 @@ impl Default for AppConfig {
             person_roles: None,
             signup: None,
             kill_switch: None,
+            memory: None,
             limits: None,
             account_erase: None,
             cloud_agents: None,

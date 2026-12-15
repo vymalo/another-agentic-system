@@ -216,6 +216,7 @@ pub struct DeviceSettings {
     delivery: Option<Arc<dyn PushDelivery>>,
     digest_key: SecretSlice<u8>,
     public: NotificationsPublic,
+    egress: EgressPolicy,
 }
 
 impl DeviceSettings {
@@ -230,7 +231,17 @@ impl DeviceSettings {
             delivery: None,
             digest_key: SecretSlice::from(digest_key),
             public,
+            egress: EgressPolicy::new(),
         }
+    }
+
+    /// The egress guard a registered endpoint is judged by (ADR 0046). The default is [`EgressPolicy::new`]:
+    /// `https` and no private address. The composition root passes another only for the test-only allowance of
+    /// `push.webPush.testOnlyEgressAllow`, which a development or test stack sets and production refuses.
+    #[must_use]
+    pub fn with_egress(mut self, egress: EgressPolicy) -> Self {
+        self.egress = egress;
+        self
     }
 
     /// The sender the dispatcher hands pushes to (ADR 0077, slice N3c). Without one the dispatcher sends
@@ -527,7 +538,10 @@ impl<P: Ports> App<P> {
                     .ok_or_else(|| AppError::Invalid("`subscription` is required".to_owned()))?;
                 // https and no private address, by the guard of ADR 0046; the sender judges the
                 // addresses again at the connection
-                EgressPolicy::new()
+                self.cfg
+                    .devices
+                    .as_ref()
+                    .map_or_else(EgressPolicy::new, |settings| settings.egress.clone())
                     .check_url(&sub.endpoint)
                     .map_err(|_| AppError::Device(DeviceRefusal::InvalidEndpoint))?;
                 let keys = DeviceKeys::new(&sub.p256dh, &sub.auth).map_err(|_| {

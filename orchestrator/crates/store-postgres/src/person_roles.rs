@@ -8,7 +8,7 @@ use orch_core::UserId;
 use orch_ports::{PersonRoles, PersonRolesError, SeenRoles, normalise_roles};
 
 /// [`PersonRoles`] in the orchestrator's own Postgres: one row per person in `person_roles`, created by
-/// [`PgStore::migrate`](crate::PgStore::migrate) (migration `0071`).
+/// [`PgStore::migrate`](crate::PgStore::migrate) (migration `0074`).
 ///
 /// Cheap to clone: clones share the pool.
 ///

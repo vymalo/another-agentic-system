@@ -189,6 +189,33 @@ impl MemoryNoteStore for PgStore {
         })
     }
 
+    async fn edit_note(
+        &self,
+        owner: &UserId,
+        id: &ForgetInput,
+        text: &SaveInput,
+    ) -> Result<Option<Note>, MemoryNoteStoreError> {
+        if text.0.contains('\0') {
+            return Err(MemoryNoteStoreError::internal(
+                "a note holds a character the database cannot store",
+            ));
+        }
+        // one statement: the owner is in it, so another person's id matches no row, and the row keeps
+        // its `ord` and its `saved_at`. A concurrent forget of the same id is ordered by the row lock.
+        let row: Option<NoteRow> = query_as(
+            "UPDATE user_memories SET body = $3, written_by = 'person' \
+             WHERE owner = $1 AND id = $2 \
+             RETURNING id, body, saved_at, written_by, 0::bigint",
+        )
+        .bind(owner.as_str())
+        .bind(id.0.as_str())
+        .bind(text.0.as_str())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(row.map(note))
+    }
+
     async fn list_notes(&self, owner: &UserId) -> Result<Vec<Note>, MemoryNoteStoreError> {
         let rows: Vec<NoteRow> = query_as(
             "SELECT id, body, saved_at, written_by, 0::bigint \

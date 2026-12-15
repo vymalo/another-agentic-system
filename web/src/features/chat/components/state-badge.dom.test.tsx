@@ -11,6 +11,7 @@ const STATES: ThreadState[] = [
   "working",
   "verifying",
   "blocked",
+  "idle",
   "done",
   "failed",
   "cancelled",
@@ -49,6 +50,13 @@ describe("the state pill", () => {
     cleanup();
     render(<StateBadge state="blocked" />);
     expect(visibleWords(pill())).toBe("Needs attention");
+  });
+
+  it('keeps the words "Idle" on a team that rests: done for now, not finished, and a message goes on', () => {
+    render(<StateBadge state="idle" />);
+    expect(visibleWords(pill())).toBe("Idle");
+    expect(pill().getAttribute("aria-label")).toMatch(/waits for your next message/);
+    expect(pill().className).not.toMatch(/success/);
   });
 
   it("gives every state a shape of its own, still: a state is never told apart by its colour or its motion alone", () => {

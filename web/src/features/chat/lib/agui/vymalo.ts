@@ -19,6 +19,11 @@ export const ACTIVITY = {
   /** A message on a finished thread started the thread's next job (ADR 0020): `{job}`, from 2. */
   job: "vymalo.job",
   /**
+   * A limit held the run (docs/api/limits.md): `deferred` to the turn of its window, or `stopped` mid-run. The
+   * card says why in words and, for a deferred run, when it starts.
+   */
+  limit: "vymalo.limit",
+  /**
    * The next things the person could say, offered under a job's final answer (ADR 0035, amended
    * 2026-11-28). They **fill the message box and never send** (ADR 0013, rule 7): the card carries
    * the job and at most three suggestions, and a tap is a draft, not a message.
@@ -229,6 +234,20 @@ export type ArtifactContent = WithActor<{
   preview?: FilePreview | null;
 }>;
 export type ErrorContent = WithActor<{ message: string; retryable: boolean }>;
+export type LimitContent = {
+  action: "deferred" | "stopped";
+  /** The problem code a refusal of the same limit has: `over_limit` or `allowance_spent`. */
+  code: string;
+  /** The name of the limit, as `over_limit` names it (`tokens_per_month`). */
+  limit: string;
+  inUse: number;
+  max: number;
+  /** The start time of a deferred run, or the turn of the window of a stopped one (RFC 3339). */
+  until?: string;
+  /** The words for the person: the server's own. */
+  message: string;
+  at?: string;
+};
 export type ActionContent = WithActor<{
   surfaceId: string;
   name: string;
@@ -642,6 +661,29 @@ export function parseError(v: unknown): ErrorContent | null {
   if (message === undefined) return null;
   const actor = readActor(v.actor);
   return { message, retryable: v.retryable === true, ...(actor ? { actor } : {}), ...readAt(v) };
+}
+
+/** `vymalo.limit`; a payload without its action or its words renders nothing. */
+export function parseLimit(v: unknown): LimitContent | null {
+  if (!isRecord(v)) return null;
+  const action = v.action === "deferred" || v.action === "stopped" ? v.action : undefined;
+  const message = str(v.message);
+  const code = str(v.code);
+  const limit = str(v.limit);
+  if (action === undefined || message === undefined || code === undefined || limit === undefined) {
+    return null;
+  }
+  const until = str(v.until);
+  return {
+    action,
+    code,
+    limit,
+    inUse: typeof v.inUse === "number" ? v.inUse : 0,
+    max: typeof v.max === "number" ? v.max : 0,
+    message,
+    ...(until !== undefined ? { until } : {}),
+    ...readAt(v),
+  };
 }
 
 export function parseAction(v: unknown): ActionContent | null {

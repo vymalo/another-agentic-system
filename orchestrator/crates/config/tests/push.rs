@@ -196,3 +196,110 @@ fn an_unknown_key_is_refused() {
     let text = with(&format!("{GOOD}  fcm: {{}}\n"));
     assert!(load(&text, &env()).is_err());
 }
+
+/// `GOOD` with the two test-only keys of `push.webPush` (ADR 0046, draft amendment).
+fn allowing(flag: &str, hosts: &str) -> String {
+    format!("{GOOD}    testOnly: {flag}\n    testOnlyEgressAllow: {hosts}\n")
+}
+
+#[test]
+fn the_test_only_egress_allowance_is_read_when_the_dev_flag_is_set() {
+    let valid = load(&with(&allowing("true", "[mock-push]")), &env()).unwrap();
+    let web = valid
+        .config
+        .push
+        .as_ref()
+        .unwrap()
+        .web_push
+        .as_ref()
+        .unwrap();
+    assert!(web.test_only);
+    assert_eq!(web.test_only_egress_allow, ["mock-push"]);
+}
+
+#[test]
+fn a_file_without_the_test_only_keys_has_no_allowance() {
+    let valid = load(&with(GOOD), &env()).unwrap();
+    let web = valid
+        .config
+        .push
+        .as_ref()
+        .unwrap()
+        .web_push
+        .as_ref()
+        .unwrap();
+    assert!(!web.test_only);
+    assert!(web.test_only_egress_allow.is_empty());
+}
+
+#[test]
+fn the_allowance_cannot_be_enabled_without_the_dev_flag() {
+    let errors = lines(load(&with(&allowing("false", "[mock-push]")), &env()));
+    assert_eq!(
+        errors,
+        [
+            "push.webPush.testOnlyEgressAllow: needs push.webPush.testOnly: true, the explicit flag that says this is a development or test stack"
+        ]
+    );
+    // no flag key at all
+    let no_flag = with(&format!("{GOOD}    testOnlyEgressAllow: [mock-push]\n"));
+    assert_eq!(lines(load(&no_flag, &env())).len(), 1);
+}
+
+#[test]
+fn the_dev_flag_and_the_allowance_are_refused_in_production() {
+    let production = |push: &str| {
+        format!(
+            "{HEAD}server:\n  environment: production\nauth:\n  mode: jwt\n  jwt: {{ issuer: \"https://idp.example/realms/main\", audiences: [web] }}\n{push}"
+        )
+    };
+    let errors = lines(load(&production(&allowing("true", "[mock-push]")), &env()));
+    assert!(
+        errors.iter().any(|e| e
+            .starts_with("push.webPush.testOnly: refused when server.environment is production")),
+        "{errors:?}"
+    );
+    let alone = lines(load(
+        &production(&format!("{GOOD}    testOnly: true\n")),
+        &env(),
+    ));
+    assert!(
+        alone
+            .iter()
+            .any(|e| e.starts_with("push.webPush.testOnly: refused")),
+        "{alone:?}"
+    );
+    // the same production file without the two keys is not refused for them
+    assert!(load(&production(GOOD), &env()).is_ok());
+}
+
+#[test]
+fn the_allowance_takes_exact_host_names_only() {
+    for bad in [
+        "[\"*.example.test\"]",
+        "[\"10.0.0.7\"]",
+        "[\"[::1]\"]",
+        "[\"mock-push:8443\"]",
+        "[\"https://mock-push\"]",
+        "[\"Mock-Push\"]",
+        "[\"\"]",
+    ] {
+        let errors = lines(load(&with(&allowing("true", bad)), &env()));
+        assert_eq!(errors.len(), 1, "{bad}: {errors:?}");
+        assert!(
+            errors[0].starts_with(
+                "push.webPush.testOnlyEgressAllow: expected exact lower-case host names"
+            ),
+            "{bad}: {errors:?}"
+        );
+    }
+    let nine = format!(
+        "[{}]",
+        (0..9)
+            .map(|n| format!("h{n}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    let errors = lines(load(&with(&allowing("true", &nine)), &env()));
+    assert!(errors.iter().any(|e| e.contains("at most 8")), "{errors:?}");
+}

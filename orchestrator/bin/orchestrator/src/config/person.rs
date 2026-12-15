@@ -26,6 +26,46 @@ pub struct PersonSettings {
     pub lease_keys: Vec<(AgentId, SecretString)>,
     /// How long a lease of a person's token lasts.
     pub lease_ttl: Duration,
+    /// How long after its first lease a coder may renew without a fresh assertion; zero is renewal off.
+    pub lease_renew_max: Duration,
+    /// The most lease and renewal requests a minute of one lease key.
+    pub lease_rate_per_minute: u32,
+    /// Where the count of those requests is kept (`links.github.leaseRateLimit`).
+    pub lease_rate_limit: LeaseRateLimitSettings,
+}
+
+/// Where the lease routes' token buckets are kept.
+#[derive(Debug, Clone)]
+pub enum LeaseRateLimitSettings {
+    /// The memory of this process.
+    Memory,
+    /// The orchestrator's own PostgreSQL (`rate_buckets`).
+    Postgres,
+    /// A Redis.
+    Redis(LeaseRateLimitRedis),
+}
+
+/// The Redis of the lease routes' buckets. `Debug` shows no URL: it holds the password.
+#[derive(Clone)]
+pub struct LeaseRateLimitRedis {
+    /// `redis://` or `rediss://`, with its credentials.
+    pub url: SecretString,
+    /// The URL is a seed node of a Redis cluster.
+    pub cluster: bool,
+    /// The PEM file of the CA a `rediss://` server's certificate is checked against.
+    pub ca_file: Option<String>,
+    /// The prefix of the keys.
+    pub prefix: String,
+}
+
+impl fmt::Debug for LeaseRateLimitRedis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LeaseRateLimitRedis")
+            .field("cluster", &self.cluster)
+            .field("ca_file", &self.ca_file)
+            .field("prefix", &self.prefix)
+            .finish_non_exhaustive()
+    }
 }
 
 impl fmt::Debug for PersonSettings {
@@ -44,6 +84,9 @@ impl fmt::Debug for PersonSettings {
                     .collect::<Vec<_>>(),
             )
             .field("lease_ttl_secs", &self.lease_ttl.as_secs())
+            .field("lease_renew_max_secs", &self.lease_renew_max.as_secs())
+            .field("lease_rate_per_minute", &self.lease_rate_per_minute)
+            .field("lease_rate_limit", &self.lease_rate_limit)
             .finish()
     }
 }
@@ -119,11 +162,59 @@ impl PersonSettings {
                     github.lease_ttl_secs
                 }),
         );
+        let github = valid
+            .config
+            .links
+            .as_ref()
+            .and_then(|links| links.github.as_ref());
+        let lease_renew_max = Duration::from_secs(
+            github.map_or(orch_config::DEFAULT_GITHUB_LEASE_RENEW_MAX_SECS, |github| {
+                github.lease_renew_max_secs
+            }),
+        );
+        let lease_rate_per_minute = github.map_or(
+            orch_config::DEFAULT_GITHUB_LEASE_RATE_PER_MINUTE,
+            |github| github.lease_rate_per_minute,
+        );
+        let lease_rate_limit = lease_rate_limit_of(valid, github)?;
         Ok(Some(PersonSettings {
             issuer: Arc::new(issuer),
             policy,
             lease_keys,
             lease_ttl,
+            lease_renew_max,
+            lease_rate_per_minute,
+            lease_rate_limit,
         }))
     }
+}
+
+/// `links.github.leaseRateLimit`: the store, and for a Redis its URL as the secrets pass read it. The rules checked the shapes;
+/// a bad one here is a bug the document error names.
+fn lease_rate_limit_of(
+    valid: &orch_config::Validated,
+    github: Option<&orch_config::LinksGithub>,
+) -> Result<LeaseRateLimitSettings, ConfigError> {
+    use orch_config::LeaseRateLimitBackend;
+    let Some(limit) = github.map(|github| &github.lease_rate_limit) else {
+        return Ok(LeaseRateLimitSettings::Memory);
+    };
+    Ok(match (limit.backend, &limit.redis) {
+        (LeaseRateLimitBackend::Memory, _) => LeaseRateLimitSettings::Memory,
+        (LeaseRateLimitBackend::Postgres, _) => LeaseRateLimitSettings::Postgres,
+        (LeaseRateLimitBackend::Redis, redis) => {
+            let (Some(redis), Some(url)) = (redis, &valid.secrets.lease_rate_limit_redis_url)
+            else {
+                return Err(ConfigError::Document(vec![
+                    "links.github.leaseRateLimit.redis.url: required".to_owned(),
+                ]));
+            };
+            LeaseRateLimitSettings::Redis(LeaseRateLimitRedis {
+                url: SecretString::from(url.expose().to_owned()),
+                cluster: redis.cluster,
+                ca_file: redis.ca_file.as_ref().map(|p| p.trim().to_owned()),
+                prefix: redis.prefix.clone(),
+            })
+        }
+    })
 }

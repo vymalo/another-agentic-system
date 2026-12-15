@@ -43,6 +43,7 @@ mod rank;
 mod reasoning;
 mod redact;
 mod retention;
+mod run_limit;
 pub mod schedule;
 pub mod search;
 mod share;
@@ -197,6 +198,10 @@ pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
 pub use retention::RetentionClass;
+pub use run_limit::{
+    Deferral, RunLimitAction, RunLimitedData, RunTerms, StopFacts, TokenCap,
+    message as run_limit_message,
+};
 pub use schedule::{
     BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
     ScheduleSource, ScheduleSpec, Timetable,

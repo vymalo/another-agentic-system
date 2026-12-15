@@ -49,11 +49,13 @@
 //! ([`Input::ScheduleFired`]). The key `schedule:<id>:<due>` makes a repeat a no-op, so any number
 //! of replicas may poll and a restart replays nothing.
 
+use std::collections::HashMap;
+
 use orch_core::report;
 use orch_core::schedule::{Due, due};
 use orch_core::{
     AgentId, AgentTarget, Input, KnownExtension, Origin, Schedule, ScheduleCredential, ScheduleId,
-    ScheduleRefusal, ScheduleSource, ThreadId, Timestamp,
+    ScheduleRefusal, ScheduleSource, ThreadId, Timestamp, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentRegistry, ApiKeyId, Clock, IdGen, Ports, Principal,
@@ -245,6 +247,7 @@ impl<P: Ports> App<P> {
             }
         };
         let mut fired = 0;
+        let mut stopped: HashMap<(UserId, Vec<String>), bool> = HashMap::new();
         for schedule in due_now {
             // the agent owns the clock of its own schedules: their firings come back as tasks
             match schedule.source {
@@ -258,6 +261,11 @@ impl<P: Ports> App<P> {
                 Due::Waiting { .. } => continue,
                 Due::Fire { next } => next,
             };
+            // The kill switch: a blocked owner's schedule is refused here, **before the claim**, so it
+            // stays armed and fires once after the lift. A store that cannot answer skips it as well.
+            if self.owner_is_stopped(&schedule, &mut stopped).await {
+                continue;
+            }
             let claimed = match self
                 .ports()
                 .store()
@@ -331,6 +339,34 @@ impl<P: Ports> App<P> {
             })
     }
 
+    /// Whether the kill switch stops `schedule`'s owner now, as the roles kept with the schedule judge it.
+    /// `seen` holds the answers of this pass. A store that cannot answer counts as stopped (fail closed).
+    async fn owner_is_stopped(
+        &self,
+        schedule: &Schedule,
+        seen: &mut HashMap<(UserId, Vec<String>), bool>,
+    ) -> bool {
+        let key = (schedule.owner.clone(), schedule.roles.clone());
+        if let Some(&stopped) = seen.get(&key) {
+            return stopped;
+        }
+        let mut who = Principal::of(schedule.owner.clone());
+        who.roles = schedule
+            .roles
+            .iter()
+            .map(|r| Role::new(r.as_str()))
+            .collect();
+        let stopped = match self.is_blocked_now(&who).await {
+            Ok(blocked) => blocked,
+            Err(e) => {
+                tracing::warn!(error = %report(&e), "the kill switch could not be read for a schedule");
+                true
+            }
+        };
+        seen.insert(key, stopped);
+        stopped
+    }
+
     /// Puts the schedule's prompt in its thread as the person's message, with the origin
     /// [`Origin::Schedule`]: the first firing makes the thread, and the schedule keeps it from then
     /// on. `key` makes a repeat of the same firing a no-op.
@@ -398,6 +434,7 @@ impl<P: Ports> App<P> {
         agents.sort();
         agents.dedup();
         let mut recorded = 0;
+        let mut stopped: HashMap<(UserId, Vec<String>), bool> = HashMap::new();
         for agent in agents {
             let Ok(Some(entry)) = self.resolve_agent(&agent).await else {
                 continue;
@@ -421,6 +458,11 @@ impl<P: Ports> App<P> {
                     // not one of ours (or already deleted): nothing to tell
                     continue;
                 };
+                // The kill switch: the agent ran it already and has no pause, but a blocked owner's
+                // thread records nothing; it is read again after the lift while it is in the window.
+                if self.owner_is_stopped(schedule, &mut stopped).await {
+                    continue;
+                }
                 match self.tell_firing(schedule, firing).await {
                     Ok(true) => recorded += 1,
                     Ok(false) => {}

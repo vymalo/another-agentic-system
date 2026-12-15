@@ -116,7 +116,8 @@ pub fn effective_timeout(
 fn stopped(thread: &ThreadRecord) -> Option<WaitEnd> {
     match thread.state {
         ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => Some(WaitEnd::Finished),
-        ThreadState::Blocked => Some(WaitEnd::Blocked),
+        // An idle team waits for the person, as a blocked job does.
+        ThreadState::Blocked | ThreadState::Idle => Some(WaitEnd::Blocked),
         ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => None,
     }
 }
@@ -203,7 +204,8 @@ pub fn describe(event: &Event) -> Option<String> {
         | EventBody::FanIn(_)
         | EventBody::TeamCapped(_)
         | EventBody::TeamCheckpoint(_)
-        | EventBody::TeamSummary(_) => return None,
+        | EventBody::TeamSummary(_)
+        | EventBody::RunLimited(_) => return None,
         // who may read the conversation, not progress of the job (ADR 0040)
         EventBody::ThreadShared(_) | EventBody::ThreadUnshared(_) => return None,
         // the set of tools attached to the conversation, not progress of the job

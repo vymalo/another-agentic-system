@@ -204,7 +204,7 @@ pub fn summary_of(thread: &ThreadRecord, pull_request: Option<PullRequest>) -> J
         agent: thread.target.agent_id.to_string(),
         job: job.number,
         state: thread.state.as_str(),
-        finished: thread.state.is_terminal(),
+        finished: thread.state.is_finished(),
         hold: job.hold.map(orch_core::Hold::as_str),
         attempt: gated.then_some(job.attempt),
         max_attempts: gated.then(|| job.gate.max()),
