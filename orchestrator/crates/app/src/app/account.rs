@@ -297,6 +297,8 @@ impl<P: Ports> App<P> {
     ///   caller's key (an administrator's included), and for a person with nothing left: the answer to a
     ///   second call.
     /// - [`AccountRefusal::ConfirmationMismatch`], with nothing touched.
+    /// - [`AppError::Block`] with `Blocked` while the kill switch holds a block for the caller: 403
+    ///   `person_blocked`, with nothing touched.
     /// - [`AccountRefusal::Busy`] while a thread of the caller works.
     /// - [`AppError::Link`] with `ProviderUnavailable` when GitHub cannot be asked to revoke the link,
     ///   and [`AppError::UserTool`] with `CredentialsUnavailable` when the broker cannot revoke a
@@ -323,6 +325,9 @@ impl<P: Ports> App<P> {
         if confirm != user.as_str() {
             return Err(AccountRefusal::ConfirmationMismatch.into());
         }
+        // A blocked person erases nothing until the block is lifted (owner decision of 2026-12-15); an
+        // `admin` is never blocked. Nothing outside has been touched yet.
+        self.check_block(&self.access(who), who).await?;
         // A job refuses it before anything outside is revoked.
         let running = self.working_threads(user).await?;
         if running > 0 {
@@ -389,7 +394,7 @@ impl<P: Ports> App<P> {
     }
 
     /// Every thread of `owner`, edits, archived and child sessions included, newest first.
-    async fn all_threads(&self, owner: &UserId) -> Result<Vec<ThreadRecord>, AppError> {
+    pub(super) async fn all_threads(&self, owner: &UserId) -> Result<Vec<ThreadRecord>, AppError> {
         let store = self.ports.store();
         let mut all: Vec<ThreadRecord> = Vec::new();
         let mut before: Option<ThreadId> = None;
