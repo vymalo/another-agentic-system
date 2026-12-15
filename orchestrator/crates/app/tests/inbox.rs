@@ -1082,6 +1082,8 @@ impl ThreadStore for RacyStore {
         files_erased(thread: ThreadId) -> Result<bool, StoreError>;
         idle_threads(before: orch_core::Timestamp, after: Option<(orch_core::Timestamp, ThreadId)>, limit: u32)
             -> Result<Vec<orch_ports::IdleThread>, StoreError>;
+        idle_temporary_threads(before: orch_core::Timestamp, after: Option<(orch_core::Timestamp, ThreadId)>, limit: u32)
+            -> Result<Vec<orch_ports::IdleThread>, StoreError>;
         fork_thread(new: orch_ports::NewThreadRecord, origin: orch_ports::ForkOrigin, first: orch_ports::Commit)
             -> Result<(ThreadRecord, Vec<orch_core::Event>), StoreError>;
         open_child_thread(new: orch_ports::NewThreadRecord, first: orch_ports::Commit)

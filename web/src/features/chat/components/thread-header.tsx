@@ -17,6 +17,8 @@ import { PanelToggle } from "@/features/panel/components/panel-toggle";
 import { ShareChip } from "@/features/sharing/components/share-chip";
 import { useShareThread } from "@/features/sharing/hooks/use-share-thread";
 import { menuOffersShare, sharingOf } from "@/features/sharing/lib/sharing";
+import { TemporaryChip } from "@/features/temporary/components/temporary-mark";
+import { isTemporary } from "@/features/temporary/lib/temporary";
 import { ForkError, useThreadFork } from "@/features/threads/components/fork-provider";
 import type { ApiThread, ThreadState } from "@/lib/api/types";
 import { StateBadge } from "./state-badge";
@@ -156,6 +158,7 @@ export function ThreadHeader({
           ) : null}
           {fork.readOnly ? <ReadOnlyChip /> : null}
           {thread?.share ? <ShareChip share={thread.share} /> : null}
+          {isTemporary(thread) ? <TemporaryChip /> : null}
           <StateBadge state={state} needsAnswer={waiting} />
           <div className="flex items-center">
             <PanelToggle />

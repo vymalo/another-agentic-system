@@ -55,6 +55,9 @@ pub struct NewThreadRecord {
     /// [`ThreadStore::fork_thread`] refuse a thread that sets it ([`StoreError::Refused`]
     /// `child_of`), so a child is only ever made with its place in the parent's sessions.
     pub child_of: Option<orch_core::ChildOf>,
+    /// A temporary chat ([`ThreadRecord::temporary`](orch_core::ThreadRecord::temporary)): set at
+    /// creation and kept for the life of the thread.
+    pub temporary: bool,
     /// Creation time.
     pub now: Timestamp,
 }
@@ -1239,6 +1242,19 @@ pub trait ThreadStore:
     /// thread alive. A thread with a running ask is still returned: the application refuses
     /// its delete and moves on.
     fn idle_threads(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<IdleThread>, StoreError>> + Send;
+
+    /// Temporary chats nobody has touched since `before`, for the retention sweep (issue #335): as
+    /// [`idle_threads`](Self::idle_threads) (top-level, no live job, `updated_at` earlier than
+    /// `before`, oldest first, strictly after the `after` position, at most `limit`), but only the
+    /// threads made temporary ([`ThreadRecord::temporary`](orch_core::ThreadRecord::temporary)).
+    /// The edits and forks of a temporary thread are temporary too, and the application erases a
+    /// thread with its edits, so a branch the list does not show goes with its root.
+    fn idle_temporary_threads(
         &self,
         before: Timestamp,
         after: Option<(Timestamp, ThreadId)>,

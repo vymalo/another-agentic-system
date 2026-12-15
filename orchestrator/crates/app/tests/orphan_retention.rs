@@ -229,6 +229,7 @@ async fn thread(w: &World, state: ThreadState, events: Vec<EventBody>) -> Thread
                 rail_parent: None,
                 child_of: None,
                 now: at,
+                temporary: false,
             },
             commit(at, state, all),
         )

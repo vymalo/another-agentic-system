@@ -173,6 +173,7 @@ async fn the_log_holds_the_ten_team_kinds_and_a_replay_of_it_is_the_ledger() {
                 rail_parent: None,
                 child_of: None,
                 now,
+                temporary: false,
             },
             commit,
         )

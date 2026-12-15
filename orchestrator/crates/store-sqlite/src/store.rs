@@ -889,9 +889,9 @@ fn insert_thread_in(
     let inserted = tx.execute(
         "INSERT INTO threads (id, owner, title, description, agent_id, release, state, job, \
              version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, \
-             rail_parent, rail_rank, child_of, child_session, search_fold) \
+             rail_parent, rail_rank, child_of, child_session, search_fold, temporary) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?10, ?11, ?12, ?13, ?14, ?15, \
-             ?16, ?17, ?18)",
+             ?16, ?17, ?18, ?19)",
         params![
             thread,
             owner,
@@ -911,6 +911,7 @@ fn insert_thread_in(
             new.child_of.as_ref().map(|of| of.thread.0.to_string()),
             new.child_of.as_ref().map(|of| of.session.as_str()),
             orch_core::search::FOLD_VERSION,
+            i64::from(new.temporary),
         ],
     );
     if let Err(e) = inserted {
@@ -1874,6 +1875,38 @@ impl ThreadStore for SqliteStore {
                 conn,
                 "SELECT id, owner, updated_at FROM threads \
                  WHERE child_of IS NULL AND state NOT IN ('queued', 'working', 'verifying') \
+                   AND updated_at < ?1 AND (updated_at > ?2 OR (updated_at = ?2 AND id > ?3)) \
+                 ORDER BY updated_at, id LIMIT ?4",
+                &[&before, &after_at, &after_id, &i64::from(limit)],
+                |row| {
+                    Ok(IdleThread {
+                        id: ThreadId(parse_id(&row.get::<_, String>(0).map_err(store_err)?)?),
+                        owner: UserId::new(&row.get::<_, String>(1).map_err(store_err)?),
+                        updated_at: from_db(row.get::<_, i64>(2).map_err(store_err)?)?,
+                    })
+                },
+            )
+        })
+        .await
+    }
+
+    async fn idle_temporary_threads(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> Result<Vec<IdleThread>, StoreError> {
+        let before = to_db(before)?;
+        let (after_at, after_id) = match after {
+            Some((at, id)) => (to_db(at)?, id.0.to_string()),
+            None => (i64::MIN, String::new()),
+        };
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id, owner, updated_at FROM threads \
+                 WHERE temporary = 1 AND child_of IS NULL \
+                   AND state NOT IN ('queued', 'working', 'verifying') \
                    AND updated_at < ?1 AND (updated_at > ?2 OR (updated_at = ?2 AND id > ?3)) \
                  ORDER BY updated_at, id LIMIT ?4",
                 &[&before, &after_at, &after_id, &i64::from(limit)],

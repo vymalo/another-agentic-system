@@ -559,6 +559,10 @@ pub struct Inbound {
     /// the first message, a copy of the preset, so no turn of the thread can run before the team
     /// exists. `None`: a thread of one agent, as ever.
     pub team: Option<orch_core::TeamPresetId>,
+    /// Makes the thread a temporary chat (AG-UI `forwardedProps["vymalo.temporary"]`, issue
+    /// #335): erased 24 hours after its last activity, its usage kept, and the memory feature off
+    /// in it. It applies only when the request creates the thread; a thread's flag is fixed then.
+    pub temporary: bool,
 }
 
 /// Result of [`App::create_thread_as`].

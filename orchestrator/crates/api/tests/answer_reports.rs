@@ -166,6 +166,7 @@ impl Api {
                     context_id: None,
                     rail_parent: None,
                     child_of: None,
+                    temporary: false,
                     now: at,
                 },
                 Commit {

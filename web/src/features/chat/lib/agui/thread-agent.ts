@@ -83,6 +83,7 @@ import {
   SEND_PROP,
   type SendMode,
   TEAM_PROP,
+  TEMPORARY_PROP,
   TOOLS_PROP,
   WHEN_KEY,
 } from "./vymalo";
@@ -350,6 +351,11 @@ export type Target = {
    * with `PUT /api/threads/{id}/tools` (`features/tools`).
    */
   tools?: readonly string[] | undefined;
+  /**
+   * A new chat is temporary (docs/api/temporary-chat-v1.md): sent as `forwardedProps["vymalo.temporary"]` on the run
+   * that creates the thread, and only then. Absent for an open thread: a thread's flag is fixed when it is made.
+   */
+  temporary?: boolean | undefined;
   /**
    * The team preset a new chat starts with (ADR 0074): sent as `forwardedProps["vymalo.team"]` on the run that creates the
    * thread, and only then. Absent for an open thread: a team is formed once.
@@ -1679,7 +1685,7 @@ export class ThreadAgent extends AbstractAgent {
     send: SendMode | undefined,
     signal: AbortSignal,
   ): Promise<BaseEvent> {
-    const { agentId, release, tools, team, tier, model, effort } = this.options.target();
+    const { agentId, release, tools, team, temporary, tier, model, effort } = this.options.target();
     if (!agentId) throw new SendError("Choose an agent first.", undefined, !!action);
     const resume = input.resume?.length ? input.resume : undefined;
     // The orchestrator owns the history: it wants the one new user message, or the `resume`
@@ -1739,6 +1745,8 @@ export class ThreadAgent extends AbstractAgent {
                   : {}),
               // the servers of a new chat ride the run that creates it; an action carries nothing else
               ...(tools?.length && !action ? { [TOOLS_PROP]: [...tools] } : {}),
+              // a temporary chat is made so by the run that creates it (docs/api/temporary-chat-v1.md); no member otherwise
+              ...(temporary && !action ? { [TEMPORARY_PROP]: true } : {}),
               // the preset of a new chat (ADR 0074); the orchestrator forms the team in the commit of the first message
               ...(team && !action ? { [TEAM_PROP]: team } : {}),
               // how a message sent while a run is open is delivered (ADR 0036); no member otherwise

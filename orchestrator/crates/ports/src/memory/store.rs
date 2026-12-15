@@ -718,6 +718,7 @@ fn insert_thread(
         rail_parent: new.rail_parent,
         child_of: new.child_of.clone(),
         rail_rank,
+        temporary: new.temporary,
         last_seq: fork.map_or(0, |o| o.cut),
         created_at: new.now,
         updated_at: new.now,
@@ -1520,6 +1521,39 @@ impl ThreadStore for MemoryStore {
                 .map(|t| &t.record)
                 .filter(|r| {
                     r.child_of.is_none()
+                        && !matches!(
+                            r.state,
+                            ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
+                        )
+                        && r.updated_at < before
+                        && after.is_none_or(|(at, id)| (r.updated_at, r.id) > (at, id))
+                })
+                .map(|r| IdleThread {
+                    id: r.id,
+                    owner: r.owner.clone(),
+                    updated_at: r.updated_at,
+                })
+                .collect();
+            idle.sort_by_key(|t| (t.updated_at, t.id));
+            idle.truncate(limit as usize);
+            Ok(idle)
+        })
+    }
+
+    async fn idle_temporary_threads(
+        &self,
+        before: Timestamp,
+        after: Option<(Timestamp, ThreadId)>,
+        limit: u32,
+    ) -> Result<Vec<IdleThread>, StoreError> {
+        self.inner.with(|inner| {
+            let mut idle: Vec<IdleThread> = inner
+                .threads
+                .values()
+                .map(|t| &t.record)
+                .filter(|r| {
+                    r.temporary
+                        && r.child_of.is_none()
                         && !matches!(
                             r.state,
                             ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
