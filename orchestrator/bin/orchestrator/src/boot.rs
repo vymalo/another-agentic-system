@@ -277,6 +277,8 @@ fn thread_tools_routes<P: orch_ports::Ports>(
                     .map(|(agent, key)| (agent.clone(), key.expose_secret().to_owned())),
                 person.lease_ttl,
             )
+            .map(|lease| lease.with_renewal(person.lease_renew_max))
+            .and_then(|lease| lease.with_rate_per_minute(person.lease_rate_per_minute))
             .map_err(|e| ConfigError::Invalid {
                 var: "person.agents",
                 reason: e.to_string(),
@@ -284,6 +286,8 @@ fn thread_tools_routes<P: orch_ports::Ports>(
             tracing::info!(
                 agents = person.lease_keys.len(),
                 ttl_secs = person.lease_ttl.as_secs(),
+                renew_max_secs = person.lease_renew_max.as_secs(),
+                rate_per_minute = person.lease_rate_per_minute,
                 "agents with a lease key may redeem a person's GitHub token for a job they run"
             );
             config.with_github_lease(lease)

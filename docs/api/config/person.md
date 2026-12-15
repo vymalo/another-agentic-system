@@ -24,7 +24,7 @@ The section needs `threadTools.url` and `threadTools.secret`, because the keys a
 
 To rotate a signing key, add the new key to `keys`, make it `current`, and deploy. Agents fetch the keys again within minutes. Take the old key out after the longest assertion it signed has expired, which is `assertionTtlSecs` later.
 
-The accounts a person links are the [`links`](links.md) section. The lease key of each agent (built 2026-12-14, the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md)) names the agent that redeems a lease. To rotate one, give the agent the new key and deploy: the old one stops working at the restart.
+The accounts a person links are the [`links`](links.md) section. The lease key of each agent (built 2026-12-14, the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md)) names the agent that redeems a lease. Its requests are rate limited and its leases can be renewed: see [`links.github`](links.md). To rotate one, give the agent the new key and deploy: the old one stops working at the restart.
 
 ```yaml
 person:

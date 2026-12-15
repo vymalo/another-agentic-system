@@ -1401,6 +1401,22 @@
           "$ref": "#/$defs/SecretRef",
           "description": "The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and the revocation, and is in no response, log or table."
         },
+        "leaseRatePerMinute": {
+          "default": 30,
+          "description": "The most requests, lease and renewal together, one agent's lease key may make in a minute, 1 to 600 (default 30; ADR 0064 amendment). More is `429` with `Retry-After`. Requests that present no known key share one bucket of the same size. The count is kept in the memory of each replica.",
+          "format": "uint32",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "leaseRenewMaxSecs": {
+          "default": 14400,
+          "description": "Seconds after its first lease that a coder may go on renewing it without a fresh assertion, 0 to 86400 (default 14400; ADR 0064 amendment). **0 turns renewal off**: the lease answer carries no renewal handle and a job that outlives its assertion cannot lease again. A renewal is refused after this time, and always when the lease it renews has ended, the job is over or the person unlinked.",
+          "format": "uint64",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
+        },
         "leaseTtlSecs": {
           "default": 600,
           "description": "Seconds a lease of the person's access token lasts, 60 to 3600 (default 600; ADR 0064, the last slice). A coder that redeems a lease may use the token until then and asks again after. The token is refreshed first when it would end sooner. It is used only when an agent has a `person.agents.<id>.leaseKey`.",

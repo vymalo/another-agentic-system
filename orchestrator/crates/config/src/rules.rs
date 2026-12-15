@@ -23,15 +23,15 @@ use crate::types::{
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
     INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LimitAppliesTo, LimitOnExceed, LimitResource,
     LimitRule, LimitWindow, Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
-    MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
-    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
-    MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
-    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_TTL_SECS,
-    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
-    MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner,
-    ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
-    UserSecrets, UserToolServers,
+    MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS, MAX_GITHUB_LEASE_TTL_SECS,
+    MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
+    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_SIGNUP_HOOK_TIMEOUT_MS,
+    MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS,
+    MIN_GITHUB_LEASE_RATE_PER_MINUTE, MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS,
+    MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH,
+    ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner, ProvisionerCredentials, Push,
+    RetentionAge, RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode,
+    Signup, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -3737,6 +3737,22 @@ impl Checker<'_> {
                 "links.github.leaseTtlSecs",
                 format!(
                     "expected {MIN_GITHUB_LEASE_TTL_SECS} to {MAX_GITHUB_LEASE_TTL_SECS} seconds"
+                ),
+            );
+        }
+        if github.lease_renew_max_secs > MAX_GITHUB_LEASE_RENEW_SECS {
+            self.invalid(
+                "links.github.leaseRenewMaxSecs",
+                format!("expected 0 to {MAX_GITHUB_LEASE_RENEW_SECS} seconds"),
+            );
+        }
+        if !(MIN_GITHUB_LEASE_RATE_PER_MINUTE..=MAX_GITHUB_LEASE_RATE_PER_MINUTE)
+            .contains(&github.lease_rate_per_minute)
+        {
+            self.invalid(
+                "links.github.leaseRatePerMinute",
+                format!(
+                    "expected {MIN_GITHUB_LEASE_RATE_PER_MINUTE} to {MAX_GITHUB_LEASE_RATE_PER_MINUTE} requests a minute"
                 ),
             );
         }

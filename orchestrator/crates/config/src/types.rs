@@ -3252,6 +3252,19 @@ pub struct LinksGithub {
     #[serde(default = "default_github_lease_ttl_secs")]
     #[schemars(range(min = 60, max = 3600))]
     pub lease_ttl_secs: u64,
+    /// Seconds after its first lease that a coder may go on renewing it without a fresh assertion, 0 to 86400
+    /// (default 14400; ADR 0064 amendment). **0 turns renewal off**: the lease answer carries no renewal handle and
+    /// a job that outlives its assertion cannot lease again. A renewal is refused after this time, and always
+    /// when the lease it renews has ended, the job is over or the person unlinked.
+    #[serde(default = "default_github_lease_renew_max_secs")]
+    #[schemars(range(min = 0, max = 86400))]
+    pub lease_renew_max_secs: u64,
+    /// The most requests, lease and renewal together, one agent's lease key may make in a minute, 1 to 600
+    /// (default 30; ADR 0064 amendment). More is `429` with `Retry-After`. Requests that present no known key
+    /// share one bucket of the same size. The count is kept in the memory of each replica.
+    #[serde(default = "default_github_lease_rate_per_minute")]
+    #[schemars(range(min = 1, max = 600))]
+    pub lease_rate_per_minute: u32,
 }
 
 /// The fewest seconds a lease of a token lasts.
@@ -3263,6 +3276,25 @@ pub const DEFAULT_GITHUB_LEASE_TTL_SECS: u64 = 600;
 
 fn default_github_lease_ttl_secs() -> u64 {
     DEFAULT_GITHUB_LEASE_TTL_SECS
+}
+
+/// The most seconds renewal may go on after the first lease.
+pub const MAX_GITHUB_LEASE_RENEW_SECS: u64 = 86_400;
+/// The renewal window when `links.github.leaseRenewMaxSecs` is not set: four hours.
+pub const DEFAULT_GITHUB_LEASE_RENEW_MAX_SECS: u64 = 14_400;
+/// The fewest lease requests per minute of one key.
+pub const MIN_GITHUB_LEASE_RATE_PER_MINUTE: u32 = 1;
+/// The most lease requests per minute of one key.
+pub const MAX_GITHUB_LEASE_RATE_PER_MINUTE: u32 = 600;
+/// The lease requests per minute of one key when `links.github.leaseRatePerMinute` is not set.
+pub const DEFAULT_GITHUB_LEASE_RATE_PER_MINUTE: u32 = 30;
+
+fn default_github_lease_renew_max_secs() -> u64 {
+    DEFAULT_GITHUB_LEASE_RENEW_MAX_SECS
+}
+
+fn default_github_lease_rate_per_minute() -> u32 {
+    DEFAULT_GITHUB_LEASE_RATE_PER_MINUTE
 }
 
 fn default_github_web_url() -> String {

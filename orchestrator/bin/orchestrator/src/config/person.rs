@@ -26,6 +26,10 @@ pub struct PersonSettings {
     pub lease_keys: Vec<(AgentId, SecretString)>,
     /// How long a lease of a person's token lasts.
     pub lease_ttl: Duration,
+    /// How long after its first lease a coder may renew without a fresh assertion; zero is renewal off.
+    pub lease_renew_max: Duration,
+    /// The most lease and renewal requests a minute of one lease key.
+    pub lease_rate_per_minute: u32,
 }
 
 impl fmt::Debug for PersonSettings {
@@ -44,6 +48,8 @@ impl fmt::Debug for PersonSettings {
                     .collect::<Vec<_>>(),
             )
             .field("lease_ttl_secs", &self.lease_ttl.as_secs())
+            .field("lease_renew_max_secs", &self.lease_renew_max.as_secs())
+            .field("lease_rate_per_minute", &self.lease_rate_per_minute)
             .finish()
     }
 }
@@ -119,11 +125,27 @@ impl PersonSettings {
                     github.lease_ttl_secs
                 }),
         );
+        let github = valid
+            .config
+            .links
+            .as_ref()
+            .and_then(|links| links.github.as_ref());
+        let lease_renew_max = Duration::from_secs(
+            github.map_or(orch_config::DEFAULT_GITHUB_LEASE_RENEW_MAX_SECS, |github| {
+                github.lease_renew_max_secs
+            }),
+        );
+        let lease_rate_per_minute = github.map_or(
+            orch_config::DEFAULT_GITHUB_LEASE_RATE_PER_MINUTE,
+            |github| github.lease_rate_per_minute,
+        );
         Ok(Some(PersonSettings {
             issuer: Arc::new(issuer),
             policy,
             lease_keys,
             lease_ttl,
+            lease_renew_max,
+            lease_rate_per_minute,
         }))
     }
 }

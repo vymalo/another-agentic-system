@@ -10,6 +10,7 @@ use crate::assertion::{
     Assertion, AssertionError, Claims, GithubLink, Links, MintError, mint, verify_as_issuer,
 };
 use crate::keys::{IdentityKeys, PublicKeys, SubjectKey};
+use crate::renewal::{RenewalClaims, mint_renewal, verify_renewal};
 
 /// The path the public keys are served at, under `person.issuer`.
 pub const JWKS_PATH: &str = "/identity/v1/jwks.json";
@@ -112,6 +113,26 @@ impl IdentityIssuer {
     /// [`AssertionError`].
     pub fn verify_own(&self, token: &str, now: Timestamp) -> Result<Claims, AssertionError> {
         verify_as_issuer(&self.public, token, &self.issuer, now)
+    }
+
+    /// The renewal handle of `claims` (a lease that has not ended is renewed with it), signed with the current key.
+    ///
+    /// # Errors
+    /// [`MintError`]: claims that disagree are never signed.
+    pub fn renewal(&self, claims: &RenewalClaims) -> Result<secrecy::SecretString, MintError> {
+        mint_renewal(self.keys.current(), claims)
+    }
+
+    /// Checks a renewal handle this issuer signed: its keys, `iss` and the times, `exp` with no skew.
+    ///
+    /// # Errors
+    /// [`AssertionError`].
+    pub fn verify_renewal(
+        &self,
+        token: &str,
+        now: Timestamp,
+    ) -> Result<RenewalClaims, AssertionError> {
+        verify_renewal(&self.public, token, &self.issuer, now)
     }
 
     /// The JWKS document served at `{iss}`[`JWKS_PATH`].

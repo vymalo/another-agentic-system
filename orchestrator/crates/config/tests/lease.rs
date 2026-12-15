@@ -233,3 +233,52 @@ fn a_key_is_never_a_token_of_the_run_routes() {
         "{errors:?}"
     );
 }
+
+fn github_of(valid: &orch_config::Validated) -> &orch_config::LinksGithub {
+    valid
+        .config
+        .links
+        .as_ref()
+        .unwrap()
+        .github
+        .as_ref()
+        .unwrap()
+}
+
+#[test]
+fn renewal_lasts_four_hours_and_a_key_may_ask_thirty_times_a_minute_unless_the_file_says_otherwise()
+{
+    let valid = orch_load(&file(&links(""), BOTH_LEASING));
+    assert_eq!(github_of(&valid).lease_renew_max_secs, 14_400);
+    assert_eq!(github_of(&valid).lease_rate_per_minute, 30);
+    for (renew, rate) in [(0, 1), (86_400, 600)] {
+        let text = file(
+            &links(&format!(
+                "    leaseRenewMaxSecs: {renew}\n    leaseRatePerMinute: {rate}\n"
+            )),
+            BOTH_LEASING,
+        );
+        let valid = orch_load(&text);
+        assert_eq!(github_of(&valid).lease_renew_max_secs, renew);
+        assert_eq!(github_of(&valid).lease_rate_per_minute, rate);
+    }
+}
+
+#[test]
+fn a_renewal_window_over_a_day_or_a_rate_of_zero_or_over_six_hundred_is_refused_naming_the_key() {
+    for (member, bad) in [
+        ("leaseRenewMaxSecs", 86_401),
+        ("leaseRatePerMinute", 0),
+        ("leaseRatePerMinute", 601),
+    ] {
+        let errors = lines(load(
+            &file(&links(&format!("    {member}: {bad}\n")), BOTH_LEASING),
+            &env(),
+        ));
+        assert_eq!(errors.len(), 1, "{member} {bad}: {errors:?}");
+        assert!(
+            errors[0].starts_with(&format!("links.github.{member}: ")),
+            "{errors:?}"
+        );
+    }
+}
