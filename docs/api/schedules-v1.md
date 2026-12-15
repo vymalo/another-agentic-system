@@ -37,7 +37,7 @@ The first firing makes the thread. Every later firing goes into it, so the perso
 A firing has no credential of its own. It reads the one the schedule was made with (`credential`).
 
 - **`person`**: the schedule is allowed what the person's roles at creation are allowed under the deployment's policy of the day. A person who loses a role at the identity provider keeps their schedules until they delete them.
-- **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again**: its roles (the kept ones, or the maker's current ones for a key that follows its maker), its scopes and its expiry. So a schedule is never wider than the key that made it, in permissions or in time. A firing whose key is revoked, expired or no longer followed is refused, and the schedule has moved on as for any refused firing. Stopping such a schedule is not built yet.
+- **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A firing whose key is revoked, expired or no longer followed is refused, and the schedule has moved on as for any refused firing. Stopping such a schedule is not built yet.
 
 **A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late.
 
