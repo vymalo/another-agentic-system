@@ -82,7 +82,7 @@ The handle **rotates**: each answer carries a new one, with the same `ori`. The 
 
 ### Rate limit
 
-*Draft, 2026-12-15.* Each lease key may make `links.github.leaseRatePerMinute` requests a minute, a lease and a renewal together (default 30; a token bucket with that burst). The next request is `429`, `code` `rate_limited`, with `Retry-After` in whole seconds, and nothing of the person is read. A request that presents no known key takes from one bucket shared by all such requests, of the same size. It answers `401` until the bucket is empty, then `429`. This slows guessing and cannot use up the requests of a real key. Each orchestrator replica counts in its own memory.
+*Draft, 2026-12-15.* Each lease key may make `links.github.leaseRatePerMinute` requests a minute, a lease and a renewal together (default 30; a token bucket with that burst). The next request is `429`, `code` `rate_limited`, with `Retry-After` in whole seconds, and nothing of the person is read. A request that presents no known key takes from one bucket shared by all such requests, of the same size. It answers `401` until the bucket is empty, then `429`. This slows guessing and cannot use up the requests of a real key. Where the count is kept is `links.github.leaseRateLimit.backend`: `memory` (the default; each replica counts for itself), `postgres` or `redis` (the replicas share one count). A store that cannot answer is `503` with `Retry-After`, never an allowance.
 
 ### Refusals
 
@@ -107,4 +107,4 @@ An agent that is refused must refuse the person's work. It must never fall back 
 
 ### Configuration
 
-[`person.agents.<id>.leaseKey`](../config/person.md) and [`links.github.leaseTtlSecs`](../config/links.md), [`links.github.leaseRenewMaxSecs`](../config/links.md) and [`links.github.leaseRatePerMinute`](../config/links.md). A lease key needs `links.github`.
+[`person.agents.<id>.leaseKey`](../config/person.md) and [`links.github.leaseTtlSecs`](../config/links.md), [`links.github.leaseRenewMaxSecs`](../config/links.md) and [`links.github.leaseRatePerMinute`](../config/links.md) and [`links.github.leaseRateLimit`](../config/links.md). A lease key needs `links.github`.

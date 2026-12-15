@@ -349,3 +349,66 @@ async fn a_rate_of_zero_is_not_a_lease() {
     let refused = lease().with_rate_per_minute(0);
     assert!(refused.is_err());
 }
+
+/// A store the replicas share: two processes that count in it, each with its own route, make one count.
+#[tokio::test]
+async fn two_routes_over_one_store_share_the_count_of_a_key() {
+    let shared: std::sync::Arc<dyn orch_ports::RateLimiter> =
+        std::sync::Arc::new(orch_ports::MemoryRateLimiter::new());
+    let (a_side, _) = start(Answer::Token, |l| {
+        l.with_rate_per_minute(2)
+            .unwrap()
+            .with_rate_limiter(std::sync::Arc::clone(&shared))
+    })
+    .await;
+    let (b_side, _) = start(Answer::Token, |l| {
+        l.with_rate_per_minute(2)
+            .unwrap()
+            .with_rate_limiter(std::sync::Arc::clone(&shared))
+    })
+    .await;
+    let a = a_side.working_thread("coder").await;
+    let b = b_side.working_thread("coder").await;
+    assert_eq!(lease_it(&a_side, a, CODER_KEY).await.0, StatusCode::OK);
+    assert_eq!(lease_it(&b_side, b, CODER_KEY).await.0, StatusCode::OK);
+    // the third, on either route, is refused: the count is one
+    assert_eq!(
+        lease_it(&a_side, a, CODER_KEY).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        lease_it(&b_side, b, CODER_KEY).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+/// A store that cannot count lets nothing through: `503`, with `Retry-After`, and nothing of the person is read.
+#[tokio::test]
+async fn a_store_that_cannot_count_refuses_the_request_and_reads_nothing() {
+    struct Down;
+    impl orch_ports::RateLimiter for Down {
+        fn take<'a>(
+            &'a self,
+            _key: &'a str,
+            _per_minute: std::num::NonZeroU32,
+            _now: jiff::Timestamp,
+        ) -> futures::future::BoxFuture<
+            'a,
+            Result<orch_ports::RateDecision, orch_ports::RateLimitError>,
+        > {
+            Box::pin(std::future::ready(Err(
+                orch_ports::RateLimitError::Unavailable,
+            )))
+        }
+    }
+    let (h, double) = start(Answer::Token, |l| {
+        l.with_rate_limiter(std::sync::Arc::new(Down))
+    })
+    .await;
+    let thread = h.working_thread("coder").await;
+    let (status, body, retry) = lease_it(&h, thread, CODER_KEY).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(code(&body), "temporarily_unavailable");
+    assert!(retry.is_some());
+    assert!(double.asked().is_empty());
+}

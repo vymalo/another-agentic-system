@@ -54,6 +54,7 @@ mod owner_map;
 mod pending_authorizations;
 mod profiles;
 mod prompts;
+mod rate_limit;
 mod run_leases;
 mod schedules;
 mod search;
@@ -79,6 +80,7 @@ pub use profiles::PgProfileAssignments;
 pub use prompts::{
     LOCK_TIMEOUT as PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, list_sql as prompt_list_sql,
 };
+pub use rate_limit::{PgRateLimiter, SWEEP_ROWS};
 pub use run_leases::PgRunBindings;
 pub use schedules::SCHEDULE_OWNER_LOCK_CLASS;
 pub use signup::PgSignupInvites;

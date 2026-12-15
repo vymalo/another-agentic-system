@@ -40,6 +40,7 @@ pub mod platform_client_certificates;
 pub mod profiles;
 pub mod prompt_store;
 pub mod provisioner;
+pub mod rate_limit;
 pub mod registry;
 pub mod run_leases;
 pub mod schedules;
@@ -1783,6 +1784,31 @@ macro_rules! meters_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::meters::$case(store).await,
                     None => eprintln!("skipped: no store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per [`RateLimiter`](crate::RateLimiter) conformance case. `$make` is an
+/// `async fn() -> Option<L>` returning a limiter over a store that other cases may share (the cases make keys of their
+/// own); `None` skips the suite. The calling crate needs `tokio` (with `macros` and `rt`) as a dev-dependency.
+#[macro_export]
+macro_rules! rate_limiter_conformance {
+    ($make:path) => {
+        $crate::rate_limiter_conformance!(@cases $make;
+            a_new_key_starts_full_and_then_refuses a_refusal_takes_no_token a_bucket_refills_with_time
+            a_bucket_never_holds_more_than_its_rate an_earlier_instant_mints_no_token keys_are_independent
+            racing_takes_allow_exactly_the_bucket a_bad_key_is_refused
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(limiter) => $crate::testkit::rate_limit::$case(limiter).await,
+                    None => eprintln!("skipped: no rate limiter available"),
                 }
             }
         )*

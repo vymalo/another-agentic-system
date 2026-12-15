@@ -24,7 +24,7 @@
 //! thread it asked for. **No answer, log line or error holds a token, a key, an assertion, an owner or a
 //! login**; the answer that carries a token is `Cache-Control: no-store`.
 
-use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,13 +35,14 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 use orch_api::Problem;
 use orch_app::{App, LeaseCall, LeaseRefusal};
-use orch_cell::Cell;
 use orch_core::AgentId;
 use orch_identity::{IdentityIssuer, RenewalClaims};
-use orch_ports::{Clock, LinkFlowError, Ports};
+use orch_ports::{
+    Clock, LinkFlowError, MemoryRateLimiter, Ports, RateDecision, RateLimitError, RateLimiter,
+};
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -104,41 +105,33 @@ pub struct GithubLease {
     limiter: Arc<RateLimit>,
 }
 
-/// The requests a minute of each lease key, counted in the memory of this process. A bucket per agent, and one
-/// for every request that presents no known key: the number of buckets is the number of agents plus one.
-/// Nothing here is the truth of a lease; a restart empties it, and each replica counts its own.
+/// The requests a minute of each lease key (ADR 0064 amendment): the bucket's rate and the [`RateLimiter`] that keeps the
+/// count. A bucket per agent, and one for every request that presents no known key: the number of buckets is the number
+/// of agents plus one. Nothing here is the truth of a lease. The store is the deployment's choice: the memory of each
+/// process ([`MemoryRateLimiter`], the default), or a store the replicas share.
 struct RateLimit {
-    per_minute: u32,
-    /// Bucket name (the agent, or none) to the tokens left and the millisecond they were counted at.
-    buckets: Cell<HashMap<Option<AgentId>, (f64, i64)>>,
+    per_minute: NonZeroU32,
+    store: Arc<dyn RateLimiter>,
 }
 
 impl RateLimit {
-    fn new(per_minute: u32) -> Self {
-        RateLimit {
-            per_minute,
-            buckets: Cell::new(HashMap::new()),
-        }
+    fn new(per_minute: NonZeroU32, store: Arc<dyn RateLimiter>) -> Self {
+        RateLimit { per_minute, store }
     }
 
-    /// Takes one request of `who`'s bucket at `now_ms`. A refusal says after how many whole seconds the next
-    /// request would be let through.
-    fn take(&self, who: Option<&AgentId>, now_ms: i64) -> Result<(), u64> {
-        let capacity = f64::from(self.per_minute);
-        let per_ms = capacity / 60_000.0;
-        self.buckets.with(|buckets| {
-            let entry = buckets.entry(who.cloned()).or_insert((capacity, now_ms));
-            let elapsed = (now_ms - entry.1).max(0) as f64;
-            entry.0 = (entry.0 + elapsed * per_ms).min(capacity);
-            entry.1 = now_ms.max(entry.1);
-            if entry.0 >= 1.0 {
-                entry.0 -= 1.0;
-                Ok(())
-            } else {
-                let wait_ms = (1.0 - entry.0) / per_ms;
-                Err((wait_ms / 1000.0).ceil().max(1.0) as u64)
-            }
-        })
+    /// Takes one request of `who`'s bucket at `now`. A refusal says after how many whole seconds the next request would
+    /// be let through; a store that cannot answer is an error, and the caller refuses the request.
+    async fn take(
+        &self,
+        who: Option<&AgentId>,
+        now: Timestamp,
+    ) -> Result<RateDecision, RateLimitError> {
+        // The names are the limiter's own, in no way a key or a person: an agent id, or the one bucket of the unknown.
+        let key = match who {
+            Some(agent) => format!("lease:agent:{}", agent.as_str()),
+            None => "lease:unknown".to_owned(),
+        };
+        self.store.take(&key, self.per_minute, now).await
     }
 }
 
@@ -155,7 +148,7 @@ impl std::fmt::Debug for GithubLease {
             )
             .field("ttl", &self.ttl)
             .field("renew_max", &self.renew_max)
-            .field("rate_per_minute", &self.limiter.per_minute)
+            .field("rate_per_minute", &self.limiter.per_minute.get())
             .finish()
     }
 }
@@ -189,7 +182,10 @@ impl GithubLease {
             agents: agents.into(),
             ttl,
             renew_max: Duration::from_secs(DEFAULT_RENEW_MAX_SECS),
-            limiter: Arc::new(RateLimit::new(DEFAULT_RATE_PER_MINUTE)),
+            limiter: Arc::new(RateLimit::new(
+                NonZeroU32::new(DEFAULT_RATE_PER_MINUTE).unwrap_or(NonZeroU32::MIN),
+                Arc::new(MemoryRateLimiter::new()),
+            )),
         })
     }
 
@@ -206,11 +202,18 @@ impl GithubLease {
     /// # Errors
     /// [`LeaseConfigError::ZeroRate`].
     pub fn with_rate_per_minute(mut self, per_minute: u32) -> Result<Self, LeaseConfigError> {
-        if per_minute == 0 {
-            return Err(LeaseConfigError::ZeroRate);
-        }
-        self.limiter = Arc::new(RateLimit::new(per_minute));
+        let per_minute = NonZeroU32::new(per_minute).ok_or(LeaseConfigError::ZeroRate)?;
+        self.limiter = Arc::new(RateLimit::new(per_minute, Arc::clone(&self.limiter.store)));
         Ok(self)
+    }
+
+    /// Keeps the count of the rate limit in `store` (the `RateLimiter` port) instead of the memory of this process, so
+    /// that replicas that share a store share the count. Call it after
+    /// [`with_rate_per_minute`](Self::with_rate_per_minute) or before: the rate is kept.
+    #[must_use]
+    pub fn with_rate_limiter(mut self, store: Arc<dyn RateLimiter>) -> Self {
+        self.limiter = Arc::new(RateLimit::new(self.limiter.per_minute, store));
+        self
     }
 
     /// The agent whose lease key is `presented`. Every key is compared, with no early exit.
@@ -335,21 +338,34 @@ fn rate_limited(retry_after: u64) -> Response {
 /// The first two checks, shared by the lease and the renewal: the bearer is a lease key (`401`), and its bucket
 /// has a request left (`429`). A request with no known key takes from one shared bucket, so that guessing keys is
 /// slowed as much as a key that asks too often, and cannot empty the bucket of an agent.
-fn admit<'a, P: Ports>(
+async fn admit<'a, P: Ports>(
     state: &'a LeaseState<P>,
     headers: &HeaderMap,
     what: &'static str,
 ) -> Result<&'a AgentId, Box<Response>> {
     let agent = bearer(headers).and_then(|key| state.lease.agent_of(key));
-    let now_ms = state.app.ports().clock().now().as_millisecond();
-    if let Err(wait) = state.lease.limiter.take(agent, now_ms) {
-        tracing::warn!(
-            agent = agent.map(AgentId::as_str),
-            what,
-            retry_after_secs = wait,
-            "a lease request was refused: too many requests"
-        );
-        return Err(Box::new(rate_limited(wait)));
+    let now = state.app.ports().clock().now();
+    match state.lease.limiter.take(agent, now).await {
+        Ok(RateDecision::Allowed) => {}
+        Ok(RateDecision::Limited { retry_after_secs }) => {
+            tracing::warn!(
+                agent = agent.map(AgentId::as_str),
+                what,
+                retry_after_secs,
+                "a lease request was refused: too many requests"
+            );
+            return Err(Box::new(rate_limited(retry_after_secs)));
+        }
+        Err(error) => {
+            // fail closed: a request that cannot be counted is not let through. Nothing of the request is logged.
+            tracing::error!(what, %error, "a lease request was refused: the rate limit cannot be checked");
+            return Err(Box::new(problem(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "temporarily unavailable",
+                "temporarily_unavailable",
+                true,
+            )));
+        }
     }
     agent.ok_or_else(|| {
         tracing::warn!(what, "a lease was asked for with no known lease key");
@@ -380,7 +396,7 @@ async fn serve<P: Ports>(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let agent = match admit(&state, &headers, "lease") {
+    let agent = match admit(&state, &headers, "lease").await {
         Ok(agent) => agent,
         Err(response) => return *response,
     };
@@ -430,7 +446,7 @@ async fn renew<P: Ports>(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let agent = match admit(&state, &headers, "renewal") {
+    let agent = match admit(&state, &headers, "renewal").await {
         Ok(agent) => agent,
         Err(response) => return *response,
     };

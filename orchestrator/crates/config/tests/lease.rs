@@ -282,3 +282,105 @@ fn a_renewal_window_over_a_day_or_a_rate_of_zero_or_over_six_hundred_is_refused_
         );
     }
 }
+
+#[test]
+fn the_rate_limit_is_kept_in_memory_unless_the_file_names_a_store() {
+    use orch_config::LeaseRateLimitBackend::{Memory, Postgres};
+    let valid = orch_load(&file(&links(""), BOTH_LEASING));
+    assert_eq!(github_of(&valid).lease_rate_limit.backend, Memory);
+    assert!(valid.secrets.lease_rate_limit_redis_url.is_none());
+    for (text, backend) in [
+        ("    leaseRateLimit: { backend: memory }\n", Memory),
+        ("    leaseRateLimit: { backend: postgres }\n", Postgres),
+    ] {
+        let valid = orch_load(&file(&links(text), BOTH_LEASING));
+        assert_eq!(github_of(&valid).lease_rate_limit.backend, backend);
+    }
+}
+
+#[test]
+fn the_redis_of_the_rate_limit_is_read_by_reference_and_never_printed() {
+    let text = file(
+        &links(
+            "    leaseRateLimit:\n      backend: redis\n      redis: { url: { env: LEASE_REDIS }, cluster: true }\n",
+        ),
+        BOTH_LEASING,
+    );
+    let valid = load(
+        &text,
+        &env().env(
+            "LEASE_REDIS",
+            "redis://u:test-only-pw@redis.example.test:6379",
+        ),
+    )
+    .unwrap();
+    let github = github_of(&valid);
+    let redis = github.lease_rate_limit.redis.as_ref().unwrap();
+    assert!(redis.cluster);
+    assert_eq!(redis.prefix, "orchestrator:lease:");
+    assert_eq!(
+        valid
+            .secrets
+            .lease_rate_limit_redis_url
+            .as_ref()
+            .unwrap()
+            .expose(),
+        "redis://u:test-only-pw@redis.example.test:6379"
+    );
+    assert!(!format!("{:?}", valid.secrets).contains("test-only-pw"));
+}
+
+#[test]
+fn the_redis_goes_with_the_redis_backend_and_with_no_other() {
+    for (extra, key, reason) in [
+        (
+            "    leaseRateLimit: { backend: redis }\n",
+            "links.github.leaseRateLimit.redis",
+            "required",
+        ),
+        (
+            "    leaseRateLimit: { backend: postgres, redis: { url: { env: LEASE_REDIS } } }\n",
+            "links.github.leaseRateLimit.redis",
+            "only with backend `redis`",
+        ),
+        (
+            "    leaseRateLimit: { backend: redis, redis: { url: { env: LEASE_REDIS }, prefix: 'a b' } }\n",
+            "links.github.leaseRateLimit.redis.prefix",
+            "no space",
+        ),
+        (
+            "    leaseRateLimit: { backend: redis, redis: { url: { env: LEASE_REDIS }, caFile: ' ' } }\n",
+            "links.github.leaseRateLimit.redis.caFile",
+            "empty path",
+        ),
+    ] {
+        let errors = lines(load(
+            &file(&links(extra), BOTH_LEASING),
+            &env().env("LEASE_REDIS", "redis://redis.example.test:6379"),
+        ));
+        assert_eq!(errors.len(), 1, "{extra}: {errors:?}");
+        assert!(
+            errors[0].starts_with(&format!("{key}: ")) && errors[0].contains(reason),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
+fn a_redis_url_that_is_not_a_redis_url_is_refused_without_its_text() {
+    let errors = lines(load(
+        &file(
+            &links(
+                "    leaseRateLimit: { backend: redis, redis: { url: { env: LEASE_REDIS } } }\n",
+            ),
+            BOTH_LEASING,
+        ),
+        &env().env("LEASE_REDIS", "http://test-only-pw@redis.example.test"),
+    ));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].starts_with("links.github.leaseRateLimit.redis.url: "),
+        "{errors:?}"
+    );
+    assert!(!errors[0].contains("test-only-pw"));
+}

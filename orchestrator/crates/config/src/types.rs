@@ -3265,6 +3265,60 @@ pub struct LinksGithub {
     #[serde(default = "default_github_lease_rate_per_minute")]
     #[schemars(range(min = 1, max = 600))]
     pub lease_rate_per_minute: u32,
+    /// Where the count of `leaseRatePerMinute` is kept (default `memory`: each replica counts for itself). `postgres`
+    /// and `redis` share one count between replicas (ADR 0064 amendment).
+    #[serde(default)]
+    pub lease_rate_limit: LeaseRateLimit,
+}
+
+/// `links.github.leaseRateLimit`: the store of the lease routes' token buckets (the `RateLimiter` port).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LeaseRateLimit {
+    /// `memory` (default): the memory of each process, for development, tests and one replica; a restart empties it.
+    /// `postgres`: the orchestrator's own database (table `rate_buckets`), one statement per request. `redis`: the Redis
+    /// of `redis`, one script per request.
+    #[serde(default)]
+    pub backend: LeaseRateLimitBackend,
+    /// The Redis the buckets are kept in. Needed with `backend: redis`, refused with another backend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redis: Option<LeaseRateLimitRedis>,
+}
+
+/// The store `links.github.leaseRateLimit.backend` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LeaseRateLimitBackend {
+    /// The memory of each process.
+    #[default]
+    Memory,
+    /// The orchestrator's own PostgreSQL.
+    Postgres,
+    /// A Redis.
+    Redis,
+}
+
+/// `links.github.leaseRateLimit.redis`: the Redis of the buckets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LeaseRateLimitRedis {
+    /// The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value.
+    pub url: SecretRef,
+    /// The URL is a seed node of a Redis cluster (default false).
+    #[serde(default)]
+    pub cluster: bool,
+    /// The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default
+    /// roots. Absent: the default roots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ca_file: Option<String>,
+    /// The prefix of the keys (default `orchestrator:lease:`), no space. Give the Redis user of this process write
+    /// access to it.
+    #[serde(default = "default_lease_rate_limit_prefix")]
+    pub prefix: String,
+}
+
+fn default_lease_rate_limit_prefix() -> String {
+    "orchestrator:lease:".to_owned()
 }
 
 /// The fewest seconds a lease of a token lasts.

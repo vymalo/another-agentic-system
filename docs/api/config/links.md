@@ -20,10 +20,15 @@ The App is the same one the coder uses. The orchestrator holds its client secret
 | `links.github.apiUrl` | `https://api.github.com`. The same shape | now |
 | `links.github.leaseTtlSecs` | 60 to 3600, `600`. Seconds a lease of the person's access token lasts. Used when an agent has a `person.agents.<id>.leaseKey` | now |
 | `links.github.leaseRenewMaxSecs` | 0 to 86400, `14400`. Seconds after its first lease that a coder may go on [renewing](../person-v1/the-lease.md) without a fresh assertion. `0` turns renewal off | now |
-| `links.github.leaseRatePerMinute` | 1 to 600, `30`. The most lease and renewal requests a minute of one lease key. More is `429` with `Retry-After`. Each replica counts for itself | now |
+| `links.github.leaseRatePerMinute` | 1 to 600, `30`. The most lease and renewal requests a minute of one lease key. More is `429` with `Retry-After`. Where the count is kept is `leaseRateLimit` | now |
+| `links.github.leaseRateLimit.backend` | `memory` (default), `postgres` or `redis`. `memory`: each replica counts for itself, and a restart empties the count. `postgres`: the orchestrator's own database, table `rate_buckets`, one statement per request, a bucket forgotten two minutes after its last request. `redis`: the Redis of `redis`, one script per request, keys that expire. With `postgres` and `redis` the replicas share one count. A store that cannot answer is `503`, not an allowance | now |
+| `links.github.leaseRateLimit.redis.url` | **secret**. `redis://` or `rediss://` with the user and password. Needed with `backend: redis`, refused with another backend. A Redis that cannot be reached stops the process at startup, naming this key | now |
+| `links.github.leaseRateLimit.redis.cluster` | `false`. The URL is a seed node of a Redis cluster | now |
+| `links.github.leaseRateLimit.redis.caFile` | The PEM file of the CA a `rediss://` server's certificate is checked against, beside the default roots. Absent: the default roots | now |
+| `links.github.leaseRateLimit.redis.prefix` | `orchestrator:lease:`. 1 to 100 characters, no space, control character or brace. Give the Redis user of this process write access to it | now |
 | `links.github.redirectUris` | 1 to 8 pages the browser may come back to. Each is `https`, or `http` on `127.0.0.1` or `[::1]` with a port (a desktop app's listener). A request names one of them exactly. List each one as a callback URL of the App | now |
 
-`links.github.clientSecret` is one more of the secrets of the contract, which `the_secrets_are_the_twenty_nine_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup with an error that names the key and never its text.
+`links.github.clientSecret` and `links.github.leaseRateLimit.redis.url` are two more of the secrets of the contract, which `the_secrets_are_the_thirty_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup with an error that names the key and never its text.
 
 *Built 2026-12-14, the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md).* The lease route hands the token to a coder for one job. It is `POST /thread-tools/{threadId}/person/lease` on the thread-tools surface, and an agent that holds a [lease key](person.md) may call it. The token is refreshed first when it would end within the lease, so a lease is never longer than the token. See [the lease](../person-v1/the-lease.md).
 

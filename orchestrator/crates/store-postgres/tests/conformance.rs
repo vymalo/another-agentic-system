@@ -9,7 +9,7 @@ use std::time::Duration;
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
     PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgProfileAssignments,
-    PgSignupInvites, PgStore, PgUserToolServers, PgWakeup,
+    PgRateLimiter, PgSignupInvites, PgStore, PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -141,3 +141,11 @@ async fn make_person_profiles() -> Option<PgProfileAssignments> {
 }
 
 orch_ports::profiles_conformance!(make_person_profiles);
+
+/// The token buckets: the table is created by the store's migrations, the adapter shares the store's pool.
+async fn make_rate_limiter() -> Option<PgRateLimiter> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgRateLimiter::from_pool(store.pool().clone()))
+}
+
+orch_ports::rate_limiter_conformance!(make_rate_limiter);

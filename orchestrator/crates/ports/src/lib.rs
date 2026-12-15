@@ -98,6 +98,7 @@ mod platform_credentials;
 mod profiles;
 mod prompts;
 mod provisioner;
+mod rate_limit;
 mod registry;
 mod route;
 mod schedules;
@@ -223,6 +224,10 @@ pub use prompts::{
 pub use provisioner::{
     AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, InvalidAgentOwner,
     MAX_OWNER_CHARS, ProvisionError, ProvisionedAgent, ProvisionedRoute,
+};
+pub use rate_limit::{
+    MAX_RATE_KEY_BYTES, MemoryRateLimiter, RateDecision, RateLimitError, RateLimiter,
+    check_rate_key, retry_after_secs,
 };
 pub use registry::{
     AUDIENCE_EVERYONE, AgentAudience, AgentListing, AgentRegistry, AudienceRoles,
