@@ -7,7 +7,7 @@ use orch_app::{AgentScope, Permission, Policy, RoleGrant, built_in_roles};
 
 /// How requests are authenticated: `auth.mode` and `auth.jwt` (ADR 0033). Without a file, the
 /// proxy header, as before the file existed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuthSettings {
     /// `auth.mode`.
     pub mode: AuthMode,
@@ -62,6 +62,20 @@ pub struct BrowserSettings {
     pub client_id: String,
     /// `auth.browser.scope`.
     pub scope: String,
+}
+
+impl Default for AuthSettings {
+    fn default() -> Self {
+        AuthSettings {
+            mode: AuthMode::default(),
+            jwt: None,
+            dpop: None,
+            browser: None,
+            policy: Policy::default(),
+            signing_clients: Vec::new(),
+            follow_roles_max_age_hours: orch_config::DEFAULT_FOLLOW_ROLES_MAX_AGE_HOURS,
+        }
+    }
 }
 
 impl AuthSettings {
