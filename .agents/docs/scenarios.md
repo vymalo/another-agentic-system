@@ -52,7 +52,8 @@ not a local one.
 
 ## Team chat
 
-- `team-e2e.sh` — a team chat, ADR 0074: `mock-team`, a WireMock agent of ours, `dev/wiremock/team/`, three agent ids (`mock-team-planner`, `-writer`, `-reviewer`) that answer as the member the orchestrator names ("You are @planner,") and end with `@writer ...`, `@reviewer ...` and `[checkpoint: ...]`; as `team@example.com`: a preset, a chat that is the lead's, two `decideHandoff` approvals and one `decideCheckpoint`, the log (`team_formed`, `turn_started`, `handoff_proposed`, `handoff_decided`, `team_checkpoint`), the mock's journal (one message per member) and the AG-UI cards and `vymalo.member`. Not covered: `read_thread` and the summary. How-to: `docs/guides/run-a-team-chat-locally.md`.
+- `team-e2e.sh` — a team chat, ADR 0074: `mock-team`, a WireMock agent of ours, `dev/wiremock/team/`, three agent ids (`mock-team-planner`, `-writer`, `-reviewer`) that answer as the member the orchestrator names ("You are @planner,") and end with `@writer ...`, `@reviewer ...` and `[checkpoint: ...]`; as `team@example.com`: a preset, a chat that is the lead's, two `decideHandoff` approvals and one `decideCheckpoint`.
+  It checks the log (`team_formed`, `turn_started`, `handoff_proposed`, `handoff_decided`, `team_checkpoint`)  and the mock's journal (one message per member). It checks the AG-UI cards and `vymalo.member`. Not covered: `read_thread` and the summary. How-to: `docs/guides/run-a-team-chat-locally.md`.
 
 ## Commands
 

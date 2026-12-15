@@ -23,7 +23,7 @@ Three agents, `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer`, 
 | `writer` | a draft | `@reviewer Check the draft for tone and accuracy.` |
 | `reviewer` | a review | `[checkpoint: The notes are ready to publish. Please confirm.]` |
 
-The mock does not hand off or pause. It only writes those last lines. The orchestrator reads them and does the rest: [a last line that starts with `@name` is a hand-off](../api/team-handoffs-v1.md#writing-a-hand-off), and [a last line `[checkpoint: ...]` is a checkpoint](../api/team-checkpoints-v1.md#asking-for-a-checkpoint).
+The mock does not hand off or pause. It only writes those last lines. The orchestrator reads them and does the rest. A last line that starts with `@name` is [a hand-off](../api/team-handoffs-v1.md#writing-a-hand-off). A last line `[checkpoint: ...]` is [a checkpoint](../api/team-checkpoints-v1.md#asking-for-a-checkpoint).
 
 ## Run the script
 
@@ -90,7 +90,7 @@ rpc decideHandoff threadId="$THREAD" proposal:=1 body='{"decision":"approve"}'
 
 The card changes to approved. The writer's turn runs, and a second hand-off card appears: `@writer hands off to @reviewer`. Approve it too, with `proposal:=2`.
 
-Try **Edit** to change the note the next member gets, **Redirect** to send it to another member, or **Stop** to end the chain and take the floor back. [Answering a hand-off](../api/teams-v1.md#answering-a-hand-off) lists every answer.
+Try **Edit** to change the note the next member gets. Try **Redirect** to send it to another member. Try **Stop** to end the chain and take the floor back. [Answering a hand-off](../api/teams-v1.md#answering-a-hand-off) lists every answer.
 
 ### 4. Continue the checkpoint
 
