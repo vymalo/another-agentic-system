@@ -205,6 +205,7 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                     Err(ForkError::TurnOpen)
                 }
                 ThreadState::Blocked
+                | ThreadState::Idle
                 | ThreadState::Done
                 | ThreadState::Failed
                 | ThreadState::Cancelled => Ok(last),

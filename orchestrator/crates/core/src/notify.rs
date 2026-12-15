@@ -199,8 +199,11 @@ pub fn fold(
                 ThreadState::Failed if role == ThreadRole::Top => {
                     intent(NotifyKind::Failed, 1, ttl.done);
                 }
-                // A cancel is the person's own act: no push to them for it.
+                // A cancel is the person's own act: no push to them for it. An idle team waits
+                // for the person, who stopped it, continued it or was told when the hand-off
+                // expired: no push for it either.
                 ThreadState::Cancelled
+                | ThreadState::Idle
                 | ThreadState::Done
                 | ThreadState::Failed
                 | ThreadState::Queued

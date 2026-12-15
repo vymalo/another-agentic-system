@@ -29,7 +29,7 @@ the process itself keeps nothing, so a restart mid-task loses nothing. Design:
   The header is only trustworthy behind a proxy such as oauth2-proxy that strips client-supplied copies, and is refused
   when `server.environment` is `production`.
 - **`thread_state` events** are appended only when a thread *enters* `blocked`,
-  `done`, `failed` or `cancelled`; entering `queued`/`working` is implied by
+  `idle`, `done`, `failed` or `cancelled`; entering `queued`/`working` is implied by
   `user_message` / `agent_status`.
 - **The inbox is for machine input only.** A surface a person uses (the AG-UI run route)
   runs the transition inside the request and writes the events and the outbox
@@ -122,8 +122,8 @@ the service stopped or panicked, 1 anything else.
 - **One agent per thread, no planner.** A thread delegates to the agent chosen
   at creation; the planner, reviewers and other inputs are later MVP steps (the verify/rework gate is built: the
   agent's own checks and a verifier agent).
-- **A message on a finished thread starts its next job** (`done`, `failed` or `cancelled`: a new A2A task in the
-  same context that names the previous task, [ADR 0020](../docs/architecture/09-architecture-decisions.md),
+- **A message on a thread that is over starts its next job.** The thread is `idle`, `done`, `failed` or `cancelled`. The job
+  is a new A2A task in the same context that names the previous task ([ADR 0020](../docs/architecture/09-architecture-decisions.md),
   [ADR 0021](../docs/architecture/09-architecture-decisions.md)). Only an A2UI action on a card of a finished
   request is refused (409). The gate stays the thread's, fixed at creation.
 

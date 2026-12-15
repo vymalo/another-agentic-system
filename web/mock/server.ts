@@ -3608,8 +3608,9 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     // hand-off start their turns and the thread works; a hand-off that does not go gives the floor back to the person.
     const orchestrator: Actor = { type: "system", name: "orchestrator" };
     if (taken.answer.to.length === 0) {
-      setState(thread, "done");
-      append(thread.id, "thread_state", orchestrator, { state: "done" });
+      // the floor is the person's and nothing ran to its end: the thread rests as `idle` (ADR 0074, 2026-12-15)
+      setState(thread, "idle");
+      append(thread.id, "thread_state", orchestrator, { state: "idle" });
     } else {
       for (const member of taken.answer.to) {
         append(thread.id, "turn_started", orchestrator, { member } as Event["data"]);
@@ -3624,7 +3625,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
    * `POST /api/threads/{id}/checkpoints/{n}` (`decideCheckpoint`, ADR 0074): the owner continues the checkpoint that waits. The body
    * and the number are read first, as the route does, then the thread (another's is a 404), then the ledger the log gives
    * (`checkpoints.ts`). The answer is one `team_checkpoint` with a `decision`, by the caller, and it starts no turn: the floor is the
-   * person's, so the thread is `done`.
+   * person's, so the thread is `idle`.
    */
   async function answerCheckpoint(
     req: http.IncomingMessage,
@@ -3651,12 +3652,12 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       append(thread.id, e.kind, { type: "user", name: meOf(req).user }, e.data as Event["data"]);
     }
     if (thread.state === "blocked") {
-      setState(thread, "done");
+      setState(thread, "idle");
       append(
         thread.id,
         "thread_state",
         { type: "system", name: "orchestrator" },
-        { state: "done" },
+        { state: "idle" },
       );
     }
     return reply(res, { status: 200, body: taken.answer });

@@ -170,6 +170,7 @@ export const THREAD_STATES = [
   "working",
   "verifying",
   "blocked",
+  "idle",
   "done",
   "failed",
   "cancelled",
@@ -190,7 +191,11 @@ export const AGENT_STATUSES = [
 ] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
-export const TERMINAL_STATES: readonly ThreadState[] = ["done", "failed", "cancelled"];
+/**
+ * The job is over and a message starts the next one. `idle` is a team that was stopped, whose
+ * hand-off expired or whose checkpoint was continued: over for now, not finished.
+ */
+export const TERMINAL_STATES: readonly ThreadState[] = ["idle", "done", "failed", "cancelled"];
 export const isTerminal = (s: ThreadState | undefined): boolean =>
   s !== undefined && TERMINAL_STATES.includes(s);
 /** A run is open while the thread is queued, working or (under a gate) being verified. */

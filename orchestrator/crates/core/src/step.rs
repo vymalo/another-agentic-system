@@ -753,6 +753,7 @@ pub fn record_step(
         ThreadState::Queued | ThreadState::Working => {}
         ThreadState::Blocked
         | ThreadState::Verifying
+        | ThreadState::Idle
         | ThreadState::Done
         | ThreadState::Failed
         | ThreadState::Cancelled => return (state, Vec::new()),
