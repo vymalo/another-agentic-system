@@ -169,6 +169,10 @@
 #                     `schedule`, the agent replies), a cron one stays armed; the
 #                     refusals are 422 with a code and the field; another person sees
 #                     and deletes nothing
+#   team              a team chat (ADR 0074, docs/guides/run-a-team-chat-locally.md):   team-e2e.sh
+#                     a preset of three mock members; the chat is the lead's; two
+#                     hand-offs and a checkpoint the person answers; the log and the
+#                     AG-UI frames say which member ran and spoke at each step
 #   agent-schedules   a schedule the agent keeps (schedules/v1): mock-schedules lists    agent-schedules-e2e.sh
 #                     the extension, so `createSchedule` makes it at the agent
 #                     (`source: agent`); `source: orchestrator` is honoured; a firing
@@ -335,7 +339,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions team title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -502,6 +506,13 @@ for s in "$@"; do
         *" mock-sessions "*) ;;
         *) echo "scenario child-sessions needs the agent 'mock-sessions', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
+    team)
+      for a in mock-team-planner mock-team-writer mock-team-reviewer; do
+        case " $agents " in
+          *" $a "*) ;;
+          *) echo "scenario team needs the agents mock-team-planner, mock-team-writer and mock-team-reviewer; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        esac
+      done ;;
     agent-schedules)
       case " $agents " in
         *" mock-schedules "*) ;;
@@ -598,6 +609,7 @@ for s in "$@"; do
     locale) run locale sh "$here/locale-e2e.sh" ;;
     locale-real) run locale-real sh "$here/locale-real-e2e.sh" ;;
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
+    team) run team sh "$here/team-e2e.sh" ;;
     title) run title sh "$here/title-e2e.sh" ;;
     description) run description sh "$here/description-e2e.sh" ;;
     suggestions) run suggestions sh "$here/suggestions-e2e.sh" ;;

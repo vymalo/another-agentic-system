@@ -124,6 +124,10 @@ shows the failure the rule prevents: two checkouts under **one shared project na
 one's `down -v` takes the first's data with it. It needs Docker, starts only `postgres`, picks free ports and removes
 every project and directory it makes.
 
+## A team chat
+
+Three mock agents form a team: a preset, a hand-off between members, a checkpoint you approve, and the log that says who spoke. Run `dev/team-e2e.sh`, or follow the steps by hand in [Run a team chat locally](../docs/guides/run-a-team-chat-locally.md). The mock is `dev/wiremock/team/` (`mock-team`, port `MOCK_TEAM_PORT`, 8105).
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

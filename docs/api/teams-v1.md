@@ -138,6 +138,10 @@ At the start of a turn the orchestrator tells a member what it missed (`orch_cor
 - **Live state.** The push ends with one line of at most 1 KiB: who runs, the hand-offs spent and what waits.
 - **Retry.** When an agent refuses a turn for its context length, the orchestrator tries once more at half the budget.
 
+## Try it locally
+
+A team of mock agents runs end to end on the local stack: [Run a team chat locally](../guides/run-a-team-chat-locally.md).
+
 ## The web
 
 The web's pages, cards and picker, and what its mock does, have their own page: [The web of a team](team-web-v1.md).

@@ -482,6 +482,18 @@ services:
       - ./dev/wiremock/schedules/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/schedules/__files:/home/wiremock/__files:ro
 
+  # The members of a team as a WireMock A2A agent (dev/team-e2e.sh, docs/guides/run-a-team-chat-locally.md): a message that starts "You are @planner,",
+  # "@writer," or "@reviewer," (the words the orchestrator tells a member, docs/api/team-dispatch-v1.md) is answered by that member of a
+  # release-notes team. The planner and the writer end with a line that hands work on, the reviewer with `[checkpoint: ...]`. It keeps no state and
+  # has no extension. `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer` in dev/agents.yaml are three names for it.
+  mock-team:
+    <<: *wiremock
+    ports:
+      - "127.0.0.1:${MOCK_TEAM_PORT:-8105}:8080"
+    volumes:
+      - ./dev/wiremock/team/mappings:/home/wiremock/mappings:ro
+      - ./dev/wiremock/team/__files:/home/wiremock/__files:ro
+
   orchestrator:
     <<: *orchestrator
     profiles: [app]
