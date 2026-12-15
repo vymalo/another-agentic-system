@@ -84,4 +84,4 @@ The guard is as strict as before for every other host. It still wants `https`. I
 
 ## The end-to-end scenario
 
-[`dev/notify-e2e.sh`](../../../dev/notify-e2e.sh) runs this path on the local stack ([the mock push service](../../../dev/mock-push/README.md)). It checks four things. A thread that waits pushes `needs_you` to each device with exactly `{v, id, kind, thread, count}`. `getNotification` answers the same. A device that shows the thread gets no push while the person's other device does. A thread that ends pushes `done` or `pull_request` once.
+[`dev/notify-e2e.sh`](../../../dev/notify-e2e.sh) runs this path on the local stack ([the mock push service](../../../dev/mock-push/README.md)). It checks four things. A thread that waits pushes `needs_you` to each device with exactly `{v, id, kind, thread, count}`. `getNotification` answers the same. A device that shows the thread gets no push while the person's other device does. A thread that ends pushes `done` or `pull_request`, once per kind.

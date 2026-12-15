@@ -26,7 +26,7 @@
 #   * PRESENT: while device A holds a connect stream of that thread open (`deviceId`), the person's next message makes the agent ask again: device
 #     B (the control: the person's other device) gets a second push, with a new id, and device A gets none;
 #   * DONE: a thread that ends (a message that asks nothing) while the person is away pushes `done` or `pull_request` (count 1) to each device,
-#     once;
+#     once per kind;
 #   * with docker compose: the orchestrator's log has the warning that the test-only allowance is set, and holds no endpoint, key or payload.
 # The devices are deleted at the end and on any exit.
 #
@@ -280,8 +280,11 @@ if [ "$(printf '%s' "$done_b" | jq 'length')" -ge 1 ]; then
   expect "device B: Urgency of an end" "$(printf '%s' "$done_b" | jq -r '.[0].headers.urgency')" normal
 else bad "device B got no push for the thread that ended"; fi
 sleep 3
-expect "device A got that thread's push once" "$(count_pushes "$name_a" "$thread2")" 1
-expect "device B got that thread's push once" "$(count_pushes "$name_b" "$thread2")" 1
+# A pull request and the end of the job are two commits of the log, so each device may be told both; never one kind twice.
+for _n in "$name_a" "$name_b"; do
+  _kinds=$(deliveries "$_n" | jq -c --arg t "$thread2" '[.[] | select(.payload.thread == $t) | .payload.kind] | sort')
+  if printf '%s' "$_kinds" | jq -e 'length >= 1 and length <= 2 and (. == (. | unique))' >/dev/null; then ok "the end of the thread was pushed once per kind to $_n: $_kinds"; else bad "the end of the thread was pushed to $_n as $_kinds"; fi
+done
 bad_pushes=$(mock_call "$mock/__admin/deliveries" | jq '[.[] | select(.ok | not)] | length')
 expect "no push of this run failed a check of the mock" "$bad_pushes" 0
 

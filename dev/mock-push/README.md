@@ -11,6 +11,6 @@ The script then:
 1. registers two devices (A and B) for `notify@example.com`;
 2. makes `mock-coder` ask a question while no stream is open. Each device must get one push with exactly `{v, id, kind, thread, count}`, and `getNotification` must say the same;
 3. opens the thread's connect stream for device A, makes the agent ask again, and checks that B got a second push and A got none;
-4. ends a thread and checks the `done` or `pull_request` push, once.
+4. ends a thread and checks the `done` or `pull_request` push, once per kind.
 
 To read the mock by hand, copy its CA out of the stack: `docker compose --profile app cp mock-push:/tls/ca.pem /tmp/mock-push-ca.pem`, then `curl --cacert /tmp/mock-push-ca.pem https://127.0.0.1:8107/__admin/deliveries`. [The push path](../../docs/api/notifications-v1/push-path.md) shows each step and where it can fail.

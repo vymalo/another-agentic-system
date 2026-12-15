@@ -41,6 +41,9 @@ mod enabled {
         /// the default one, plus the host names of `push.webPush.testOnlyEgressAllow` on a development or test
         /// stack (`push.webPush.testOnly`), which the file's rules refuse anywhere else.
         egress: orch_ports::EgressPolicy,
+        /// How many hosts `push.webPush.testOnlyEgressAllow` names: the process warns at startup when it is
+        /// not zero (the log is not set up yet when the file is read).
+        test_only_hosts: usize,
         /// The keys of `secrets.pg`, with `secrets.pg.current` the one that seals.
         #[cfg(feature = "secrets-pg")]
         keyring: Option<orch_secrets_pg::Keyring>,
@@ -103,6 +106,7 @@ mod enabled {
                 vapid_private_key: SecretString::from(vapid.expose().to_owned()),
                 subject: web.subject.clone(),
                 egress,
+                test_only_hosts: web.test_only_egress_allow.len(),
                 #[cfg(feature = "secrets-pg")]
                 keyring,
                 #[cfg(feature = "secrets-openbao")]
@@ -207,7 +211,7 @@ mod enabled {
                 None => secrets.migrate().await,
             }
             .context("cannot apply the migrations of the secret store (secrets)")?;
-            announce("Postgres (secrets.store pg)");
+            announce(settings, "Postgres (secrets.store pg)");
             return Ok(Some(
                 orch_app::DeviceSettings::new(
                     Arc::new(orch_app::SealedByStore(secrets)),
@@ -222,7 +226,7 @@ mod enabled {
         #[cfg(feature = "secrets-openbao")]
         if let Some(bao) = &settings.openbao {
             let secrets = crate::user_tools::openbao_store(bao)?;
-            announce("OpenBao (secrets.store openbao)");
+            announce(settings, "OpenBao (secrets.store openbao)");
             return Ok(Some(
                 orch_app::DeviceSettings::new(
                     Arc::new(orch_app::SealedByStore(secrets)),
@@ -247,7 +251,7 @@ mod enabled {
     /// The egress guard of the push endpoints: the default one (`https`, no private address), and, only when
     /// `push.webPush.testOnly` is set, the exact host names of `push.webPush.testOnlyEgressAllow` as allowed
     /// (ADR 0046, draft amendment). The file's rules have refused the allowance without the flag and in
-    /// production; this refuses it again, so that no other path of the code can build it. Logs a loud
+    /// production; this refuses it again, so that no other path of the code can build it. `announce` logs a loud
     /// warning when the allowance is set.
     pub(super) fn egress_policy(
         web: &orch_config::PushWebPush,
@@ -265,18 +269,20 @@ mod enabled {
             std::iter::empty::<&str>(),
         )
         .map_err(|e| format!("push.webPush.testOnlyEgressAllow: {e}"))?;
-        tracing::warn!(
-            hosts = web.test_only_egress_allow.len(),
-            "push.webPush.testOnly is set: the egress guard lets push endpoints name the hosts of \
-             push.webPush.testOnlyEgressAllow even when they resolve to a private address. This is for a \
-             development or test stack and must never run where real people are served"
-        );
         Ok(policy)
     }
 
     /// Says once, at startup, that devices can be registered: never a key, an address or a URL.
     #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
-    fn announce(sealed_in: &str) {
+    fn announce(settings: &PushSettings, sealed_in: &str) {
+        if settings.test_only_hosts > 0 {
+            tracing::warn!(
+                hosts = settings.test_only_hosts,
+                "push.webPush.testOnly is set: the egress guard lets push endpoints name the hosts of \
+                 push.webPush.testOnlyEgressAllow even when they resolve to a private address. This is for a \
+                 development or test stack and must never run where real people are served"
+            );
+        }
         tracing::info!(
             channels = "webpush, unifiedpush",
             "people may register push devices (push); the addresses are sealed in {sealed_in}"

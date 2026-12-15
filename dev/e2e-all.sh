@@ -278,7 +278,7 @@
 #                     decrypts it and finds exactly {v, id, kind, thread, count};
 #                     `getNotification` answers the same; a device that holds the thread's
 #                     connect stream open gets no push while the other device does; a
-#                     thread that ends pushes `done` or `pull_request`, once; the log has
+#                     thread that ends pushes `done` or `pull_request`, once per kind; the log has
 #                     the warning of the allowance and no endpoint, key or payload
 #   windows           the window tools (ADR 0092, slice 3): the chat's scripted model     windows-e2e.sh
 #                     opens a window, looks at it and closes it through the tools the
