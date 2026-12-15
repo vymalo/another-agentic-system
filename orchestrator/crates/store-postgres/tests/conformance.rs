@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
-    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgProfileAssignments,
-    PgRateLimiter, PgSignupInvites, PgStore, PgUserToolServers, PgWakeup,
+    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgPersonRoles,
+    PgProfileAssignments, PgRateLimiter, PgSignupInvites, PgStore, PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -114,6 +114,15 @@ orch_ports::pending_authorizations_conformance!(
 );
 orch_ports::account_links_conformance!(make_account_links);
 orch_ports::api_keys_conformance!(make_api_keys);
+
+/// The roles people were last seen with: the table is created by the store's migrations, the adapter
+/// shares the store's pool.
+async fn make_person_roles() -> Option<PgPersonRoles> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgPersonRoles::from_pool(store.pool().clone()))
+}
+
+orch_ports::person_roles_conformance!(make_person_roles);
 
 /// The invitations of the sign-up gate: the tables are created by the store's migrations, the adapter
 /// shares the store's pool.

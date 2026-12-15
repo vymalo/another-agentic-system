@@ -297,6 +297,10 @@
           "$ref": "#/$defs/AuthDpop",
           "description": "DPoP-bound tokens (RFC 9449, ADR 0054): the orchestrator then also takes `Authorization: DPoP <token>` with a `DPoP` proof, and refuses a token that is bound to a key when it is sent as `Bearer`. Absent (the default), the `DPoP` scheme is refused and bearer tokens are exactly what they were. Only with a mode that reads tokens."
         },
+        "followRoles": {
+          "$ref": "#/$defs/AuthFollowRoles",
+          "description": "How long the roles a person was last seen with count for an API key that follows its maker (draft ADR amendment to ADR 0083). Each call a person makes with their own credential records the roles it carried (never a call made with a key), and such a key is refused when the record is older than `maxAgeHours`. Needs `jwt.rolesClaim`: without it a deployment cannot know roles and keeps none. Absent (the default), the age is 168 hours."
+        },
         "jwt": {
           "$ref": "#/$defs/Jwt",
           "description": "The token issuer and what is read from its tokens. Required by the modes that read tokens, refused by `proxy_header`."
@@ -377,6 +381,21 @@
       "required": [
         "publicOrigins"
       ],
+      "type": "object"
+    },
+    "AuthFollowRoles": {
+      "additionalProperties": false,
+      "description": "How old the roles a person was last seen with may be for an API key that follows its maker (`auth.followRoles`, draft ADR amendment to ADR 0083).",
+      "properties": {
+        "maxAgeHours": {
+          "default": 168,
+          "description": "Hours old the last roles seen for a person may be when a key that follows them is used, 1 to 720 (default 168, seven days). A key used when the record is older, or when there is none, is refused as any bad key is. The record is written at most once an hour while the roles do not change, so the age is that of the last write.",
+          "format": "uint32",
+          "maximum": 720,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
       "type": "object"
     },
     "AuthMode": {

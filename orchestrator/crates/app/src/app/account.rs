@@ -359,6 +359,9 @@ impl<P: Ports> App<P> {
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
             + self.erase_profile_of(user).await?;
+        // The seen roles are deleted but never counted: the request that erases wrote them itself (the identity layer
+        // records a person's roles on each call), so they are no sign that an account existed.
+        self.erase_person_roles_of(user).await?;
         let counts = self
             .ports
             .store()

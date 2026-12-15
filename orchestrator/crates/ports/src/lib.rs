@@ -23,6 +23,8 @@
 //!   the log keeps only the reference (ADR 0032); [`NoArtifacts`] is a deployment without one;
 //! - [`PersonFiles`]: where the files a person attaches to a message are kept, by account, thread and
 //!   content hash; a message names one by [`FileId`] (ADR 0128); [`NoPersonFiles`] is a deployment without one;
+//! - [`PersonRoles`]: the roles a person was last seen with on their own credential, what a key that follows
+//!   its maker reads;
 //! - [`ToolServerClient`]: the orchestrator as a client of an MCP server, to list its tools and call
 //!   one (ADR 0024); what a server answers is untrusted text, and its credentials are
 //!   [`ToolSecret`]s that never print;
@@ -94,6 +96,7 @@ mod notes;
 mod notifications;
 mod pending;
 mod person_files;
+mod person_roles;
 mod platform_credentials;
 mod profiles;
 mod prompts;
@@ -208,6 +211,10 @@ pub use pending::{
 };
 pub use person_files::{
     AccountSegment, FileId, NoPersonFiles, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
+};
+pub use person_roles::{
+    MAX_PERSON_ROLE_BYTES, MAX_PERSON_ROLES, PersonRoles, PersonRolesError, SeenRoles,
+    normalise_roles,
 };
 pub use platform_credentials::{
     PlatformCertificateFuture, PlatformClientCertificate, PlatformClientCertificates,

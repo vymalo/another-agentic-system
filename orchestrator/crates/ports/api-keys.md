@@ -1,0 +1,7 @@
+# `orch-ports`: API keys and seen roles
+
+This page is part of the [`orch-ports` README](README.md).
+
+**API keys (ADR 0083, `ApiKeyCreate`).** `ApiKeys` keeps the keys a person made for themselves: the SHA-256 digest, the last four characters, the name, the scopes and two times. No column holds a key. `insert` removes the person's expired keys, counts the rest and refuses past the cap. `revoke` deletes. `find` reads a key that is still good by its digest. It returns the maker, the roles the maker carried and the scopes. The authenticator reads this (ADR 0083, issue #430). `touch` records a use only when the last one is stale. `MemoryApiKeys` is the in-memory store and `api_keys_conformance!` is the testkit. `PgApiKeys` and `SqliteStore` implement it and run the testkit.
+
+**Seen roles (draft ADR amendment to ADR 0083).** `PersonRoles` keeps the roles a person was last seen with on their own credential, and when. A key that follows its maker reads it, because a key call carries no roles. `record` replaces the set. It writes only when there is no row, the set changed, or the last write is at or before the caller's `stale_before`. An empty set is never written. `current` reads the row and `erase_person` deletes it. `normalise_roles` sorts, deduplicates and bounds a set (64 roles, 256 bytes each). `MemoryPersonRoles` is the in-memory store and `person_roles_conformance!` is the testkit. `PgPersonRoles` and `SqliteStore` implement it and run the testkit.

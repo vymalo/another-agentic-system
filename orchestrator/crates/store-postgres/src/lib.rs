@@ -52,6 +52,7 @@ mod notifications;
 mod notify;
 mod owner_map;
 mod pending_authorizations;
+mod person_roles;
 mod profiles;
 mod prompts;
 mod rate_limit;
@@ -76,6 +77,7 @@ pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CL
 pub use notifications::{LOCK_TIMEOUT as NOTIFY_LOCK_TIMEOUT, NOTIFY_OWNER_LOCK_CLASS};
 pub use owner_map::{OwnerMove, OwnerRelation, OwnerReport, OwnerUnmapped};
 pub use pending_authorizations::{PENDING_LOCK_TIMEOUT, PgPendingAuthorizations};
+pub use person_roles::PgPersonRoles;
 pub use profiles::PgProfileAssignments;
 pub use prompts::{
     LOCK_TIMEOUT as PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, list_sql as prompt_list_sql,
