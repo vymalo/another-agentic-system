@@ -167,6 +167,7 @@ async fn a_request_on_a_key_never_records_and_one_with_no_roles_never_does() {
                 name: "CI".to_owned(),
                 scopes: vec!["thread.read".to_owned()],
                 expires_in_days: Some(7),
+                roles_mode: Default::default(),
             },
         )
         .await

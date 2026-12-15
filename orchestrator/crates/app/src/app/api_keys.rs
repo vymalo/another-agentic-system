@@ -30,8 +30,10 @@
 //! [`authenticate_api_key`](App::authenticate_api_key) is what the identity layer asks when the request carries
 //! `Authorization: Bearer ak_…`. It reads the key's digest in the store and answers a [`Principal`] that:
 //!
-//! - **is the key's maker**, with **the roles the maker carried when the key was made** (kept with the key),
-//!   and **cut to the key's scopes** (`Principal::key_scopes`; the policy does the cutting, see
+//! - **is the key's maker**, with **the roles the maker carried when the key was made** (kept with the key; a
+//!   `snapshot` key, the default) or **the maker's current roles** (a `follow` key, from [`PersonRoles`](orch_ports::PersonRoles):
+//!   the last set seen on the maker's own credential, refused as an invalid key when none or older than
+//!   `auth.followRoles.maxAgeHours`), and **cut to the key's scopes** (`Principal::key_scopes`; the policy does the cutting, see
 //!   `orch_authz::Access`). A key holds no permission its scopes do not name, and never `apikey.create`,
 //!   `account.delete` or `tools.user.add`;
 //! - **ends when the key does** (`expires_at`), so a stream opened with it ends no later;
@@ -56,9 +58,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::SignedDuration;
 use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::{
-    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, Clock as _, IdGen, KeyDigest,
-    MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
-    MAX_API_KEY_SCOPES, NewApiKey, Ports, Principal, Role,
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeyRolesMode, ApiKeys, Clock as _, IdGen,
+    KeyDigest, MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES,
+    MAX_API_KEY_SCOPE_BYTES, MAX_API_KEY_SCOPES, NewApiKey, Ports, Principal, Role,
 };
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
@@ -97,6 +99,12 @@ pub trait ApiKeyStore: Send + Sync + 'static {
         digest: &'a KeyDigest,
         now: jiff::Timestamp,
     ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>>;
+    /// See [`ApiKeys::find_by_id`].
+    fn find_by_id<'a>(
+        &'a self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+    ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>>;
     /// See [`ApiKeys::touch`].
     fn touch<'a>(
         &'a self,
@@ -131,6 +139,13 @@ impl<S: ApiKeys> ApiKeyStore for S {
         now: jiff::Timestamp,
     ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>> {
         Box::pin(ApiKeys::find(self, digest, now))
+    }
+    fn find_by_id<'a>(
+        &'a self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+    ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>> {
+        Box::pin(ApiKeys::find_by_id(self, id, now))
     }
     fn touch<'a>(
         &'a self,
@@ -199,6 +214,10 @@ pub enum ApiKeyRefusal {
         /// The limit.
         limit: usize,
     },
+    /// A key that follows its maker was asked for, and this deployment cannot know a person's roles (no
+    /// `auth.jwt.rolesClaim`), so such a key could never work: 422 `follow_roles_unavailable`.
+    #[error("this deployment cannot follow a person's roles: no key can be made that follows them")]
+    FollowRolesUnavailable,
     /// The store cannot be reached now: 503, and asking again can help.
     #[error("API keys cannot be kept now")]
     Unavailable,
@@ -210,6 +229,7 @@ impl Classify for ApiKeyRefusal {
             ApiKeyRefusal::Disabled => ErrorClass::NotFound,
             ApiKeyRefusal::ScopeNotGrantable => ErrorClass::Invalid,
             ApiKeyRefusal::TooMany { .. } => ErrorClass::Rejected,
+            ApiKeyRefusal::FollowRolesUnavailable => ErrorClass::Invalid,
             ApiKeyRefusal::Unavailable => ErrorClass::Transient,
         }
     }
@@ -224,6 +244,9 @@ pub struct ApiKeyRequest {
     pub scopes: Vec<String>,
     /// How many days it lasts: [`DEFAULT_API_KEY_DAYS`] when `None`.
     pub expires_in_days: Option<u32>,
+    /// How the key gets its roles: the maker's at creation ([`ApiKeyRolesMode::Snapshot`], the default) or the
+    /// maker's current ones ([`ApiKeyRolesMode::Follow`]).
+    pub roles_mode: ApiKeyRolesMode,
 }
 
 /// A key just made: the only value that holds it. `Debug` shows nothing of the key.
@@ -427,15 +450,28 @@ impl<P: Ports> App<P> {
             let text = secret.expose_secret();
             text[text.len() - 4..].to_owned()
         };
-        let roles = {
-            let known: Vec<&Role> = access.roles().collect();
-            roles_to_keep(&known, &who.roles())
+        // A key that follows its maker reads the maker's last seen roles: a deployment that keeps none cannot make
+        // one that would ever work. The maker's own roles are recorded now, so that the key works at once.
+        if request.roles_mode == ApiKeyRolesMode::Follow {
+            if !self.person_roles_on() {
+                return Err(AppError::ApiKey(ApiKeyRefusal::FollowRolesUnavailable));
+            }
+            self.record_roles_of(who).await;
+        }
+        let roles = match request.roles_mode {
+            ApiKeyRolesMode::Snapshot => {
+                let known: Vec<&Role> = access.roles().collect();
+                roles_to_keep(&known, &who.roles())
+            }
+            // a key that follows keeps none: it reads the maker's current ones at each use
+            ApiKeyRolesMode::Follow => Vec::new(),
         };
         let new = NewApiKey {
             id: ApiKeyId(self.ports().ids().new_id()),
             name: name.to_owned(),
             scopes,
             roles,
+            roles_mode: request.roles_mode,
             digest: digest_of(secret.expose_secret())?,
             last4,
             created_at: now,
@@ -522,7 +558,21 @@ impl<P: Ports> App<P> {
             .as_str()
             .contains('@')
             .then(|| grant.owner.to_string());
-        principal.roles = grant.roles.iter().map(|r| Role::new(r.as_str())).collect();
+        principal.roles = match grant.roles_mode {
+            ApiKeyRolesMode::Snapshot => {
+                grant.roles.iter().map(|r| Role::new(r.as_str())).collect()
+            }
+            // The maker's last seen roles, while they are young enough. None, or older than
+            // `auth.followRoles.maxAgeHours`, is the same refusal as a revoked key: it says nothing of why.
+            ApiKeyRolesMode::Follow => self
+                .fresh_person_roles(&grant.owner, now)
+                .await
+                .map_err(|_| ApiKeyAuthError::Unavailable)?
+                .ok_or(ApiKeyAuthError::Invalid)?
+                .iter()
+                .map(|r| Role::new(r.as_str()))
+                .collect(),
+        };
         principal.expires_at = Some(grant.expires_at);
         principal.key_scopes = Some(grant.scopes.iter().cloned().collect());
         Ok(principal)

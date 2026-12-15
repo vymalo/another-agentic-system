@@ -26,6 +26,8 @@ export type ApiKeysConfig = {
   enabled: boolean;
   /** True: the store is down, so each call is a 503. */
   down: boolean;
+  /** False: the deployment reads no roles claim, so a key that follows its maker is a 422 `follow_roles_unavailable`. */
+  followRoles: boolean;
 };
 
 type Stored = { view: ApiKeyView; digest: string };
@@ -38,7 +40,7 @@ export type ApiKeys = {
 };
 
 export const newApiKeys = (): ApiKeys => ({
-  config: { enabled: false, down: false },
+  config: { enabled: false, down: false, followRoles: true },
   items: [],
   seq: 0,
 });
@@ -71,9 +73,11 @@ export function configure(keys: ApiKeys, body: unknown): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return "a JSON object";
   const set = body as Record<string, unknown>;
   for (const key of Object.keys(set)) {
-    if (key !== "enabled" && key !== "down") return `unknown member ${key}`;
+    if (key !== "enabled" && key !== "down" && key !== "followRoles") {
+      return `unknown member ${key}`;
+    }
   }
-  for (const key of ["enabled", "down"] as const) {
+  for (const key of ["enabled", "down", "followRoles"] as const) {
     if (key in set) {
       if (typeof set[key] !== "boolean") return `${key} must be a boolean`;
       keys.config[key] = set[key];
@@ -108,7 +112,7 @@ export function createApiKey(
     return bad("the body must be a JSON object");
   }
   const set = body as Record<string, unknown>;
-  if (Object.keys(set).some((k) => !["name", "scopes", "expiresInDays"].includes(k))) {
+  if (Object.keys(set).some((k) => !["name", "scopes", "expiresInDays", "roles"].includes(k))) {
     return bad("the body has a member this request does not take");
   }
   if (typeof set.name !== "string") return bad("`name` is required and is text");
@@ -122,6 +126,15 @@ export function createApiKey(
   ) {
     return bad("`expiresInDays` is a whole number of days");
   }
+  if (
+    set.roles !== undefined &&
+    set.roles !== null &&
+    set.roles !== "snapshot" &&
+    set.roles !== "follow"
+  ) {
+    return bad("`roles` is `snapshot` or `follow`");
+  }
+  const rolesMode = set.roles === "follow" ? "follow" : "snapshot";
   const name = set.name.trim();
   if ([...name].length < 1 || [...name].length > 80 || /\p{Cc}/u.test(name)) {
     return bad("a name is 1 to 80 characters with no control character");
@@ -141,6 +154,14 @@ export function createApiKey(
   }
   const days = typeof set.expiresInDays === "number" ? set.expiresInDays : DEFAULT_API_KEY_DAYS;
   if (days < 1 || days > MAX_API_KEY_DAYS) return bad(`a key lasts 1 to ${MAX_API_KEY_DAYS} days`);
+  if (rolesMode === "follow" && !keys.config.followRoles) {
+    return problem(
+      422,
+      "Unprocessable Content",
+      "this deployment cannot follow a person's roles: no key can be made that follows them",
+      "follow_roles_unavailable",
+    );
+  }
   const expires = (key: Stored) => Date.parse(key.view.expiresAt);
   keys.items = keys.items.filter((k) => expires(k) > now.getTime());
   if (keys.config.down) return DOWN;
@@ -159,6 +180,7 @@ export function createApiKey(
     name,
     scopes,
     last4: key.slice(-4),
+    rolesMode,
     createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + days * 86_400_000).toISOString(),
   };

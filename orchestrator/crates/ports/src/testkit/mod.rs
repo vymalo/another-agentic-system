@@ -1101,6 +1101,8 @@ macro_rules! api_keys_conformance {
             nothing_printed_names_the_owner_or_the_digest
             find_reads_a_good_key_by_its_digest_and_nothing_else
             touch_writes_only_when_the_last_use_is_stale
+            the_roles_mode_reads_back_and_a_follow_key_keeps_no_roles
+            find_by_id_reads_a_good_key_and_nothing_else
         );
     };
     (@cases $make:path; $($case:ident)*) => {

@@ -40,11 +40,11 @@ use orch_cell::Cell;
 use orch_core::UserId;
 use orch_ports::{
     Clock as _, MAX_PERSON_ROLE_BYTES, MAX_PERSON_ROLES, PersonRoles, PersonRolesError, Ports,
-    Principal, SeenRoles, StoreError,
+    Principal, Role, SeenRoles, StoreError,
 };
 
 use super::App;
-use crate::AppError;
+use crate::{AppError, Requester};
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -164,6 +164,17 @@ fn roles_to_record<'a>(
 }
 
 impl<P: Ports> App<P> {
+    /// Records the roles `who` carries now, for the one who makes a key that follows them. As
+    /// [`record_person_roles`](Self::record_person_roles), for a requester that is not an API key.
+    pub(super) async fn record_roles_of(&self, who: &impl Requester) {
+        let Some(settings) = self.cfg.person_roles.as_ref() else {
+            return;
+        };
+        // a key cannot make a key, so a requester here is a person's own credential
+        let claims: Vec<&str> = who.roles().into_iter().map(Role::as_str).collect();
+        self.record_roles(settings, who.user(), &claims).await;
+    }
+
     /// Whether this deployment keeps the roles people were last seen with.
     pub fn person_roles_on(&self) -> bool {
         self.cfg.person_roles.is_some()
@@ -180,17 +191,19 @@ impl<P: Ports> App<P> {
         if principal.key_scopes.is_some() || principal.roles.is_empty() {
             return;
         }
-        let known: Vec<&str> = self
+        let claims: Vec<&str> = principal.roles.iter().map(Role::as_str).collect();
+        self.record_roles(settings, &principal.user, &claims).await;
+    }
+
+    /// The write behind both ways in: `claims` are the roles a credential of `person` carried.
+    async fn record_roles(&self, settings: &PersonRolesSettings, person: &UserId, claims: &[&str]) {
+        let known = self
             .cfg
             .policy
             .role_names()
-            .map(orch_ports::Role::as_str)
-            .filter(|name| principal.roles.iter().any(|r| r.as_str() == *name))
-            .collect();
-        let roles = roles_to_record(
-            known.into_iter(),
-            principal.roles.iter().map(|r| r.as_str()),
-        );
+            .map(Role::as_str)
+            .filter(|name| claims.contains(name));
+        let roles = roles_to_record(known, claims.iter().copied());
         if roles.is_empty() {
             return;
         }
@@ -198,7 +211,6 @@ impl<P: Ports> App<P> {
         let stale_before = now
             .checked_sub(RECORD_GRANULARITY)
             .unwrap_or(Timestamp::MIN);
-        let person = &principal.user;
         let unchanged = settings.memo.with(|memo| {
             memo.get(person)
                 .is_some_and(|(kept, at)| *kept == roles && *at > stale_before)

@@ -113,6 +113,7 @@ async fn a_key_call_never_records() {
                 name: "CI".to_owned(),
                 scopes: vec!["thread.read".to_owned()],
                 expires_in_days: Some(7),
+                roles_mode: Default::default(),
             },
         )
         .await

@@ -139,7 +139,7 @@ pub use answer_reports::{
     MAX_REPORT_TEXT_BYTES, ReportHome, ReportKind,
 };
 pub use api_keys::{
-    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, BadDigest, KeyDigest,
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeyRolesMode, ApiKeys, BadDigest, KeyDigest,
     MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
     MAX_API_KEY_SCOPES, NewApiKey,
 };

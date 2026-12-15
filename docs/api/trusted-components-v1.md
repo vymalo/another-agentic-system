@@ -251,6 +251,7 @@ and the cap on the scopes.
 | Expiry | required: `expiresInDays` 1 to 90, 30 when absent. The agent's hint may name up to 3650; the client shows at most 90 |
 | Count | at most 10 keys that are still good per person. The eleventh is 409 `too_many_api_keys`. Expired keys are removed first |
 | Name | 1 to 80 characters, no control character |
+| Roles | `roles` of `createApiKey`: `snapshot` (the default) or `follow`. The person ticks it in the card. **The agent's hints never carry it**, and the API takes no hint for it. `follow` is 422 `follow_roles_unavailable` where the deployment reads no roles claim. See [API keys as credentials](api-keys.md#the-roles-of-a-key) |
 
 The three procedures answer 404 `api_keys_disabled` where the deployment keeps no store (an embedding with none).
 The binary keeps one wherever it serves routes.

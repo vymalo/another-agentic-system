@@ -79,6 +79,7 @@ async fn make(f: &Fixture, scopes: &[&str]) -> (String, ApiKeyId) {
                 name: "CI".to_owned(),
                 scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
                 expires_in_days: Some(7),
+                roles_mode: Default::default(),
             },
         )
         .await
@@ -140,6 +141,7 @@ async fn a_key_never_holds_what_no_key_may_hold_even_when_stored_with_it() {
                     name: "x".to_owned(),
                     scopes: vec!["agent.read".to_owned(), scope.to_owned()],
                     expires_in_days: None,
+                    roles_mode: Default::default(),
                 },
             )
             .await
@@ -171,6 +173,7 @@ async fn a_key_never_holds_what_no_key_may_hold_even_when_stored_with_it() {
                 .map(str::to_owned)
                 .to_vec(),
                 roles: vec!["maker".to_owned()],
+                roles_mode: Default::default(),
                 digest: digest_of(&secret),
                 last4: "AAAA".to_owned(),
                 created_at: now,
@@ -236,6 +239,7 @@ async fn a_key_that_is_no_good_is_one_refusal() {
                 name: "old".to_owned(),
                 scopes: vec!["agent.read".to_owned()],
                 roles: vec![],
+                roles_mode: Default::default(),
                 digest: digest_of(&old),
                 last4: "CCCC".to_owned(),
                 created_at: long_ago,
@@ -332,6 +336,7 @@ async fn a_key_does_not_make_list_or_revoke_keys() {
                     name: "child".to_owned(),
                     scopes: vec!["agent.read".to_owned()],
                     expires_in_days: None,
+                    roles_mode: Default::default(),
                 },
             )
             .await
@@ -358,6 +363,7 @@ async fn a_key_keeps_the_known_roles_first_and_a_bounded_number() {
                 name: "wide".to_owned(),
                 scopes: vec!["agent.read".to_owned()],
                 expires_in_days: None,
+                roles_mode: Default::default(),
             },
         )
         .await
