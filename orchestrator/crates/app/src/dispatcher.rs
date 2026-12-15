@@ -1160,6 +1160,27 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// The body of [`Self::delegate`], boxed by it (see [`Self::process`]).
     async fn delegate_body(&self, row: OutboxItem) -> Done {
+        // A run a limit deferred (`onExceed: pause`, `docs/api/limits.md`) is held until the window turns.
+        // The turn is on the job, which the commit of the person's message wrote with the delegation, so
+        // it survives a restart and every replica reads the same. The row waits with its claim refunded and
+        // is claimed again when it is due: the store's claim is once only, so the run starts once.
+        if matches!(row.payload, OutboxPayload::Delegate { .. })
+            && let Some(thread) = self.store().get_thread(None, row.thread_id).await?
+            && !thread.state.is_terminal()
+            && let Some(until) = thread.job.deferred_until
+        {
+            let now = self.now();
+            if until > now {
+                let after = Duration::try_from(until.duration_since(now)).unwrap_or(Duration::ZERO);
+                return self
+                    .wait(
+                        &row,
+                        after,
+                        "held by a limit until its window turns".to_owned(),
+                    )
+                    .await;
+            }
+        }
         // A person's message to a team thread is the lead's turn, not a delegation to the thread's
         // one agent (ADR 0074): the members have bindings of their own. A thread that is over takes
         // the path below, which hands the message to the next job.
@@ -2248,6 +2269,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                         continue;
                     }
                     Box::pin(self.apply_envelope(ctx, &env)).await?;
+                    // A model call was counted: a safe point, between two calls of the agent. A person who
+                    // reached their token allowance has the job stopped here (`docs/api/limits.md`).
+                    if matches!(env.update, Some(AgentUpdate::Usage(_))) {
+                        self.enforce_limit(ctx).await;
+                    }
                     // The whole text of a reply is in the log: no more of it is relayed.
                     if let Some(
                         AgentUpdate::Message { message_id, .. }
@@ -2275,6 +2301,18 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     });
                 }
             }
+        }
+    }
+
+    /// Stops the job when its person has reached the token allowance it was started under (see
+    /// [`App::enforce_run_limit`]). A failure is logged and the job goes on: the next safe point reads again.
+    async fn enforce_limit(&self, ctx: &Ctx) {
+        if let Err(e) = self
+            .app
+            .enforce_run_limit(ctx.thread, Some(&ctx.lease))
+            .await
+        {
+            tracing::warn!(thread = %ctx.thread, error = %report(&e), "the run's limit could not be checked");
         }
     }
 

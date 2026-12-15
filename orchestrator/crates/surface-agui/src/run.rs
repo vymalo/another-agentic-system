@@ -494,6 +494,8 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::Step { .. }
         | Input::Answer { .. }
         | Input::TimerFired(_)
+        | Input::WithTerms { .. }
+        | Input::LimitStopped(_)
         | Input::Rename { .. }
         | Input::Share { .. }
         | Input::Unshare { .. }
@@ -597,6 +599,8 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::Step { .. }
         | Input::Answer { .. }
         | Input::TimerFired(_)
+        | Input::WithTerms { .. }
+        | Input::LimitStopped(_)
         | Input::Rename { .. }
         | Input::Share { .. }
         | Input::Unshare { .. }
