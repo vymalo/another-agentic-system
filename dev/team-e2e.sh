@@ -256,14 +256,12 @@ expect "hand-off card 1 ends approved" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .messageId == "handoff-1")] | last | .content.state' "$tmp/frames.json")" "approved"
 expect "the vymalo.checkpoint card ends continued, and names the reviewer" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .messageId == "checkpoint-1")] | last | .content | "\(.state) \(.member)"' "$tmp/frames.json")" "continued reviewer"
-# The stream is read to the first interrupt only: it holds the lead's turn and the cards, and not the later members' turns, and the words of
-# the lead carry no `vymalo.member`. The example stops at the last step that works; the rest is an owner question in the pull request.
 echo "     member frames: $(jq -c '[.[] | select(.type == "SUBAGENT_STARTED" or (.type == "TEXT_MESSAGE_START" and .role == "assistant")) | {t: .type, name: (.name // null), member: (.metadata["vymalo.member"] // null)}]' "$tmp/frames.json" | head -c 1500)"
-expect "the lead's turn is a subagent that carries vymalo.member planner" \
-  "$(jq -r '[.[] | select(.type == "SUBAGENT_STARTED") | .metadata["vymalo.member"] // empty] | first // ""' "$tmp/frames.json")" "planner"
+expect "each member's turn is a subagent that carries vymalo.member, in order" \
+  "$(jq -r '[.[] | select(.type == "SUBAGENT_STARTED") | .metadata["vymalo.member"] // empty] | .[0:3] | join(",")' "$tmp/frames.json")" "planner,writer,reviewer"
+expect "each member's words carry vymalo.member, in order" \
+  "$(jq -r '[.[] | select(.type == "TEXT_MESSAGE_START" and .role == "assistant") | .metadata["vymalo.member"] // empty] | .[0:3] | join(",")' "$tmp/frames.json")" "planner,writer,reviewer"
 log "$thread"
-# The kind that holds a member's words is not asserted: the line below says which kinds do, for whoever reads a run.
-echo "     kinds that hold the members' words: $(jq -c '[.events[] | select(.data | tojson | test("Plan: write the notes|Draft: Version 2|Review: the draft")) | .kind] | unique' "$tmp/log.json")"
 for w in "Plan: write the notes" "Draft: Version 2" "Review: the draft"; do
   if jq -e --arg w "$w" '[.events[] | select(.data | tojson | contains($w))] | length >= 1' "$tmp/log.json" >/dev/null 2>&1; then
     ok "the log holds the words that start '$w'"
