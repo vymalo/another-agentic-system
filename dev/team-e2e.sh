@@ -256,6 +256,8 @@ expect "hand-off card 1 ends approved" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .messageId == "handoff-1")] | last | .content.state' "$tmp/frames.json")" "approved"
 expect "the vymalo.checkpoint card ends continued, and names the reviewer" \
   "$(jq -r '[.[] | select(.type == "ACTIVITY_SNAPSHOT" and .messageId == "checkpoint-1")] | last | .content | "\(.state) \(.member)"' "$tmp/frames.json")" "continued reviewer"
+# What a client may label, for the reader of a failure: every subagent and assistant message of the thread, with its member.
+echo "     frames: $(jq -c '[.[] | select(.type == "SUBAGENT_STARTED" or (.type == "TEXT_MESSAGE_START" and .role == "assistant")) | {t: .type, id: (.subagentRunId // .messageId // null), name: (.name // null), m: (.metadata // {})}]' "$tmp/frames.json" | head -c 3000)"
 expect "each member's turn is a subagent that carries vymalo.member, in order" \
   "$(jq -r '[.[] | select(.type == "SUBAGENT_STARTED") | .metadata["vymalo.member"] // empty] | join(",")' "$tmp/frames.json")" "planner,writer,reviewer"
 expect "each member's words are labelled with vymalo.member, in order" \
