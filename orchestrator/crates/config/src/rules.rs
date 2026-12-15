@@ -4113,7 +4113,7 @@ fn is_client_metadata_url(raw: &str) -> bool {
 /// serve at the same origin (the edge's probe, the well-known documents, the web's pages, its
 /// runtime configuration and its files). A test of the binary reads the chart's and the dev stack's
 /// Caddyfiles and the web's routes, and fails when one of their paths is missing here.
-pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 32] = [
+pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 34] = [
     // the orchestrator, and oauth2-proxy's own routes
     "/api",
     "/agui",
@@ -4151,6 +4151,9 @@ pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 32] = [
     "/icon.svg",
     "/apple-icon.png",
     "/manifest.webmanifest",
+    // the web push client (N9): its settings page and its service worker
+    "/notifications",
+    "/push-sw.js",
 ];
 
 /// The address the browser comes back to after an authorization: what `orch_ports::RedirectUri`
