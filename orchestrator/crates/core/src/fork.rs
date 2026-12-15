@@ -262,7 +262,8 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::TeamCapped
                 | EventKind::TeamCheckpoint
                 | EventKind::TeamSummary
-                | EventKind::ThreadForked => Err(ForkError::NotAMessage),
+                | EventKind::ThreadForked
+                | EventKind::ThreadImported => Err(ForkError::NotAMessage),
             }
         }
     }
@@ -642,6 +643,28 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
                         role: HistoryRole::Person,
                         name: "person".to_owned(),
                         text: cut_with_ellipsis(text, MAX_HISTORY_ENTRY_BYTES),
+                    });
+                }
+            }
+            // An imported conversation (`thread-import/v1`) is told as the conversation it is: each
+            // turn is cut and fenced like any other, and an agent's turn carries the name the file
+            // gave it, so the recipient does not take it for its own words.
+            EventBody::ThreadImported(d) => {
+                last_final = None;
+                for turn in &d.turns {
+                    let (role, name) = match turn.role {
+                        crate::import::ImportedRole::Person => {
+                            (HistoryRole::Person, "person".to_owned())
+                        }
+                        crate::import::ImportedRole::Agent => (
+                            HistoryRole::Agent,
+                            safe_name(turn.name.as_deref().unwrap_or("agent")),
+                        ),
+                    };
+                    all.push(HistoryEntry {
+                        role,
+                        name,
+                        text: cut_with_ellipsis(turn.text.trim(), MAX_HISTORY_ENTRY_BYTES),
                     });
                 }
             }

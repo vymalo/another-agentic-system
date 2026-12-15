@@ -15,6 +15,7 @@ use crate::edge_client::ClientKind;
 use crate::fork::ThreadForkedData;
 use crate::gate::{CheckResult, CiReport, ReworkData};
 use crate::ids::{AgentId, ThreadId, UserId};
+use crate::import::ThreadImportedData;
 use crate::locale::LocaleHint;
 use crate::mention::Mention;
 use crate::pick::ModelPick;
@@ -73,6 +74,9 @@ pub enum EventKind {
     ThreadTitled,
     /// The thread began as a copy of another (ADR 0029): a fork or an edited message.
     ThreadForked,
+    /// The thread began as a conversation read from a file (`thread-import/v1`): the words are a
+    /// record, never a `user_message` or an `agent_message`.
+    ThreadImported,
     /// The thread has a new description: the model wrote one, or a person wrote or cleared it
     /// (ADR 0035).
     ThreadDescribed,
@@ -175,6 +179,7 @@ impl EventKind {
             EventKind::AgentStep => "agent_step",
             EventKind::ThreadTitled => "thread_titled",
             EventKind::ThreadForked => "thread_forked",
+            EventKind::ThreadImported => "thread_imported",
             EventKind::ThreadDescribed => "thread_described",
             EventKind::ThreadSuggested => "thread_suggested",
             EventKind::ToolsAttached => "tools_attached",
@@ -712,6 +717,8 @@ pub enum EventBody {
     ThreadTitled(ThreadTitledData),
     /// See [`ThreadForkedData`].
     ThreadForked(ThreadForkedData),
+    /// See [`ThreadImportedData`].
+    ThreadImported(ThreadImportedData),
     /// See [`ThreadDescribedData`].
     ThreadDescribed(ThreadDescribedData),
     /// See [`ThreadSuggestedData`].
@@ -802,6 +809,7 @@ impl EventBody {
             EventBody::AgentStep(_) => EventKind::AgentStep,
             EventBody::ThreadTitled(_) => EventKind::ThreadTitled,
             EventBody::ThreadForked(_) => EventKind::ThreadForked,
+            EventBody::ThreadImported(_) => EventKind::ThreadImported,
             EventBody::ThreadDescribed(_) => EventKind::ThreadDescribed,
             EventBody::ThreadSuggested(_) => EventKind::ThreadSuggested,
             EventBody::ToolsAttached(_) => EventKind::ToolsAttached,
@@ -858,6 +866,7 @@ impl EventBody {
             EventBody::AgentStep(d) => serde_json::to_value(d),
             EventBody::ThreadTitled(d) => serde_json::to_value(d),
             EventBody::ThreadForked(d) => serde_json::to_value(d),
+            EventBody::ThreadImported(d) => serde_json::to_value(d),
             EventBody::ThreadDescribed(d) => serde_json::to_value(d),
             EventBody::ThreadSuggested(d) => serde_json::to_value(d),
             EventBody::ToolsAttached(d) => serde_json::to_value(d),
@@ -916,6 +925,7 @@ impl EventBody {
             EventKind::AgentStep => EventBody::AgentStep(serde_json::from_value(data)?),
             EventKind::ThreadTitled => EventBody::ThreadTitled(serde_json::from_value(data)?),
             EventKind::ThreadForked => EventBody::ThreadForked(serde_json::from_value(data)?),
+            EventKind::ThreadImported => EventBody::ThreadImported(serde_json::from_value(data)?),
             EventKind::ThreadDescribed => EventBody::ThreadDescribed(serde_json::from_value(data)?),
             EventKind::ThreadSuggested => EventBody::ThreadSuggested(serde_json::from_value(data)?),
             EventKind::ToolsAttached => EventBody::ToolsAttached(serde_json::from_value(data)?),

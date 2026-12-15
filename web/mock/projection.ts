@@ -664,6 +664,61 @@ export class Projector {
   }
 
   /**
+   * An imported conversation (the real projection's `on_thread_imported`, `thread-import/v1`): a run of its own that says each
+   * turn as a text message, a person's as `user` and an agent's as `assistant`, with the metadata `imported: true`, then the
+   * snapshot and `RUN_FINISHED`. The words are plain text. The thread is done, and its next message starts the first job.
+   */
+  private onThreadImported(e: Event, out: Ev[]) {
+    const d = e.data as {
+      title?: string;
+      turns?: { role: string; name?: string; text: string; at?: string }[];
+    };
+    this.state = "done";
+    if (typeof d.title === "string") this.info = { ...this.info, title: d.title };
+    if (this.run) {
+      if (this.openText) {
+        out.push({ type: "TEXT_MESSAGE_END", messageId: this.openText.id });
+        this.openText = null;
+      }
+      out.push(this.snapshot());
+      out.push(
+        this.withUsage({
+          type: "RUN_FINISHED",
+          threadId: this.info.threadId,
+          runId: this.run.runId,
+          outcome: { type: "cancelled" },
+        }),
+      );
+      this.run = null;
+      this.invocation = null;
+    }
+    this.forgetJob();
+    this.lastFinal = undefined;
+    const threadId = this.info.threadId;
+    const runId = `run-${e.seq}`;
+    out.push({ type: "RUN_STARTED", threadId, runId, protocolVersion: "1.0" });
+    (d.turns ?? []).forEach((turn, n) => {
+      const messageId = `imported-${e.seq}-${n}`;
+      out.push({
+        type: "TEXT_MESSAGE_START",
+        messageId,
+        role: turn.role === "agent" ? "assistant" : "user",
+        metadata: {
+          imported: true,
+          ...(turn.name ? { name: turn.name } : {}),
+          ...(turn.at ? { at: turn.at } : {}),
+        },
+      });
+      out.push({ type: "TEXT_MESSAGE_CONTENT", messageId, delta: turn.text });
+      out.push({ type: "TEXT_MESSAGE_END", messageId });
+    });
+    out.push(this.snapshot());
+    out.push(
+      this.withUsage({ type: "RUN_FINISHED", threadId, runId, outcome: { type: "success" } }),
+    );
+  }
+
+  /**
    * MCP servers were attached to the thread, or detached from it (the real projection's `on_tools`,
    * ADR 0024). Inside a run: the new `STATE_SNAPSHOT`, then the `vymalo.tools` card. Outside any
    * run, with the thread active: the run opens (its own snapshot says the new set), then the card.
@@ -1942,6 +1997,10 @@ export class Projector {
       return out.map((event, i) =>
         i === out.length - 1 && !this.openText ? { id: e.seq, event } : { event },
       );
+    }
+    if (e.kind === "thread_imported") {
+      this.onThreadImported(e, out);
+      return out.map((event, i) => (i === out.length - 1 ? { id: e.seq, event } : { event }));
     }
     if (e.kind === "thread_forked") {
       this.onThreadForked(e, out);

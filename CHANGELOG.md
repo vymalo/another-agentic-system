@@ -1,5 +1,79 @@
 # Changelog
 
+## [0.44.0](https://github.com/vymalo/another-agentic-system/compare/v0.43.0...v0.44.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** auth.defaultLimits and auth.roles.<role>.limits are removed and refused; there is no alias.
+
+### Features
+
+* **orchestrator:** accept an API key as a credential ([#430](https://github.com/vymalo/another-agentic-system/issues/430)) ([#1053](https://github.com/vymalo/another-agentic-system/issues/1053)) ([506a2ba](https://github.com/vymalo/another-agentic-system/commit/506a2ba6c1dad90193d229b1c3b21d860da6a4a9))
+* **orchestrator:** atomic delete of a person's tool server (compare-and-delete) ([#1054](https://github.com/vymalo/another-agentic-system/issues/1054)) ([a7b4d11](https://github.com/vymalo/another-agentic-system/commit/a7b4d113292c3643d7c58dd95e33f3fc8c6a5ad4))
+* **orchestrator:** erase a very large account in batches (sys[#294](https://github.com/vymalo/another-agentic-system/issues/294)) ([#1057](https://github.com/vymalo/another-agentic-system/issues/1057)) ([5940a9e](https://github.com/vymalo/another-agentic-system/commit/5940a9ee71361bffaf08f3eda3d23bfbdc3d071f))
+* **orchestrator:** limit meters for thread count and file storage ([#282](https://github.com/vymalo/another-agentic-system/issues/282)) ([#1072](https://github.com/vymalo/another-agentic-system/issues/1072)) ([0816acb](https://github.com/vymalo/another-agentic-system/commit/0816acb2fe1ddfb1dc62df4789df014791c029cd))
+* **orchestrator:** list a thread's artifacts by name, with their versions ([#335](https://github.com/vymalo/another-agentic-system/issues/335) A1) ([#1060](https://github.com/vymalo/another-agentic-system/issues/1060)) ([81b1f02](https://github.com/vymalo/another-agentic-system/commit/81b1f02ffba56188af9c1c54b9a353a9a87a15dc))
+* **orchestrator:** notification settings, the test push and the device on connectThread (sys[#384](https://github.com/vymalo/another-agentic-system/issues/384), N3d) ([#1051](https://github.com/vymalo/another-agentic-system/issues/1051)) ([18addf8](https://github.com/vymalo/another-agentic-system/commit/18addf8867d16d61d974f0fb94c94196c527d52c))
+* **orchestrator:** per-person kill switch, off by default (sys[#295](https://github.com/vymalo/another-agentic-system/issues/295)) ([#1046](https://github.com/vymalo/another-agentic-system/issues/1046)) ([422d52c](https://github.com/vymalo/another-agentic-system/commit/422d52c3ad92e38cf21496ec737bde3bf8ec4a66))
+* **orchestrator:** rebuild default limits as rules over meters, with profiles ([#282](https://github.com/vymalo/another-agentic-system/issues/282)) ([#1048](https://github.com/vymalo/another-agentic-system/issues/1048)) ([9454d64](https://github.com/vymalo/another-agentic-system/commit/9454d6448611be845a003e11bb90060386a01b6f))
+* **orchestrator:** route an approved team hand-off to its member ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T3d 3/3) ([#1043](https://github.com/vymalo/another-agentic-system/issues/1043)) ([7f4c46b](https://github.com/vymalo/another-agentic-system/commit/7f4c46b596640d0ae53a6a65b50c221d82f03776))
+* **orchestrator:** skills in a cloud agent's form ([#1073](https://github.com/vymalo/another-agentic-system/issues/1073)) ([efdf785](https://github.com/vymalo/another-agentic-system/commit/efdf7859af7934e7bc57dc4f77c2903b1a2d1857))
+* **orchestrator:** tell a person from the log and read a notification back by id ([#384](https://github.com/vymalo/another-agentic-system/issues/384)) ([#1063](https://github.com/vymalo/another-agentic-system/issues/1063)) ([9704a00](https://github.com/vymalo/another-agentic-system/commit/9704a009b4f5f8025927e2b250c9de22bfb32aa0))
+* **orchestrator:** the operator's signed sign-up verification hook ([#295](https://github.com/vymalo/another-agentic-system/issues/295)) ([#1055](https://github.com/vymalo/another-agentic-system/issues/1055)) ([283edf5](https://github.com/vymalo/another-agentic-system/commit/283edf57ce234b67cde98f9d77d89d4aba58423d))
+* **orchestrator:** the read_thread tool, its grant and the read of a child thread ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T5) ([#1045](https://github.com/vymalo/another-agentic-system/issues/1045)) ([f511a53](https://github.com/vymalo/another-agentic-system/commit/f511a53af3ff66744555744bf036e9ed47342de0))
+* **orchestrator:** the team dispatcher: forming, member turns, settling ([#377](https://github.com/vymalo/another-agentic-system/issues/377)) ([#1049](https://github.com/vymalo/another-agentic-system/issues/1049)) ([084845f](https://github.com/vymalo/another-agentic-system/commit/084845fd27734577e657ed047a829dac72258fb1))
+* **orchestrator:** the team summary and the newest-end read of a long thread ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T5) ([#1047](https://github.com/vymalo/another-agentic-system/issues/1047)) ([6739291](https://github.com/vymalo/another-agentic-system/commit/67392911f6361585a7c8d3190a041bfb139933a5))
+* **orchestrator:** the timers of a team's hand-off ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T3d 2/3) ([#1042](https://github.com/vymalo/another-agentic-system/issues/1042)) ([64326c1](https://github.com/vymalo/another-agentic-system/commit/64326c1fd269e3bf3412aa32945bd6e47767a42b))
+* **orchestrator:** the tool, the answer and the frames of a team's checkpoint ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T4) ([#1044](https://github.com/vymalo/another-agentic-system/issues/1044)) ([fb0a03a](https://github.com/vymalo/another-agentic-system/commit/fb0a03a3cc14255fca15ef7237fdfadc44f7f303))
+* **orchestrator:** the writer of a team's hand-off and where notes and results live ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T3d 1/3) ([#1041](https://github.com/vymalo/another-agentic-system/issues/1041)) ([66876ed](https://github.com/vymalo/another-agentic-system/commit/66876ed02bd2d7ec50325de9f0134a2b3e6f9c13))
+* **web:** team hand-off and checkpoint cards, preset picker ([#377](https://github.com/vymalo/another-agentic-system/issues/377) T8) ([#1061](https://github.com/vymalo/another-agentic-system/issues/1061)) ([2904401](https://github.com/vymalo/another-agentic-system/commit/29044019d5c1f68bad824a7cd966d1f6fa20e082))
+
+
+### Bug Fixes
+
+* **cloud-agents:** refuse instructions that open a frontmatter block ([#1050](https://github.com/vymalo/another-agentic-system/issues/1050)) ([9736bb1](https://github.com/vymalo/another-agentic-system/commit/9736bb158f90d1dee37f4d65c26a5b3bbb3fb72c))
+* make main's tests and API reference check pass again ([#1074](https://github.com/vymalo/another-agentic-system/issues/1074)) ([adba7bb](https://github.com/vymalo/another-agentic-system/commit/adba7bb4695fcf68bdc0183f0d94dde9b61c09d6))
+* **orchestrator:** retention follow-ups: thread sweep interval, orphan floor, lifecycle exit codes ([#1052](https://github.com/vymalo/another-agentic-system/issues/1052)) ([f8f4caa](https://github.com/vymalo/another-agentic-system/commit/f8f4caaed95cc21b0b82da4d4424fe937237d970))
+* **web:** an abort lets go of a stream whatever the send does with the signal ([#1056](https://github.com/vymalo/another-agentic-system/issues/1056)) ([87d9fa5](https://github.com/vymalo/another-agentic-system/commit/87d9fa51b7911b5a44ee50294daabb80fbd7cb2f))
+
+
+### Documentation
+
+* **api:** split the API index into topic pages ([#1066](https://github.com/vymalo/another-agentic-system/issues/1066)) ([630d12c](https://github.com/vymalo/another-agentic-system/commit/630d12ca53816ed162fe55ccba9a08c01e182914))
+* **ports:** a person's own cloud agents move to a page of their own ([#1039](https://github.com/vymalo/another-agentic-system/issues/1039)) ([925ce59](https://github.com/vymalo/another-agentic-system/commit/925ce5995093f962e8a78c2bb4d70b067537db73))
+
+
+### Tests
+
+* **orchestrator:** a continued team checkpoint settles the thread done ([#377](https://github.com/vymalo/another-agentic-system/issues/377)) ([#1058](https://github.com/vymalo/another-agentic-system/issues/1058)) ([8b74c32](https://github.com/vymalo/another-agentic-system/commit/8b74c323bdbad2bb687af8830ac6bb249857ff2c))
+
+
+### Continuous Integration
+
+* drop the runner's Microsoft apt source before any apt-get ([#1068](https://github.com/vymalo/another-agentic-system/issues/1068)) ([3e5efbf](https://github.com/vymalo/another-agentic-system/commit/3e5efbf6e19922304d81671095dcda323358cdde))
+* **orchestrator:** compile the embedded set for iOS, Android, macOS and Linux, and report its size ([#382](https://github.com/vymalo/another-agentic-system/issues/382) E5) ([#1059](https://github.com/vymalo/another-agentic-system/issues/1059)) ([3b9fc0e](https://github.com/vymalo/another-agentic-system/commit/3b9fc0efffafd0f763a5a8c50a0b78b02ab3a375))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-422d52c ([f7134c5](https://github.com/vymalo/another-agentic-system/commit/f7134c5504822d8af13c14cd394a83585e3a4d07))
+* **deploy:** bump orchestrator to sha-64326c1 ([a7db799](https://github.com/vymalo/another-agentic-system/commit/a7db799961c61eaf1344de47e21be8b11c113472))
+* **deploy:** bump orchestrator to sha-66876ed ([f84f3f8](https://github.com/vymalo/another-agentic-system/commit/f84f3f8e94fe5306ef7d5f85d56ac241c48819c6))
+* **deploy:** bump orchestrator to sha-6739291 ([f33611f](https://github.com/vymalo/another-agentic-system/commit/f33611fd65f7cbd3b416f4268941861a4e006fc3))
+* **deploy:** bump orchestrator to sha-7f4c46b ([dcc95f9](https://github.com/vymalo/another-agentic-system/commit/dcc95f93b52770808fa999570b9f03c5619db448))
+* **deploy:** bump orchestrator to sha-925ce59 ([474d8f4](https://github.com/vymalo/another-agentic-system/commit/474d8f40345767ff089ef9845bca87cee11f6231))
+* **deploy:** bump orchestrator to sha-9454d64 ([515b0bd](https://github.com/vymalo/another-agentic-system/commit/515b0bdbd0010fd95fc6576ad18645923f486370))
+* **deploy:** bump orchestrator to sha-f511a53 ([34c9af8](https://github.com/vymalo/another-agentic-system/commit/34c9af8bbf57d0ba4aeda017d4c238e744c41461))
+* **deploy:** bump orchestrator to sha-fb0a03a ([9ad6a2d](https://github.com/vymalo/another-agentic-system/commit/9ad6a2d2b2cea0d0762f27aca1bcd8c12167e9b1))
+* **deploy:** bump web to sha-18addf8 ([b4794df](https://github.com/vymalo/another-agentic-system/commit/b4794dfc8c0742fecfe15fef506e8d1dff2f9c87))
+* **deploy:** bump web to sha-2904401 ([d6311ac](https://github.com/vymalo/another-agentic-system/commit/d6311aca4a628d3246c858f44d90eba691035789))
+* **deploy:** bump web to sha-422d52c ([6ed1a4e](https://github.com/vymalo/another-agentic-system/commit/6ed1a4e8cc9dfe15667135b944aff8fa8b8ae38a))
+* **deploy:** bump web to sha-87d9fa5 ([0ee2261](https://github.com/vymalo/another-agentic-system/commit/0ee226108f8403b3866f43bfcb6485e96ddee3f6))
+* **deploy:** bump web to sha-9454d64 ([7fcd62e](https://github.com/vymalo/another-agentic-system/commit/7fcd62e716f145069c655e898f4bb6ad0ce981a6))
+* **deploy:** bump web to sha-efdf785 ([b4af19a](https://github.com/vymalo/another-agentic-system/commit/b4af19a09906f268aaf86d689c8617327baa7e39))
+* **deploy:** bump web to sha-fb0a03a ([8dd983b](https://github.com/vymalo/another-agentic-system/commit/8dd983bdb459f3930c5465dcd244654e0634a8e7))
+
 ## [0.43.0](https://github.com/vymalo/another-agentic-system/compare/v0.42.0...v0.43.0) (2026-12-13)
 
 
