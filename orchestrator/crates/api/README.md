@@ -155,3 +155,7 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 `src/profiles.rs` holds the handlers behind `assignProfile` (`POST /api/admin/limit-profiles/assign`), `unassignProfile` (`POST /api/admin/limit-profiles/unassign`) and `listProfileAssignments` (`GET /api/admin/limit-profiles`). All three need `admin`; the person's key is in the body. Without a `limits` section each answers 404 `limits_disabled`.
 
 `importThread` (`POST /api/thread-imports`, `imports::import_thread`) reads the file as the body, stops at `MAX_IMPORT_BYTES` (`413`, `too_large`) and calls `App::import_thread`. The tests are in `tests/thread_import.rs`.
+
+## Answer reports
+
+`src/answer_reports.rs` holds the handler behind `reportAnswer` (`POST /api/answer-reports`). It answers 201 `{id}` with `thread.read`, and 404 for a cloud thread that is not the caller's. It answers 422 for a note over 500 characters or a missing or oversized text. It also answers 422 for an unknown `home` or `kind`, and for a thread id that does not match the home. `/metrics` adds `answer_reports_total{home,kind}`. [The page](../../../docs/api/answer-reports.md).

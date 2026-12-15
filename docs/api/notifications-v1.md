@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -154,14 +154,7 @@ life, at least one second.
 
 ## The client recipe
 
-1. Ask the OS or the browser for permission only after the person meets a first wait, never on first open.
-2. Web: register a service worker, read `vapidPublicKey` from `GET /api/config`, call `PushManager.subscribe` with
-   `userVisibleOnly: true`, then `POST /api/me/devices`. Android: register with the person's UnifiedPush distributor
-   and post its endpoint and keys. iOS: post the APNs device token at each launch.
-3. On a push, build the title from `kind` in the UI language, use `thread` and `kind` as the notification's tag, and
-   open the thread on a tap. With the id alone, read `GET /api/me/notifications/{id}` first.
-4. A push may arrive twice: key on `id`.
-5. A setting changed or a device removed takes effect for the next push.
+How a client registers a device, shows a notification and keeps its settings is on its own page: [the client recipe](notifications-v1/client-recipe.md).
 
 ## What the server logs
 

@@ -352,6 +352,7 @@ impl<P: Ports> App<P> {
         let keys = self.erase_api_keys_of(user).await?
             + self.erase_signup_of(user).await?
             + self.erase_blocks_of(user).await?
+            + self.erase_answer_reports_of(user).await?
             + self.erase_profile_of(user).await?;
         let counts = self
             .ports

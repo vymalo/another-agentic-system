@@ -56,11 +56,11 @@ use orch_core::{
     HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole, JobStartedData,
     JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview,
     QuestionsSet, Recognised, ReworkData, SessionBy, SessionOutcome, SessionState,
-    StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, ThreadDescribedData,
-    ThreadForkedData, ThreadId, ThreadImportedData, ThreadState, ThreadSuggestedData,
-    ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData, UiActionData,
-    UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData, recognise_artifact,
-    serialized_len, text_set,
+    StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, TeamRoster,
+    ThreadDescribedData, ThreadForkedData, ThreadId, ThreadImportedData, ThreadState,
+    ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData,
+    UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
+    recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -72,12 +72,13 @@ use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
     ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK,
     ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START,
-    ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST,
-    AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
-    CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_SESSION_FAILED, CODE_STEP_FAILED,
-    CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
-    INTERRUPT_HANDOFF, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata,
-    questions_metadata, response_schema, status_content, user_message_metadata,
+    ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM, ACTIVITY_TOOLS,
+    ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ASK_FAILED,
+    CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_SESSION_FAILED,
+    CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
+    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata,
+    message_metadata, problem_metadata, questions_metadata, response_schema, status_content,
+    user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -151,6 +152,8 @@ struct Invocation {
     /// When it opened: the time of the event that opened it (RFC 3339), which a reader shows as the
     /// turn's time (`vymalo.at`).
     at: String,
+    /// The team member it is, when the thread is a team's and the log says which (`vymalo.member`).
+    member: Option<String>,
 }
 
 /// An agent message that is open on the wire.
@@ -458,6 +461,9 @@ pub struct Projector {
     /// `trusted_request`, ADR 0083): a card is not a surface, and an action may name one of these
     /// (the receipt). Cleared with the surfaces when a new job begins: an old card is not acted on.
     trusted_cards: BTreeSet<String>,
+    /// The members of a team thread and the turns that run (ADR 0074, slice T8b): who a message is
+    /// labelled with, and the list `vymalo.team` says.
+    roster: TeamRoster,
     /// The hand-off that waits for the person (ADR 0074): what its card said last, so the answer
     /// says it again as the same card.
     handoff: Option<OpenHandoff>,
@@ -658,6 +664,7 @@ impl Projector {
             run_ids: BTreeSet::new(),
             surfaces: BTreeMap::new(),
             trusted_cards: BTreeSet::new(),
+            roster: TeamRoster::new(),
             handoff: None,
             handoffs_seen: 0,
             checkpoint: None,
@@ -856,7 +863,11 @@ impl Projector {
                 TextMessageStartEvent::new(open.wire_id.clone(), TextMessageRole::Assistant);
             start.name = Some(inv.name.clone());
             start.subagent_run_id = Some(inv.id.clone());
-            start.base.metadata = Some(message_metadata(&inv.actor, open.purpose, open.via));
+            let mut metadata = message_metadata(&inv.actor, open.purpose, open.via);
+            if let Some(member) = &inv.member {
+                metadata.insert(MEMBER_KEY.to_owned(), Value::from(member.as_str()));
+            }
+            start.base.metadata = Some(metadata);
             out.push(start.into());
             let mut content =
                 TextMessageContentEvent::new(open.wire_id.clone(), record.text.clone());
@@ -880,6 +891,9 @@ impl Projector {
         let pending_error = self.pending_error.take();
         self.now = event.at.to_string();
         let mut out: Vec<agui::Event> = Vec::new();
+        // The members and the turns that run are folded first: the frames of this event already
+        // know them.
+        let roster_changed = self.roster.push(&event.body);
         match &event.body {
             EventBody::UserMessage(d) => self.on_user_message(event, d, audience, &mut out),
             EventBody::AgentMessage(d) => self.on_agent_message(event, d, &mut out),
@@ -911,16 +925,26 @@ impl Projector {
             // it will say come with the one that does.
             EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
             // A hand-off and a checkpoint are each a card and an interrupt (ADR 0074,
-            // `vymalo.handoff`, `vymalo.checkpoint`). The rest of a team's log is not projected
-            // yet: its frame (`vymalo.team`) comes with slice T8, and each kind is named here so
-            // that a kind added later cannot pass in silence. The error before it still explains
-            // the `thread_state` that follows.
+            // `vymalo.handoff`, `vymalo.checkpoint`). The members of the team are one card
+            // (`vymalo.team`, slice T8b), said when the list changes. The rest of a team's log is
+            // not projected: each kind is named here so that a kind added later cannot pass in
+            // silence. The error before it still explains the `thread_state` that follows.
             EventBody::HandoffProposed(d) => self.on_handoff_proposed(event, d, &mut out),
             EventBody::HandoffDecided(d) => self.on_handoff_decided(event, d, &mut out),
             EventBody::TeamCheckpoint(d) if d.decision.is_none() => {
                 self.on_checkpoint_asked(event, d, &mut out);
             }
             EventBody::TeamCheckpoint(d) => self.on_checkpoint_answered(event, d, &mut out),
+            // The members are said as one `vymalo.team` card whenever the list changes (slice T8b);
+            // a turn's member rides the metadata of its subagent and of its messages.
+            EventBody::TeamFormed(_)
+            | EventBody::TeamMemberAdded(_)
+            | EventBody::TeamMemberRemoved(_)
+                if roster_changed =>
+            {
+                self.on_team_roster(event, &mut out);
+                self.pending_error = pending_error;
+            }
             EventBody::TeamFormed(_)
             | EventBody::TeamMemberAdded(_)
             | EventBody::TeamMemberRemoved(_)
@@ -1247,7 +1271,11 @@ impl Projector {
         let mut start = TextMessageStartEvent::new(wire_id.clone(), TextMessageRole::Assistant);
         start.name = Some(inv.name.clone());
         start.subagent_run_id = Some(inv.id.clone());
-        start.base.metadata = Some(message_metadata(&ev.actor, d.purpose, d.via));
+        let mut metadata = message_metadata(&ev.actor, d.purpose, d.via);
+        if let Some(member) = self.member_of(&ev.actor).or_else(|| inv.member.clone()) {
+            metadata.insert(MEMBER_KEY.to_owned(), Value::from(member));
+        }
+        start.base.metadata = Some(metadata);
         out.push(start.into());
         let mut content = TextMessageContentEvent::new(wire_id.clone(), d.text.clone());
         content.subagent_run_id = Some(inv.id.clone());
@@ -1946,6 +1974,7 @@ impl Projector {
             name,
             actor,
             at: self.now.clone(),
+            member: None,
         };
         out.push(Self::subagent_started(&inv).into());
         self.verifier = Some(inv);
@@ -2064,6 +2093,46 @@ impl Projector {
         if opened {
             self.settle(ev, out);
         }
+    }
+
+    /// The team's members changed (ADR 0074, slice T8b): the `vymalo.team` card again, `replace:
+    /// true` under one id (`team`), so a client holds the list the thread has now. A client has no
+    /// other way to learn who is on the team: it labels a message by `vymalo.member` and offers
+    /// these names in a redirect. Like a hand-off it is said inside a run; one that arrives with no
+    /// run open opens one and closes it.
+    fn on_team_roster(&mut self, ev: &Event, out: &mut Vec<agui::Event>) {
+        let opened = self.ensure_run(ev, out);
+        self.message_ids.insert("team".to_owned());
+        let members: Vec<Value> = self
+            .roster
+            .members()
+            .iter()
+            .map(|m| json!({"name": m.name.as_str(), "agent": m.agent.as_str(), "role": m.role}))
+            .collect();
+        let mut content = Metadata::new();
+        if let Some(lead) = self.roster.lead() {
+            content.insert("lead".to_owned(), Value::from(lead.as_str()));
+        }
+        content.insert("members".to_owned(), Value::Array(members));
+        content.insert(AT_KEY.to_owned(), at_of(ev));
+        let mut snapshot = ActivitySnapshotEvent::new("team", ACTIVITY_TEAM, content);
+        snapshot.replace = Some(true);
+        snapshot.base.metadata = Some(actor_metadata(&ev.actor));
+        out.push(snapshot.into());
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// The team member an agent's words are, when the thread is a team's and the log says which
+    /// (`vymalo.member`). An actor that is no agent is nobody's member.
+    fn member_of(&self, actor: &Actor) -> Option<String> {
+        if actor.r#type != ActorType::Agent {
+            return None;
+        }
+        self.roster
+            .member_of(&actor.name)
+            .map(|m| m.as_str().to_owned())
     }
 
     /// A checkpoint waits for the person (ADR 0074 decision 11, amended 2026-12-13): the
@@ -2368,6 +2437,7 @@ impl Projector {
             let inv = Invocation {
                 id: SubagentRunId::new(format!("sub-{}", ev.seq)),
                 name: actor.name.clone(),
+                member: self.member_of(&actor),
                 actor,
                 at: self.now.clone(),
             };
@@ -3572,6 +3642,7 @@ impl Projector {
             name: actor.name.clone(),
             actor: actor.clone(),
             at: self.now.clone(),
+            member: self.member_of(actor),
         };
         if actor.r#type == ActorType::Agent {
             self.last_agent = Some(actor.clone());
@@ -3585,6 +3656,9 @@ impl Projector {
         let mut started = SubagentStartedEvent::new(inv.id.clone(), inv.name.clone());
         let mut metadata = actor_metadata(&inv.actor);
         metadata.insert(WHEN_KEY.to_owned(), Value::from(inv.at.clone()));
+        if let Some(member) = &inv.member {
+            metadata.insert(MEMBER_KEY.to_owned(), Value::from(member.as_str()));
+        }
         started.base.metadata = Some(metadata);
         started
     }

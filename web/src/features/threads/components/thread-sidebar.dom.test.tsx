@@ -158,6 +158,18 @@ describe("a shared thread in the sidebar (ADR 0040)", () => {
   });
 });
 
+describe("a temporary chat in the sidebar (docs/api/temporary-chat-v1.md)", () => {
+  it("has a mark after its title, with words for a screen reader, and an ordinary thread has none", () => {
+    sidebar([{ ...thread("t-1", "Fix the login"), temporary: true }, thread("t-2", "No words")]);
+    const temporary = screen.getByRole("link", { name: "Fix the login, temporary chat" });
+    expect(temporary.querySelector("[data-slot='temporary-mark']")).not.toBeNull();
+    expect(temporary.textContent?.startsWith("Fix the login")).toBe(true);
+    expect(
+      screen.getByRole("link", { name: "No words" }).querySelector("[data-slot='temporary-mark']"),
+    ).toBeNull();
+  });
+});
+
 const nav = () => screen.getByRole("navigation", { name: "Threads" });
 const headings = () =>
   within(nav())

@@ -365,6 +365,7 @@ fn the_thread_says_its_kind_and_never_its_device() {
         last_seq: 1,
         created_at: now,
         updated_at: now,
+        temporary: false,
     };
     let wire = serde_json::to_string(&record).unwrap();
     assert!(wire.contains("\"clientKind\":\"desktop\""), "{wire}");

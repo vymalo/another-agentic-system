@@ -18,9 +18,9 @@ use orch_api::{
 use orch_app::{
     App, AppError, ApplyOutcome, AttachmentRefusal, Creation, FirstMessage, GateLayer, Inbound,
     NewThread, PartRequest, THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY,
-    THREAD_MODEL_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TEAM_KEY, THREAD_TIER_KEY,
-    THREAD_TOOLS_KEY, THREAD_UI_CATALOG_KEY, check_catalog_schemas, locale, mentions, parts, pick,
-    tier,
+    THREAD_MODEL_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TEAM_KEY,
+    THREAD_TEMPORARY_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY, THREAD_UI_CATALOG_KEY,
+    check_catalog_schemas, locale, mentions, parts, pick, tier,
 };
 use orch_core::{
     AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, MessagePart, ModelPick,
@@ -241,6 +241,25 @@ fn team_request(input: &RunAgentInput) -> Result<Option<orch_core::TeamPresetId>
         .and_then(|id| orch_core::TeamPresetId::parse(id).ok())
         .map(Some)
         .ok_or_else(|| Problem::bad_request(format!("{THREAD_TEAM_KEY} must be a team preset id")))
+}
+
+/// Whether the run makes its thread a temporary chat, `forwardedProps["vymalo.temporary"]` (issue
+/// #335, [`temporary-chat-v1`](../../../../docs/api/temporary-chat-v1.md)): `true`, or `false`,
+/// `null` or absent for an ordinary thread. Read on every run, so a value that is not a boolean is
+/// a **400** every time. It applies only to a run that creates the thread (a thread's flag is fixed
+/// then); on a run that continues one, or forks one, it is ignored with a warning.
+fn temporary_request(input: &RunAgentInput) -> Result<bool, Problem> {
+    let Some(value) = input
+        .forwarded_props
+        .as_ref()
+        .and_then(|props| props.get(THREAD_TEMPORARY_KEY))
+        .filter(|value| !value.is_null())
+    else {
+        return Ok(false);
+    };
+    value.as_bool().ok_or_else(|| {
+        Problem::bad_request(format!("{THREAD_TEMPORARY_KEY} must be true or false"))
+    })
 }
 
 /// The agents the run's message mentions, `forwardedProps["vymalo.mentions"]` (ADR 0026,
@@ -940,7 +959,12 @@ async fn attempt<P: Ports>(
                 agent_id: agent.clone(),
                 release: release_selector(input).map(str::to_owned),
             };
+            // read on every run, so a malformed value is refused whatever the run does
+            let temporary = temporary_request(input)?;
             if let Some(fork) = fork {
+                if temporary {
+                    tracing::warn!(%thread, "{THREAD_TEMPORARY_KEY} on a run that forks a thread was ignored: a fork is as temporary as the thread it was cut from");
+                }
                 return fork_and_stream(
                     app,
                     principal,
@@ -991,6 +1015,7 @@ async fn attempt<P: Ports>(
                 // read from the person's own files above (ADR 0128)
                 parts: std::mem::take(&mut parted),
                 team: team_request(input)?,
+                temporary,
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)
@@ -1015,6 +1040,9 @@ async fn attempt<P: Ports>(
         Some((_, folded)) => {
             if team_request(input)?.is_some() {
                 tracing::warn!(%thread, "{THREAD_TEAM_KEY} on a run that continues a thread was ignored: a thread's team is formed when it is created");
+            }
+            if temporary_request(input)? {
+                tracing::warn!(%thread, "{THREAD_TEMPORARY_KEY} on a run that continues a thread was ignored: a thread's flag is set when it is created");
             }
             if !tools.is_empty() {
                 tracing::warn!(%thread, "{THREAD_TOOLS_KEY} on a run that continues a thread was ignored; use PUT /api/threads/{{id}}/tools");

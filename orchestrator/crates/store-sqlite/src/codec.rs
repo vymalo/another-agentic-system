@@ -23,7 +23,7 @@ use crate::error::store_err;
 pub(crate) const THREAD_COLS: &str = "id, owner, title, description, agent_id, release, state, job, \
      version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, visibility, \
      share_nonce, shared_at, pinned_at, archived_at, rail_parent, rail_rank, child_of, \
-     child_session";
+     child_session, temporary";
 
 /// The columns of `outbox`, in the order [`outbox_from_row`] reads them.
 pub(crate) const OUTBOX_COLS: &str = "id, thread_id, kind, payload, status, attempts, \
@@ -166,6 +166,7 @@ pub(crate) fn thread_from_row(row: &Row<'_>) -> Result<ThreadRecord, StoreError>
         rail_parent: get_id_opt(row, 20)?.map(ThreadId),
         child_of,
         rail_rank: get_text(row, 21)?,
+        temporary: row.get::<_, i64>(24).map_err(store_err)? != 0,
         last_seq: row.get(9).map_err(store_err)?,
         created_at: get_ts(row, 10)?,
         updated_at: get_ts(row, 11)?,

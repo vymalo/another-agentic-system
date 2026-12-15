@@ -59,6 +59,7 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod answer_reports;
 mod api_keys;
 mod blocks;
 mod cloud_agents;
@@ -75,6 +76,7 @@ pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
     MIN_PSEUDONYM_KEY_BYTES,
 };
+pub use answer_reports::{AnswerReportRequest, AnswerReportStats};
 pub use api_keys::{
     API_KEY_LEN, API_KEY_PREFIX, ApiKeyAuthError, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings,
     ApiKeyStore, CreatedApiKey, DEFAULT_API_KEY_DAYS, LAST_USED_GRANULARITY, MAX_ACTIVE_API_KEYS,
@@ -567,6 +569,10 @@ pub struct Inbound {
     /// the first message, a copy of the preset, so no turn of the thread can run before the team
     /// exists. `None`: a thread of one agent, as ever.
     pub team: Option<orch_core::TeamPresetId>,
+    /// Makes the thread a temporary chat (AG-UI `forwardedProps["vymalo.temporary"]`, issue
+    /// #335): erased 24 hours after its last activity, its usage kept, and the memory feature off
+    /// in it. It applies only when the request creates the thread; a thread's flag is fixed then.
+    pub temporary: bool,
 }
 
 /// Result of [`App::create_thread_as`].
@@ -761,6 +767,7 @@ pub struct App<P: Ports> {
     account_counters: account::AccountCounters,
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
+    answer_report_counters: answer_reports::AnswerReportCounters,
     client_counters: ClientCounters,
     echo_counters: EchoCounters,
     child_session_counters: ChildSessionCounters,
@@ -912,6 +919,7 @@ impl<P: Ports> App<P> {
             account_counters: account::AccountCounters::default(),
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
+            answer_report_counters: answer_reports::AnswerReportCounters::default(),
             client_counters: ClientCounters::default(),
             echo_counters: EchoCounters::default(),
             child_session_counters: ChildSessionCounters::default(),

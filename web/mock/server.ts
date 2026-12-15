@@ -240,6 +240,8 @@ const isActiveState = (s: ThreadState): boolean =>
 
 const RELEASE_CHANNELS_URI = "https://agents.vymalo.com/a2a/extensions/release-channels/v1";
 const TOOLS_PROP = "vymalo.tools";
+/** `forwardedProps["vymalo.temporary"]` (docs/api/temporary-chat-v1.md): a boolean; `true` on the creating run makes a temporary chat. */
+const TEMPORARY_PROP = "vymalo.temporary";
 const MENTIONS_PROP = "vymalo.mentions";
 /** `ToolServer.id`, and the pattern of a thread's `tools` and of a request's `servers`. */
 const SERVER_ID = /^[a-z0-9][a-z0-9-]{0,30}$/;
@@ -3593,9 +3595,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       lead,
       members: names.map((name) => ({
         name,
-        agentId: "adam",
+        agent: "adam",
         role: `the ${name}`,
-        history: "agent-keeps",
       })),
     } as unknown as Event["data"]);
     append(created.id, "turn_started", orchestrator, { member: lead });
@@ -3875,6 +3876,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       updatedAt: now,
       lastSeq: cut,
       forkedFrom: { threadId: parent.id, seq: cut, kind },
+      // an edit or a fork of a temporary chat is one too (docs/api/temporary-chat-v1.md)
+      ...(parent.temporary ? { temporary: true as const } : {}),
     };
     addThread(created, kind === "fork" ? railParentOfFork(parent) : undefined);
     events.set(
@@ -4577,6 +4580,19 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       tools = sentTools as string[];
     }
 
+    // `forwardedProps["vymalo.temporary"]` is read on every run too: a value that is not a boolean is a 400
+    // before the stream; it is applied only by the run that creates the thread and ignored by any other
+    let temporary = false;
+    const sentTemporary = isRecord(body.forwardedProps)
+      ? body.forwardedProps[TEMPORARY_PROP]
+      : undefined;
+    if (sentTemporary !== undefined && sentTemporary !== null) {
+      if (typeof sentTemporary !== "boolean") {
+        return problem(res, 400, "Invalid request", "vymalo.temporary must be true or false");
+      }
+      temporary = sentTemporary;
+    }
+
     const messages = body.messages as Record<string, unknown>[];
     const resume = Array.isArray(body.resume)
       ? (body.resume as {
@@ -4712,6 +4728,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         createdAt: now,
         updatedAt: now,
         lastSeq: 0,
+        ...(temporary ? { temporary: true as const } : {}),
       };
       addThread(created);
       events.set(created.id, []);

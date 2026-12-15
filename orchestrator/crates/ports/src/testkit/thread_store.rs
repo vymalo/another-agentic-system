@@ -71,6 +71,7 @@ fn new_thread(owner: &UserId, n: u128) -> NewThreadRecord {
         rail_parent: None,
         child_of: None,
         now: t0(),
+        temporary: false,
     }
 }
 
@@ -6225,6 +6226,119 @@ pub async fn file_age_sweep_marks_idle_threads_and_only_while_they_stand<S: Thre
     assert!(!store.files_erased(thread_id(1)).await.unwrap());
 }
 
+/// A temporary chat (issue #335): the flag is kept as given, read back on the thread, and the sweep's
+/// read offers only the idle, top-level temporary threads, oldest first after a cursor, never one
+/// that works. The retention read offers them with the rest, and a deleted one is offered no more.
+pub async fn temporary_chats_keep_their_flag_and_are_offered_when_idle<S: ThreadStore>(store: S) {
+    let make = |n: u128, temporary: bool| {
+        let mut new = new_thread(&alice(), n);
+        new.temporary = temporary;
+        new
+    };
+    for (n, temporary) in [(1, true), (2, false), (3, true), (4, true), (5, true)] {
+        let (record, _) = store
+            .create_thread(
+                make(n, temporary),
+                commit(ThreadState::Queued, vec![], vec![]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(record.temporary, temporary);
+        let read = store.get_thread(None, thread_id(n)).await.unwrap().unwrap();
+        assert_eq!(read.temporary, temporary);
+    }
+    let touched = |state, secs| {
+        let mut c = commit(state, vec![], vec![]);
+        c.now = at(secs);
+        c
+    };
+    // 1 and 4 are idle (done at 10 and 30), 2 is idle but not temporary, 3 works, 5 changed late
+    for (n, state, secs) in [
+        (1, ThreadState::Done, 10),
+        (2, ThreadState::Done, 20),
+        (3, ThreadState::Working, 5),
+        (4, ThreadState::Failed, 30),
+        (5, ThreadState::Done, 1000),
+    ] {
+        let (record, _) = applied(
+            store
+                .commit(thread_id(n), 1, touched(state, secs))
+                .await
+                .unwrap(),
+        );
+        // a commit never changes the flag
+        assert_eq!(record.temporary, n != 2);
+    }
+    let ids = |v: Vec<crate::IdleThread>| v.into_iter().map(|t| t.id).collect::<Vec<_>>();
+    let offered = |after, limit| {
+        let store = &store;
+        async move {
+            store
+                .idle_temporary_threads(at(100), after, limit)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(1), thread_id(4)]
+    );
+    // a batch at a time after a cursor
+    let first = offered(None, 1).await;
+    assert_eq!(ids(first.clone()), vec![thread_id(1)]);
+    let cursor = first.last().map(|t| (t.updated_at, t.id));
+    assert_eq!(ids(offered(cursor, 10).await), vec![thread_id(4)]);
+    // the retention read does not tell them apart
+    assert_eq!(
+        ids(store.idle_threads(at(100), None, 10).await.unwrap()),
+        vec![thread_id(1), thread_id(2), thread_id(4)]
+    );
+    // a fork of a temporary thread is temporary when it is made so
+    let mut fork = make(6, true);
+    fork.now = at(40);
+    store
+        .fork_thread(
+            fork,
+            crate::ForkOrigin {
+                parent: thread_id(1),
+                cut: 0,
+                kind: orch_core::ForkKind::Fork,
+            },
+            {
+                let mut first = commit(
+                    ThreadState::Done,
+                    vec![forked_event(1, 0, orch_core::ForkKind::Fork)],
+                    vec![],
+                );
+                first.now = at(40);
+                first
+            },
+        )
+        .await
+        .unwrap();
+    assert!(
+        store
+            .get_thread(None, thread_id(6))
+            .await
+            .unwrap()
+            .unwrap()
+            .temporary
+    );
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(1), thread_id(4), thread_id(6)]
+    );
+    // a deleted thread is offered no more
+    store
+        .delete_threads(&alice(), &[(thread_id(1), 2)], at(200))
+        .await
+        .unwrap();
+    assert_eq!(
+        ids(offered(None, 10).await),
+        vec![thread_id(4), thread_id(6)]
+    );
+}
+
 /// A timer is an inbox row due `after` the commit's time; it is not claimed before that, and is
 /// claimed from then on.
 pub async fn timer_is_claimed_only_when_due<S: ThreadStore>(store: S) {
@@ -9894,6 +10008,156 @@ pub async fn a_person_under_the_limit_sees_no_change<S: ThreadStore>(store: S) {
         admit(3, 3, alice()).await,
         Admission::Admitted(CommitOutcome::Applied { .. })
     ));
+}
+
+// ---------------------------------------------------------------------------- reports on an answer
+
+fn answer_report(
+    n: u128,
+    owner: &str,
+    home: crate::ReportHome,
+    created: Timestamp,
+) -> crate::AnswerReport {
+    crate::AnswerReport {
+        id: Uuid::from_u128(n),
+        owner: UserId::new(owner),
+        home,
+        thread_id: (home == crate::ReportHome::Cloud).then(|| thread_id(n)),
+        seq: Some(7),
+        run_id: Some("run-1".to_owned()),
+        model: Some("model-a".to_owned()),
+        billing_id: Some("call-1".to_owned()),
+        kind: crate::ReportKind::Wrong,
+        note: Some("it got the date wrong".to_owned()),
+        question_text: "When is the meeting?".to_owned(),
+        answer_text: "Tomorrow, at nine.".to_owned(),
+        created_at: created,
+        delete_after: created
+            .checked_add(SignedDuration::from_hours(
+                24 * crate::ANSWER_REPORT_KEEP_DAYS,
+            ))
+            .unwrap(),
+    }
+}
+
+/// A report is kept with the question and the answer text, whole, and the owner reads their own newest
+/// first; a device report carries no thread.
+pub async fn an_answer_report_keeps_the_question_and_the_answer<S: ThreadStore>(store: S) {
+    let cloud = answer_report(1, "ann@example.com", crate::ReportHome::Cloud, at(10));
+    let device = answer_report(2, "ann@example.com", crate::ReportHome::Device, at(20));
+    store.add_answer_report(&cloud).await.unwrap();
+    store.add_answer_report(&device).await.unwrap();
+    store
+        .add_answer_report(&answer_report(
+            3,
+            "bob@example.com",
+            crate::ReportHome::Cloud,
+            at(30),
+        ))
+        .await
+        .unwrap();
+
+    let mine = store
+        .answer_reports_of(&UserId::new("ann@example.com"), 10)
+        .await
+        .unwrap();
+    assert_eq!(mine, [device, cloud], "newest first, whole, and only hers");
+    assert_eq!(mine[0].thread_id, None);
+    assert_eq!(mine[1].question_text, "When is the meeting?");
+    assert_eq!(mine[1].answer_text, "Tomorrow, at nine.");
+    assert_eq!(
+        store
+            .answer_reports_of(&UserId::new("ann@example.com"), 1)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+/// The sweep deletes the reports whose `delete_after` has come, 90 days after they were made, and nothing
+/// else; the cut is inclusive, a pass takes at most `limit`, and it is safe to repeat.
+pub async fn answer_reports_older_than_ninety_days_are_deleted_and_the_rest_stay<S: ThreadStore>(
+    store: S,
+) {
+    let day = 24 * 3600;
+    for (n, created) in [(1, at(0)), (2, at(10 * day)), (3, at(100 * day))] {
+        store
+            .add_answer_report(&answer_report(
+                n,
+                "ann@example.com",
+                crate::ReportHome::Device,
+                created,
+            ))
+            .await
+            .unwrap();
+    }
+    let ann = UserId::new("ann@example.com");
+    // 89 days and 23 hours after the first: nothing is due
+    assert_eq!(
+        store
+            .delete_expired_answer_reports(at(90 * day - 3600), 100)
+            .await
+            .unwrap(),
+        0
+    );
+    // exactly 90 days: the first goes
+    assert_eq!(
+        store
+            .delete_expired_answer_reports(at(90 * day), 100)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(store.answer_reports_of(&ann, 10).await.unwrap().len(), 2);
+    // a batch of one takes one of the two that are due
+    assert_eq!(
+        store
+            .delete_expired_answer_reports(at(500 * day), 1)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        store
+            .delete_expired_answer_reports(at(500 * day), 10)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        store
+            .delete_expired_answer_reports(at(500 * day), 10)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(store.answer_reports_of(&ann, 10).await.unwrap().is_empty());
+}
+
+/// Erasing an account deletes that person's reports and no one else's.
+pub async fn erasing_a_person_deletes_their_answer_reports_only<S: ThreadStore>(store: S) {
+    for (n, owner) in [
+        (1, "ann@example.com"),
+        (2, "ann@example.com"),
+        (3, "bob@example.com"),
+    ] {
+        store
+            .add_answer_report(&answer_report(n, owner, crate::ReportHome::Device, at(5)))
+            .await
+            .unwrap();
+    }
+    let ann = UserId::new("ann@example.com");
+    assert_eq!(store.erase_answer_reports_of(&ann).await.unwrap(), 2);
+    assert_eq!(store.erase_answer_reports_of(&ann).await.unwrap(), 0);
+    assert_eq!(
+        store
+            .answer_reports_of(&UserId::new("bob@example.com"), 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[cfg(test)]

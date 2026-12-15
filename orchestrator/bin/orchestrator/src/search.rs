@@ -473,6 +473,7 @@ mod tests {
                         rail_parent: None,
                         child_of: None,
                         now,
+                        temporary: false,
                     },
                     Commit {
                         new_state: ThreadState::Done,
