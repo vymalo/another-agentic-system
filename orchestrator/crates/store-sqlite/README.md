@@ -79,6 +79,8 @@ takes the place of the owner's advisory lock.
 
 - **The seen roles** (`src/person_roles.rs`, `migrations/0035_person_roles.sql`) mirror [`store-postgres/src/person_roles.rs`](../store-postgres/src/person_roles.rs): one row per person, the roles as a JSON array, and one upsert statement for `record`. `tests/person_roles.rs` runs `person_roles_conformance!`.
 
+- **The seen roles** (`src/person_roles.rs`, `migrations/0035_person_roles.sql`) mirror [`store-postgres/src/person_roles.rs`](../store-postgres/src/person_roles.rs): one row per person, the roles as a JSON array, and one upsert statement for `record`. `tests/person_roles.rs` runs `person_roles_conformance!`.
+
 `SqliteWakeup` is in-process broadcast channels (`src/wakeup.rs`).
 
 ## Conformance hooks
