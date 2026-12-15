@@ -153,8 +153,9 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
             message.parts.clear();
             EventBody::UserMessage(message)
         }
-        // What is said: kept.
+        // What is said: kept. An imported conversation (`thread-import/v1`) is words the owner brought.
         EventBody::AgentMessage(_)
+        | EventBody::ThreadImported(_)
         | EventBody::AgentStatus(_)
         | EventBody::ThreadState(_)
         | EventBody::Error(_)

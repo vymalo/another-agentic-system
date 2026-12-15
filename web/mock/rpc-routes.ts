@@ -976,6 +976,17 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "importThread",
+    stream: false,
+    verb: "POST",
+    path: "/api/thread-imports",
+    query: ["agentId", "title"],
+    headers: [],
+    body: false,
+    upload: true,
+  },
+  {
+    schema: "chat",
     name: "uploadFile",
     stream: false,
     verb: "POST",

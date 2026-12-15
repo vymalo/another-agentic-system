@@ -42,6 +42,7 @@ mod extract;
 mod files;
 mod handoffs;
 mod host;
+mod imports;
 pub mod limiter;
 mod links;
 mod memory;
@@ -810,6 +811,7 @@ pub fn router_with_surfaces<P: Ports>(
             "/api/threads/{thread_id}/artifacts/{sha256}",
             get(artifacts::get_artifact::<P>),
         )
+        .route("/api/thread-imports", post(imports::import_thread::<P>))
         .route(
             "/api/threads/{thread_id}/attachments",
             post(attachments::upload_attachment::<P>),

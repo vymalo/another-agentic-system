@@ -310,7 +310,8 @@ pub(crate) fn agent_words(body: &EventBody) -> Option<&str> {
         | EventBody::TeamCapped(_)
         | EventBody::TeamCheckpoint(_)
         | EventBody::TeamSummary(_)
-        | EventBody::ThreadForked(_) => return None,
+        | EventBody::ThreadForked(_)
+        | EventBody::ThreadImported(_) => return None,
     };
     (!words.trim().is_empty()).then_some(words)
 }

@@ -271,6 +271,28 @@ export function threadToMarkdown(doc: ThreadExport): string {
         person(...blocks);
         break;
       }
+      // an imported conversation (`thread-import/v1`): the words the person brought, in the order they had; each
+      // turn is plain text in a block quote, like any other
+      case "thread_imported": {
+        const turns = Array.isArray(data.turns) ? data.turns : [];
+        for (const turn of turns) {
+          const said: Rec = isRecord(turn) ? turn : {};
+          const body = messageBody(str(said.text) ?? "");
+          if (said.role === "agent") {
+            flush();
+            const name = inline(str(said.name) ?? fallback);
+            sections.push(
+              [
+                `## ${name === "" ? "agent" : name}`,
+                body === null ? WORDS.noAnswer : quoted(body),
+              ].join("\n\n"),
+            );
+          } else {
+            person(body === null ? WORDS.emptyMessage : quoted(body));
+          }
+        }
+        break;
+      }
       case "thread_forked": {
         flush();
         const from = str(data.title);

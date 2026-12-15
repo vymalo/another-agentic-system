@@ -33,6 +33,7 @@ export type EventKind =
   | "thread_described"
   | "thread_suggested"
   | "thread_forked"
+  | "thread_imported"
   | "tools_attached"
   | "tools_detached"
   | "ask_started"
