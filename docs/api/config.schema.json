@@ -1886,6 +1886,19 @@
           "minLength": 8,
           "type": "string"
         },
+        "testOnly": {
+          "default": false,
+          "description": "**For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.",
+          "type": "boolean"
+        },
+        "testOnlyEgressAllow": {
+          "description": "**For a development or test stack only.** Exact host names (`mock-push`, never an address or a `*.` entry) that the egress guard of ADR 0046 lets a push endpoint name even when they resolve to a private address: the one host of a mock push service on the stack's own network. Default none. **Refused unless `testOnly` is `true`**, and refused when `server.environment` is `production`. The guard is not weakened for any other host: `https` is still required, and every other private, loopback and link-local address is still refused. At most 8 entries.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
         "vapidPrivateKey": {
           "$ref": "#/$defs/SecretRef",
           "description": "The VAPID private key, a secret by reference: the 32 octets of a P-256 private scalar as base64url without padding, which `npx web-push generate-vapid-keys` prints. The public half is derived from it and served to the web by `getConfig` as `notifications.vapidPublicKey`. Changing it makes every browser subscription refuse the next push, so the web subscribes again."

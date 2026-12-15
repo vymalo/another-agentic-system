@@ -29,9 +29,9 @@ use crate::types::{
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_TTL_SECS,
     MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
     MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner,
-    ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
-    UserSecrets, UserToolServers,
+    ProvisionerCredentials, Push, PushWebPush, RetentionAge, RetentionFiles, SecretRef,
+    SecretStoreKind, ServerAgentVerify, SharingMode, Signup, Surface, ToolServer,
+    ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -3645,6 +3645,38 @@ impl Checker<'_> {
                 ),
             );
         }
+        self.push_test_only(cfg, web);
+    }
+
+    /// `push.webPush.testOnly` and `push.webPush.testOnlyEgressAllow`: the allowance that lets the local stack's
+    /// mock push service pass the egress guard (ADR 0046). It is read only when the flag says the process is a
+    /// development or test stack, and never in production.
+    fn push_test_only(&mut self, cfg: &Config, web: &PushWebPush) {
+        let production = cfg.server.environment == Environment::Production;
+        if web.test_only && production {
+            self.invalid(
+                "push.webPush.testOnly",
+                "refused when server.environment is production: it is for a development or test stack only",
+            );
+        }
+        if web.test_only_egress_allow.is_empty() {
+            return;
+        }
+        if !web.test_only {
+            self.invalid(
+                "push.webPush.testOnlyEgressAllow",
+                "needs push.webPush.testOnly: true, the explicit flag that says this is a development or test stack",
+            );
+        }
+        for host in &web.test_only_egress_allow {
+            if !is_plain_host_name(host) {
+                self.invalid(
+                    "push.webPush.testOnlyEgressAllow",
+                    "expected exact lower-case host names (`mock-push`): no address, no `*.` entry, no port, no scheme",
+                );
+                break;
+            }
+        }
     }
 
     /// The secrets of `push` (ADR 0077): the key of the address digests, as long as a key and not the key of
@@ -4536,6 +4568,23 @@ fn idle_timeout_ok(text: &str) -> bool {
             .ok()
             .and_then(|n| n.checked_mul(per))
             .is_some_and(|secs| (60..=86_400).contains(&secs))
+}
+
+/// A host name as `push.webPush.testOnlyEgressAllow` takes it: lower-case letters, digits, `-` and `.`, labels of
+/// 1 to 63 characters that do not start or end with `-`, at most 253 characters, and not an IPv4 address.
+fn is_plain_host_name(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 || host.parse::<Ipv4Addr>().is_ok() {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    })
 }
 
 #[cfg(test)]

@@ -37,6 +37,10 @@ mod enabled {
         vapid_private_key: SecretString,
         /// The contact of the VAPID token (`push.webPush.subject`).
         subject: String,
+        /// The egress guard of ADR 0046 for a device's endpoint, at the registration and at the connection:
+        /// the default one, plus the host names of `push.webPush.testOnlyEgressAllow` on a development or test
+        /// stack (`push.webPush.testOnly`), which the file's rules refuse anywhere else.
+        egress: orch_ports::EgressPolicy,
         /// The keys of `secrets.pg`, with `secrets.pg.current` the one that seals.
         #[cfg(feature = "secrets-pg")]
         keyring: Option<orch_secrets_pg::Keyring>,
@@ -83,6 +87,7 @@ mod enabled {
             // never at a person's first registration
             orch_push_webpush::Vapid::from_private_key(vapid.expose(), &web.subject)
                 .map_err(|e| format!("push.webPush: {e}"))?;
+            let egress = egress_policy(web)?;
             #[cfg(feature = "secrets-pg")]
             let keyring = match valid.config.secrets.as_ref().and_then(|s| s.pg.as_ref()) {
                 Some(pg) => Some(
@@ -97,6 +102,7 @@ mod enabled {
                 address_key: SecretString::from(address_key.expose().to_owned()),
                 vapid_private_key: SecretString::from(vapid.expose().to_owned()),
                 subject: web.subject.clone(),
+                egress,
                 #[cfg(feature = "secrets-pg")]
                 keyring,
                 #[cfg(feature = "secrets-openbao")]
@@ -136,9 +142,8 @@ mod enabled {
                 &self.subject,
             )
             .map_err(|e| invalid(e.to_string()))?;
-            let sender =
-                orch_push_webpush::WebPushSender::new(vapid, orch_ports::EgressPolicy::new())
-                    .map_err(|e| invalid(e.to_string()))?;
+            let sender = orch_push_webpush::WebPushSender::new(vapid, self.egress.clone())
+                .map_err(|e| invalid(e.to_string()))?;
             Ok(std::sync::Arc::new(orch_app::Delivering(sender)))
         }
     }
@@ -209,6 +214,7 @@ mod enabled {
                     settings.address_key.expose_secret().as_bytes().to_vec(),
                     settings.public()?,
                 )
+                .with_egress(settings.egress.clone())
                 .with_delivery(settings.delivery()?),
             ));
         }
@@ -223,6 +229,7 @@ mod enabled {
                     settings.address_key.expose_secret().as_bytes().to_vec(),
                     settings.public()?,
                 )
+                .with_egress(settings.egress.clone())
                 .with_delivery(settings.delivery()?),
             ));
         }
@@ -237,12 +244,89 @@ mod enabled {
         .into())
     }
 
+    /// The egress guard of the push endpoints: the default one (`https`, no private address), and, only when
+    /// `push.webPush.testOnly` is set, the exact host names of `push.webPush.testOnlyEgressAllow` as allowed
+    /// (ADR 0046, draft amendment). The file's rules have refused the allowance without the flag and in
+    /// production; this refuses it again, so that no other path of the code can build it. Logs a loud
+    /// warning when the allowance is set.
+    pub(super) fn egress_policy(
+        web: &orch_config::PushWebPush,
+    ) -> Result<orch_ports::EgressPolicy, String> {
+        if web.test_only_egress_allow.is_empty() {
+            return Ok(orch_ports::EgressPolicy::new());
+        }
+        if !web.test_only {
+            return Err(
+                "push.webPush.testOnlyEgressAllow: needs push.webPush.testOnly: true".to_owned(),
+            );
+        }
+        let policy = orch_ports::EgressPolicy::from_lists(
+            &web.test_only_egress_allow,
+            std::iter::empty::<&str>(),
+        )
+        .map_err(|e| format!("push.webPush.testOnlyEgressAllow: {e}"))?;
+        tracing::warn!(
+            hosts = web.test_only_egress_allow.len(),
+            "push.webPush.testOnly is set: the egress guard lets push endpoints name the hosts of \
+             push.webPush.testOnlyEgressAllow even when they resolve to a private address. This is for a \
+             development or test stack and must never run where real people are served"
+        );
+        Ok(policy)
+    }
+
     /// Says once, at startup, that devices can be registered: never a key, an address or a URL.
     #[cfg(any(feature = "secrets-pg", feature = "secrets-openbao"))]
     fn announce(sealed_in: &str) {
         tracing::info!(
             channels = "webpush, unifiedpush",
             "people may register push devices (push); the addresses are sealed in {sealed_in}"
+        );
+    }
+}
+
+#[cfg(all(test, feature = "push-webpush"))]
+mod egress_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::enabled::egress_policy;
+
+    fn web(test_only: bool, hosts: &[&str]) -> orch_config::PushWebPush {
+        serde_json::from_value(serde_json::json!({
+            "vapidPrivateKey": { "env": "X" },
+            "subject": "mailto:ops@example.test",
+            "testOnly": test_only,
+            "testOnlyEgressAllow": hosts,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn without_the_allowance_the_guard_is_the_default_one() {
+        let policy = egress_policy(&web(false, &[])).unwrap();
+        assert_eq!(policy, orch_ports::EgressPolicy::new());
+    }
+
+    #[test]
+    fn the_allowance_is_refused_again_here_without_the_dev_flag() {
+        assert!(egress_policy(&web(false, &["mock-push"])).is_err());
+    }
+
+    #[test]
+    fn with_the_flag_the_named_host_passes_and_no_other_private_host() {
+        let policy = egress_policy(&web(true, &["localhost"])).unwrap();
+        assert!(policy.check_url("https://localhost/push").is_ok());
+        for refused in [
+            "https://127.0.0.1/push",
+            "https://10.0.0.5/push",
+            "https://other.localhost/push",
+            "http://localhost/push",
+        ] {
+            assert!(policy.check_url(refused).is_err(), "{refused}");
+        }
+        assert!(
+            orch_ports::EgressPolicy::new()
+                .check_url("https://localhost/push")
+                .is_err()
         );
     }
 }
