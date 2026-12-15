@@ -171,4 +171,8 @@ These sections of it are not on this page:
 
 [The page](kill-switch.md).
 
+## Seen roles
+
+[The page](person-roles.md).
+
 Answer reports: `App::report_answer` keeps one 90 days ([page](../../../docs/api/answer-reports.md)).

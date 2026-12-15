@@ -78,6 +78,7 @@ mod codec;
 mod error;
 mod notifications;
 mod pending_authorizations;
+mod person_roles;
 mod profiles;
 mod prompts;
 mod schema;

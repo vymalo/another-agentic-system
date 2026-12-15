@@ -51,7 +51,7 @@ Then the erase goes in this order. Each step is the path of its own record, and 
 2. Each of the person's own tool servers is revoked at the credential broker and deleted.
 3. Each schedule is deleted at the agent that keeps it, and then here.
 4. The threads go in batches of about 100, each batch in one transaction with what hangs on it. A thread, its edits and its child sessions are always in the same batch, so a thread goes whole or not at all. Their files follow.
-5. The files of the account, the prompts with their shares, the saved teams, and the devices and settings go.
+5. The files of the account, the prompts with their shares, the saved teams, the devices and settings, and the roles last seen for the person (`auth.followRoles`) go.
 6. The counts of the usage are kept under the pseudonym until `keepDays` have passed.
 
 If a call stops part-way, the batches already erased stay erased, and the next call finds the rest. GitHub, the broker or an agent that cannot be reached gives 503, before any thread is erased. What was revoked stays revoked, and the person asks again. A second call, with nothing left, is a 404.

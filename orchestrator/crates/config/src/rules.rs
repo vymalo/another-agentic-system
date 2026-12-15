@@ -1540,6 +1540,7 @@ impl Checker<'_> {
             }
         }
         self.dpop(cfg);
+        self.follow_roles(cfg);
         self.browser(cfg);
     }
 
@@ -1703,6 +1704,30 @@ impl Checker<'_> {
                      localhost): the people's browsers call this API over TLS",
                 );
             }
+        }
+    }
+
+    /// `auth.followRoles` (draft ADR amendment to ADR 0083): a roles claim to read the roles from, and an age
+    /// in the schema's range (`maxAgeHours` 1 to 720).
+    fn follow_roles(&mut self, cfg: &Config) {
+        let auth = &cfg.auth;
+        let Some(follow) = &auth.follow_roles else {
+            return;
+        };
+        if auth
+            .jwt
+            .as_ref()
+            .and_then(|jwt| jwt.roles_claim.as_ref())
+            .is_none()
+        {
+            self.invalid(
+                "auth.followRoles",
+                "needs auth.jwt.rolesClaim: without a roles claim the deployment cannot know a person's roles, \
+                 and it would silently do nothing",
+            );
+        }
+        if !(1..=720).contains(&follow.max_age_hours) {
+            self.invalid("auth.followRoles.maxAgeHours", "1 to 720 hours");
         }
     }
 

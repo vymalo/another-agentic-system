@@ -749,6 +749,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             orch_store_postgres::PgApiKeys::from_pool(store.pool().clone()),
         ));
     }
+    // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own pool,
+    // by a process that serves routes, and only where the deployment reads a roles claim: without one it cannot
+    // know roles and keeps none.
+    if cfg.role.runs_control_plane()
+        && cfg
+            .auth
+            .jwt
+            .as_ref()
+            .is_some_and(|jwt| jwt.roles_claim.is_some())
+    {
+        app_config.person_roles = Some(orch_app::PersonRolesSettings::new(
+            orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
+            cfg.auth.follow_roles_max_age_hours,
+        ));
+    }
     // The sign-up gate (issue #295): present only when the file has a `signup` section, and kept in the thread
     // store's own pool, by a process that serves routes. Without the section nothing is read and no answer
     // changes.

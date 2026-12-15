@@ -24,6 +24,9 @@ pub struct AuthSettings {
     /// `auth.signingClients` (ADR 0087, decision 1): the clients whose prompts must carry
     /// `Prompt-User-Signature` envelope. Empty (no file, or a file that lists none) asks nobody.
     pub signing_clients: Vec<String>,
+    /// `auth.followRoles.maxAgeHours` (draft ADR amendment to ADR 0083): how old the roles last seen for a
+    /// person may be to count. Default 168.
+    pub follow_roles_max_age_hours: u32,
 }
 
 /// `auth.jwt`: the token issuer and what is read from its tokens.
@@ -90,6 +93,11 @@ impl AuthSettings {
             // The file's rules have already refused a client with a space, so the ids are taken as
             // written (ADR 0087: an id is compared exactly).
             signing_clients: auth.signing_clients.clone(),
+            follow_roles_max_age_hours: auth
+                .follow_roles
+                .map_or(orch_config::DEFAULT_FOLLOW_ROLES_MAX_AGE_HOURS, |follow| {
+                    follow.max_age_hours
+                }),
         }
     }
 

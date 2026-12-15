@@ -68,6 +68,7 @@ mod identity;
 mod limits;
 mod links;
 mod notify;
+mod person_roles;
 mod settings;
 mod signup;
 mod uploads;
@@ -92,6 +93,9 @@ pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
 pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks};
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
+pub use person_roles::{
+    MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
+};
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
 pub use signup::{
     CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
@@ -261,6 +265,10 @@ pub struct AppConfig {
     /// Where the API keys people make are kept (ADR 0083, `ApiKeyCreate`). `None` (the default) keeps none;
     /// the procedures of the keys then answer 404 `api_keys_disabled`.
     pub api_keys: Option<ApiKeySettings>,
+    /// The roles people were last seen with on their own credential (draft ADR amendment to ADR 0083:
+    /// `auth.followRoles`): where they are kept and how old a record may be to count. `None` (the default)
+    /// records nothing and reads nothing.
+    pub person_roles: Option<PersonRolesSettings>,
     /// The sign-up gate (issue #295: `signup` of the configuration): where the invitations are kept and how
     /// long one lasts. `None` (the default) gates nothing, reads no store and changes no answer; the
     /// procedures of the gate then answer 404 `signup_disabled`.
@@ -376,6 +384,7 @@ impl Default for AppConfig {
             links: None,
             devices: None,
             api_keys: None,
+            person_roles: None,
             signup: None,
             kill_switch: None,
             limits: None,

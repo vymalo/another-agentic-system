@@ -3571,6 +3571,13 @@ pub struct Auth {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 64))]
     pub signing_clients: Vec<String>,
+    /// How long the roles a person was last seen with count for an API key that follows its maker (draft ADR
+    /// amendment to ADR 0083). Each call a person makes with their own credential records the roles it
+    /// carried (never a call made with a key), and such a key is refused when the record is older than
+    /// `maxAgeHours`. Needs `jwt.rolesClaim`: without it a deployment cannot know roles and keeps none.
+    /// Absent (the default), the age is 168 hours.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow_roles: Option<AuthFollowRoles>,
     /// What each role grants, by the name the identity provider gives the role (a group, a realm
     /// role: `auth.jwt.rolesClaim`), compared exactly. A role that is not defined here grants
     /// nothing. Absent: `user` (everything but `admin`, over one's own threads) and `admin` (also
@@ -3578,6 +3585,27 @@ pub struct Auth {
     /// replaces both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roles: Option<BTreeMap<String, AuthRole>>,
+}
+
+/// How old the roles a person was last seen with may be for an API key that follows its maker
+/// (`auth.followRoles`, draft ADR amendment to ADR 0083).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AuthFollowRoles {
+    /// Hours old the last roles seen for a person may be when a key that follows them is used, 1 to 720
+    /// (default 168, seven days). A key used when the record is older, or when there is none, is refused as
+    /// any bad key is. The record is written at most once an hour while the roles do not change, so the age
+    /// is that of the last write.
+    #[serde(default = "default_follow_roles_max_age_hours")]
+    #[schemars(range(min = 1, max = 720))]
+    pub max_age_hours: u32,
+}
+
+/// The default of `auth.followRoles.maxAgeHours`.
+pub const DEFAULT_FOLLOW_ROLES_MAX_AGE_HOURS: u32 = 168;
+
+fn default_follow_roles_max_age_hours() -> u32 {
+    DEFAULT_FOLLOW_ROLES_MAX_AGE_HOURS
 }
 
 /// How DPoP proofs are checked (`auth.dpop`, RFC 9449, ADR 0054).

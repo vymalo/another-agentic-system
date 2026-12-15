@@ -36,6 +36,7 @@ pub mod meters;
 pub mod notifications;
 pub mod pending_authorizations;
 pub mod person_files;
+pub mod person_roles;
 pub mod platform_client_certificates;
 pub mod profiles;
 pub mod prompt_store;
@@ -1109,6 +1110,36 @@ macro_rules! api_keys_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::api_keys::$case(store).await,
                     None => eprintln!("skipped: no store of API keys available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `PersonRoles` conformance case (the roles a person was last seen with).
+/// `$make` is an `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses
+/// people of its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
+/// `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! person_roles_conformance {
+    ($make:path) => {
+        $crate::person_roles_conformance!(@cases $make;
+            a_recorded_set_reads_back_sorted_and_a_stranger_has_none
+            a_changed_set_replaces_and_a_removed_role_is_gone
+            an_unchanged_set_writes_only_when_the_last_write_is_stale
+            an_empty_set_is_never_written
+            concurrent_records_of_one_set_write_once
+            erase_person_removes_only_that_person
+            nothing_printed_names_the_person_or_a_role
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::person_roles::$case(store).await,
+                    None => eprintln!("skipped: no store of seen roles available"),
                 }
             }
         )*
