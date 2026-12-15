@@ -70,6 +70,7 @@ jobs:
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
+          sh ../tools/ci/apt-sources.sh
           pnpm exec playwright install --with-deps chromium
       - name: Playwright against the real orchestrator
         working-directory: web

@@ -28,6 +28,10 @@ tokio.workspace = true
 tokio-util.workspace = true
 # The buffer a pasted key arrives in is wiped (`src/secret.rs`).
 zeroize.workspace = true
+# The lease keys are compared as digests, in constant time (`src/lease.rs`).
+subtle.workspace = true
+sha2.workspace = true
+jiff.workspace = true
 
 [dev-dependencies]
 orch-rpc = { workspace = true, features = ["testing"] }
@@ -46,9 +50,7 @@ orch-log-filter.workspace = true
 tracing-subscriber.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 reqwest.workspace = true
-jiff.workspace = true
 secrecy.workspace = true
-sha2.workspace = true
 uuid.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

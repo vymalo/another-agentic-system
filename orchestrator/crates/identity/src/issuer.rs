@@ -6,8 +6,10 @@ use jiff::Timestamp;
 use orch_core::{IdentityGrant, LinkClaim};
 use url::Url;
 
-use crate::assertion::{Assertion, Claims, GithubLink, Links, MintError, mint};
-use crate::keys::{IdentityKeys, SubjectKey};
+use crate::assertion::{
+    Assertion, AssertionError, Claims, GithubLink, Links, MintError, mint, verify_as_issuer,
+};
+use crate::keys::{IdentityKeys, PublicKeys, SubjectKey};
 
 /// The path the public keys are served at, under `person.issuer`.
 pub const JWKS_PATH: &str = "/identity/v1/jwks.json";
@@ -31,6 +33,9 @@ pub enum IssuerError {
     /// The lifetime is not a whole number of seconds from [`MIN_TTL_SECS`] to [`MAX_TTL_SECS`].
     #[error("the lifetime must be a whole number of seconds from {MIN_TTL_SECS} to {MAX_TTL_SECS}")]
     Ttl,
+    /// The public keys of the key set could not be read back. Not a path a valid key takes.
+    #[error("the public keys of the key set could not be read back")]
+    Keys,
 }
 
 /// Mints the assertion of a message: the keys, the pseudonym key, the issuer URL and the lifetime.
@@ -38,6 +43,7 @@ pub enum IssuerError {
 #[derive(Debug)]
 pub struct IdentityIssuer {
     keys: IdentityKeys,
+    public: PublicKeys,
     subject: SubjectKey,
     issuer: String,
     ttl: Duration,
@@ -69,8 +75,10 @@ impl IdentityIssuer {
         if ttl.subsec_nanos() != 0 || !(MIN_TTL_SECS..=MAX_TTL_SECS).contains(&secs) {
             return Err(IssuerError::Ttl);
         }
+        let public = PublicKeys::from_jwks(&keys.jwks_json()).map_err(|_| IssuerError::Keys)?;
         Ok(IdentityIssuer {
             keys,
+            public,
             subject,
             issuer: issuer.to_owned(),
             ttl,
@@ -90,6 +98,20 @@ impl IdentityIssuer {
     /// The keys.
     pub fn keys(&self) -> &IdentityKeys {
         &self.keys
+    }
+
+    /// The pseudonym of `owner` for `agent`: what an assertion's `sub` says.
+    pub fn subject(&self, agent: &orch_core::AgentId, owner: &orch_core::UserId) -> String {
+        self.subject.subject(agent, owner)
+    }
+
+    /// Checks an assertion this issuer signed, as the issuer: its own keys, `iss` and the times (see
+    /// [`verify_as_issuer`]). It does not check `aud`.
+    ///
+    /// # Errors
+    /// [`AssertionError`].
+    pub fn verify_own(&self, token: &str, now: Timestamp) -> Result<Claims, AssertionError> {
+        verify_as_issuer(&self.public, token, &self.issuer, now)
     }
 
     /// The JWKS document served at `{iss}`[`JWKS_PATH`].

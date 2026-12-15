@@ -101,6 +101,14 @@ pub const ACTIVITY_SESSION_START: &str = "vymalo.sessionStart";
 /// frame; the agent never does.
 pub const ACTIVITY_TRUSTED_REQUEST: &str = "vymalo.trustedRequest";
 
+/// Activity type of a team thread's members (`vymalo.team`, ADR 0074, slice T8b). Its id is `team`
+/// and it `replace`s: the thread's latest list. It is said when the team is formed and each time a
+/// member joins or leaves. The content is `{lead?, members: [{name, agent, role}], at}`. `name` and
+/// `lead` are member names the core checked and `agent` an agent id; `role` is the preset's text,
+/// at most 280 characters, and **untrusted**: a client shows it as plain text. A client labels a
+/// message by [`MEMBER_KEY`] and offers these names in a redirect.
+pub const ACTIVITY_TEAM: &str = "vymalo.team";
+
 /// Activity type of a hand-off that waits for the person, or was answered (`vymalo.handoff`, ADR 0074
 /// decision 10, amended 2026-12-12). Its id is `handoff-<n>` for the hand-off numbered `n`, and it
 /// `replace`s: the same card says `state: "pending"` and later how it ended. The content is
@@ -156,6 +164,12 @@ pub const CUSTOM_USAGE_TOTAL: &str = "vymalo.usage_total";
 
 /// Metadata key naming who produced an event (`{type, name, revision?}`).
 pub const ACTOR_KEY: &str = "vymalo.actor";
+/// Metadata key naming the team member that spoke (`vymalo.member`, ADR 0074, slice T8b): a member
+/// name the core checked, on the `SUBAGENT_STARTED` of a turn and on the `TEXT_MESSAGE_START` of the
+/// agent's words. Present only on a team thread and only when the log says which member it was (an
+/// agent that runs one member, or the one of its members whose turn runs); absent otherwise, and
+/// absent for a reader of a shared thread, who never sees the team's log.
+pub const MEMBER_KEY: &str = "vymalo.member";
 /// Metadata key of the time of an event that opens something a reader dates: the person's
 /// `TEXT_MESSAGE_START` and an invocation's `SUBAGENT_STARTED` (RFC 3339, the log event's `at`). The
 /// runtime stamps a message with the time it arrived in the browser, which for a log that is read again

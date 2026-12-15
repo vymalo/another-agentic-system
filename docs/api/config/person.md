@@ -17,13 +17,14 @@ The section needs `threadTools.url` and `threadTools.secret`, because the keys a
 | `person.signing.keys` | 1 to 8 entries of `{ id, key }`. `id` is 1 to 64 characters of `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`, not used twice. `key` is a **secret**: an Ed25519 private key as a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`). Every key is published | none | now |
 | `person.signing.current` | The `id` of the key that signs. It must name one of `keys` | none | now |
 | `person.assertionTtlSecs` | 60 to 3600, `300`. Seconds an assertion lives | none | now |
+| `person.agents.<id>.leaseKey` | **secret**, at least 32 bytes, never the same as another key of the file or as another agent's. The key the agent sends as `Authorization: Bearer` to redeem the [lease](../person-v1/the-lease.md) of a person's GitHub token. **An agent with no key cannot lease.** It needs `links.github` | none | now |
 | `person.agents.<id>.claims` | A list, today only `github`. What the agent may be told beyond the pseudonym, when its card asks. **An agent that is not named gets the pseudonym only** | none | now |
 
-`person.subjectKey` and each `person.signing.keys[].key` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A key that is not usable stops the process at startup with an error that names the key and never its text.
+`person.subjectKey`, each `person.signing.keys[].key` and each `person.agents.<id>.leaseKey` are more of the secrets of the contract, which `the_secrets_are_the_twenty_nine_the_contract_names` in `crates/config/tests/schema.rs` lists. A key that is not usable stops the process at startup with an error that names the key and never its text.
 
 To rotate a signing key, add the new key to `keys`, make it `current`, and deploy. Agents fetch the keys again within minutes. Take the old key out after the longest assertion it signed has expired, which is `assertionTtlSecs` later.
 
-The accounts a person links are the [`links`](links.md) section. Not built yet, in the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md): the lease key of each agent.
+The accounts a person links are the [`links`](links.md) section. The lease key of each agent (built 2026-12-14, the last slice of [ADR 0064](../../architecture/09-architecture-decisions.md)) names the agent that redeems a lease. To rotate one, give the agent the new key and deploy: the old one stops working at the restart.
 
 ```yaml
 person:
@@ -34,5 +35,7 @@ person:
     keys:
       - { id: k1, key: { file: /run/secrets/person-signing-k1 } }
   agents:
-    coder: { claims: [github] }
+    coder:
+      claims: [github]
+      leaseKey: { file: /run/secrets/person-lease-coder }
 ```

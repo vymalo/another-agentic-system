@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
-/// The 90 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 90] = [
+/// The 93 operations of `chat.cstack`, behind the identity layer.
+const CHAT: [&str; 93] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -26,6 +26,7 @@ const CHAT: [&str; 90] = [
     "sendTestPush",
     "getNotificationSettings",
     "putNotificationSettings",
+    "getNotification",
     "getThreadNotifications",
     "putThreadNotifications",
     "listMyApiKeys",
@@ -93,8 +94,10 @@ const CHAT: [&str; 90] = [
     "getSharedThreadHistory",
     "getAgentCapabilities",
     "exportThread",
+    "listThreadArtifacts",
     "readArtifact",
     "readSharedArtifact",
+    "importThread",
     "uploadAttachment",
     "uploadFile",
     "readFile",
@@ -253,7 +256,10 @@ fn the_files_of_the_schemas_are_the_files_of_the_server() {
         .filter(|route| route.upload)
         .map(|route| route.name.to_owned())
         .collect();
-    assert_eq!(uploads, names(&["uploadAttachment", "uploadFile"]));
+    assert_eq!(
+        uploads,
+        names(&["importThread", "uploadAttachment", "uploadFile"])
+    );
 }
 
 #[test]
@@ -306,6 +312,7 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "listMyLinks",
         "listMyDevices",
         "getNotificationSettings",
+        "getNotification",
         "getThreadNotifications",
         "listMyApiKeys",
         "listInvitations",
@@ -332,6 +339,7 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "connectThread",
         "connectSharedThread",
         "exportThread",
+        "listThreadArtifacts",
         "readArtifact",
         "readSharedArtifact",
         "readFile",

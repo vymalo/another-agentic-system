@@ -1,0 +1,52 @@
+{
+  "name": "handoff-wait-then-decision",
+  "role": "top",
+  "after": 0,
+  "events": [
+    {
+      "seq": 1,
+      "threadId": "00000000-0000-0000-0000-000000000001",
+      "at": "2026-12-14T00:00:00Z",
+      "kind": "handoff_proposed",
+      "actor": {
+        "type": "agent",
+        "name": "planner"
+      },
+      "data": {
+        "from": "planner",
+        "to": ["builder"],
+        "proposal": 1,
+        "expiresAfter": 1800
+      }
+    },
+    {
+      "seq": 2,
+      "threadId": "00000000-0000-0000-0000-000000000001",
+      "at": "2026-12-14T00:10:00Z",
+      "kind": "handoff_decided",
+      "actor": {
+        "type": "user",
+        "name": "alice@example.com"
+      },
+      "data": {
+        "decision": {"kind": "approve"}
+      }
+    }
+  ],
+  "expect": [
+    {
+      "intent": {
+        "class": "needs_you",
+        "kind": "needs_you",
+        "cause": 1,
+        "count": 1,
+        "expires": "2026-12-14T00:30:00Z"
+      }
+    },
+    {
+      "withdraw": {
+        "class": "needs_you"
+      }
+    }
+  ]
+}

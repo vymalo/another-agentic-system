@@ -29,8 +29,8 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use orch_core::{
     AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
-    CloudAgentState, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS, TierLimits, Timestamp,
-    check_form, report,
+    CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS,
+    SkillLimits, SkillSummary, TierLimits, Timestamp, check_form, report,
 };
 use orch_ports::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError, CloudAgents,
@@ -83,6 +83,8 @@ pub struct CloudAgentOfferView {
     pub models: Vec<OfferedModel>,
     /// The tool servers, by id.
     pub tool_servers: Vec<OfferedToolServer>,
+    /// What a form's skills may weigh (ADR 0131, amendment 14): the count and the sizes.
+    pub skills: SkillLimits,
 }
 
 impl CloudAgentSettings {
@@ -181,8 +183,43 @@ pub struct CloudAgentView {
     pub model: String,
     /// The ids of the tool servers it has on every new thread.
     pub tool_servers: BTreeSet<String>,
+    /// Its skills, with their text: the owner's alone (ADR 0131, amendment 14).
+    pub skills: Vec<CloudAgentSkill>,
     /// Where it is.
     pub state: CloudAgentState,
+}
+
+/// A cloud agent as a member of a shared Kombi sees it (ADR 0131, amendments 13 and 14): the title,
+/// the description and each skill's name and description. **Never** the instructions, the model, a
+/// skill's text or its files. Nothing builds one for a person other than the owner yet: invitations
+/// are not in this code, and the list is the owner's alone. This is the one projection a member's read
+/// must go through.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudAgentMemberView {
+    /// Its id.
+    pub id: CloudAgentId,
+    /// Its kind.
+    pub kind: CloudAgentKind,
+    /// The title it is listed with.
+    pub title: String,
+    /// What it does, in one line.
+    pub description: String,
+    /// Each skill's name and description.
+    pub skills: Vec<SkillSummary>,
+}
+
+impl CloudAgentView {
+    /// What a member of a shared Kombi may see of this agent.
+    pub fn member_view(&self) -> CloudAgentMemberView {
+        CloudAgentMemberView {
+            id: self.id.clone(),
+            kind: self.kind,
+            title: self.title.clone(),
+            description: self.description.clone(),
+            skills: self.skills.iter().map(CloudAgentSkill::summary).collect(),
+        }
+    }
 }
 
 impl CloudAgentView {
@@ -195,6 +232,7 @@ impl CloudAgentView {
             instructions: form.instructions.clone(),
             model: form.model.clone(),
             tool_servers: form.tool_servers.clone(),
+            skills: form.skills.clone(),
             state,
         }
     }
@@ -601,6 +639,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                         .unwrap_or_else(|| id.clone()),
                 })
                 .collect(),
+            skills: settings.offer.skills,
         }
     }
 }

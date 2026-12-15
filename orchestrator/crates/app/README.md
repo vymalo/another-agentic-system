@@ -53,21 +53,17 @@ A thread's title, description and suggestions are asked of the model with the si
 
 **Small jobs count for the person (ADR 0065, amended 2026-12-12).** The title and description calls ask the model through `ChatModel::answer` and sum the tokens of every answer that came back (`Meter`). Before the job's own commit, `Dispatcher::count_small_job` applies one `Input::UtilityUsage` of the kind `title` or `description` under the job's id `<kind>:<outbox row id>` and the key `usage:<kind>:<outbox row id>`. The ledger then holds a row of its own, of that kind, for the thread's owner. A job is counted once, a failed call counts nothing, a declined answer still counts, and a model that reports no tokens writes nothing. Suggestions are not counted: they are not a kind of the ledger's set. A crash between the usage commit and the job's commit leaves the tokens counted and the retried row's second call uncounted: the count errs low. `tests/small_jobs_usage.rs` holds it.
 
+## A thread's artifacts, by name
+
+`App::thread_artifacts` serves `listThreadArtifacts`. It reads the newest 1000 `artifact` events of a thread the caller owns (`artifact.read`) with one bounded store read. `fold_artifacts` groups the ones that carry a file by name and numbers the versions. The same content twice in a row is one version. Nothing new is stored. The contract is [`docs/api/artifact-versions-v1.md`](../../../docs/api/artifact-versions-v1.md).
+
+## Importing a conversation
+
+`App::import_thread` serves `importThread`: [the import notes](import.md) have it.
+
 ## A person's files
 
-`App::store_person_file`, `read_person_file`, `delete_person_file` and `delete_person_files` serve `/api/files/...` (ADR 0128,
-amended) over the `PersonFiles` port. Each builds the key from the caller's own account. So another person's id reads as not
-found.
-
-An upload needs `thread.write`. The thread is the caller's, or one the orchestrator does not hold (a device's). The body must be
-within `attachment_limit()` (10 MiB at most), checked before the put. The type is read from the bytes by `person_file_type`.
-A declared type is a hint.
-
-Other code reaches the files too:
-
-- A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
-- `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
-- A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
+Four methods serve `/api/files/...` over the `PersonFiles` port (ADR 0128, amended). [The person's files page](person-files.md) has them, the rules and the limits.
 
 ## The parts of a message
 
@@ -153,11 +149,11 @@ These sections of it are not on this page:
 
 ## Who the person is (ADR 0064, slice 2)
 
-`AppConfig.identity` (`IdentitySettings`) holds the deployment's `IdentityPolicy` and, when linking is configured, a `LinkSource` (every `AccountLinks` store is one). `App::identity_grant` builds the `IdentityGrant` of a send. For an agent the policy names for `github`, it reads the person's link **at the send**. A store that cannot answer is `AgentError::Unavailable`: the send is retried, and the person is never reported as unlinked. With `links.github` configured, the binary gives `IdentitySettings` the link rows (`PgAccountLinks`) in every role, so the grant holds the person's link. The tests are in `tests/identity.rs` and `tests/ask_dispatch.rs`.
+`AppConfig.identity` (`IdentitySettings`) holds the deployment's `IdentityPolicy` and, when linking is configured, a `LinkSource` (every `AccountLinks` store is one). `App::identity_grant` builds the `IdentityGrant` of a send. For an agent the policy names for `github`, it reads the person's link **at the send**. A store that cannot answer is `AgentError::Unavailable`: the send is retried, and the person is never reported as unlinked. With `links.github`, every role gives `IdentitySettings` the link rows. Tests: `tests/identity.rs`, `tests/ask_dispatch.rs`.
 
-`AppConfig.account_erase` (`AccountEraseSettings`) holds what deleting an account does here (ADR 0098). It holds the keep time, the identity note and the pseudonym key. `App::erase_account` checks the permission `account.delete`, the account (another's is a `NotFound`) and the confirmation. It refuses while a thread works (`AccountRefusal::Busy`), and then erases in a fixed order. The link is revoked at GitHub first, then the person's tool servers at the broker and their schedules at the agents. Threads go in batches of about 100, edits and children kept together. The files, prompts, saved teams, devices and settings follow, and the usage is kept under a pseudonym. Every step can be repeated. A second call is a `NotFound`. `tests/account.rs` tests it.
+`AppConfig.account_erase` (`AccountEraseSettings`) holds what deleting an account does here (ADR 0098). It holds the keep time, the identity note and the pseudonym key. `App::erase_account` checks the permission `account.delete`, the account (another's is a `NotFound`) and the confirmation. It refuses while a thread works (`AccountRefusal::Busy`), and then erases in a fixed order. The link is revoked at GitHub first, then the person's tool servers at the broker and their schedules at the agents. Threads go in batches of about 100, edits and children kept together. The files, prompts, saved teams, devices and settings follow, and the usage is kept under a pseudonym. Every step can repeat. A second call is a `NotFound`. `tests/account.rs` tests it.
 
-`AppConfig.links` (`LinkSettings`) holds the flow that links a person's accounts (ADR 0064, slice 3) behind the object-safe `LinkFlows`, which every `LinkFlow` is. `App::my_links` lists the caller's own links and says `available: false` for a deployment that links nothing. `App::start_link` needs `account.link` and is refused before the flow is asked. `App::complete_link` and `App::unlink` need no permission: what a person linked, they can always remove. A refusal of the flow is `AppError::Link`, class unchanged. The tests are in `tests/links.rs`, over a double of the flow.
+`AppConfig.links` (`LinkSettings`) holds the flow that links a person's accounts (ADR 0064, slice 3) behind the object-safe `LinkFlows`, which every `LinkFlow` is. `App::my_links` lists the caller's own links and says `available: false` for a deployment that links nothing. `App::start_link` needs `account.link` and is refused before the flow is asked. `App::complete_link` and `App::unlink` need no permission: what a person linked, they can always remove. A refusal of the flow is `AppError::Link`, class unchanged. `App::lease_github_token` hands a thread owner's GitHub token to the agent that runs the job (ADR 0064), after checks. `tests/lease.rs` tests it. The tests are in `tests/links.rs`, over a double of the flow.
 
 ## Push devices and notifications (ADR 0077)
 
@@ -169,7 +165,7 @@ These sections of it are not on this page:
 
 ## The sign-up gate
 
-[The page](signup.md).
+[Page](signup.md), [hook](../../../docs/api/signup-hook.md).
 
 ## The kill switch
 

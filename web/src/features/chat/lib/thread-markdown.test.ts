@@ -330,6 +330,26 @@ describe("threadToMarkdown", () => {
     expect(fork({ kind: "fork" })).toContain("it holds the first 3 events.*");
   });
 
+  it("writes an imported conversation as the turns it holds, in block quotes", () => {
+    const md = threadToMarkdown(
+      doc([
+        ev(
+          "thread_imported",
+          {
+            source: "export",
+            turns: [
+              { role: "person", text: "fix <b>it</b>" },
+              { role: "agent", name: "coder", text: "done" },
+            ],
+          },
+          { type: "user", name: "me@example.com" },
+        ),
+      ]),
+    );
+    expect(md).toContain("## *Person*\n\n> fix <b>it</b>");
+    expect(md).toContain("## coder\n\n> done");
+  });
+
   it("writes a failure, an error and a stop in words", () => {
     const md = threadToMarkdown(
       doc([

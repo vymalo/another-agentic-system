@@ -11,7 +11,9 @@ part of "../chat.cstack"
 //   404 cloud_agents_off          the deployment has no `cloudAgents` section
 //   404 cloud_agent_not_found     no such agent of the caller (another person's id included)
 //   422 cloud_agent_invalid       a field breaks its rule: `field` and `rule` (empty, too_long, control_character,
-//                                 line_break, not_offered, too_many) say which
+//                                 line_break, not_offered, too_many, frontmatter, format, duplicate) say which;
+//                                 a skill's field reads `skills[<index>].name`, `.description`, `.text`,
+//                                 `.files[<path>]`, or `skills[<index>]` for its size (ADR 0131, amendment 14)
 //   409 cloud_agent_limit         the platform refused at the limit: `limit` and `inUse`
 //   409 cloud_agent_busy          the person's other create, edit or delete held the lock for 30 seconds: ask again
 //   503                           the platform is unavailable: ask again
@@ -33,10 +35,26 @@ enum CloudAgentState {
   deleting
 }
 
+/// One skill of a cloud agent, in the Agent Skills format (ADR 0131, amendment 14). `name` is 1 to 64 of a-z, 0-9
+/// and `-`, not opening or closing with `-`, no `--`, and unique in the form. `description` is one line of 1 to
+/// 1024 characters: when to use the skill. `text` is the Markdown body of its `SKILL.md`; it may not open a
+/// frontmatter block (`---` on the first line), so a skill grants no tool and sets no model or setting: the
+/// orchestrator writes the frontmatter itself from `name` and `description`. `files` maps a path under
+/// `references/` or `assets/` (at most 4 segments, at most 32 files) to its text. One skill, its description,
+/// text and files together, is at most `maxSkillBytes` of the offer; all of an agent's skills, at most
+/// `maxTotalBytes`. The agent loads a skill's text only when it uses the skill.
+type CloudAgentSkill {
+  name String
+  description String
+  text String
+  files Json?
+}
+
 /// What a person fills to make or change a cloud agent. `title` is 1 to 80 characters, `description` one line of
 /// 1 to 160, `instructions` Markdown of 1 byte to 32 KiB, `model` the id of one model of the offer, and
-/// `toolServers` at most 8 ids of the offer. The `kind` of an agent never changes: an edit that names another
-/// kind is 422 `cloud_agent_invalid` on `kind`.
+/// `toolServers` at most 8 ids of the offer. `skills` is at most `maxSkills` skills (1000); send `[]` for none, and an
+/// edit replaces the whole list. The `kind` of an agent never changes: an edit that names another kind is 422
+/// `cloud_agent_invalid` on `kind`.
 type CloudAgentForm {
   kind CloudAgentKind
   title String
@@ -44,10 +62,12 @@ type CloudAgentForm {
   instructions String
   model String
   toolServers String[]
+  skills CloudAgentSkill[]
 }
 
-/// A cloud agent as its owner's list shows it, with its instructions and its model, so an edit opens from the
-/// entry. The list is the owner's alone. `id` is its name on the platform.
+/// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
+/// so an edit opens from the entry. The list is the owner's alone. `id` is its name on the platform. A member of a
+/// shared Kombi will read a skill's name and description only, never its text (ADR 0131, amendment 14).
 type CloudAgent {
   id String
   kind CloudAgentKind
@@ -56,6 +76,7 @@ type CloudAgent {
   instructions String
   model String
   toolServers String[]
+  skills CloudAgentSkill[]
   state CloudAgentState
 }
 
@@ -69,11 +90,21 @@ type CloudAgentOfferToolServer {
   name String
 }
 
+/// What a form's skills may weigh: the most skills (1000), the most bytes of one skill and the most bytes of all
+/// the skills of one agent. The size of one skill is not decided by the owner: a deployment sets it, and 262144
+/// (256 KiB) is the default.
+type CloudAgentOfferSkills {
+  maxSkills Int
+  maxSkillBytes Int
+  maxTotalBytes Int
+}
+
 /// What the deployment offers a form: a read of the configuration, with no call to the platform.
 type CloudAgentOffer {
   kinds CloudAgentKind[]
   models CloudAgentOfferModel[]
   toolServers CloudAgentOfferToolServer[]
+  skills CloudAgentOfferSkills
 }
 
 // GET /api/cloud-agents

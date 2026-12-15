@@ -264,6 +264,32 @@ fn thread_tools_routes<P: orch_ports::Ports>(
         Some(person) => config.with_identity_jwks(person.issuer.jwks_json()),
         None => config,
     };
+    // The lease of a person's GitHub token, to the agents that hold a lease key (ADR 0064, the last slice).
+    // The file's rules refuse a key without `links.github`; a process that serves routes builds the flow.
+    let config = match &cfg.person {
+        Some(person) if !person.lease_keys.is_empty() => {
+            use secrecy::ExposeSecret as _;
+            let lease = orch_surface_thread_tools::GithubLease::new(
+                Arc::clone(&person.issuer),
+                person
+                    .lease_keys
+                    .iter()
+                    .map(|(agent, key)| (agent.clone(), key.expose_secret().to_owned())),
+                person.lease_ttl,
+            )
+            .map_err(|e| ConfigError::Invalid {
+                var: "person.agents",
+                reason: e.to_string(),
+            })?;
+            tracing::info!(
+                agents = person.lease_keys.len(),
+                ttl_secs = person.lease_ttl.as_secs(),
+                "agents with a lease key may redeem a person's GitHub token for a job they run"
+            );
+            config.with_github_lease(lease)
+        }
+        _ => config,
+    };
     let config = with_relay(app, cfg, config)?;
     // `ask_agent` (ADR 0026): the addressed agent asks an agent the person mentioned. It is part of
     // the surface, not a feature of its own: it is offered only for a job in which the person
@@ -729,10 +755,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     if let Some(signup) = cfg.signup.as_ref()
         && cfg.role.runs_control_plane()
     {
-        app_config.signup = Some(orch_app::SignupSettings::new(
+        let mut settings = orch_app::SignupSettings::new(
             orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
             signup.invite_days,
-        ));
+        );
+        // The operator's verification hook (`signup.hook`): built here so that a client that cannot be made
+        // stops the process at startup (78), and not at a person's first redemption.
+        if let Some(hook) = cfg.signup_hook.clone() {
+            let hook = orch_signup_hook::HttpHook::new(hook).map_err(|e| ConfigError::Invalid {
+                var: "signup.hook",
+                reason: e.to_string(),
+            })?;
+            settings = settings.with_hook(Arc::new(hook));
+            tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
+        }
+        app_config.signup = Some(settings);
     }
     // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
     // store's own pool, by a process that serves routes. Without the section nothing is read and no answer

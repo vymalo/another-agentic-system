@@ -376,6 +376,27 @@ pub struct CloudAgents {
     /// limit** is sent, and the platform's own setting applies (none by default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<CloudAgentLimit>,
+    /// The sizes of a Kombi's skills (ADR 0131, amendment 14). **Absent: the code's defaults**, 256 KiB
+    /// for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills: Option<CloudAgentSkills>,
+}
+
+/// The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131
+/// (amendment 14): the default is the recommended 256 KiB, and a deployment may change it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CloudAgentSkills {
+    /// The most bytes of one skill, its description, text and files together: 1 KiB to 16 MiB.
+    /// Absent: 262144 (256 KiB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1024, max = 16_777_216))]
+    pub max_skill_bytes: Option<u32>,
+    /// The most bytes of all the skills of one cloud agent: 1 KiB to 64 MiB, not less than
+    /// `maxSkillBytes`. Absent: 8388608 (8 MiB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1024, max = 67_108_864))]
+    pub max_total_bytes: Option<u32>,
 }
 
 /// A model a person may pick for a cloud agent.
@@ -2887,6 +2908,12 @@ pub struct PersonAgent {
     /// only `github`: the account the person linked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claims: Vec<PersonClaim>,
+    /// The key this agent redeems the lease of a person's GitHub token with (ADR 0064, the last slice): a
+    /// secret of at least 32 bytes, sent as `Authorization: Bearer` to `POST /thread-tools/{threadId}/person/lease` with
+    /// the person's assertion. **Never the same as another key of the file.** Absent: the agent cannot lease
+    /// a token. It needs `links.github`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lease_key: Option<SecretRef>,
 }
 
 /// A claim an agent may be told beyond the pseudonym (ADR 0064). Closed: a new claim is a new word.
@@ -2936,6 +2963,11 @@ pub struct Signup {
     #[serde(default = "default_signup_invite_days")]
     #[schemars(range(min = 1, max = 90), default = "default_signup_invite_days")]
     pub invite_days: u32,
+    /// The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate
+    /// changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and
+    /// admits them only when it says `allow`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook: Option<SignupHook>,
 }
 
 impl Default for Signup {
@@ -2943,8 +2975,42 @@ impl Default for Signup {
         Signup {
             mode: SignupMode::InviteOnly,
             invite_days: DEFAULT_SIGNUP_INVITE_DAYS,
+            hook: None,
         }
     }
+}
+
+/// The default of [`SignupHook::timeout_ms`], in milliseconds.
+pub const DEFAULT_SIGNUP_HOOK_TIMEOUT_MS: u64 = 3000;
+/// The shortest [`SignupHook::timeout_ms`].
+pub const MIN_SIGNUP_HOOK_TIMEOUT_MS: u64 = 100;
+/// The longest [`SignupHook::timeout_ms`].
+pub const MAX_SIGNUP_HOOK_TIMEOUT_MS: u64 = 10_000;
+
+fn default_signup_hook_timeout_ms() -> u64 {
+    DEFAULT_SIGNUP_HOOK_TIMEOUT_MS
+}
+
+/// `signup.hook` (issue #295): the operator's verification hook, called when the gate admits a person.
+/// The request is signed with HMAC-SHA256 and carries the person's e-mail address and the identity
+/// provider's subject, never a token. A hook that fails, times out or answers badly refuses the sign-up
+/// with 503 (it fails closed).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignupHook {
+    /// The one URL that is called: `https`, with a host, no user name or password and no fragment. No
+    /// redirect is followed.
+    pub url: String,
+    /// The secret the request is signed with: a reference, never a value, at least 32 bytes
+    /// (`openssl rand -hex 32`).
+    pub secret: SecretRef,
+    /// How long the whole call may take, 100 to 10000 milliseconds (default 3000).
+    #[serde(default = "default_signup_hook_timeout_ms")]
+    #[schemars(
+        range(min = 100, max = 10000),
+        default = "default_signup_hook_timeout_ms"
+    )]
+    pub timeout_ms: u64,
 }
 
 /// The kill switch (issue #295). The section as a whole is off until it is written, and it has no key
@@ -2964,6 +3030,12 @@ pub enum LimitResource {
     Messages,
     /// The person's tokens in the UTC calendar `window`: `month`. `onExceed`: `refuse` or `pause`.
     Tokens,
+    /// The threads the person owns, archived ones included. No `window`. `max` is a number of threads. `onExceed`:
+    /// `refuse` only.
+    Threads,
+    /// The bytes of the files the person keeps (their uploads). No `window`. `max` is in bytes. `onExceed`:
+    /// `refuse` only.
+    FileStorage,
 }
 
 /// The window a rule counts in.
@@ -3174,6 +3246,23 @@ pub struct LinksGithub {
     /// is also a callback URL of the GitHub App.
     #[schemars(length(min = 1, max = 8))]
     pub redirect_uris: Vec<String>,
+    /// Seconds a lease of the person's access token lasts, 60 to 3600 (default 600; ADR 0064, the last slice).
+    /// A coder that redeems a lease may use the token until then and asks again after. The token is
+    /// refreshed first when it would end sooner. It is used only when an agent has a `person.agents.<id>.leaseKey`.
+    #[serde(default = "default_github_lease_ttl_secs")]
+    #[schemars(range(min = 60, max = 3600))]
+    pub lease_ttl_secs: u64,
+}
+
+/// The fewest seconds a lease of a token lasts.
+pub const MIN_GITHUB_LEASE_TTL_SECS: u64 = 60;
+/// The most seconds a lease of a token lasts.
+pub const MAX_GITHUB_LEASE_TTL_SECS: u64 = 3600;
+/// The lifetime of a lease when `links.github.leaseTtlSecs` is not set.
+pub const DEFAULT_GITHUB_LEASE_TTL_SECS: u64 = 600;
+
+fn default_github_lease_ttl_secs() -> u64 {
+    DEFAULT_GITHUB_LEASE_TTL_SECS
 }
 
 fn default_github_web_url() -> String {

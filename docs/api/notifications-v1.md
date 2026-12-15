@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. Also not built is the call that makes a notification from the log. `App::tell` is built and tested but has no caller yet. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -52,8 +52,7 @@ Never in a push: a message, a thread's title or description, a tool's input or o
 
 The routes are served as [CrateStack procedures](chat-rpc.md), not as REST ([ADR 0133](../architecture/09-architecture-decisions.md)): the paths below are the handlers behind them.
 **Built:** `GET /api/me/devices` (`listMyDevices`), `POST /api/me/devices` (`registerDevice`), `DELETE /api/me/devices/{id}` (`deleteDevice`), the test push (`sendTestPush`) and the settings
-(`getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications`). The `PATCH` route and
-`GET /api/me/notifications/{id}` are not built. `GET /api/config` is the procedure `getConfig`, whose answer gains `notifications` ([the configuration](config/push.md)).
+(`getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications`). `GET /api/me/notifications/{id}` (`getNotification`) is built too. The `PATCH` route is not built. `GET /api/config` is the procedure `getConfig`, whose answer gains `notifications` ([the configuration](config/push.md)).
 
 Every route needs a signed-in person and `thread.read`. A device, a setting or a notification of another person is
 `404`, whoever asks. A deployment with no channel configured answers every route below `404 notifications_disabled`.
@@ -67,7 +66,7 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 | `POST /api/me/devices/{id}/test` | | `202`: one push of `kind: test` (`sendTestPush`). Sent now, in one try, with no `thread`, and kept for 60 s for an offline device. At most five in a burst, then one every 12 s, per person and per process: `429 rate_limited` with `Retry-After`. `409 no_sealed_address`, `409 device_gone` (the device is removed), `409 push_refused`, `422 channel_unavailable`, `503 push_unavailable` |
 | `GET`, `PUT /api/me/notification-settings` | `{level: "all" \| "needs_you" \| "off", language?: "en"}` | the person's level, `all` until they change it (a new device starts at `all`, the owner's decision), and the language of ntfy's fixed text, `en` (the only one). `PUT` replaces both and answers them. `422 invalid_level`, `422 invalid_language` |
 | `GET`, `PUT /api/threads/{id}/notifications` | `{level: "all" \| "needs_you" \| "off" \| "inherit"}` | the thread's own level, `inherit` until set. `PUT` answers the level kept. `422 invalid_level`. A thread that is not the caller's is `404` |
-| `GET /api/me/notifications/{id}` | | `{id, kind, thread, count, at}`; `404` after it expired |
+| `GET /api/me/notifications/{id}` | | `{id, kind, thread, count, at}` (`getNotification`): the caller's own, and never a word of the thread. `404` for another person's, for one that never was, and after it expired: the three are one answer |
 | `GET /api/config` | | gains `notifications: {channels: [...], vapidPublicKey}` |
 
 An endpoint must be `https` and pass the egress guard of
@@ -107,6 +106,28 @@ client closes its stream when the page has been hidden for 30 s, and catches up 
 
 The web calls the stream as the procedure `connectThread` ([ADR 0133](../architecture/09-architecture-decisions.md)). It takes the optional argument `deviceId`, which
 [`orch-rpc`](../../orchestrator/crates/rpc/README.md) sends as the header `X-Vymalo-Device`, as it sends `lastEventId` as `Last-Event-ID`. `server.cors` allows that header.
+
+## Where a notification comes from
+
+Nothing outside the log makes a push. A commit of a thread's log is stored. Then the application asks the pure fold
+([`orch_core::fold_notifications`](../../orchestrator/crates/core/README.md)) what the events of that commit say, and tells it.
+The fold does no I/O. The reads and writes are the application's (`App::notify_after_commit`).
+
+| The log shows | The person is told | Expires |
+|---|---|---|
+| a form, a confirm or a credential waits (`input_required`, `auth_required`) | `needs_you`, `count` is what waits | 24 h |
+| a team's hand-off waits (`handoff_proposed`) | `needs_you` | when the hand-off expires (`expiresAfter`), at most 24 h |
+| the job ended `done` or `failed`, or opened a pull request | `done`, `failed`, `pull_request` | 6 h |
+| the person answers (a surface action, a message of theirs, the decision of a hand-off) | nothing: the pending `needs_you` of the thread is superseded | |
+
+Some quiet rules need no device. The person's own act and their own cancel make nothing. The end of a child thread makes nothing, because its
+parent's does. A child's wait does make one. **A thread open on a device** is judged when the push is sent (see the dispatcher below).
+The device that shows the thread gets none, and the person's others do.
+
+**Once per event.** The store keeps one notification per `(thread, cause, kind)`, and `cause` is the `seq` of the event.
+A row's id is a function of the notification and the device. A commit that wrote no wait, no end, no pull request and no answer reads nothing.
+A failure of the notification store is logged and never fails the commit: the log is the truth, and a push is a hint.
+A crash between the commit and the telling loses that push, and the wait is still in the thread.
 
 ## The dispatcher
 

@@ -56,7 +56,7 @@ webhook secrets of a role that serves no routes are not resolved (a worker is no
 Every object has `additionalProperties: false`. The doc comment of a key is its description, so an editor shows it.
 A test compares the generated schema with the file and fails on any difference.
 Regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema` and review the diff.
-The same test lists the secret fields of the schema and asserts they are the twenty-seven the contract names.
+The same test lists the secret fields of the schema and asserts they are the twenty-nine the contract names.
 They are:
 
 * the eight of ADR 0034, and the two credentials of the S3 store (ADR 0032);
@@ -64,7 +64,7 @@ They are:
 * ADR 0080's `toolServers[].signing.key`;
 * ADR 0084's `server.internal.token`, `server.internal.agents` and `server.internal.injector`;
 * ADR 0108's `server.internal.meter`, then `secrets.openbao.token`;
-* ADR 0064's `person.subjectKey`, `person.signing.keys[].key` and `links.github.clientSecret`.
+* ADR 0064's `person.subjectKey`, `person.signing.keys[].key`, `person.agents.<id>.leaseKey` and `links.github.clientSecret`.
 
 The same test asserts that the `ui` section reaches no secret reference.
 
@@ -87,6 +87,8 @@ fragment) are `orch-api`'s, which the binary runs at start.
 
 ## The `cloudAgents` section
 
+`cloudAgents.skills.maxSkillBytes` and `maxTotalBytes` set the sizes of a cloud agent's skills (default 256 KiB and 8 MiB; ADR 0131, amendment 14). `tests/cloud_agents.rs` pins the bounds.
+
 A person's own cloud agents (ADR 0131), off when absent. It needs `provisioner`. Its optional `limit` sets a limit by the tier
 the edge stamps, and needs an edge `auth.mode`. **No limit when `limit` is absent**: `tests/cloud_agents.rs` pins it. The
 Every form carries `idleTimeout` (ADR 0132): `^[1-9][0-9]*[smh]$`, from `1m` to `24h`. A missing or out-of-range one is a config error (exit 78) naming `cloudAgents.forms.<kind>.idleTimeout`. `tests/cloud_agents.rs` pins the bounds. The
@@ -103,11 +105,11 @@ These sections of it are not on this page:
 
 ## `person` (ADR 0064, slice 2)
 
-`Config.person` holds the issuer, the subject key and the signing keys (1 to 8, one current). It also holds the lifetime (60 to 3600 seconds) and the claims of each agent. The rules are in `Checker::person`. It needs `threadTools`. The issuer is a base URL without a trailing slash. Key ids are unique. The subject key is at least 32 bytes and is not another purpose's key. Each signing key is a PKCS#8 PEM block. `Secrets.person_subject_key` and `person_signing_keys` hold the resolved values. `tests/person.rs` lists each refusal.
+`Config.person` holds the issuer, the subject key and the signing keys (1 to 8, one current). It also holds the lifetime (60 to 3600 seconds) and the claims of each agent. The rules are in `Checker::person`. It needs `threadTools`. The issuer is a base URL without a trailing slash. Key ids are unique. The subject key is at least 32 bytes and is not another purpose's key. Each signing key is a PKCS#8 PEM block. `Secrets.person_subject_key` and `person_signing_keys` hold the resolved values. Each agent may have a `leaseKey` (the last slice of ADR 0064). It is a secret of at least 32 bytes. It is never equal to another key of the file or to another agent's. It needs `links.github`. `Secrets.person_lease_keys` holds the resolved keys by agent id. `links.github.leaseTtlSecs` is 60 to 3600 (default 600). `tests/person.rs` lists each refusal.
 
 ## The `signup` section (issue #295)
 
-`Signup` is `{ mode, inviteDays }`. Absent: the gate is off. Written, even as `{}`: `invite_only` for 14 days. The rules refuse `inviteDays` outside 1 to 90. They also refuse a deployment that names people by `sub` or by the edge, because an invitation is for an e-mail address. `tests/signup.rs` has the cases.
+`Signup` is `{ mode, inviteDays, hook? }`. Absent: the gate is off. Written, even as `{}`: `invite_only` for 14 days. The rules refuse `inviteDays` outside 1 to 90. They also refuse a deployment that names people by `sub` or by the edge, because an invitation is for an e-mail address. `signup.hook` is `{ url, secret, timeoutMs }`: `url` is `https`, `secret` is a reference of at least 32 bytes (`Secrets.signup_hook_secret`) and `timeoutMs` is 100 to 10000. It is refused when equal to the thread-tools or sharing secret. [The hook page](../../../docs/api/signup-hook.md) has the contract. `tests/signup.rs` has the cases.
 
 ## The `killSwitch` section (issue #295)
 
@@ -115,4 +117,4 @@ These sections of it are not on this page:
 
 ## The `limits` section (issue #282)
 
-`Limits` holds `groups`, `profiles` and `rules`; a `LimitRule` is `{resource, window, max, appliesTo, onExceed, waitSecs}`. Absent: nobody is limited. It replaces `auth.defaultLimits` and `auth.roles.<role>.limits`, which are unknown keys now. `rules.rs` checks that each rule fits its resource and names a role, group or person that exists. `tests/limits.rs` has the cases.
+`Limits` holds `groups`, `profiles` and `rules`; a `LimitRule` is `{resource, window, max, appliesTo, onExceed, waitSecs}`. Absent: nobody is limited. It replaces `auth.defaultLimits` and `auth.roles.<role>.limits`, which are unknown keys now. `resource` is `runsAtOnce`, `messages`, `tokens`, `threads` or `fileStorage`; `threads` and `fileStorage` have no window and take `refuse` only. `rules.rs` checks that each rule fits its resource and names a role, group or person that exists. `tests/limits.rs` has the cases.

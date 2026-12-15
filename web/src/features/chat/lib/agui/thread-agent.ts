@@ -29,6 +29,15 @@ import {
   type SessionStartCard,
 } from "@/features/sessions/lib/cards";
 import { type ShareSource, sharedFileHref } from "@/features/sharing/lib/sharing";
+import {
+  ACTIVITY_CHECKPOINT,
+  ACTIVITY_HANDOFF,
+  type CheckpointCard,
+  type HandoffCard,
+  newestHandoff,
+  parseCheckpoint,
+  parseHandoff,
+} from "@/features/teams/lib/cards";
 import type { SentTiers } from "@/features/tier/lib/sent";
 import { parseTier, TIER_KEY, TIER_PROP, type Tier } from "@/features/tier/lib/tier";
 import { problemMessage } from "@/lib/api/client";
@@ -73,6 +82,7 @@ import {
   RELEASE_CHANNELS_URI,
   SEND_PROP,
   type SendMode,
+  TEAM_PROP,
   TOOLS_PROP,
   WHEN_KEY,
 } from "./vymalo";
@@ -249,6 +259,13 @@ export type ThreadSnapshot = {
    * it is drawn once, in its home run, and reads its live state here.
    */
   sessions: ReadonlyMap<string, SessionCard>;
+  /**
+   * The `vymalo.handoff` and `vymalo.checkpoint` cards of a team's thread (ADR 0074), by card id (`handoff-<n>`,
+   * `checkpoint-<n>`): the newest state the stream said of each. A card is drawn once, in the run that first said it, and
+   * reads its live state here, so the run of an answer draws nothing of its own.
+   */
+  handoffs: ReadonlyMap<string, HandoffCard>;
+  checkpoints: ReadonlyMap<string, CheckpointCard>;
   /** The `vymalo.sessionStart` cards of a person's starts, by request, with the newest state. */
   sessionStarts: ReadonlyMap<string, SessionStartCard>;
   /** On a child thread: its own state, `session-self` (never drawn in the transcript). */
@@ -333,6 +350,11 @@ export type Target = {
    * with `PUT /api/threads/{id}/tools` (`features/tools`).
    */
   tools?: readonly string[] | undefined;
+  /**
+   * The team preset a new chat starts with (ADR 0074): sent as `forwardedProps["vymalo.team"]` on the run that creates the
+   * thread, and only then. Absent for an open thread: a team is formed once.
+   */
+  team?: string | undefined;
   /**
    * The access tier the person picked for the messages of the thread (ADR 0061): sent as
    * `forwardedProps["vymalo.tier"]` with each message, and with nothing else. Absent until they pick
@@ -452,7 +474,15 @@ type Route =
 
 const NO_SESSIONS: ReadonlyMap<string, SessionCard> = new Map();
 const NO_STARTS: ReadonlyMap<string, SessionStartCard> = new Map();
-const NO_CARDS = { sessions: NO_SESSIONS, sessionStarts: NO_STARTS, self: null };
+const NO_HANDOFFS: ReadonlyMap<string, HandoffCard> = new Map();
+const NO_CHECKPOINTS: ReadonlyMap<string, CheckpointCard> = new Map();
+const NO_CARDS = {
+  sessions: NO_SESSIONS,
+  sessionStarts: NO_STARTS,
+  self: null,
+  handoffs: NO_HANDOFFS,
+  checkpoints: NO_CHECKPOINTS,
+};
 
 /** The subagent of a session: `sub-session-<seq>` at its opening, `sub-session-<seq>-<seq of a report>` after one. */
 const SESSION_SUBAGENT = /^sub-session-(\d+)(-\d+)?$/;
@@ -500,7 +530,11 @@ export class ThreadAgent extends AbstractAgent {
     sessions: NO_SESSIONS,
     sessionStarts: NO_STARTS,
     self: null,
+    handoffs: NO_HANDOFFS,
+    checkpoints: NO_CHECKPOINTS,
   };
+  /** The team cards this stream (or page) said at least once: the first sight of one is its home, where it is drawn. */
+  private readonly teamSeen = new Set<string>();
   /** The session cards whose subagent the open run started: the cards this run is the home of. */
   private readonly runHomes = new Set<string>();
   private readonly listeners = new Set<() => void>();
@@ -921,7 +955,31 @@ export class ThreadAgent extends AbstractAgent {
       const home = this.runHomes.has(id);
       return { event: this.marked(event, id, home), quiet: !home };
     }
+    if (type === ACTIVITY_HANDOFF || type === ACTIVITY_CHECKPOINT)
+      return this.foldTeamCard(event, type, id);
     return { event, quiet: false };
+  }
+
+  /**
+   * A team's hand-off or checkpoint card (ADR 0074): the newest content of each is kept in the snapshot, and the card is
+   * drawn in the run that first said it, from the snapshot. The run of an answer says the card again (`replace`) and holds
+   * nothing else a person reads, so it is no turn.
+   */
+  private foldTeamCard(event: Ev, type: string, id: string): { event: Ev; quiet: boolean } {
+    if (type === ACTIVITY_HANDOFF) {
+      const card = parseHandoff(event.content);
+      if (!card) return { event, quiet: true };
+      const handoffs = new Map(this.snapshot.handoffs);
+      handoffs.set(id, newestHandoff(handoffs.get(id), card));
+      this.patch({ handoffs });
+    } else {
+      const card = parseCheckpoint(event.content);
+      if (!card) return { event, quiet: true };
+      this.patch({ checkpoints: new Map(this.snapshot.checkpoints).set(id, card) });
+    }
+    const home = !this.teamSeen.has(id);
+    this.teamSeen.add(id);
+    return { event: this.marked(event, id, home), quiet: !home };
   }
 
   private marked(event: Ev, card: string, home: boolean): Ev {
@@ -1196,6 +1254,7 @@ export class ThreadAgent extends AbstractAgent {
     this.seed = null;
     this.userSeqs.clear();
     this.runEnds.clear();
+    this.teamSeen.clear();
     this.patch({ lastSeq: 0, usage: NO_USAGE, ...NO_CARDS });
     // the transcript is held back until the seed is in, as it is for a replay
     this.patch({ replaying: true });
@@ -1285,6 +1344,7 @@ export class ThreadAgent extends AbstractAgent {
     this.setHistory(NO_HISTORY);
     this.userSeqs.clear();
     this.runEnds.clear();
+    this.teamSeen.clear();
     this.patch({ lastSeq: 0, usage: NO_USAGE, ...NO_CARDS, replaying: false });
   }
 
@@ -1386,6 +1446,22 @@ export class ThreadAgent extends AbstractAgent {
     for (const [id, card] of older.sessionStarts)
       if (!sessionStarts.has(id)) sessionStarts.set(id, card);
     if (sessions.size !== this.snapshot.sessions.size) this.patch({ sessions });
+    // a team's card: the newer page's state with the older page's start of the countdown
+    const handoffs = new Map(this.snapshot.handoffs);
+    for (const [id, card] of older.handoffs) {
+      const newer = handoffs.get(id);
+      if (!newer) handoffs.set(id, card);
+      else if (card.proposedAt && newer.proposedAt !== card.proposedAt)
+        handoffs.set(id, { ...newer, proposedAt: card.proposedAt });
+    }
+    const checkpoints = new Map(this.snapshot.checkpoints);
+    for (const [id, card] of older.checkpoints) if (!checkpoints.has(id)) checkpoints.set(id, card);
+    if (
+      handoffs.size !== this.snapshot.handoffs.size ||
+      [...handoffs].some(([id, c]) => c !== this.snapshot.handoffs.get(id))
+    )
+      this.patch({ handoffs });
+    if (checkpoints.size !== this.snapshot.checkpoints.size) this.patch({ checkpoints });
     if (sessionStarts.size !== this.snapshot.sessionStarts.size) this.patch({ sessionStarts });
   }
 
@@ -1614,7 +1690,7 @@ export class ThreadAgent extends AbstractAgent {
     send: SendMode | undefined,
     signal: AbortSignal,
   ): Promise<BaseEvent> {
-    const { agentId, release, tools, tier, model, effort } = this.options.target();
+    const { agentId, release, tools, team, tier, model, effort } = this.options.target();
     if (!agentId) throw new SendError("Choose an agent first.", undefined, !!action);
     const resume = input.resume?.length ? input.resume : undefined;
     // The orchestrator owns the history: it wants the one new user message, or the `resume`
@@ -1674,6 +1750,8 @@ export class ThreadAgent extends AbstractAgent {
                   : {}),
               // the servers of a new chat ride the run that creates it; an action carries nothing else
               ...(tools?.length && !action ? { [TOOLS_PROP]: [...tools] } : {}),
+              // the preset of a new chat (ADR 0074); the orchestrator forms the team in the commit of the first message
+              ...(team && !action ? { [TEAM_PROP]: team } : {}),
               // how a message sent while a run is open is delivered (ADR 0036); no member otherwise
               ...(send ? { [SEND_PROP]: send } : {}),
               // who the message mentions (ADR 0026), in UTF-16 code units of its text; no member when nobody

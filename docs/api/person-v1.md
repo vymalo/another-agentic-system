@@ -1,7 +1,7 @@
 # A2A extension: identity (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/identity/v1`
-- **Status:** ⚠️ partial · accepted 2026-11-24 ([ADR 0064](../architecture/09-architecture-decisions.md)). **Slice 2 of 4 is built:** the signed assertion, the keys at `GET /identity/v1/jwks.json`, the `person` section of the configuration, and the send. **The first part of slice 3 is built:** the account store, the GitHub adapter and the procedures that link an account (the [`links`](config/links.md) section). A deployment that sets `links` and names an agent with `claims: [github]` now sends `links.github`. **Not built yet:** the lease of the person's GitHub token.
+- **Status:** ⚠️ partial · accepted 2026-11-24 ([ADR 0064](../architecture/09-architecture-decisions.md)). **Slice 2 of 4 is built:** the signed assertion, the keys at `GET /identity/v1/jwks.json`, the `person` section of the configuration, and the send. **The first part of slice 3 is built:** the account store, the GitHub adapter and the procedures that link an account (the [`links`](config/links.md) section). A deployment that sets `links` and names an agent with `claims: [github]` now sends `links.github`. **The last slice is built (2026-12-14):** [the lease of the person's GitHub token](person-v1/the-lease.md) and the lease key of each agent. **Not built yet:** the coder's side of ADR 0072, which redeems it.
 - **Defined by:** the orchestrator. **Used by:** agents that must know who the person is, the coder first.
 - **Not the `person` member of [`thread-tools/v1`](thread-tools-v1/the-message.md#the-person-member).** That member is what the person said in the thread. This extension is who the person is.
 
@@ -125,6 +125,10 @@ eyJhbGciOiJFZERTQSIsInR5cCI6InBlcnNvbitqd3QiLCJraWQiOiJrMSJ9.eyJpc3MiOiJodHRwczo
 ```
 
 The tests `crates/identity/tests/vectors.rs` check these exact strings.
+
+## The lease
+
+An agent may lease the person's GitHub token for a few minutes. It needs a lease key and the assertion of a job that runs now. The call is `POST {iss}/thread-tools/{threadId}/person/lease`. The page [the lease](person-v1/the-lease.md) holds the request, the checks, the answer and the refusals.
 
 ## Configuration
 

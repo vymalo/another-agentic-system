@@ -23,13 +23,15 @@ use crate::types::{
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
     INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LimitAppliesTo, LimitOnExceed, LimitResource,
     LimitRule, LimitWindow, Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
-    MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
-    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
-    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_PERSON_ASSERTION_TTL_SECS,
-    MIN_PRESIGN_TTL_SECS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
-    Person, Prompt, Provisioner, ProvisionerCredentials, Push, RetentionAge, RetentionFiles,
-    SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Signup, Surface, ToolServer,
-    ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
+    MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
+    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
+    MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
+    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_TTL_SECS,
+    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
+    MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner,
+    ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
+    ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
+    UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -95,6 +97,10 @@ pub struct Secrets {
     pub person_signing_keys: Vec<PersonSigningKeyValue>,
     /// `links.github.clientSecret`; `None` without the section.
     pub links_github_client_secret: Option<Secret>,
+    /// `person.agents.<id>.leaseKey`, by agent id; an agent that has none has no entry.
+    pub person_lease_keys: BTreeMap<String, Secret>,
+    /// `signup.hook.secret`; `None` without the hook.
+    pub signup_hook_secret: Option<Secret>,
     /// `push.addressKey`; `None` without the section.
     pub push_address_key: Option<Secret>,
     /// `push.webPush.vapidPrivateKey`; `None` without it.
@@ -2358,6 +2364,23 @@ impl Checker<'_> {
             ),
             None => (None, Vec::new()),
         };
+        let person_lease_keys = match &cfg.person {
+            Some(person) => self.person_lease_keys(
+                person,
+                &[
+                    (&thread_tools_secret, "threadTools.secret"),
+                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
+                    (&sharing_secret, "sharing.secret"),
+                    (&sharing_previous_secret, "sharing.previousSecret"),
+                    (&person_subject_key, "person.subjectKey"),
+                    (&internal_token, "server.internal.token"),
+                    (&internal_meter_token, "server.internal.meter"),
+                    (&internal_injector_token, "server.internal.injector"),
+                ],
+                &internal_agent_tokens,
+            ),
+            None => BTreeMap::new(),
+        };
         let links_github_client_secret = match cfg.links.as_ref().and_then(|l| l.github.as_ref()) {
             Some(github) => {
                 let secret = self.resolve(&github.client_secret, "links.github.clientSecret", true);
@@ -2365,6 +2388,33 @@ impl Checker<'_> {
                     && secret.expose().trim().is_empty()
                 {
                     self.invalid("links.github.clientSecret", "the secret is empty");
+                }
+                secret
+            }
+            None => None,
+        };
+        // the secret of the sign-up hook (issue #295): as long as a key, and never the secret of another purpose
+        let signup_hook_secret = match cfg.signup.as_ref().and_then(|s| s.hook.as_ref()) {
+            Some(hook) => {
+                let secret = self.resolve(&hook.secret, "signup.hook.secret", true);
+                if let Some(secret) = &secret {
+                    self.at_least(secret, "signup.hook.secret");
+                    for (other, name) in [
+                        (&thread_tools_secret, "threadTools.secret"),
+                        (&thread_tools_previous_secret, "threadTools.previousSecret"),
+                        (&sharing_secret, "sharing.secret"),
+                        (&sharing_previous_secret, "sharing.previousSecret"),
+                    ] {
+                        if other
+                            .as_ref()
+                            .is_some_and(|o| o.expose() == secret.expose())
+                        {
+                            self.invalid(
+                                "signup.hook.secret",
+                                format!("is the same as {name}: a hook and another purpose are not signed with one key"),
+                            );
+                        }
+                    }
                 }
                 secret
             }
@@ -2453,6 +2503,8 @@ impl Checker<'_> {
             person_subject_key,
             person_signing_keys,
             links_github_client_secret,
+            person_lease_keys,
+            signup_hook_secret,
             push_address_key,
             push_vapid_private_key,
             account_erase_pseudonym_key,
@@ -2622,6 +2674,31 @@ impl Checker<'_> {
                 );
             } else if section.tool_servers[..i].contains(id) {
                 self.invalid(&at, "is listed more than once");
+            }
+        }
+        if let Some(skills) = &section.skills {
+            let skill = skills.max_skill_bytes;
+            let total = skills.max_total_bytes;
+            for (key, value, max) in [
+                ("maxSkillBytes", skill, 16_777_216u32),
+                ("maxTotalBytes", total, 67_108_864u32),
+            ] {
+                let at = format!("cloudAgents.skills.{key}");
+                if let Some(n) = value {
+                    if n < 1024 {
+                        self.invalid(&at, "at least 1024 bytes");
+                    } else if n > max {
+                        self.invalid(&at, format!("at most {max} bytes"));
+                    }
+                }
+            }
+            let skill = skill.unwrap_or(262_144);
+            let total = total.unwrap_or(8_388_608);
+            if skill > total {
+                self.invalid(
+                    "cloudAgents.skills.maxSkillBytes",
+                    "is more than maxTotalBytes: one skill must fit in all of them",
+                );
             }
         }
         if let Some(limit) = &section.limit {
@@ -3156,6 +3233,60 @@ impl Checker<'_> {
         (subject, keys)
     }
 
+    /// The lease keys of `person.agents` (ADR 0064, the last slice): each as long as a key, and never the
+    /// key of another purpose or of another agent. A key that does not resolve is an error naming its
+    /// reference, never its text.
+    fn person_lease_keys(
+        &mut self,
+        person: &Person,
+        others: &[(&Option<Secret>, &str)],
+        internal_agents: &BTreeMap<String, Secret>,
+    ) -> BTreeMap<String, Secret> {
+        let mut keys: BTreeMap<String, Secret> = BTreeMap::new();
+        for (agent, entry) in &person.agents {
+            let Some(reference) = &entry.lease_key else {
+                continue;
+            };
+            let at = format!("person.agents.{}.leaseKey", crate::tree::display_key(agent));
+            let Some(secret) = self.resolve(reference, &at, true) else {
+                continue;
+            };
+            self.at_least(&secret, &at);
+            let clash = others
+                .iter()
+                .find(|(other, _)| {
+                    other
+                        .as_ref()
+                        .is_some_and(|o| o.expose() == secret.expose())
+                })
+                .map(|(_, name)| (*name).to_owned())
+                .or_else(|| {
+                    internal_agents
+                        .iter()
+                        .find(|(_, o)| o.expose() == secret.expose())
+                        .map(|(a, _)| {
+                            format!("server.internal.agents.{}", crate::tree::display_key(a))
+                        })
+                })
+                .or_else(|| {
+                    keys.iter()
+                        .find(|(_, o)| o.expose() == secret.expose())
+                        .map(|(a, _)| {
+                            format!("person.agents.{}.leaseKey", crate::tree::display_key(a))
+                        })
+                });
+            if let Some(name) = clash {
+                self.invalid(
+                    &at,
+                    format!("is the same as {name}: each key has one purpose and one holder"),
+                );
+            } else {
+                keys.insert(agent.clone(), secret);
+            }
+        }
+        keys
+    }
+
     /// `person` (ADR 0064): the address, the ids and the lifetime. The keys are resolved with the
     /// secrets.
     fn person(&mut self, cfg: &Config, person: &Person) {
@@ -3218,6 +3349,14 @@ impl Checker<'_> {
                     "the agent id is empty or has space around it",
                 );
             }
+            if agent.lease_key.is_some()
+                && cfg.links.as_ref().and_then(|l| l.github.as_ref()).is_none()
+            {
+                self.invalid(
+                    format!("person.agents.{id}.leaseKey"),
+                    "needs links.github: a lease is of the token a person linked there",
+                );
+            }
             let mut claims = BTreeSet::new();
             for claim in &agent.claims {
                 if !claims.insert(*claim) {
@@ -3238,6 +3377,30 @@ impl Checker<'_> {
                 "signup.inviteDays",
                 format!("expected 1 to {MAX_SIGNUP_INVITE_DAYS} days"),
             );
+        }
+        if let Some(hook) = &signup.hook {
+            let url_ok = Url::parse(&hook.url).is_ok_and(|u| {
+                u.scheme() == "https"
+                    && u.host_str().is_some_and(|h| !h.is_empty())
+                    && u.username().is_empty()
+                    && u.password().is_none()
+                    && u.fragment().is_none()
+            });
+            if !url_ok {
+                self.invalid(
+                    "signup.hook.url",
+                    "expected an https URL with a host, no user name or password and no fragment",
+                );
+            }
+            if !(MIN_SIGNUP_HOOK_TIMEOUT_MS..=MAX_SIGNUP_HOOK_TIMEOUT_MS).contains(&hook.timeout_ms)
+            {
+                self.invalid(
+                    "signup.hook.timeoutMs",
+                    format!(
+                        "expected {MIN_SIGNUP_HOOK_TIMEOUT_MS} to {MAX_SIGNUP_HOOK_TIMEOUT_MS} milliseconds"
+                    ),
+                );
+            }
         }
         if reads_sub(&cfg.auth) {
             self.invalid(
@@ -3371,14 +3534,14 @@ impl Checker<'_> {
     /// One rule of `limits`: the window, the `onExceed` and the `waitSecs` fit the resource.
     fn limit_rule(&mut self, key: &str, rule: &LimitRule) {
         let windows: &[LimitWindow] = match rule.resource {
-            LimitResource::RunsAtOnce => &[],
+            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         };
         match (windows, rule.window) {
             ([], Some(_)) => self.invalid(
                 format!("{key}.window"),
-                "runsAtOnce has no window: it counts the jobs not finished now",
+                "runsAtOnce, threads and fileStorage have no window: each counts what the person holds now",
             ),
             (allowed, None) if !allowed.is_empty() => self.invalid(
                 format!("{key}.window"),
@@ -3401,11 +3564,13 @@ impl Checker<'_> {
             LimitResource::Messages | LimitResource::Tokens => {
                 &[LimitOnExceed::Refuse, LimitOnExceed::Pause]
             }
+            LimitResource::Threads | LimitResource::FileStorage => &[LimitOnExceed::Refuse],
         };
         if !allowed.contains(&on_exceed) {
             self.invalid(
                 format!("{key}.onExceed"),
-                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause",
+                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads and \
+                 fileStorage take refuse",
             );
         }
         match (on_exceed, rule.wait_secs) {
@@ -3565,6 +3730,15 @@ impl Checker<'_> {
                     "expected an http:// or https:// URL with a host, without credentials, query, fragment or trailing slash",
                 );
             }
+        }
+        if !(MIN_GITHUB_LEASE_TTL_SECS..=MAX_GITHUB_LEASE_TTL_SECS).contains(&github.lease_ttl_secs)
+        {
+            self.invalid(
+                "links.github.leaseTtlSecs",
+                format!(
+                    "expected {MIN_GITHUB_LEASE_TTL_SECS} to {MAX_GITHUB_LEASE_TTL_SECS} seconds"
+                ),
+            );
         }
         let uris = &github.redirect_uris;
         if uris.is_empty() || uris.len() > MAX_LINK_REDIRECT_URIS {

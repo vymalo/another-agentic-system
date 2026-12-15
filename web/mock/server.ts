@@ -43,6 +43,7 @@ import {
   configure as configureDevices,
   type Devices,
   deleteDevice,
+  getNotification,
   getNotificationSettings,
   getThreadNotifications,
   listMyDevices,
@@ -53,7 +54,7 @@ import {
   registerDevice,
   sendTestPush,
 } from "./devices";
-import { FILES, fileHeaders } from "./files";
+import { FILES, fileHeaders, foldArtifacts } from "./files";
 import {
   AGENTS,
   DEV_USER,
@@ -77,6 +78,7 @@ import {
   readPage,
   type Window,
 } from "./history";
+import { MAX_IMPORT_BYTES, readExport } from "./imports";
 import { type BrowserAuthOptions, createIssuer } from "./issuer";
 import {
   completeGithubLink,
@@ -161,6 +163,7 @@ import {
   newSessionsConfig,
   type SessionsConfig,
 } from "./sessions";
+import { teamOf } from "./team-start";
 import {
   addTeam,
   handleTeams,
@@ -2547,6 +2550,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         return reply(res, putNotificationSettings(devices, may, await readBody(req)));
       }
     }
+    if (/^\/api\/me\/notifications\/[^/]+$/.test(path) && method === "GET") {
+      const devices = registryOf(sessionOf(req)).devices;
+      return reply(res, getNotification(devices, holds(meOf(req), "thread.read")));
+    }
     const threadNotifications = /^\/api\/threads\/([^/]+)\/notifications$/.exec(path);
     if (threadNotifications && (method === "GET" || method === "PUT")) {
       const devices = registryOf(sessionOf(req)).devices;
@@ -2813,6 +2820,70 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     const connect = /^\/agui\/threads\/([^/]+)\/connect$/.exec(path);
     if (connect && method === "GET") {
       return connectThread(req, res, url, decodeURIComponent(connect[1] ?? ""));
+    }
+
+    // `POST /api/thread-imports?agentId=&title=` (`importThread`, `thread-import/v1`): the person's own export file
+    // becomes a thread that is `done`, whose log holds one `thread_imported` and no message
+    if (path === "/api/thread-imports" && method === "POST") {
+      const me = meOf(req);
+      if (!holds(me, "thread.write")) return forbid(res, "thread.write");
+      const agentId = url.searchParams.get("agentId") ?? "";
+      const configured = AGENTS.find((a) => a.id === agentId);
+      if (!configured) return problem(res, 400, "Bad Request", "that agent is not listed");
+      const declared = Number(req.headers["content-length"] ?? 0);
+      if (declared > MAX_IMPORT_BYTES) {
+        return problem(res, 413, "Payload Too Large", "the file is too large", "too_large");
+      }
+      const read = readExport(await readBytes(req));
+      if (typeof read === "string") {
+        return read === "too_large"
+          ? problem(res, 413, "Payload Too Large", "the file is too large", "too_large")
+          : problem(res, 400, "Bad Request", `the file is not an import: ${read}`);
+      }
+      const given = (url.searchParams.get("title") ?? "").trim();
+      const title = given !== "" ? given : (read.title ?? "Imported conversation");
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      const created: Thread = {
+        id,
+        owner: me.user,
+        title,
+        target: { agentId: configured.id },
+        state: "done",
+        createdAt: now,
+        updatedAt: now,
+        lastSeq: 0,
+      };
+      addThread(created);
+      append(id, "thread_imported", { type: "user", name: me.user }, {
+        source: "export",
+        title,
+        turns: read.turns,
+        ...(read.omitted > 0 ? { omitted: read.omitted } : {}),
+        ...(read.cut > 0 ? { cut: read.cut } : {}),
+        ...(read.truncated ? { truncated: true } : {}),
+      } as unknown as Event["data"]);
+      return sendJson(res, 200, {
+        threadId: id,
+        turns: read.turns.length,
+        omitted: read.omitted,
+        cut: read.cut,
+        truncated: read.truncated,
+      });
+    }
+
+    // `GET /api/threads/{id}/artifacts` (`listThreadArtifacts`): the files the log names, by name, with their versions
+    const artifactList = /^\/api\/threads\/([^/]+)\/artifacts$/.exec(path);
+    if (artifactList && method === "GET") {
+      const me = meOf(req);
+      if (!holds(me, "artifact.read")) return forbid(res, "artifact.read");
+      const thread = threads.get(decodeURIComponent(artifactList[1] ?? ""));
+      if (!thread || thread.owner !== me.user) return problem(res, 404, "Not found");
+      return sendJson(res, 200, {
+        artifacts: foldArtifacts(events.get(thread.id) ?? []),
+        truncated: false,
+        filesErased: erasedFiles.has(thread.id),
+      });
     }
 
     // `GET /api/threads/{id}/artifacts/{sha256}` (`getArtifact`, ADR 0032): a file of the thread
@@ -3470,9 +3541,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       lead,
       members: names.map((name) => ({
         name,
-        agentId: "adam",
+        agent: "adam",
         role: `the ${name}`,
-        history: "agent-keeps",
       })),
     } as unknown as Event["data"]);
     append(created.id, "turn_started", orchestrator, { member: lead });
@@ -4567,12 +4637,24 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (refused !== undefined) {
         return problem(res, 422, "Unprocessable", refused.detail, refused.code);
       }
+      // a team preset (ADR 0074): the thread is the lead's, and the team is formed in the commit of the first message
+      const team = teamOf(body.forwardedProps, registryOf(sessionOf(req)).teams.items);
+      if (team && "refusal" in team) {
+        return problem(
+          res,
+          team.refusal.status,
+          (team.refusal.body as { title: string }).title,
+          (team.refusal.body as { detail: string }).detail,
+        );
+      }
       const now = new Date().toISOString();
       const created: Thread = {
         id: threadId,
         owner: me.user,
         title: text.slice(0, 60),
-        target: { agentId: agent.id, ...(typeof release === "string" ? { release } : {}) },
+        target: team
+          ? { agentId: team.agentId }
+          : { agentId: agent.id, ...(typeof release === "string" ? { release } : {}) },
         state: "queued",
         createdAt: now,
         updatedAt: now,
@@ -4604,6 +4686,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           ...(tier ? { tier } : {}),
         },
       );
+      if (team) {
+        append(
+          created.id,
+          "team_formed",
+          { type: "system", name: "orchestrator" },
+          team.formed as unknown as Event["data"],
+        );
+      }
       // the creation commit holds the message, then the servers attached with it (ADR 0024)
       setTools(created, tools, { type: "user", name: me.user });
       if (script.gate) gates.set(created.id, script.gate);

@@ -25,6 +25,7 @@ mod fork;
 mod gate;
 mod identity;
 mod ids;
+mod import;
 mod language;
 mod live;
 mod locale;
@@ -96,8 +97,10 @@ pub use child_sessions::{
 };
 pub use cloud_agent::{
     BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind,
-    CloudAgentOffer, CloudAgentState, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS, Tier,
-    TierLimits, ZeroLimit, check_form,
+    CloudAgentOffer, CloudAgentSkill, CloudAgentState, DEFAULT_MAX_SKILL_BYTES,
+    DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS,
+    MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS, MAX_SKILLS, SkillLimits,
+    SkillSummary, Tier, TierLimits, ZeroLimit, check_form,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use delete::{NotDeletable, deletable};
@@ -140,6 +143,11 @@ pub use ids::{
     AccountId, AccountIdError, AgentId, MAX_ACCOUNT_ID_LEN, MAX_AGENT_ID_LEN, ThreadId, UserId,
     is_valid_agent_id,
 };
+pub use import::{
+    EXPORT_FORMAT, EXPORT_VERSION, ImportError, ImportedRole, ImportedTurn, MAX_IMPORT_BYTES,
+    MAX_IMPORT_EVENTS, MAX_IMPORT_TITLE_CHARS, MAX_IMPORT_TURN_BYTES, MAX_IMPORT_TURNS, ReadExport,
+    SOURCE_EXPORT, ThreadImportedData, import_commit, read_export,
+};
 pub use language::{
     INSTRUCTION_UNKNOWN, Lang, Script, ScriptMismatch, detect, instruction_unknown_for,
     script_mismatch, script_mismatch_fixed, scripts_of,
@@ -162,6 +170,7 @@ pub use mission::{
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
+    may_answer as may_answer_notification, may_make_intent as may_make_notification,
 };
 pub use parts::{
     MAX_DATA_BYTES, MAX_DATA_PART_BYTES, MAX_FILE_BYTES, MAX_FILE_PARTS, MAX_FILENAME_BYTES,
@@ -232,7 +241,7 @@ pub use team::{
     StepsCursor, StepsFold, StepsPage, StepsPiece, SummaryCache, SummaryRange, TeamCappedData,
     TeamCheckpointData, TeamCommand, TeamEvent, TeamFormedData, TeamLedger, TeamMember,
     TeamMemberAddedData, TeamMemberInput, TeamMemberRemovedData, TeamPreset, TeamPresetError,
-    TeamPresetId, TeamPresetInput, TeamRefusal, TeamState, TeamSummaryData, TurnEnd,
+    TeamPresetId, TeamPresetInput, TeamRefusal, TeamRoster, TeamState, TeamSummaryData, TurnEnd,
     TurnFinishedData, TurnOutcome, TurnRefusal, TurnStartedData, WrittenEvent, WrittenTurn,
     cut_summary, fan_in_results, fan_out_branches, member_branch, member_results, page_steps,
     read_scope, routed_note, routed_turns, summary_prompt, summary_range, summary_text,

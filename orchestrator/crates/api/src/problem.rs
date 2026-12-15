@@ -69,10 +69,10 @@ pub struct ProblemExt {
     pub field: Option<String>,
     /// `over_limit`: how much of the limit the person used in its window.
     #[serde(rename = "inUse", skip_serializing_if = "Option::is_none")]
-    pub in_use: Option<u32>,
+    pub in_use: Option<u64>,
     /// `over_limit`: the value of the limit.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<u32>,
+    pub max: Option<u64>,
     /// `prompt_signature_invalid` and `prompt_signature_expired` (ADR 0087, decision 7): the reason
     /// the client sees, `invalid` or `expired`. The finer one (`missing`, `malformed`, `mismatch`,
     /// `ahead`) is in the orchestrator's log and never in the response.
@@ -156,7 +156,7 @@ impl Problem {
     pub fn with_cloud_agent_limit(mut self, limit: u32, in_use: u32) -> Self {
         self.ext = Some(Box::new(ProblemExt {
             limit: Some(LimitValue::Count(limit)),
-            in_use: Some(in_use),
+            in_use: Some(u64::from(in_use)),
             ..ProblemExt::default()
         }));
         self
@@ -176,7 +176,7 @@ impl Problem {
     /// The same problem naming the limit the person reached, its value and the current usage
     /// (ADR 0081, decision 4).
     #[must_use]
-    pub fn with_limit(mut self, limit: &str, in_use: u32, max: u32) -> Self {
+    pub fn with_limit(mut self, limit: &str, in_use: u64, max: u64) -> Self {
         self.ext = Some(Box::new(ProblemExt {
             limit: Some(LimitValue::Name(limit.to_owned())),
             in_use: Some(in_use),
@@ -331,12 +331,12 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
 /// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
-/// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` + `Retry-After: 5` |
+/// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 403 `signup_denied` (the operator's hook said no), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` or `signup_hook_unavailable` + `Retry-After: 5` |
 /// | a refusal of the kill switch (`AppError::Block`, issue #295) | 403 `person_blocked` (a person who is blocked starts a thread, sends a message or forks), 404 `kill_switch_disabled`, 409 `already_blocked`, 503 `kill_switch_unavailable` + `Retry-After: 5` |
 /// | a refusal about limits (`AppError::Limits`, issue #282) | 404 `limits_disabled`, 503 `limits_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own API keys (`AppError::ApiKey`, ADR 0083) | 404 `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable`, 503 `api_keys_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
-/// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, or the turn of the month) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
+/// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, a thread past `threads`, a file past `file_storage_bytes`, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, the turn of the month, or a fixed 60 for `threads` and `file_storage_bytes`) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
@@ -907,6 +907,26 @@ mod tests {
                 },
                 429,
                 Some("30"),
+            ),
+            (
+                AppError::LimitReached {
+                    limit: "threads",
+                    in_use: 20,
+                    max: 20,
+                    retry_after: Duration::from_secs(60),
+                },
+                429,
+                Some("60"),
+            ),
+            (
+                AppError::LimitReached {
+                    limit: "file_storage_bytes",
+                    in_use: 1_000,
+                    max: 1_000,
+                    retry_after: Duration::from_secs(60),
+                },
+                429,
+                Some("60"),
             ),
             (AppError::Contended, 503, Some("1")),
             (AppError::Store(StoreError::VersionConflict), 503, Some("1")),

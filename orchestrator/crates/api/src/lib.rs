@@ -42,6 +42,7 @@ mod extract;
 mod files;
 mod handoffs;
 mod host;
+mod imports;
 pub mod limiter;
 mod links;
 mod metrics;
@@ -687,6 +688,10 @@ pub fn router_with_surfaces<P: Ports>(
                     get(devices::get_settings::<P>).put(devices::put_settings::<P>),
                 )
                 .route(
+                    "/api/me/notifications/{notificationId}",
+                    get(devices::get_notification::<P>),
+                )
+                .route(
                     "/api/threads/{threadId}/notifications",
                     get(devices::get_thread::<P>).put(devices::put_thread::<P>),
                 )
@@ -779,9 +784,14 @@ pub fn router_with_surfaces<P: Ports>(
             get(routes::export_thread::<P>),
         )
         .route(
+            "/api/threads/{thread_id}/artifacts",
+            get(artifacts::list_artifacts::<P>),
+        )
+        .route(
             "/api/threads/{thread_id}/artifacts/{sha256}",
             get(artifacts::get_artifact::<P>),
         )
+        .route("/api/thread-imports", post(imports::import_thread::<P>))
         .route(
             "/api/threads/{thread_id}/attachments",
             post(attachments::upload_attachment::<P>),

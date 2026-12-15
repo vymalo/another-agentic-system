@@ -21,6 +21,11 @@ pub struct PersonSettings {
     pub issuer: Arc<IdentityIssuer>,
     /// The claims each named agent may be told.
     pub policy: IdentityPolicy,
+    /// The lease key of each agent that has one (`person.agents.<id>.leaseKey`), and how long a lease
+    /// lasts (`links.github.leaseTtlSecs`). Empty without a key.
+    pub lease_keys: Vec<(AgentId, SecretString)>,
+    /// How long a lease of a person's token lasts.
+    pub lease_ttl: Duration,
 }
 
 impl fmt::Debug for PersonSettings {
@@ -30,6 +35,15 @@ impl fmt::Debug for PersonSettings {
             .field("ttl_secs", &self.issuer.ttl().as_secs())
             .field("keys", self.issuer.keys())
             .field("policy", &self.policy)
+            .field(
+                "lease_agents",
+                &self
+                    .lease_keys
+                    .iter()
+                    .map(|(agent, _)| agent.as_str())
+                    .collect::<Vec<_>>(),
+            )
+            .field("lease_ttl_secs", &self.lease_ttl.as_secs())
             .finish()
     }
 }
@@ -84,9 +98,32 @@ impl PersonSettings {
                 }),
             );
         }
+        let lease_keys = valid
+            .secrets
+            .person_lease_keys
+            .iter()
+            .map(|(agent, key)| {
+                (
+                    AgentId::new(agent.clone()),
+                    SecretString::from(key.expose().to_owned()),
+                )
+            })
+            .collect();
+        let lease_ttl = Duration::from_secs(
+            valid
+                .config
+                .links
+                .as_ref()
+                .and_then(|links| links.github.as_ref())
+                .map_or(orch_config::DEFAULT_GITHUB_LEASE_TTL_SECS, |github| {
+                    github.lease_ttl_secs
+                }),
+        );
         Ok(Some(PersonSettings {
             issuer: Arc::new(issuer),
             policy,
+            lease_keys,
+            lease_ttl,
         }))
     }
 }

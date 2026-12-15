@@ -661,6 +661,27 @@
       ],
       "type": "object"
     },
+    "CloudAgentSkills": {
+      "additionalProperties": false,
+      "description": "The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131 (amendment 14): the default is the recommended 256 KiB, and a deployment may change it.",
+      "properties": {
+        "maxSkillBytes": {
+          "description": "The most bytes of one skill, its description, text and files together: 1 KiB to 16 MiB. Absent: 262144 (256 KiB).",
+          "format": "uint32",
+          "maximum": 16777216,
+          "minimum": 1024,
+          "type": "integer"
+        },
+        "maxTotalBytes": {
+          "description": "The most bytes of all the skills of one cloud agent: 1 KiB to 64 MiB, not less than `maxSkillBytes`. Absent: 8388608 (8 MiB).",
+          "format": "uint32",
+          "maximum": 67108864,
+          "minimum": 1024,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "CloudAgents": {
       "additionalProperties": false,
       "description": "A person's own cloud agents (ADR 0131). **Off unless the section is present.**",
@@ -685,6 +706,10 @@
           "maxItems": 32,
           "minItems": 1,
           "type": "array"
+        },
+        "skills": {
+          "$ref": "#/$defs/CloudAgentSkills",
+          "description": "The sizes of a Kombi's skills (ADR 0131, amendment 14). **Absent: the code's defaults**, 256 KiB for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here."
         },
         "toolServers": {
           "description": "The ids of the `toolServers` a form may name, at most 64. Absent: none.",
@@ -1257,7 +1282,9 @@
       "enum": [
         "runsAtOnce",
         "messages",
-        "tokens"
+        "tokens",
+        "threads",
+        "fileStorage"
       ],
       "type": "string"
     },
@@ -1373,6 +1400,14 @@
         "clientSecret": {
           "$ref": "#/$defs/SecretRef",
           "description": "The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and the revocation, and is in no response, log or table."
+        },
+        "leaseTtlSecs": {
+          "default": 600,
+          "description": "Seconds a lease of the person's access token lasts, 60 to 3600 (default 600; ADR 0064, the last slice). A coder that redeems a lease may use the token until then and asks again after. The token is refreshed first when it would end sooner. It is used only when an agent has a `person.agents.<id>.leaseKey`.",
+          "format": "uint64",
+          "maximum": 3600,
+          "minimum": 60,
+          "type": "integer"
         },
         "redirectUris": {
           "description": "The pages of the client the browser may come back to, 1 to 8: `https`, or `http` on a loopback IP literal (a desktop app's listener). A request to start a link names one of them, exactly. Each is also a callback URL of the GitHub App.",
@@ -1534,6 +1569,10 @@
             "$ref": "#/$defs/PersonClaim"
           },
           "type": "array"
+        },
+        "leaseKey": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The key this agent redeems the lease of a person's GitHub token with (ADR 0064, the last slice): a secret of at least 32 bytes, sent as `Authorization: Bearer` to `POST /thread-tools/{threadId}/person/lease` with the person's assertion. **Never the same as another key of the file.** Absent: the agent cannot lease a token. It needs `links.github`."
         }
       },
       "type": "object"
@@ -2388,6 +2427,10 @@
       "additionalProperties": false,
       "description": "The sign-up gate (issue #295). The section as a whole is off until it is written.",
       "properties": {
+        "hook": {
+          "$ref": "#/$defs/SignupHook",
+          "description": "The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and admits them only when it says `allow`."
+        },
         "inviteDays": {
           "default": 14,
           "description": "How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14).",
@@ -2402,6 +2445,33 @@
           "description": "How people are let in. Default `invite_only`, the only value."
         }
       },
+      "type": "object"
+    },
+    "SignupHook": {
+      "additionalProperties": false,
+      "description": "`signup.hook` (issue #295): the operator's verification hook, called when the gate admits a person. The request is signed with HMAC-SHA256 and carries the person's e-mail address and the identity provider's subject, never a token. A hook that fails, times out or answers badly refuses the sign-up with 503 (it fails closed).",
+      "properties": {
+        "secret": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The secret the request is signed with: a reference, never a value, at least 32 bytes (`openssl rand -hex 32`)."
+        },
+        "timeoutMs": {
+          "default": 3000,
+          "description": "How long the whole call may take, 100 to 10000 milliseconds (default 3000).",
+          "format": "uint64",
+          "maximum": 10000,
+          "minimum": 100,
+          "type": "integer"
+        },
+        "url": {
+          "description": "The one URL that is called: `https`, with a host, no user name or password and no fragment. No redirect is followed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "secret"
+      ],
       "type": "object"
     },
     "SignupMode": {

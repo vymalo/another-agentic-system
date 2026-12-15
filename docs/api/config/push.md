@@ -19,7 +19,7 @@ The section needs the Cargo feature `push-webpush`, which is **on by default**. 
 | `push.webPush.vapidPrivateKey` | **secret**. The VAPID private key: the 32 octets of a P-256 private scalar as base64url without padding, as `npx web-push generate-vapid-keys` prints it. The public half is derived from it and served to the web | now |
 | `push.webPush.subject` | The contact of RFC 8292 section 2.1: a `mailto:` or an `https:` URI of at most 256 characters, none a control character or a double quote | now |
 
-`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_seven_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
+`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_nine_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
 
 **The dispatcher that sends** (slice N3c) is built. It runs in a process that runs workers (`all`, `worker`), which builds the same vault and the Web Push sender from `push.webPush`. A process that serves routes (`all`, `control-plane`) builds it for the devices and the presence of the streams. A `worker` therefore needs the `push` section, `secrets` and its keys as well. A worker without `push` finishes a `notify` row as skipped and sends nothing. There is no new key.
 
@@ -50,6 +50,7 @@ The devices are served as [CrateStack procedures](../chat-rpc.md), not as REST (
 | `sendTestPush` | `POST /api/me/devices/{deviceId}/test` | Sends one push of kind `test` to the device, now and in one try. It has no thread and lives 60 seconds. At most five in a burst, then one every 12 seconds, per person and per process |
 | `getNotificationSettings` | `GET /api/me/notification-settings` | `{level, language}`. `all` and `en` until the person changes them |
 | `putNotificationSettings` | `PUT /api/me/notification-settings` | Replaces them. `level` is `all`, `needs_you` or `off`. `language` is `en`, and `en` when left out |
+| `getNotification` | `GET /api/me/notifications/{notificationId}` | `{id, kind, thread, count, at}`: the caller's own notification, never a word of the thread. Another person's, one that never was and one that expired are the same 404 |
 | `getThreadNotifications` | `GET /api/threads/{threadId}/notifications` | `{level}`. `inherit` until the person sets one. A thread that is not theirs is a 404 |
 | `putThreadNotifications` | `PUT /api/threads/{threadId}/notifications` | Sets `all`, `needs_you`, `off` or `inherit`, and answers it |
 

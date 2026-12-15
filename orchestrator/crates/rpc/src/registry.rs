@@ -264,6 +264,7 @@ pub mod chat_table {
         unary send_test_push = "sendTestPush" Post "/api/me/devices/{deviceId}/test" query [] headers [] body false;
         unary get_notification_settings = "getNotificationSettings" Get "/api/me/notification-settings" query [] headers [] body false;
         unary put_notification_settings = "putNotificationSettings" Put "/api/me/notification-settings" query [] headers [] body true;
+        unary get_notification = "getNotification" Get "/api/me/notifications/{notificationId}" query [] headers [] body false;
         unary get_thread_notifications = "getThreadNotifications" Get "/api/threads/{threadId}/notifications" query [] headers [] body false;
         unary put_thread_notifications = "putThreadNotifications" Put "/api/threads/{threadId}/notifications" query [] headers [] body true;
         unary list_my_api_keys = "listMyApiKeys" Get "/api/me/api-keys" query [] headers [] body false;
@@ -298,9 +299,11 @@ pub mod chat_table {
         unary list_branches = "listBranches" Get "/api/threads/{threadId}/branches" query [] headers [] body false;
         unary search_threads = "searchThreads" Post "/api/search/threads" query [] headers [] body true;
         file export_thread = "exportThread" Get "/api/threads/{threadId}/export" query [] headers ["webRevision" => "X-Web-Revision"] body false;
+        unary list_thread_artifacts = "listThreadArtifacts" Get "/api/threads/{threadId}/artifacts" query [] headers [] body false;
         file read_artifact = "readArtifact" Get "/api/threads/{threadId}/artifacts/{sha256}" query ["download"] headers [] body false;
         file read_shared_artifact = "readSharedArtifact" Get "/api/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
         upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;
+        upload import_thread = "importThread" Post "/api/thread-imports" query ["agentId", "title"] headers [] body false;
         upload upload_file = "uploadFile" Post "/api/files/{threadId}" query [] headers [] body false;
         file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
         unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;

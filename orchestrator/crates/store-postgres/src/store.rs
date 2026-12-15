@@ -105,6 +105,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0065_team_summary.sql",
         "0066_person_profiles.sql",
         "0067_api_key_authentication.sql",
+        "0068_thread_import.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2497,6 +2498,16 @@ impl ThreadStore for PgStore {
         .collect()
     }
 
+    async fn count_threads(&self, owner: &UserId) -> Result<u64, StoreError> {
+        let row = query("SELECT COUNT(*) AS n FROM threads WHERE owner = $1")
+            .bind(owner.as_str())
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_err)?;
+        let n: i64 = row.try_get("n").map_err(store_err)?;
+        Ok(u64::try_from(n).unwrap_or(0))
+    }
+
     async fn messages_since(
         &self,
         owner: &UserId,
@@ -3235,7 +3246,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 67);
+        assert_eq!(migrator.migrations().len(), 68);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

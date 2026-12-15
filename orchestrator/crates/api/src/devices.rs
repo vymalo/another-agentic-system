@@ -10,6 +10,7 @@
 //! | `DELETE /api/me/devices/{deviceId}` | `deleteDevice` | `thread.read` | 204 |
 //! | `POST /api/me/devices/{deviceId}/test` | `sendTestPush` | `thread.read` | 202 |
 //! | `GET`, `PUT /api/me/notification-settings` | `getNotificationSettings`, `putNotificationSettings` | `thread.read` | 200 `{level, language}` |
+//! | `GET /api/me/notifications/{notificationId}` | `getNotification` | `thread.read` | 200 `{id, kind, thread, count, at}` |
 //! | `GET`, `PUT /api/threads/{threadId}/notifications` | `getThreadNotifications`, `putThreadNotifications` | `thread.read` | 200 `{level}` |
 //!
 //! **No answer carries an address**, and no request is echoed: the body of a registration holds an endpoint and
@@ -24,7 +25,9 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{DeviceRefusal, DeviceRegistration, DeviceSubscription};
-use orch_ports::{Channel, Device, DeviceId, Platform, Ports, Principal};
+use orch_ports::{
+    Channel, Device, DeviceId, NotificationId, Platform, Ports, Principal, notify_kind_word,
+};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -214,6 +217,40 @@ fn settings_view(settings: &orch_ports::NotificationSettings) -> SettingsView {
         level: settings.level.as_str(),
         language: settings.language.as_str().to_owned(),
     }
+}
+
+/// Contract `NotificationView`: what a push said, and nothing the thread says: no title, no word, no agent.
+#[derive(Serialize)]
+struct NotificationView {
+    id: String,
+    kind: &'static str,
+    thread: String,
+    count: u32,
+    at: String,
+}
+
+/// `GET /api/me/notifications/{notificationId}` (`getNotification`): `{id, kind, thread, count, at}`. A
+/// notification of another person, one that never was, one that expired and an id that is not one are the same
+/// 404. 404 `notifications_disabled` on a deployment that sends no push.
+pub(crate) async fn get_notification<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let id = uuid::Uuid::parse_str(&id)
+        .map(NotificationId)
+        .map_err(|_| orch_app::AppError::NotFound)?;
+    let n = Box::pin(state.app.notification(&principal, id)).await?;
+    Ok(no_store(
+        StatusCode::OK,
+        NotificationView {
+            id: n.id.to_string(),
+            kind: notify_kind_word(n.kind),
+            thread: n.thread.0.to_string(),
+            count: n.count,
+            at: n.at.to_string(),
+        },
+    ))
 }
 
 /// `GET /api/threads/{threadId}/notifications` (`getThreadNotifications`): `{level}`; `inherit` until the

@@ -3858,6 +3858,7 @@ dependencies = [
  "orch-prompt-envelope",
  "orch-rpc",
  "orch-sdk",
+ "orch-signup-hook",
  "orch-surface-agui",
  "orch-svg-clean",
  "reqwest",
@@ -3895,6 +3896,7 @@ dependencies = [
  "orch-ports",
  "orch-push-webpush",
  "orch-schedules",
+ "orch-signup-hook",
  "orch-thread-token",
  "orch-user-tools",
  "orch-workers",
@@ -4540,6 +4542,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-signup-hook"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
+ "jiff 0.2.37",
+ "orch-cell",
+ "orch-signup-hook",
+ "reqwest",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "orch-store-postgres"
 version = "0.1.0"
 dependencies = [
@@ -4680,6 +4702,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "subtle",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -4882,6 +4905,7 @@ dependencies = [
  "orch-secrets-openbao",
  "orch-secrets-pg",
  "orch-signed-request",
+ "orch-signup-hook",
  "orch-store-postgres",
  "orch-surface-agui",
  "orch-surface-mcp",

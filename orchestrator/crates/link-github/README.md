@@ -32,10 +32,10 @@ It is the web application flow of a GitHub App, with PKCE `S256`. The GitHub App
 
 The HTTP client follows no redirect, uses no proxy of the environment and times out. The addresses of GitHub come from the configuration, which is the operator's.
 
-## Not here yet
+## The lease
 
-The lease of a token to a thread's tool is slice 4 of ADR 0064. It is `POST /thread-tools/{threadId}/person/lease`. It will use the refresh in this crate. It is not built.
+`GithubLinks::lease(owner, ttl, now)` hands out the person's access token for `ttl` (the last slice of ADR 0064). It refreshes the token first when it would end within `ttl` or within the 2-minute margin. So the lease, which ends at `now + ttl`, is never longer than the token. A person with no link is `NotLinked`. A link that needs the person again, or a refresh GitHub refuses, is `NeedsRelink`, and the refusal marks the link. GitHub being down for a refresh is `ProviderUnavailable`, and the link stays. The checks of who may ask are the application's (`App::lease_github_token`) and the route's (`POST /thread-tools/{threadId}/person/lease` of `orch-surface-thread-tools`). The flow knows only the owner. The token is in the answer and in no log, error or `Debug`.
 
 ## Tests
 
-`cargo test -p orch-link-github` runs `tests/flow.rs` against a mock GitHub, an `axum` server on a loopback port, over the in-memory stores. It covers link, refresh, unlink and both revocations. It covers the refusals and the foreign state. A sentinel token must be in no error, `Debug` or log line.
+`cargo test -p orch-link-github` runs `tests/flow.rs` against a mock GitHub, an `axum` server on a loopback port, over the in-memory stores. It covers link, refresh, the lease, unlink and both revocations. It covers the refusals and the foreign state. A sentinel token must be in no error, `Debug` or log line.

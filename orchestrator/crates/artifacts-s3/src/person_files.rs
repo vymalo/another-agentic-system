@@ -199,4 +199,17 @@ impl PersonFiles for S3PersonFiles {
     async fn delete_account(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
         self.delete_under(&self.under([account.as_str()])).await
     }
+
+    async fn account_bytes(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
+        let prefix = self.under([account.as_str()]);
+        // The meta of an S3 file is an attribute of its object: each listed object is one file.
+        self.artifacts
+            .store
+            .list(Some(&prefix))
+            .try_fold(0_u64, |sum, object| {
+                futures::future::ready(Ok(sum.saturating_add(object.size)))
+            })
+            .await
+            .map_err(|e| map_error(e, "measured"))
+    }
 }

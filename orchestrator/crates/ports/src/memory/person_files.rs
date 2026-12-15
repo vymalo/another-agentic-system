@@ -109,6 +109,17 @@ impl PersonFiles for MemoryPersonFiles {
     async fn delete_account(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
         Ok(self.remove_where(|key| key.account() == account))
     }
+
+    async fn account_bytes(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
+        Ok(self.objects.with(|state| {
+            state
+                .iter()
+                .filter(|(key, _)| key.account() == account)
+                .fold(0_u64, |sum, (_, stored)| {
+                    sum.saturating_add(stored.meta.size)
+                })
+        }))
+    }
 }
 
 impl MemoryPersonFiles {

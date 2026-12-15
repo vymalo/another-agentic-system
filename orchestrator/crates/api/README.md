@@ -25,6 +25,9 @@ others. A file leaves as a stream of `FileFrame` and arrives as `Bytes`; the con
 `orch-app`, which decides the permission, the owner, the size and the type. The tests are in `tests/files.rs`, `tests/attachments.rs`,
 `tests/artifacts.rs` and `tests/downloads.rs`.
 
+`listThreadArtifacts` (`GET /api/threads/{threadId}/artifacts`, `artifacts::list_artifacts`) lists the files a thread's log names, by name, with their versions
+([`docs/api/artifact-versions-v1.md`](../../../docs/api/artifact-versions-v1.md)). `App::thread_artifacts` reads and folds the log. The tests are in `tests/thread_artifacts.rs`.
+
 Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` is outside it. CrateStack negotiates CBOR, JSON and compact keys itself. The public side is `/public/rpc`. Its forwarded requests pass through `shared::guard` with the path of the handler. The limiter keys a link by the token in that path, and puts the stream permit in the request. So a call is charged once. Every answer at `/rpc/...` is
 `Cache-Control: private, no-store`.
 
@@ -113,7 +116,7 @@ These sections of it are not on this page:
 
 A key is also a credential. `src/auth.rs` sends `Authorization: Bearer ak_…` to `App::authenticate_api_key` instead of the token authenticator, with the call boxed. A bad key is a 401 `invalid_token` with one fixed detail, and a store that is down is a 503. The key needs no DPoP proof. `tests/api_key_auth.rs` runs this over HTTP and [API keys as credentials](../../../docs/api/api-keys.md) says it for readers.
 
-`src/devices.rs` holds the handlers behind the procedures `listMyDevices` (`GET /api/me/devices`), `registerDevice` (`POST /api/me/devices`) and `deleteDevice` (`DELETE /api/me/devices/{deviceId}`), served as procedures (ADR 0133). Slice N3d adds `sendTestPush` (`POST /api/me/devices/{deviceId}/test`). `TEST_PUSH_LIMITS` limits it per person to five, then one every 12 s, with 429 `rate_limited`. It also adds `getNotificationSettings` and `putNotificationSettings` (`/api/me/notification-settings`). Last come `getThreadNotifications` and `putThreadNotifications` (`/api/threads/{threadId}/notifications`). The body of a registration holds an endpoint and two keys. It is read without serde's messages. An unknown member is refused without being named. Every refusal of a body is a fixed sentence. No answer holds an address. `AppError::Device` is a 404 `notifications_disabled`, 409 `too_many_devices`, 422 (`invalid_endpoint`, `channel_unavailable`, `invalid_level`, `invalid_language`), 409 (`no_sealed_address`, `device_gone`, `push_refused`) or 503 (`notifications_unavailable`, `push_unavailable`) with `Retry-After`. `getConfig` gains `notifications: {channels, vapidPublicKey}` when the deployment sends push. The tests are in `tests/devices.rs`.
+`src/devices.rs` holds the handlers behind the procedures `listMyDevices` (`GET /api/me/devices`), `registerDevice` (`POST /api/me/devices`) and `deleteDevice` (`DELETE /api/me/devices/{deviceId}`), served as procedures (ADR 0133). Slice N3d adds `sendTestPush` (`POST /api/me/devices/{deviceId}/test`). `TEST_PUSH_LIMITS` limits it per person to five, then one every 12 s, with 429 `rate_limited`. It also adds `getNotificationSettings` and `putNotificationSettings` (`/api/me/notification-settings`). Then `getNotification` (`GET /api/me/notifications/{notificationId}`: the caller's own, a 404 for another person's and after expiry). Last come `getThreadNotifications` and `putThreadNotifications` (`/api/threads/{threadId}/notifications`). The body of a registration holds an endpoint and two keys. It is read without serde's messages. An unknown member is refused without being named. Every refusal of a body is a fixed sentence. No answer holds an address. `AppError::Device` is a 404 `notifications_disabled`, 409 `too_many_devices`, 422 (`invalid_endpoint`, `channel_unavailable`, `invalid_level`, `invalid_language`), 409 (`no_sealed_address`, `device_gone`, `push_refused`) or 503 (`notifications_unavailable`, `push_unavailable`) with `Retry-After`. `getConfig` gains `notifications: {channels, vapidPublicKey}` when the deployment sends push. The tests are in `tests/devices.rs`.
 
 ## Erasing an account (ADR 0098)
 
@@ -128,7 +131,7 @@ A key is also a credential. `src/auth.rs` sends `Authorization: Bearer ak_…` t
 `src/cloud_agents.rs` holds the handlers behind the procedures `listMyCloudAgents` (`GET /api/cloud-agents`), `getCloudAgentOffer` (`GET /api/cloud-agents/offer`), `createCloudAgent` (`POST /api/cloud-agents`), `updateCloudAgent` (`PUT /api/cloud-agents/{id}`) and `deleteCloudAgent` (`DELETE /api/cloud-agents/{id}`). The handlers stay unmounted, like every other handler of the chat API. A create, an update and a delete run in a task of their own. Every answer is `no-store`. `AppError::CloudAgent` answers one of these:
 
 - 404 `cloud_agents_off` or `cloud_agent_not_found`.
-- 422 `cloud_agent_invalid`, with `field` and `rule` (`empty`, `too_long`, `control_character`, `line_break`, `not_offered`, `too_many`, or `frontmatter`: the instructions open a `---` frontmatter block).
+- 422 `cloud_agent_invalid`, with `field` and `rule` (`empty`, `too_long`, `control_character`, `line_break`, `not_offered`, `too_many`, `format`, `duplicate`, or `frontmatter`). `frontmatter` means the instructions, or a skill's text, open a `---` frontmatter block. A skill's field is `skills[<index>].name`, `.description`, `.text` or `.files[<path>]`. A request body may hold twice the offer's `maxTotalBytes` of skills, and the offer answers `skills: {maxSkills, maxSkillBytes, maxTotalBytes}`.
 - 409 `cloud_agent_limit`, with `limit` and `inUse`, or 409 `cloud_agent_busy`.
 - 503 with `Retry-After` when the platform is unavailable.
 - 500 for anything else.
@@ -137,7 +140,7 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 
 ## The sign-up gate (issue #295)
 
-`src/signup.rs` holds the handlers behind `createInvitation` (`POST /api/admin/invitations`), `listInvitations` (`GET /api/admin/invitations`), `revokeInvitation` (`DELETE /api/admin/invitations/{invitationId}`) and `redeemInvitation` (`POST /api/me/invitation`). The first three need `admin`. The token is in the answer of `createInvitation` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `signup_disabled` (404), `signup_closed` (403, from the gate when a person starts a run), `invitation_invalid` (403), `too_many_invitations` (409) and `signup_unavailable` (503). `tests/signup.rs` runs them over HTTP. The contract is [`docs/api/signup.md`](../../../docs/api/signup.md).
+`src/signup.rs` holds the handlers behind `createInvitation` (`POST /api/admin/invitations`), `listInvitations` (`GET /api/admin/invitations`), `revokeInvitation` (`DELETE /api/admin/invitations/{invitationId}`) and `redeemInvitation` (`POST /api/me/invitation`). The first three need `admin`. The token is in the answer of `createInvitation` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `signup_disabled` (404), `signup_closed` (403, from the gate when a person starts a run), `invitation_invalid` (403), `too_many_invitations` (409) and `signup_unavailable` (503). The operator's hook adds `signup_denied` (403) and `signup_hook_unavailable` (503). `tests/signup.rs` runs them over HTTP. The contract is [`docs/api/signup.md`](../../../docs/api/signup.md).
 
 ## The kill switch (issue #295)
 
@@ -146,3 +149,5 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 ## The limit profiles (issue #282)
 
 `src/profiles.rs` holds the handlers behind `assignProfile` (`POST /api/admin/limit-profiles/assign`), `unassignProfile` (`POST /api/admin/limit-profiles/unassign`) and `listProfileAssignments` (`GET /api/admin/limit-profiles`). All three need `admin`; the person's key is in the body. Without a `limits` section each answers 404 `limits_disabled`.
+
+`importThread` (`POST /api/thread-imports`, `imports::import_thread`) reads the file as the body, stops at `MAX_IMPORT_BYTES` (`413`, `too_large`) and calls `App::import_thread`. The tests are in `tests/thread_import.rs`.

@@ -27,6 +27,7 @@ pub mod tier;
 mod user_tools;
 mod workers;
 
+pub use app::ImportedThread;
 pub use app::RetentionStats;
 pub use app::{
     AGENT_NAME_WAIT, AgentDescription, AgentList, App, AppConfig, ApplyOutcome, BranchView,
@@ -44,6 +45,9 @@ pub use app::{
     is_api_key_bearer,
 };
 pub use app::{
+    ARTIFACT_LIST_WINDOW, ThreadArtifact, ThreadArtifactVersion, ThreadArtifacts, fold_artifacts,
+};
+pub use app::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
     MIN_PSEUDONYM_KEY_BYTES,
 };
@@ -53,7 +57,8 @@ pub use app::{
     address_digest,
 };
 pub use app::{
-    AttachmentRefusal, LinkFlows, LinkSettings, LinkView, MyLinks, PersonFile, StoredAttachment,
+    AttachmentRefusal, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks,
+    PersonFile, StoredAttachment,
 };
 pub use app::{
     BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,
@@ -70,8 +75,8 @@ pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_ro
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agents::{
-    CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService, CloudAgentSettings,
-    CloudAgentView, OfferedModel, OfferedToolServer,
+    CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,
+    CloudAgentService, CloudAgentSettings, CloudAgentView, OfferedModel, OfferedToolServer,
 };
 pub use directory::{AgentDirectory, AgentEntry};
 pub use dispatcher::{

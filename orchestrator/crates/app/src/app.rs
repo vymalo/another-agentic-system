@@ -25,6 +25,10 @@ mod forks;
 pub use attachments::{AttachmentRefusal, StoredAttachment};
 mod person_files;
 pub use person_files::PersonFile;
+mod thread_artifacts;
+pub use thread_artifacts::{
+    ARTIFACT_LIST_WINDOW, ThreadArtifact, ThreadArtifactVersion, ThreadArtifacts, fold_artifacts,
+};
 mod delete;
 pub use delete::{DeleteStats, LateSource};
 mod downloads;
@@ -32,10 +36,12 @@ pub use downloads::{DownloadMode, DownloadModeError, ReadableFile};
 mod echo;
 pub use echo::TierStats;
 mod history;
+mod import;
 mod load;
 mod messages;
 mod reads;
 mod threads;
+pub use import::ImportedThread;
 mod tools;
 pub use history::{HistorySettings, HistoryStats};
 pub use load::{LoadStats, PoolProbe, PoolReading, SubscriberGuard};
@@ -81,7 +87,7 @@ pub use devices::{
 };
 pub use identity::{IdentitySettings, LinkSource};
 pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
-pub use links::{LinkFlows, LinkSettings, LinkView, MyLinks};
+pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks};
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
