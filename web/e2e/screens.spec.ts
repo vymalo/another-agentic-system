@@ -1693,6 +1693,14 @@ for (const scheme of ["light", "dark"] as const) {
       await startThread(page, "Fix the redirect loop after signing in");
       await expect(badge(page)).toHaveText("Done", { timeout: 20_000 });
       await conversation(page).getByRole("button", { name: "Read aloud" }).hover();
+      // The tooltip is the hover state in the still. It opens on the pointer's move, a frame or more after `hover()` returns,
+      // and then fades in: a still taken before it mounts has no tooltip (a fixed 120550 px of 1296000 differ). Wait for it
+      // to be there, then for its fade to end (`shot` waits for the animations that exist when it looks, so the tooltip
+      // must exist first).
+      const tip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: "Read aloud" });
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveAttribute("data-state", /open/);
+      await animationsDone(page);
       await shot(page, "read-aloud", { hovering: true });
     });
 
