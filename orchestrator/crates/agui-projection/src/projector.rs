@@ -634,9 +634,11 @@ fn is_active(state: ThreadState) -> bool {
     match state {
         // A run stays open while the thread is verified (ADR 0018).
         ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => true,
-        ThreadState::Blocked | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-            false
-        }
+        ThreadState::Blocked
+        | ThreadState::Idle
+        | ThreadState::Done
+        | ThreadState::Failed
+        | ThreadState::Cancelled => false,
     }
 }
 
@@ -2584,7 +2586,9 @@ impl Projector {
                 ),
                 None => self.close_run(RunClose::Interrupt, ev.seq, out),
             },
-            ThreadState::Done => self.close_run(RunClose::Success, ev.seq, out),
+            // An idle team's run ends well: the thread waits for the person, and its state says
+            // `idle` in the snapshot, so a client tells it from a finished job.
+            ThreadState::Idle | ThreadState::Done => self.close_run(RunClose::Success, ev.seq, out),
             ThreadState::Failed => {
                 let failure = self.failure.clone().unwrap_or(Failure {
                     message: "the thread failed".to_owned(),
@@ -3826,7 +3830,7 @@ impl Projector {
                     code: CODE_DELIVERY_FAILED,
                 }))
             }
-            ThreadState::Done => RunClose::Success,
+            ThreadState::Idle | ThreadState::Done => RunClose::Success,
             ThreadState::Cancelled => RunClose::Cancelled,
             ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => return,
         };
