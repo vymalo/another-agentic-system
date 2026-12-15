@@ -41,6 +41,7 @@ use crate::parts::MessagePart;
 use crate::pick::ModelPick;
 use crate::prompt_signature::SignedPrompt;
 use crate::reasoning::{AgentReasoningData, bound_reasoning};
+use crate::run_limit::{RunTerms, StopFacts};
 use crate::share::{ShareLevel, ShareNonce, ThreadSharedData, ThreadUnsharedData};
 use crate::step::{StepReport, StepSource, record_step};
 use crate::suggestions::{ThreadSuggestedData, check_suggestions};
@@ -781,6 +782,20 @@ pub enum Input {
         /// The agent that ran it, for the actor of the answer.
         agent: AgentId,
     },
+    /// `input`, a message of the person, accepted under the terms their limits give it
+    /// (`docs/api/limits.md`): the run it starts may be deferred to the turn of a window, and the job is
+    /// held to the token allowance the person has. Decided as `input` is; the terms are added to the job and
+    /// to the log in the same commit. A deployment with no `limits` section never sends one.
+    WithTerms {
+        /// What the person's limits make of the run.
+        terms: RunTerms,
+        /// The message.
+        input: Box<Input>,
+    },
+    /// A running job reached the person's token allowance, read at a safe point (between two model calls)
+    /// by the dispatcher. The job is stopped as the person's Stop stops it: the reason is logged, and the
+    /// task is asked to cancel. One for a job that is not running, or stopped already, changes nothing.
+    LimitStopped(StopFacts),
 }
 
 impl Input {
@@ -803,6 +818,8 @@ impl Input {
             Input::VerifierReported { .. } => "verifier report",
             Input::VerifierFailed { .. } => "verifier failure",
             Input::TimerFired(_) => "timer",
+            Input::WithTerms { .. } => "message with limit terms",
+            Input::LimitStopped(_) => "limit stop",
             Input::Rename { .. } => "rename",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
@@ -1340,6 +1357,36 @@ pub(crate) fn entered(state: ThreadState) -> Command {
         Actor::system(),
         EventBody::ThreadState(ThreadStateData { state }),
     )
+}
+
+/// A stop wins over the text a Stop & send held: the person wants the job over, not continued.
+fn clear_after_stop(job: &mut Job) {
+    job.after_stop = None;
+    job.after_stop_signed_prompt = None;
+    job.after_stop_client = None;
+    job.after_stop_subject = None;
+    job.after_stop_edge_client = None;
+    job.after_stop_mentions.clear();
+    job.after_stop_tier = None;
+    job.after_stop_tier_cap = None;
+    job.after_stop_locale = None;
+    job.after_stop_pick = None;
+}
+
+/// Puts the terms of the person's limits on the job a message started or continued, and in the log. The job
+/// is deferred only when the message sends the agent a delegation: a message steered into a running job starts
+/// nothing to defer.
+fn apply_terms(job: &mut Job, cmds: &mut Vec<Command>, terms: &RunTerms) {
+    job.token_cap = terms.token_cap.clone();
+    if let Some(deferral) = &terms.defer
+        && cmds.iter().any(|c| matches!(c, Command::Delegate { .. }))
+    {
+        job.deferred_until = Some(deferral.until);
+        cmds.push(append(
+            Actor::system(),
+            EventBody::RunLimited(deferral.event()),
+        ));
+    }
 }
 
 fn error_event(message: &str, retryable: bool) -> Command {
@@ -2057,6 +2104,15 @@ pub fn start_thread(
                 cmds,
             ))
         }
+        // the first message of the thread, accepted under the terms of the person's limits
+        Input::WithTerms {
+            terms,
+            input: first,
+        } => {
+            let (mut snapshot, mut cmds) = start_thread(gate, first)?;
+            apply_terms(&mut snapshot.job, &mut cmds, terms);
+            Ok((snapshot, cmds))
+        }
         other => transition(&Snapshot::queued(gate), other),
     }
 }
@@ -2131,6 +2187,17 @@ fn decide(
     job: &mut Job,
     input: &Input,
 ) -> Result<(ThreadState, Vec<Command>), TransitionError> {
+    // A message accepted under the terms of the person's limits is decided as the message is; the terms
+    // are added to the job and to the log after.
+    if let Input::WithTerms {
+        terms,
+        input: inner,
+    } = input
+    {
+        let (next, mut cmds) = decide(state, job, inner)?;
+        apply_terms(job, &mut cmds, terms);
+        return Ok((next, cmds));
+    }
     // what a helper session allows its person (ADR 0072, S3)
     if matches!(
         input,
@@ -2362,21 +2429,37 @@ fn decide(
             tier,
             tier_cap,
         } => approval(state, job, user, call_id, decision, *tier, *tier_cap),
+        // Never reached: handled before the match.
+        Input::WithTerms { .. } => Ok((state, vec![])),
+        Input::LimitStopped(facts) => match state {
+            // Stopped as the person's Stop stops it: the task is asked to cancel, and the thread ends
+            // `cancelled`, which the next message resumes as any stopped thread. The reason is logged first.
+            ThreadState::Queued | ThreadState::Working if !job.limit_stopped => {
+                job.limit_stopped = true;
+                clear_after_stop(job);
+                Ok((
+                    state,
+                    vec![
+                        append(Actor::system(), EventBody::RunLimited(facts.event())),
+                        Command::RequestCancel { job: job.number },
+                    ],
+                ))
+            }
+            ThreadState::Queued
+            | ThreadState::Working
+            | ThreadState::Blocked
+            | ThreadState::Verifying
+            | ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
+        },
         Input::Cancel { .. } => match state {
             ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => {
                 // The person pressed Stop while a Stop & send was landing: they want it over,
                 // not continued. The text they sent stays in the log and is never sent
                 // (ADR 0036, row 9).
-                job.after_stop = None;
-                job.after_stop_signed_prompt = None;
-                job.after_stop_client = None;
-                job.after_stop_subject = None;
-                job.after_stop_edge_client = None;
-                job.after_stop_mentions.clear();
-                job.after_stop_tier = None;
-                job.after_stop_tier_cap = None;
-                job.after_stop_locale = None;
-                job.after_stop_pick = None;
+                clear_after_stop(job);
                 Ok((state, vec![Command::RequestCancel { job: job.number }]))
             }
             // The agent's task is over, so there is nothing to ask it to cancel: the thread is

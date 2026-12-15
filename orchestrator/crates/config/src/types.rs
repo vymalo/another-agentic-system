@@ -212,6 +212,12 @@ pub struct Config {
     /// `person_blocked` before any thread, message or fork is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kill_switch: Option<KillSwitch>,
+    /// A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which
+    /// agents may read and write them. **Off unless the section is written**: absent, no store is read, no
+    /// note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may
+    /// write notes, and every agent still has no grant until the person gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<PersonMemory>,
     /// What one person may use (issue #282): rules over runs at once, messages and tokens, by role, group or
     /// person, and named profiles an operator assigns. **Off unless the section is written**: absent, nothing is
     /// limited, no store is read and the assignment procedures answer 404 `limits_disabled`. Present, even as `{}`
@@ -3020,6 +3026,13 @@ pub struct SignupHook {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
 
+/// A person's memory (ADR 0091). The section as a whole is off until it is written, and it has no key
+/// today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added
+/// without changing the file's shape. The limits (200 notes of 1,024 bytes) are the contract's, not keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonMemory {}
+
 /// What a rule limits (issue #282). The names are the meters'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -3198,6 +3211,20 @@ pub struct PushWebPush {
     /// or an `https:` URI of at most 256 characters, none a control character or a double quote.
     #[schemars(length(min = 8, max = 256))]
     pub subject: String,
+    /// **For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says
+    /// that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when
+    /// `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.
+    #[serde(default)]
+    pub test_only: bool,
+    /// **For a development or test stack only.** Exact host names (`mock-push`, never an address or a `*.`
+    /// entry) that the egress guard of ADR 0046 lets a push endpoint name even when they resolve to a private
+    /// address: the one host of a mock push service on the stack's own network. Default none. **Refused unless
+    /// `testOnly` is `true`**, and refused when `server.environment` is `production`. The guard is not weakened
+    /// for any other host: `https` is still required, and every other private, loopback and link-local address
+    /// is still refused. At most 8 entries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 8))]
+    pub test_only_egress_allow: Vec<String>,
 }
 
 /// The most redirect addresses `links.github.redirectUris` lists.

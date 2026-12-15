@@ -292,3 +292,51 @@ fn a_vapid_key_and_subject_are_checked() {
         VapidError::BadSubject
     );
 }
+
+#[tokio::test]
+async fn the_test_only_allowance_names_one_host_and_the_guard_still_refuses_every_other() {
+    // ADR 0046 (draft amendment): `push.webPush.testOnlyEgressAllow` becomes an allow entry for the exact
+    // host name, and nothing else of the guard moves.
+    let thread = ThreadId(Uuid::now_v7());
+    let to = |endpoint: &str| {
+        DeviceAddress::new(endpoint, Some(DeviceKeys::new(UA_PUBLIC, AUTH).unwrap())).unwrap()
+    };
+    // without the allowance a host that is loopback is refused, and nothing is connected to
+    let plain = WebPushSender::new(
+        Vapid::generate(common::SUBJECT).unwrap(),
+        EgressPolicy::new(),
+    )
+    .unwrap();
+    assert_eq!(
+        plain
+            .send(&to("https://localhost:1/x"), &push(PushKind::Done, thread))
+            .await,
+        Err(PushError::Refused)
+    );
+    // with it the named host passes the guard: the send is a refused connection (port 1), a retry, not
+    // a refusal of the guard
+    let allowing = EgressPolicy::from_lists(["localhost"], std::iter::empty::<&str>()).unwrap();
+    let sender = WebPushSender::new(Vapid::generate(common::SUBJECT).unwrap(), allowing).unwrap();
+    let got = sender
+        .send(&to("https://localhost:1/x"), &push(PushKind::Done, thread))
+        .await;
+    assert!(matches!(got, Err(PushError::Retry { .. })), "{got:?}");
+    // any other private host, an address, a plain `http` URL and a name that is not listed stay refused
+    for endpoint in [
+        "https://127.0.0.1:1/x",
+        "https://10.0.0.5/x",
+        "https://169.254.169.254/latest",
+        "https://[::1]:1/x",
+        "https://other.localhost:1/x",
+        "http://localhost:1/x",
+        "https://push.example.test/x",
+    ] {
+        assert_eq!(
+            sender
+                .send(&to(endpoint), &push(PushKind::Done, thread))
+                .await,
+            Err(PushError::Refused),
+            "{endpoint}"
+        );
+    }
+}

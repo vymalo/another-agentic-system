@@ -1,4 +1,4 @@
-//! `RateLimiter` over Postgres: a token bucket per key in `rate_buckets`, shared by every replica (migration `0072`).
+//! `RateLimiter` over Postgres: a token bucket per key in `rate_buckets`, shared by every replica (migration `0073`).
 //!
 //! - **A take is one statement**, `INSERT … ON CONFLICT (key) DO UPDATE`. The row is locked by the upsert, so of any
 //!   number of takes that race on a key, in this process or another, each sees the tokens the one before left.

@@ -175,6 +175,20 @@ userToolServers:
     allowHttp: true
     allow: [mock-mcp-search, "*.strangers.test"]
 
+# Push notifications (ADR 0077, docs/api/config/push.md, dev/notify-e2e.sh): a person registers a device (a browser's Web Push subscription) and the
+# orchestrator pushes to it when a thread waits for them or ends. The addresses are sealed in the store of `secrets` above. The keys are dummies of
+# compose.yaml (`PUSH_ADDRESS_KEY`, `PUSH_VAPID_KEY`). The push service here is `mock-push` (dev/mock-push), https with the stack's own CA, on the
+# compose network, so its name resolves to a private address, which the egress guard of ADR 0046 refuses. `testOnly` says this is a development stack
+# (refused in production) and `testOnlyEgressAllow` names that one host: the guard is as strict as ever for every other. The orchestrator logs a
+# warning at startup while they are set. Take the section out and the routes of the devices are 404 `notifications_disabled`.
+push:
+  addressKey: { env: PUSH_ADDRESS_KEY }
+  webPush:
+    vapidPrivateKey: { env: PUSH_VAPID_KEY }
+    subject: mailto:dev@example.com
+    testOnly: true
+    testOnlyEgressAllow: [mock-push]
+
 # Deleting an account (ADR 0098, docs/api/config/account.md, dev/account-e2e.sh): a person who holds `account.delete` (the role `eraser` below; no other
 # role does) erases everything of theirs with `deleteAccount`. The counts of their usage stay, under a pseudonym made with the key `ACCOUNT_PSEUDONYM_KEY`
 # (a dummy of compose.yaml), for `keepDays`. Every role checks the section, so every role gets the variable. Take the section out and the procedure is

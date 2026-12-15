@@ -397,18 +397,26 @@ async fn refuse_is_403_allowance_spent_and_pause_is_a_429_hold_until_the_month_t
     let w = World::new();
     let on = app(&w, Some(pause), &store);
     spend(&w, &alice(), 150).await;
-    let error = start(&on, &alice()).await.unwrap_err();
-    let AppError::LimitReached {
-        limit,
-        in_use,
-        max,
-        retry_after,
-    } = error
-    else {
-        panic!("{error:?}");
+    // `pause` does not refuse: the first message is accepted now, and the log says when the run starts
+    // (the turn of the UTC month), `docs/api/limits.md`
+    let Creation::Created { thread, events } = start(&on, &alice()).await.unwrap() else {
+        panic!("a new thread");
     };
-    assert_eq!((limit, in_use, max), ("tokens_per_month", 150, 100));
-    assert!(retry_after.as_secs() >= 1 && retry_after.as_secs() <= 31 * 86_400);
+    assert_eq!(thread.state, ThreadState::Queued);
+    let held: Vec<_> = events
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::RunLimited(d) => Some(d.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(held.len(), 1, "{events:?}");
+    assert_eq!(held[0].action, orch_core::RunLimitAction::Deferred);
+    assert_eq!(held[0].limit, "tokens_per_month");
+    assert_eq!((held[0].in_use, held[0].max), (150, 100));
+    let until = held[0].until.expect("a start time");
+    assert!(until > jiff::Timestamp::now());
+    assert_eq!(thread.job.deferred_until, Some(until));
 }
 
 #[tokio::test]

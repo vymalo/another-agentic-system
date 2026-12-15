@@ -53,6 +53,10 @@ type Schemas = {
   DeviceView: Absent<M.DeviceView>;
   MyDevices: Absent<M.MyDevices>;
   ApiKeyView: Absent<M.ApiKeyView>;
+  Memory: Absent<M.Memory>;
+  MemoryList: Absent<M.MemoryList>;
+  MemoryGrant: Absent<M.MemoryGrant>;
+  MemorySettings: Absent<M.MemorySettings>;
   CreatedApiKey: Absent<M.CreatedApiKey>;
   MyApiKeys: Absent<M.MyApiKeys>;
   RegisteredDevice: Absent<M.RegisteredDevice>;

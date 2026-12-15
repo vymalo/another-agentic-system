@@ -103,7 +103,7 @@ macro_rules! thread_store_conformance {
             ui_catalog_event_by_digest agent_step_roundtrip thread_titled_roundtrip
             title_rows_are_unordered_and_roundtrip thread_described_roundtrip
             notify_rows_are_enqueued_without_touching_the_thread
-            thread_suggested_roundtrip
+            thread_suggested_roundtrip run_limited_roundtrip
             a_fork_starts_with_the_description_it_is_given
             inbox_dedupes_by_source_and_key inbox_claims_are_leases_and_lapse
             inbox_claimers_never_share_a_row inbox_parks_and_rearms_in_one_commit
@@ -1040,6 +1040,7 @@ macro_rules! memory_note_store_conformance {
             concurrent_saves_never_pass_the_limit
             concurrent_saves_of_one_id_have_one_winner
             deleting_an_account_erases_its_memory_and_nobody_elses
+            an_edit_replaces_the_words_and_keeps_the_rest another_person_never_edits_a_note
         );
     };
     (@cases $make:path; $($case:ident)*) => {

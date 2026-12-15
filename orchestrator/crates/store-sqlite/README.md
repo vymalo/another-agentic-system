@@ -167,3 +167,5 @@ Migration `0028_person_profiles` adds the table `person_profiles`, and `SqliteSt
 Migration `0030_thread_import` adds the event kind `thread_imported` to the check on `events` (`thread-import/v1`), the SQLite form of Postgres `0068`.
 
 Migration `0031_answer_reports` adds the table `answer_reports`, the SQLite form of the Postgres table, and `SqliteStore` implements the four answer-report methods of `ThreadStore` over it.
+
+Migration `0034_run_limited` adds the event kind `run_limited` to the check on `events`. It is the SQLite form of Postgres `0072`. The kind records a run a limit deferred or stopped (`docs/api/limits.md`).

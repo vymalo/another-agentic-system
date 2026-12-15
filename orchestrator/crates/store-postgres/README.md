@@ -76,7 +76,7 @@ No row is rewritten. `PgPendingAuthorizations` keeps the target as that text.
 
 Migration `0058_usage_kept` adds `usage_tasks.keep_until` and a partial index on it (ADR 0098). `pseudonymise_erased` puts the rows of an erased person that name no thread under a pseudonym, and sets the time. `sweep_kept` deletes the rows whose time has come, in batches, with `SKIP LOCKED`.
 
-Migration `0072_rate_buckets` adds the table `rate_buckets` and `PgRateLimiter` implements `RateLimiter` over it (`src/rate_limit.rs`, ADR 0064 amendment). A row is a token bucket. It has the key, the tokens left and the caller's millisecond of the last take. It also says whether that take got its token and when the row expires. A take is one `INSERT ... ON CONFLICT DO UPDATE` that refills by the caller's clock, so replicas that race on one key cannot both take the last token. The same statement deletes up to 20 rows whose `expires_at` (the database's clock plus two minutes at each take) has passed, with `SKIP LOCKED`. Nothing of a person is in a row. Tests: `tests/rate_limit.rs` and the conformance in `tests/conformance.rs`.
+Migration `0073_rate_buckets` adds the table `rate_buckets` and `PgRateLimiter` implements `RateLimiter` over it (`src/rate_limit.rs`, ADR 0064 amendment). A row is a token bucket. It has the key, the tokens left and the caller's millisecond of the last take. It also says whether that take got its token and when the row expires. A take is one `INSERT ... ON CONFLICT DO UPDATE` that refills by the caller's clock, so replicas that race on one key cannot both take the last token. The same statement deletes up to 20 rows whose `expires_at` (the database's clock plus two minutes at each take) has passed, with `SKIP LOCKED`. Nothing of a person is in a row. Tests: `tests/rate_limit.rs` and the conformance in `tests/conformance.rs`.
 
 Migration `0057_account_links` adds the table `account_links` and `PgAccountLinks` implements `AccountLinks` over it
 (`src/account_links.rs`, ADR 0064, slice 3a of sys#279). A row has the person (`owner`), the provider, the provider's id of the
@@ -126,3 +126,5 @@ Migration `0066_person_profiles` adds the table `person_profiles`, and `PgProfil
 Migration `0068_thread_import` adds the event kind `thread_imported` to the check on `events.kind` (`thread-import/v1`).
 
 Migration `0069_answer_reports` adds the table `answer_reports` (the reports on an answer, with the question and the answer text, kept 90 days). `PgStore` implements the four `ThreadStore` methods over it; the sweep locks with `SKIP LOCKED` as the inbox sweep does.
+
+Migration `0072_run_limited` adds the event kind `run_limited` to the check on `events.kind` (a run a limit deferred or stopped, `docs/api/limits.md`). The deferral itself is the job ledger's `deferred_until` and the delegation row's `next_attempt_at`: no column.
