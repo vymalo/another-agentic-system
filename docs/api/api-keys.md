@@ -53,6 +53,6 @@ The 401 is the same for every bad key, so it never says whether a key once exist
 
 ## How a key is kept
 
-The store holds the SHA-256 digest of the key, never the key. Each key has 256 random bits, so a plain digest is enough. The store also holds the roles mode, the kept roles of a `snapshot` key (a `follow` key keeps none), the scopes and the time of the last use.
+The store holds the SHA-256 digest of the key, never the key. Each key has 256 random bits, so a plain digest is enough. The store also holds the roles mode and the scopes. It holds the kept roles of a `snapshot` key. A `follow` key keeps none. It holds the time of the last use.
 
 The orchestrator records the last use at most once an hour for each key. A failure to record it never fails the request.
