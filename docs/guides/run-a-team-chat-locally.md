@@ -102,7 +102,7 @@ Press **Continue**, or:
 rpc decideCheckpoint threadId="$THREAD" checkpoint:=1 body:='{"decision":"continue"}'
 ```
 
-The chat ends `done` and the floor is yours again. Continue starts no turn.
+The chat is `idle` and the floor is yours again. The web says "Idle": the job is over and the work is not finished ([Running a team's turns](../api/team-dispatch-v1.md#settling-the-thread)). Continue starts no turn.
 
 ## Read the log
 

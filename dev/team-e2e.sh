@@ -22,7 +22,7 @@
 #     the mock got one message for the planner, told who the team is;
 #   * `decideHandoff` (approve) writes `handoff_decided`, starts the writer, whose last line hands on to the reviewer (proposal 2); a second approve
 #     starts the reviewer, whose `[checkpoint: ...]` line writes `team_checkpoint` (checkpoint 1, with its reason) and proposes no third hand-off;
-#   * `decideCheckpoint` (continue) writes the person's answer, and the thread ends `done`;
+#   * `decideCheckpoint` (continue) writes the person's answer, and the thread ends `idle`;
 #   * each member got exactly one message, and no member another's;
 #   * the AG-UI stream holds the `vymalo.team` card (lead and members), the `vymalo.handoff` cards (the first ends `approved`), the
 #     `vymalo.checkpoint` card (`continued`), and the lead's turn carries `metadata["vymalo.member"]`; the log holds each member's words.
@@ -224,7 +224,7 @@ expect "the thread is blocked on the checkpoint" "$(wait_state "$thread" blocked
 echo "== the person continues the checkpoint"
 expect "decideCheckpoint continue answers with the number" \
   "$(rpc decideCheckpoint threadId="$thread" checkpoint:=1 body:='{"decision":"continue"}' 2>"$tmp/err" | jq -r '"\(.checkpoint) \(.decision)"')" "1 continue"
-expect "the thread ends done: the floor is the person's" "$(wait_state "$thread" "done")" "done"
+expect "the thread ends idle: the floor is the person's" "$(wait_state "$thread" idle)" "idle"
 log "$thread"
 expect "the person's answer is the second team_checkpoint, with a decision" \
   "$(jq -r '[.events[] | select(.kind == "team_checkpoint")] | map(if .data.decision != null then "decided" else "asked" end) | join(",")' "$tmp/log.json")" "asked,decided"

@@ -5,5 +5,8 @@ id: 2
 data: {"jsonrpc":"2.0","id":"{{rpcId}}","result":{"statusUpdate":{"taskId":"{{taskId}}","contextId":"{{ctxId}}","status":{"state":"TASK_STATE_WORKING","timestamp":"{{now}}"}}}}
 
 id: 3
+data: {"jsonrpc":"2.0","id":"{{rpcId}}","result":{"message":{"messageId":"{{taskId}}-words","contextId":"{{ctxId}}","taskId":"{{taskId}}","role":"ROLE_AGENT","parts":[{"text":"Plan: write the notes for version 2, then have them reviewed.\n@writer Write the release notes for version 2 from this plan."}]}}}
+
+id: 4
 data: {"jsonrpc":"2.0","id":"{{rpcId}}","result":{"statusUpdate":{"taskId":"{{taskId}}","contextId":"{{ctxId}}","status":{"state":"TASK_STATE_COMPLETED","timestamp":"{{now}}","message":{"messageId":"{{taskId}}-completed","role":"ROLE_AGENT","parts":[{"text":"Plan: write the notes for version 2, then have them reviewed.\n@writer Write the release notes for version 2 from this plan."}]}}}}}
 
