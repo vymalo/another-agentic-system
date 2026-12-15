@@ -45,7 +45,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
 }
 
 #[tokio::test]
-async fn the_token_the_key_and_the_assertion_are_in_no_log() {
+async fn the_token_the_key_the_assertion_and_the_renewal_handle_are_in_no_log() {
     let captured = Captured::default();
     let subscriber = tracing_subscriber::fmt()
         .with_env_filter(orch_log_filter::env_filter(Some("trace")))
@@ -88,6 +88,42 @@ async fn the_token_the_key_and_the_assertion_are_in_no_log() {
         assert_eq!(response.status(), wanted);
         answers.push_str(&response.text().await.unwrap());
     }
+    // a renewal, with the handle the lease answered, and a handle that is no good
+    let granted: serde_json::Value = {
+        double.answer(Answer::Token);
+        let response = h
+            .http
+            .post(format!("{}{}", h.base, lease_path(thread)))
+            .header("Content-Type", "application/json")
+            .header("Authorization", format!("Bearer {CODER_KEY}"))
+            .body(json!({ "assertion": proof }).to_string())
+            .send()
+            .await
+            .unwrap();
+        response.json().await.unwrap()
+    };
+    let handle = granted["renewal"].as_str().unwrap().to_owned();
+    for (key, sent, wanted) in [
+        (CODER_KEY, handle.as_str(), StatusCode::OK),
+        (REVIEWER_KEY, handle.as_str(), StatusCode::FORBIDDEN),
+        (CODER_KEY, "not.a.handle", StatusCode::FORBIDDEN),
+    ] {
+        let response = h
+            .http
+            .post(format!(
+                "{}{}",
+                h.base,
+                orch_surface_thread_tools::renew_path(thread)
+            ))
+            .header("Content-Type", "application/json")
+            .header("Authorization", format!("Bearer {key}"))
+            .body(json!({ "renewal": sent }).to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), wanted);
+        answers.push_str(&response.text().await.unwrap());
+    }
     // the one answer that carries the token does
     assert!(answers.contains(TOKEN));
     let logs = captured.text();
@@ -96,7 +132,13 @@ async fn the_token_the_key_and_the_assertion_are_in_no_log() {
         "the canary is found: the capture works"
     );
     assert_eq!(logs.matches(TOKEN).count(), 1, "only the canary:\n{logs}");
-    for secret in [CODER_KEY, REVIEWER_KEY, proof.as_str(), "alice@example.com"] {
+    for secret in [
+        CODER_KEY,
+        REVIEWER_KEY,
+        proof.as_str(),
+        handle.as_str(),
+        "alice@example.com",
+    ] {
         assert!(!logs.contains(secret), "a secret is in the logs:\n{logs}");
     }
     assert!(logs.contains("a lease of a person's GitHub token was handed out"));

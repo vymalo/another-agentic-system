@@ -1224,6 +1224,59 @@
       ],
       "type": "string"
     },
+    "LeaseRateLimit": {
+      "additionalProperties": false,
+      "description": "`links.github.leaseRateLimit`: the store of the lease routes' token buckets (the `RateLimiter` port).",
+      "properties": {
+        "backend": {
+          "$ref": "#/$defs/LeaseRateLimitBackend",
+          "default": "memory",
+          "description": "`memory` (default): the memory of each process, for development, tests and one replica; a restart empties it. `postgres`: the orchestrator's own database (table `rate_buckets`), one statement per request. `redis`: the Redis of `redis`, one script per request."
+        },
+        "redis": {
+          "$ref": "#/$defs/LeaseRateLimitRedis",
+          "description": "The Redis the buckets are kept in. Needed with `backend: redis`, refused with another backend."
+        }
+      },
+      "type": "object"
+    },
+    "LeaseRateLimitBackend": {
+      "description": "The store `links.github.leaseRateLimit.backend` names.",
+      "enum": [
+        "memory",
+        "postgres",
+        "redis"
+      ],
+      "type": "string"
+    },
+    "LeaseRateLimitRedis": {
+      "additionalProperties": false,
+      "description": "`links.github.leaseRateLimit.redis`: the Redis of the buckets.",
+      "properties": {
+        "caFile": {
+          "description": "The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default roots. Absent: the default roots.",
+          "type": "string"
+        },
+        "cluster": {
+          "default": false,
+          "description": "The URL is a seed node of a Redis cluster (default false).",
+          "type": "boolean"
+        },
+        "prefix": {
+          "default": "orchestrator:lease:",
+          "description": "The prefix of the keys (default `orchestrator:lease:`), no space. Give the Redis user of this process write access to it.",
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
     "LimitAppliesTo": {
       "description": "Whom a rule is for: exactly one of the three. The most specific rule wins: person, then group, then role, then the rules that name nobody (the default).",
       "oneOf": [
@@ -1400,6 +1453,29 @@
         "clientSecret": {
           "$ref": "#/$defs/SecretRef",
           "description": "The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and the revocation, and is in no response, log or table."
+        },
+        "leaseRateLimit": {
+          "$ref": "#/$defs/LeaseRateLimit",
+          "default": {
+            "backend": "memory"
+          },
+          "description": "Where the count of `leaseRatePerMinute` is kept (default `memory`: each replica counts for itself). `postgres` and `redis` share one count between replicas (ADR 0064 amendment)."
+        },
+        "leaseRatePerMinute": {
+          "default": 30,
+          "description": "The most requests, lease and renewal together, one agent's lease key may make in a minute, 1 to 600 (default 30; ADR 0064 amendment). More is `429` with `Retry-After`. Requests that present no known key share one bucket of the same size. The count is kept in the memory of each replica.",
+          "format": "uint32",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "leaseRenewMaxSecs": {
+          "default": 14400,
+          "description": "Seconds after its first lease that a coder may go on renewing it without a fresh assertion, 0 to 86400 (default 14400; ADR 0064 amendment). **0 turns renewal off**: the lease answer carries no renewal handle and a job that outlives its assertion cannot lease again. A renewal is refused after this time, and always when the lease it renews has ended, the job is over or the person unlinked.",
+          "format": "uint64",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
         },
         "leaseTtlSecs": {
           "default": 600,

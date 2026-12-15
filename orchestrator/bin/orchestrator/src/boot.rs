@@ -99,6 +99,7 @@ fn surface_routes<P: orch_ports::Ports>(
     sse_keepalive: Duration,
     sse_lifetime: Duration,
     cfg: &Config,
+    lease_limiter: &LeaseLimiter,
 ) -> Result<SurfaceRoutes, ConfigError> {
     match surface {
         #[cfg(feature = "surface-agui")]
@@ -177,10 +178,10 @@ fn surface_routes<P: orch_ports::Ports>(
             })
         }
         #[cfg(feature = "surface-thread-tools")]
-        Surface::ThreadTools => thread_tools_routes(app, cfg),
+        Surface::ThreadTools => thread_tools_routes(app, cfg, lease_limiter),
         #[cfg(not(feature = "surface-thread-tools"))]
         Surface::ThreadTools => {
-            let _ = (app, cfg);
+            let _ = (app, cfg, lease_limiter);
             Err(ConfigError::SurfaceNotCompiled {
                 surface: surface.name(),
                 feature: surface.feature(),
@@ -245,6 +246,7 @@ fn mcp_routes<P: orch_ports::Ports>(
 fn thread_tools_routes<P: orch_ports::Ports>(
     app: &Arc<App<P>>,
     cfg: &Config,
+    lease_limiter: &LeaseLimiter,
 ) -> Result<SurfaceRoutes, ConfigError> {
     // Only reachable with the surface mounted, which the configuration reads the settings for.
     let settings = cfg
@@ -277,13 +279,23 @@ fn thread_tools_routes<P: orch_ports::Ports>(
                     .map(|(agent, key)| (agent.clone(), key.expose_secret().to_owned())),
                 person.lease_ttl,
             )
+            .map(|lease| lease.with_renewal(person.lease_renew_max))
+            .and_then(|lease| lease.with_rate_per_minute(person.lease_rate_per_minute))
             .map_err(|e| ConfigError::Invalid {
                 var: "person.agents",
                 reason: e.to_string(),
             })?;
+            // Where the count is kept: the store `links.github.leaseRateLimit` names, built once at start (`lease_limiter`).
+            let lease = match lease_limiter {
+                Some(store) => lease.with_rate_limiter(Arc::clone(store)),
+                None => lease,
+            };
             tracing::info!(
                 agents = person.lease_keys.len(),
                 ttl_secs = person.lease_ttl.as_secs(),
+                renew_max_secs = person.lease_renew_max.as_secs(),
+                rate_per_minute = person.lease_rate_per_minute,
+                rate_limit = lease_rate_limit_name(&person.lease_rate_limit),
                 "agents with a lease key may redeem a person's GitHub token for a job they run"
             );
             config.with_github_lease(lease)
@@ -934,6 +946,69 @@ async fn run_routes(
     Ok(Some((listener, router)))
 }
 
+/// Where the lease routes keep the count of their rate limit: `None` is the memory of each process, which the route builds itself.
+type LeaseLimiter = Option<Arc<dyn orch_ports::RateLimiter>>;
+
+/// The name of a store, for the log line that says what is served.
+#[cfg(feature = "surface-thread-tools")]
+fn lease_rate_limit_name(settings: &crate::config::LeaseRateLimitSettings) -> &'static str {
+    match settings {
+        crate::config::LeaseRateLimitSettings::Memory => "memory",
+        crate::config::LeaseRateLimitSettings::Postgres => "postgres",
+        crate::config::LeaseRateLimitSettings::Redis(_) => "redis",
+    }
+}
+
+/// The store of the lease routes' token buckets (`links.github.leaseRateLimit`, ADR 0064 amendment), for a process that
+/// serves the routes of agents that hold a lease key. PostgreSQL is the orchestrator's own pool; Redis is connected once.
+///
+/// # Errors
+/// A configuration error (exit 78) naming the key, never a value, when the Redis cannot be reached or its CA file read.
+async fn lease_limiter(cfg: &Config, store: &PgStore) -> anyhow::Result<LeaseLimiter> {
+    use crate::config::LeaseRateLimitSettings;
+    use secrecy::ExposeSecret as _;
+    let Some(person) = cfg
+        .person
+        .as_ref()
+        .filter(|person| !person.lease_keys.is_empty() && cfg.role.runs_control_plane())
+    else {
+        return Ok(None);
+    };
+    Ok(match &person.lease_rate_limit {
+        LeaseRateLimitSettings::Memory => None,
+        LeaseRateLimitSettings::Postgres => Some(Arc::new(
+            orch_store_postgres::PgRateLimiter::from_pool(store.pool().clone()),
+        )),
+        LeaseRateLimitSettings::Redis(redis) => {
+            let ca = redis
+                .ca_file
+                .as_ref()
+                .map(|path| {
+                    std::fs::read(path).map_err(|e| {
+                        ConfigError::Document(vec![format!(
+                            "links.github.leaseRateLimit.redis.caFile: cannot read {path}: {e}"
+                        )])
+                    })
+                })
+                .transpose()?;
+            let limiter = orch_rate_limit_redis::RedisRateLimiter::connect(
+                redis.url.expose_secret(),
+                &redis.prefix,
+                Duration::from_secs(2),
+                ca,
+                redis.cluster,
+            )
+            .await
+            .map_err(|_| {
+                ConfigError::Document(vec![
+                    "links.github.leaseRateLimit.redis.url: cannot connect to the Redis".to_owned(),
+                ])
+            })?;
+            Some(Arc::new(limiter))
+        }
+    })
+}
+
 /// The agents' listener and its router (ADR 0122), when the configuration has
 /// `server.agentListener` and this role serves routes: the thread-tools endpoint and **nothing
 /// else** — no resource API, no probe and no identity layer, so a stamp sent here is never read.
@@ -942,6 +1017,7 @@ async fn run_routes(
 async fn agent_routes(
     cfg: &Config,
     app: &Arc<App<Stack>>,
+    lease_limiter: &LeaseLimiter,
 ) -> anyhow::Result<Option<(AgentListener, Router)>> {
     let Some(addr) = cfg.agent_listen else {
         return Ok(None);
@@ -958,6 +1034,7 @@ async fn agent_routes(
         api.sse_keepalive,
         api.sse_lifetime,
         cfg,
+        lease_limiter,
     )?;
     // The certificate is read before the port is bound: a file that cannot be used stops the
     // process here, naming the key, and not at the first agent's call.
@@ -1200,6 +1277,7 @@ fn control_plane_router(
     cfg: &Config,
     app: &Arc<App<Stack>>,
     bound: SocketAddr,
+    lease_limiter: &LeaseLimiter,
 ) -> Result<Router, ConfigError> {
     // What the web signs in with (ADR 0054): the issuer is the one the tokens say, `auth.jwt.issuer`.
     let browser_auth = match (&cfg.auth.browser, &cfg.auth.jwt) {
@@ -1274,7 +1352,16 @@ fn control_plane_router(
         .surfaces
         .iter()
         .filter(|&&surface| !(surface == Surface::ThreadTools && cfg.agent_listen.is_some()))
-        .map(|&surface| surface_routes(surface, app, api.sse_keepalive, api.sse_lifetime, cfg))
+        .map(|&surface| {
+            surface_routes(
+                surface,
+                app,
+                api.sse_keepalive,
+                api.sse_lifetime,
+                cfg,
+                lease_limiter,
+            )
+        })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(orch_api::router_with_surfaces(
         Arc::clone(app),
@@ -1477,7 +1564,10 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // decision 5). Bound here, with everything else that can fail, before any component starts.
     let run_routes = run_routes(&cfg, &store).await?;
     // The agents' listener, when the configuration has one (ADR 0122), bound here for the same reason.
-    let agent_routes = agent_routes(&cfg, &app).await?;
+    // Where the lease routes keep their count (`links.github.leaseRateLimit`): connected here, so that a Redis that cannot
+    // be reached stops the process naming the key, and not at the first agent's call.
+    let lease_limiter = lease_limiter(&cfg, &store).await?;
+    let agent_routes = agent_routes(&cfg, &app, &lease_limiter).await?;
     let grace = Some(cfg.shutdown_grace);
     let host = Host::new(cfg.role)
         .control_plane_drain(grace)
@@ -1487,7 +1577,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // (see below), through this token.
     let probes_stop = CancellationToken::new();
     let host = if cfg.role.runs_control_plane() {
-        let router = control_plane_router(&cfg, &app, bound)?;
+        let router = control_plane_router(&cfg, &app, bound, &lease_limiter)?;
         let mark = MarkStopping(Arc::clone(&app));
         host.control_plane("the HTTP server", move |stop| async move {
             let _mark = mark;
