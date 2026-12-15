@@ -193,6 +193,7 @@ async fn erasing_an_account_deletes_the_row_of_the_person_only() {
             name: "CI".to_owned(),
             scopes: vec!["thread.read".to_owned()],
             expires_in_days: Some(7),
+            roles_mode: Default::default(),
         },
     )
     .await
@@ -241,6 +242,7 @@ async fn a_second_erase_is_not_found_and_leaves_no_row_though_the_request_record
             name: "CI".to_owned(),
             scopes: vec!["thread.read".to_owned()],
             expires_in_days: Some(7),
+            roles_mode: Default::default(),
         },
     )
     .await
