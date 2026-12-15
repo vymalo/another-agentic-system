@@ -7403,6 +7403,33 @@ describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", 
     expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).keys).toEqual([]);
   });
 
+  it("roles is snapshot by default or follow, both listed as rolesMode, and follow is a 422 where no roles are read", async () => {
+    const who = await session();
+    const snapshot = await ok<Created>(LIST, "post", await send("POST", LIST, who, make()));
+    expect(snapshot.rolesMode).toBe("snapshot");
+    const follow = await ok<Created>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, make({ roles: "follow" })),
+    );
+    expect(follow.rolesMode).toBe("follow");
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(listed.keys.map((k) => k.rolesMode)).toEqual(["follow", "snapshot"]);
+    for (const bad of ["Follow", "", 1, true]) {
+      expect((await send("POST", LIST, who, make({ roles: bad }))).status).toBe(400);
+    }
+    const none = await session("key-maker", { enabled: true, followRoles: false });
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, none, make({ roles: "follow" })),
+      422,
+      "follow_roles_unavailable",
+    );
+    const plain = await ok<Created>(LIST, "post", await send("POST", LIST, none, make()));
+    expect(plain.rolesMode).toBe("snapshot");
+  });
+
   it("the eleventh key that is still good is a 409 too_many_api_keys, and a store that is down a 503", async () => {
     const who = await session();
     for (let n = 0; n < 10; n++) {
