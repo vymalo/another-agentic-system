@@ -11,11 +11,11 @@ lease routes of the thread-tools surface take their count from it. The other sto
 
 ## The client
 
-There is no new client. The connection is `RedisStore` of `adam-request-verify` (the stream repository, feature `redis`), the one the
-agents' signature check already uses: one node or a cluster, `rediss://` under a private CA. This crate adds the `redis` crate itself
+There is no new client. The connection is `RedisStore` of `adam-request-verify` (the stream repository, feature `redis`). The
+agents' signature check already uses it. It handles one node or a cluster, `rediss://` under a private CA. This crate adds the `redis` crate itself
 (1.8, the version `adam-request-verify` locks) only to build the one command it runs. The lock file gains no other crate.
 
-The port, its rules and the conformance macro (`rate_limiter_conformance!`, 8 cases) are in [`orch-ports`](../ports/src/rate_limit.rs): `RateLimiter::take(key, per_minute, now)` takes one token or says after how many seconds to ask again.
+The port and its rules are in [`orch-ports`](../ports/src/rate_limit.rs), with the conformance macro `rate_limiter_conformance!` (8 cases). `RateLimiter::take(key, per_minute, now)` takes one token or says after how many seconds to ask again.
 
 ## Keys
 
