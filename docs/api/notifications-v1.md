@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
+  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **The push path is proved end to end** on the local stack (slice N8, [the push path](notifications-v1/push-path.md)). **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -71,7 +71,7 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 
 An endpoint must be `https` and pass the egress guard of
 [ADR 0046](../architecture/09-architecture-decisions.md) (no private address),
-else `422 invalid_endpoint`. Endpoints, keys, tokens and topics are sealed and never returned.
+else `422 invalid_endpoint`. Only a development or test stack may allow one named host through (the keys `testOnly` and `testOnlyEgressAllow` of [`push`](config/push.md)). Endpoints, keys, tokens and topics are sealed and never returned.
 
 **Where an address lives (the owner's decision of 2026-12-12).** The application seals the address in the secret store, under the key `device:<id>`.
 The notification store keeps only a keyed digest of `(person, channel, address)`. It uses the digest to tell that an address is registered already. The notification store never sees an
@@ -151,6 +151,10 @@ device's channel. The id of the row is a function of the notification and the de
 
 The retries are those of the table of constants. `Retry-After` wins when it is longer. A retry that would fall after the expiry is not made. The `TTL` of a push is what is left of the notification's
 life, at least one second.
+
+## The push path
+
+The steps from a commit to a device are on their own page: [the push path](notifications-v1/push-path.md). It shows each failing edge and what the row ends as.
 
 ## The client recipe
 

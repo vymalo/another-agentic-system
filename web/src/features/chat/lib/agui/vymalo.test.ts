@@ -10,6 +10,7 @@ import {
   parseCi,
   parseError,
   parseJob,
+  parseLimit,
   parseRework,
   parseStatus,
   parseStep,
@@ -885,5 +886,45 @@ describe("a trusted request (ADR 0083)", () => {
     expect(
       parseTrustedRequest({ component: "McpCredential", hints: { name: "a\nb" } })?.hints.name,
     ).toBeUndefined();
+  });
+});
+
+describe("a limit that held the run (docs/api/limits.md)", () => {
+  it("is read with its action, its numbers and the server's words", () => {
+    expect(
+      parseLimit({
+        action: "deferred",
+        code: "over_limit",
+        limit: "tokens_per_month",
+        inUse: 150,
+        max: 100,
+        until: "2027-01-01T00:00:00Z",
+        message: "You are over a limit.",
+        extra: 1,
+      }),
+    ).toEqual({
+      action: "deferred",
+      code: "over_limit",
+      limit: "tokens_per_month",
+      inUse: 150,
+      max: 100,
+      until: "2027-01-01T00:00:00Z",
+      message: "You are over a limit.",
+    });
+  });
+
+  it("is nothing without its action, its code, its limit or its words", () => {
+    const whole = {
+      action: "stopped",
+      code: "allowance_spent",
+      limit: "tokens_per_month",
+      message: "Stopped.",
+    };
+    expect(parseLimit(whole)).not.toBeNull();
+    for (const missing of ["action", "code", "limit", "message"]) {
+      expect(parseLimit({ ...whole, [missing]: undefined })).toBeNull();
+    }
+    expect(parseLimit({ ...whole, action: "paused" })).toBeNull();
+    expect(parseLimit(null)).toBeNull();
   });
 });

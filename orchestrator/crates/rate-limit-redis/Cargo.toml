@@ -1,0 +1,26 @@
+[package]
+name = "orch-rate-limit-redis"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "RateLimiter over Redis: a token bucket per key in a hash, taken by one Lua script, so replicas share the count. One node or a cluster."
+readme = "README.md"
+
+[dependencies]
+orch-ports.workspace = true
+# The Redis client of this workspace: the stream repository's `RedisStore` (the connection, the TLS under a private CA,
+# the cluster) and the `redis` crate it is built on, for the command the store runs.
+adam-request-verify = { workspace = true, features = ["redis"] }
+redis = { workspace = true }
+futures.workspace = true
+jiff.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+orch-ports = { workspace = true, features = ["testkit"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

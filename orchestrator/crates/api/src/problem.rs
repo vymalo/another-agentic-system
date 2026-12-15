@@ -332,8 +332,9 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
 /// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 403 `signup_denied` (the operator's hook said no), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` or `signup_hook_unavailable` + `Retry-After: 5` |
-/// | a refusal of the kill switch (`AppError::Block`, issue #295) | 403 `person_blocked` (a person who is blocked starts a thread, sends a message or forks), 404 `kill_switch_disabled`, 409 `already_blocked`, 503 `kill_switch_unavailable` + `Retry-After: 5` |
+/// | a refusal of the kill switch (`AppError::Block`, issue #295) | 403 `person_blocked` (a person who is blocked starts a thread, sends a message, forks or erases their account), 404 `kill_switch_disabled`, 409 `already_blocked`, 503 `kill_switch_unavailable` + `Retry-After: 5` |
 /// | a refusal about limits (`AppError::Limits`, issue #282) | 404 `limits_disabled`, 503 `limits_unavailable` + `Retry-After: 5` |
+/// | a refusal about a person's memory (`AppError::Memory`, ADR 0091) | 404 `memory_disabled`, 400 `invalid` or `too_long` (a note's words), 409 `too_many` (200 notes) or `too_many_agents`, 503 `memory_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own API keys (`AppError::ApiKey`, ADR 0083) | 404 `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable`, 503 `api_keys_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, a thread past `threads`, a file past `file_storage_bytes`, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, the turn of the month, or a fixed 60 for `threads` and `file_storage_bytes`) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
@@ -555,6 +556,10 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // The limits (issue #282): codes of their own, and sentences that hold no person.
     if let AppError::Limits(refusal) = err {
         return crate::profiles::limits_problem(refusal);
+    }
+    // A person's memory (ADR 0091): codes of its own, and sentences that hold no note's words.
+    if let AppError::Memory(refusal) = err {
+        return crate::memory::memory_problem(refusal);
     }
     // Erasing an account (ADR 0098): a confirmation that is not the key, a job that works. The sentences
     // hold no key and no title; a busy account says how many threads work and no more.

@@ -55,12 +55,12 @@ use orch_core::{
     ChildSessionStateData, CiReport, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
     HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole, JobStartedData,
     JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview,
-    QuestionsSet, Recognised, ReworkData, SessionBy, SessionOutcome, SessionState,
-    StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, TeamRoster,
-    ThreadDescribedData, ThreadForkedData, ThreadId, ThreadImportedData, ThreadState,
-    ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked, ToolsData, TrustedRequestData,
-    UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
-    recognise_artifact, serialized_len, text_set,
+    QuestionsSet, Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy,
+    SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp,
+    TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
+    ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked,
+    ToolsData, TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId,
+    UserMessageData, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -71,14 +71,14 @@ use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
     ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK,
-    ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START,
-    ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM, ACTIVITY_TOOLS,
-    ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ASK_FAILED,
-    CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_SESSION_FAILED,
-    CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
-    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata,
-    message_metadata, problem_metadata, questions_metadata, response_schema, status_content,
-    user_message_metadata,
+    ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK, ACTIVITY_SESSION,
+    ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM,
+    ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
+    CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
+    CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SESSION_FAILED, CODE_STEP_FAILED,
+    CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
+    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata,
+    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -441,6 +441,12 @@ pub struct Projector {
     texts: BTreeMap<String, TextRecord>,
     interrupt: Option<PendingInterrupt>,
     failure: Option<Failure>,
+    /// When the run starts, while a limit defers it (`run_limited`, `deferred`): the snapshot says it
+    /// while the thread is `queued`. Forgotten when the agent starts working or the job ends.
+    deferred_until: Option<orch_core::Timestamp>,
+    /// Why a limit stopped the job mid-run (`run_limited`, `stopped`): the `cancelled` that follows
+    /// closes the run with this error, not as a stop the person asked for.
+    limit_stop: Option<Failure>,
     /// The message of the event just applied, when it was an `error` in an open run; consumed by
     /// the next event.
     pending_error: Option<String>,
@@ -634,9 +640,11 @@ fn is_active(state: ThreadState) -> bool {
     match state {
         // A run stays open while the thread is verified (ADR 0018).
         ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => true,
-        ThreadState::Blocked | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
-            false
-        }
+        ThreadState::Blocked
+        | ThreadState::Idle
+        | ThreadState::Done
+        | ThreadState::Failed
+        | ThreadState::Cancelled => false,
     }
 }
 
@@ -656,6 +664,8 @@ impl Projector {
             texts: BTreeMap::new(),
             interrupt: None,
             failure: None,
+            deferred_until: None,
+            limit_stop: None,
             pending_error: None,
             message_ids: BTreeSet::new(),
             message_runs: BTreeMap::new(),
@@ -955,6 +965,10 @@ impl Projector {
             // the summary of a range is for a member to read, not a frame
             | EventBody::TeamSummary(_) => self.pending_error = pending_error,
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
+            EventBody::RunLimited(d) => {
+                self.on_run_limited(event, d, &mut out);
+                self.pending_error = pending_error;
+            }
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.
             EventBody::UiCatalog(d) => {
@@ -1306,6 +1320,7 @@ impl Projector {
             d.status == AgentStatus::Working && self.state != ThreadState::Working;
         if d.status == AgentStatus::Working {
             self.state = ThreadState::Working;
+            self.deferred_until = None;
         }
         let opened = self.ensure_run(ev, out);
         self.ensure_invocation(ev, out);
@@ -1824,6 +1839,54 @@ impl Projector {
         }
     }
 
+    /// A limit held the run (`docs/api/limits.md`): deferred to the turn of its window, or stopped mid-run.
+    /// Said as a `vymalo.limit` activity, in the run the message opened.
+    fn on_run_limited(&mut self, ev: &Event, d: &RunLimitedData, out: &mut Vec<agui::Event>) {
+        let opened = self.ensure_run(ev, out);
+        let mut content = Metadata::new();
+        content.insert(
+            "action".to_owned(),
+            serde_json::to_value(d.action).unwrap_or(Value::Null),
+        );
+        content.insert("code".to_owned(), Value::from(d.code.clone()));
+        content.insert("limit".to_owned(), Value::from(d.limit.clone()));
+        content.insert("inUse".to_owned(), Value::from(d.in_use));
+        content.insert("max".to_owned(), Value::from(d.max));
+        if let Some(until) = d.until {
+            content.insert("until".to_owned(), Value::from(until.to_string()));
+        }
+        content.insert(
+            "message".to_owned(),
+            Value::from(orch_core::run_limit_message(d)),
+        );
+        out.push(self.activity(
+            format!("limit-{}", ev.seq),
+            ACTIVITY_LIMIT,
+            content,
+            ev,
+            false,
+        ));
+        match d.action {
+            RunLimitAction::Deferred => {
+                self.deferred_until = d.until;
+                // the screen reads the start time from the snapshot of the thread
+                if !opened {
+                    out.push(self.state_snapshot());
+                }
+            }
+            RunLimitAction::Stopped => {
+                self.limit_stop = Some(Failure {
+                    message: orch_core::run_limit_message(d),
+                    code: if d.code == "allowance_spent" {
+                        CODE_ALLOWANCE_SPENT
+                    } else {
+                        CODE_OVER_LIMIT
+                    },
+                });
+            }
+        }
+    }
+
     /// Forgets the finished job: the new one is queued, on attempt 1, with nothing pushed and no
     /// surface of the old one to act on (an action on an old card is a 422). The verification
     /// count goes on, as the core's does.
@@ -1844,6 +1907,8 @@ impl Projector {
         self.checks_failed = false;
         self.interrupt = None;
         self.failure = None;
+        self.deferred_until = None;
+        self.limit_stop = None;
         self.suspended = None;
         self.pending_error = None;
         self.surfaces.clear();
@@ -2584,7 +2649,9 @@ impl Projector {
                 ),
                 None => self.close_run(RunClose::Interrupt, ev.seq, out),
             },
-            ThreadState::Done => self.close_run(RunClose::Success, ev.seq, out),
+            // An idle team's run ends well: the thread waits for the person, and its state says
+            // `idle` in the snapshot, so a client tells it from a finished job.
+            ThreadState::Idle | ThreadState::Done => self.close_run(RunClose::Success, ev.seq, out),
             ThreadState::Failed => {
                 let failure = self.failure.clone().unwrap_or(Failure {
                     message: "the thread failed".to_owned(),
@@ -2592,7 +2659,12 @@ impl Projector {
                 });
                 self.close_run(RunClose::Error(failure), ev.seq, out);
             }
-            ThreadState::Cancelled => self.close_run(RunClose::Cancelled, ev.seq, out),
+            // A job a limit stopped ends with the limit's error, which tells the person why and when they may
+            // send again; a job the person stopped is cancelled.
+            ThreadState::Cancelled => match self.limit_stop.take() {
+                Some(failure) => self.close_run(RunClose::Error(failure), ev.seq, out),
+                None => self.close_run(RunClose::Cancelled, ev.seq, out),
+            },
         }
     }
 
@@ -3826,7 +3898,7 @@ impl Projector {
                     code: CODE_DELIVERY_FAILED,
                 }))
             }
-            ThreadState::Done => RunClose::Success,
+            ThreadState::Idle | ThreadState::Done => RunClose::Success,
             ThreadState::Cancelled => RunClose::Cancelled,
             ThreadState::Queued | ThreadState::Working | ThreadState::Verifying => return,
         };
@@ -3853,6 +3925,12 @@ impl Projector {
         if !self.tools.is_empty() {
             snapshot["thread"]["tools"] =
                 Value::from(self.tools.iter().cloned().collect::<Vec<_>>());
+        }
+        // A run a limit deferred says when it starts, while it waits.
+        if let Some(until) = self.deferred_until
+            && self.state == ThreadState::Queued
+        {
+            snapshot["thread"]["deferredUntil"] = Value::from(until.to_string());
         }
         // The first job says nothing more than before; a later one says which it is.
         if self.job_number > 1 {

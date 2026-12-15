@@ -1667,7 +1667,11 @@ export class Projector {
   /** The child's own `vymalo.session` card: what a composer reads (`session-self`). */
   private ownSessionCard(session: string, e: Event): Ev {
     const own = this.ownSession;
-    const terminal = this.state === "done" || this.state === "failed" || this.state === "cancelled";
+    const terminal =
+      this.state === "idle" ||
+      this.state === "done" ||
+      this.state === "failed" ||
+      this.state === "cancelled";
     return this.card(e, "session-self", "vymalo.session", {
       session,
       agent: this.info.child?.agent ?? "",
@@ -2109,7 +2113,11 @@ export class Projector {
       this.info = { ...this.info, description: str(e.data.description) || undefined };
     // a message on a finished thread starts the next job; so does a bare `job_started` (a
     // message redelivered to the agent), whose run it opens
-    const finished = this.state === "done" || this.state === "failed" || this.state === "cancelled";
+    const finished =
+      this.state === "idle" ||
+      this.state === "done" ||
+      this.state === "failed" ||
+      this.state === "cancelled";
     const jobStart = e.kind === "job_started" ? Number(e.data.job) : undefined;
     // a job boundary ends the invocation a stopped task left open (ADR 0036)
     if (e.kind === "job_started" && this.invocation) {

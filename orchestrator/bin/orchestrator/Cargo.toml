@@ -132,6 +132,7 @@ orch-artifacts-fs = { workspace = true, optional = true }
 orch-artifacts-s3 = { workspace = true, optional = true }
 orch-push-webpush = { workspace = true, optional = true }
 orch-secrets-pg = { workspace = true, optional = true }
+orch-rate-limit-redis.workspace = true
 orch-secrets-openbao = { workspace = true, optional = true }
 orch-credential-broker.workspace = true
 orch-link-github.workspace = true

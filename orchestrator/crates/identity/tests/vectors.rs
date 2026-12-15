@@ -510,3 +510,104 @@ fn nothing_secret_shows_in_a_debug() {
     }
     assert!(format!("{minted:?}").contains("[redacted]"));
 }
+
+mod renewal {
+    use jiff::Timestamp;
+    use orch_core::Caller;
+    use orch_identity::{IdentityIssuer, IdentityKeys, RenewalClaims, SigningKey, SubjectKey, TYP};
+    use secrecy::{ExposeSecret, SecretString};
+    use std::time::Duration;
+
+    const ISS: &str = "http://orchestrator.test:8080";
+
+    fn issuer(seed: u8) -> IdentityIssuer {
+        let keys =
+            IdentityKeys::new(SigningKey::from_seed("k1", &[seed; 32]).unwrap(), vec![]).unwrap();
+        let subject = SubjectKey::new(SecretString::from(
+            "test-only-subject-key-0123456789abcdef0123".to_owned(),
+        ))
+        .unwrap();
+        IdentityIssuer::new(keys, subject, ISS, Duration::from_secs(300)).unwrap()
+    }
+
+    fn claims() -> RenewalClaims {
+        RenewalClaims {
+            iss: ISS.to_owned(),
+            sub: "pseudonym".to_owned(),
+            thr: "thread".to_owned(),
+            job: 1,
+            caller: Caller::Main,
+            depth: 0,
+            ori: 1000,
+            iat: 1000,
+            exp: 1600,
+        }
+    }
+
+    fn at(s: i64) -> Timestamp {
+        Timestamp::from_second(s).unwrap()
+    }
+
+    #[test]
+    fn a_handle_reads_back_until_the_second_its_lease_ends() {
+        let issuer = issuer(1);
+        let token = issuer.renewal(&claims()).unwrap();
+        assert_eq!(
+            issuer
+                .verify_renewal(token.expose_secret(), at(1599))
+                .unwrap(),
+            claims()
+        );
+        assert!(
+            issuer
+                .verify_renewal(token.expose_secret(), at(1600))
+                .is_err()
+        );
+        // not before it was made, beyond the skew
+        assert!(
+            issuer
+                .verify_renewal(token.expose_secret(), at(900))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn another_key_a_changed_byte_or_a_claim_that_disagrees_is_refused() {
+        let token = issuer(1).renewal(&claims()).unwrap();
+        assert!(
+            issuer(2)
+                .verify_renewal(token.expose_secret(), at(1100))
+                .is_err()
+        );
+        let mut bytes = token.expose_secret().to_owned().into_bytes();
+        let last = bytes.len() - 3;
+        bytes[last] = if bytes[last] == b'A' { b'B' } else { b'A' };
+        let changed = String::from_utf8(bytes).unwrap();
+        assert!(issuer(1).verify_renewal(&changed, at(1100)).is_err());
+        let mut bad = claims();
+        bad.exp = bad.iat - 1;
+        assert!(issuer(1).renewal(&bad).is_err());
+        let mut other_issuer = claims();
+        other_issuer.iss = "http://elsewhere.test".to_owned();
+        let token = issuer(1).renewal(&other_issuer).unwrap();
+        assert!(
+            issuer(1)
+                .verify_renewal(token.expose_secret(), at(1100))
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_handle_is_not_an_assertion_and_an_assertion_is_not_a_handle() {
+        let issuer = issuer(1);
+        let token = issuer.renewal(&claims()).unwrap();
+        assert!(issuer.verify_own(token.expose_secret(), at(1100)).is_err());
+        let header = token.expose_secret().split('.').next().unwrap();
+        let header = String::from_utf8(
+            base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, header)
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(header.contains("lease-renewal+jwt") && !header.contains(TYP));
+    }
+}

@@ -194,7 +194,7 @@ async fn an_approved_hand_off_runs_the_next_members_turn_in_its_own_context_and_
 }
 
 #[tokio::test]
-async fn a_stopped_hand_off_leaves_the_thread_done_with_a_note_and_runs_nobody() {
+async fn a_stopped_hand_off_leaves_the_thread_idle_with_a_note_and_runs_nobody() {
     let w = World::new();
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
@@ -208,7 +208,7 @@ async fn a_stopped_hand_off_leaves_the_thread_done_with_a_note_and_runs_nobody()
     app.decide_handoff(&alice(), id, 1, HandoffDecision::Stop)
         .await
         .unwrap();
-    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    wait_state(&app, &alice(), id, ThreadState::Idle).await;
 
     assert_eq!(w.agent.sends().len(), 1, "the coder was never asked");
     let note = events(&app, &alice(), id)
@@ -240,7 +240,7 @@ async fn auto_approval_routes_without_the_person_and_the_thread_still_settles() 
 }
 
 #[tokio::test]
-async fn a_continued_checkpoint_settles_the_thread_done_with_a_note_and_runs_nobody_more() {
+async fn a_continued_checkpoint_settles_the_thread_idle_with_a_note_and_runs_nobody_more() {
     let w = World::new();
     let app = w.app();
     let run = spawn_dispatcher(&app, fast(), "d1");
@@ -272,7 +272,7 @@ async fn a_continued_checkpoint_settles_the_thread_done_with_a_note_and_runs_nob
         .await
         .unwrap();
     assert_eq!(answered.checkpoint, 1);
-    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    wait_state(&app, &alice(), id, ThreadState::Idle).await;
 
     // the answer is in the log, by the person, after the question
     let all = events(&app, &alice(), id).await;
@@ -304,12 +304,44 @@ async fn a_continued_checkpoint_settles_the_thread_done_with_a_note_and_runs_nob
         })
         .expect("a status with a note");
     assert!(note.contains("continued the checkpoint"), "{note}");
-    // a second answer to the same checkpoint is refused, and the thread stays done
+    // a second answer to the same checkpoint is refused, and the thread stays idle
     let again = app
         .decide_checkpoint(&alice(), id, 1, CheckpointDecision::Continue)
         .await;
     assert!(again.is_err());
     let thread = w.store.get_thread(None, id).await.unwrap().unwrap();
-    assert_eq!(thread.state, ThreadState::Done);
+    assert_eq!(thread.state, ThreadState::Idle);
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_message_of_the_person_resumes_an_idle_team_thread() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    let id = start(&app, preset.preset().id().clone(), "plan it\n@coder build").await;
+    wait_state(&app, &alice(), id, ThreadState::Blocked).await;
+    app.decide_handoff(&alice(), id, 1, HandoffDecision::Stop)
+        .await
+        .unwrap();
+    let idle = wait_state(&app, &alice(), id, ThreadState::Idle).await;
+    assert!(idle.state.is_terminal() && !idle.state.is_finished());
+    let first_job = idle.job.number;
+    assert_eq!(w.agent.sends().len(), 1);
+
+    // the person writes: the thread is not finished, so the next job starts and the lead runs it
+    app.post_message(&alice(), id, "carry on".to_owned(), None)
+        .await
+        .unwrap();
+    eventually("the lead's second turn", || async {
+        (w.agent.sends().len() == 2).then_some(())
+    })
+    .await;
+    let thread = wait_state(&app, &alice(), id, ThreadState::Done).await;
+    assert_eq!(thread.job.number, first_job + 1);
     run.shutdown().await;
 }

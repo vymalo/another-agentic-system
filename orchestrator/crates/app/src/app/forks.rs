@@ -183,7 +183,8 @@ impl<P: Ports> App<P> {
         if replacement.is_some() {
             // a fork that starts with a new message starts an agent: the gate and the allowance apply
             self.check_signup(&access, who).await?;
-            self.check_allowance(&access, who.user()).await?;
+            // a fork waits for nothing: over a `pause` rule it is refused, as a message to a run in flight is
+            self.check_allowance(&access, who.user(), false).await?;
         }
         // The parent as it was when read: its state and its log up to `last_seq` agree, whatever
         // is written to it from now on.
@@ -265,7 +266,7 @@ impl<P: Ports> App<P> {
         // message): over a `messages` rule of the person it is refused before anything
         // is written (ADR 0081, decision 4).
         if has_message {
-            self.check_message_limit(&access, user).await?;
+            self.check_message_limit(&access, user, false).await?;
         }
         // a fork is a thread of its own: over a `threads` rule it is refused too
         self.check_thread_limit(&access, user).await?;

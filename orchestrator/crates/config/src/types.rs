@@ -212,6 +212,12 @@ pub struct Config {
     /// `person_blocked` before any thread, message or fork is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kill_switch: Option<KillSwitch>,
+    /// A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which
+    /// agents may read and write them. **Off unless the section is written**: absent, no store is read, no
+    /// note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may
+    /// write notes, and every agent still has no grant until the person gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<PersonMemory>,
     /// What one person may use (issue #282): rules over runs at once, messages and tokens, by role, group or
     /// person, and named profiles an operator assigns. **Off unless the section is written**: absent, nothing is
     /// limited, no store is read and the assignment procedures answer 404 `limits_disabled`. Present, even as `{}`
@@ -3020,6 +3026,13 @@ pub struct SignupHook {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
 
+/// A person's memory (ADR 0091). The section as a whole is off until it is written, and it has no key
+/// today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added
+/// without changing the file's shape. The limits (200 notes of 1,024 bytes) are the contract's, not keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PersonMemory {}
+
 /// What a rule limits (issue #282). The names are the meters'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -3198,6 +3211,20 @@ pub struct PushWebPush {
     /// or an `https:` URI of at most 256 characters, none a control character or a double quote.
     #[schemars(length(min = 8, max = 256))]
     pub subject: String,
+    /// **For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says
+    /// that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when
+    /// `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.
+    #[serde(default)]
+    pub test_only: bool,
+    /// **For a development or test stack only.** Exact host names (`mock-push`, never an address or a `*.`
+    /// entry) that the egress guard of ADR 0046 lets a push endpoint name even when they resolve to a private
+    /// address: the one host of a mock push service on the stack's own network. Default none. **Refused unless
+    /// `testOnly` is `true`**, and refused when `server.environment` is `production`. The guard is not weakened
+    /// for any other host: `https` is still required, and every other private, loopback and link-local address
+    /// is still refused. At most 8 entries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 8))]
+    pub test_only_egress_allow: Vec<String>,
 }
 
 /// The most redirect addresses `links.github.redirectUris` lists.
@@ -3252,6 +3279,73 @@ pub struct LinksGithub {
     #[serde(default = "default_github_lease_ttl_secs")]
     #[schemars(range(min = 60, max = 3600))]
     pub lease_ttl_secs: u64,
+    /// Seconds after its first lease that a coder may go on renewing it without a fresh assertion, 0 to 86400
+    /// (default 14400; ADR 0064 amendment). **0 turns renewal off**: the lease answer carries no renewal handle and
+    /// a job that outlives its assertion cannot lease again. A renewal is refused after this time, and always
+    /// when the lease it renews has ended, the job is over or the person unlinked.
+    #[serde(default = "default_github_lease_renew_max_secs")]
+    #[schemars(range(min = 0, max = 86400))]
+    pub lease_renew_max_secs: u64,
+    /// The most requests, lease and renewal together, one agent's lease key may make in a minute, 1 to 600
+    /// (default 30; ADR 0064 amendment). More is `429` with `Retry-After`. Requests that present no known key
+    /// share one bucket of the same size. The count is kept in the memory of each replica.
+    #[serde(default = "default_github_lease_rate_per_minute")]
+    #[schemars(range(min = 1, max = 600))]
+    pub lease_rate_per_minute: u32,
+    /// Where the count of `leaseRatePerMinute` is kept (default `memory`: each replica counts for itself). `postgres`
+    /// and `redis` share one count between replicas (ADR 0064 amendment).
+    #[serde(default)]
+    pub lease_rate_limit: LeaseRateLimit,
+}
+
+/// `links.github.leaseRateLimit`: the store of the lease routes' token buckets (the `RateLimiter` port).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LeaseRateLimit {
+    /// `memory` (default): the memory of each process, for development, tests and one replica; a restart empties it.
+    /// `postgres`: the orchestrator's own database (table `rate_buckets`), one statement per request. `redis`: the Redis
+    /// of `redis`, one script per request.
+    #[serde(default)]
+    pub backend: LeaseRateLimitBackend,
+    /// The Redis the buckets are kept in. Needed with `backend: redis`, refused with another backend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redis: Option<LeaseRateLimitRedis>,
+}
+
+/// The store `links.github.leaseRateLimit.backend` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum LeaseRateLimitBackend {
+    /// The memory of each process.
+    #[default]
+    Memory,
+    /// The orchestrator's own PostgreSQL.
+    Postgres,
+    /// A Redis.
+    Redis,
+}
+
+/// `links.github.leaseRateLimit.redis`: the Redis of the buckets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LeaseRateLimitRedis {
+    /// The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value.
+    pub url: SecretRef,
+    /// The URL is a seed node of a Redis cluster (default false).
+    #[serde(default)]
+    pub cluster: bool,
+    /// The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default
+    /// roots. Absent: the default roots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ca_file: Option<String>,
+    /// The prefix of the keys (default `orchestrator:lease:`), no space. Give the Redis user of this process write
+    /// access to it.
+    #[serde(default = "default_lease_rate_limit_prefix")]
+    pub prefix: String,
+}
+
+fn default_lease_rate_limit_prefix() -> String {
+    "orchestrator:lease:".to_owned()
 }
 
 /// The fewest seconds a lease of a token lasts.
@@ -3263,6 +3357,25 @@ pub const DEFAULT_GITHUB_LEASE_TTL_SECS: u64 = 600;
 
 fn default_github_lease_ttl_secs() -> u64 {
     DEFAULT_GITHUB_LEASE_TTL_SECS
+}
+
+/// The most seconds renewal may go on after the first lease.
+pub const MAX_GITHUB_LEASE_RENEW_SECS: u64 = 86_400;
+/// The renewal window when `links.github.leaseRenewMaxSecs` is not set: four hours.
+pub const DEFAULT_GITHUB_LEASE_RENEW_MAX_SECS: u64 = 14_400;
+/// The fewest lease requests per minute of one key.
+pub const MIN_GITHUB_LEASE_RATE_PER_MINUTE: u32 = 1;
+/// The most lease requests per minute of one key.
+pub const MAX_GITHUB_LEASE_RATE_PER_MINUTE: u32 = 600;
+/// The lease requests per minute of one key when `links.github.leaseRatePerMinute` is not set.
+pub const DEFAULT_GITHUB_LEASE_RATE_PER_MINUTE: u32 = 30;
+
+fn default_github_lease_renew_max_secs() -> u64 {
+    DEFAULT_GITHUB_LEASE_RENEW_MAX_SECS
+}
+
+fn default_github_lease_rate_per_minute() -> u32 {
+    DEFAULT_GITHUB_LEASE_RATE_PER_MINUTE
 }
 
 fn default_github_web_url() -> String {

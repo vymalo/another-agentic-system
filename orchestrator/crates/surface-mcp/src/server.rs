@@ -705,7 +705,7 @@ impl<P: Ports> McpServer<P> {
         success(&json!({
             "job_id": thread.id,
             "state": thread.state.as_str(),
-            "finished": thread.state.is_terminal(),
+            "finished": thread.state.is_finished(),
         }))
     }
 
