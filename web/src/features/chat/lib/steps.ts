@@ -8,6 +8,7 @@ import {
   parseAnswers,
   parseArtifact,
   parseAsk,
+  parseLimit,
   parseStatus,
   parseStep,
   parseTrustedRequest,
@@ -132,6 +133,8 @@ export function drawsPart(part: PartLike): boolean {
   if (part.name === activityPartName(ACTIVITY.trustedRequest)) {
     return parseTrustedRequest(part.data) !== null;
   }
+  // a limit held the run (docs/api/limits.md): a line in the turn, from the server's own words
+  if (part.name === activityPartName(ACTIVITY.limit)) return parseLimit(part.data) !== null;
   return (
     part.name === activityPartName(ACTIVITY.error) ||
     part.name === activityPartName(ACTIVITY.surface)

@@ -8,10 +8,16 @@
 //! | Resource | Meter | Checked | `refuse` | `queue` | `pause` |
 //! |---|---|---|---|---|---|
 //! | `runsAtOnce` | [`RunsMeter`](orch_ports::RunsMeter) | in the commit that starts the job, under the person's lock | 429 `over_limit` now | waits `waitSecs` for a slot, then 429 | not offered |
-//! | `messages` | [`MessagesMeter`](orch_ports::MessagesMeter) | before a message is written | 429 `over_limit`, `Retry-After` until the oldest leaves the window | not offered | as `refuse` |
-//! | `tokens` | [`TokensMeter`](orch_ports::TokensMeter) | before work that starts an agent | 403 `allowance_spent` | not offered | 429 `over_limit`, `Retry-After` until the UTC month turns |
+//! | `messages` | [`MessagesMeter`](orch_ports::MessagesMeter) | before a message is written | 429 `over_limit`, `Retry-After` until the oldest leaves the window | not offered | the message is accepted, the run starts when the oldest leaves the window |
+//! | `tokens` | [`TokensMeter`](orch_ports::TokensMeter) | before work that starts an agent, and at each safe point of the run | 403 `allowance_spent`; the run stops at the next safe point once the allowance is spent | not offered | the message is accepted, the run starts when the UTC month turns; the run stops at the next safe point once the allowance is spent |
 //! | `threads` | [`ThreadsMeter`](orch_ports::ThreadsMeter) | before a thread (a new one or a fork) is written | 429 `over_limit`, `Retry-After` a fixed minute | not offered | not offered |
 //! | `fileStorage` | [`FileStorageMeter`](orch_ports::FileStorageMeter) | before an uploaded file is kept | 429 `over_limit`, `Retry-After` a fixed minute | not offered | not offered |
+//!
+//! `pause` defers a run that can wait (a message that starts a run); a message to a run in flight, a Stop & send, a click
+//! on a card and a fork are refused as `refuse` refuses. The deferral is the job's `deferred_until` and the log's
+//! `run_limited` event, written in the commit of the message; the dispatcher holds the delegation until then
+//! ([`orch_core::RunTerms`]). A run that reaches the token allowance is stopped at the next safe point
+//! ([`App::enforce_run_limit`]). Both decisions are the core's (`orch_core::transition`); this module reads the meters.
 //!
 //! Every check runs before anything is written and before any agent is asked. A person's profile is read from the
 //! store the checks share; a store that cannot answer refuses (503 `limits_unavailable`): a person is never let
@@ -30,15 +36,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
-use orch_core::{Classify, ErrorClass, UserId};
+use orch_core::{
+    Classify, Deferral, ErrorClass, Input, RunTerms, StopFacts, ThreadState, TokenCap, UserId,
+};
 use orch_ports::{
     Assignment, Clock as _, FileStorageMeter, LimitResource, LimitRule, LimitTable, LimitWindow,
     MAX_PROFILE_NAME_CHARS, MessagesMeter, Meter, NewAssignment, OnExceed, Ports,
     ProfileAssignments, ProfileError, RunsMeter, Subject, ThreadsMeter, TokensMeter, Usage,
 };
 
-use super::App;
 use super::blocks::normalise_person;
+use super::{App, ApplyOutcome};
 use crate::{Access, AppError, Permission, Requester};
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -252,20 +260,40 @@ impl<P: Ports> App<P> {
     /// first such rule they are over, in resource and window order. The answer is the rule's `onExceed`; see the
     /// module's table. The work adds `adding` units (one message, one thread, the bytes of a file): the person is
     /// over a rule when what they used and `adding` come to more than `max`.
+    ///
+    /// With `defer`, a rule whose action is `pause` does not refuse: the work is accepted now and starts when the
+    /// rule's window turns (`docs/api/limits.md`). The answer is then the deferral, the latest turn of the rules
+    /// the person is over; a rule with another action still refuses. Without `defer`, `pause` refuses as it
+    /// always did: what cannot wait (a message to a running job, a click on a card) is never deferred.
     async fn check_read_rules(
         &self,
         access: &Access<'_>,
         user: &UserId,
         resource: LimitResource,
         adding: u64,
-    ) -> Result<(), AppError> {
+        defer: bool,
+    ) -> Result<Option<Deferral>, AppError> {
         let rules = Box::pin(self.limit_rules(access, user)).await?;
         let now = self.ports.clock().now();
+        let mut deferral: Option<Deferral> = None;
         for rule in rules.iter().filter(|r| r.resource == resource) {
             let Some(usage) = Box::pin(self.read_usage(rule, user, now)).await? else {
                 continue;
             };
             if usage.used.saturating_add(adding) <= rule.max {
+                continue;
+            }
+            if defer && rule.on_exceed == OnExceed::Pause {
+                let held = Deferral {
+                    until: usage.frees_at.max(now),
+                    code: "over_limit".to_owned(),
+                    limit: limit_name(rule.resource, rule.window).to_owned(),
+                    in_use: usage.used,
+                    max: rule.max,
+                };
+                if deferral.as_ref().is_none_or(|d| d.until < held.until) {
+                    deferral = Some(held);
+                }
                 continue;
             }
             return Err(match (rule.resource, rule.on_exceed) {
@@ -297,30 +325,37 @@ impl<P: Ports> App<P> {
                 }
             });
         }
-        Ok(())
+        Ok(deferral)
     }
 
     /// Refuses, before anything is written or sent to an agent, a person who has used the tokens a rule allows
     /// them in the window (the `tokens` rules, read from the usage ledger, ADR 0065). Nothing is read when the
     /// deployment has no `limits` section or no rule holds for the person.
+    ///
+    /// With `defer`, a person over a `pause` rule is not refused: the deferral is returned (see
+    /// [`check_read_rules`](Self::check_read_rules)).
     pub(super) async fn check_allowance(
         &self,
         access: &Access<'_>,
         user: &UserId,
-    ) -> Result<(), AppError> {
+        defer: bool,
+    ) -> Result<Option<Deferral>, AppError> {
         // boxed: the future of a store's read is large in a debug build, and this sits under every send
-        Box::pin(self.check_read_rules(access, user, LimitResource::Tokens, 1)).await
+        Box::pin(self.check_read_rules(access, user, LimitResource::Tokens, 1, defer)).await
     }
 
     /// Refuses a message when the person is at a `messages` rule (ADR 0081, decision 4): 429, `Retry-After` until
     /// the oldest message in the window leaves it. The count is a query over the log, never an in-memory counter,
     /// so every replica counts the same and a restart loses nothing.
+    ///
+    /// With `defer`, a person over a `pause` rule is not refused: the deferral is returned.
     pub(super) async fn check_message_limit(
         &self,
         access: &Access<'_>,
         user: &UserId,
-    ) -> Result<(), AppError> {
-        Box::pin(self.check_read_rules(access, user, LimitResource::Messages, 1)).await
+        defer: bool,
+    ) -> Result<Option<Deferral>, AppError> {
+        Box::pin(self.check_read_rules(access, user, LimitResource::Messages, 1, defer)).await
     }
 
     /// Refuses a new thread when the person owns as many as a `threads` rule allows: 429 `over_limit`, before the
@@ -332,7 +367,9 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
     ) -> Result<(), AppError> {
-        Box::pin(self.check_read_rules(access, user, LimitResource::Threads, 1)).await
+        Box::pin(self.check_read_rules(access, user, LimitResource::Threads, 1, false))
+            .await
+            .map(drop)
     }
 
     /// Refuses a file of `bytes` bytes when it would take the person past a `fileStorage` rule: 429 `over_limit`,
@@ -343,7 +380,102 @@ impl<P: Ports> App<P> {
         user: &UserId,
         bytes: u64,
     ) -> Result<(), AppError> {
-        Box::pin(self.check_read_rules(access, user, LimitResource::FileStorage, bytes)).await
+        Box::pin(self.check_read_rules(access, user, LimitResource::FileStorage, bytes, false))
+            .await
+            .map(drop)
+    }
+
+    /// What the person's limits make of the message the application is about to accept, to put on its job: the
+    /// `deferral` the checks found, and the token allowance the person has (the lowest `tokens` rule that holds
+    /// for them), which the dispatcher keeps the job to. `None` when the deployment has no `limits` section, or
+    /// nothing applies: the message is then sent as before.
+    pub(super) async fn run_terms(
+        &self,
+        access: &Access<'_>,
+        user: &UserId,
+        deferral: Option<Deferral>,
+    ) -> Result<Option<RunTerms>, AppError> {
+        if !self.limits_on() {
+            return Ok(None);
+        }
+        let rules = Box::pin(self.limit_rules(access, user)).await?;
+        let token_cap = rules
+            .iter()
+            .filter(|r| r.resource == LimitResource::Tokens)
+            .min_by_key(|r| r.max)
+            .map(|rule| TokenCap {
+                max: rule.max,
+                code: match rule.on_exceed {
+                    OnExceed::Refuse => "allowance_spent",
+                    OnExceed::Queue | OnExceed::Pause => "over_limit",
+                }
+                .to_owned(),
+            });
+        if deferral.is_none() && token_cap.is_none() {
+            return Ok(None);
+        }
+        Ok(Some(RunTerms {
+            defer: deferral,
+            token_cap,
+        }))
+    }
+
+    /// Reads, at a safe point of a running job (between two model calls), whether the person has reached the token
+    /// allowance the job was started under, and stops the job if so: the reason is logged, the task is asked to
+    /// cancel (as the person's Stop does) and the thread ends `cancelled`, resumable by the next message
+    /// (`docs/api/limits.md`). The cap is the one on the job, read when its message was accepted, because the
+    /// dispatcher has no requester and so no roles. Nothing is read for a job with no cap.
+    ///
+    /// The stop is asked once for a job, whatever the number of safe points that follow. A store that cannot
+    /// answer leaves the job running: the next safe point reads again.
+    ///
+    /// # Errors
+    /// [`AppError`] for a store or a commit that fails; the caller logs it and goes on.
+    pub async fn enforce_run_limit(
+        &self,
+        thread: orch_core::ThreadId,
+        lease: Option<&orch_ports::Lease>,
+    ) -> Result<bool, AppError> {
+        use orch_ports::ThreadStore as _;
+        let Some(record) = self.ports.store().get_thread(None, thread).await? else {
+            return Ok(false);
+        };
+        let Some(cap) = record.job.token_cap.clone() else {
+            return Ok(false);
+        };
+        if record.job.limit_stopped
+            || !matches!(record.state, ThreadState::Queued | ThreadState::Working)
+        {
+            return Ok(false);
+        }
+        let now = self.ports.clock().now();
+        let usage = Meter::<P::Store>::usage(
+            &TokensMeter,
+            self.ports.store(),
+            &record.owner,
+            Some(LimitWindow::Month),
+            now,
+        )
+        .await?;
+        let Some(usage) = usage else {
+            return Ok(false);
+        };
+        // spent: the person may not use another token (a message is refused at `used + 1 > max`)
+        if usage.used < cap.max {
+            return Ok(false);
+        }
+        let facts = StopFacts {
+            limit: limit_name(LimitResource::Tokens, Some(LimitWindow::Month)).to_owned(),
+            in_use: usage.used,
+            max: cap.max,
+            code: cap.code,
+            until: Some(usage.frees_at),
+        };
+        let key = format!("limit-stop:{}:{}", record.job.number, cap.max);
+        let outcome = self
+            .apply(thread, Input::LimitStopped(facts), Some(key), None, lease)
+            .await?;
+        Ok(matches!(outcome, ApplyOutcome::Applied { ref events, .. } if !events.is_empty()))
     }
 
     /// The admission the commit of a job of `user` is held to: their `runsAtOnce` rule. `None` when no rule holds,

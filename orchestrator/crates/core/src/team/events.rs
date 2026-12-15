@@ -356,7 +356,8 @@ impl TeamEvent {
             | EventBody::QuestionsAnswered(_)
             | EventBody::ToolApprovalAsked(_)
             | EventBody::ToolApprovalAnswered(_)
-            | EventBody::TeamSummary(_) => None,
+            | EventBody::TeamSummary(_)
+            | EventBody::RunLimited(_) => None,
         }
     }
 }

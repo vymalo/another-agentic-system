@@ -8,6 +8,29 @@ This page is part of [AG-UI binding](../agui.md).
 as sent by the agent, all the operations of one surface so far, and the snapshot says `replace: true`
 (ADR 0013, [A2UI](a2ui-generative-ui.md#a2ui-generative-ui)).
 
+### `vymalo.limit`
+
+A limit held the run: deferred to the turn of its window, or stopped mid-run ([Limits](../limits.md#a-run-a-limit-holds)). The message id is `limit-<seq>`, and the activity does not `replace`.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["action", "code", "limit", "inUse", "max", "message", "at"],
+  "additionalProperties": false,
+  "properties": {
+    "action": { "enum": ["deferred", "stopped"] },
+    "code": { "enum": ["over_limit", "allowance_spent"], "description": "The problem code a refusal of the same limit has" },
+    "limit": { "type": "string", "description": "The name of the limit, as over_limit names it (tokens_per_month, messages_per_hour)" },
+    "inUse": { "type": "integer", "minimum": 0 },
+    "max": { "type": "integer", "minimum": 0 },
+    "until": { "type": "string", "format": "date-time", "description": "deferred: when the run starts. stopped: when the window turns, so when the person may send again" },
+    "message": { "type": "string", "description": "The words for the person" },
+    "at": { "type": "string", "format": "date-time" }
+  }
+}
+```
+
 ### Metadata and state
 
 | Where | Key | Shape |
@@ -23,7 +46,7 @@ as sent by the agent, all the operations of one surface so far, and the snapshot
 | An agent message's `TEXT_MESSAGE_START` | `metadata["vymalo.purpose"]` | `"working"` or `"answer"` (ADR 0031): what the words are for, when the log says. No member when it does not |
 | The same `START`, beside `"answer"` | `metadata["vymalo.via"]` | `"turn_output"`: how the answer was announced when it was not by the status that ends the turn. Reserved: nothing writes it yet |
 | Live text: `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT`, `TEXT_MESSAGE_END` | `metadata["vymalo.live"]` | `START`: `{}`. `CONTENT`: `{offset}` (UTF-16 code units said before the delta), and on the log's final message `{offset, final: true}`. `END`: `{final: true}` on the log's final message, with `purpose: "working"` when the log marked that message working text (ADR 0031); `{abandoned: true}` for a live message that was given up. Absent on every frame the projection of the log makes by itself |
-| `STATE_SNAPSHOT.snapshot` | `thread` | `{state: "queued" \| "working" \| "verifying" \| "blocked" \| "done" \| "failed" \| "cancelled", title, description?, target: {agentId, release?}, tools?, jobNumber?, forkedFrom?, uiCatalog?}`. `jobNumber` is present from job 2 on (ADR 0020); a thread on its first job has none, as before |
+| `STATE_SNAPSHOT.snapshot` | `thread` | `{state: "queued" \| "working" \| "verifying" \| "blocked" \| "done" \| "failed" \| "cancelled", title, description?, target: {agentId, release?}, tools?, jobNumber?, forkedFrom?, uiCatalog?, deferredUntil?}`. `jobNumber` is present from job 2 on (ADR 0020); a thread on its first job has none, as before. `deferredUntil` (RFC 3339) is present while the thread is `queued` and a limit defers its run to that time ([Limits](../limits.md#a-run-a-limit-holds)); it is gone once the agent works |
 | `STATE_SNAPSHOT.snapshot` | `thread.tools` | Only when MCP servers are attached to the thread (ADR 0024): the ids, sorted (at most 16); the same array is `Thread.tools` of the resource API. A thread with none has no member, as before. [Attaching MCP servers](suggestions.md#attaching-mcp-servers) |
 | `STATE_SNAPSHOT.snapshot` | `thread.forkedFrom` | Only on a thread made by a fork, from its `thread_forked` on (ADR 0029): `{threadId, seq, kind}`, the thread it was cut from, the last event copied and `fork` or `edit`; the same object is `Thread.forkedFrom` of the resource API. A thread that was not forked has no member, as before. [Forks](forks.md#forks) |
 | `STATE_SNAPSHOT.snapshot` | `thread.uiCatalog` | Only when the thread has recorded a UI catalog (ADR 0023): `{catalogId, version, digest}` of the current one, the highest version recorded. A screen compares it with its own to decide whether to send its catalog with the next run; a thread without one has no member, as before |
