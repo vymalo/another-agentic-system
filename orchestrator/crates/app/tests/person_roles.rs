@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{
-    AccountEraseSettings, AgentScope, ApiKeyRequest, ApiKeySettings, AppConfig, Permission,
-    PersonRolesSettings, Policy, RoleGrant,
+    AccountEraseSettings, AgentScope, ApiKeyRequest, ApiKeySettings, AppConfig, AppError,
+    Permission, PersonRolesSettings, Policy, RoleGrant,
 };
 use orch_core::UserId;
 use orch_ports::memory::{MemoryApiKeys, MemoryPersonRoles};
@@ -184,7 +184,20 @@ async fn a_record_is_read_only_while_it_is_young_enough() {
 #[tokio::test]
 async fn erasing_an_account_deletes_the_row_of_the_person_only() {
     let store = MemoryPersonRoles::new();
-    let app = app(&store, None);
+    let keys = MemoryApiKeys::new();
+    let app = app(&store, Some(&keys));
+    // something of the person besides the roles, so that the erase has an account to find
+    app.create_api_key(
+        &ana(&["member"]),
+        ApiKeyRequest {
+            name: "CI".to_owned(),
+            scopes: vec!["thread.read".to_owned()],
+            expires_in_days: Some(7),
+            roles_mode: Default::default(),
+        },
+    )
+    .await
+    .unwrap();
     app.record_person_roles(&ana(&["member"])).await;
     let ben = Principal {
         roles: [Role::new("member")].into(),
@@ -214,5 +227,41 @@ async fn without_the_setting_nothing_is_recorded_or_read() {
             .await
             .unwrap(),
         None
+    );
+}
+
+#[tokio::test]
+async fn a_second_erase_is_not_found_and_leaves_no_row_though_the_request_recorded_the_roles() {
+    let store = MemoryPersonRoles::new();
+    let keys = MemoryApiKeys::new();
+    let app = app(&store, Some(&keys));
+    // something of the person besides the roles, so that the erase has an account to find
+    app.create_api_key(
+        &ana(&["member"]),
+        ApiKeyRequest {
+            name: "CI".to_owned(),
+            scopes: vec!["thread.read".to_owned()],
+            expires_in_days: Some(7),
+            roles_mode: Default::default(),
+        },
+    )
+    .await
+    .unwrap();
+    let me = ana(&["member"]);
+    app.record_person_roles(&me).await;
+    app.erase_account(&me, "ana@example.test", "ana@example.test")
+        .await
+        .unwrap();
+    assert!(store.current(&who()).await.unwrap().is_none());
+    // the second request is recorded first, as the identity layer does, and the erase finds nothing left
+    app.record_person_roles(&me).await;
+    let error = app
+        .erase_account(&me, "ana@example.test", "ana@example.test")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, AppError::NotFound), "{error:?}");
+    assert!(
+        store.current(&who()).await.unwrap().is_none(),
+        "after an erase no row remains"
     );
 }
