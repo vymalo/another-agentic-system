@@ -31,7 +31,7 @@ The thread-tools endpoint accepts a `main` token for the thread's addressed agen
 
 The floor goes back to the person when the team is idle: no turn runs, no fan-out waits and nothing waits for an answer. Then the thread's job ends, and how it ends depends on why:
 
-- **`idle`** after a `stop`, an `expired` hand-off, a hand-off over the cap or a checkpoint's `continue`. The job is over and the work is not finished. The thread waits for the person, and the status carries a plain note of what happened. Owner decision of 2026-12-15 (question Q117.1). The person gets one push for it (below). When the job pushed work and the gate is active, the thread does not rest as `idle`: the gate runs as for an agent's completion (`verifying`, then `done`, `queued` for a rework, `failed` or `blocked`). Owner decision of 2026-12-16 (question Q172).
+- **`idle`** after a `stop`, an `expired` hand-off, a hand-off over the cap or a checkpoint's `continue`. The job is over and the work is not finished. The thread waits for the person, and the status carries a plain note of what happened. Owner decision of 2026-12-15 (question Q117.1). The person gets one push for it (below). When the job pushed work and the gate is active, the thread does not rest as `idle`. The gate runs as it does for an agent's completion: `verifying`, then `done`, `queued` for a rework, `failed` or `blocked`. Owner decision of 2026-12-16 (question Q172).
 - **`done`** when the last turn ended and nothing is routed, proposed or paused. It ends as an agent's own completion does, so the gate and the notification of a finished job apply.
 - **`failed`** when the last turn failed and nothing else runs.
 
