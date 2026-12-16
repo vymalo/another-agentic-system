@@ -133,10 +133,10 @@ The web's **My schedules** page (in the account menu) lists a person's schedules
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-stopped-and-held.png">
-  <img src="../../web/e2e/__screens__/desktop-light-schedules-stopped-and-held.png" alt="The My schedules page with three notes: a schedule that is Stopped because the API key that made it was revoked, one that is Held because the account is paused, and one that is Held because the app has not seen the person signed in lately, each with what the person can do." width="720">
+  <img src="../../web/e2e/__screens__/desktop-light-schedules-stopped-and-held.png" alt="The My schedules page with three notes: a schedule that is Held because the account is paused, one that is Held because the app has not seen the person signed in lately, and one that is Stopped because the API key that made it was revoked, each with what the person can do." width="720">
 </picture>
 
-*A stopped schedule with its reason, and two held ones, from the web's mock server.*
+*Two held schedules and a stopped one with its reason, from the web's mock server.*
 
 The thread labels a message that a schedule sent with a small **Scheduled** badge. The web reads `metadata["vymalo.origin"] = "schedule"` on the message's `TEXT_MESSAGE_START`. The orchestrator's AG-UI projection writes that member for a message a schedule fired, and for an MCP client's (`mcp`); the chat's have none.
 
