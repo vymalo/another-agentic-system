@@ -171,7 +171,7 @@ fn an_idle_team_is_one_with_no_turn_no_fan_out_and_nothing_waiting() {
 }
 
 #[test]
-fn an_idle_team_rests_the_thread_as_idle_with_its_note_and_runs_no_gate() {
+fn an_idle_team_rests_the_thread_as_idle_with_its_note_when_no_gate_applies() {
     for from in [
         ThreadState::Queued,
         ThreadState::Working,

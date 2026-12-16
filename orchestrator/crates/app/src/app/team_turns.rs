@@ -60,8 +60,8 @@ pub(crate) enum Settle {
 impl Settle {
     /// Whether the thread rests as `idle` (ADR 0074, amended 2026-12-15) and not as a job that
     /// ended: the person stopped the team, a hand-off expired or went over the cap, or a
-    /// checkpoint was continued. The work did not end, the person's next message resumes it, and
-    /// no gate runs.
+    /// checkpoint was continued. The work did not end, and the person's next message resumes it. The
+    /// person gets a push, and the core runs the gate instead of resting when the job pushed work.
     fn rests(self) -> bool {
         match self {
             Settle::Stopped | Settle::Expired | Settle::Continued | Settle::Capped => true,
@@ -297,7 +297,8 @@ impl<P: Ports> App<P> {
     /// decision of 2026-12-15), `done` when the work ended and `failed` when the last turn failed. A thread whose team is not idle is left alone: a turn still runs, or something
     /// still waits. A `done` or `failed` thread ends the way an
     /// agent's own completion does, so the gate, the title and the notification of a finished job
-    /// are those of any other; an `idle` one runs no gate.
+    /// are those of any other; an `idle` one gets its own push, and runs the gate when the job pushed
+    /// work (the core decides, in `TeamIdle`).
     ///
     /// The write is its own commit under `key`, after the one that put the floor back: a crash
     /// between the two leaves the thread as it was, and the person's next message starts the next
