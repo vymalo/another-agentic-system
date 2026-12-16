@@ -50,4 +50,8 @@ The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words
 
 `cargo test -p orch-rpc` runs `tests/forward.rs`. It drives the routers with a fake handler behind them. The arguments become the path, the query, the headers and the body. Each status maps. A stream shows its first frame before the body ends, and reads a frame cut into single bytes. A refusal before a stream is checked. A call with no identity is refused. JSON and CBOR answer the same value. The unit tests of the route and error mapping run too. `tests/stack_headroom.rs` runs a call whose handler uses 700 KiB of stack on a thread of 1.25 MiB. A forwarder that stacked the handler on the dispatcher aborts there, not in production. Keep the stack of that test; do not raise it.
 
+## Build profile
+
+The workspace `Cargo.toml` builds this crate with `opt-level = 1` in the `dev` profile (`[profile.dev.package.orch-rpc]`), which the `test` profile inherits. The generated dispatcher has a frame of about 600 KiB at `opt-level = 0` that grows with each procedure. At level 1 it is much smaller. This is a second guard beside the handler's own task, not a replacement for it. The cost is a slower build of this one crate in debug (about 40 s more after a change to it). Release builds, and so the image of the e2e stack, are already optimised.
+
 The generated client against the real router is `orch-api`'s `tests/sdk_parity.rs`.
