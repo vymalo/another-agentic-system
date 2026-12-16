@@ -36,6 +36,10 @@ The core picks the member with one rule, the same that labels a step in `read_th
 
 A person's message, a status line and a thread that is no team's never carry the key.
 
+### The note that settles the thread
+
+When the floor goes back to the person, the core writes a `completed` status of the lead's agent, with a note ("You continued the checkpoint, so the team is idle."). The note is the orchestrator's words, not the lead's. When no member's turn runs and no invocation is open, the projection draws it as one `TEXT_MESSAGE_START` with the id `st-<seq>`, the name `orchestrator`, the actor `system`, **no** `subagentRunId` and no `vymalo.member`. It opens no `SUBAGENT_STARTED`. A replay and the live stream say the same.
+
 ## What no frame does
 
 - It never says a hand-off, a checkpoint or a note: those are [their own cards](teams-v1.md#answering-a-hand-off).

@@ -8,9 +8,9 @@ use orch_agui_projection::{ACTIVITY_TEAM, Audience, Frame, MEMBER_KEY, Projector
 use orch_agui_proto::Event as Agui;
 use orch_agui_proto::testkit::assert_conforms;
 use orch_core::{
-    Actor, AgentId, AgentMessageData, Event, EventBody, GatePolicy, Member, MemberName,
-    TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, Timestamp, TurnStartedData, UserId,
-    UserMessageData,
+    Actor, AgentId, AgentMessageData, AgentStatus, AgentStatusData, Event, EventBody, GatePolicy,
+    Member, MemberName, TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, Timestamp,
+    TurnFinishedData, TurnOutcome, TurnStartedData, UserId, UserMessageData,
 };
 use serde_json::{Value, json};
 use support::log::{meta_under, thread_id};
@@ -263,4 +263,60 @@ fn a_thread_that_is_no_team_has_no_card_and_no_member() {
     assert!(team_cards(&frames).is_empty());
     assert_eq!(message_members(&frames), vec![None]);
     assert_eq!(subagent_members(&frames), vec![None]);
+}
+
+/// What the core writes when the floor of a team's thread goes back to the person (ADR 0074
+/// decision 15): the turn ends, then a `completed` status of the lead's agent carries the
+/// orchestrator's note, then the thread rests.
+fn settled_log() -> Vec<Event> {
+    vec![
+        first_message("go"),
+        formed(
+            2,
+            vec![
+                member("planner", "agent-planner", ""),
+                member("writer", "agent-writer", ""),
+            ],
+        ),
+        turn(3, "writer"),
+        said(4, "agent-writer", "Draft"),
+        event(
+            5,
+            agent("agent-writer"),
+            EventBody::TurnFinished(TurnFinishedData {
+                member: name("writer"),
+                outcome: TurnOutcome::Completed,
+                result: None,
+                handoff: None,
+            }),
+        ),
+        event(
+            6,
+            agent("agent-planner"),
+            EventBody::AgentStatus(AgentStatusData {
+                status: AgentStatus::Completed,
+                detail: Some("You continued the checkpoint, so the team is idle.".to_owned()),
+                tier: None,
+            }),
+        ),
+    ]
+}
+
+#[test]
+fn the_note_that_settles_a_team_opens_no_member_and_is_the_orchestrators() {
+    let frames = project(&settled_log());
+    // one invocation, the writer's: the lead's agent wrote the status, but it did not speak
+    assert_eq!(subagent_members(&frames), vec![Some("writer".to_owned())]);
+    let note = frames
+        .iter()
+        .find_map(|f| match &f.event {
+            Agui::TextMessageStart(s) if s.message_id.as_str() == "st-6" => Some(s.clone()),
+            _ => None,
+        })
+        .expect("the note is said");
+    assert_eq!(note.subagent_run_id, None);
+    assert_eq!(note.name.as_deref(), Some("orchestrator"));
+    let metadata = note.base.metadata.expect("metadata");
+    assert_eq!(metadata.get(MEMBER_KEY), None);
+    assert_eq!(metadata["vymalo.actor"]["type"], "system");
 }
