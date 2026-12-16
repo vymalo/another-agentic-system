@@ -155,6 +155,13 @@ impl orch_ports::PersonBlocks for GatedBlocks {
         self.inner.list().await
     }
 
+    async fn blocks_of(
+        &self,
+        person: &UserId,
+    ) -> Result<Vec<orch_ports::Block>, orch_ports::BlockError> {
+        self.inner.blocks_of(person).await
+    }
+
     async fn erase_person(&self, person: &UserId) -> Result<u64, orch_ports::BlockError> {
         self.inner.erase_person(person).await
     }
