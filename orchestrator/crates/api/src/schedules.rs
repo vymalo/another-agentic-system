@@ -97,6 +97,14 @@ impl TimetableBody {
     }
 }
 
+/// Contract `ScheduleCredential`: what the schedule was made with. `id` is the key's, for `api_key`.
+#[derive(Serialize)]
+struct CredentialView {
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ScheduleView {
@@ -112,6 +120,7 @@ struct ScheduleView {
     last_fired: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_id: Option<String>,
+    credential: CredentialView,
 }
 
 impl ScheduleView {
@@ -140,6 +149,10 @@ impl ScheduleView {
             next_due: s.next_due.map(|t| t.to_string()),
             last_fired: s.last_fired.map(|t| t.to_string()),
             thread_id: s.thread.map(|t| t.to_string()),
+            credential: CredentialView {
+                kind: s.credential.kind(),
+                id: s.credential.key_id().map(|id| id.to_string()),
+            },
         }
     }
 }

@@ -19,6 +19,7 @@ A schedule is **its owner's alone**. Nobody lists, reads or deletes another pers
 | `timetable` | `{kind: "cron", cron, zone}` or `{kind: "at", at}` |
 | `createdAt`, `nextDue`, `lastFired` | times in RFC 3339. `nextDue` is absent once a schedule is spent. For `source: "agent"` they are the agent's own, read when you ask |
 | `threadId` | the thread of the firings. It is absent until the first firing |
+| `credential` | what the schedule was made with: `{kind: "person"}` or `{kind: "api_key", id}` (the key's id). See [Firing](#firing) |
 
 ## Timetables
 
@@ -33,7 +34,10 @@ The orchestrator fires what is due, once, from any replica. The message lands in
 
 The first firing makes the thread. Every later firing goes into it, so the person sees all firings in one place. Deleting a schedule keeps its thread.
 
-A firing has no credential. It is allowed what the person's roles at creation are allowed under the deployment's policy of the day. A person who loses a role at the identity provider keeps their schedules until they delete them.
+A firing has no credential of its own. It reads the one the schedule was made with (`credential`).
+
+- **`person`**: the schedule is allowed what the person's roles at creation are allowed under the deployment's policy of the day. A person who loses a role at the identity provider keeps their schedules until they delete them.
+- **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A firing whose key is revoked, expired or no longer followed is refused, and the schedule has moved on as for any refused firing. Stopping such a schedule is not built yet.
 
 **A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late.
 
@@ -97,6 +101,7 @@ A rule of the schedule is **422** with a `code` and `at`, the field of the reque
 | `unknown_agent` | `agent` | an agent the caller may not use, or that nobody lists |
 | `agent_schedules_not_offered` | `source` | `source: "agent"` for an agent whose card does not list `schedules/v1`, or a delete at one that no longer does |
 | `agent_refused` | `timetable` | the agent refused the schedule for a reason of its own |
+| `schedule_outlives_key` | `timetable` | the schedule is made with an API key and its first time is at or after the key's expiry |
 
 The caller needs `thread.write` and `agent.invoke` over the agent, as for a message (403 otherwise). A person who holds 50 schedules gets **409 `too_many_schedules`**. A request that is not the JSON of the route, or whose `source` is neither `orchestrator` nor `agent`, is 400.
 

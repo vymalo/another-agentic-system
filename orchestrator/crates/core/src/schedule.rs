@@ -35,6 +35,7 @@ use std::str::FromStr;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
+use uuid::Uuid;
 
 use crate::error::{Classify, ErrorClass};
 use crate::ids::{AgentId, ThreadId, UserId};
@@ -175,6 +176,10 @@ pub enum ScheduleRefusal {
     /// prompt over its limit). The agent's words are not repeated.
     #[error("the agent refused the schedule")]
     AgentRefused,
+    /// The schedule was asked for with an API key, and its first time is at or after the key's expiry: it
+    /// would never fire. Nothing was written.
+    #[error("the first time of the schedule is not before the API key it is made with expires")]
+    ScheduleOutlivesKey,
 }
 
 impl ScheduleRefusal {
@@ -192,6 +197,7 @@ impl ScheduleRefusal {
             ScheduleRefusal::UnknownAgent => "unknown_agent",
             ScheduleRefusal::AgentSchedulesNotOffered => "agent_schedules_not_offered",
             ScheduleRefusal::AgentRefused => "agent_refused",
+            ScheduleRefusal::ScheduleOutlivesKey => "schedule_outlives_key",
         }
     }
 
@@ -207,7 +213,7 @@ impl ScheduleRefusal {
             ScheduleRefusal::EmptyPrompt | ScheduleRefusal::PromptTooLong => "prompt",
             ScheduleRefusal::UnknownAgent => "agent",
             ScheduleRefusal::AgentSchedulesNotOffered => "source",
-            ScheduleRefusal::AgentRefused => "timetable",
+            ScheduleRefusal::AgentRefused | ScheduleRefusal::ScheduleOutlivesKey => "timetable",
         }
     }
 }
@@ -655,6 +661,47 @@ impl ScheduleSource {
     }
 }
 
+/// The credential a schedule was made with (draft ADR amendment to the schedules ADR, issue #414: the design "API key
+/// roles and schedule binding"). A firing has no credential of its own, so it reads this one again each time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScheduleCredential {
+    /// The person's own credential: a token, or the proxy header. The schedule keeps the roles the person had
+    /// when they made it (the ceiling) and is allowed what they are allowed under the policy of the day.
+    #[default]
+    Person,
+    /// An API key, by its id. The schedule keeps **no roles and no scopes**: each firing reads the key again and
+    /// acts with its roles, its scopes and its expiry.
+    ApiKey(Uuid),
+}
+
+impl ScheduleCredential {
+    /// The wire spelling of the kind, the `kind` of the API's `credential`: `person` or `api_key`.
+    pub fn kind(self) -> &'static str {
+        match self {
+            ScheduleCredential::Person => "person",
+            ScheduleCredential::ApiKey(_) => "api_key",
+        }
+    }
+
+    /// The id of the key, for a schedule made with one.
+    pub fn key_id(self) -> Option<Uuid> {
+        match self {
+            ScheduleCredential::Person => None,
+            ScheduleCredential::ApiKey(id) => Some(id),
+        }
+    }
+
+    /// Reads the two columns (or members) back: `None` for a pair that is not one (a `person` with an id, an
+    /// `api_key` with none, another word).
+    pub fn from_parts(kind: &str, id: Option<Uuid>) -> Option<Self> {
+        match (kind, id) {
+            ("person", None) => Some(ScheduleCredential::Person),
+            ("api_key", Some(id)) => Some(ScheduleCredential::ApiKey(id)),
+            _ => None,
+        }
+    }
+}
+
 /// A schedule as it is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
@@ -677,10 +724,13 @@ pub struct Schedule {
     /// The agent's own id for the schedule (`schedules/v1`): `Some` exactly when `source` is
     /// [`ScheduleSource::Agent`].
     pub remote: Option<String>,
-    /// The roles the person's credential carried when they made it, sorted. A firing has no
+    /// The roles the person's credential carried when they made it, sorted: the ceiling. A firing has no
     /// credential, so it is allowed what these roles are allowed **now** (the deployment's policy
-    /// is read at each firing), never more than the person had when they asked.
+    /// is read at each firing), never more than the person had when they asked. Empty for a schedule made
+    /// with an API key: the key holds the roles.
     pub roles: Vec<String>,
+    /// The credential the schedule was made with.
+    pub credential: ScheduleCredential,
 }
 
 #[cfg(test)]

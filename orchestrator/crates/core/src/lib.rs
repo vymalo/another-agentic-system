@@ -203,8 +203,8 @@ pub use run_limit::{
     message as run_limit_message,
 };
 pub use schedule::{
-    BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource,
-    ScheduleSpec, Timetable,
+    BadScheduleId, Due, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
+    ScheduleSource, ScheduleSpec, Timetable,
 };
 pub use share::{
     NONCE_LEN, ShareLevel, ShareNonce, ThreadShare, ThreadSharedData, ThreadUnsharedData,

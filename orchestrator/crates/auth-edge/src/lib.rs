@@ -117,6 +117,7 @@ fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
         // closed set, or a device id of another shape, is absent and never the text that came.
         edge_client: Some(EdgeClient::from_stamp(stamp.kind, stamp.device)),
         key_scopes: None,
+        key_id: None,
         ..Principal::of(UserId::new(sub))
     })
 }

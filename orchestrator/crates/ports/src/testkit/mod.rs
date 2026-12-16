@@ -1007,6 +1007,7 @@ macro_rules! schedule_store_conformance {
             concurrent_claims_have_one_winner the_thread_is_bound_once
             a_deleted_schedule_is_not_claimed
             an_agent_schedule_keeps_its_remote_id_and_is_never_due
+            the_credential_reads_back
         );
     };
     (@cases $make:path; $($case:ident)*) => {
