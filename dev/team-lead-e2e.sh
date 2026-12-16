@@ -165,6 +165,11 @@ props=$(jq -nc --arg team "$team_id" '{"vymalo.team": $team}')
 code=$(send "$thread" "Read the whole thread, a page at a time, and say how many times you read it. [mock:team-read]" "$tmp/run1.frames" "$props")
 expect "runAgent with vymalo.team answers 200" "$code" "200"
 expect "the thread ends done: the lead answered and nothing waits" "$(wait_state "$thread" "done")" "done"
+# what the lead said and what its model was offered: the first thing to read when the steps do not come
+log "$thread"
+echo "     the lead said: $(jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | last // "nothing" | .[0:200]' "$tmp/log.json")"
+echo "     events: $(jq -r '[.events[].kind] | join(" ")' "$tmp/log.json")"
+echo "     the model was offered: $(curl -s --max-time 30 "$model/__admin/requests" | jq -r '[.requests | reverse | .[] | (.request.body | fromjson? // {}) | select(.model == "mock-team-lead")] | first | [.tools[]?.function.name] | join(" ")' 2>/dev/null)"
 wait_log "$thread" '.kind == "agent_step"' $(( reads * 2 )) "$(( reads * 2 )) step events or more: two for each of the $reads reads" || finish
 log "$thread"
 expect "team_formed holds the preset's lead and its members, in order" \
