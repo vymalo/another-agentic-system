@@ -506,6 +506,24 @@ export const parseActorRun = (v: unknown): string | undefined =>
   isRecord(v) ? str(v.runId) : undefined;
 
 /**
+ * `metadata["vymalo.member"]` of an invocation's `SUBAGENT_STARTED` in a team's thread (ADR 0074, docs/api/team-frame-v1.md):
+ * the name of the team member whose turn it is. Absent for a thread that is no team's, and for an agent that runs
+ * several members when the log cannot tell which spoke.
+ */
+export const MEMBER_KEY = "vymalo.member";
+
+/** A member name as the orchestrator checked it: a non-blank string. Anything else is no member (untrusted text; drawn as text only). */
+export const parseMember = (v: unknown): string | undefined =>
+  typeof v === "string" && v.trim() !== "" ? v : undefined;
+
+/**
+ * The member `ThreadAgent` puts in the actor marker part (from `vymalo.member` of the invocation's start). Undefined for
+ * a marker with none, and for a part that is not one.
+ */
+export const parseActorMember = (v: unknown): string | undefined =>
+  isRecord(v) ? parseMember(v.member) : undefined;
+
+/**
  * `vymalo.tools` (docs/api/agui.md, "Attaching MCP servers"): the ids that came, or the ids that
  * went, never both and never a name or a URL. A payload with neither is nothing.
  */

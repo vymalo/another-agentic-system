@@ -1403,6 +1403,52 @@ export class Projector {
     });
   }
 
+  /**
+   * The invocation that is still open when the thread's state ends the run (the real projection's `close_run`): it is
+   * suspended when the run ends in an interrupt (it will reappear under its own id), cancelled, failed, or finished.
+   */
+  private closeOpenInvocation(out: Ev[]) {
+    const inv = this.invocation;
+    if (this.openText) {
+      out.push({
+        type: "TEXT_MESSAGE_END",
+        messageId: this.openText.id,
+        ...(inv ? { subagentRunId: inv.id } : {}),
+      });
+      this.openText = null;
+    }
+    if (!inv) return;
+    if (this.state === "blocked" && this.interrupt) {
+      this.closeSteps("suspended", out);
+      out.push({
+        type: "SUBAGENT_FINISHED",
+        subagentRunId: inv.id,
+        outcome: { type: "suspended", interruptIds: [this.interrupt.id] },
+      });
+      this.suspended = inv;
+    } else if (this.state === "failed" || this.state === "blocked") {
+      const message = this.failure?.message ?? "the agent failed";
+      this.closeSteps("canceled", out);
+      out.push({
+        type: "SUBAGENT_ERROR",
+        subagentRunId: inv.id,
+        message,
+        code: this.failure?.code ?? "agent_failed",
+      });
+    } else if (this.state === "cancelled") {
+      this.closeSteps("canceled", out);
+      out.push({
+        type: "SUBAGENT_FINISHED",
+        subagentRunId: inv.id,
+        result: { status: "canceled" },
+      });
+    } else {
+      this.closeSteps("canceled", out);
+      out.push({ type: "SUBAGENT_FINISHED", subagentRunId: inv.id });
+    }
+    this.invocation = null;
+  }
+
   /** Closes a run an ask event opened at once, by the state the thread is in: nothing follows it. */
   private settle(out: Ev[]) {
     if (this.state === "queued" || this.state === "working" || this.state === "verifying") return;
@@ -2681,6 +2727,7 @@ export class Projector {
         // a verifier still waited for when the run ends never answered (a timeout, a cancel, or
         // another source decided the round); the run's success is its pass
         this.closeVerifier(this.state === "done" ? { passed: true } : "abandoned", out);
+        this.closeOpenInvocation(out);
         this.suspendSessions(undefined, out);
         out.push(this.snapshot());
         out.push(this.runEnd());
