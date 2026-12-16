@@ -7364,6 +7364,30 @@ describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", 
     await refused(ONE, "delete", await send("DELETE", `${LIST}/not-an-id`, who), 404);
   });
 
+  it("a session that pins the clock gets the same key, ends day and last four on every run", async () => {
+    const draw = async () => {
+      const who = await session("key-maker", { enabled: true, now: "2026-12-03T12:00:00.000Z" });
+      const made = await ok<Created>(
+        LIST,
+        "post",
+        await send("POST", LIST, who, make({ expiresInDays: 30 })),
+      );
+      return {
+        last4: made.last4,
+        createdAt: made.createdAt,
+        expiresAt: made.expiresAt,
+        id: made.id,
+      };
+    };
+    const first = await draw();
+    expect(first.createdAt).toBe("2026-12-03T12:00:00.000Z");
+    expect(first.expiresAt).toBe("2027-01-02T12:00:00.000Z");
+    expect(await draw()).toEqual(first);
+    expect((await post("/__mock/api-keys?session=api-keys-bad", { now: "yesterday" })).status).toBe(
+      400,
+    );
+  });
+
   it("a person without apikey.create is a 403, and a deployment with no keys a 404 api_keys_disabled", async () => {
     const plain = await session("user");
     await refused(LIST, "post", await send("POST", LIST, plain, make()), 403, "forbidden");
@@ -7428,6 +7452,15 @@ describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", 
     );
     const plain = await ok<Created>(LIST, "post", await send("POST", LIST, none, make()));
     expect(plain.rolesMode).toBe("snapshot");
+  });
+
+  it("the listing names the limit of a followed maker's roles, and only where roles are read", async () => {
+    const reads = await session();
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, reads));
+    expect(listed.followRolesMaxAgeHours).toBe(168);
+    const none = await session("key-maker", { enabled: true, followRoles: false });
+    const without = await ok<Listing>(LIST, "get", await send("GET", LIST, none));
+    expect(without.followRolesMaxAgeHours ?? null).toBeNull();
   });
 
   it("the eleventh key that is still good is a 409 too_many_api_keys, and a store that is down a 503", async () => {

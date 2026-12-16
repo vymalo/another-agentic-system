@@ -436,23 +436,20 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
     );
   });
 
-  it("lists the keys the person has with each one's mode in words", async () => {
-    client.GET.mockResolvedValue(
-      answer(200, {
-        keys: [
-          { ...MADE, id: "k1", name: "Old one", rolesMode: "snapshot" },
-          { ...MADE, id: "k2", name: "Pipeline", rolesMode: "follow" },
-        ],
-      }),
-    );
+  it("names the limit of a followed maker's roles when the orchestrator serves it, and links to the keys page", async () => {
+    client.GET.mockResolvedValue(answer(200, { keys: [], followRolesMaxAgeHours: 48 }));
     await draw(REQUEST);
-    const list = await screen.findByRole("heading", { name: "Your keys" });
-    expect(list).toBeTruthy();
-    const modes = Array.from(document.querySelectorAll('[data-slot="key-mode"]')).map(
-      (n) => n.textContent,
+    await waitFor(() =>
+      expect(card().textContent).toContain("has not seen you signed in for 2 days"),
     );
-    expect(modes[0]).toContain("Keeps your roles from when it was made");
-    expect(modes[1]).toContain("Follows your roles");
+    const link = screen.getByRole("link", { name: "My API keys" });
+    expect(link.getAttribute("href")).toBe("/keys");
+  });
+
+  it("does not name a number the orchestrator did not serve", async () => {
+    client.GET.mockResolvedValue(answer(200, { keys: [] }));
+    await draw(REQUEST);
+    await waitFor(() => expect(card().textContent).toContain("signed in for a while"));
   });
 
   it("shows a refusal in the problem's words and makes no receipt", async () => {

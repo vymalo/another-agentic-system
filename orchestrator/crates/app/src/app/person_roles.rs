@@ -175,6 +175,14 @@ impl<P: Ports> App<P> {
         self.record_roles(settings, who.user(), &claims).await;
     }
 
+    /// How many hours old the roles last seen for a person may be for a key that follows them
+    /// (`auth.followRoles.maxAgeHours`), or `None` where this deployment keeps no roles and no key can follow.
+    pub fn follow_roles_max_age_hours(&self) -> Option<u32> {
+        self.cfg.person_roles.as_ref().map(|settings| {
+            u32::try_from(settings.max_age.as_hours()).unwrap_or(MAX_FOLLOW_ROLES_MAX_AGE_HOURS)
+        })
+    }
+
     /// Whether this deployment keeps the roles people were last seen with.
     pub fn person_roles_on(&self) -> bool {
         self.cfg.person_roles.is_some()
