@@ -27,7 +27,7 @@ says. The log is the truth; a push is a hint to open the app.
 
 | `kind` | Class | When |
 |---|---|---|
-| `needs_you` | `needs_you` | a form or confirm, a credential, a hand-off approval or a gate waits for the person |
+| `needs_you` | `needs_you` | a form or confirm, a credential, a hand-off approval or a gate waits for the person; also a team thread that went `idle` ([team dispatch](team-dispatch-v1.md#settling-the-thread)), whose next message withdraws it |
 | `checkpoint` | `needs_you` | an agent-team checkpoint ([ADR 0074](../architecture/09-architecture-decisions.md)) |
 | `over_limit` | `needs_you` | the run is parked over the person's limit |
 | `done` | `done` | the job ended `done` |

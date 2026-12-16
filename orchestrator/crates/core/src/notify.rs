@@ -199,9 +199,14 @@ pub fn fold(
                 ThreadState::Failed if role == ThreadRole::Top => {
                     intent(NotifyKind::Failed, 1, ttl.done);
                 }
-                // A cancel is the person's own act: no push to them for it. An idle team waits
-                // for the person, who stopped it, continued it or was told when the hand-off
-                // expired: no push for it either.
+                // An idle team waits for the person (the owner's decision of 2026-12-16): the
+                // push is a `needs_you`, the person's next message withdraws it, and no new
+                // kind is needed. A child thread's end makes none, as for `done`.
+                ThreadState::Idle if role == ThreadRole::Top => {
+                    waiting = waiting.saturating_add(1);
+                    intent(NotifyKind::NeedsYou, waiting, ttl.needs_you);
+                }
+                // A cancel is the person's own act: no push to them for it.
                 ThreadState::Cancelled
                 | ThreadState::Idle
                 | ThreadState::Done
@@ -250,7 +255,10 @@ pub fn may_make_intent(event: &Event) -> bool {
             AgentStatus::InputRequired | AgentStatus::AuthRequired
         ),
         EventBody::HandoffProposed(_) => true,
-        EventBody::ThreadState(s) => matches!(s.state, ThreadState::Done | ThreadState::Failed),
+        EventBody::ThreadState(s) => matches!(
+            s.state,
+            ThreadState::Idle | ThreadState::Done | ThreadState::Failed
+        ),
         EventBody::Artifact(a) => {
             pull_request_url(&a.name, a.uri.as_deref(), a.text.as_deref()).is_some()
         }

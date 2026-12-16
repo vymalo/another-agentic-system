@@ -42,6 +42,7 @@ import {
   activityPartName,
   parseActor,
   parseActorAt,
+  parseActorMember,
   parseActorRun,
   parseAnswers,
   parseFork,
@@ -113,6 +114,15 @@ const useRunAt = (): Date | undefined => {
     return marker && marker.type === "data" ? marker.data : undefined;
   });
   return parseActorAt(data);
+};
+
+/** The team member whose turn this is (`vymalo.member`), from the actor marker; undefined outside a team's thread. */
+const useRunMember = (): string | undefined => {
+  const data = useAuiState((s) => {
+    const marker = s.message.content.find((p) => p.type === "data" && p.name === ACTOR_PART);
+    return marker && marker.type === "data" ? marker.data : undefined;
+  });
+  return parseActorMember(data);
 };
 
 /** Every stretch of step parts is one group, which the chat draws as nothing: the panel has them. */
@@ -478,10 +488,23 @@ export const UserMessage: FC = () => {
   );
 };
 
-/** The agent's avatar and name, once per turn: `coder · coder-r47` (the name, then the revision). */
-function TurnHeader({ actor, at }: { actor: ApiActor | undefined; at?: Date | undefined }) {
+/**
+ * The agent's avatar and name, once per turn: `coder · coder-r47` (the name, then the revision). In a team's thread
+ * the member is the name and the agent follows it: `planner · mock-team-planner` (the member's name is the
+ * orchestrator's, drawn as plain text).
+ */
+function TurnHeader({
+  actor,
+  at,
+  member,
+}: {
+  actor: ApiActor | undefined;
+  at?: Date | undefined;
+  member?: string | undefined;
+}) {
   const { agentId } = useThreadView();
-  const name = actor?.name ?? agentId;
+  const agent = actor?.name ?? agentId;
+  const name = member ?? agent;
   return (
     // focusable by the program only: the panel's "Turn n" puts the focus here
     <div data-slot="turn-header" tabIndex={-1} className="flex min-w-0 items-center gap-2.5">
@@ -490,6 +513,12 @@ function TurnHeader({ actor, at }: { actor: ApiActor | undefined; at?: Date | un
         <WithTime at={at}>
           <span data-slot="actor-label" className="min-w-0 truncate text-sm">
             <span className="font-medium text-foreground capitalize">{name}</span>
+            {member && agent ? (
+              <span data-slot="member-agent" className="text-xs text-muted-foreground">
+                {" "}
+                · {agent}
+              </span>
+            ) : null}
             {actor?.revision ? (
               <span className="text-xs text-muted-foreground"> · {actor.revision}</span>
             ) : null}
@@ -576,6 +605,7 @@ function useRegenerable(isLast: boolean, waiting: boolean) {
 
 export const AssistantMessage: FC = () => {
   const actor = useRunActor();
+  const member = useRunMember();
   const runId = useRunId();
   const runAt = useRunAt();
   const arrivedAt = useCreatedAt();
@@ -713,7 +743,7 @@ export const AssistantMessage: FC = () => {
       {answers.length > 0 || tools.length > 0 || starts.length > 0 ? (
         <div className="mb-3 flex flex-col gap-3">{answered}</div>
       ) : null}
-      <TurnHeader actor={actor} at={createdAt} />
+      <TurnHeader actor={actor} at={createdAt} member={member} />
       <div className="flex min-w-0 flex-col gap-4 sm:pl-10">
         <TurnSummaryLine turnId={messageId} />
         <MessagePrimitive.GroupedParts groupBy={byStep} indicator="always">

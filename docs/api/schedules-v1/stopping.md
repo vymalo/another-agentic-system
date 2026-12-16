@@ -18,8 +18,8 @@ A refusal of the moment never stops a schedule. It sets `lastRefusal`, and the n
 | `allowance` | refused after the claim: the person's allowance is spent | lost, and the next time is armed |
 | `agent_unavailable` | refused after the claim: the agent could not be reached | lost, and the next time is armed |
 | `other` | refused after the claim for another reason, such as a store | lost, and the next time is armed |
-| `blocked` | held before the claim: the kill switch holds the person. An `admin` is never held. A person is judged by the roles the schedule has now | kept: it fires once, late, after the lift. A held `at` schedule is not spent by the hold, but one more than 24 hours past its time is spent without firing: `nextDue` goes, `lastFired` stays empty and `lastRefusal` keeps this reason |
-| `roles_stale` | held before the claim: the person, or the maker of a key that follows them, was not seen within `auth.followRoles.maxAgeHours` | kept: it fires once, late, when the person is seen. The same 24-hour limit holds for an `at` schedule |
+| `blocked` | held before the claim: the kill switch holds the person. An `admin` is never held. A person is judged by the roles the schedule has now | kept: a time that came due in the block is not sent late; the schedule sends again from its next time (see [the kill switch](../kill-switch.md)). An `at` schedule whose time fell in a block is spent without firing once the block lifts, or after 24 hours of the hold, whichever comes first: `nextDue` goes, `lastFired` stays empty and `lastRefusal` keeps this reason |
+| `roles_stale` | held before the claim: the person, or the maker of a key that follows them, was not seen within `auth.followRoles.maxAgeHours` | kept: it fires once, late, when the person is seen. An `at` schedule more than 24 hours past its time is spent without firing, and `lastRefusal` keeps this reason |
 
 Two workers never both fire a schedule, and none fires a stopped one. The claim wins only while the schedule is `active` and still armed for the time the worker read. A worker may read a schedule as due and find it stopped before its claim. It does not fire it.
 

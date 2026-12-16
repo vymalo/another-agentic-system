@@ -1,0 +1,1486 @@
+{
+  "mappings": [
+    {
+      "name": "team lead script: read the thread in steps, call 1 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 1 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "doesNotContain": "[mock:team-summary]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
+          },
+          {
+            "matchesJsonPath": "$.tools[?(@.function.name == 'read_thread')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-1\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-1\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 2 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 2 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-1')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-2\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-2\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-2\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-2\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-2\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 3 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 3 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-2')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-3\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-3\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-3\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-3\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-3\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 4 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 4 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-3')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-4\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-4\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-4\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-4\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-4\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 5 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 5 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-4')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-5\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-5\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-5\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-5\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-5\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 6 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 6 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-5')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-6\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-6\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-6\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-6\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-6\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 7 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 7 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-6')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-7\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-7\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-7\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-7\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-7\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 8 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 8 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-7')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-8\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-8\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-8\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-8\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-8\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 9 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 9 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-8')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-9\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-9\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-9\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-9\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-9\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 10 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 10 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-9')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-10\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-10\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-10\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-10\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-10\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 11 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 11 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-10')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-11\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-11\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-11\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-11\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-11\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 12 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 12 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-11')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-12\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-12\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-12\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-12\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-12\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 13 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 13 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-12')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-13\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-13\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-13\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-13\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-13\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 14 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 14 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-13')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-14\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-14\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-14\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-14\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-14\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 15 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 15 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-14')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-15\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-15\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-15\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-15\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-15\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 16 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 16 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-15')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-16\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-16\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-16\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-16\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-16\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 17 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 17 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-16')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-17\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-17\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-17\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-17\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-17\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 18 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 18 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-17')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-18\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-18\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-18\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-18\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-18\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 19 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 19 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-18')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-19\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-19\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-19\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-19\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-19\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 20 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 20 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-19')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-20\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-20\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-20\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-20\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-20\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 21 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 21 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-20')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-21\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-21\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-21\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-21\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-21\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 22 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 22 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-21')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-22\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-22\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-22\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-22\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-22\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 23 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 23 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-22')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-23\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-23\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-23\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-23\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-23\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 24 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 24 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-23')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-24\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-24\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-24\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-24\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-24\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 25 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 25 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-24')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-25\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-25\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-25\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-25\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-25\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 26 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 26 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-25')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-26\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-26\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-26\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-26\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-26\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 27 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 27 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-26')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-27\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-27\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-27\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-27\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-27\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 28 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 28 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-27')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-28\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-28\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-28\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-28\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-28\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 29 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 29 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-28')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-29\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-29\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-29\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-29\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-29\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read the thread in steps, call 30 of 30 (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: read the thread in steps, call 30 of 30"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-29')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-30\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-30\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-30\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"steps\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-30\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-30\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: the last page of steps was read, say so (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: the last page of steps was read, say so"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-30')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-read-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-read-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"I read the thread in steps, 30 times.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-read-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-read-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read_thread is not offered for the steps, say so (stream)",
+      "priority": 1,
+      "metadata": {
+        "twinOf": "team lead script: read_thread is not offered for the steps, say so"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-read]"
+          },
+          {
+            "doesNotContain": "[mock:team-summary]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-read-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-read-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"read_thread was not offered to the model: the thread tools of a team thread did not reach this agent.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-read-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-read-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: ask for the summary (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: ask for the summary"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-summary]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
+          },
+          {
+            "matchesJsonPath": "$.tools[?(@.function.name == 'read_thread')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-tl-sum\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"tl-sum\",\"type\":\"function\",\"function\":{\"name\":\"read_thread\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-sum\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"include\\\":\\\"summary\\\"}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-sum\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-tl-sum\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: the summary was read, say what it holds (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "team lead script: the summary was read, say what it holds"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-summary]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool' && @.tool_call_id == 'tl-sum')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-sum-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-sum-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"The summary says: {{regexExtract request.body 'Mock thread description.' default='(no summary)'}}\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-sum-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-sum-answer\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    },
+    {
+      "name": "team lead script: read_thread is not offered for the summary, say so (stream)",
+      "priority": 1,
+      "metadata": {
+        "twinOf": "team lead script: read_thread is not offered for the summary, say so"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:team-summary]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-team-lead-sum-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-sum-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"read_thread was not offered to the model: the thread tools of a team thread did not reach this agent.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-sum-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-team-lead-sum-none\",\"object\":\"chat.completion.chunk\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n",
+        "transformers": [
+          "response-template"
+        ]
+      }
+    }
+  ]
+}

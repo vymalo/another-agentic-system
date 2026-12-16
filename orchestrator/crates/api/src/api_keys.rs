@@ -4,7 +4,7 @@
 //!
 //! | Route | Procedure | Needs | Success |
 //! |---|---|---|---|
-//! | `GET /api/me/api-keys` | `listMyApiKeys` | `thread.read` | 200 `{keys: [{id, name, scopes, last4, rolesMode, createdAt, expiresAt}]}` |
+//! | `GET /api/me/api-keys` | `listMyApiKeys` | `thread.read` | 200 `{keys: [{id, name, scopes, last4, rolesMode, createdAt, expiresAt}], followRolesMaxAgeHours?}` |
 //! | `POST /api/me/api-keys` | `createApiKey` | `apikey.create` | 201 `{id, key, name, scopes, last4, rolesMode, createdAt, expiresAt}` |
 //! | `DELETE /api/me/api-keys/{keyId}` | `revokeApiKey` | `thread.read` | 204 |
 //!
@@ -59,8 +59,13 @@ impl<'a> ApiKeyView<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Listed<'a> {
     keys: Vec<ApiKeyView<'a>>,
+    /// The hours a followed maker may go unseen before their `follow` keys stop (`auth.followRoles.maxAgeHours`).
+    /// Absent where the deployment keeps no roles: no key can follow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    follow_roles_max_age_hours: Option<u32>,
 }
 
 /// Contract `CreatedApiKey`: the view and, this once, the key.
@@ -81,6 +86,7 @@ pub(crate) async fn list<P: Ports>(
         StatusCode::OK,
         Listed {
             keys: keys.iter().map(ApiKeyView::of).collect(),
+            follow_roles_max_age_hours: state.app.follow_roles_max_age_hours(),
         },
     ))
 }

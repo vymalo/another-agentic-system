@@ -88,9 +88,9 @@ use orch_core::{
     Timestamp, UserId,
 };
 use orch_ports::{
-    AgentClient, AgentEndpoint, AgentRegistry, AgentScheduleError, ApiKeyId, Clock, IdGen, Ports,
-    Principal, RegistryError, Role, ScheduleCall, ScheduleStore, ScheduleStoreError,
-    ScheduledFiring, StoreError, ThreadStore,
+    AgentClient, AgentEndpoint, AgentRegistry, AgentScheduleError, ApiKeyId, Block, Clock, IdGen,
+    Ports, Principal, RegistryError, Role, ScheduleAnswer, ScheduleCall, ScheduleStore,
+    ScheduleStoreError, ScheduledFiring, StoreError, ThreadStore,
 };
 use orch_schedules::{
     NewSchedule, ScheduleError, ScheduleHost, ScheduleService, firing_thread, schedule_store_error,
@@ -349,6 +349,7 @@ impl<P: Ports> App<P> {
         };
         let mut fired = 0;
         let mut stopped: HashMap<(UserId, Vec<String>), bool> = HashMap::new();
+        let mut history: HashMap<UserId, Vec<Block>> = HashMap::new();
         for schedule in due_now {
             // the agent owns the clock of its own schedules: their firings come back as tasks
             match schedule.source {
@@ -381,6 +382,28 @@ impl<P: Ports> App<P> {
                 }
                 Gate::Skip => continue,
             };
+            // A slot that came due while the owner was blocked does not fire late after the lift: the
+            // schedule moves on to the slot after now (owner decision of 2026-12-15). Nothing is sent
+            // and `last_fired` stays. The hold above covers a block that stands now; this covers one that
+            // ended. A store that cannot answer leaves it armed for the next pass.
+            match self.slot_was_blocked(&who, armed, &mut history).await {
+                Ok(false) => {}
+                Ok(true) => {
+                    if let Err(e) = self
+                        .ports()
+                        .store()
+                        .skip_schedule(&schedule.id, armed, next)
+                        .await
+                    {
+                        tracing::warn!(error = %report(&e), "skipping a slot of a lifted block failed");
+                    }
+                    continue;
+                }
+                Err(e) => {
+                    tracing::warn!(error = %report(&e), "the blocks of a schedule's owner could not be read");
+                    continue;
+                }
+            }
             let claimed = match self
                 .ports()
                 .store()
@@ -431,6 +454,29 @@ impl<P: Ports> App<P> {
             }
         }
         fired
+    }
+
+    /// Whether `who` was blocked at `at`, as the blocks of the store say. An `admin` is never blocked; a
+    /// deployment with no switch has no blocks. `history` holds the blocks read in this pass, by person.
+    ///
+    /// # Errors
+    /// [`AppError::Block`] when the store cannot answer.
+    async fn slot_was_blocked(
+        &self,
+        who: &Principal,
+        at: Timestamp,
+        history: &mut HashMap<UserId, Vec<Block>>,
+    ) -> Result<bool, AppError> {
+        if !self.kill_switch_on() || self.access(who).has(Permission::Admin) {
+            return Ok(false);
+        }
+        if !history.contains_key(who.user()) {
+            let blocks = self.blocks_of_person(who.user()).await?;
+            history.insert(who.user().clone(), blocks);
+        }
+        Ok(history
+            .get(who.user())
+            .is_some_and(|blocks| blocks.iter().any(|b| b.covers(at))))
     }
 
     /// Spends a held `at` schedule that is too late, with no firing. Best effort: a store that fails leaves it armed
@@ -503,6 +549,15 @@ impl<P: Ports> App<P> {
         };
         who.roles = roles;
         Ok(Some(who))
+    }
+
+    /// Who the kill switch judges for `schedule` outside a firing: the credential as it reads now, or, when it cannot
+    /// be read (roles not known, key gone), the owner with no roles, who is never an `admin`.
+    async fn standing_principal(&self, schedule: &Schedule, now: Timestamp) -> Principal {
+        match self.firing_gate(schedule, now).await {
+            Gate::Go(who) => *who,
+            _ => Principal::of(schedule.owner.clone()),
+        }
     }
 
     /// What a firing of `schedule` finds in its credential before the claim. A person's own credential has the
@@ -817,6 +872,102 @@ impl<P: Ports> App<P> {
 }
 
 impl<P: Ports> App<P> {
+    /// Pauses and resumes `person`'s agent-kept schedules to match the kill switch: paused while they are
+    /// blocked, resumed after the lift. Best effort: a failure is logged, and the schedule worker repeats
+    /// the pass ([`import_agent_firings`](Self::import_agent_firings)).
+    pub(crate) async fn reconcile_pauses_of(&self, person: &UserId) {
+        let rows = match self.ports().store().list_schedules(person, None).await {
+            Ok(rows) => rows,
+            Err(ScheduleStoreError::Unsupported) => return,
+            Err(e) => {
+                tracing::warn!(error = %report(&e), "reading a person's schedules failed");
+                return;
+            }
+        };
+        let kept: Vec<Schedule> = rows
+            .into_iter()
+            .filter(|s| s.source == ScheduleSource::Agent)
+            .collect();
+        self.reconcile_pauses(&kept).await;
+    }
+
+    /// For each agent that declares `pause` on its live card (draft amendment of `schedules/v1`), makes
+    /// the schedules it keeps for `kept` as paused as the kill switch says: paused for a blocked owner,
+    /// resumed otherwise. The agent's own `list` says what is paused now, so a call that failed earlier
+    /// is made again, and nothing is called when the two already agree. An agent whose card does not
+    /// declare `pause` is left alone: the orchestrator withholds its firings instead. Returns how many
+    /// calls changed an agent.
+    pub(crate) async fn reconcile_pauses(&self, kept: &[Schedule]) -> usize {
+        let mut agents: Vec<&AgentId> = kept.iter().map(|s| &s.spec.agent).collect();
+        agents.sort();
+        agents.dedup();
+        let mut changed = 0;
+        let now = self.ports().clock().now();
+        let mut stopped: HashMap<(UserId, Vec<String>), bool> = HashMap::new();
+        for agent in agents {
+            let Ok(Some(entry)) = self.resolve_agent(agent).await else {
+                continue;
+            };
+            let Some(card) = self.live_card(&entry.endpoint).await else {
+                continue;
+            };
+            if !(card.offers(KnownExtension::Schedules) && card.schedules_pause) {
+                continue;
+            }
+            let paused_now: HashMap<String, bool> = match self
+                .ports()
+                .agents()
+                .schedule_call(&entry.endpoint, ScheduleCall::List)
+                .await
+            {
+                Ok(ScheduleAnswer::Listed(all)) => {
+                    all.into_iter().map(|r| (r.id, r.paused)).collect()
+                }
+                Ok(_) => continue,
+                Err(e) => {
+                    tracing::warn!(agent = %agent, error = %report(&e), "listing an agent's schedules failed");
+                    continue;
+                }
+            };
+            for schedule in kept.iter().filter(|s| &s.spec.agent == agent) {
+                let Some(remote) = schedule.remote.clone() else {
+                    continue;
+                };
+                let Some(&is_paused) = paused_now.get(&remote) else {
+                    continue;
+                };
+                if !schedule.state.is_active() {
+                    continue;
+                }
+                let who = self.standing_principal(schedule, now).await;
+                let want_paused = self.principal_is_blocked(&who, &mut stopped).await;
+                if want_paused == is_paused {
+                    continue;
+                }
+                let call = if want_paused {
+                    ScheduleCall::Pause { id: remote }
+                } else {
+                    ScheduleCall::Resume { id: remote }
+                };
+                match self
+                    .ports()
+                    .agents()
+                    .schedule_call(&entry.endpoint, call)
+                    .await
+                {
+                    Ok(_) => changed += 1,
+                    Err(AgentScheduleError::PauseNotOffered) => break,
+                    Err(e) => tracing::warn!(
+                        schedule = %schedule.id,
+                        error = %report(&e),
+                        "pausing or resuming an agent's schedule failed"
+                    ),
+                }
+            }
+        }
+        changed
+    }
+
     /// Reads the firings the agents left as tasks, and tells each finished one to its schedule's
     /// thread (`source: "agent"`). Returns how many it recorded.
     ///
@@ -839,6 +990,9 @@ impl<P: Ports> App<P> {
         agents.dedup();
         let mut recorded = 0;
         let mut stopped: HashMap<(UserId, Vec<String>), bool> = HashMap::new();
+        let mut history: HashMap<UserId, Vec<Block>> = HashMap::new();
+        // pause or resume at the agents that declare it, before their firings are read
+        self.reconcile_pauses(&kept).await;
         for agent in agents {
             let Ok(Some(entry)) = self.resolve_agent(&agent).await else {
                 continue;
@@ -878,6 +1032,18 @@ impl<P: Ports> App<P> {
                     }
                     Gate::Hold(_) | Gate::Skip => continue,
                 };
+                if let Ok(due) = firing.due.parse::<Timestamp>() {
+                    // a firing whose due time fell inside a block is never recorded (an agent without
+                    // `pause` fired it anyway; one with it paused after the block began)
+                    match self.slot_was_blocked(&who, due, &mut history).await {
+                        Ok(false) => {}
+                        Ok(true) => continue,
+                        Err(e) => {
+                            tracing::warn!(error = %report(&e), "the blocks of a schedule's owner could not be read");
+                            continue;
+                        }
+                    }
+                }
                 match self.tell_firing(schedule, firing, &who).await {
                     Ok(true) => recorded += 1,
                     Ok(false) => {}

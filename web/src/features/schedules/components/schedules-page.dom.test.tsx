@@ -86,15 +86,17 @@ describe("SchedulesPage, state and reason", () => {
           lastRefusal: "blocked",
           lastRefusalAt: "2026-12-07T08:00:00Z",
         }),
+        row({ id: "s-pausedxxxxxx", pausedByBlock: true }),
       ]),
     );
     render(<SchedulesPage />);
     const notes = await screen.findAllByRole("note");
-    expect(notes).toHaveLength(2);
+    expect(notes).toHaveLength(3);
+    expect(notes[2]?.textContent).toMatch(/^Held\. Your account is paused, so it sends nothing/);
     expect(notes[0]?.textContent).toMatch(/^Stopped\. The API key that made it was revoked\./);
     expect(notes[0]?.textContent).toContain("Delete it");
-    expect(notes[1]?.textContent).toMatch(/^Held\. Your account is paused/);
-    expect(notes[1]?.textContent).toContain("sends once, late");
+    expect(notes[1]?.textContent).toMatch(/^Held\. Your account was paused/);
+    expect(notes[1]?.textContent).toContain("not sent late");
     expect(screen.getByText("Never: it is stopped")).toBeTruthy();
   });
 });

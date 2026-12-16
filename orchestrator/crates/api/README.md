@@ -33,7 +33,9 @@ Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` i
 
 `/api/schedules` (`schedules.rs`): a person's schedules, four routes, every answer `private, no-store`, no word of a prompt logged. See `docs/api/schedules-v1.md`.
 
+TODO @sse
 `POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`. The record carries `state`, `stoppedReason`, `stoppedAt`, `lastRefusal` and `lastRefusalAt`. `/metrics` lists `schedules_stopped_total{reason}`, `schedules_held_total{reason}` and `schedules_fired_total`, and the API key counters `api_keys_created_total{roles_mode}`, `api_keys_revoked_total` and `api_key_auth_total{result}`; [every metric](../../../docs/api/metrics.md). `tests/schedule_stopping.rs`.
+`POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`. The record carries `state`, `stoppedReason`, `stoppedAt`, `lastRefusal`, `lastRefusalAt` and `pausedByBlock` (`App::schedules_paused_by_block`: the caller is blocked and the schedule is active); `/metrics` lists `schedules_stopped_total{reason}` and `schedules_held_total{reason}`. `tests/schedule_stopping.rs`.
 
 ## Where it sits
 
@@ -112,7 +114,7 @@ These sections of it are not on this page:
 
 ## A person's own API keys (ADR 0083)
 
-`src/api_keys.rs` holds the handlers behind `listMyApiKeys` (`GET /api/me/api-keys`), `createApiKey` (`POST /api/me/api-keys`) and `revokeApiKey` (`DELETE /api/me/api-keys/{keyId}`). The key is in the answer of `createApiKey` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `api_keys_disabled` (404), `too_many_api_keys` (409), `scope_not_grantable` and `follow_roles_unavailable` (422) and `api_keys_unavailable` (503). `tests/api_keys.rs` runs them over HTTP.
+`src/api_keys.rs` holds the handlers behind `listMyApiKeys` (`GET /api/me/api-keys`), `createApiKey` (`POST /api/me/api-keys`) and `revokeApiKey` (`DELETE /api/me/api-keys/{keyId}`). The key is in the answer of `createApiKey` and in no other. The answer of `listMyApiKeys` also carries `followRolesMaxAgeHours` (`auth.followRoles.maxAgeHours`) where the deployment keeps roles. No body or answer is logged, and every answer is `no-store`. The codes are `api_keys_disabled` (404), `too_many_api_keys` (409), `scope_not_grantable` and `follow_roles_unavailable` (422) and `api_keys_unavailable` (503). `tests/api_keys.rs` runs them over HTTP.
 
 A key is also a credential. `src/auth.rs` sends `Authorization: Bearer ak_…` to `App::authenticate_api_key` instead of the token authenticator, with the call boxed. A bad key is a 401 `invalid_token` with one fixed detail, and a store that is down is a 503. The key needs no DPoP proof. `tests/api_key_auth.rs` runs this over HTTP and [API keys as credentials](../../../docs/api/api-keys.md) says it for readers.
 

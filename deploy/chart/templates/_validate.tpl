@@ -905,6 +905,20 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- /* The default role is every person's whose credential names no role of auth.roles; with an edge mode, every person the edge verified, since the
        edge stamps no roles yet. The orchestrator refuses a default role that holds admin with an edge mode; this chart refuses it with any mode. */ -}}
+{{- /* `auth.followRoles.maxAgeHours`: null, or a whole number of hours, 1 to 720. The orchestrator checks the same range; it also needs
+       `auth.jwt.rolesClaim`, which `auth.mode: edge` does not write. */ -}}
+{{- $followAge := .Values.auth.followRoles.maxAgeHours -}}
+{{- if not (kindIs "invalid" $followAge) -}}
+{{- if not (regexMatch "^[1-9][0-9]{0,2}$" (toString $followAge)) -}}
+{{- fail (printf "auth.followRoles.maxAgeHours must be null or a whole number of hours, 1 to 720, got %v" $followAge) -}}
+{{- end -}}
+{{- if gt (int $followAge) 720 -}}
+{{- fail (printf "auth.followRoles.maxAgeHours must be 1 to 720 hours, got %v" $followAge) -}}
+{{- end -}}
+{{- if eq (toString .Values.auth.mode) "edge" -}}
+{{- fail "auth.followRoles needs a mode that reads tokens (auth.mode jwt or jwt_or_edge): with auth.mode edge the orchestrator has no auth.jwt.rolesClaim and refuses the section" -}}
+{{- end -}}
+{{- end -}}
 {{- $defaultRole := .Values.auth.defaultRole -}}
 {{- if not (kindIs "invalid" $defaultRole) -}}
 {{- if or (not (kindIs "string" $defaultRole)) (not $defaultRole) -}}

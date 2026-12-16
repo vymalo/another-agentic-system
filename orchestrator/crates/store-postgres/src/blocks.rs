@@ -126,6 +126,19 @@ impl PersonBlocks for PgPersonBlocks {
         Ok(rows.into_iter().map(block_of).collect())
     }
 
+    async fn blocks_of(&self, person: &UserId) -> Result<Vec<Block>, BlockError> {
+        let rows: Vec<Row> = query_as(
+            "SELECT id, owner, reason, blocked_by, blocked_at, lifted_at, lifted_by, lift_reason \
+             FROM person_blocks WHERE owner = $1 ORDER BY blocked_at DESC, id DESC LIMIT $2",
+        )
+        .bind(person.as_str())
+        .bind(i64::try_from(MAX_LISTED_BLOCKS).unwrap_or(i64::MAX))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(rows.into_iter().map(block_of).collect())
+    }
+
     async fn erase_person(&self, person: &UserId) -> Result<u64, BlockError> {
         let done = query("DELETE FROM person_blocks WHERE owner = $1")
             .bind(person.as_str())

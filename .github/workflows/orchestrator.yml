@@ -255,10 +255,10 @@ jobs:
           --health-timeout 5s
           --health-retries 12
       # A Redis for orch-rate-limit-redis's testkit (the lease routes' token buckets, ADR 0064 amendment; it reads ORCH_TEST_REDIS_URL, and
-      # without it those cases are skipped). The tag is the 7.4 line; the digest is not pinned yet (*unverified*: no pull was made when this
-      # was written). No password: the service is reachable from this job only.
+      # without it those cases are skipped). The image is the 7.4 line pinned by digest (the index digest of the tag, *verified* 2026-12-16, Docker
+      # Hub registry API; the owner's answer to Q169). Bump the digest on purpose, never by letting the tag move. No password: the service is reachable from this job only.
       redis:
-        image: redis:7.4
+        image: redis:7.4@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"

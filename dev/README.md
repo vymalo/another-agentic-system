@@ -127,7 +127,7 @@ every project and directory it makes.
 
 ## A team chat
 
-Three mock agents form a team: a preset, a hand-off between members, a checkpoint you approve, and the log that says who spoke. Run `dev/team-e2e.sh`, or follow the steps by hand in [Run a team chat locally](../docs/guides/run-a-team-chat-locally.md). The mock is `dev/wiremock/team/` (`mock-team`, port `MOCK_TEAM_PORT`, 8108).
+Three mock agents form a team: a preset, a hand-off between members, a checkpoint you approve, and the log that says who spoke. Run `dev/team-e2e.sh`, or follow the steps by hand in [Run a team chat locally](../docs/guides/run-a-team-chat-locally.md). The mock is `dev/wiremock/team/` (`mock-team`, port `MOCK_TEAM_PORT`, 8108). `dev/team-lead-e2e.sh` adds a lead that reads its thread with `read_thread` and the summary: `team-lead` is a folder agent (`dev/agents/team-lead/agent`) on a scripted model (`mock-team-lead`, `dev/wiremock/model/mappings/team-lead.json`).
 
 ## The notification scenario
 

@@ -196,7 +196,15 @@ describe("how a schedule is told", () => {
       schedule({ lastRefusal: "blocked", lastRefusalAt: "2026-12-07T08:00:00Z" }),
     );
     expect(blocked).toMatchObject({ tone: "held", word: "Held" });
-    expect(blocked?.advice).toContain("once, late");
+    expect(blocked?.advice).toContain("not sent late");
+    expect(noticeOf(schedule({ pausedByBlock: true }))).toMatchObject({
+      tone: "held",
+      word: "Held",
+    });
+    expect(
+      noticeOf(schedule({ state: "stopped", stoppedReason: "key_gone", pausedByBlock: true }))
+        ?.tone,
+    ).toBe("stopped");
     const stale = noticeOf(
       schedule({ lastRefusal: "roles_stale", credential: { kind: "api_key", id: "k" } }),
     );

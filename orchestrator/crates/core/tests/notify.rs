@@ -94,6 +94,24 @@ vector!(
     "handoff-wait-then-decision"
 );
 
+vector!(
+    an_idle_team_waits_for_the_person_and_their_message_withdraws_the_push,
+    "idle-team-waits"
+);
+
+#[test]
+fn a_child_threads_idle_makes_no_intent() {
+    let (_, _, events, _) = load("idle-team-waits");
+    let got = fold_notifications(
+        thread(),
+        ThreadRole::Child,
+        &NotifyTtl::default(),
+        0,
+        &events,
+    );
+    assert!(!got.iter().any(|n| matches!(n, Notify::Intent(_))));
+}
+
 #[test]
 fn only_a_wait_an_end_or_a_pull_request_may_make_an_intent_and_only_an_answer_withdraws() {
     use orch_core::{may_answer_notification, may_make_notification};

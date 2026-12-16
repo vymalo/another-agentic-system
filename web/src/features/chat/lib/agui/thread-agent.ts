@@ -66,6 +66,7 @@ import {
   ACTOR_PART,
   DELIVERY_KEY,
   type JobView,
+  MEMBER_KEY,
   MENTIONS_KEY,
   MENTIONS_PROP,
   type MessageOrigin,
@@ -74,6 +75,7 @@ import {
   PURPOSE_PART,
   parseDelivery,
   parseJob,
+  parseMember,
   parseOrigin,
   parsePurpose,
   parseToolIds,
@@ -1150,12 +1152,21 @@ export class ThreadAgent extends AbstractAgent {
         // `at`: when the invocation began, in the log: the runtime stamps the turn with the time the
         // frame arrived, which for a replay is now
         const at = parseWhen(isRecord(event.metadata) ? event.metadata[WHEN_KEY] : undefined);
+        // the team member whose turn it is (ADR 0074), when the thread is a team's and the log says which
+        const member = parseMember(
+          isRecord(event.metadata) ? event.metadata[MEMBER_KEY] : undefined,
+        );
         return [
           event,
           {
             type: EventType.CUSTOM,
             name: ACTOR_PART,
-            value: { ...actor, runId, ...(at ? { at: at.toISOString() } : {}) },
+            value: {
+              ...actor,
+              runId,
+              ...(at ? { at: at.toISOString() } : {}),
+              ...(member ? { member } : {}),
+            },
           } as BaseEvent,
         ];
       }

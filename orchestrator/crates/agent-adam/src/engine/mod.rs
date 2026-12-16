@@ -662,6 +662,7 @@ impl AgentClient for EngineAgentClient {
             child_sessions: None,
             trusted_components: None,
             build: std::collections::BTreeMap::new(),
+            schedules_pause: false,
         })
     }
 

@@ -45,12 +45,13 @@ const codeOf = (error: unknown): string | null =>
 /** The day a date is kept until, as the date alone (the answer is an instant; the day is what a person reads). */
 const dayOf = (iso: string): string => (iso.length >= 10 ? iso.slice(0, 10) : iso);
 
-/** The refusal of the erase, in words; the server's own where it says more than a code can (a job that works). */
+/** The refusal of the erase, in words; the server's own where it says more than a code can (a job that works, a block). */
 function refusal(status: number, code: string | null, error: unknown): string {
   if (code === "confirmation_mismatch") {
     return "That is not the key of your account. Nothing was erased.";
   }
-  if (code === "account_busy") return problemMessage(error);
+  // a blocked person is told the server's one fixed sentence, not that their roles are short (the block is not a role)
+  if (code === "account_busy" || code === "person_blocked") return problemMessage(error);
   if (status === 403) return "Your roles do not let you delete your account.";
   if (status === 404) {
     return "There is no account to erase here. It is already gone, or this service does not erase accounts.";

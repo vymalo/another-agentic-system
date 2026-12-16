@@ -214,4 +214,19 @@ describe("a team's thread", () => {
       expect(card.querySelector('[data-slot="checkpoint-outcome"]')).not.toBeNull(),
     );
   });
+
+  it("names the member whose turn it is, then its agent, as plain text", async () => {
+    const id = await teamThread({ said: "Plan: <b>write</b> the notes." });
+    shell(id);
+    const header = await waitFor(() => {
+      const found = document.querySelector('[data-slot="turn-header"]');
+      expect(found).not.toBeNull();
+      return found as Element;
+    });
+    // the member (`vymalo.member` of the turn's `SUBAGENT_STARTED`) is the name; the agent that ran it follows
+    expect(header.querySelector('[data-slot="actor-label"] .font-medium')?.textContent).toBe(
+      "lead",
+    );
+    expect(header.querySelector('[data-slot="member-agent"]')?.textContent?.trim()).toBe("· adam");
+  });
 });

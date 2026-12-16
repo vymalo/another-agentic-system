@@ -407,6 +407,25 @@ impl ScheduleStore for PgStore {
         Ok(done.rows_affected() > 0)
     }
 
+    async fn skip_schedule(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+        next: Option<Timestamp>,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        let row: Option<ScheduleRow> = query_as(format!(
+            "UPDATE schedules SET next_due = $3 \
+             WHERE id = $1 AND next_due = $2 RETURNING {COLUMNS}"
+        ))
+        .bind(id.as_str())
+        .bind(to_db(armed))
+        .bind(next.map(to_db))
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db_err)?;
+        row.map(schedule_of).transpose()
+    }
+
     async fn agent_schedules(&self, limit: u32) -> Result<Vec<Schedule>, ScheduleStoreError> {
         let rows: Vec<ScheduleRow> = query_as(format!(
             "SELECT {COLUMNS} FROM schedules WHERE source = 'agent' ORDER BY id LIMIT $1"

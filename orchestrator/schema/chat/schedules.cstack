@@ -28,6 +28,8 @@ type ScheduleCredential {
 /// `permission_lost` (the credential no longer holds `thread.write` or `agent.invoke` over the agent) or
 /// `person_erased`. `lastRefusal` and `lastRefusalAt` say why the last firing did not happen for a reason of the
 /// moment, which never stops a schedule: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`.
+/// `pausedByBlock` is `true` while the kill switch holds the person: the schedule is `active` and does not send until the
+/// block is lifted; a time that comes due in the block is not sent late. Absent otherwise.
 type Schedule {
   id String
   source String
@@ -44,6 +46,7 @@ type Schedule {
   stoppedAt String?
   lastRefusal String?
   lastRefusalAt String?
+  pausedByBlock Boolean?
 }
 
 type ScheduleList {

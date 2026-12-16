@@ -3657,6 +3657,24 @@ refused_says "server.publicOrigin must be an https origin in its normal form" "s
 refused_says "server.minClientVersion must be one to four dotted numbers" "signing: a version that is not dotted numbers" --set-string server.minClientVersion=v4
 refused_says "lists a client more than once" "signing: a client twice" --set server.publicOrigin=https://api.example.com --set 'auth.signingClients={phone,phone}'
 
+# ---- Follow roles (`auth.followRoles.maxAgeHours`) -----------------------------------------------------------------------------
+# Off by default: the render has no `followRoles` key and the orchestrator's own 168 hours apply. With a value it is written once,
+# under `auth`, as a whole number. A value outside 1 to 720, one that is not a whole number and `auth.mode: edge` are refused.
+render
+config_of config.yaml "$cfg"
+check "followRoles: off by default, no followRoles key" cfg_lacks 'followRoles|maxAgeHours'
+render --set auth.followRoles.maxAgeHours=48
+config_of config.yaml "$cfg"
+check "followRoles: maxAgeHours is written under auth as a number" sh -c "awk '/^[a-z]/{s=\$0} /^  followRoles:\$/{print s}' '$cfg' | grep -qx 'auth:' && grep -Fqx '    maxAgeHours: 48' '$cfg'"
+render --set auth.followRoles.maxAgeHours=720
+config_of config.yaml "$cfg"
+check "followRoles: the top of the range, 720, is written" cfg_has '^    maxAgeHours: 720$'
+refused_says "must be 1 to 720 hours" "followRoles: 721 hours" --set auth.followRoles.maxAgeHours=721
+refused_says "must be null or a whole number of hours" "followRoles: zero hours" --set auth.followRoles.maxAgeHours=0
+refused_says "must be null or a whole number of hours" "followRoles: a fraction" --set auth.followRoles.maxAgeHours=1.5
+refused_says "must be null or a whole number of hours" "followRoles: text" --set-string auth.followRoles.maxAgeHours=soon
+refused_says "auth.followRoles needs a mode that reads tokens" "followRoles: with auth.mode edge" -f "$bff_values" -f "$chart/tests/edge-stamp.values.yaml" --set auth.mode=edge --set orchestrator.agentListener.enabled=true --set auth.defaultRole=user --set auth.followRoles.maxAgeHours=24
+
 # ---- The web behind an external edge (`web.apiOrigin`, tests/web-external-edge.values.yaml) -----------------------------
 # This chart's edge off, its web on at its own host, the API at another origin whose edge checks the person's DPoP-bound token and
 # stamps the request (`auth.mode: jwt_or_edge`). The web serves the API's origin in /config.json, may connect to it, and admits the

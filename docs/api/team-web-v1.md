@@ -1,7 +1,7 @@
 # The web of a team (v1)
 
-- **Status:** written 2026-12-14 for [ADR 0074](../architecture/09-architecture-decisions.md), slice T8. It describes what the web does with the routes and frames of [Teams](teams-v1.md), [Hand-offs](team-handoffs-v1.md) and [Checkpoints](team-checkpoints-v1.md). *Verified 2026-12-14*: the web's Vitest tests (components, the agent's fold of the cards, the mock) and its mock server. *Unverified*: a browser run of the Playwright spec `web/e2e/team-cards.spec.ts` against a real orchestrator, and a team that real agents run.
-- **What it covers:** the team pages of the web. They are the picker at a new chat, the hand-off card and the checkpoint card. It also says what is not drawn yet.
+- **Status:** written 2026-12-14 for [ADR 0074](../architecture/09-architecture-decisions.md), slice T8. It describes what the web does with the routes and frames of [Teams](teams-v1.md), [Hand-offs](team-handoffs-v1.md) and [Checkpoints](team-checkpoints-v1.md). *Verified 2026-12-14*: the web's Vitest tests (components, the agent's fold of the cards, the mock) and its mock server. *Verified 2026-12-16*: the member of a turn, by a Vitest test against the mock. *Unverified*: a browser run of the Playwright spec `web/e2e/team-cards.spec.ts` against a real orchestrator, and a team that real agents run.
+- **What it covers:** the team pages of the web. They are the picker at a new chat, the hand-off card and the checkpoint card. It also says the member of each turn and what is not drawn yet.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 
 ## My teams
@@ -40,11 +40,11 @@ The web draws this card as it draws the hand-off card, in the run that first sai
 
 An answered or replaced card says how it ended. A reader of a shared thread sees no button.
 
+## The member of a turn
+
+In a team's thread, the header of each turn names the member whose turn it is, then the agent that ran it: `planner · mock-team-planner`. The member comes from `vymalo.member` in the metadata of the turn's `SUBAGENT_STARTED` ([Team frame](team-frame-v1.md#the-member-of-a-message)). The web puts it in the turn's actor marker, and draws it as plain text. A turn with no member, and every thread that is no team's, shows the agent's name as before.
+
 ## Not drawn yet
 
-Two things wait for the orchestrator.
-
-- **A label of the member on each message.** No frame says which member spoke. `turn_started` and the other team kinds have no frame ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)).
+- **The `vymalo.team` card.** The web does not read the list of members, so the redirect field of a hand-off takes member names as text.
 - **Adding or removing a member of a running team.** No route changes the members of a thread.
-
-The redirect field takes member names as text, since no frame lists the members either.

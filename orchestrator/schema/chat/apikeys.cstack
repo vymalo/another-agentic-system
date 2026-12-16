@@ -40,8 +40,11 @@ type CreatedApiKey {
   expiresAt String
 }
 
+/// `followRolesMaxAgeHours` is `auth.followRoles.maxAgeHours`: how many hours a person may go unseen before the keys that follow
+/// their roles stop working. It is absent where the deployment keeps no roles (then no key can follow).
 type MyApiKeys {
   keys ApiKeyView[]
+  followRolesMaxAgeHours Int?
 }
 
 // GET /api/me/api-keys. Newest first. The permission `thread.read`. 404 `api_keys_disabled`.

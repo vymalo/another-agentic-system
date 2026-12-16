@@ -435,6 +435,9 @@ pub struct Projector {
     invocation: Option<Invocation>,
     /// The verifier's invocation, while a verification waits for its verdict.
     verifier: Option<Invocation>,
+    /// The ids the verifier's invocations had, so a later one never reuses one (AG-UI: a
+    /// `SUBAGENT_STARTED` id names one invocation).
+    verifier_ids: BTreeSet<String>,
     /// The invocation that suspended and will reappear when the thread continues.
     suspended: Option<SubagentRunId>,
     open_text: Option<OpenText>,
@@ -659,6 +662,7 @@ impl Projector {
             run: None,
             invocation: None,
             verifier: None,
+            verifier_ids: BTreeSet::new(),
             suspended: None,
             open_text: None,
             texts: BTreeMap::new(),
@@ -1323,7 +1327,17 @@ impl Projector {
             self.deferred_until = None;
         }
         let opened = self.ensure_run(ev, out);
-        self.ensure_invocation(ev, out);
+        // The floor of a team's thread went back to the person (ADR 0074 decision 15): the core
+        // writes the end as a `completed` status of the lead's agent, with a note that is the
+        // orchestrator's words, when no turn runs and no invocation is open. No member speaks, so
+        // no member's invocation opens for it and its words carry no member.
+        let settling = d.status == AgentStatus::Completed
+            && self.roster.is_team()
+            && !self.roster.turn_runs()
+            && self.invocation.is_none();
+        if !settling {
+            self.ensure_invocation(ev, out);
+        }
         // What the agent says when it finishes or asks is its answer: an assistant message in the
         // transcript, not a detail of the status (unless it said exactly that already).
         let speaks = matches!(
@@ -1335,7 +1349,7 @@ impl Projector {
             && !detail.trim().is_empty()
             && self.last_final.as_deref().map(str::trim) != Some(detail.trim())
         {
-            self.say_status(ev, detail, out);
+            self.say_status(ev, detail, settling, out);
         }
         let detail = if speaks { None } else { d.detail.as_deref() };
         out.push(self.activity(
@@ -1428,23 +1442,45 @@ impl Projector {
     /// The words of a `completed`, `input_required` or `auth_required` status, as an assistant
     /// message of the open invocation: `TEXT_MESSAGE_START/CONTENT/END` with the id `st-<seq>`,
     /// named after the agent. A message still open is closed first.
-    fn say_status(&mut self, ev: &Event, detail: &str, out: &mut Vec<agui::Event>) {
+    ///
+    /// With `orchestrator` the words are the orchestrator's note that a team's floor went back to
+    /// the person: no invocation holds them and no member is named.
+    fn say_status(
+        &mut self,
+        ev: &Event,
+        detail: &str,
+        orchestrator: bool,
+        out: &mut Vec<agui::Event>,
+    ) {
         self.close_text(out);
-        let Some(inv) = self.invocation.clone() else {
-            return;
+        let inv = if orchestrator {
+            None
+        } else {
+            let Some(inv) = self.invocation.clone() else {
+                return;
+            };
+            Some(inv)
+        };
+        let actor = if orchestrator {
+            Actor::system()
+        } else {
+            ev.actor.clone()
         };
         let wire_id = agui::MessageId::new(format!("st-{}", ev.seq));
         self.message_ids.insert(wire_id.as_str().to_owned());
         let mut start = TextMessageStartEvent::new(wire_id.clone(), TextMessageRole::Assistant);
-        start.name = Some(inv.name.clone());
-        start.subagent_run_id = Some(inv.id.clone());
-        start.base.metadata = Some(actor_metadata(&ev.actor));
+        start.name = Some(
+            inv.as_ref()
+                .map_or_else(|| actor.name.clone(), |i| i.name.clone()),
+        );
+        start.subagent_run_id = inv.as_ref().map(|i| i.id.clone());
+        start.base.metadata = Some(actor_metadata(&actor));
         out.push(start.into());
         let mut content = TextMessageContentEvent::new(wire_id.clone(), detail);
-        content.subagent_run_id = Some(inv.id.clone());
+        content.subagent_run_id = inv.as_ref().map(|i| i.id.clone());
         out.push(content.into());
         let mut end = TextMessageEndEvent::new(wire_id);
-        end.subagent_run_id = Some(inv.id);
+        end.subagent_run_id = inv.map(|i| i.id);
         out.push(end.into());
     }
 
@@ -2034,8 +2070,18 @@ impl Projector {
             .verifier
             .as_ref()
             .map_or_else(|| "verifier".to_owned(), ToString::to_string);
+        // `verification` does not count a verification that never started (a job a person is
+        // stopping is not judged), so a later attempt can have the same number: the id then
+        // takes a suffix, and stays the same for every replica and replay of the log.
+        let base = format!("sub-verify-{}", self.verification.max(1));
+        let mut id = base.clone();
+        let mut again = 1_u32;
+        while !self.verifier_ids.insert(id.clone()) {
+            again += 1;
+            id = format!("{base}-{again}");
+        }
         let inv = Invocation {
-            id: SubagentRunId::new(format!("sub-verify-{}", self.verification.max(1))),
+            id: SubagentRunId::new(id),
             name,
             actor,
             at: self.now.clone(),

@@ -118,6 +118,23 @@ async fn agent_says(f: &Fixture, thread: ThreadId, state: AgentTaskState) {
         .unwrap();
 }
 
+/// The team of the thread went idle and the floor is the person's (the commit of `settle_team`).
+async fn team_idles(f: &Fixture, thread: ThreadId) {
+    f.app
+        .apply(
+            thread,
+            Input::TeamIdle {
+                agent: AgentId::new("plain"),
+                detail: Some("You stopped the hand-off, so the team is idle.".to_owned()),
+            },
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+}
+
 /// The pushes of waits that reached `path`: the thread is worked by the dispatcher here, and its end is a push of
 /// its own.
 fn waits_at(f: &Fixture, path: &str) -> Vec<orch_ports::Push> {
@@ -335,4 +352,38 @@ async fn the_levels_still_decide_and_a_deployment_with_no_push_writes_nothing() 
     let thread = create(&mute.app, &alice(), "plain", WORDS).await;
     agent_says(&mute, thread.id, AgentTaskState::InputRequired).await;
     assert!(notify_rows(&mute, thread.id).is_empty());
+}
+
+#[tokio::test]
+async fn an_idle_team_is_one_needs_you_push_per_device() {
+    let f = fixture(true, true);
+    let thread = create(&f.app, &alice(), "plain", WORDS).await;
+    device(&f, "laptop").await;
+    team_idles(&f, thread.id).await;
+    let made = told(&f, thread.id).await;
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert_eq!(made[0].kind, NotifyKind::NeedsYou);
+    let run = spawn_dispatcher(&f.app, fast(), "d1");
+    rows_end(&f, thread.id).await;
+    run.shutdown().await;
+    assert_eq!(waits_at(&f, "laptop").len(), 1);
+}
+
+#[tokio::test]
+async fn an_idle_team_pushes_nothing_where_the_person_is_present() {
+    let f = fixture(true, true);
+    let thread = create(&f.app, &alice(), "plain", WORDS).await;
+    let open = device(&f, "open").await;
+    device(&f, "closed").await;
+    let _guard = f
+        .app
+        .keep_present(&who(), thread.id, open)
+        .await
+        .expect("a lease");
+    team_idles(&f, thread.id).await;
+    let run = spawn_dispatcher(&f.app, fast(), "d1");
+    rows_end(&f, thread.id).await;
+    run.shutdown().await;
+    assert!(waits_at(&f, "open").is_empty());
+    assert_eq!(waits_at(&f, "closed").len(), 1);
 }

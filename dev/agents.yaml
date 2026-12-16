@@ -195,3 +195,10 @@
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # The reviewer asks the person for a checkpoint.
+- id: team-lead
+  name: Team lead
+  cardUrl: http://team-lead:8080/.well-known/agent-card.json
+  wire: a2a
+  tokenEnv: CHAT_A2A_TOKEN
+  # The lead of the team of dev/team-lead-e2e.sh: a folder (dev/agents/team-lead/agent) on a scripted model that reads its thread with `read_thread`
+  # (docs/api/team-reading-v1.md). It takes the token of `chat`, which `A2A_BEARER_TOKENS` of its service equals.
