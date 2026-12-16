@@ -20,6 +20,9 @@ A schedule is **its owner's alone**. Nobody lists, reads or deletes another pers
 | `createdAt`, `nextDue`, `lastFired` | times in RFC 3339. `nextDue` is absent once a schedule is spent. For `source: "agent"` they are the agent's own, read when you ask |
 | `threadId` | the thread of the firings. It is absent until the first firing |
 | `credential` | what the schedule was made with: `{kind: "person"}` or `{kind: "api_key", id}` (the key's id). See [Firing](#firing) |
+| `state` | `active` or `stopped`. A stopped schedule never fires again. See [Stopping](schedules-v1/stopping.md) |
+| `stoppedReason`, `stoppedAt` | present exactly when `state` is `stopped`: `key_gone`, `key_expired`, `permission_lost` or `person_erased`, and when |
+| `lastRefusal`, `lastRefusalAt` | present once a firing did not happen for a reason of the moment: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`, and when. The schedule stays `active` |
 
 ## Timetables
 
@@ -37,11 +40,15 @@ The first firing makes the thread. Every later firing goes into it, so the perso
 A firing has no credential of its own. It reads the one the schedule was made with (`credential`).
 
 - **`person`**: the schedule is allowed what the person's roles at creation are allowed under the deployment's policy of the day. A person who loses a role at the identity provider keeps their schedules until they delete them.
-- **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A firing whose key is revoked, expired or no longer followed is refused, and the schedule has moved on as for any refused firing. Stopping such a schedule is not built yet.
+- **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A key that is revoked or expired stops the schedule ([Stopping](schedules-v1/stopping.md)).
 
 **A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late.
 
-A firing is at most once. If the message is refused (the person's allowance is spent, the agent is gone), the schedule has moved on and the next time is armed.
+A firing is at most once. Say the message is refused for a reason of the moment, such as a spent allowance or an agent that is gone. The schedule has then moved on and the next time is armed.
+
+## Stopping
+
+A schedule is `active` or `stopped`. It stops when its **authority** ends: its key is revoked or expires, or its credential loses the right to send. A reason of the moment, such as a spent allowance, never stops it. A stopped schedule stays listed with its `stoppedReason` until the person deletes it. It never fires again. The reasons, the refusals that leave a schedule `active`, the diagrams and the metrics are on [stopping](schedules-v1/stopping.md).
 
 ## Schedules the agent keeps
 

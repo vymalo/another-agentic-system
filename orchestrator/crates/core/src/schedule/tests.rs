@@ -296,3 +296,78 @@ fn the_source_reads_back() {
     );
     assert_eq!(ScheduleSource::parse("elsewhere"), None);
 }
+
+#[test]
+fn the_closed_words_of_a_stop_and_a_refusal_read_back_and_are_the_documented_ones() {
+    let stopped: Vec<&str> = StoppedReason::ALL.iter().map(|r| r.as_str()).collect();
+    assert_eq!(
+        stopped,
+        [
+            "key_gone",
+            "key_expired",
+            "permission_lost",
+            "person_erased"
+        ]
+    );
+    let held: Vec<&str> = FiringRefusal::ALL.iter().map(|r| r.as_str()).collect();
+    assert_eq!(
+        held,
+        [
+            "blocked",
+            "roles_stale",
+            "allowance",
+            "agent_unavailable",
+            "other"
+        ]
+    );
+    for (i, r) in StoppedReason::ALL.into_iter().enumerate() {
+        assert_eq!(StoppedReason::parse(r.as_str()), Some(r));
+        assert_eq!(r.index(), i);
+    }
+    for (i, r) in FiringRefusal::ALL.into_iter().enumerate() {
+        assert_eq!(FiringRefusal::parse(r.as_str()), Some(r));
+        assert_eq!(r.index(), i);
+    }
+    assert_eq!(StoppedReason::parse("Key_Gone"), None);
+    assert_eq!(FiringRefusal::parse("moment"), None);
+}
+
+#[test]
+fn a_state_reads_back_only_as_a_pair_that_means_something() {
+    let at = ts("2026-12-05T10:00:00Z");
+    assert_eq!(
+        ScheduleState::from_parts("active", None, None),
+        Some(ScheduleState::Active)
+    );
+    assert_eq!(
+        ScheduleState::from_parts("stopped", Some("key_gone"), Some(at)),
+        Some(ScheduleState::Stopped {
+            reason: StoppedReason::KeyGone,
+            at
+        })
+    );
+    // an active schedule with a reason, a stopped one with none, or a reason that is not one
+    assert_eq!(
+        ScheduleState::from_parts("active", Some("key_gone"), None),
+        None
+    );
+    assert_eq!(ScheduleState::from_parts("active", None, Some(at)), None);
+    assert_eq!(ScheduleState::from_parts("stopped", None, Some(at)), None);
+    assert_eq!(
+        ScheduleState::from_parts("stopped", Some("key_gone"), None),
+        None
+    );
+    assert_eq!(
+        ScheduleState::from_parts("stopped", Some("moment"), Some(at)),
+        None
+    );
+    assert_eq!(ScheduleState::from_parts("paused", None, None), None);
+    assert!(ScheduleState::Active.is_active());
+    assert!(
+        !ScheduleState::Stopped {
+            reason: StoppedReason::KeyExpired,
+            at
+        }
+        .is_active()
+    );
+}

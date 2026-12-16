@@ -49,6 +49,7 @@ const row = (over: Partial<ApiSchedule> = {}): ApiSchedule => ({
   timetable: { kind: "cron", cron: "0 9 * * mon", zone: "Europe/Paris" },
   createdAt: "2026-12-05T10:00:00Z",
   credential: { kind: "person" },
+  state: "active",
   nextDue: "2026-12-07T08:00:00Z",
   ...over,
 });

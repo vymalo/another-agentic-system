@@ -3,7 +3,7 @@
 use orch_core::report;
 use orch_core::{
     AgentId, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
-    ScheduleSource, ScheduleSpec, Timestamp, Timetable, UserId,
+    ScheduleSource, ScheduleSpec, ScheduleState, Timestamp, Timetable, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentScheduleError, AgentWhen, ScheduleAnswer, ScheduleCall,
@@ -76,6 +76,8 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             remote: None,
             roles,
             credential,
+            state: ScheduleState::Active,
+            last_refusal: None,
         };
         let mut at_agent = None;
         match req.source {
@@ -213,7 +215,10 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
                 .filter(|s| s.source == ScheduleSource::Agent && s.spec.agent == agent)
             {
                 if let Some(record) = listed.iter().find(|r| Some(&r.id) == row.remote.as_ref()) {
-                    row.next_due = record.next;
+                    // a stopped schedule has no next time, whatever the agent still holds
+                    if row.state.is_active() {
+                        row.next_due = record.next;
+                    }
                     row.last_fired = record.last_fired.or(row.last_fired);
                 }
             }

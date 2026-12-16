@@ -197,6 +197,17 @@ impl fmt::Debug for ApiKeySettings {
     }
 }
 
+/// How a key stands at a moment: what a firing of a schedule made with it reads.
+#[derive(Debug)]
+pub(crate) enum KeyStanding {
+    /// Not expired. The grant is the key as it is now.
+    Good(Box<ApiKeyGrant>),
+    /// Past its expiry and not yet purged.
+    Expired,
+    /// Revoked, purged, never made, or this deployment keeps no keys.
+    Gone,
+}
+
 /// Why a request about a person's API keys is refused. None holds a key, a digest or a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -508,11 +519,13 @@ impl<P: Ports> App<P> {
             .revoke(who.user(), id)
             .await
             .map_err(store_error)?;
-        if gone {
-            Ok(())
-        } else {
-            Err(AppError::NotFound)
+        if !gone {
+            return Err(AppError::NotFound);
         }
+        // The key is gone. Its schedules stop with it (`key_gone`). A failure here does not undo the revoke: the next
+        // firing of each finds no key and stops its schedule itself.
+        self.stop_schedules_of_key(who.user(), id).await;
+        Ok(())
     }
 
     /// Accepts `token`, a bearer that starts with `ak_`, as a credential (ADR 0083): who made the key, as the
@@ -592,6 +605,32 @@ impl<P: Ports> App<P> {
         principal.key_scopes = Some(grant.scopes.iter().cloned().collect());
         principal.key_id = Some(grant.id);
         Ok(principal)
+    }
+
+    /// How the key `id` stands at `now`: good, expired (its row is still there), or gone (revoked, purged after its
+    /// expiry, never made, or no keys in this deployment). What a firing reads to tell `key_expired` from `key_gone`.
+    ///
+    /// # Errors
+    /// [`ApiKeyRefusal::Unavailable`] when the store fails.
+    pub(crate) async fn api_key_standing(
+        &self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+    ) -> Result<KeyStanding, ApiKeyRefusal> {
+        let Some(settings) = self.cfg.api_keys.as_ref() else {
+            return Ok(KeyStanding::Gone);
+        };
+        // asked at the epoch, the store answers for a key whatever its expiry; the expiry is compared here
+        let grant = settings
+            .store
+            .find_by_id(id, jiff::Timestamp::UNIX_EPOCH)
+            .await
+            .map_err(|_| ApiKeyRefusal::Unavailable)?;
+        Ok(match grant {
+            None => KeyStanding::Gone,
+            Some(grant) if grant.expires_at <= now => KeyStanding::Expired,
+            Some(grant) => KeyStanding::Good(Box::new(grant)),
+        })
     }
 
     /// The key `id`, when it is still good now: what a schedule made with a key reads. `None` for a key that

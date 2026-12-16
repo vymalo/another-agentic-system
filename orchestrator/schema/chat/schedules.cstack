@@ -11,9 +11,6 @@ type ScheduleTimetable {
   at String?
 }
 
-/// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
-/// `schedules/v1`; its `nextDue` and `lastFired` are the agent's own, read when the schedule is).
-/// `nextDue` is absent once the schedule is spent, `threadId` until its first firing.
 /// What a schedule was made with. `kind` is `person` (the person's own credential; the schedule is allowed what
 /// their roles of that day are allowed) or `api_key` (the schedule is never wider than the key: each firing reads the
 /// key again, its roles, scopes and expiry). `id` is the key's id, for `api_key` only.
@@ -22,6 +19,15 @@ type ScheduleCredential {
   id String?
 }
 
+/// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
+/// `schedules/v1`; its `nextDue` and `lastFired` are the agent's own, read when the schedule is).
+/// `nextDue` is absent once the schedule is spent, `threadId` until its first firing.
+/// `state` is `active` (the schedule fires when it is due; a spent `at` schedule is `active` with no `nextDue`) or
+/// `stopped` (it ended for a reason of authority and never fires again; it stays listed until the person deletes it).
+/// `stoppedReason` and `stoppedAt` are set exactly when `stopped`: `key_gone` (the API key was revoked), `key_expired`,
+/// `permission_lost` (the credential no longer holds `thread.write` or `agent.invoke` over the agent) or
+/// `person_erased`. `lastRefusal` and `lastRefusalAt` say why the last firing did not happen for a reason of the
+/// moment, which never stops a schedule: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`.
 type Schedule {
   id String
   source String
@@ -33,6 +39,11 @@ type Schedule {
   lastFired String?
   threadId String?
   credential ScheduleCredential
+  state String
+  stoppedReason String?
+  stoppedAt String?
+  lastRefusal String?
+  lastRefusalAt String?
 }
 
 type ScheduleList {

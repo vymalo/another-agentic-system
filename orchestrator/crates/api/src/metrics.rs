@@ -170,6 +170,35 @@ pub(crate) fn render_answer_reports(stats: &AnswerReportStats) -> String {
     out
 }
 
+/// What stops and holds schedules (the design "API key roles and schedule binding"): `schedules_stopped_total{reason}`,
+/// the schedules this process stopped, by `key_gone`, `key_expired`, `permission_lost` or `person_erased`; and
+/// `schedules_held_total{reason}`, the firings held or refused for a reason of the moment (the schedule stays
+/// active), by `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`. Every reason is listed, at `0`
+/// before its first. No schedule, person or key is a label.
+pub(crate) fn render_schedules(stats: &orch_app::ScheduleStats) -> String {
+    let mut out = String::from(
+        "# HELP schedules_stopped_total Schedules this process stopped, by why (a reason of authority).\n\
+         # TYPE schedules_stopped_total counter\n",
+    );
+    for (reason, n) in stats.stopped {
+        out.push_str(&format!(
+            "schedules_stopped_total{{reason=\"{}\"}} {n}\n",
+            reason.as_str()
+        ));
+    }
+    out.push_str(
+        "# HELP schedules_held_total Firings of schedules held or refused for a reason of the moment, by why. The schedule stays active.\n\
+         # TYPE schedules_held_total counter\n",
+    );
+    for (reason, n) in stats.held {
+        out.push_str(&format!(
+            "schedules_held_total{{reason=\"{}\"}} {n}\n",
+            reason.as_str()
+        ));
+    }
+    out
+}
+
 /// What this process counts by the kind of client the edge stamped (ADR 0119):
 /// `threads_created_total{client}` and `user_messages_total{client}`, the label one of `phone`,
 /// `desktop`, `web`, `agent` and `unknown` (no stamp, or a kind outside those four). They name no
@@ -329,6 +358,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_usage(&state.app.usage_stats()));
             text.push_str(&render_retention(&state.app.retention_stats()));
             text.push_str(&render_answer_reports(&state.app.answer_report_stats()));
+            text.push_str(&render_schedules(&state.app.schedule_stats()));
             text.push_str(&render_clients(&state.app.client_stats()));
             text.push_str(&render_tier(&state.app.tier_stats()));
             text.push_str(&render_child_sessions(&state.app.child_session_stats()));
@@ -526,6 +556,31 @@ late_input_dropped_total{source=\"inbox\"} 1
 # TYPE thread_purges_pending gauge
 thread_purges_pending 3
 "
+        );
+    }
+
+    #[test]
+    fn the_schedule_counters_list_every_reason_and_name_nobody() {
+        use orch_core::{FiringRefusal, StoppedReason};
+        let text = render_schedules(&orch_app::ScheduleStats {
+            stopped: StoppedReason::ALL.map(|r| (r, r.index() as u64)),
+            held: FiringRefusal::ALL.map(|r| (r, 10 + r.index() as u64)),
+        });
+        assert_eq!(
+            text,
+            "# HELP schedules_stopped_total Schedules this process stopped, by why (a reason of authority).\n\
+             # TYPE schedules_stopped_total counter\n\
+             schedules_stopped_total{reason=\"key_gone\"} 0\n\
+             schedules_stopped_total{reason=\"key_expired\"} 1\n\
+             schedules_stopped_total{reason=\"permission_lost\"} 2\n\
+             schedules_stopped_total{reason=\"person_erased\"} 3\n\
+             # HELP schedules_held_total Firings of schedules held or refused for a reason of the moment, by why. The schedule stays active.\n\
+             # TYPE schedules_held_total counter\n\
+             schedules_held_total{reason=\"blocked\"} 10\n\
+             schedules_held_total{reason=\"roles_stale\"} 11\n\
+             schedules_held_total{reason=\"allowance\"} 12\n\
+             schedules_held_total{reason=\"agent_unavailable\"} 13\n\
+             schedules_held_total{reason=\"other\"} 14\n"
         );
     }
 

@@ -29,11 +29,20 @@
 //! to the next one only if it still holds the instant the caller read, so of several workers that
 //! find the same schedule due, one fires it. A worker that crashes after the claim and before it
 //! sends loses that firing (at most once); a schedule is never fired twice.
+//!
+//! # Stopping is a state, and the claim obeys it
+//!
+//! A schedule is `active` or `stopped` ([`orch_core::ScheduleState`]). [`stop_schedule`](ScheduleStore::stop_schedule)
+//! and [`stop_by_credential`](ScheduleStore::stop_by_credential) move active schedules to `stopped` with a reason and
+//! clear `next_due`. [`due_schedules`](ScheduleStore::due_schedules) never lists a stopped schedule, and
+//! [`claim_schedule`](ScheduleStore::claim_schedule) wins **only while the state is `active`**: the same compare and
+//! swap that keeps two workers from both firing keeps a stopped schedule from firing at all, even for a worker that
+//! read it as due before it was stopped.
 
 use std::future::Future;
 
 use orch_core::{AgentId, BoxError, Classify, ErrorClass, Timestamp, UserId};
-use orch_core::{Schedule, ScheduleId, ThreadId};
+use orch_core::{FiringRefusal, Schedule, ScheduleId, StoppedReason, ThreadId};
 
 /// Why a store refused or failed. None holds a prompt or an owner.
 #[derive(Debug, thiserror::Error)]
@@ -144,7 +153,7 @@ pub trait ScheduleStore {
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
-    /// System access: the schedules armed for `now` or earlier, the earliest first, at most `limit`.
+    /// System access: the **active** schedules armed for `now` or earlier, the earliest first, at most `limit`.
     fn due_schedules(
         &self,
         now: Timestamp,
@@ -154,10 +163,10 @@ pub trait ScheduleStore {
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
-    /// System access: fires the schedule once. It is claimed only if it is still armed for `armed`
+    /// System access: fires the schedule once. It is claimed only if it is still `active` and armed for `armed`
     /// (the `next_due` the caller read): then `next_due` becomes `next` (`None` spends it) and
-    /// `last_fired` becomes `fired`, and the schedule as it now is comes back. `None` is a lost race
-    /// or a schedule that was deleted meanwhile: do not fire.
+    /// `last_fired` becomes `fired`, and the schedule as it now is comes back. `None` is a lost race, a
+    /// schedule that was stopped or deleted meanwhile: do not fire.
     fn claim_schedule(
         &self,
         id: &ScheduleId,
@@ -166,6 +175,44 @@ pub trait ScheduleStore {
         fired: Timestamp,
     ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
         let _ = (id, armed, next, fired);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: stops the schedule for `reason`, at `at`: `state` becomes `stopped` and `next_due` is
+    /// cleared. `true` when this call stopped it; `false` when it is gone or was stopped already (the first reason
+    /// stands). A stop never touches a schedule that is not `active`.
+    fn stop_schedule(
+        &self,
+        id: &ScheduleId,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, reason, at);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// Stops every active schedule of `owner` that was made with the API key `key` (see
+    /// [`stop_schedule`](Self::stop_schedule)). How many it stopped. Idempotent: a second call stops none.
+    fn stop_by_credential(
+        &self,
+        owner: &UserId,
+        key: uuid::Uuid,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<u64, ScheduleStoreError>> + Send {
+        let _ = (owner, key, reason, at);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: records that the last firing was refused for a reason of the moment
+    /// ([`FiringRefusal`]), at `at`. The schedule stays as it is, `active` or not. `true` when the schedule exists.
+    fn record_refusal(
+        &self,
+        id: &ScheduleId,
+        reason: FiringRefusal,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, reason, at);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 

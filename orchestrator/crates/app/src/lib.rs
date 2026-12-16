@@ -19,6 +19,7 @@ mod prompts;
 mod provisioning;
 pub mod reader;
 mod schedules;
+pub use schedules::ScheduleStats;
 mod share_link;
 mod sharing;
 mod tasks;

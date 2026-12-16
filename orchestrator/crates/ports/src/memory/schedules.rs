@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use orch_core::{
-    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ThreadId, Timestamp, UserId,
+    AgentId, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId,
+    ScheduleSource, ScheduleState, StoppedReason, ThreadId, Timestamp, UserId,
 };
 
 use super::MemoryStore;
@@ -84,7 +85,7 @@ impl ScheduleStore for MemoryStore {
             let mut due: Vec<Schedule> = shelf
                 .rows
                 .values()
-                .filter(|s| s.next_due.is_some_and(|at| at <= now))
+                .filter(|s| s.state.is_active() && s.next_due.is_some_and(|at| at <= now))
                 .cloned()
                 .collect();
             due.sort_by(|a, b| a.next_due.cmp(&b.next_due).then_with(|| a.id.cmp(&b.id)));
@@ -102,12 +103,65 @@ impl ScheduleStore for MemoryStore {
     ) -> Result<Option<Schedule>, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
             let row = shelf.rows.get_mut(id)?;
-            if row.next_due != Some(armed) {
+            if !row.state.is_active() || row.next_due != Some(armed) {
                 return None;
             }
             row.next_due = next;
             row.last_fired = Some(fired);
             Some(row.clone())
+        }))
+    }
+
+    async fn stop_schedule(
+        &self,
+        id: &ScheduleId,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| match shelf.rows.get_mut(id) {
+            Some(row) if row.state.is_active() => {
+                row.state = ScheduleState::Stopped { reason, at };
+                row.next_due = None;
+                true
+            }
+            _ => false,
+        }))
+    }
+
+    async fn stop_by_credential(
+        &self,
+        owner: &UserId,
+        key: uuid::Uuid,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> Result<u64, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let mut stopped = 0;
+            for row in shelf.rows.values_mut().filter(|s| {
+                &s.owner == owner
+                    && s.state.is_active()
+                    && s.credential == ScheduleCredential::ApiKey(key)
+            }) {
+                row.state = ScheduleState::Stopped { reason, at };
+                row.next_due = None;
+                stopped += 1;
+            }
+            stopped
+        }))
+    }
+
+    async fn record_refusal(
+        &self,
+        id: &ScheduleId,
+        reason: FiringRefusal,
+        at: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| match shelf.rows.get_mut(id) {
+            Some(row) => {
+                row.last_refusal = Some(LastRefusal { reason, at });
+                true
+            }
+            None => false,
         }))
     }
 
