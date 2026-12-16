@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## The erase of an account
 
-`eraseAccount` stops every schedule of the person (`person_erased`) before it erases anything. A firing that read its schedule earlier loses its claim, because the claim wins only while the schedule is `active`, and makes no thread. A firing that claimed just before the stop is marked in flight by the claim itself, in the same statement, until its message is written (or two minutes pass, if its worker died). The erase checks the marks after the stop, and while one is left it is refused as busy (`account_busy`, the answer for a thread that works), with nothing erased. The person tries again a moment later, and the erase then deletes the thread that firing wrote. Step 3 of the erase then deletes the schedules. If the store cannot stop them, the erase stops with nothing erased.
+`eraseAccount` stops every schedule of the person (`person_erased`) before it erases anything. A firing that read its schedule earlier loses its claim, because the claim wins only while the schedule is `active`, and makes no thread. The claim marks a firing in flight, in the same statement, until its message is written. If its worker dies, the mark ends after two minutes. The erase checks the marks after the stop. While one is left, the erase is refused as busy (`account_busy`, the answer for a thread that works), with nothing erased. The person tries again a moment later, and the erase then deletes the thread that firing wrote. Step 3 of the erase then deletes the schedules. If the store cannot stop them, the erase stops with nothing erased.
 
 ## A stopped schedule the agent keeps
 
