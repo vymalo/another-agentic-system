@@ -111,6 +111,12 @@ auth:
   # 0033). The edge stamps no roles yet, so with an edge mode it is every verified person's role. Refused: a name that is not
   # a role of `roles`, and a role that holds `admin` (admin is never given by default).
   defaultRole: null
+  # `auth.followRoles`: how old the roles last seen for a person may be when an API key that follows its maker is used
+  # (docs/api/config/every-key-continued.md). `maxAgeHours` is 1 to 720. null (the default): the key is not written and the
+  # orchestrator's own default applies, 168 hours (seven days). Needs a mode that reads tokens: with `auth.mode: edge` there is
+  # no `auth.jwt.rolesClaim` and the render refuses it.
+  followRoles:
+    maxAgeHours: null
 
 # Sharing a thread by a revocable link (ADR 0040, docs/api/config/sharing.md#sharing). OFF by default: with `disabled` the configuration
 # has no `sharing` key, no role holds `thread.share`, the edge has no extra route and the orchestrator's Secret no extra file, so the

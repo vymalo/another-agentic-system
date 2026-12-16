@@ -385,6 +385,11 @@ data:
         - {{ . | quote }}
         {{- end }}
       {{- end }}
+      {{- /* Only when `auth.followRoles.maxAgeHours` is set: how old a person's last seen roles may be for an API key that follows them. The default render has no `followRoles` key. */}}
+      {{- if not (kindIs "invalid" .Values.auth.followRoles.maxAgeHours) }}
+      followRoles:
+        maxAgeHours: {{ int .Values.auth.followRoles.maxAgeHours }}
+      {{- end }}
       defaultRole: {{ if kindIs "invalid" .Values.auth.defaultRole }}null{{ else }}{{ .Values.auth.defaultRole | quote }}{{ end }}
       roles:
         {{- include "agentic.roles" . | nindent 8 }}
