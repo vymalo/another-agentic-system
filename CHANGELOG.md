@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.45.0](https://github.com/vymalo/another-agentic-system/compare/v0.44.0...v0.45.0) (2026-12-16)
+
+
+### Features
+
+* **chart:** auth.followRoles.maxAgeHours as a chart value ([#1111](https://github.com/vymalo/another-agentic-system/issues/1111)) ([d254ab2](https://github.com/vymalo/another-agentic-system/commit/d254ab2c75ea7d3e7b82f0f19745a81ab0650809))
+* **dev:** prove a push notification end to end on the local stack (N8, [#384](https://github.com/vymalo/another-agentic-system/issues/384)) ([#1092](https://github.com/vymalo/another-agentic-system/issues/1092)) ([30182c6](https://github.com/vymalo/another-agentic-system/commit/30182c6860e9f7aa3159ddbc657ce2946ebfbaa8))
+* **orchestrator:** a block also stops running jobs, schedules and account erasure (sys[#295](https://github.com/vymalo/another-agentic-system/issues/295)) ([#1082](https://github.com/vymalo/another-agentic-system/issues/1082)) ([c146b38](https://github.com/vymalo/another-agentic-system/commit/c146b38d398f42dab005e3679d0c3e3ca7e80f81))
+* **orchestrator:** a person's own memory notes and grants, off by default ([#337](https://github.com/vymalo/another-agentic-system/issues/337) M1) ([#1071](https://github.com/vymalo/another-agentic-system/issues/1071)) ([b618df1](https://github.com/vymalo/another-agentic-system/commit/b618df132b676a76d08d1b6372c62614e6306074))
+* **orchestrator:** a schedule records the credential it was made with (API key roles S3, [#414](https://github.com/vymalo/another-agentic-system/issues/414)) ([#1090](https://github.com/vymalo/another-agentic-system/issues/1090)) ([0971cd5](https://github.com/vymalo/another-agentic-system/commit/0971cd564c942bb03d60a6de6a4d5fcc3af26330))
+* **orchestrator:** a temporary chat, erased 24 hours after its last activity ([#335](https://github.com/vymalo/another-agentic-system/issues/335) slice 13) ([#1069](https://github.com/vymalo/another-agentic-system/issues/1069)) ([ab0c236](https://github.com/vymalo/another-agentic-system/commit/ab0c23655df576f209d377eba473d45fd72ff443))
+* **orchestrator:** an idle thread state for a stopped, expired or continued team ([#377](https://github.com/vymalo/another-agentic-system/issues/377), [#1049](https://github.com/vymalo/another-agentic-system/issues/1049)) ([#1093](https://github.com/vymalo/another-agentic-system/issues/1093)) ([f00e980](https://github.com/vymalo/another-agentic-system/commit/f00e980a5e2aa1ebc117da9a64e08d380295d8fc))
+* **orchestrator:** choose the roles of an API key, snapshot or follow (API key roles S2, [#430](https://github.com/vymalo/another-agentic-system/issues/430)) ([#1088](https://github.com/vymalo/another-agentic-system/issues/1088)) ([cc98877](https://github.com/vymalo/another-agentic-system/commit/cc988771f25945681cd9fe672ca1e8bc22505cc9))
+* **orchestrator:** import our own export file as a thread an agent continues ([#335](https://github.com/vymalo/another-agentic-system/issues/335) I1) ([#1067](https://github.com/vymalo/another-agentic-system/issues/1067)) ([4ed31f4](https://github.com/vymalo/another-agentic-system/commit/4ed31f460779a3901cfc2db29dd5d181d92d0fac))
+* **orchestrator:** keep the roles a person was last seen with (API key roles S1, [#430](https://github.com/vymalo/another-agentic-system/issues/430)) ([#1086](https://github.com/vymalo/another-agentic-system/issues/1086)) ([2fe7241](https://github.com/vymalo/another-agentic-system/commit/2fe72413e22e6e1f1d6dd45eefa5222f73c963ce))
+* **orchestrator:** lease a person's GitHub token to the agent that runs the job (sys[#279](https://github.com/vymalo/another-agentic-system/issues/279), ADR 0064) ([#1062](https://github.com/vymalo/another-agentic-system/issues/1062)) ([26e2398](https://github.com/vymalo/another-agentic-system/commit/26e2398535be06c7aa16c73428bc9162e04627f1))
+* **orchestrator:** pause defers a run to the turn of its window; a run that crosses a limit is stopped mid-run ([#282](https://github.com/vymalo/another-agentic-system/issues/282)) ([#1094](https://github.com/vymalo/another-agentic-system/issues/1094)) ([2f4c6d5](https://github.com/vymalo/another-agentic-system/commit/2f4c6d55a9064b7fffa43e29c5b483d30927700c))
+* **orchestrator:** person-made schedules follow the person, stop first on erase, reap at the agent (API key roles S5, [#414](https://github.com/vymalo/another-agentic-system/issues/414)) ([#1096](https://github.com/vymalo/another-agentic-system/issues/1096)) ([d05fd95](https://github.com/vymalo/another-agentic-system/commit/d05fd95898ab058822abc9231dae6de76bd427de))
+* **orchestrator:** renew a GitHub token lease without a fresh assertion and rate limit lease keys ([#1084](https://github.com/vymalo/another-agentic-system/issues/1084)) ([f1f1898](https://github.com/vymalo/another-agentic-system/commit/f1f1898e1fa41c766063d2d710825c31047fbc0a))
+* **orchestrator:** reports on an answer, kept 90 days ([#1070](https://github.com/vymalo/another-agentic-system/issues/1070)) ([5ac9f8a](https://github.com/vymalo/another-agentic-system/commit/5ac9f8ac18efdc70e894cb0244cb6e84455bfb84))
+* **orchestrator:** stop a schedule when its authority ends (API key roles S4, [#414](https://github.com/vymalo/another-agentic-system/issues/414)) ([#1095](https://github.com/vymalo/another-agentic-system/issues/1095)) ([383be98](https://github.com/vymalo/another-agentic-system/commit/383be98b2ca7831fbb8ce3e78e484777b134458a))
+* **orchestrator:** the vymalo.team frame and the member of each turn ([#377](https://github.com/vymalo/another-agentic-system/issues/377), T8b) ([#1064](https://github.com/vymalo/another-agentic-system/issues/1064)) ([bfa0d95](https://github.com/vymalo/another-agentic-system/commit/bfa0d95bf893f90d1b4ded7b516067d94a1ed461))
+* **web:** key roles choice, key modes, schedule state and reason (API keys and schedules S6) ([#1098](https://github.com/vymalo/another-agentic-system/issues/1098)) ([00bbc2a](https://github.com/vymalo/another-agentic-system/commit/00bbc2ade2386562f94b416bf2698c1845d6d986))
+* **web:** name the team member whose turn it is in the turn header ([#1110](https://github.com/vymalo/another-agentic-system/issues/1110)) ([a56b711](https://github.com/vymalo/another-agentic-system/commit/a56b711b4da10c161933a6c2666caab54ab26dbe))
+* **web:** the web push client (N9, [#384](https://github.com/vymalo/another-agentic-system/issues/384)) ([#1065](https://github.com/vymalo/another-agentic-system/issues/1065)) ([a7f4b62](https://github.com/vymalo/another-agentic-system/commit/a7f4b62510a1ce004cfb4ea04e2db790276e261a))
+
+
+### Bug Fixes
+
+* **agui-projection:** never reuse a verifier's subagent id in one thread ([#1103](https://github.com/vymalo/another-agentic-system/issues/1103)) ([b4ae3ef](https://github.com/vymalo/another-agentic-system/commit/b4ae3efe8ca9f0f3ddc1b09d920516b5fe4ae998))
+* **orchestrator:** reserve the web push client's paths for the client metadata document ([#1089](https://github.com/vymalo/another-agentic-system/issues/1089)) ([40442fb](https://github.com/vymalo/another-agentic-system/commit/40442fbb8b37d926fba3fa0f23ec9e630dd1dca7))
+* **provisioner-platform:** merge the chosen model into the form's model, keeping auth ([#1100](https://github.com/vymalo/another-agentic-system/issues/1100)) ([51b356f](https://github.com/vymalo/another-agentic-system/commit/51b356fbd6332b30e9623ffd91e2e0a39b6e28c8))
+* **schedules:** close the erase window, limit held at-schedules to 24 h, clear lastRefusal on success ([#1102](https://github.com/vymalo/another-agentic-system/issues/1102)) ([050e125](https://github.com/vymalo/another-agentic-system/commit/050e125ab1c54f37638cee17fddc0667110f22d5))
+* **web:** caddy built with x/net v0.64.0 and Go 1.27.5 (CVE-2026-97044 and 4 more) ([#1104](https://github.com/vymalo/another-agentic-system/issues/1104)) ([ae77c42](https://github.com/vymalo/another-agentic-system/commit/ae77c42d0278022ebdd9a7816f32da2ade00de9d))
+* **web:** wait for the read-aloud tooltip before its still; docs: split the orch-app README ([#1076](https://github.com/vymalo/another-agentic-system/issues/1076)) ([b9ec8be](https://github.com/vymalo/another-agentic-system/commit/b9ec8be03d522b8839970559dab781d0af16c242))
+
+
+### Documentation
+
+* **api:** API key roles and schedule binding, docs pass (S7, [#430](https://github.com/vymalo/another-agentic-system/issues/430)) ([#1097](https://github.com/vymalo/another-agentic-system/issues/1097)) ([e6a8c6f](https://github.com/vymalo/another-agentic-system/commit/e6a8c6f11c830d658d056dcf61e744c86fb9382f))
+* **dev:** a runnable team chat example on the local stack ([#377](https://github.com/vymalo/another-agentic-system/issues/377)) ([#1091](https://github.com/vymalo/another-agentic-system/issues/1091)) ([e688ff1](https://github.com/vymalo/another-agentic-system/commit/e688ff1b9926a8fa58e1b58c0e5374e32a39155a))
+
+
+### Continuous Integration
+
+* **orchestrator:** pin the Redis test service by digest (Q169) ([#1105](https://github.com/vymalo/another-agentic-system/issues/1105)) ([977596c](https://github.com/vymalo/another-agentic-system/commit/977596cc060489a3297098145a32cc528d8493ab))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-0971cd5 ([b8d8a2f](https://github.com/vymalo/another-agentic-system/commit/b8d8a2f192441c5bbe10e740f2b2182c82f3562d))
+* **deploy:** bump orchestrator to sha-2fe7241 ([3ba9919](https://github.com/vymalo/another-agentic-system/commit/3ba991961b049e9f9ff7d9da73267b1471b192dd))
+* **deploy:** bump orchestrator to sha-383be98 ([abde455](https://github.com/vymalo/another-agentic-system/commit/abde455b27c2e5223795f1151da134ed393394ea))
+* **deploy:** bump orchestrator to sha-5ac9f8a ([9b9a640](https://github.com/vymalo/another-agentic-system/commit/9b9a6409e01dc32ed98ebcfc3db3c87844758a7b))
+* **deploy:** bump orchestrator to sha-adba7bb ([0e8b1bd](https://github.com/vymalo/another-agentic-system/commit/0e8b1bd70b61c2e66b171a52acff9103262a7e5a))
+* **deploy:** bump orchestrator to sha-cc98877 ([08574e8](https://github.com/vymalo/another-agentic-system/commit/08574e82f4d8b09dda54b1832a86b71ddb7feaff))
+* **deploy:** bump orchestrator to sha-d05fd95 ([7c82f80](https://github.com/vymalo/another-agentic-system/commit/7c82f8087c358418b1108047f0ca017b4deffcb1))
+* **deploy:** bump web to sha-00bbc2a ([1b82120](https://github.com/vymalo/another-agentic-system/commit/1b821209f07fac21b0006375bd77fb557c8bb260))
+* **deploy:** bump web to sha-0971cd5 ([ed79f89](https://github.com/vymalo/another-agentic-system/commit/ed79f898aabdc95704cd9d92fffec4b176c02e93))
+* **deploy:** bump web to sha-2f4c6d5 ([42b8227](https://github.com/vymalo/another-agentic-system/commit/42b8227535faa05ce46d72e3af507994ecfa628d))
+* **deploy:** bump web to sha-383be98 ([24c9dee](https://github.com/vymalo/another-agentic-system/commit/24c9dee51c9b3ec95796994a58581ab8d4be21be))
+* **deploy:** bump web to sha-4ed31f4 ([0b469a6](https://github.com/vymalo/another-agentic-system/commit/0b469a641b277ffa7ae033e58b723d573fb0857c))
+* **deploy:** bump web to sha-5ac9f8a ([acc478a](https://github.com/vymalo/another-agentic-system/commit/acc478a763905868b72d6702544509037d3e89c1))
+* **deploy:** bump web to sha-ae77c42 ([fe01fbe](https://github.com/vymalo/another-agentic-system/commit/fe01fbececc179fd8c59ca44b20d639e165c8efa))
+* **deploy:** bump web to sha-b9ec8be ([7340850](https://github.com/vymalo/another-agentic-system/commit/73408502bf1818795ea8a503a5aa3e0ce7d01ea8))
+* **deploy:** bump web to sha-cc98877 ([ba2d0af](https://github.com/vymalo/another-agentic-system/commit/ba2d0af4cc4b63cb6a6721af7704b17ec67a1e19))
+* **deploy:** bump web to sha-f00e980 ([810f948](https://github.com/vymalo/another-agentic-system/commit/810f94834b2577bd236c1897bf57eef734150c9f))
+
 ## [0.44.0](https://github.com/vymalo/another-agentic-system/compare/v0.43.0...v0.44.0) (2026-12-14)
 
 
