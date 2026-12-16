@@ -1109,6 +1109,21 @@ services:
       - ${CHAT_AGENT_DIR:-./dev/agents/chat/agent}:/etc/adam/agent:ro # read-only; CHAT_AGENT_DIR points the mount at a copy
       - ./dev/model-profiles.json:/etc/adam/model-profiles.json:ro
 
+  # The lead of the team example that reads its thread (dev/team-lead-e2e.sh, docs/guides/run-a-team-chat-locally.md): a folder
+  # (dev/agents/team-lead/agent) served by adam-agent on a scripted model (`mock-team-lead`, dev/wiremock/model/mappings/team-lead.json). On a
+  # team's thread the orchestrator offers it `read_thread` with the thread's tools (docs/api/team-reading-v1.md); the script reads the steps 30 times
+  # and, on `[mock:team-summary]`, asks for the summary. It takes the token of `chat` (CHAT_A2A_TOKEN), so no new variable is needed.
+  team-lead:
+    <<: *adam-agent
+    environment:
+      <<: *adam-agent-env
+      MODEL: mock-team-lead # reads the thread with read_thread
+      A2A_BEARER_TOKENS: dev-chat-token # the orchestrator sends it as CHAT_A2A_TOKEN
+      A2A_BINDINGS: standard # adam-rs ADR 0108 (amended 2026-12-06): JSON-RPC and HTTP+JSON, which the orchestrator calls; unset serves none
+      PUBLIC_URL: http://team-lead:8080/
+    volumes:
+      - ${TEAM_LEAD_AGENT_DIR:-./dev/agents/team-lead/agent}:/etc/adam/agent:ro
+
   # A researcher: searches the web through the MCP server its folder names (agent/mcp.json: `search`, the mock web search)
   # and answers with the sources it found, and, when the screen's catalog has `Cards` and `Mermaid` (adam-rs c13ddf1), shows
   # them as cards and a graph beside its words (dev/cards-e2e.sh; dev/README.md, "Cards and Mermaid"). The folder holds the server's URL and the NAME of the token (`${SEARCH_MCP_TOKEN}`

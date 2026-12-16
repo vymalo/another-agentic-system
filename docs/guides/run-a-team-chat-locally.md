@@ -6,7 +6,7 @@ sidebarTitle: Run a team chat locally
 
 This page shows a team of three agents working in one chat on your machine. You save a team, start a chat with it, answer two hand-offs and one checkpoint, and read the log. The agents are test doubles, so nothing leaves your machine and no model or key is needed.
 
-The same steps run as a script, `dev/team-e2e.sh`, which checks each one.
+The same steps run as a script, `dev/team-e2e.sh`, which checks each one. A second script, `dev/team-lead-e2e.sh`, shows a lead that reads its thread ([below](#read-the-thread-as-the-lead)).
 
 ## Before you start
 
@@ -132,11 +132,29 @@ rpc_events connectThread threadId="$THREAD" mode=run | jq -c 'select(.type == "S
 
 `dev/team-e2e.sh` asserts that the three turns and their words carry `planner`, `writer` and `reviewer`, in that order. The log tells the same story: `turn_started` and `turn_finished` name the member, and the words are in turn order.
 
+## Read the thread as the lead
+
+A WireMock member calls no tool. To see `read_thread`, the lead is an agent that does: `team-lead`, a folder agent (`dev/agents/team-lead/agent`) on a scripted model (`mock-team-lead`, `dev/wiremock/model/mappings/team-lead.json`). The script is the model, so it calls the same tools every run. `dev/team-lead-e2e.sh` runs it:
+
+```sh [terminal]
+dev/team-lead-e2e.sh
+```
+
+It saves the preset `lead-reads`, with the lead `lead` (agent `team-lead`) and the member `helper`, and starts a chat with it. Two messages follow:
+
+1. A message with `[mock:team-read]`. The lead reads the steps of the thread 30 times with `read_thread` (`include: "steps"`), one call a turn. Each call is a tool step, which is two `agent_step` events, so the log passes 60 events. The lead says how many times it read, and the thread ends `done`.
+2. A message with `[mock:team-summary]`. The lead calls `read_thread` with `include: "summary"`. The log has 50 events or more, so the orchestrator asks its `description` model, which answers "Mock thread description.", and writes a `team_summary` event for the range from event 1 to the last multiple of 50. The lead's words repeat the text ([Reading a team's thread](../api/team-reading-v1.md#the-summary)).
+
+The script reads the model's journal to check that each result went back to the lead: a page of `pieces`, then the summary. Read the same events by hand:
+
+```sh [terminal]
+rpc_cat exportThread threadId="$THREAD" | jq -c '.events[] | select(.kind == "team_summary") | {seq, data}'
+```
+
 ## What this example does not show
 
-- **The web does not draw the member label yet.** The stream carries it, and the web does not read it ([the web of a team](../api/team-web-v1.md#not-drawn-yet)). The chat shows the agent's name, not the member's.
-- **`read_thread` and the team summary.** A member reads the thread with the `read_thread` tool, which an agent calls over MCP. A WireMock agent calls no tool, and a summary needs 50 events and a utility model. The tool is tested in Rust ([Reading a team's thread](../api/team-reading-v1.md)).
-- **The members' own tokens.** Only the lead's agent may call the team tools today.
+- **The members' own tokens.** Only the lead's agent may call the team tools today. The member `helper` gets no turn.
+- **A summary the model wrote.** The model behind the summary is the stack's script, so its text is fixed.
 
 ## Clean up
 
