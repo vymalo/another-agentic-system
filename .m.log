@@ -1,0 +1,23 @@
+fmt=0
+error[E0046]: not all trait items implemented, missing: `blocks_of`
+   --> crates/app/tests/schedule_following.rs:131:1
+    |
+131 | impl orch_ports::PersonBlocks for GatedBlocks {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `blocks_of` in implementation
+    |
+    = help: implement the missing item: `fn blocks_of(&self, _: &orch_core::UserId) -> impl std::future::Future<Output = std::result::Result<std::vec::Vec<orch_ports::Block>, orch_ports::BlockError>> + std::marker::Send { todo!() }`
+
+For more information about this error, try `rustc --explain E0046`.
+error: could not compile `orch-app` (test "schedule_following") due to 1 previous error
+clippy=101
+error[E0046]: not all trait items implemented, missing: `blocks_of`
+   --> crates/app/tests/schedule_following.rs:131:1
+    |
+131 | impl orch_ports::PersonBlocks for GatedBlocks {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ missing `blocks_of` in implementation
+    |
+    = help: implement the missing item: `fn blocks_of(&self, _: &UserId) -> impl std::future::Future<Output = Result<Vec<orch_ports::Block>, BlockError>> + std::marker::Send { todo!() }`
+
+For more information about this error, try `rustc --explain E0046`.
+error: could not compile `orch-app` (test "schedule_following") due to 1 previous error
+check=101

@@ -188,7 +188,7 @@ export const stoppedWords = (s: ApiSchedule): string | null =>
 
 /**
  * What a schedule says beside its timetable when something is not as the person set it (docs/api/schedules-v1/stopping.md):
- * `stopped` (it never fires again), `held` (it waits, and fires once, late, when the hold lifts: `blocked`, `roles_stale`)
+ * `stopped` (it never fires again), `held` (it waits: `pausedByBlock`, `blocked`, `roles_stale`)
  * or `skipped` (the last firing was lost for a reason of the moment and the next time is armed). The `word` is always
  * said, so the state never rests on a color.
  */
@@ -235,15 +235,23 @@ export function noticeOf(s: ApiSchedule): Notice | null {
       ...(s.stoppedAt ? { at: s.stoppedAt } : {}),
     };
   }
+  if (s.pausedByBlock) {
+    return {
+      tone: "held",
+      word: "Held",
+      reason: "Your account is paused, so it sends nothing for now.",
+      advice:
+        "A time that comes due during the pause is not sent late. It sends again at its next time after the pause is lifted. Ask an administrator when that will be.",
+    };
+  }
   if (!isCurrent(s)) return null;
   const at = s.lastRefusalAt ? { at: s.lastRefusalAt } : {};
   if (s.lastRefusal === "blocked") {
     return {
       tone: "held",
       word: "Held",
-      reason: "Your account is paused, so it did not send when it was due.",
-      advice:
-        "Nothing is lost: it sends once, late, when the pause is lifted. Ask an administrator when that will be.",
+      reason: "Your account was paused, so it did not send when it was due.",
+      advice: "That time is not sent late. It sends again at its next time.",
       ...at,
     };
   }

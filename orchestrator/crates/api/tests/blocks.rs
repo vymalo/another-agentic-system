@@ -359,6 +359,63 @@ async fn a_blocked_person_is_refused_at_a_run_start_and_a_lift_lets_them_back() 
 }
 
 #[tokio::test]
+async fn a_schedule_is_marked_paused_by_a_block_while_its_owner_is_blocked() {
+    let api = start(true).await;
+    let made = api
+        .call(
+            "ana",
+            "POST",
+            "/api/schedules",
+            Some(&json!({
+                "agent": "plain",
+                "prompt": "morning",
+                "source": "orchestrator",
+                "timetable": {"kind": "cron", "cron": "0 9 * * *", "zone": "UTC"},
+            })),
+        )
+        .await;
+    assert_eq!(made.status, 200, "{}", made.text);
+    let id = made.body["id"].as_str().unwrap().to_owned();
+    // not blocked: the field is absent
+    let before = api.call("ana", "GET", "/api/schedules", None).await;
+    assert!(
+        before.body["items"][0].get("pausedByBlock").is_none(),
+        "{}",
+        before.text
+    );
+    api.call(
+        "olga",
+        "POST",
+        "/api/admin/blocks",
+        Some(&body("ana@example.com", "r")),
+    )
+    .await;
+    let during = api.call("ana", "GET", "/api/schedules", None).await;
+    assert_eq!(
+        during.body["items"][0]["pausedByBlock"], true,
+        "{}",
+        during.text
+    );
+    let one = api
+        .call("ana", "GET", &format!("/api/schedules/{id}"), None)
+        .await;
+    assert_eq!(one.body["pausedByBlock"], true, "{}", one.text);
+    api.call(
+        "olga",
+        "POST",
+        "/api/admin/blocks/lift",
+        Some(&body("ana@example.com", "ok")),
+    )
+    .await;
+    let after = api.call("ana", "GET", "/api/schedules", None).await;
+    assert!(
+        after.body["items"][0].get("pausedByBlock").is_none(),
+        "{}",
+        after.text
+    );
+}
+
+#[tokio::test]
 async fn a_store_that_is_down_is_a_503_with_retry_after_and_a_run_start_fails_closed() {
     let api = start(true).await;
     let thread = api.thread_of_ana().await;

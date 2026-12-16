@@ -366,6 +366,7 @@ export function addSchedule(shelf: Shelf, body: unknown, now: Date): Schedule | 
     ...(typeof body.stoppedAt === "string" ? { stoppedAt: body.stoppedAt } : {}),
     ...(typeof body.lastRefusal === "string" ? { lastRefusal: body.lastRefusal } : {}),
     ...(typeof body.lastRefusalAt === "string" ? { lastRefusalAt: body.lastRefusalAt } : {}),
+    ...(body.pausedByBlock === true ? { pausedByBlock: true } : {}),
     ...(typeof body.nextDue === "string" ? { nextDue: body.nextDue } : {}),
     ...(typeof body.lastFired === "string" ? { lastFired: body.lastFired } : {}),
     ...(typeof body.threadId === "string" ? { threadId: body.threadId } : {}),

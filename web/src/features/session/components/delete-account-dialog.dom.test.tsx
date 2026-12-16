@@ -127,6 +127,18 @@ describe("the dialog that deletes the account", () => {
     expect(field().getAttribute("aria-invalid")).toBeNull();
   });
 
+  it("says a blocked account in the words of the server, not as a missing role, and offers to ask again", async () => {
+    const sentence = "this account is blocked; ask the operator of this deployment";
+    state.deleteAccount.mockResolvedValue(reply(403, { code: "person_blocked", detail: sentence }));
+    render(<DeleteAccountDialog user={USER} onClose={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: USER } });
+    fireEvent.click(button());
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(sentence);
+    expect(alert.textContent).not.toContain("roles");
+    expect(button()).toHaveProperty("disabled", false);
+  });
+
   it("says a 403, a 404 and a failure of the network in words", async () => {
     render(<DeleteAccountDialog user={USER} onClose={vi.fn()} />);
     fireEvent.change(field(), { target: { value: USER } });

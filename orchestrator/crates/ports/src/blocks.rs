@@ -11,6 +11,7 @@
 //! | [`is_blocked`](PersonBlocks::is_blocked) | Whether a block stands for a person: the question every run start asks. |
 //! | [`lift`](PersonBlocks::lift) | Ends the standing block of a person. |
 //! | [`list`](PersonBlocks::list) | The newest blocks, standing and lifted. |
+//! | [`blocks_of`](PersonBlocks::blocks_of) | Every block of one person, standing and lifted: when they were stopped. |
 //! | [`erase_person`](PersonBlocks::erase_person) | Deletes every row that names a person (the erasure of an account, ADR 0098). |
 //!
 //! # What an implementation owes
@@ -108,6 +109,14 @@ impl fmt::Debug for Block {
     }
 }
 
+impl Block {
+    /// Whether the person was stopped at `at`: from the instant of the block (included) to the instant of
+    /// the lift (excluded), or without end while the block stands.
+    pub fn covers(&self, at: Timestamp) -> bool {
+        at >= self.blocked_at && self.lifted.as_ref().is_none_or(|lift| at < lift.at)
+    }
+}
+
 /// Why a call of the store failed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -182,6 +191,16 @@ pub trait PersonBlocks: Send + Sync + 'static {
     /// # Errors
     /// [`BlockError::Unavailable`].
     fn list(&self) -> impl Future<Output = Result<Vec<Block>, BlockError>> + Send;
+
+    /// Every block of `person`, standing and lifted, newest first, at most [`MAX_LISTED_BLOCKS`]. The
+    /// application asks it to tell whether an instant fell inside a time the person was stopped.
+    ///
+    /// # Errors
+    /// [`BlockError::Unavailable`].
+    fn blocks_of(
+        &self,
+        person: &UserId,
+    ) -> impl Future<Output = Result<Vec<Block>, BlockError>> + Send;
 
     /// Deletes every block that names `person` as the person stopped; how many. Idempotent. A block
     /// `person` made or lifted as an operator stays: it names an operator's act, not their data.

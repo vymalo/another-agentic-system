@@ -246,6 +246,10 @@ pub struct AgentCardInfo {
     /// What the card says about `model-pick/v1` and `reasoning/v1` (ADR 0086). A pick the card does
     /// not offer is refused, never dropped. Read live like the rest of the card (ADR 0008).
     pub pick: PickListings,
+    /// Whether the card's `schedules/v1` entry declares `pause: true` in its `params`: the agent takes
+    /// `pause` and `resume` (draft amendment, `docs/api/schedules-v1.md`). `false` when the card does
+    /// not list the extension, or lists it without the declaration. Read live (ADR 0008).
+    pub schedules_pause: bool,
 }
 
 impl AgentCardInfo {

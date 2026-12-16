@@ -124,6 +124,7 @@ fn schedules() -> Option<orch_testsupport::FakeSchedules> {
     Some(orch_testsupport::FakeSchedules {
         fire_after: Some(std::time::Duration::from_secs(secs)),
         cap: None,
+        pause: false,
     })
 }
 

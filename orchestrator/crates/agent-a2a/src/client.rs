@@ -1068,6 +1068,7 @@ impl AgentClient for A2aAgentClient {
             build: build_from_card(&card),
             locale: locale_from_card(&card),
             pick: pick_from_card(&card),
+            schedules_pause: schedules::pause_from_card(&card),
         })
     }
 
@@ -1368,6 +1369,14 @@ impl AgentClient for A2aAgentClient {
         let card = self.fetch_card(ep).await?;
         if !extensions_from_card(&card).contains(&KnownExtension::Schedules) {
             return Err(AgentScheduleError::NotOffered);
+        }
+        // `pause` and `resume` go only to a card that declares them: nothing is sent otherwise
+        if matches!(
+            call,
+            ScheduleCall::Pause { .. } | ScheduleCall::Resume { .. }
+        ) && !schedules::pause_from_card(&card)
+        {
+            return Err(AgentScheduleError::PauseNotOffered);
         }
         let client = self
             .client_for(

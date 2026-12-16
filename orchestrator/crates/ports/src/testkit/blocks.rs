@@ -197,6 +197,39 @@ pub async fn the_list_is_newest_first<S: PersonBlocks>(store: S) {
     .await;
 }
 
+/// `blocks_of` holds one person's blocks only, newest first, and `covers` is the half-open time the person
+/// was stopped: the instant of the block is inside, the instant of the lift is not, a standing block has no end.
+pub async fn blocks_of_one_person_say_when_they_were_stopped<S: PersonBlocks>(store: S) {
+    within(async {
+        let (alice, bob) = (person(), person());
+        assert!(store.blocks_of(&alice).await.unwrap().is_empty());
+        let at = |s: i64| t0() + SignedDuration::from_secs(s);
+        assert!(store.block(&new_block(&alice, at(10), "x")).await.unwrap());
+        assert!(
+            store
+                .lift(&alice, &operator(), at(20), "lifted")
+                .await
+                .unwrap()
+        );
+        assert!(store.block(&new_block(&alice, at(30), "y")).await.unwrap());
+        assert!(store.block(&new_block(&bob, at(5), "z")).await.unwrap());
+        let mine = store.blocks_of(&alice).await.unwrap();
+        assert_eq!(mine.len(), 2);
+        assert!(mine.iter().all(|b| b.person == alice));
+        assert_eq!(mine[0].blocked_at, at(30));
+        assert!(mine[0].lifted.is_none());
+        assert_eq!(mine[1].blocked_at, at(10));
+        assert!(!mine[1].covers(at(9)));
+        assert!(mine[1].covers(at(10)));
+        assert!(mine[1].covers(at(19)));
+        assert!(!mine[1].covers(at(20)));
+        assert!(!mine[0].covers(at(29)));
+        assert!(mine[0].covers(at(30)));
+        assert!(mine[0].covers(at(10_000)));
+    })
+    .await;
+}
+
 /// Erasing a person deletes every block that names them, standing or lifted, leaves the others', and is
 /// idempotent.
 pub async fn erase_person_removes_every_block_of_that_person<S: PersonBlocks>(store: S) {

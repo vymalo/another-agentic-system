@@ -19,8 +19,8 @@ The person can still read their own threads and cancel a run. They cannot erase 
 ## What a block stops that is already going
 
 - **Running jobs.** `blockPerson` cancels every queued, working or verifying job of the person, the way their own Stop does. A `cancel` input goes through the log and the commit, so the log, the agent's stop request and the state follow the usual path. A thread that waits for the person (`blocked`) runs nothing and stays as it is. If the sweep fails for a thread, the call fails but the block stands. Call `blockPerson` again: it repeats the sweep, and answers 409 `already_blocked` once the sweep is done.
-- **Schedules the orchestrator keeps.** While the owner is blocked, a due schedule is not fired and not claimed. It stays armed; nothing is paused or deleted. After the lift the next pass fires it once (a late firing fires once; missed slots are not replayed). A person who holds `admin` now is never held. The firing judges the roles the schedule has at that moment. These are the roles it was made with, cut to the roles the person was last seen with. A person who lost `admin` is held.
-- **Schedules an agent keeps** (`source: "agent"`). The agent runs its own clock and has no pause in `schedules/v1`, so it still fires. The orchestrator does not record its firings in the person's thread while the block stands. After the lift it records those still inside the look-back window.
+- **Schedules the orchestrator keeps.** While the owner is blocked, a due schedule is not fired and not claimed. It stays armed; nothing is paused or deleted. A slot that came due **while the owner was blocked is not fired late**. The first pass after the lift moves the schedule to its next slot and sends nothing; `lastFired` stays as it was. A slot that came due before the block began fires once, late, as any late firing does. A one-time (`at`) schedule whose instant fell in a block is spent without firing. A person who holds `admin` now is never held. The firing judges the roles the schedule has at that moment. These are the roles it was made with, cut to the roles the person was last seen with. A person who lost `admin` is held. `listSchedules` and `getSchedule` show `pausedByBlock: true` on each `active` schedule of a person who is blocked now, and the web page says the schedule is held.
+- **Schedules an agent keeps** (`source: "agent"`). If the agent's card declares `pause`, the orchestrator pauses the person's schedules at the agent on the block. It resumes them on the lift (a draft amendment of [`schedules/v1`](schedules-v1/pause.md)). A resumed schedule fires from its next slot and never for one it missed. On each pass the schedule worker checks the agent's own list and repeats a call that failed. An agent that does not declare `pause` still fires. The orchestrator records no firing in the person's thread while the block stands. It records none whose due time fell inside a block, even after the lift. A firing that was due before the block, and is still inside the look-back window, is recorded after the lift.
 
 The refusal is one fixed sentence. The reason an operator gave is for the operators and is never shown to the person.
 
@@ -50,7 +50,7 @@ Erasing an account (after the lift) deletes the rows that name the person as the
 
 - It does not end the sign-in provider's session.
 - It does not stop a person who signs up again with another e-mail.
-- It does not stop an agent from running the schedules it keeps; see above.
+- It does not stop an agent that does not declare `pause` from running the schedules it keeps; see above.
 - A message accepted a moment before the block can still start its job after the sweep has read the person's threads. The next message is refused.
 
 ## Problems

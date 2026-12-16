@@ -33,7 +33,7 @@ Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` i
 
 `/api/schedules` (`schedules.rs`): a person's schedules, four routes, every answer `private, no-store`, no word of a prompt logged. See `docs/api/schedules-v1.md`.
 
-`POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`. The record carries `state`, `stoppedReason`, `stoppedAt`, `lastRefusal` and `lastRefusalAt`; `/metrics` lists `schedules_stopped_total{reason}` and `schedules_held_total{reason}`. `tests/schedule_stopping.rs`.
+`POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`. The record carries `state`, `stoppedReason`, `stoppedAt`, `lastRefusal`, `lastRefusalAt` and `pausedByBlock` (`App::schedules_paused_by_block`: the caller is blocked and the schedule is active); `/metrics` lists `schedules_stopped_total{reason}` and `schedules_held_total{reason}`. `tests/schedule_stopping.rs`.
 
 ## Where it sits
 

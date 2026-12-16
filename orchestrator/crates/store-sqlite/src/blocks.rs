@@ -155,6 +155,40 @@ impl PersonBlocks for SqliteStore {
         .map_err(port_err)
     }
 
+    async fn blocks_of(&self, person: &UserId) -> Result<Vec<Block>, BlockError> {
+        let person = person.as_str().to_owned();
+        self.call(move |conn| {
+            let mut statement = conn
+                .prepare(
+                    "SELECT id, owner, reason, blocked_by, blocked_at, lifted_at, lifted_by, \
+                            lift_reason FROM person_blocks WHERE owner = ?1 \
+                     ORDER BY blocked_at DESC, id DESC LIMIT ?2",
+                )
+                .map_err(store_err)?;
+            let rows = statement
+                .query_map(params![person, MAX_LISTED_BLOCKS as i64], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, Option<i64>>(5)?,
+                        r.get::<_, Option<String>>(6)?,
+                        r.get::<_, Option<String>>(7)?,
+                    ))
+                })
+                .map_err(store_err)?;
+            let mut blocks = Vec::new();
+            for row in rows {
+                blocks.push(block_of(row.map_err(store_err)?)?);
+            }
+            Ok(blocks)
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn erase_person(&self, person: &UserId) -> Result<u64, BlockError> {
         let person = person.as_str().to_owned();
         self.call(move |conn| {

@@ -131,10 +131,13 @@ struct ScheduleView {
     last_refusal: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_refusal_at: Option<String>,
+    /// Present (and `true`) while the kill switch holds the owner and the schedule is `active`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    paused_by_block: bool,
 }
 
 impl ScheduleView {
-    fn of(s: &Schedule) -> Self {
+    fn of(s: &Schedule, owner_blocked: bool) -> Self {
         let timetable = match &s.spec.timetable {
             Timetable::Cron { expr, zone, .. } => TimetableBody {
                 kind: "cron".to_owned(),
@@ -174,6 +177,7 @@ impl ScheduleView {
             },
             last_refusal: s.last_refusal.map(|r| r.reason.as_str()),
             last_refusal_at: s.last_refusal.map(|r| r.at.to_string()),
+            paused_by_block: owner_blocked && s.state.is_active(),
         }
     }
 }
@@ -203,11 +207,12 @@ pub(crate) async fn list<P: Ports>(
     let agent = query_value(&uri, "agent").map(AgentId::new);
     let items = state.app.list_schedules(&principal, agent.as_ref()).await?;
     let held = items.len();
+    let blocked = state.app.schedules_paused_by_block(&principal).await;
     Ok(no_store(
         Json(ListView {
             limit: MAX_SCHEDULES,
             held,
-            items: items.iter().map(ScheduleView::of).collect(),
+            items: items.iter().map(|s| ScheduleView::of(s, blocked)).collect(),
         })
         .into_response(),
     ))
@@ -259,7 +264,11 @@ pub(crate) async fn create<P: Ports>(
         )
         .await?;
     Ok(no_store(
-        (StatusCode::CREATED, Json(ScheduleView::of(&schedule))).into_response(),
+        (
+            StatusCode::CREATED,
+            Json(ScheduleView::of(&schedule, false)),
+        )
+            .into_response(),
     ))
 }
 
@@ -270,7 +279,10 @@ pub(crate) async fn get<P: Ports>(
     Path(id): Path<String>,
 ) -> ApiResult<Response> {
     let schedule = state.app.get_schedule(&principal, &parse_id(&id)?).await?;
-    Ok(no_store(Json(ScheduleView::of(&schedule)).into_response()))
+    let blocked = state.app.schedules_paused_by_block(&principal).await;
+    Ok(no_store(
+        Json(ScheduleView::of(&schedule, blocked)).into_response(),
+    ))
 }
 
 /// `DELETE /api/schedules/{id}` (`deleteSchedule`): 204; 404 for one that is not the caller's.

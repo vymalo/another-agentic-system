@@ -276,6 +276,20 @@ pub trait ScheduleStore {
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
+    /// System access: lets the slot `armed` go by without a firing (the kill switch: the slot came due
+    /// while the owner was stopped). Only if the schedule is still armed for `armed`: then `next_due`
+    /// becomes `next` (`None` spends it) and `last_fired` stays as it was, and the schedule as it now is
+    /// comes back. `None` is a lost race or a schedule that was deleted meanwhile.
+    fn skip_schedule(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+        next: Option<Timestamp>,
+    ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
+        let _ = (id, armed, next);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
     /// System access: the schedules the agents keep ([`orch_core::ScheduleSource::Agent`]), at most
     /// `limit`, by id. The worker reads the agents' firings for these.
     fn agent_schedules(

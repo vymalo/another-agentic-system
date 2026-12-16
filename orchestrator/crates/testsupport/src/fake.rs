@@ -429,6 +429,10 @@ pub struct FakeSchedules {
     pub fire_after: Option<std::time::Duration>,
     /// The most schedules it keeps (the next `create` is `unsupported operation`); `None`: no cap.
     pub cap: Option<usize>,
+    /// The card declares `pause: true` on its `schedules/v1` entry, and the agent takes `pause` and
+    /// `resume` (draft amendment); a paused schedule does not fire. `false`: the operations are
+    /// refused as `invalid params`, as an agent that has not the draft does.
+    pub pause: bool,
 }
 
 impl Default for FakeAgentOptions {
@@ -462,6 +466,8 @@ struct KeptSchedules {
     rows: Vec<(String, String, Value)>,
     /// The tasks the schedules fired.
     firings: Vec<Task>,
+    /// The ids held paused.
+    paused: std::collections::BTreeSet<String>,
 }
 
 /// Which executor entry point ran.
@@ -1209,11 +1215,15 @@ impl a2a_server::agent_card::AgentCardProducer for LiveCard {
                 params: Some(params),
             }
         }));
-        extensions.extend(own.into_iter().map(|uri| AgentExtension {
-            uri,
-            description: Some("An extension of the orchestrator's own".to_owned()),
-            required: Some(false),
-            params: None,
+        let pause = self.shared.schedules.as_ref().is_some_and(|s| s.pause);
+        extensions.extend(own.into_iter().map(|uri| {
+            AgentExtension {
+                params: (pause && uri == orch_core::SCHEDULES_EXTENSION)
+                    .then(|| HashMap::from([("pause".to_owned(), json!(true))])),
+                uri,
+                description: Some("An extension of the orchestrator's own".to_owned()),
+                required: Some(false),
+            }
         }));
         self.shared.access_tier.with(|state| {
             if let Some(params) = state.clone() {
@@ -1533,7 +1543,13 @@ impl Front {
                     k.rows
                         .iter()
                         .filter(|(_, c, _)| *c == caller)
-                        .map(|(id, _, e)| schedule_json(id, e))
+                        .map(|(id, _, e)| {
+                            let mut v = schedule_json(id, e);
+                            if k.paused.contains(id) {
+                                v["paused"] = json!(true);
+                            }
+                            v
+                        })
                         .collect()
                 });
                 json!({ "schedules": all })
@@ -1543,12 +1559,32 @@ impl Front {
                 let gone = self.shared.kept.with(|k| {
                     let before = k.rows.len();
                     k.rows.retain(|(i, c, _)| !(i == id && *c == caller));
+                    k.paused.remove(id);
                     k.rows.len() != before
                 });
                 if !gone {
                     return Some(Err(A2AError::invalid_params("no such schedule")));
                 }
                 json!({ "deleted": id })
+            }
+            "pause" | "resume" if config.pause => {
+                let id = entry.get("id").and_then(Value::as_str).unwrap_or_default();
+                let pausing = op == "pause";
+                let known = self.shared.kept.with(|k| {
+                    let known = k.rows.iter().any(|(i, c, _)| i == id && *c == caller);
+                    if known {
+                        if pausing {
+                            k.paused.insert(id.to_owned());
+                        } else {
+                            k.paused.remove(id);
+                        }
+                    }
+                    known
+                });
+                if !known {
+                    return Some(Err(A2AError::invalid_params("no such schedule")));
+                }
+                json!({ if pausing { "paused" } else { "resumed" }: id })
             }
             _ => {
                 return Some(Err(A2AError::invalid_params(
@@ -1569,6 +1605,10 @@ impl Front {
                 let Some((_, _, entry)) = k.rows.iter().find(|(i, _, _)| *i == id) else {
                     return;
                 };
+                // a paused schedule does not fire
+                if k.paused.contains(&id) {
+                    return;
+                }
                 let prompt = entry
                     .get("prompt")
                     .and_then(Value::as_str)
