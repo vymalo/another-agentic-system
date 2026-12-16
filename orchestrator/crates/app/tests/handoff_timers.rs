@@ -527,7 +527,7 @@ async fn the_after_timer_routes_the_hand_off_and_the_thread_works_again() {
 }
 
 #[tokio::test]
-async fn an_expiry_routes_nothing_and_settles_the_thread_with_the_floor_to_the_person() {
+async fn an_expiry_routes_nothing_and_leaves_the_thread_idle_with_the_floor_to_the_person() {
     let rig = Rig::new();
     let worker = rig.worker("w1");
     let thread = rig.team(HandoffApproval::Ask).await;
@@ -535,8 +535,9 @@ async fn an_expiry_routes_nothing_and_settles_the_thread_with_the_floor_to_the_p
     rig.advance(EXPIRY);
     assert_eq!(worker.tick().await, 1);
     assert!(rig.app.routed_team_turns(thread).await.unwrap().is_empty());
-    // the owner's decision of 2026-12-13: the thread is idle (done), with a note, not blocked
-    assert_eq!(last_state(&rig, thread).await, orch_core::ThreadState::Done);
+    // the owner's decisions of 2026-12-13 and 2026-12-15: the thread is `idle`, with a note, not
+    // blocked and not done
+    assert_eq!(last_state(&rig, thread).await, orch_core::ThreadState::Idle);
 }
 
 #[tokio::test]

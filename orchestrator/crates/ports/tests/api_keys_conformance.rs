@@ -4,7 +4,7 @@
 use jiff::{SignedDuration, Timestamp};
 use orch_core::UserId;
 use orch_ports::memory::MemoryApiKeys;
-use orch_ports::{ApiKeyId, ApiKeys, KeyDigest, NewApiKey};
+use orch_ports::{ApiKeyId, ApiKeyRolesMode, ApiKeys, KeyDigest, NewApiKey};
 
 async fn make() -> Option<MemoryApiKeys> {
     Some(MemoryApiKeys::new())
@@ -24,6 +24,7 @@ async fn a_taken_down_store_is_unavailable_and_keeps_the_digest_only() {
         name: "n".into(),
         scopes: vec!["agent.read".into()],
         roles: vec![],
+        roles_mode: ApiKeyRolesMode::Snapshot,
         digest: digest.clone(),
         last4: "abcd".into(),
         created_at: now,

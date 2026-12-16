@@ -46,6 +46,7 @@ mod host;
 mod imports;
 pub mod limiter;
 mod links;
+mod memory;
 mod metrics;
 mod oauth;
 mod problem;
@@ -758,6 +759,25 @@ pub fn router_with_surfaces<P: Ports>(
                 .route(
                     "/api/admin/limit-profiles/unassign",
                     post(profiles::unassign::<P>),
+                )
+                .with_state(state.clone()),
+        )
+        .merge(
+            // A person's memory (ADR 0091, slice M1): the caller's own notes and grants, never kept by a
+            // cache, and no note's words in any log line. With no `memory` section they are a 404
+            // `memory_disabled`.
+            Router::new()
+                .route(
+                    "/api/me/memories",
+                    get(memory::list::<P>).post(memory::create::<P>),
+                )
+                .route(
+                    "/api/me/memories/{memoryId}",
+                    patch(memory::edit::<P>).delete(memory::delete::<P>),
+                )
+                .route(
+                    "/api/me/memory-settings",
+                    get(memory::settings::<P>).put(memory::put_settings::<P>),
                 )
                 .with_state(state.clone()),
         )

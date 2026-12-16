@@ -268,6 +268,18 @@
 #                     in CI or with REQUIRE_DOCKER=1); a wrong key answers 401, the
 #                     definition becomes `needs_reauth`, attaching it is 422
 #                     `tool_server_needs_auth`, and a new key makes it work with the new token
+#   notify            a push notification, end to end (ADR 0077, issue #384 slice N8):  notify-e2e.sh
+#                     a person registers two devices (test keypairs) at the mock push
+#                     service (dev/mock-push, https with the stack's own CA, let through
+#                     the egress guard of ADR 0046 by the test-only allowance of
+#                     `push.webPush`, which refuses every other private host); a thread
+#                     that asks while the person is away pushes `needs_you` to each
+#                     device: the mock verifies the VAPID token and the aes128gcm body,
+#                     decrypts it and finds exactly {v, id, kind, thread, count};
+#                     `getNotification` answers the same; a device that holds the thread's
+#                     connect stream open gets no push while the other device does; a
+#                     thread that ends pushes `done` or `pull_request`, once per kind; the log has
+#                     the warning of the allowance and no endpoint, key or payload
 #   windows           the window tools (ADR 0092, slice 3): the chat's scripted model     windows-e2e.sh
 #                     opens a window, looks at it and closes it through the tools the
 #                     orchestrator serves on the thread's endpoint, on the FAKE adapter
@@ -335,7 +347,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay notify windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -383,7 +395,7 @@ for s in "$@"; do
           *) echo "scenario rbac needs the agents adam, chat and researcher; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml, and the roles of dev/orchestrator.yaml?" >&2; exit 2 ;;
         esac
       done ;;
-    fork | rail)
+    fork | rail | notify)
       case " $agents " in
         *" mock-coder "*) ;;
         *) echo "scenario $s needs the agent 'mock-coder', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
@@ -616,6 +628,7 @@ for s in "$@"; do
     rbac) run rbac sh "$here/rbac-e2e.sh" ;;
     user-tools) run user-tools sh "$here/user-tools-e2e.sh" ;;
     user-tools-relay) run user-tools-relay sh "$here/user-tools-relay-e2e.sh" ;;
+    notify) run notify sh "$here/notify-e2e.sh" ;;
     windows) run windows sh "$here/windows-e2e.sh" ;;
     coder) run coder sh "$here/coder-e2e.sh" ;;
     workspace) run workspace sh "$here/workspace-e2e.sh" ;;

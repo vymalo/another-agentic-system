@@ -90,6 +90,17 @@ import {
   startGithubLink,
 } from "./links";
 import { LiveOverlay, type LivePiece } from "./live";
+import {
+  configureMemory,
+  createMyMemory,
+  deleteMyMemory,
+  editMyMemory,
+  getMyMemorySettings,
+  listMyMemories,
+  type MemoryShelf,
+  newMemoryShelf,
+  putMyMemorySettings,
+} from "./memory-notes";
 import { checkAgainstText, checkAgents, type MentionRef, readMentions } from "./mentions";
 import {
   answerFor,
@@ -572,6 +583,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     devices: Devices;
     /** The person's API keys and whether the deployment keeps any (ADR 0083; `apikeys.ts`, `POST /__mock/api-keys`). */
     apiKeys: ApiKeys;
+    /** The person's own memory notes and grants, off unless a test turns it on (ADR 0091; `memory-notes.ts`, `POST /__mock/memory`). */
+    memory: MemoryShelf;
     /** Whether the deployment erases accounts, and what it says of the identity provider (ADR 0098; `account.ts`, `POST /__mock/account`). */
     account: AccountConfig;
     /** The person's prompt library, and the shared prompts "of somebody else" a test puts beside it (ADR 0070; `prompts.ts`). */
@@ -622,6 +635,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         links: newLinks(),
         devices: newDevices(),
         apiKeys: newApiKeys(),
+        memory: newMemoryShelf(),
         account: newAccount(),
         prompts: newShelf(),
         schedules: newScheduleShelf(),
@@ -2242,7 +2256,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       return void res.writeHead(204).end();
     }
     // The session's schedules (issue #414), as a test sets them: `{ enabled?: false, items?: [{ agent, prompt, timetable, id?,
-    // createdAt?, nextDue?, lastFired?, threadId? }] }`. Nothing fires by itself: `POST /__mock/schedules/fire?id=<schedule>`
+    // createdAt?, nextDue?, lastFired?, threadId?, credential?, state?, stoppedReason?, stoppedAt?, lastRefusal?, lastRefusalAt? }] }`. Nothing fires by itself: `POST /__mock/schedules/fire?id=<schedule>`
     // is a firing (the first one makes the thread, whose message has `origin: "schedule"`), and answers `{ threadId }`.
     if (path === "/__mock/schedules" && method === "POST") {
       const shelf = registryOf(
@@ -2339,6 +2353,16 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     if (path === "/__mock/devices" && method === "POST") {
       const refusal = configureDevices(
         registryOf(url.searchParams.has("session") ? session : sessionOf(req)).devices,
+        await readJson(req).catch(() => undefined),
+      );
+      if (refusal) return problem(res, 400, "Bad Request", refusal);
+      return void res.writeHead(204).end();
+    }
+    // The session's memory (ADR 0091, slice M1), off by default as the orchestrator is without a `memory` section: `{ enabled?,
+    // down?, others? }`. `others` is how many notes of somebody else exist: never listed, a 404 to edit, a 204 to delete.
+    if (path === "/__mock/memory" && method === "POST") {
+      const refusal = configureMemory(
+        registryOf(url.searchParams.has("session") ? session : sessionOf(req)).memory,
         await readJson(req).catch(() => undefined),
       );
       if (refusal) return problem(res, 400, "Bad Request", refusal);
@@ -2615,6 +2639,34 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           code: "limits_disabled",
         },
       });
+    }
+    // A person's own memory (ADR 0091, slice M1): the caller's data, so no permission; a 404 `memory_disabled` until a test turns it on.
+    if (path === "/api/me/memories" || path.startsWith("/api/me/memories/")) {
+      const shelf = registryOf(sessionOf(req)).memory;
+      if (path === "/api/me/memories" && method === "GET") {
+        return reply(
+          res,
+          listMyMemories(shelf, url.searchParams.get("limit"), url.searchParams.get("offset")),
+        );
+      }
+      if (path === "/api/me/memories" && method === "POST") {
+        return reply(res, createMyMemory(shelf, await readBody(req)));
+      }
+      const note = /^\/api\/me\/memories\/([^/]+)$/.exec(path);
+      if (note && method === "PATCH") {
+        return reply(
+          res,
+          editMyMemory(shelf, decodeURIComponent(note[1] ?? ""), await readBody(req)),
+        );
+      }
+      if (note && method === "DELETE") {
+        return reply(res, deleteMyMemory(shelf, decodeURIComponent(note[1] ?? "")));
+      }
+    }
+    if (path === "/api/me/memory-settings") {
+      const shelf = registryOf(sessionOf(req)).memory;
+      if (method === "GET") return reply(res, getMyMemorySettings(shelf));
+      if (method === "PUT") return reply(res, putMyMemorySettings(shelf, await readBody(req)));
     }
     // A person's API keys (ADR 0083): `apikey.create` to make one, `thread.read` to list and to revoke.
     if (path === "/api/me/api-keys" || path.startsWith("/api/me/api-keys/")) {
@@ -3608,8 +3660,9 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     // hand-off start their turns and the thread works; a hand-off that does not go gives the floor back to the person.
     const orchestrator: Actor = { type: "system", name: "orchestrator" };
     if (taken.answer.to.length === 0) {
-      setState(thread, "done");
-      append(thread.id, "thread_state", orchestrator, { state: "done" });
+      // the floor is the person's and nothing ran to its end: the thread rests as `idle` (ADR 0074, 2026-12-15)
+      setState(thread, "idle");
+      append(thread.id, "thread_state", orchestrator, { state: "idle" });
     } else {
       for (const member of taken.answer.to) {
         append(thread.id, "turn_started", orchestrator, { member } as Event["data"]);
@@ -3624,7 +3677,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
    * `POST /api/threads/{id}/checkpoints/{n}` (`decideCheckpoint`, ADR 0074): the owner continues the checkpoint that waits. The body
    * and the number are read first, as the route does, then the thread (another's is a 404), then the ledger the log gives
    * (`checkpoints.ts`). The answer is one `team_checkpoint` with a `decision`, by the caller, and it starts no turn: the floor is the
-   * person's, so the thread is `done`.
+   * person's, so the thread is `idle`.
    */
   async function answerCheckpoint(
     req: http.IncomingMessage,
@@ -3651,12 +3704,12 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       append(thread.id, e.kind, { type: "user", name: meOf(req).user }, e.data as Event["data"]);
     }
     if (thread.state === "blocked") {
-      setState(thread, "done");
+      setState(thread, "idle");
       append(
         thread.id,
         "thread_state",
         { type: "system", name: "orchestrator" },
-        { state: "done" },
+        { state: "idle" },
       );
     }
     return reply(res, { status: 200, body: taken.answer });

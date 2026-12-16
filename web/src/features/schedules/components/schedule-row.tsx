@@ -1,12 +1,19 @@
 "use client";
 
-import { CalendarClockIcon, MessageSquareIcon, Trash2Icon } from "lucide-react";
+import {
+  CalendarClockIcon,
+  CircleAlertIcon,
+  MessageSquareIcon,
+  OctagonXIcon,
+  PauseCircleIcon,
+  Trash2Icon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ApiSchedule } from "@/lib/api/types";
 import type { SchedulesView } from "../hooks/use-schedules";
-import { isSpent, threadPath, timetableLine, when } from "../lib/schedules";
+import { isSpent, type Notice, noticeOf, threadPath, timetableLine, when } from "../lib/schedules";
 import { DeleteScheduleDialog } from "./delete-schedule-dialog";
 
 type Props = {
@@ -22,6 +29,7 @@ type Props = {
 export function ScheduleRow({ schedule, agentName, actions }: Props) {
   const [deleting, setDeleting] = useState(false);
   const thread = threadPath(schedule);
+  const notice = noticeOf(schedule);
   return (
     <li
       data-slot="schedule-row"
@@ -45,7 +53,11 @@ export function ScheduleRow({ schedule, agentName, actions }: Props) {
             </dd>
             <dt className="text-muted-foreground">Next</dt>
             <dd data-slot="next">
-              {isSpent(schedule) ? "Done, it fired once" : when(schedule.nextDue ?? "")}
+              {schedule.state === "stopped"
+                ? "Never: it is stopped"
+                : isSpent(schedule)
+                  ? "Done, it fired once"
+                  : when(schedule.nextDue ?? "")}
             </dd>
             {schedule.lastFired ? (
               <>
@@ -54,6 +66,7 @@ export function ScheduleRow({ schedule, agentName, actions }: Props) {
               </>
             ) : null}
           </dl>
+          {notice ? <ScheduleNotice notice={notice} /> : null}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -89,5 +102,30 @@ export function ScheduleRow({ schedule, agentName, actions }: Props) {
         />
       ) : null}
     </li>
+  );
+}
+
+const ICONS = { stopped: OctagonXIcon, held: PauseCircleIcon, skipped: CircleAlertIcon } as const;
+
+/**
+ * Why the schedule is not as it was set, in words and with a mark that is not only a color: the state (`Stopped`, `Held`,
+ * `Skipped`), what happened, and what the person can do. A screen reader reads it as a note beside the schedule.
+ */
+function ScheduleNotice({ notice }: { notice: Notice }) {
+  const Icon = ICONS[notice.tone];
+  return (
+    <div
+      role="note"
+      data-slot="schedule-notice"
+      data-tone={notice.tone}
+      className="mt-2 flex items-start gap-2 rounded-lg border border-border bg-muted px-3 py-2 text-sm"
+    >
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <p className="min-w-0 break-words">
+        <strong data-slot="schedule-state">{notice.word}.</strong> {notice.reason}
+        {notice.at ? <span className="text-muted-foreground"> ({when(notice.at)})</span> : null}{" "}
+        {notice.advice}
+      </p>
+    </div>
   );
 }

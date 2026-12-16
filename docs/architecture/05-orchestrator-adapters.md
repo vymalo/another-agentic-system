@@ -16,10 +16,11 @@ A thread has one home, fixed when it starts. A deployment's threads live in Post
 
 | Crate | What it is | Port |
 |---|---|---|
-| `orch-store-postgres` | The Postgres store: threads, events, outbox, inbox, `LISTEN/NOTIFY`, embedded migrations. | Implements `ThreadStore`, `Wakeup`, `UserToolServerStore`, `PendingAuthorizations`, `RunBindingStore`, and the prompt, schedule, team (presets and member bindings), note, search and usage stores. |
+| `orch-store-postgres` | The Postgres store: threads, events, outbox, inbox, `LISTEN/NOTIFY`, embedded migrations. | Implements `ThreadStore`, `Wakeup`, `UserToolServerStore`, `PendingAuthorizations`, `RunBindingStore`, and the prompt, schedule, team (presets and member bindings), note, search and usage stores, and `RateLimiter` (the lease routes' token buckets, migration 0071). |
 | `orch-store-sqlite` | The SQLite store: one file, one process, WAL, a lock file. Used by `orch-embed`, not by the server binary. | Implements `ThreadStore` and its supertraits, `Wakeup`, `UserToolServerStore`, `PendingAuthorizations`. |
 | `orch-pg-connect` | Connects to Postgres on `tokio-postgres` with the same connection string and TLS checks as before sqlx. | None; used by the Postgres store, `orch-secrets-pg` and `orch-agent-adam`. |
 | `orch-pg-migrate` | Applies a crate's migrations and continues the history that sqlx kept. | None; used by the Postgres store, `orch-secrets-pg` and the binary. |
+| `orch-rate-limit-redis` | A token bucket per key in a Redis hash, taken by one Lua script. It reuses the connection of `adam-request-verify`'s `RedisStore` (one node or a cluster). Chosen by `links.github.leaseRateLimit.backend: redis`. | Implements `RateLimiter`. `orch-ports` has the memory adapter, the default. |
 
 ## Agents, model and tools
 

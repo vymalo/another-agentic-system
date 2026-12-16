@@ -192,6 +192,15 @@ impl<P: Ports> App<P> {
         if let Input::UserMessage { edge, .. } | Input::StopAndSend { edge, .. } = &mut input {
             *edge = who.edge_client().cloned();
         }
+        // A person over a `pause` rule is not refused when their message starts a run that can wait: the run
+        // starts when the window turns (`docs/api/limits.md`). A message to a run in flight, a Stop & send and
+        // a click on a card cannot wait, and are refused as before.
+        let can_defer = matches!(input, Input::UserMessage { .. })
+            && !matches!(
+                thread.state,
+                ThreadState::Queued | ThreadState::Working | ThreadState::Verifying
+            );
+        let mut deferral = None;
         // What starts the agent's work takes the right to invoke it.
         if matches!(
             input,
@@ -204,7 +213,7 @@ impl<P: Ports> App<P> {
             // the sign-up gate (issue #295): nothing when the deployment has none
             self.check_block(&access, who).await?;
             self.check_signup(&access, who).await?;
-            self.check_allowance(&access, who.user()).await?;
+            deferral = self.check_allowance(&access, who.user(), can_defer).await?;
         }
         // A message to a helper session's thread (ADR 0072, S3) is refused by the core before
         // anything is written when the session cannot take it: closed, a mention, or a Stop & send
@@ -244,6 +253,10 @@ impl<P: Ports> App<P> {
             | Input::VerifierReported { .. }
             | Input::VerifierFailed { .. }
             | Input::Step { .. }
+            // the terms of the person's limits are the application's to put on a message, and the stop of a
+            // run that crossed a limit is the dispatcher's
+            | Input::WithTerms { .. }
+            | Input::LimitStopped(_)
             | Input::Answer { .. }
             // An ask is the thread-tools endpoint's, under the token of the agent that asks, and
             // what comes back for it is the dispatcher's: nobody may ask on an agent's behalf, or
@@ -257,6 +270,7 @@ impl<P: Ports> App<P> {
             | Input::UtilityUsage { .. }
             | Input::Titled { .. }
             | Input::TitleDeclined { .. }
+            | Input::TeamIdle { .. }
             | Input::Described { .. }
             | Input::DescriptionDeclined { .. }
             | Input::Suggested { .. }
@@ -394,7 +408,14 @@ impl<P: Ports> App<P> {
         // A message over a `messages` rule of the person is refused here, before
         // anything is written (ADR 0081, decision 4); a card action is not a message.
         if matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. }) {
-            self.check_message_limit(&access, who.user()).await?;
+            let later = self
+                .check_message_limit(&access, who.user(), can_defer)
+                .await?;
+            // both rules wait: the run starts when the later of them turns
+            deferral = match (deferral, later) {
+                (Some(a), Some(b)) => Some(if a.until >= b.until { a } else { b }),
+                (a, b) => a.or(b),
+            };
         }
         // The person's own agent, made or resumed and ready, before what starts its work is written
         // (ANR-806): a message, a Stop & send and an action on a card. A repeat of a request whose
@@ -418,6 +439,16 @@ impl<P: Ports> App<P> {
                 | Input::UiAction { .. }
                 | Input::Approval { .. }
         ) {
+            // the terms of the person's limits go on the job the message starts or continues: a deferral to the
+            // turn of a window, and the token allowance the dispatcher keeps the job to
+            if matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. })
+                && let Some(terms) = self.run_terms(&access, who.user(), deferral).await?
+            {
+                input = Input::WithTerms {
+                    terms,
+                    input: Box::new(input),
+                };
+            }
             return self.apply_for_owner(who, id, input, key).await;
         }
         self.apply(id, input, key, None, None).await

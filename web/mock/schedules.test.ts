@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { outputProblems } from "./cstack-schema";
 import { overRpc } from "./rpc-client";
 import {
+  addSchedule,
   fireSchedule,
   handleSchedules,
   MAX_SCHEDULES,
@@ -296,5 +297,38 @@ describe("the mock server", () => {
     };
     const first = log.events.find((e) => e.kind === "user_message");
     expect(first?.data.origin).toBe("schedule");
+  });
+});
+
+describe("a schedule put on the shelf with a state", () => {
+  it("keeps the stopped state, its reason and a refusal, and lists them as the API does", () => {
+    const shelf = newShelf();
+    addSchedule(
+      shelf,
+      {
+        ...body(),
+        state: "stopped",
+        stoppedReason: "key_gone",
+        stoppedAt: "2026-12-04T09:00:00Z",
+        credential: { kind: "api_key", id: "k1" },
+      },
+      NOW,
+    );
+    addSchedule(
+      shelf,
+      { ...body(), lastRefusal: "roles_stale", lastRefusalAt: "2026-12-05T09:00:00Z" },
+      NOW,
+    );
+    const listed = call(shelf, "GET", "").body as { items: Record<string, unknown>[] };
+    expect(listed.items.find((i) => i.state === "stopped")).toMatchObject({
+      state: "stopped",
+      stoppedReason: "key_gone",
+      credential: { kind: "api_key", id: "k1" },
+    });
+    expect(listed.items.find((i) => i.state === "active")).toMatchObject({
+      state: "active",
+      lastRefusal: "roles_stale",
+    });
+    expect(outputProblems("listSchedules", listed)).toEqual([]);
   });
 });

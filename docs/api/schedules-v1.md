@@ -19,6 +19,11 @@ A schedule is **its owner's alone**. Nobody lists, reads or deletes another pers
 | `timetable` | `{kind: "cron", cron, zone}` or `{kind: "at", at}` |
 | `createdAt`, `nextDue`, `lastFired` | times in RFC 3339. `nextDue` is absent once a schedule is spent. For `source: "agent"` they are the agent's own, read when you ask |
 | `threadId` | the thread of the firings. It is absent until the first firing |
+| `credential` | what the schedule was made with: `{kind: "person"}` or `{kind: "api_key", id}` (the key's id). See [Firing](#firing) |
+| `state` | `active` or `stopped`. A stopped schedule never fires again. See [Stopping](schedules-v1/stopping.md) |
+| `stoppedReason`, `stoppedAt` | present exactly when `state` is `stopped`: `key_gone`, `key_expired`, `permission_lost` or `person_erased`, and when |
+| `lastRefusal`, `lastRefusalAt` | present once a firing did not happen for a reason of the moment: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`, and when. The schedule stays `active` |
+| `pausedByBlock` | `true` while the kill switch holds the person and the schedule is `active`: it sends nothing until the block is lifted, and a time that came due in the block is not sent late. Absent otherwise |
 
 ## Timetables
 
@@ -33,11 +38,18 @@ The orchestrator fires what is due, once, from any replica. The message lands in
 
 The first firing makes the thread. Every later firing goes into it, so the person sees all firings in one place. Deleting a schedule keeps its thread.
 
-A firing has no credential. It is allowed what the person's roles at creation are allowed under the deployment's policy of the day. A person who loses a role at the identity provider keeps their schedules until they delete them.
+A firing has no credential of its own. It reads the one the schedule was made with (`credential`).
+
+- **`person`**: the schedule **follows the person**. Its ceiling is the roles it was made with. A firing is allowed the roles of the ceiling that the person holds **now**, under the deployment's policy of the day. That is never more than they had when they made it, and never more than they have today. Roles come from the person's last call with their own credential, as for a key that follows its maker. A person who loses a role loses it on their schedules at their next call. A schedule that then lacks `thread.write` or `agent.invoke` stops (`permission_lost`). A person not seen within `auth.followRoles.maxAgeHours` holds their schedules: nothing is claimed, and each fires once, late, after a sign-in. A deployment that records no roles (no `auth.jwt.rolesClaim`) has the ceiling alone.
+- **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A key that is revoked or expired stops the schedule ([Stopping](schedules-v1/stopping.md)).
 
 **A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late.
 
-A firing is at most once. If the message is refused (the person's allowance is spent, the agent is gone), the schedule has moved on and the next time is armed.
+A firing is at most once. Say the message is refused for a reason of the moment, such as a spent allowance or an agent that is gone. The schedule has then moved on and the next time is armed.
+
+## Stopping
+
+A schedule is `active` or `stopped`. It stops when its **authority** ends: its key is revoked or expires, or its credential loses the right to send. A reason of the moment, such as a spent allowance, never stops it. A stopped schedule stays listed with its `stoppedReason` until the person deletes it. It never fires again. The reasons, the refusals that leave a schedule `active`, the diagrams and the metrics are on [stopping](schedules-v1/stopping.md).
 
 **A block skips the slot.** While the kill switch blocks the owner, a due schedule is not fired. After the lift, a slot that came due **while the owner was blocked is not fired late**: the schedule waits for its next slot. A slot that came due before the block began is still a late firing and fires once. A one-time schedule whose instant fell in a block is spent without firing. See [the kill switch](kill-switch.md).
 
@@ -75,24 +87,7 @@ An agent keeps every schedule of the orchestrator under one caller. Its own cap 
 
 ## Pause and resume (draft amendment)
 
-**Draft.** The owner has not accepted this amendment. It is built in the orchestrator and tested against the in-process fake agent only. adam-rs does not serve it yet. Nothing below changes an agent that does not declare it.
-
-The kill switch ([kill switch](kill-switch.md)) stops a person's schedules. An agent that keeps schedules has its own clock, so the orchestrator needs a way to stop it. An agent that wants to be paused **declares** it on its card, in the `params` of its `schedules/v1` entry: `{"pause": true}`. Any other value, and no `params`, is no declaration. The card is read on each call, as for every operation.
-
-| Operation | Message metadata under the extension's URI | Answer (`schedules` data part) |
-|---|---|---|
-| `pause` | `{"op": "pause", "id": "<the agent's id>"}` | `{"paused": "<id>"}` |
-| `resume` | `{"op": "resume", "id": "<the agent's id>"}` | `{"resumed": "<id>"}` |
-
-- **Pause** stops the schedule firing. It keeps the schedule and its timetable. A schedule that is paused fires nothing, and does not count a slot as missed.
-- **Resume** arms the first slot **after the moment of the call**. A slot that fell while the schedule was paused is **never** fired, late or otherwise. A one-time schedule (`at`) whose instant passed while it was paused is spent without firing.
-- Both are idempotent: pausing a paused schedule, or resuming one that is not paused, answers the same data and changes nothing.
-- An id that is not the caller's, or does not exist, is `invalid params`, as for `delete`. A card that does not declare `pause` is answered by the agent as `invalid params`, and the orchestrator never sends the operation to it.
-- `create` and `list` records carry `"paused": true` while the schedule is paused. Absent means not paused. A task already running when the schedule is paused runs to its end.
-
-**Who calls it.** Only the orchestrator, for the kill switch. It pauses the agent-kept schedules of a person when an operator blocks them, and resumes them when the operator lifts the block. It does not use the operations for anything else, and a person has no route for them. On each pass of the schedule worker it asks the agent's `list` what is paused now. It calls only where the agent and the switch disagree, so a call that failed is made again.
-
-**An agent that does not declare it.** Nothing is paused. The agent still runs the schedules. The orchestrator records no firing in the person's thread while they are blocked. It records none whose due time fell inside a block.
+A draft amendment lets an agent pause and resume the schedules it keeps, for the kill switch. See [pause and resume](schedules-v1/pause.md).
 
 ## The routes
 
@@ -120,12 +115,14 @@ A rule of the schedule is **422** with a `code` and `at`, the field of the reque
 | `unknown_agent` | `agent` | an agent the caller may not use, or that nobody lists |
 | `agent_schedules_not_offered` | `source` | `source: "agent"` for an agent whose card does not list `schedules/v1`, or a delete at one that no longer does |
 | `agent_refused` | `timetable` | the agent refused the schedule for a reason of its own |
+| `schedule_outlives_key` | `timetable` | the schedule is made with an API key and its first time is at or after the key's expiry |
+| `agent_schedules_not_for_keys` | `source` | `source: "agent"` with an API key. The agent keeps the clock of such a schedule, so a key's schedule is always the orchestrator's. Leave `source` out |
 
 The caller needs `thread.write` and `agent.invoke` over the agent, as for a message (403 otherwise). A person who holds 50 schedules gets **409 `too_many_schedules`**. A request that is not the JSON of the route, or whose `source` is neither `orchestrator` nor `agent`, is 400.
 
 ## The web screen
 
-The web's **My schedules** page (in the account menu) lists a person's schedules and narrows them to one agent. It adds one from an agent, a prompt, and a cron with a zone or one instant. It deletes one after a confirmation. Each refusal appears beside its field, chosen by its `code` and `at`. A schedule with a thread links to it.
+The web's **My schedules** page (in the account menu) lists a person's schedules and narrows them to one agent. It adds one from an agent, a prompt, and a cron with a zone or one instant. It deletes one after a confirmation. Each refusal appears beside its field, chosen by its `code` and `at`. A schedule with a thread links to it. An `at` schedule that has fired says "Done, it fired once". A stopped schedule says "Never: it is stopped" for its next time. A note under a schedule says what differs from the timetable. It shows a word and an icon, never a color alone. **Stopped** gives the `stoppedReason` in words and says it never sends again. **Held** (`blocked`, `roles_stale`) says what the person can do. **Skipped** (`allowance`, `agent_unavailable`, `other`) says the last time was lost. A refusal older than the last firing is not shown.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-page.png">
@@ -140,6 +137,13 @@ The web's **My schedules** page (in the account menu) lists a person's schedules
 </picture>
 
 *A refusal under its field, from the web's mock server.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-stopped-and-held.png">
+  <img src="../../web/e2e/__screens__/desktop-light-schedules-stopped-and-held.png" alt="The My schedules page with three notes: a schedule that is Held because the account is paused, one that is Held because the app has not seen the person signed in lately, and one that is Stopped because the API key that made it was revoked, each with what the person can do." width="720">
+</picture>
+
+*Two held schedules and a stopped one with its reason, from the web's mock server.*
 
 The thread labels a message that a schedule sent with a small **Scheduled** badge. The web reads `metadata["vymalo.origin"] = "schedule"` on the message's `TEXT_MESSAGE_START`. The orchestrator's AG-UI projection writes that member for a message a schedule fired, and for an MCP client's (`mcp`); the chat's have none.
 

@@ -869,10 +869,16 @@ impl PlatformProvisioner {
                     .collect::<Vec<_>>()
             ),
         );
-        object.insert(
-            "model".into(),
-            json!({"endpoint": model.endpoint, "model": model.model}),
-        );
+        // Merge, never replace: the deployment's form may set more of `model` (such as `auth:
+        // injector`, which the platform requires of a keyless endpoint). Only the person's choice
+        // of endpoint and alias is written over it.
+        let configured = object
+            .entry("model")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or(CloudAgentsError::Invalid)?;
+        configured.insert("endpoint".into(), json!(model.endpoint));
+        configured.insert("model".into(), json!(model.model));
         let agent = object
             .entry("agent")
             .or_insert_with(|| json!({}))

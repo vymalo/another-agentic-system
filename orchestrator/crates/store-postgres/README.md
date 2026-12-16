@@ -22,7 +22,7 @@ it.
 
 No Cargo features. The crate reads no environment variables of its own; a connection string is completed from the `PG*` variables and the password file by `orch-pg-connect`, as sqlx completed it.
 
-**Schedules (issue #414).** `PgStore` implements `ScheduleStore` over the table `schedules` (migration `0047`), beside the log. The limit of 50 is kept under an advisory lock of the owner (class `schd`), and a firing is one `UPDATE ... WHERE next_due = $armed`. `tests/schedules.rs` runs the conformance testkit and cannot skip.
+**Schedules (issue #414).** `PgStore` implements `ScheduleStore` over the table `schedules` (migration `0047`), beside the log. The limit of 50 is kept under an advisory lock of the owner (class `schd`), and a firing is one `UPDATE ... WHERE next_due = $armed AND state = 'active'`. Migration `0077` adds `state`, `stopped_reason`, `stopped_at`, `last_refusal` and `last_refusal_at`; `stop_schedule`, `stop_by_credential` and `stop_all_of` clear `next_due`. Migration `0078` adds `agent_deleted_at`, set by `mark_agent_copy_deleted` once the agent no longer holds a stopped schedule. `tests/schedules.rs` runs the conformance testkit and cannot skip.
 
 Migration `0048` adds `remote_id` and the source `agent`: such a row has the agent's id and no `next_due`, so the dispatcher never fires it.
 
@@ -76,6 +76,8 @@ No row is rewritten. `PgPendingAuthorizations` keeps the target as that text.
 
 Migration `0058_usage_kept` adds `usage_tasks.keep_until` and a partial index on it (ADR 0098). `pseudonymise_erased` puts the rows of an erased person that name no thread under a pseudonym, and sets the time. `sweep_kept` deletes the rows whose time has come, in batches, with `SKIP LOCKED`.
 
+Migration `0073_rate_buckets` adds the table `rate_buckets` and `PgRateLimiter` implements `RateLimiter` over it (`src/rate_limit.rs`, ADR 0064 amendment). A row is a token bucket. It has the key, the tokens left and the caller's millisecond of the last take. It also says whether that take got its token and when the row expires. A take is one `INSERT ... ON CONFLICT DO UPDATE` that refills by the caller's clock, so replicas that race on one key cannot both take the last token. The same statement deletes up to 20 rows whose `expires_at` (the database's clock plus two minutes at each take) has passed, with `SKIP LOCKED`. Nothing of a person is in a row. Tests: `tests/rate_limit.rs` and the conformance in `tests/conformance.rs`.
+
 Migration `0057_account_links` adds the table `account_links` and `PgAccountLinks` implements `AccountLinks` over it
 (`src/account_links.rs`, ADR 0064, slice 3a of sys#279). A row has the person (`owner`), the provider, the provider's id of the
 account, its login, the state (`linked` or `needs_relink`) and two times. It holds no token: the tokens are sealed in the secret store.
@@ -88,7 +90,9 @@ link to `threads`: deleting a thread leaves a link alone. The column is named `o
 A write waits two seconds for a lock (`ACCOUNT_LINKS_LOCK_TIMEOUT`). `tests/account_links.rs` has the cases of this adapter, and
 `tests/conformance.rs` runs `account_links_conformance!`. The binary wires no link store yet: that comes with the routes.
 
-Migration `0061_api_keys` adds the table `api_keys` and `PgApiKeys` implements `ApiKeys` over it (`src/api_keys.rs`, ADR 0083). A row holds the SHA-256 digest of a key and its last four characters, never the key. `insert` takes the person's advisory lock, deletes their expired keys, counts the rest and inserts, so the cap holds with many writers. `tests/conformance.rs` runs `api_keys_conformance!`. Migration `0067_api_key_authentication` adds the kept `roles` and `last_used_at`, and `find` and `touch` read and write them. The binary builds it where it serves routes.
+Migration `0061_api_keys` adds the table `api_keys` and `PgApiKeys` implements `ApiKeys` over it (`src/api_keys.rs`, ADR 0083). A row holds the SHA-256 digest of a key and its last four characters, never the key. `insert` takes the person's advisory lock, deletes their expired keys, counts the rest and inserts, so the cap holds with many writers. `tests/conformance.rs` runs `api_keys_conformance!`. Migration `0067_api_key_authentication` adds the kept `roles` and `last_used_at`, and `find` and `touch` read and write them. Migration `0075_api_key_roles_mode` adds `roles_mode` (`snapshot` or `follow`); `find_by_id` reads a good key by its id. The binary builds it where it serves routes.
+
+Migration `0074_person_roles` adds the table `person_roles`, one row per person, and `PgPersonRoles` implements `PersonRoles` over it (`src/person_roles.rs`, draft ADR amendment to ADR 0083). `record` is one upsert whose `DO UPDATE` carries the condition: a different set, or a write at or before the caller's `stale_before`. Of any number of callers at once with one new set, exactly one writes. The column is `owner`, so `orch_owner_move()` moves it. `tests/conformance.rs` runs `person_roles_conformance!`. The binary builds it where it serves routes and the deployment reads a roles claim.
 
 Migration `0062_signup_invitations` adds the tables `signup_invitations` and `signup_admissions`, and `PgSignupInvites` implements `SignupInvites` over them (`src/signup.rs`, issue #295). A row holds the SHA-256 digest of a token, never the token. `redeem` is one statement (a conditional `UPDATE` feeding the `INSERT` of the admission), so of many callers one wins. `signup_admissions.owner` is named `owner`, so the owner-key migration moves it. `tests/conformance.rs` runs `signup_conformance!`. The binary builds it when the file has a `signup` section.
 
@@ -124,3 +128,5 @@ Migration `0066_person_profiles` adds the table `person_profiles`, and `PgProfil
 Migration `0068_thread_import` adds the event kind `thread_imported` to the check on `events.kind` (`thread-import/v1`).
 
 Migration `0069_answer_reports` adds the table `answer_reports` (the reports on an answer, with the question and the answer text, kept 90 days). `PgStore` implements the four `ThreadStore` methods over it; the sweep locks with `SKIP LOCKED` as the inbox sweep does.
+
+Migration `0072_run_limited` adds the event kind `run_limited` to the check on `events.kind` (a run a limit deferred or stopped, `docs/api/limits.md`). The deferral itself is the job ledger's `deferred_until` and the delegation row's `next_attempt_at`: no column.

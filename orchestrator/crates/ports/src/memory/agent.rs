@@ -311,6 +311,7 @@ struct Shared {
 ///   gate judges (one that pushed nothing is an answer, ADR 0018, 2026-10-04);
 /// - `drop`: like `gate`, but the initial stream is cut after two envelopes;
 /// - `slow`: `working`, then runs until cancelled;
+/// - `usage-slow`: `working`, one model call of 1010 tokens (`usage/v1`), then runs until cancelled;
 /// - `ui`: `working`, an A2UI surface `s1` (a `createSurface` and an `updateComponents` with a
 ///   button), then `input-required("Pick one")`; the follow-up (an action, or a message)
 ///   continues the task with `working`, an artifact `answer`, `completed`;
@@ -1618,6 +1619,35 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
             shared.push_status(&task, Completed, None);
         }
         "slow" => {
+            shared.wait_until(&task, |t| t.state.is_terminal()).await;
+        }
+        "usage-slow" => {
+            shared.push(
+                &task,
+                None,
+                None,
+                IdemKey::Task(format!("a2a:{task}:usage:c1")),
+                Some(AgentUpdate::Usage(orch_core::UsageUpdate::Call(
+                    orch_core::UsageCall {
+                        task: task.clone(),
+                        call: "c1".to_owned(),
+                        step: None,
+                        provider: Some("openai".to_owned()),
+                        model: "glm-5.3".to_owned(),
+                        tokens: orch_core::TokenCounts {
+                            input_tokens: 1000,
+                            output_tokens: 10,
+                            total_tokens: 1010,
+                            ..orch_core::TokenCounts::default()
+                        },
+                        context_window: Some(8000),
+                        billing_id: None,
+                        response_id: None,
+                        tools_bytes: None,
+                        tools_tokens: None,
+                    },
+                ))),
+            );
             shared.wait_until(&task, |t| t.state.is_terminal()).await;
         }
         _ => {

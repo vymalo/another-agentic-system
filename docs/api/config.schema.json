@@ -297,6 +297,10 @@
           "$ref": "#/$defs/AuthDpop",
           "description": "DPoP-bound tokens (RFC 9449, ADR 0054): the orchestrator then also takes `Authorization: DPoP <token>` with a `DPoP` proof, and refuses a token that is bound to a key when it is sent as `Bearer`. Absent (the default), the `DPoP` scheme is refused and bearer tokens are exactly what they were. Only with a mode that reads tokens."
         },
+        "followRoles": {
+          "$ref": "#/$defs/AuthFollowRoles",
+          "description": "How long the roles a person was last seen with count for an API key that follows its maker (draft ADR amendment to ADR 0083). Each call a person makes with their own credential records the roles it carried (never a call made with a key), and such a key is refused when the record is older than `maxAgeHours`. Needs `jwt.rolesClaim`: without it a deployment cannot know roles and keeps none. Absent (the default), the age is 168 hours."
+        },
         "jwt": {
           "$ref": "#/$defs/Jwt",
           "description": "The token issuer and what is read from its tokens. Required by the modes that read tokens, refused by `proxy_header`."
@@ -377,6 +381,21 @@
       "required": [
         "publicOrigins"
       ],
+      "type": "object"
+    },
+    "AuthFollowRoles": {
+      "additionalProperties": false,
+      "description": "How old the roles a person was last seen with may be for an API key that follows its maker (`auth.followRoles`, draft ADR amendment to ADR 0083).",
+      "properties": {
+        "maxAgeHours": {
+          "default": 168,
+          "description": "Hours old the last roles seen for a person may be when a key that follows them is used, 1 to 720 (default 168, seven days). A key used when the record is older, or when there is none, is refused as any bad key is. The record is written at most once an hour while the roles do not change, so the age is that of the last write.",
+          "format": "uint32",
+          "maximum": 720,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
       "type": "object"
     },
     "AuthMode": {
@@ -1224,6 +1243,59 @@
       ],
       "type": "string"
     },
+    "LeaseRateLimit": {
+      "additionalProperties": false,
+      "description": "`links.github.leaseRateLimit`: the store of the lease routes' token buckets (the `RateLimiter` port).",
+      "properties": {
+        "backend": {
+          "$ref": "#/$defs/LeaseRateLimitBackend",
+          "default": "memory",
+          "description": "`memory` (default): the memory of each process, for development, tests and one replica; a restart empties it. `postgres`: the orchestrator's own database (table `rate_buckets`), one statement per request. `redis`: the Redis of `redis`, one script per request."
+        },
+        "redis": {
+          "$ref": "#/$defs/LeaseRateLimitRedis",
+          "description": "The Redis the buckets are kept in. Needed with `backend: redis`, refused with another backend."
+        }
+      },
+      "type": "object"
+    },
+    "LeaseRateLimitBackend": {
+      "description": "The store `links.github.leaseRateLimit.backend` names.",
+      "enum": [
+        "memory",
+        "postgres",
+        "redis"
+      ],
+      "type": "string"
+    },
+    "LeaseRateLimitRedis": {
+      "additionalProperties": false,
+      "description": "`links.github.leaseRateLimit.redis`: the Redis of the buckets.",
+      "properties": {
+        "caFile": {
+          "description": "The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default roots. Absent: the default roots.",
+          "type": "string"
+        },
+        "cluster": {
+          "default": false,
+          "description": "The URL is a seed node of a Redis cluster (default false).",
+          "type": "boolean"
+        },
+        "prefix": {
+          "default": "orchestrator:lease:",
+          "description": "The prefix of the keys (default `orchestrator:lease:`), no space. Give the Redis user of this process write access to it.",
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
     "LimitAppliesTo": {
       "description": "Whom a rule is for: exactly one of the three. The most specific rule wins: person, then group, then role, then the rules that name nobody (the default).",
       "oneOf": [
@@ -1400,6 +1472,29 @@
         "clientSecret": {
           "$ref": "#/$defs/SecretRef",
           "description": "The App's client secret, a secret by reference. It is sent to GitHub in the token exchange and the revocation, and is in no response, log or table."
+        },
+        "leaseRateLimit": {
+          "$ref": "#/$defs/LeaseRateLimit",
+          "default": {
+            "backend": "memory"
+          },
+          "description": "Where the count of `leaseRatePerMinute` is kept (default `memory`: each replica counts for itself). `postgres` and `redis` share one count between replicas (ADR 0064 amendment)."
+        },
+        "leaseRatePerMinute": {
+          "default": 30,
+          "description": "The most requests, lease and renewal together, one agent's lease key may make in a minute, 1 to 600 (default 30; ADR 0064 amendment). More is `429` with `Retry-After`. Requests that present no known key share one bucket of the same size. The count is kept in the memory of each replica.",
+          "format": "uint32",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "leaseRenewMaxSecs": {
+          "default": 14400,
+          "description": "Seconds after its first lease that a coder may go on renewing it without a fresh assertion, 0 to 86400 (default 14400; ADR 0064 amendment). **0 turns renewal off**: the lease answer carries no renewal handle and a job that outlives its assertion cannot lease again. A renewal is refused after this time, and always when the lease it renews has ended, the job is over or the person unlinked.",
+          "format": "uint64",
+          "maximum": 86400,
+          "minimum": 0,
+          "type": "integer"
         },
         "leaseTtlSecs": {
           "default": 600,
@@ -1583,6 +1678,11 @@
         "github"
       ],
       "type": "string"
+    },
+    "PersonMemory": {
+      "additionalProperties": false,
+      "description": "A person's memory (ADR 0091). The section as a whole is off until it is written, and it has no key today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added without changing the file's shape. The limits (200 notes of 1,024 bytes) are the contract's, not keys.",
+      "type": "object"
     },
     "PersonSigning": {
       "additionalProperties": false,
@@ -1885,6 +1985,19 @@
           "maxLength": 256,
           "minLength": 8,
           "type": "string"
+        },
+        "testOnly": {
+          "default": false,
+          "description": "**For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.",
+          "type": "boolean"
+        },
+        "testOnlyEgressAllow": {
+          "description": "**For a development or test stack only.** Exact host names (`mock-push`, never an address or a `*.` entry) that the egress guard of ADR 0046 lets a push endpoint name even when they resolve to a private address: the one host of a mock push service on the stack's own network. Default none. **Refused unless `testOnly` is `true`**, and refused when `server.environment` is `production`. The guard is not weakened for any other host: `https` is still required, and every other private, loopback and link-local address is still refused. At most 8 entries.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array"
         },
         "vapidPrivateKey": {
           "$ref": "#/$defs/SecretRef",
@@ -3348,6 +3461,10 @@
         "waitMaxSecs": 3600
       },
       "description": "The MCP server surface (ADR 0019)."
+    },
+    "memory": {
+      "$ref": "#/$defs/PersonMemory",
+      "description": "A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which agents may read and write them. **Off unless the section is written**: absent, no store is read, no note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may write notes, and every agent still has no grant until the person gives one."
     },
     "models": {
       "$ref": "#/$defs/Models",

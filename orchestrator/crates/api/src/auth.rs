@@ -257,6 +257,10 @@ pub(crate) async fn require_identity<P: Ports>(
         "client_kind",
         orch_core::ClientKind::label(principal.edge_client.as_ref().and_then(|c| c.kind)),
     );
+    // The roles of a person's own credential are kept, so that a key that follows its maker can read them
+    // (draft ADR amendment to ADR 0083). Best effort, and never for a key; a failure is not the request's.
+    // Boxed, as the key's check above is: the debug build's request path is deep.
+    Box::pin(app.record_person_roles(&principal)).await;
     req.extensions_mut().insert(principal);
     next.run(req).await
 }

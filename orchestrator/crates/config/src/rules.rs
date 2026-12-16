@@ -21,17 +21,18 @@ use crate::tree::child;
 use crate::types::{
     AccountErase, ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission,
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
-    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LimitAppliesTo, LimitOnExceed, LimitResource,
-    LimitRule, LimitWindow, Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS,
+    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LeaseRateLimit, LeaseRateLimitBackend,
+    LimitAppliesTo, LimitOnExceed, LimitResource, LimitRule, LimitWindow, Limits, Links, LogFormat,
+    MAX_ACCOUNT_KEEP_DAYS, MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS,
     MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
     MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
     MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
-    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_TTL_SECS,
-    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
-    MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, Person, Prompt, Provisioner,
-    ProvisionerCredentials, Push, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind,
-    ServerAgentVerify, SharingMode, Signup, Surface, ToolServer, ToolServerSigning, UrlRef,
-    UserSecrets, UserToolServers,
+    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_RATE_PER_MINUTE,
+    MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
+    MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
+    Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
+    RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Signup, Surface,
+    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -120,6 +121,9 @@ pub struct Secrets {
     /// keeps it in a secret store does not want it printed: `Debug` shows the reference. An
     /// endpoint whose URL is written in the file has no entry; use [`Validated::model_base_url`].
     pub model_base_urls: BTreeMap<String, Secret>,
+    /// `links.github.leaseRateLimit.redis.url`: the Redis of the lease routes' buckets, with its credentials. `None`
+    /// unless the backend is `redis`.
+    pub lease_rate_limit_redis_url: Option<Secret>,
     /// `server.agentListener.verify.redis.url`: the identity provider's Redis, with its credentials (ADR 0126). `None` without the section.
     pub agent_verify_redis_url: Option<Secret>,
     /// `server.internal.token`: the orchestrator's own bearer token on the run routes (ADR 0084).
@@ -1540,6 +1544,7 @@ impl Checker<'_> {
             }
         }
         self.dpop(cfg);
+        self.follow_roles(cfg);
         self.browser(cfg);
     }
 
@@ -1703,6 +1708,30 @@ impl Checker<'_> {
                      localhost): the people's browsers call this API over TLS",
                 );
             }
+        }
+    }
+
+    /// `auth.followRoles` (draft ADR amendment to ADR 0083): a roles claim to read the roles from, and an age
+    /// in the schema's range (`maxAgeHours` 1 to 720).
+    fn follow_roles(&mut self, cfg: &Config) {
+        let auth = &cfg.auth;
+        let Some(follow) = &auth.follow_roles else {
+            return;
+        };
+        if auth
+            .jwt
+            .as_ref()
+            .and_then(|jwt| jwt.roles_claim.as_ref())
+            .is_none()
+        {
+            self.invalid(
+                "auth.followRoles",
+                "needs auth.jwt.rolesClaim: without a roles claim the deployment cannot know a person's roles, \
+                 and it would silently do nothing",
+            );
+        }
+        if !(1..=720).contains(&follow.max_age_hours) {
+            self.invalid("auth.followRoles.maxAgeHours", "1 to 720 hours");
         }
     }
 
@@ -2291,6 +2320,22 @@ impl Checker<'_> {
                     None
                 }
             });
+        let lease_rate_limit_redis_url = cfg
+            .links
+            .as_ref()
+            .and_then(|links| links.github.as_ref())
+            .and_then(|github| github.lease_rate_limit.redis.as_ref())
+            .and_then(|redis| {
+                let at = "links.github.leaseRateLimit.redis.url";
+                let url = self.resolve(&redis.url, at, true)?;
+                // never the value in the message: it holds the password
+                if url.expose().starts_with("redis://") || url.expose().starts_with("rediss://") {
+                    Some(url)
+                } else {
+                    self.invalid(at, "not a `redis://` or `rediss://` URL");
+                    None
+                }
+            });
         let (internal_token, internal_agent_tokens, internal_meter_token, internal_injector_token) =
             self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
@@ -2512,6 +2557,7 @@ impl Checker<'_> {
             s3_secret_access_key,
             model_base_urls,
             agent_verify_redis_url,
+            lease_rate_limit_redis_url,
             internal_token,
             internal_agent_tokens,
             internal_meter_token,
@@ -2576,16 +2622,32 @@ impl Checker<'_> {
                 "title",
                 "description",
                 "tags",
-                "model",
             ]
             .into_iter()
             .find(|key| form.contains_key(*key))
             {
                 self.invalid(
                     format!("{at}.{key}"),
-                    "the orchestrator sets name, owner, account, suspend, title, description, \
-                     tags and model: leave it out",
+                    "the orchestrator sets name, owner, account, suspend, title, description \
+                     and tags: leave it out",
                 );
+            }
+            // `model` may carry the platform's other settings of a model, such as `auth: injector`
+            // (a keyless endpoint needs it). The person's choice sets `endpoint` and `model`.
+            match form.get("model") {
+                None => {}
+                Some(serde_json::Value::Object(model)) => {
+                    if let Some(key) = ["endpoint", "model"]
+                        .into_iter()
+                        .find(|key| model.contains_key(*key))
+                    {
+                        self.invalid(
+                            format!("{at}.model.{key}"),
+                            "the person's model sets endpoint and model: leave it out",
+                        );
+                    }
+                }
+                Some(_) => self.invalid(format!("{at}.model"), "expected a mapping"),
             }
             // ADR 0132: a cloud agent always sleeps when idle. The deployment's form carries the
             // platform's `spec.scaling.idleTimeout`, and a person's input can neither set nor remove it.
@@ -3645,6 +3707,38 @@ impl Checker<'_> {
                 ),
             );
         }
+        self.push_test_only(cfg, web);
+    }
+
+    /// `push.webPush.testOnly` and `push.webPush.testOnlyEgressAllow`: the allowance that lets the local stack's
+    /// mock push service pass the egress guard (ADR 0046). It is read only when the flag says the process is a
+    /// development or test stack, and never in production.
+    fn push_test_only(&mut self, cfg: &Config, web: &PushWebPush) {
+        let production = cfg.server.environment == Environment::Production;
+        if web.test_only && production {
+            self.invalid(
+                "push.webPush.testOnly",
+                "refused when server.environment is production: it is for a development or test stack only",
+            );
+        }
+        if web.test_only_egress_allow.is_empty() {
+            return;
+        }
+        if !web.test_only {
+            self.invalid(
+                "push.webPush.testOnlyEgressAllow",
+                "needs push.webPush.testOnly: true, the explicit flag that says this is a development or test stack",
+            );
+        }
+        for host in &web.test_only_egress_allow {
+            if !is_plain_host_name(host) {
+                self.invalid(
+                    "push.webPush.testOnlyEgressAllow",
+                    "expected exact lower-case host names (`mock-push`): no address, no `*.` entry, no port, no scheme",
+                );
+                break;
+            }
+        }
     }
 
     /// The secrets of `push` (ADR 0077): the key of the address digests, as long as a key and not the key of
@@ -3699,6 +3793,48 @@ impl Checker<'_> {
         (address, vapid)
     }
 
+    /// `links.github.leaseRateLimit`: the Redis goes with the `redis` backend and with no other. Its URL is read, and
+    /// checked as a `redis` or `rediss` URL, by the secrets pass.
+    fn lease_rate_limit(&mut self, limit: &LeaseRateLimit) {
+        let at = "links.github.leaseRateLimit";
+        match (limit.backend, &limit.redis) {
+            (LeaseRateLimitBackend::Redis, None) => self.invalid(
+                format!("{at}.redis"),
+                "required with backend `redis`: name the URL of the Redis",
+            ),
+            (LeaseRateLimitBackend::Memory | LeaseRateLimitBackend::Postgres, Some(_)) => self
+                .invalid(
+                    format!("{at}.redis"),
+                    "only with backend `redis`: take it out, or set the backend",
+                ),
+            _ => {}
+        }
+        let Some(redis) = &limit.redis else {
+            return;
+        };
+        let prefix = redis.prefix.as_str();
+        if prefix.is_empty()
+            || prefix.len() > 100
+            || prefix
+                .contains(|c: char| c.is_whitespace() || c.is_control() || c == '{' || c == '}')
+        {
+            self.invalid(
+                format!("{at}.redis.prefix"),
+                "1 to 100 characters with no space, control character or brace, like `orchestrator:lease:`",
+            );
+        }
+        if redis
+            .ca_file
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty())
+        {
+            self.invalid(
+                format!("{at}.redis.caFile"),
+                "an empty path: name the PEM file or leave the key out",
+            );
+        }
+    }
+
     /// `links` (ADR 0064): GitHub needs the store that seals the tokens, a client id, the two addresses
     /// of GitHub and the pages the browser may come back to. The client secret is resolved with the
     /// secrets.
@@ -3740,6 +3876,23 @@ impl Checker<'_> {
                 ),
             );
         }
+        if github.lease_renew_max_secs > MAX_GITHUB_LEASE_RENEW_SECS {
+            self.invalid(
+                "links.github.leaseRenewMaxSecs",
+                format!("expected 0 to {MAX_GITHUB_LEASE_RENEW_SECS} seconds"),
+            );
+        }
+        if !(MIN_GITHUB_LEASE_RATE_PER_MINUTE..=MAX_GITHUB_LEASE_RATE_PER_MINUTE)
+            .contains(&github.lease_rate_per_minute)
+        {
+            self.invalid(
+                "links.github.leaseRatePerMinute",
+                format!(
+                    "expected {MIN_GITHUB_LEASE_RATE_PER_MINUTE} to {MAX_GITHUB_LEASE_RATE_PER_MINUTE} requests a minute"
+                ),
+            );
+        }
+        self.lease_rate_limit(&github.lease_rate_limit);
         let uris = &github.redirect_uris;
         if uris.is_empty() || uris.len() > MAX_LINK_REDIRECT_URIS {
             self.invalid(
@@ -4539,6 +4692,23 @@ fn idle_timeout_ok(text: &str) -> bool {
             .ok()
             .and_then(|n| n.checked_mul(per))
             .is_some_and(|secs| (60..=86_400).contains(&secs))
+}
+
+/// A host name as `push.webPush.testOnlyEgressAllow` takes it: lower-case letters, digits, `-` and `.`, labels of
+/// 1 to 63 characters that do not start or end with `-`, at most 253 characters, and not an IPv4 address.
+fn is_plain_host_name(host: &str) -> bool {
+    if host.is_empty() || host.len() > 253 || host.parse::<Ipv4Addr>().is_ok() {
+        return false;
+    }
+    host.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+    })
 }
 
 #[cfg(test)]

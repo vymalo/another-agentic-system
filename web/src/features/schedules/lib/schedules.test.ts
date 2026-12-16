@@ -9,7 +9,9 @@ import {
   forAgent,
   instantOf,
   isSpent,
+  noticeOf,
   type ScheduleFields,
+  stoppedWords,
   threadPath,
   timetableLine,
   validate,
@@ -33,6 +35,8 @@ const schedule = (over: Partial<ApiSchedule> = {}): ApiSchedule => ({
   prompt: "summarise the news",
   timetable: { kind: "cron", cron: "0 9 * * mon", zone: "Europe/Paris" },
   createdAt: "2026-12-05T10:00:00Z",
+  credential: { kind: "person" },
+  state: "active",
   nextDue: "2026-12-07T08:00:00Z",
   ...over,
 });
@@ -162,8 +166,61 @@ describe("how a schedule is told", () => {
     expect(isSpent(schedule())).toBe(false);
     const { nextDue: _gone, ...spent } = schedule();
     expect(isSpent(spent)).toBe(true);
+    // a stopped schedule has no next time and is not "done": it says why it stopped
+    const stopped = schedule({ state: "stopped", stoppedReason: "key_gone" });
+    const { nextDue: _next, ...noNext } = stopped;
+    expect(isSpent(noNext)).toBe(false);
+    expect(stoppedWords(noNext)).toContain("revoked");
+    expect(stoppedWords(schedule())).toBeNull();
     expect(threadPath(schedule())).toBeNull();
     expect(threadPath(schedule({ threadId: "t 1/2" }))).toBe("/threads/t%201%2F2");
+  });
+
+  it("says why a schedule is stopped, held or skipped, and what the person can do", () => {
+    expect(noticeOf(schedule())).toBeNull();
+    const stopped = noticeOf(
+      schedule({
+        state: "stopped",
+        stoppedReason: "key_expired",
+        stoppedAt: "2026-12-06T08:00:00Z",
+      }),
+    );
+    expect(stopped).toMatchObject({ tone: "stopped", word: "Stopped", at: "2026-12-06T08:00:00Z" });
+    expect(stopped?.reason).toBe("The API key that made it expired.");
+    expect(stopped?.advice).toContain("Delete it");
+    // a reason this build does not know is still said, never blank
+    expect(noticeOf(schedule({ state: "stopped", stoppedReason: "new_one" }))?.reason).toContain(
+      "no longer has the right",
+    );
+    const blocked = noticeOf(
+      schedule({ lastRefusal: "blocked", lastRefusalAt: "2026-12-07T08:00:00Z" }),
+    );
+    expect(blocked).toMatchObject({ tone: "held", word: "Held" });
+    expect(blocked?.advice).toContain("not sent late");
+    expect(noticeOf(schedule({ pausedByBlock: true }))).toMatchObject({
+      tone: "held",
+      word: "Held",
+    });
+    expect(
+      noticeOf(schedule({ state: "stopped", stoppedReason: "key_gone", pausedByBlock: true }))
+        ?.tone,
+    ).toBe("stopped");
+    const stale = noticeOf(
+      schedule({ lastRefusal: "roles_stale", credential: { kind: "api_key", id: "k" } }),
+    );
+    expect(stale?.reason).toContain("key that made it follows your roles");
+    expect(stale?.advice).toContain("Sign in");
+    expect(noticeOf(schedule({ lastRefusal: "allowance" }))).toMatchObject({ tone: "skipped" });
+    // a refusal older than the last firing was answered by it
+    expect(
+      noticeOf(
+        schedule({
+          lastRefusal: "blocked",
+          lastRefusalAt: "2026-12-01T08:00:00Z",
+          lastFired: "2026-12-07T08:00:00Z",
+        }),
+      ),
+    ).toBeNull();
   });
 
   it("narrows to one agent", () => {

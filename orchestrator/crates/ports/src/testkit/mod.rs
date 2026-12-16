@@ -36,10 +36,12 @@ pub mod meters;
 pub mod notifications;
 pub mod pending_authorizations;
 pub mod person_files;
+pub mod person_roles;
 pub mod platform_client_certificates;
 pub mod profiles;
 pub mod prompt_store;
 pub mod provisioner;
+pub mod rate_limit;
 pub mod registry;
 pub mod run_leases;
 pub mod schedules;
@@ -102,7 +104,7 @@ macro_rules! thread_store_conformance {
             ui_catalog_event_by_digest agent_step_roundtrip thread_titled_roundtrip
             title_rows_are_unordered_and_roundtrip thread_described_roundtrip
             notify_rows_are_enqueued_without_touching_the_thread
-            thread_suggested_roundtrip
+            thread_suggested_roundtrip run_limited_roundtrip
             a_fork_starts_with_the_description_it_is_given
             inbox_dedupes_by_source_and_key inbox_claims_are_leases_and_lapse
             inbox_claimers_never_share_a_row inbox_parks_and_rearms_in_one_commit
@@ -1006,6 +1008,13 @@ macro_rules! schedule_store_conformance {
             concurrent_claims_have_one_winner the_thread_is_bound_once
             a_deleted_schedule_is_not_claimed
             an_agent_schedule_keeps_its_remote_id_and_is_never_due
+            the_credential_reads_back
+            a_stopped_schedule_is_never_due_and_never_claimed
+            stop_by_credential_stops_that_keys_schedules_of_that_owner_only
+            a_stop_racing_claims_leaves_at_most_one_firing_and_none_after
+            stop_all_of_stops_every_active_schedule_of_the_owner_only
+            a_stopped_agent_schedule_is_listed_for_the_reaper_until_its_copy_is_deleted
+            a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it
         );
     };
     (@cases $make:path; $($case:ident)*) => {
@@ -1040,6 +1049,7 @@ macro_rules! memory_note_store_conformance {
             concurrent_saves_never_pass_the_limit
             concurrent_saves_of_one_id_have_one_winner
             deleting_an_account_erases_its_memory_and_nobody_elses
+            an_edit_replaces_the_words_and_keeps_the_rest another_person_never_edits_a_note
         );
     };
     (@cases $make:path; $($case:ident)*) => {
@@ -1101,6 +1111,8 @@ macro_rules! api_keys_conformance {
             nothing_printed_names_the_owner_or_the_digest
             find_reads_a_good_key_by_its_digest_and_nothing_else
             touch_writes_only_when_the_last_use_is_stale
+            the_roles_mode_reads_back_and_a_follow_key_keeps_no_roles
+            find_by_id_reads_a_good_key_and_nothing_else
         );
     };
     (@cases $make:path; $($case:ident)*) => {
@@ -1110,6 +1122,36 @@ macro_rules! api_keys_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::api_keys::$case(store).await,
                     None => eprintln!("skipped: no store of API keys available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `PersonRoles` conformance case (the roles a person was last seen with).
+/// `$make` is an `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses
+/// people of its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
+/// `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! person_roles_conformance {
+    ($make:path) => {
+        $crate::person_roles_conformance!(@cases $make;
+            a_recorded_set_reads_back_sorted_and_a_stranger_has_none
+            a_changed_set_replaces_and_a_removed_role_is_gone
+            an_unchanged_set_writes_only_when_the_last_write_is_stale
+            an_empty_set_is_never_written
+            concurrent_records_of_one_set_write_once
+            erase_person_removes_only_that_person
+            nothing_printed_names_the_person_or_a_role
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::person_roles::$case(store).await,
+                    None => eprintln!("skipped: no store of seen roles available"),
                 }
             }
         )*
@@ -1785,6 +1827,31 @@ macro_rules! meters_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::meters::$case(store).await,
                     None => eprintln!("skipped: no store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per [`RateLimiter`](crate::RateLimiter) conformance case. `$make` is an
+/// `async fn() -> Option<L>` returning a limiter over a store that other cases may share (the cases make keys of their
+/// own); `None` skips the suite. The calling crate needs `tokio` (with `macros` and `rt`) as a dev-dependency.
+#[macro_export]
+macro_rules! rate_limiter_conformance {
+    ($make:path) => {
+        $crate::rate_limiter_conformance!(@cases $make;
+            a_new_key_starts_full_and_then_refuses a_refusal_takes_no_token a_bucket_refills_with_time
+            a_bucket_never_holds_more_than_its_rate an_earlier_instant_mints_no_token keys_are_independent
+            racing_takes_allow_exactly_the_bucket a_bad_key_is_refused
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(limiter) => $crate::testkit::rate_limit::$case(limiter).await,
+                    None => eprintln!("skipped: no rate limiter available"),
                 }
             }
         )*

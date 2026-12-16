@@ -24,6 +24,10 @@ pub enum ThreadState {
     Verifying,
     /// Waiting for the user (or for a retry after a delivery failure).
     Blocked,
+    /// A team that is stopped, whose hand-off expired or whose checkpoint the person continued
+    /// (ADR 0074): the job is over, the thread is not finished and nothing runs. It waits for the
+    /// person, and a new message from them starts the next job. Only a team thread is ever here.
+    Idle,
     /// Finished successfully.
     Done,
     /// Finished unsuccessfully.
@@ -33,16 +37,26 @@ pub enum ThreadState {
 }
 
 impl ThreadState {
-    /// `done`, `failed` and `cancelled`: the current job is over. The thread is not: a user message
-    /// starts the next job (ADR 0020); every other input is refused or dropped.
+    /// `idle`, `done`, `failed` and `cancelled`: the current job is over. The thread is not: a user
+    /// message starts the next job (ADR 0020); every other input is refused or dropped. Only `idle`
+    /// is not a finished job: see [`ThreadState::is_finished`].
     pub fn is_terminal(self) -> bool {
         match self {
-            ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => true,
+            ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => true,
             ThreadState::Queued
             | ThreadState::Working
             | ThreadState::Verifying
             | ThreadState::Blocked => false,
         }
+    }
+
+    /// `done`, `failed` and `cancelled`: the job ended with a result. A team thread that is `idle`
+    /// is over for now but not finished: it waits for the person.
+    pub fn is_finished(self) -> bool {
+        self.is_terminal() && self != ThreadState::Idle
     }
 
     /// The wire / database spelling.
@@ -52,6 +66,7 @@ impl ThreadState {
             ThreadState::Working => "working",
             ThreadState::Verifying => "verifying",
             ThreadState::Blocked => "blocked",
+            ThreadState::Idle => "idle",
             ThreadState::Done => "done",
             ThreadState::Failed => "failed",
             ThreadState::Cancelled => "cancelled",

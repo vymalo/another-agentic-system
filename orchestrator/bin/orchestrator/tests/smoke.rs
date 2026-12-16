@@ -1259,6 +1259,15 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
             "ACCOUNT_PSEUDONYM_KEY",
             "dev-account-pseudonym-key-0123456789abcdef0123456789abcdef",
         ),
+        // The keys of the push devices (`push` of dev/orchestrator.yaml, ADR 0077): the address digest's key and the VAPID private key.
+        (
+            "PUSH_ADDRESS_KEY",
+            "dev-push-address-key-0123456789abcdef0123456789abcdef",
+        ),
+        (
+            "PUSH_VAPID_KEY",
+            "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+        ),
     ];
     let routes = [
         (
@@ -1300,6 +1309,10 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
                 && !out.stdout.contains("dev-tenant-5c1f0a7e")
                 && !out.stdout.contains(USER_SECRETS_KEY)
                 && !out.stdout.contains("dev-account-pseudonym-key")
+                && !out.stdout.contains("dev-push-address-key")
+                && !out
+                    .stdout
+                    .contains("AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA")
         );
         // A worker (the split profile) reads the same file and is not given the routes' secrets.
         let mut env = secrets.to_vec();

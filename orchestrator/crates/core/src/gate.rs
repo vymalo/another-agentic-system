@@ -547,6 +547,21 @@ pub struct Job {
     /// before the field existed has none.
     #[serde(skip_serializing_if = "ApprovalLedger::is_empty")]
     pub approval: ApprovalLedger,
+    /// When the job starts, if a limit deferred it (`onExceed: pause`, `docs/api/limits.md`): the dispatcher
+    /// holds the job's delegation until then. Belongs to the job: [`Job::next`] forgets it. A ledger stored
+    /// before the field existed has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deferred_until: Option<jiff::Timestamp>,
+    /// The token allowance of the month this job is held to, read when the person's last message was accepted:
+    /// the dispatcher stops the job at a safe point once the person's use reaches it. Belongs to the
+    /// conversation: [`Job::next`] keeps it, so a job a Stop & send starts is held to it too, and every
+    /// message the application accepts under a `limits` section sets it again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token_cap: Option<crate::TokenCap>,
+    /// Whether a limit stopped this job mid-run: the stop is asked once, however many safe points follow.
+    /// Belongs to the job: [`Job::next`] forgets it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub limit_stopped: bool,
 }
 
 /// The most bytes of text a stopping job holds for the next one ([`Job::after_stop`]): the
@@ -605,6 +620,9 @@ impl Default for Job {
             route: None,
             observed: None,
             approval: ApprovalLedger::default(),
+            deferred_until: None,
+            token_cap: None,
+            limit_stopped: false,
         }
     }
 }
@@ -670,6 +688,7 @@ impl Job {
             child: self.child.clone(),
             route: self.route.clone(),
             thread_edge_client: self.thread_edge_client.clone(),
+            token_cap: self.token_cap.clone(),
             ..Job::default()
         }
     }

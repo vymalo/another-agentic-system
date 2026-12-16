@@ -3,16 +3,19 @@
 //!
 //! The request goes to an [`axum::Router`] with `tower::ServiceExt::oneshot`: no socket, no second
 //! parse of the credentials. That router is the one **in front of** the identity layer, so the
-//! caller's [`Principal`] is put in the request's extensions here, as the layer would have.
+//! caller's [`Principal`] is put in the request's extensions here, as the layer would have. The handler
+//! runs on a task of its own (see `send`), so that its stack does not stand on the dispatcher's.
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
+use axum::response::IntoResponse;
 use cratestack::{CratestackContext, CratestackError, Value};
 use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use orch_agui_proto::compact::{Decoder, Item};
 use orch_ports::Principal;
 use tower::ServiceExt;
+use tracing::Instrument;
 
 use crate::auth::principal_of;
 use crate::error::{bad_request, from_answer, internal};
@@ -127,12 +130,7 @@ impl Forwarder {
         route: &Route,
         request: axum::http::Request<Body>,
     ) -> Result<O, CratestackError> {
-        let response = self
-            .internal
-            .clone()
-            .oneshot(request)
-            .await
-            .unwrap_or_else(|never| match never {});
+        let response = send(self.internal.clone(), request).await;
         let status = response.status();
         let body = to_bytes(response.into_body(), MAX_ANSWER_BYTES)
             .await
@@ -199,6 +197,44 @@ impl Forwarder {
     }
 }
 
+/// Ends the task of a call when the call is dropped, so that a caller that goes away stops its handler
+/// as it did when the handler ran inside the call.
+struct AbortOnDrop(tokio::task::AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Sends `request` to the router of the handlers and answers what they answer, **on a task of its
+/// own**.
+///
+/// A task starts at the base of a worker's stack. Run inside the call instead, the handler's frames
+/// would stand on top of the dispatcher's: in a debug build the generated dispatcher of the schema has
+/// a frame of about 600 KiB that grows with every procedure, and the deepest handler (`run`) needs more
+/// than a megabyte below it, so together they pass the 2 MiB of a worker (`tests/stack_headroom.rs`).
+/// Apart, the depth is the larger of the two. The task is aborted when the call is dropped, the span of
+/// the call is kept, and a panic of the handler is raised again here, as it would have been.
+async fn send(router: Router, request: axum::http::Request<Body>) -> axum::response::Response {
+    let task = tokio::spawn(
+        async move {
+            router
+                .oneshot(request)
+                .await
+                .unwrap_or_else(|never| match never {})
+        }
+        .instrument(tracing::Span::current()),
+    );
+    let _abort = AbortOnDrop(task.abort_handle());
+    match task.await {
+        Ok(response) => response,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        // the runtime is shutting down: nothing can answer
+        Err(_) => axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
+
 /// The text of a header, when it is one.
 fn header_text(headers: &axum::http::HeaderMap, name: axum::http::HeaderName) -> Option<String> {
     headers
@@ -224,10 +260,7 @@ fn file_of(
                 return;
             }
         };
-        let response = internal_router
-            .oneshot(request)
-            .await
-            .unwrap_or_else(|never| match never {});
+        let response = send(internal_router, request).await;
         let status = response.status();
         if status.is_redirection() {
             // the handler signed a URL the file is read from (`artifacts.s3.downloads: redirect`)
@@ -291,10 +324,7 @@ fn stream_of(
                     return;
                 }
             };
-            let response = internal_router
-                .oneshot(request)
-                .await
-                .unwrap_or_else(|never| match never {});
+            let response = send(internal_router, request).await;
             let status = response.status();
             if !status.is_success() {
                 let body = to_bytes(response.into_body(), MAX_ANSWER_BYTES)

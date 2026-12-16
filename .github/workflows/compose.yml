@@ -163,7 +163,7 @@ jobs:
         run: docker compose --profile app down -v
 
   # Gated on `dev`: every script it shellchecks (dev/*.sh, dev/lib, dev/coder, dev/mock-ci, dev/smee, dev/kagent) and every server
-  # it tests (dev/mock-mcp-search, dev/mock-oidc, dev/browser-auth, dev/searxng-mcp) lives there. A change to compose.yaml
+  # it tests (dev/mock-mcp-search, dev/mock-push, dev/mock-oidc, dev/browser-auth, dev/searxng-mcp) lives there. A change to compose.yaml
   # or to the orchestrator crates does not need it.
   scripts:
     needs: changes
@@ -172,7 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Shellcheck the dev scripts
-        run: shellcheck dev/*.sh dev/lib/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/smee/*.sh dev/kagent/*.sh
+        run: shellcheck dev/*.sh dev/lib/*.sh dev/coder/*.sh dev/mock-ci/*.sh dev/mock-push/*.sh dev/smee/*.sh dev/kagent/*.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -180,6 +180,10 @@ jobs:
         run: |
           node --check dev/mock-mcp-search/server.mjs
           node --test dev/mock-mcp-search/server.test.mjs
+      - name: The mock push service (the VAPID token, the aes128gcm body, the device's keys) parses and passes its tests
+        run: |
+          node --check dev/mock-push/server.mjs
+          node --test dev/mock-push/server.test.mjs
       - name: The mock OIDC issuer (discovery, keys, the code flow with PKCE, client_credentials for a user, the public client with DPoP, refresh and revocation) parses and passes its tests
         run: |
           node --check dev/mock-oidc/server.mjs

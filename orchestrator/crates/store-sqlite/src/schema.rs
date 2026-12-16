@@ -199,6 +199,26 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         description: "temporary_threads",
         sql: include_str!("../migrations/0032_temporary_threads.sql"),
     },
+    Migration {
+        version: 33,
+        description: "thread_idle",
+        sql: include_str!("../migrations/0033_thread_idle.sql"),
+    },
+    Migration {
+        version: 34,
+        description: "run_limited",
+        sql: include_str!("../migrations/0034_run_limited.sql"),
+    },
+    Migration {
+        version: 35,
+        description: "person_roles",
+        sql: include_str!("../migrations/0035_person_roles.sql"),
+    },
+    Migration {
+        version: 36,
+        description: "api_key_roles_mode",
+        sql: include_str!("../migrations/0036_api_key_roles_mode.sql"),
+    },
 ];
 
 /// The SHA-256 of a migration's text, lowercase hex: the `checksum` column.

@@ -8,6 +8,7 @@ fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
         edge_client: None,
         key_scopes: None,
+        key_id: None,
         subject: None,
         user: user(email),
         email: Some(email.to_owned()),

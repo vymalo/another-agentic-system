@@ -12,7 +12,7 @@
 //! | 2 | the person's own MCP servers: revoked at the broker, then deleted | the same (ADR 0046) |
 //! | 3 | the person's schedules: deleted at the agent that keeps them, then here | nothing fires into a thread that is about to go (ADR 0074) |
 //! | 4 | every thread, in **batches** of one transaction each, a thread with its edits and children in one batch, then its files | ADR 0043's erase |
-//! | 5 | the person's files of the account, prompts and their shares, team presets, devices and settings | rows keyed by the person |
+//! | 5 | the person's files of the account, prompts and their shares, memory notes and grants, team presets, devices and settings | rows keyed by the person |
 //! | 6 | the counts of the usage ledger: owner replaced by a pseudonym, `keep_until` set | the only thing kept (decision 4) |
 //!
 //! **A failure before step 4 touches no content.** A provider, a broker or an agent that cannot be reached
@@ -191,6 +191,7 @@ struct Found {
     threads: u64,
     files: u64,
     prompts: u64,
+    memory: u64,
     presets: u64,
     devices: u64,
     keys: u64,
@@ -205,6 +206,7 @@ impl Found {
             && self.threads == 0
             && self.files == 0
             && self.prompts == 0
+            && self.memory == 0
             && self.presets == 0
             && self.devices == 0
             && self.keys == 0
@@ -341,12 +343,16 @@ impl<P: Ports> App<P> {
             .map_err(|_| {
                 AppError::internal("the keep period of an erased account is out of range")
             })?;
+        // Stop-first: every schedule of the person stops before anything is erased, so a firing that is in flight
+        // cannot claim, and create a thread, after the erase.
+        self.stop_schedules_of_person(user).await?;
         let link = self.erase_links(user).await?;
         let servers = self.erase_servers(who).await?;
         let schedules = self.erase_schedules(who).await?;
         let (threads, pending) = self.erase_all_threads(user).await?;
         let files = self.erase_account_files(user).await?;
         let prompts = self.erase_prompts_of(user).await?;
+        let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
         // the keys, the sign-up invitations, the kill-switch blocks and the limit-profile assignment that name the person: both are rows the person's own account
@@ -356,6 +362,9 @@ impl<P: Ports> App<P> {
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
             + self.erase_profile_of(user).await?;
+        // The seen roles are deleted but never counted: the request that erases wrote them itself (the identity layer
+        // records a person's roles on each call), so they are no sign that an account existed.
+        self.erase_person_roles_of(user).await?;
         let counts = self
             .ports
             .store()
@@ -368,6 +377,7 @@ impl<P: Ports> App<P> {
             threads,
             files,
             prompts,
+            memory,
             presets,
             devices,
             keys,

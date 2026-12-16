@@ -87,7 +87,8 @@ impl<P: Ports> App<P> {
         self.validate_target(&access, &req.target).await?;
         self.check_block(&access, who).await?;
         self.check_signup(&access, who).await?;
-        self.check_allowance(&access, user).await?;
+        // over a `pause` rule the first message is accepted, and the run starts when the window turns
+        let mut deferral = self.check_allowance(&access, user, true).await?;
         self.check_mentions(
             &access,
             &req.target.agent_id,
@@ -123,7 +124,11 @@ impl<P: Ports> App<P> {
 
         // The first message is a message: over a `messages` rule of the person it is
         // refused before anything is written (ADR 0081, decision 4).
-        self.check_message_limit(&access, user).await?;
+        let later = self.check_message_limit(&access, user, true).await?;
+        deferral = match (deferral, later) {
+            (Some(a), Some(b)) => Some(if a.until >= b.until { a } else { b }),
+            (a, b) => a.or(b),
+        };
         // A thread is a thread: over a `threads` rule it is refused before anything is written.
         self.check_thread_limit(&access, user).await?;
         // The person's own agent, made or resumed and ready, before the thread is written
@@ -160,6 +165,19 @@ impl<P: Ports> App<P> {
                 // from the requester alone: only the edge authenticator sets it
                 edge: who.edge_client().cloned(),
             },
+        };
+        // the terms of the person's limits go on the job the first message starts (not on a firing the agent ran)
+        let first = match first {
+            message @ Input::UserMessage { .. } => {
+                match self.run_terms(&access, user, deferral).await? {
+                    Some(terms) => Input::WithTerms {
+                        terms,
+                        input: Box::new(message),
+                    },
+                    None => message,
+                }
+            }
+            other => other,
         };
         let (mut next, mut cmds) = start_thread(gate, &first)?;
         // The team exists in the commit of its first message, so the dispatcher, which reads the

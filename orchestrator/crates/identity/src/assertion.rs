@@ -109,10 +109,10 @@ impl Claims {
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Header {
-    alg: String,
-    typ: String,
-    kid: String,
+pub(crate) struct Header {
+    pub(crate) alg: String,
+    pub(crate) typ: String,
+    pub(crate) kid: String,
 }
 
 /// Why an assertion could not be minted. The text never holds a key.
@@ -287,7 +287,7 @@ fn verify_for(
     Ok(claims)
 }
 
-fn decode(segment: &str) -> Result<Vec<u8>, AssertionError> {
+pub(crate) fn decode(segment: &str) -> Result<Vec<u8>, AssertionError> {
     URL_SAFE_NO_PAD
         .decode(segment)
         .map_err(|_| AssertionError::Malformed)

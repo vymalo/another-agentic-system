@@ -145,8 +145,16 @@ These sections of it are not on this page:
 
 [Page](signup.md), [hook](../../../docs/api/signup-hook.md).
 
+## A person's memory
+
+`PersonMemorySettings` holds the store of notes. `AppConfig::memory` is `None` by default: the procedures answer `MemoryRefusal::Disabled`. A person manages their own notes and grants each agent read and write. Erasing an account removes both. [The page](../../../docs/api/memory-v1.md), cases in `tests/memory.rs`.
+
 ## The kill switch
 
 [The page](kill-switch.md).
+
+## Seen roles
+
+[The page](person-roles.md).
 
 Answer reports: `App::report_answer` keeps one 90 days ([page](../../../docs/api/answer-reports.md)).

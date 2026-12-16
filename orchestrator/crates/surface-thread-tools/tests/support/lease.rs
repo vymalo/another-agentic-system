@@ -168,3 +168,31 @@ pub fn assertion(
         .expose()
         .to_owned()
 }
+
+/// A renewal handle the orchestrator would have made for `agent` and `owner`, at `iat`, for a lease that ends at
+/// `exp`, in a chain that began at `ori`.
+pub fn handle(
+    issuer: &IdentityIssuer,
+    thread: ThreadId,
+    job: u32,
+    agent: &str,
+    owner: &str,
+    (ori, iat, exp): (i64, i64, i64),
+) -> String {
+    use secrecy::ExposeSecret as _;
+    issuer
+        .renewal(&orch_identity::RenewalClaims {
+            iss: ISSUER.to_owned(),
+            sub: issuer.subject(&AgentId::new(agent), &UserId::new(owner)),
+            thr: thread.to_string(),
+            job,
+            caller: orch_core::Caller::Main,
+            depth: 0,
+            ori,
+            iat,
+            exp,
+        })
+        .unwrap()
+        .expose_secret()
+        .to_owned()
+}

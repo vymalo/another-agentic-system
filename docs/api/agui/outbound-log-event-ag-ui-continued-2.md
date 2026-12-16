@@ -32,16 +32,18 @@ This page is part of [AG-UI binding](../agui.md).
 | `thread_state{done}` | After the `check_result` events that passed | `STATE_SNAPSHOT{done, job}` → `RUN_FINISHED{outcome:{type:"success"}}` |
 | Any other event | No run open, not user input (a webhook, a timer, a late delivery failure) | A producer-initiated run: `RUN_STARTED{runId:"run-<seq>"}` with no input echo, the event's frames, then closed by the same rules (open question 17) |
 
-- **When a run closes.** The core appends `thread_state` when the thread *enters* `blocked`,
-  `done`, `failed` or `cancelled`, right after its cause, so a run closes at that `thread_state`
-  event: the cause (`agent_status`, `error`) only prepares it. A delivery `error` and a refused
-  cancel look alike in the log; the projection lets the `thread_state` that follows an `error`
-  (or not) decide, and a refused cancel leaves the run open. An event that arrives when **no run
-  is open** (the thread is blocked or finished) opens a producer-initiated run and closes it in
-  the same step, by the state the thread stands in: blocked on a question, `RUN_FINISHED`
-  interrupt (the pending interrupt is raised again under its own id); blocked or finished by an
-  error, `RUN_ERROR`; `done`, success; `cancelled`, cancelled. A wait repeated while blocked
-  (`input_required` with a new detail) is such a run, and mints a new interrupt. The invariant
+- **When a run closes.** The core appends `thread_state` when the thread *enters* `blocked`, `idle`, `done`, `failed` or
+  `cancelled`, right after its cause. A run closes at that `thread_state` event: the cause (`agent_status`, `error`) only
+  prepares it. A delivery `error` and a refused cancel look alike in the log. The `thread_state` that follows an `error`
+  (or its absence) decides for the projection, and a refused cancel leaves the run open.
+  An event that arrives when **no run is open** (the thread is blocked or finished) opens a producer-initiated run. The run
+  closes in the same step, by the state the thread stands in:
+  - blocked on a question: `RUN_FINISHED` interrupt (the pending interrupt is raised again under its own id);
+  - blocked or finished by an error: `RUN_ERROR`;
+  - `idle` or `done`: success;
+  - `cancelled`: cancelled.
+
+  A wait repeated while blocked (`input_required` with a new detail) is such a run, and mints a new interrupt. The invariant
   between transactions: a run is open exactly when the thread is `queued`, `working` or `verifying`.
 - **Invocations.** A run closes its open invocation first: `SUBAGENT_FINISHED{}` on success,
   `{result:{status:"canceled"}}` on cancel, `suspended` on an interrupt, `SUBAGENT_ERROR` on an

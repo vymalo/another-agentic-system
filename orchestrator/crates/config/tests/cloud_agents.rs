@@ -145,6 +145,12 @@ fn each_skill_size_mistake_is_named_by_its_key() {
 }
 
 #[test]
+fn a_form_model_may_carry_auth_beside_the_persons_choice() {
+    let section = GOOD.replace("audience: ['*']", "model: { auth: injector }");
+    load(&with(JWT_SUB, &section), &env()).unwrap();
+}
+
+#[test]
 fn each_mistake_is_named_by_its_key() {
     let cases: Vec<(String, &str, &str)> = vec![
         (with(JWT_SUB, GOOD).replace(PROVISIONER, ""), "cloudAgents", "provisioner"),
@@ -157,6 +163,16 @@ fn each_mistake_is_named_by_its_key() {
             with(JWT_SUB, &GOOD.replace("audience: ['*']", "title: X")),
             "cloudAgents.forms.folder.title",
             "orchestrator sets",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("audience: ['*']", "model: { endpoint: x }")),
+            "cloudAgents.forms.folder.model.endpoint",
+            "leave it out",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("audience: ['*']", "model: injector")),
+            "cloudAgents.forms.folder.model",
+            "mapping",
         ),
         (
             with(JWT_SUB, &GOOD.replace("kind: folder", "kind: a2a")),

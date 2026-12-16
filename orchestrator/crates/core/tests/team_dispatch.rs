@@ -169,3 +169,95 @@ fn an_idle_team_is_one_with_no_turn_no_fan_out_and_nothing_waiting() {
     ended(&mut waiting, "@a go");
     assert!(!waiting.is_idle(), "a hand-off waits for the person");
 }
+
+#[test]
+fn an_idle_team_rests_the_thread_as_idle_with_its_note_and_runs_no_gate() {
+    for from in [
+        ThreadState::Queued,
+        ThreadState::Working,
+        ThreadState::Blocked,
+    ] {
+        let (state, commands) = transition(
+            &Snapshot::new(from),
+            &Input::TeamIdle {
+                agent: AgentId::new("plain"),
+                detail: Some("You stopped the hand-off, so the team is idle.".to_owned()),
+            },
+        )
+        .unwrap();
+        assert_eq!(state.state, ThreadState::Idle, "{from:?}");
+        assert!(state.state.is_terminal() && !state.state.is_finished());
+        let bodies: Vec<&EventBody> = commands
+            .iter()
+            .filter_map(|c| match c {
+                Command::Append(d) => Some(&d.body),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            matches!(bodies[0], EventBody::AgentStatus(s) if s.detail.as_deref().is_some_and(|d| d.contains("stopped"))),
+            "{bodies:?}"
+        );
+        assert!(
+            matches!(bodies[1], EventBody::ThreadState(s) if s.state == ThreadState::Idle),
+            "{bodies:?}"
+        );
+        assert!(starts(&commands).is_empty());
+    }
+}
+
+#[test]
+fn an_idle_team_is_refused_by_a_thread_that_is_over_or_verified() {
+    for state in [
+        ThreadState::Verifying,
+        ThreadState::Idle,
+        ThreadState::Done,
+        ThreadState::Failed,
+        ThreadState::Cancelled,
+    ] {
+        let refused = transition(
+            &Snapshot::new(state),
+            &Input::TeamIdle {
+                agent: AgentId::new("plain"),
+                detail: None,
+            },
+        );
+        assert!(
+            matches!(refused, Err(TransitionError::InvalidInState { .. })),
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
+fn a_message_of_the_person_starts_the_next_job_of_an_idle_thread() {
+    let (state, commands) = transition(
+        &Snapshot::new(ThreadState::Idle),
+        &Input::UserMessage {
+            parts: Vec::new(),
+            user: UserId::new("alice"),
+            text: "carry on".to_owned(),
+            message_id: None,
+            run_id: None,
+            origin: orch_core::Origin::Agui,
+            catalog: None,
+            mentions: Vec::new(),
+            tier: None,
+            tier_cap: None,
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+            edge: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(state.state, ThreadState::Queued);
+    assert_eq!(state.job.number, 2);
+    assert!(
+        commands
+            .iter()
+            .any(|c| matches!(c, Command::Delegate { text, .. } if text == "carry on"))
+    );
+}

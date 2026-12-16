@@ -13,6 +13,8 @@ grants nothing (the names are compared exactly: `Admin` is not `admin`). A perso
 `auth.defaultRole`, and a person with nothing at all is refused (403) by every operation but
 [`GET /api/me`](../../../orchestrator/schema/chat.cstack), which says why.
 
+A request a person makes with their own credential also records the roles it carried. This needs `auth.jwt.rolesClaim`. An API key that follows its maker reads that record (see `auth.followRoles.maxAgeHours`). A request made with a key never records.
+
 The first tab is what an absent `auth.roles` means (the built-in roles). The built-in `admin` is a `user` that also holds `admin`, which is
 operational and gives no access to what people wrote (see below): since [ADR 0039](../../architecture/09-architecture-decisions.md)
 (2026-10-03) **no role reads or acts on another person's thread**. A deployment that wants Keycloak groups to decide, and

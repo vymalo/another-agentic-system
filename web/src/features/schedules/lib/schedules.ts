@@ -169,8 +169,114 @@ export function timetableLine(s: ApiSchedule): string {
   return `${t.cron ?? ""} (${t.zone ?? "UTC"})`;
 }
 
-/** Whether the schedule has nothing left to fire: an `at` that has fired has no `nextDue`. */
-export const isSpent = (s: ApiSchedule): boolean => s.nextDue === undefined;
+/** Whether the schedule has nothing left to fire: an `at` that has fired has no `nextDue`. A stopped one is not spent. */
+export const isSpent = (s: ApiSchedule): boolean => s.state === "active" && s.nextDue === undefined;
+
+const STOPPED_REASONS: Readonly<Record<string, string>> = {
+  key_gone: "the API key that made it was revoked.",
+  key_expired: "the API key that made it expired.",
+  permission_lost: "it no longer has the right to send to this agent.",
+  person_erased: "the account was erased.",
+};
+
+const stoppedReason = (s: ApiSchedule): string =>
+  STOPPED_REASONS[s.stoppedReason ?? ""] ?? "it no longer has the right to fire.";
+
+/** Why a stopped schedule stopped, in words; `null` for one that is active. */
+export const stoppedWords = (s: ApiSchedule): string | null =>
+  s.state === "stopped" ? `Stopped: ${stoppedReason(s)}` : null;
+
+/**
+ * What a schedule says beside its timetable when something is not as the person set it (docs/api/schedules-v1/stopping.md):
+ * `stopped` (it never fires again), `held` (it waits: `pausedByBlock`, `blocked`, `roles_stale`)
+ * or `skipped` (the last firing was lost for a reason of the moment and the next time is armed). The `word` is always
+ * said, so the state never rests on a color.
+ */
+export type Notice = {
+  tone: "stopped" | "held" | "skipped";
+  word: "Stopped" | "Held" | "Skipped";
+  /** What happened. */
+  reason: string;
+  /** What the person can do. */
+  advice: string;
+  /** When it happened (`stoppedAt`, or `lastRefusalAt`), if the API said. */
+  at?: string;
+};
+
+const SKIPPED_REASONS: Readonly<Record<string, string>> = {
+  allowance: "the last time was lost: your allowance was spent.",
+  agent_unavailable: "the last time was lost: the agent could not be reached.",
+  other: "the last time was lost: the server could not send it.",
+};
+
+const SKIPPED_ADVICE: Readonly<Record<string, string>> = {
+  allowance:
+    "Nothing to do: it tries again at the next time. Check your usage if it keeps happening.",
+  agent_unavailable: "Nothing to do: it tries again at the next time.",
+  other: "Nothing to do: it tries again at the next time.",
+};
+
+/** A refusal that is newer than the last firing; an older one was answered by a firing that went well. */
+const isCurrent = (s: ApiSchedule): boolean =>
+  Boolean(s.lastRefusal) &&
+  (!s.lastFired || !s.lastRefusalAt || Date.parse(s.lastRefusalAt) >= Date.parse(s.lastFired));
+
+/** The notice of a schedule, or `null` when there is nothing to say. A stopped schedule says why; a held one, what to do. */
+export function noticeOf(s: ApiSchedule): Notice | null {
+  if (s.state === "stopped") {
+    return {
+      tone: "stopped",
+      word: "Stopped",
+      reason: `${stoppedReason(s).replace(/^./, (c) => c.toUpperCase())}`,
+      advice:
+        s.stoppedReason === "person_erased"
+          ? "It will never send again."
+          : "It will never send again. Delete it, and make a new schedule if you still want one.",
+      ...(s.stoppedAt ? { at: s.stoppedAt } : {}),
+    };
+  }
+  if (s.pausedByBlock) {
+    return {
+      tone: "held",
+      word: "Held",
+      reason: "Your account is paused, so it sends nothing for now.",
+      advice:
+        "A time that comes due during the pause is not sent late. It sends again at its next time after the pause is lifted. Ask an administrator when that will be.",
+    };
+  }
+  if (!isCurrent(s)) return null;
+  const at = s.lastRefusalAt ? { at: s.lastRefusalAt } : {};
+  if (s.lastRefusal === "blocked") {
+    return {
+      tone: "held",
+      word: "Held",
+      reason: "Your account was paused, so it did not send when it was due.",
+      advice: "That time is not sent late. It sends again at its next time.",
+      ...at,
+    };
+  }
+  if (s.lastRefusal === "roles_stale") {
+    return {
+      tone: "held",
+      word: "Held",
+      reason:
+        s.credential.kind === "api_key"
+          ? "This app has not seen you signed in lately, and the key that made it follows your roles."
+          : "This app has not seen you signed in lately, so your roles are not known.",
+      advice: "Sign in again, or open any page. It then sends once, late.",
+      ...at,
+    };
+  }
+  const reason = SKIPPED_REASONS[s.lastRefusal ?? ""];
+  if (!reason) return null;
+  return {
+    tone: "skipped",
+    word: "Skipped",
+    reason: reason.replace(/^./, (c) => c.toUpperCase()),
+    advice: SKIPPED_ADVICE[s.lastRefusal ?? ""] ?? "",
+    ...at,
+  };
+}
 
 /** The path of the schedule's thread, once it has one (the first firing makes it). */
 export const threadPath = (s: ApiSchedule): string | null =>

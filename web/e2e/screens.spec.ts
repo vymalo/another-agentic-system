@@ -816,6 +816,91 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "schedules-scheduled-message");
     });
 
+    // a schedule that stopped, one that is held for the person and one held for the key's sake, and one that lost its last time;
+    // the dates are fixed
+    test("schedules: a stopped schedule with its reason, and the held ones with what to do", async ({
+      page,
+      context,
+    }) => {
+      await schedulesSession(context, [
+        {
+          id: "s-stoppedaaaa",
+          agent: "adam",
+          prompt: "Post the nightly build status to the team",
+          timetable: { kind: "cron", cron: "0 22 * * *", zone: "UTC" },
+          createdAt: "2026-12-01T10:00:00Z",
+          lastFired: "2026-12-07T22:00:00Z",
+          credential: { kind: "api_key", id: "0198c2d4-0000-7000-8000-000000000111" },
+          state: "stopped",
+          stoppedReason: "key_gone",
+          stoppedAt: "2026-12-08T09:30:00Z",
+        },
+        {
+          id: "s-heldblocked",
+          agent: "adam",
+          prompt: "Summarise the pull requests merged last week",
+          timetable: { kind: "cron", cron: "0 9 * * mon", zone: "Europe/Paris" },
+          createdAt: "2026-12-01T10:05:00Z",
+          nextDue: "2026-12-14T08:00:00Z",
+          lastFired: "2026-12-07T08:00:00Z",
+          lastRefusal: "blocked",
+          lastRefusalAt: "2026-12-14T08:00:00Z",
+        },
+        {
+          id: "s-heldstale",
+          agent: "reviewer",
+          prompt: "Check the dependency advisories and open an issue for each new one",
+          timetable: { kind: "cron", cron: "30 6 1 * *", zone: "UTC" },
+          createdAt: "2026-12-01T10:10:00Z",
+          nextDue: "2027-01-01T06:30:00Z",
+          credential: { kind: "api_key", id: "0198c2d4-0000-7000-8000-000000000222" },
+          lastRefusal: "roles_stale",
+          lastRefusalAt: "2026-12-14T06:30:00Z",
+        },
+      ]);
+      await page.goto("/schedules");
+      await expect(page.locator('[data-slot="schedule-row"]')).toHaveCount(3);
+      const states = page.locator('[data-slot="schedule-state"]');
+      await expect(states).toHaveCount(3);
+      await expect(states.filter({ hasText: "Stopped." })).toHaveCount(1);
+      await expect(states.filter({ hasText: "Held." })).toHaveCount(2);
+      await shot(page, "schedules-stopped-and-held", { full: true });
+    });
+
+    // the key card's choice of roles (docs/api/api-keys.md): what each means, the usual one chosen, then the other
+    test("api key card: the choice between the roles of today and the roles at each use", async ({
+      page,
+      context,
+    }, info) => {
+      const person = await aPerson(page, info, { me: "key-maker" });
+      const enabled = await fetch(`${MOCK_URL}/__mock/api-keys`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: person.cookie },
+        body: JSON.stringify({ enabled: true }),
+      });
+      expect(enabled.status).toBe(204);
+      await context.addCookies([
+        {
+          name: "mock-registry",
+          value: person.cookie.split("=")[1] ?? "",
+          url: "http://127.0.0.1:3000",
+        },
+      ]);
+      await page.goto("/");
+      await page
+        .getByLabel("Message", { exact: true })
+        .fill("trusted-key make a key for my pipeline");
+      await page.getByRole("button", { name: "Send" }).click();
+      const card = conversation(page).getByRole("region", { name: "Trusted request from adam" });
+      await expect(card.getByRole("radiogroup")).toBeVisible();
+      await expect(card.getByLabel(/The roles you hold today/)).toBeChecked();
+      await card.getByRole("radiogroup").scrollIntoViewIfNeeded();
+      await shot(page, "api-key-roles-choice");
+      await card.getByLabel(/The roles you hold each time it is used/).check();
+      await expect(card.getByLabel(/The roles you hold each time it is used/)).toBeChecked();
+      await shot(page, "api-key-roles-follow");
+    });
+
     // the person's team presets (ADR 0074): two saved teams, and the form; the dates are fixed, so the stills do not move
     async function teamsSession(context: BrowserContext, items: unknown[]) {
       const session = `screens-teams-${uuidv7()}`;

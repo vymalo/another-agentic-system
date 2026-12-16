@@ -12,7 +12,7 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{Classify, ErrorClass, UserId};
 use uuid::Uuid;
 
-use crate::{ApiKeyError, ApiKeyId, ApiKeys, KeyDigest, NewApiKey};
+use crate::{ApiKeyError, ApiKeyId, ApiKeyRolesMode, ApiKeys, KeyDigest, NewApiKey};
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 const SENTINEL: &str = "sentinel-7c1e90aa-this-must-never-be-printed";
@@ -42,6 +42,7 @@ fn key(name: &str, created: Timestamp, days: i64) -> NewApiKey {
         name: name.to_owned(),
         scopes: vec!["thread.read".to_owned(), "agent.read".to_owned()],
         roles: vec!["user".to_owned(), "team lead".to_owned()],
+        roles_mode: ApiKeyRolesMode::Snapshot,
         digest: digest(),
         last4: "a1b2".to_owned(),
         created_at: created,
@@ -287,6 +288,92 @@ pub async fn touch_writes_only_when_the_last_use_is_stale<S: ApiKeys>(store: S) 
                 .await
                 .unwrap()
         );
+    })
+    .await;
+}
+
+/// A key's mode reads back in the list, in `find` and in `find_by_id`: `snapshot` keeps its roles, `follow` keeps
+/// none, and the mode of a kept key is never another's.
+pub async fn the_roles_mode_reads_back_and_a_follow_key_keeps_no_roles<S: ApiKeys>(store: S) {
+    within(async {
+        let alice = owner();
+        let snapshot = key("snapshot", t0(), 30);
+        let mut follow = key("follow", t0() + SignedDuration::from_secs(5), 30);
+        follow.roles_mode = ApiKeyRolesMode::Follow;
+        follow.roles = Vec::new();
+        let kept = store.insert(&alice, &snapshot, 10).await.unwrap();
+        assert_eq!(kept.roles_mode, ApiKeyRolesMode::Snapshot);
+        let kept = store.insert(&alice, &follow, 10).await.unwrap();
+        assert_eq!(kept.roles_mode, ApiKeyRolesMode::Follow);
+        let listed = store.list(&alice).await.unwrap();
+        assert_eq!(listed[0].roles_mode, ApiKeyRolesMode::Follow);
+        assert_eq!(listed[1].roles_mode, ApiKeyRolesMode::Snapshot);
+        let now = t0() + SignedDuration::from_hours(1);
+        let found = store.find(&follow.digest, now).await.unwrap().unwrap();
+        assert_eq!(found.roles_mode, ApiKeyRolesMode::Follow);
+        assert!(found.roles.is_empty());
+        let found = store.find(&snapshot.digest, now).await.unwrap().unwrap();
+        assert_eq!(found.roles_mode, ApiKeyRolesMode::Snapshot);
+        assert_eq!(found.roles, snapshot.roles);
+    })
+    .await;
+}
+
+/// `find_by_id` reads a good key by its id, with what `find` reads, and nothing else: not an expired one, not a
+/// revoked one, not one that never was.
+pub async fn find_by_id_reads_a_good_key_and_nothing_else<S: ApiKeys>(store: S) {
+    within(async {
+        let (alice, bob) = (owner(), owner());
+        let mine = key("mine", t0(), 30);
+        let other = key("other", t0(), 30);
+        store.insert(&alice, &mine, 10).await.unwrap();
+        store.insert(&bob, &other, 10).await.unwrap();
+        let now = t0() + SignedDuration::from_hours(1);
+        let found = store.find_by_id(mine.id, now).await.unwrap().expect("good");
+        assert_eq!(found.id, mine.id);
+        assert_eq!(found.owner, alice);
+        assert_eq!(found.roles, mine.roles);
+        assert_eq!(found.scopes, mine.scopes);
+        assert_eq!(found.expires_at, mine.expires_at);
+        assert_eq!(
+            found,
+            store.find(&mine.digest, now).await.unwrap().unwrap(),
+            "the same grant as the digest names"
+        );
+        assert_eq!(
+            store
+                .find_by_id(other.id, now)
+                .await
+                .unwrap()
+                .unwrap()
+                .owner,
+            bob
+        );
+        assert!(
+            store
+                .find_by_id(ApiKeyId(Uuid::now_v7()), now)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            store
+                .find_by_id(mine.id, mine.expires_at - SignedDuration::from_secs(1))
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            store
+                .find_by_id(mine.id, mine.expires_at)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(store.revoke(&alice, mine.id).await.unwrap());
+        assert!(store.find_by_id(mine.id, now).await.unwrap().is_none());
+        assert_eq!(store.erase_owner(&bob).await.unwrap(), 1);
+        assert!(store.find_by_id(other.id, now).await.unwrap().is_none());
     })
     .await;
 }

@@ -318,6 +318,12 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// Whether the kill switch holds `who`'s schedules now: they are blocked and not an `admin`. The record of a
+    /// schedule says so (`pausedByBlock`). A display aid: a store that cannot answer reads as `false`.
+    pub async fn schedules_paused_by_block(&self, who: &impl Requester) -> bool {
+        self.kill_switch_on() && self.is_blocked_now(who).await.unwrap_or(false)
+    }
+
     /// Lifts the standing block of `person`, for `reason`. Needs `admin`. A person with no standing block is
     /// [`AppError::NotFound`].
     ///

@@ -2,7 +2,8 @@
 
 use orch_core::report;
 use orch_core::{
-    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ScheduleSpec, Timetable, UserId,
+    AgentId, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
+    ScheduleSource, ScheduleSpec, ScheduleState, Timestamp, Timetable, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentScheduleError, AgentWhen, ScheduleAnswer, ScheduleCall,
@@ -26,16 +27,19 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
 
     /// Makes a schedule of `owner`'s. The application has checked the person's rights, the agent
     /// and the prompt; `req.agent` is the agent's canonical id and `endpoint` is where it is
-    /// reached. `roles` are kept with the schedule.
+    /// reached. `roles` are kept with the schedule as its ceiling: empty for a schedule made with an API
+    /// key (`credential`), which holds no roles, and whose key expires at `key_expires_at`.
     ///
     /// The order of the checks left here: the timetable, then the store (the limit).
     ///
     /// # Errors
-    /// [`ScheduleError::Refused`] (a rule of the timetable, or an agent that does not list
-    /// `schedules/v1`); [`ScheduleError::TooMany`].
+    /// [`ScheduleError::Refused`] (a rule of the timetable, an agent that does not list
+    /// `schedules/v1`, or a first time at or after the expiry of the key); [`ScheduleError::TooMany`].
     pub async fn create(
         &self,
         owner: &UserId,
+        credential: ScheduleCredential,
+        key_expires_at: Option<Timestamp>,
         roles: Vec<String>,
         endpoint: &AgentEndpoint,
         req: NewSchedule,
@@ -52,6 +56,13 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             timetable,
         };
         spec.check()?;
+        // a schedule made with a key ends with the key: one whose first time is after it would never fire
+        let first = spec.timetable.first_due(now);
+        if let (Some(expires), Some(first)) = (key_expires_at, first)
+            && first >= expires
+        {
+            return Err(ScheduleRefusal::ScheduleOutlivesKey.into());
+        }
         let id = ScheduleId::from_entropy(self.host.new_id_bytes());
         let mut schedule = Schedule {
             source: ScheduleSource::Orchestrator,
@@ -64,13 +75,23 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             thread: None,
             remote: None,
             roles,
+            credential,
+            state: ScheduleState::Active,
+            last_refusal: None,
         };
         let mut at_agent = None;
+        // The agent keeps the clock of a schedule it keeps, so the orchestrator could not stop a firing the key no
+        // longer allows before the agent ran it: a key's schedule is the orchestrator's alone (design, 4.5).
+        let by_key = schedule.credential.key_id().is_some();
         match req.source {
             Some(ScheduleSource::Orchestrator) => {}
+            Some(ScheduleSource::Agent) if by_key => {
+                return Err(ScheduleRefusal::AgentSchedulesNotForKeys.into());
+            }
             Some(ScheduleSource::Agent) => {
                 at_agent = Some(self.make_at_agent(endpoint, &schedule).await?);
             }
+            None if by_key => {}
             // the agent when it offers, decided on the card of this call: a card that cannot be
             // read, or that does not list the extension, is a schedule of the orchestrator's
             None => {
@@ -201,7 +222,10 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
                 .filter(|s| s.source == ScheduleSource::Agent && s.spec.agent == agent)
             {
                 if let Some(record) = listed.iter().find(|r| Some(&r.id) == row.remote.as_ref()) {
-                    row.next_due = record.next;
+                    // a stopped schedule has no next time, whatever the agent still holds
+                    if row.state.is_active() {
+                        row.next_due = record.next;
+                    }
                     row.last_fired = record.last_fired.or(row.last_fired);
                 }
             }

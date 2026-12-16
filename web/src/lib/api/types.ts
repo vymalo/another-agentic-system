@@ -95,6 +95,7 @@ export type ApiBranchPoint = ApiBranches["points"][number];
 export type ApiAgent = Absent<M.Agent>;
 export type ApiMention = Mention;
 export type ApiMe = Absent<M.Me>;
+export type ApiKeyView = Absent<M.ApiKeyView>;
 export type ApiPermission = Absent<M.Permission>;
 /** What erasing the caller's own account says it did and could not do (`deleteAccount`, ADR 0098). */
 export type ApiAccountErased = Absent<M.AccountErased>;
@@ -170,6 +171,7 @@ export const THREAD_STATES = [
   "working",
   "verifying",
   "blocked",
+  "idle",
   "done",
   "failed",
   "cancelled",
@@ -190,7 +192,11 @@ export const AGENT_STATUSES = [
 ] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 
-export const TERMINAL_STATES: readonly ThreadState[] = ["done", "failed", "cancelled"];
+/**
+ * The job is over and a message starts the next one. `idle` is a team that was stopped, whose
+ * hand-off expired or whose checkpoint was continued: over for now, not finished.
+ */
+export const TERMINAL_STATES: readonly ThreadState[] = ["idle", "done", "failed", "cancelled"];
 export const isTerminal = (s: ThreadState | undefined): boolean =>
   s !== undefined && TERMINAL_STATES.includes(s);
 /** A run is open while the thread is queued, working or (under a gate) being verified. */

@@ -8,7 +8,9 @@ use crate::error::{DbFailure, SqlError};
 use crate::sql::{PgPool, Tx, query, query_as};
 use jiff::Timestamp;
 use orch_core::UserId;
-use orch_ports::{ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, KeyDigest, NewApiKey};
+use orch_ports::{
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeyRolesMode, ApiKeys, KeyDigest, NewApiKey,
+};
 use uuid::Uuid;
 
 /// How long a statement waits for a lock before it gives up as [`ApiKeyError::Unavailable`].
@@ -21,21 +23,40 @@ const LOCK_NOT_AVAILABLE: &str = "55P03";
 /// `hashtext(owner)`.
 const API_KEYS_LOCK_CLASS: i32 = 0x616b_6579;
 
-/// A key a digest names: id, owner, roles, scopes, expiry, last use.
+/// A key a digest or an id names: id, owner, roles, roles mode, scopes, expiry, last use.
 type GrantRow = (
     Uuid,
     String,
     Vec<String>,
+    String,
     String,
     Timestamp,
     Option<Timestamp>,
 );
 
 /// A key as a read returns it.
-type KeyRow = (Uuid, String, String, String, Timestamp, Timestamp);
+type KeyRow = (Uuid, String, String, String, String, Timestamp, Timestamp);
+
+/// The mode a column holds. The column's `CHECK` allows two words, so another is a row nobody wrote.
+fn mode_of(word: &str) -> ApiKeyRolesMode {
+    ApiKeyRolesMode::parse(word).unwrap_or(ApiKeyRolesMode::Snapshot)
+}
+
+fn grant_of(row: GrantRow) -> ApiKeyGrant {
+    let (id, owner, roles, roles_mode, scopes, expires_at, last_used_at) = row;
+    ApiKeyGrant {
+        id: ApiKeyId(id),
+        owner: UserId::new(&owner),
+        roles,
+        roles_mode: mode_of(&roles_mode),
+        scopes: scopes_of(&scopes),
+        expires_at,
+        last_used_at,
+    }
+}
 
 /// [`ApiKeys`] in the orchestrator's own Postgres: one row per key in `api_keys`, created by
-/// [`PgStore::migrate`](crate::PgStore::migrate) (migrations `0061` and `0067`).
+/// [`PgStore::migrate`](crate::PgStore::migrate) (migrations `0061`, `0067` and `0072`).
 ///
 /// Cheap to clone: clones share the pool. It holds **no key**: only the SHA-256 digest of each.
 ///
@@ -107,8 +128,8 @@ impl ApiKeys for PgApiKeys {
                 return Ok(false);
             }
             query(
-                "INSERT INTO api_keys (id, owner, name, scopes, digest, last4, created_at, expires_at, roles) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+                "INSERT INTO api_keys (id, owner, name, scopes, digest, last4, created_at, expires_at, roles, roles_mode) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
             )
             .bind(key.id.0)
             .bind(owner.as_str())
@@ -119,6 +140,7 @@ impl ApiKeys for PgApiKeys {
             .bind(to_db(key.created_at))
             .bind(to_db(key.expires_at))
             .bind(&key.roles)
+            .bind(key.roles_mode.as_str())
             .execute(&mut *tx)
             .await?;
             Ok::<bool, SqlError>(true)
@@ -141,6 +163,7 @@ impl ApiKeys for PgApiKeys {
             name: key.name.clone(),
             scopes: key.scopes.clone(),
             last4: key.last4.clone(),
+            roles_mode: key.roles_mode,
             created_at: ts(key.created_at),
             expires_at: ts(key.expires_at),
         })
@@ -148,7 +171,7 @@ impl ApiKeys for PgApiKeys {
 
     async fn list(&self, owner: &UserId) -> Result<Vec<ApiKey>, ApiKeyError> {
         let rows: Vec<KeyRow> = query_as(
-            "SELECT id, name, scopes, last4, created_at, expires_at FROM api_keys \
+            "SELECT id, name, scopes, last4, roles_mode, created_at, expires_at FROM api_keys \
              WHERE owner = $1 ORDER BY created_at DESC, id DESC",
         )
         .bind(owner.as_str())
@@ -157,14 +180,17 @@ impl ApiKeys for PgApiKeys {
         .map_err(db_err)?;
         Ok(rows
             .into_iter()
-            .map(|(id, name, scopes, last4, created_at, expires_at)| ApiKey {
-                id: ApiKeyId(id),
-                name,
-                scopes: scopes_of(&scopes),
-                last4,
-                created_at,
-                expires_at,
-            })
+            .map(
+                |(id, name, scopes, last4, roles_mode, created_at, expires_at)| ApiKey {
+                    id: ApiKeyId(id),
+                    name,
+                    scopes: scopes_of(&scopes),
+                    last4,
+                    roles_mode: mode_of(&roles_mode),
+                    created_at,
+                    expires_at,
+                },
+            )
             .collect())
     }
 
@@ -193,7 +219,7 @@ impl ApiKeys for PgApiKeys {
         now: Timestamp,
     ) -> Result<Option<ApiKeyGrant>, ApiKeyError> {
         let row: Option<GrantRow> = query_as(
-            "SELECT id, owner, roles, scopes, expires_at, last_used_at FROM api_keys \
+            "SELECT id, owner, roles, roles_mode, scopes, expires_at, last_used_at FROM api_keys \
              WHERE digest = $1 AND expires_at > $2",
         )
         .bind(digest.as_str())
@@ -201,16 +227,24 @@ impl ApiKeys for PgApiKeys {
         .fetch_optional(&self.pool)
         .await
         .map_err(db_err)?;
-        Ok(row.map(
-            |(id, owner, roles, scopes, expires_at, last_used_at)| ApiKeyGrant {
-                id: ApiKeyId(id),
-                owner: UserId::new(&owner),
-                roles,
-                scopes: scopes_of(&scopes),
-                expires_at,
-                last_used_at,
-            },
-        ))
+        Ok(row.map(grant_of))
+    }
+
+    async fn find_by_id(
+        &self,
+        id: ApiKeyId,
+        now: Timestamp,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyError> {
+        let row: Option<GrantRow> = query_as(
+            "SELECT id, owner, roles, roles_mode, scopes, expires_at, last_used_at FROM api_keys \
+             WHERE id = $1 AND expires_at > $2",
+        )
+        .bind(id.0)
+        .bind(to_db(now))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(row.map(grant_of))
     }
 
     async fn touch(

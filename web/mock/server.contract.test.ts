@@ -7097,6 +7097,9 @@ describe("answering a team's hand-off (ADR 0074, amended 2026-12-12), as the moc
     )) as Decided;
     expect(stopped).toEqual({ proposal: 1, decision: "stop", to: [], capped: false });
     expect(cards(await stream(who, stop, 2))[1]).toMatchObject({ content: { state: "stopped" } });
+    // the floor is the person's and the team did not finish: the thread rests as `idle`, not `done`
+    const rested = (await (await send("GET", `/api/threads/${stop}`, who)).json()) as Thread;
+    expect(rested.state).toBe("idle");
   });
 
   it("is the owner's alone: another person's thread is a 404 that tells nothing", async () => {
@@ -7256,6 +7259,8 @@ describe("answering a team's checkpoint (ADR 0074, amended 2026-12-13), as the m
       messageId: "checkpoint-1",
       content: { state: "continued", decision: { kind: "continue" } },
     });
+    const rested = (await (await send("GET", `/api/threads/${thread}`, who)).json()) as Thread;
+    expect(rested.state).toBe("idle");
   });
 
   it("is the owner's alone: another person's thread is a 404 that tells nothing", async () => {
@@ -7396,6 +7401,33 @@ describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", 
       expect((await send("POST", LIST, who, make(bad))).status).toBe(400);
     }
     expect((await ok<Listing>(LIST, "get", await send("GET", LIST, who))).keys).toEqual([]);
+  });
+
+  it("roles is snapshot by default or follow, both listed as rolesMode, and follow is a 422 where no roles are read", async () => {
+    const who = await session();
+    const snapshot = await ok<Created>(LIST, "post", await send("POST", LIST, who, make()));
+    expect(snapshot.rolesMode).toBe("snapshot");
+    const follow = await ok<Created>(
+      LIST,
+      "post",
+      await send("POST", LIST, who, make({ roles: "follow" })),
+    );
+    expect(follow.rolesMode).toBe("follow");
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, who));
+    expect(listed.keys.map((k) => k.rolesMode)).toEqual(["follow", "snapshot"]);
+    for (const bad of ["Follow", "", 1, true]) {
+      expect((await send("POST", LIST, who, make({ roles: bad }))).status).toBe(400);
+    }
+    const none = await session("key-maker", { enabled: true, followRoles: false });
+    await refused(
+      LIST,
+      "post",
+      await send("POST", LIST, none, make({ roles: "follow" })),
+      422,
+      "follow_roles_unavailable",
+    );
+    const plain = await ok<Created>(LIST, "post", await send("POST", LIST, none, make()));
+    expect(plain.rolesMode).toBe("snapshot");
   });
 
   it("the eleventh key that is still good is a 409 too_many_api_keys, and a store that is down a 503", async () => {
@@ -7723,5 +7755,173 @@ describe("a person's push devices (ADR 0077), as the mock does them", () => {
       "notifications_unavailable",
     );
     expect((await ok<Listing>(LIST, "get", await send("GET", LIST, down))).devices).toEqual([]);
+  });
+});
+
+describe("a person's memory notes and grants (ADR 0091, slice M1), as the mock does them", () => {
+  type Note = components["schemas"]["Memory"];
+  type Listing = components["schemas"]["MemoryList"];
+  // the generated model calls `default` `default_` and types the `agents` object as `Json`; the wire is the contract's
+  type Settings = {
+    default: { read: boolean; write: boolean };
+    agents: Record<string, { read: boolean; write: boolean }>;
+  };
+
+  const NOTES = "/api/me/memories";
+  const ONE = "/api/me/memories/{memoryId}";
+  const SETTINGS = "/api/me/memory-settings";
+
+  let sessions = 0;
+  /** A session of its own; memory is OFF in it until `rules` turn it on, as in a deployment with no `memory` section. */
+  async function session(rules: Record<string, unknown> = { enabled: true }) {
+    const name = `memory-${++sessions}`;
+    expect((await post(`/__mock/config?me=user&session=${name}`)).status).toBe(204);
+    expect((await post(`/__mock/memory?session=${name}`, rules)).status).toBe(204);
+    return { Cookie: `mock-registry=${name}` };
+  }
+  const send = (method: string, p: string, headers: Record<string, string>, body?: unknown) =>
+    fetch(base + p, {
+      method,
+      headers: { "Content-Type": "application/json", ...headers },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+  async function ok<T>(template: string, method: string, res: Response): Promise<T> {
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    return (await expectDocumented(template, method, res)) as T;
+  }
+  const refused = async (
+    template: string,
+    method: string,
+    res: Response,
+    status: number,
+    code?: string,
+  ) => {
+    expect(res.status).toBe(status);
+    const body = (await expectDocumented(template, method, res)) as { code?: string };
+    expect(body.code).toBe(code);
+  };
+  const write = async (who: Record<string, string>, text: string) =>
+    ok<Note>(NOTES, "post", await send("POST", NOTES, who, { text }));
+
+  it("is off until a deployment turns it on: every procedure is a 404 memory_disabled", async () => {
+    const off = await session({});
+    await refused(NOTES, "get", await send("GET", NOTES, off), 404, "memory_disabled");
+    await refused(
+      NOTES,
+      "post",
+      await send("POST", NOTES, off, { text: "x" }),
+      404,
+      "memory_disabled",
+    );
+    await refused(
+      ONE,
+      "patch",
+      await send("PATCH", `${NOTES}/m-1`, off, { text: "x" }),
+      404,
+      "memory_disabled",
+    );
+    await refused(ONE, "delete", await send("DELETE", `${NOTES}/m-1`, off), 404, "memory_disabled");
+    await refused(SETTINGS, "get", await send("GET", SETTINGS, off), 404, "memory_disabled");
+    await refused(
+      SETTINGS,
+      "put",
+      await send("PUT", SETTINGS, off, { agent: "coder", read: true, write: true }),
+      404,
+      "memory_disabled",
+    );
+  });
+
+  it("writes, lists newest first, pages, edits in place and deletes idempotently", async () => {
+    const who = await session();
+    const first = await write(who, "  I deploy with Helm ");
+    expect(first).toMatchObject({ text: "I deploy with Helm", writtenBy: "person" });
+    const second = await write(who, "staging is kestrel");
+    const listed = await ok<Listing>(NOTES, "get", await send("GET", NOTES, who));
+    expect(listed.total).toBe(2);
+    expect(listed.notes.map((n) => n.id)).toEqual([second.id, first.id]);
+    expect(listed.nextOffset).toBeUndefined();
+    const page = await ok<Listing>(NOTES, "get", await send("GET", `${NOTES}?limit=1`, who));
+    expect(page.notes).toHaveLength(1);
+    expect(page.nextOffset).toBe(1);
+    const edited = await ok<Note>(
+      ONE,
+      "patch",
+      await send("PATCH", `${NOTES}/${first.id}`, who, { text: "I deploy with Kustomize" }),
+    );
+    expect(edited).toMatchObject({ id: first.id, savedAt: first.savedAt, writtenBy: "person" });
+    expect(edited.text).toBe("I deploy with Kustomize");
+    await ok(ONE, "delete", await send("DELETE", `${NOTES}/${first.id}`, who));
+    await ok(ONE, "delete", await send("DELETE", `${NOTES}/${first.id}`, who));
+    await refused(
+      ONE,
+      "patch",
+      await send("PATCH", `${NOTES}/${first.id}`, who, { text: "back" }),
+      404,
+    );
+    expect((await ok<Listing>(NOTES, "get", await send("GET", NOTES, who))).total).toBe(1);
+  });
+
+  it("never finds another person's note: an edit is a 404 and a delete a success", async () => {
+    const who = await session({ enabled: true, others: 2 });
+    const mine = await write(who, "mine");
+    const listed = await ok<Listing>(NOTES, "get", await send("GET", NOTES, who));
+    expect(listed.notes).toEqual([mine]);
+    await refused(
+      ONE,
+      "patch",
+      await send("PATCH", `${NOTES}/m-other-1`, who, { text: "overwritten" }),
+      404,
+    );
+    const never = await send("PATCH", `${NOTES}/m-never-was`, who, { text: "overwritten" });
+    expect(never.status).toBe(404);
+    await ok(ONE, "delete", await send("DELETE", `${NOTES}/m-other-1`, who));
+  });
+
+  it("refuses words that are empty or too long, and holds 200 notes, in fixed words", async () => {
+    const who = await session();
+    await refused(NOTES, "post", await send("POST", NOTES, who, { text: "  " }), 400, "invalid");
+    const long = "z".repeat(1025);
+    const res = await send("POST", NOTES, who, { text: long });
+    expect(await res.clone().text()).not.toContain("zzz");
+    await refused(NOTES, "post", res, 400, "too_long");
+    await refused(NOTES, "post", await send("POST", NOTES, who, { text: 7 }), 400);
+    for (let n = 0; n < 200; n++) await write(who, `note ${n}`);
+    await refused(
+      NOTES,
+      "post",
+      await send("POST", NOTES, who, { text: "one more" }),
+      409,
+      "too_many",
+    );
+    const down = await session({ enabled: true, down: true });
+    await refused(NOTES, "get", await send("GET", NOTES, down), 503, "memory_unavailable");
+  });
+
+  it("is off for every agent until the person turns it on, one agent at a time", async () => {
+    const who = await session();
+    const fresh = await ok<Settings>(SETTINGS, "get", await send("GET", SETTINGS, who));
+    expect(fresh).toEqual({ default: { read: false, write: false }, agents: {} });
+    const set = await ok<Settings>(
+      SETTINGS,
+      "put",
+      await send("PUT", SETTINGS, who, { agent: "coder", read: true, write: false }),
+    );
+    expect(set.agents).toEqual({ coder: { read: true, write: false } });
+    expect(set.default).toEqual({ read: false, write: false });
+    const off = await ok<Settings>(
+      SETTINGS,
+      "put",
+      await send("PUT", SETTINGS, who, { agent: "coder", read: false, write: false }),
+    );
+    expect(off.agents.coder).toEqual({ read: false, write: false });
+    for (const bad of [
+      { agent: "coder", read: "yes", write: true },
+      { agent: "coder", read: true },
+      { agent: "", read: true, write: true },
+      { agent: "a".repeat(129), read: true, write: true },
+    ]) {
+      await refused(SETTINGS, "put", await send("PUT", SETTINGS, who, bad), 400);
+    }
   });
 });

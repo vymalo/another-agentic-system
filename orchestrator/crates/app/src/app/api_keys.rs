@@ -30,8 +30,10 @@
 //! [`authenticate_api_key`](App::authenticate_api_key) is what the identity layer asks when the request carries
 //! `Authorization: Bearer ak_…`. It reads the key's digest in the store and answers a [`Principal`] that:
 //!
-//! - **is the key's maker**, with **the roles the maker carried when the key was made** (kept with the key),
-//!   and **cut to the key's scopes** (`Principal::key_scopes`; the policy does the cutting, see
+//! - **is the key's maker**, with **the roles the maker carried when the key was made** (kept with the key; a
+//!   `snapshot` key, the default) or **the maker's current roles** (a `follow` key, from [`PersonRoles`](orch_ports::PersonRoles):
+//!   the last set seen on the maker's own credential, refused as an invalid key when none or older than
+//!   `auth.followRoles.maxAgeHours`), and **cut to the key's scopes** (`Principal::key_scopes`; the policy does the cutting, see
 //!   `orch_authz::Access`). A key holds no permission its scopes do not name, and never `apikey.create`,
 //!   `account.delete` or `tools.user.add`;
 //! - **ends when the key does** (`expires_at`), so a stream opened with it ends no later;
@@ -56,9 +58,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::SignedDuration;
 use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::{
-    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, Clock as _, IdGen, KeyDigest,
-    MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
-    MAX_API_KEY_SCOPES, NewApiKey, Ports, Principal, Role,
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeyRolesMode, ApiKeys, Clock as _, IdGen,
+    KeyDigest, MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES,
+    MAX_API_KEY_SCOPE_BYTES, MAX_API_KEY_SCOPES, NewApiKey, Ports, Principal, Role,
 };
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
@@ -97,6 +99,12 @@ pub trait ApiKeyStore: Send + Sync + 'static {
         digest: &'a KeyDigest,
         now: jiff::Timestamp,
     ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>>;
+    /// See [`ApiKeys::find_by_id`].
+    fn find_by_id<'a>(
+        &'a self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+    ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>>;
     /// See [`ApiKeys::touch`].
     fn touch<'a>(
         &'a self,
@@ -131,6 +139,13 @@ impl<S: ApiKeys> ApiKeyStore for S {
         now: jiff::Timestamp,
     ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>> {
         Box::pin(ApiKeys::find(self, digest, now))
+    }
+    fn find_by_id<'a>(
+        &'a self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+    ) -> Boxed<'a, Result<Option<ApiKeyGrant>, ApiKeyError>> {
+        Box::pin(ApiKeys::find_by_id(self, id, now))
     }
     fn touch<'a>(
         &'a self,
@@ -182,6 +197,17 @@ impl fmt::Debug for ApiKeySettings {
     }
 }
 
+/// How a key stands at a moment: what a firing of a schedule made with it reads.
+#[derive(Debug)]
+pub(crate) enum KeyStanding {
+    /// Not expired. The grant is the key as it is now.
+    Good(Box<ApiKeyGrant>),
+    /// Past its expiry and not yet purged.
+    Expired,
+    /// Revoked, purged, never made, or this deployment keeps no keys.
+    Gone,
+}
+
 /// Why a request about a person's API keys is refused. None holds a key, a digest or a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -199,6 +225,10 @@ pub enum ApiKeyRefusal {
         /// The limit.
         limit: usize,
     },
+    /// A key that follows its maker was asked for, and this deployment cannot know a person's roles (no
+    /// `auth.jwt.rolesClaim`), so such a key could never work: 422 `follow_roles_unavailable`.
+    #[error("this deployment cannot follow a person's roles: no key can be made that follows them")]
+    FollowRolesUnavailable,
     /// The store cannot be reached now: 503, and asking again can help.
     #[error("API keys cannot be kept now")]
     Unavailable,
@@ -210,6 +240,7 @@ impl Classify for ApiKeyRefusal {
             ApiKeyRefusal::Disabled => ErrorClass::NotFound,
             ApiKeyRefusal::ScopeNotGrantable => ErrorClass::Invalid,
             ApiKeyRefusal::TooMany { .. } => ErrorClass::Rejected,
+            ApiKeyRefusal::FollowRolesUnavailable => ErrorClass::Invalid,
             ApiKeyRefusal::Unavailable => ErrorClass::Transient,
         }
     }
@@ -224,6 +255,9 @@ pub struct ApiKeyRequest {
     pub scopes: Vec<String>,
     /// How many days it lasts: [`DEFAULT_API_KEY_DAYS`] when `None`.
     pub expires_in_days: Option<u32>,
+    /// How the key gets its roles: the maker's at creation ([`ApiKeyRolesMode::Snapshot`], the default) or the
+    /// maker's current ones ([`ApiKeyRolesMode::Follow`]).
+    pub roles_mode: ApiKeyRolesMode,
 }
 
 /// A key just made: the only value that holds it. `Debug` shows nothing of the key.
@@ -427,15 +461,28 @@ impl<P: Ports> App<P> {
             let text = secret.expose_secret();
             text[text.len() - 4..].to_owned()
         };
-        let roles = {
-            let known: Vec<&Role> = access.roles().collect();
-            roles_to_keep(&known, &who.roles())
+        // A key that follows its maker reads the maker's last seen roles: a deployment that keeps none cannot make
+        // one that would ever work. The maker's own roles are recorded now, so that the key works at once.
+        if request.roles_mode == ApiKeyRolesMode::Follow {
+            if !self.person_roles_on() {
+                return Err(AppError::ApiKey(ApiKeyRefusal::FollowRolesUnavailable));
+            }
+            self.record_roles_of(who).await;
+        }
+        let roles = match request.roles_mode {
+            ApiKeyRolesMode::Snapshot => {
+                let known: Vec<&Role> = access.roles().collect();
+                roles_to_keep(&known, &who.roles())
+            }
+            // a key that follows keeps none: it reads the maker's current ones at each use
+            ApiKeyRolesMode::Follow => Vec::new(),
         };
         let new = NewApiKey {
             id: ApiKeyId(self.ports().ids().new_id()),
             name: name.to_owned(),
             scopes,
             roles,
+            roles_mode: request.roles_mode,
             digest: digest_of(secret.expose_secret())?,
             last4,
             created_at: now,
@@ -472,11 +519,13 @@ impl<P: Ports> App<P> {
             .revoke(who.user(), id)
             .await
             .map_err(store_error)?;
-        if gone {
-            Ok(())
-        } else {
-            Err(AppError::NotFound)
+        if !gone {
+            return Err(AppError::NotFound);
         }
+        // The key is gone. Its schedules stop with it (`key_gone`). A failure here does not undo the revoke: the next
+        // firing of each finds no key and stops its schedule itself.
+        self.stop_schedules_of_key(who.user(), id).await;
+        Ok(())
     }
 
     /// Accepts `token`, a bearer that starts with `ak_`, as a credential (ADR 0083): who made the key, as the
@@ -516,16 +565,92 @@ impl<P: Ports> App<P> {
         {
             tracing::debug!("the last use of an API key could not be recorded");
         }
+        self.principal_of_grant(&grant, now).await
+    }
+
+    /// The person a good key acts as: its maker, with the roles its mode gives (the ones kept with a `snapshot`
+    /// key, the maker's current ones for a `follow` key), cut to the key's scopes, ending when the key does.
+    /// What an authenticated request and the firing of a schedule made with the key both read.
+    ///
+    /// # Errors
+    /// [`ApiKeyAuthError::Invalid`] for a `follow` key whose maker was not seen within
+    /// `auth.followRoles.maxAgeHours`; [`ApiKeyAuthError::Unavailable`] when the store of roles fails.
+    pub(crate) async fn principal_of_grant(
+        &self,
+        grant: &ApiKeyGrant,
+        now: jiff::Timestamp,
+    ) -> Result<Principal, ApiKeyAuthError> {
         let mut principal = Principal::of(grant.owner.clone());
         principal.email = grant
             .owner
             .as_str()
             .contains('@')
             .then(|| grant.owner.to_string());
-        principal.roles = grant.roles.iter().map(|r| Role::new(r.as_str())).collect();
+        principal.roles = match grant.roles_mode {
+            ApiKeyRolesMode::Snapshot => {
+                grant.roles.iter().map(|r| Role::new(r.as_str())).collect()
+            }
+            // The maker's last seen roles, while they are young enough. None, or older than
+            // `auth.followRoles.maxAgeHours`, is the same refusal as a revoked key: it says nothing of why.
+            ApiKeyRolesMode::Follow => self
+                .fresh_person_roles(&grant.owner, now)
+                .await
+                .map_err(|_| ApiKeyAuthError::Unavailable)?
+                .ok_or(ApiKeyAuthError::Invalid)?
+                .iter()
+                .map(|r| Role::new(r.as_str()))
+                .collect(),
+        };
         principal.expires_at = Some(grant.expires_at);
         principal.key_scopes = Some(grant.scopes.iter().cloned().collect());
+        principal.key_id = Some(grant.id);
         Ok(principal)
+    }
+
+    /// How the key `id` stands at `now`: good, expired (its row is still there), or gone (revoked, purged after its
+    /// expiry, never made, or no keys in this deployment). What a firing reads to tell `key_expired` from `key_gone`.
+    ///
+    /// # Errors
+    /// [`ApiKeyRefusal::Unavailable`] when the store fails.
+    pub(crate) async fn api_key_standing(
+        &self,
+        id: ApiKeyId,
+        now: jiff::Timestamp,
+    ) -> Result<KeyStanding, ApiKeyRefusal> {
+        let Some(settings) = self.cfg.api_keys.as_ref() else {
+            return Ok(KeyStanding::Gone);
+        };
+        // asked at the epoch, the store answers for a key whatever its expiry; the expiry is compared here
+        let grant = settings
+            .store
+            .find_by_id(id, jiff::Timestamp::UNIX_EPOCH)
+            .await
+            .map_err(|_| ApiKeyRefusal::Unavailable)?;
+        Ok(match grant {
+            None => KeyStanding::Gone,
+            Some(grant) if grant.expires_at <= now => KeyStanding::Expired,
+            Some(grant) => KeyStanding::Good(Box::new(grant)),
+        })
+    }
+
+    /// The key `id`, when it is still good now: what a schedule made with a key reads. `None` for a key that
+    /// is revoked, expired or never was, and in a deployment that keeps no keys.
+    ///
+    /// # Errors
+    /// [`ApiKeyRefusal::Unavailable`] when the store fails.
+    pub(crate) async fn good_api_key(
+        &self,
+        id: ApiKeyId,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyRefusal> {
+        let Some(settings) = self.cfg.api_keys.as_ref() else {
+            return Ok(None);
+        };
+        let now = self.ports().clock().now();
+        settings
+            .store
+            .find_by_id(id, now)
+            .await
+            .map_err(|_| ApiKeyRefusal::Unavailable)
     }
 
     /// Deletes every key of `owner`, for the erasure of an account. How many there were.

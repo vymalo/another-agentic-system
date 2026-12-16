@@ -48,6 +48,8 @@ const row = (over: Partial<ApiSchedule> = {}): ApiSchedule => ({
   prompt: "summarise the news",
   timetable: { kind: "cron", cron: "0 9 * * mon", zone: "Europe/Paris" },
   createdAt: "2026-12-05T10:00:00Z",
+  credential: { kind: "person" },
+  state: "active",
   nextDue: "2026-12-07T08:00:00Z",
   ...over,
 });
@@ -67,6 +69,37 @@ afterEach(cleanup);
 
 const typeInto = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+describe("SchedulesPage, state and reason", () => {
+  it("says Stopped with the reason and no next time, and Held with what to do", async () => {
+    client.GET.mockResolvedValue(
+      listing([
+        row({
+          id: "s-stoppedxxxxx",
+          state: "stopped",
+          stoppedReason: "key_gone",
+          stoppedAt: "2026-12-06T08:00:00Z",
+          nextDue: undefined,
+        }),
+        row({
+          id: "s-heldxxxxxxxx",
+          lastRefusal: "blocked",
+          lastRefusalAt: "2026-12-07T08:00:00Z",
+        }),
+        row({ id: "s-pausedxxxxxx", pausedByBlock: true }),
+      ]),
+    );
+    render(<SchedulesPage />);
+    const notes = await screen.findAllByRole("note");
+    expect(notes).toHaveLength(3);
+    expect(notes[2]?.textContent).toMatch(/^Held\. Your account is paused, so it sends nothing/);
+    expect(notes[0]?.textContent).toMatch(/^Stopped\. The API key that made it was revoked\./);
+    expect(notes[0]?.textContent).toContain("Delete it");
+    expect(notes[1]?.textContent).toMatch(/^Held\. Your account was paused/);
+    expect(notes[1]?.textContent).toContain("not sent late");
+    expect(screen.getByText("Never: it is stopped")).toBeTruthy();
+  });
+});
 
 describe("SchedulesPage", () => {
   it("lists the schedules with how many of how many, the agent's name and the timetable", async () => {

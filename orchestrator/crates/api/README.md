@@ -33,7 +33,7 @@ Layers: the identity layer wraps `/rpc`, and `client_version::require_minimum` i
 
 `/api/schedules` (`schedules.rs`): a person's schedules, four routes, every answer `private, no-store`, no word of a prompt logged. See `docs/api/schedules-v1.md`.
 
-`POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`.
+`POST /api/schedules` takes an optional `source` (`orchestrator` or `agent`); the 422 codes `agent_schedules_not_offered` and `agent_refused` come from `ScheduleRefusal`. The record carries `state`, `stoppedReason`, `stoppedAt`, `lastRefusal`, `lastRefusalAt` and `pausedByBlock` (`App::schedules_paused_by_block`: the caller is blocked and the schedule is active); `/metrics` lists `schedules_stopped_total{reason}` and `schedules_held_total{reason}`. `tests/schedule_stopping.rs`.
 
 ## Where it sits
 
@@ -112,9 +112,11 @@ These sections of it are not on this page:
 
 ## A person's own API keys (ADR 0083)
 
-`src/api_keys.rs` holds the handlers behind `listMyApiKeys` (`GET /api/me/api-keys`), `createApiKey` (`POST /api/me/api-keys`) and `revokeApiKey` (`DELETE /api/me/api-keys/{keyId}`). The key is in the answer of `createApiKey` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `api_keys_disabled` (404), `too_many_api_keys` (409), `scope_not_grantable` (422) and `api_keys_unavailable` (503). `tests/api_keys.rs` runs them over HTTP.
+`src/api_keys.rs` holds the handlers behind `listMyApiKeys` (`GET /api/me/api-keys`), `createApiKey` (`POST /api/me/api-keys`) and `revokeApiKey` (`DELETE /api/me/api-keys/{keyId}`). The key is in the answer of `createApiKey` and in no other. No body or answer is logged, and every answer is `no-store`. The codes are `api_keys_disabled` (404), `too_many_api_keys` (409), `scope_not_grantable` and `follow_roles_unavailable` (422) and `api_keys_unavailable` (503). `tests/api_keys.rs` runs them over HTTP.
 
 A key is also a credential. `src/auth.rs` sends `Authorization: Bearer ak_…` to `App::authenticate_api_key` instead of the token authenticator, with the call boxed. A bad key is a 401 `invalid_token` with one fixed detail, and a store that is down is a 503. The key needs no DPoP proof. `tests/api_key_auth.rs` runs this over HTTP and [API keys as credentials](../../../docs/api/api-keys.md) says it for readers.
+
+`require_identity` also asks `App::record_person_roles` after it authenticated a request, boxed like the key's check. It records the roles of a person's own credential. It never records those of a key or of a credential with no roles. A failure there does not fail the request. `tests/person_roles.rs` runs it over HTTP.
 
 `src/devices.rs` holds the handlers behind the procedures `listMyDevices` (`GET /api/me/devices`), `registerDevice` (`POST /api/me/devices`) and `deleteDevice` (`DELETE /api/me/devices/{deviceId}`), served as procedures (ADR 0133). Slice N3d adds `sendTestPush` (`POST /api/me/devices/{deviceId}/test`). `TEST_PUSH_LIMITS` limits it per person to five, then one every 12 s, with 429 `rate_limited`. It also adds `getNotificationSettings` and `putNotificationSettings` (`/api/me/notification-settings`). Then `getNotification` (`GET /api/me/notifications/{notificationId}`: the caller's own, a 404 for another person's and after expiry). Last come `getThreadNotifications` and `putThreadNotifications` (`/api/threads/{threadId}/notifications`). The body of a registration holds an endpoint and two keys. It is read without serde's messages. An unknown member is refused without being named. Every refusal of a body is a fixed sentence. No answer holds an address. `AppError::Device` is a 404 `notifications_disabled`, 409 `too_many_devices`, 422 (`invalid_endpoint`, `channel_unavailable`, `invalid_level`, `invalid_language`), 409 (`no_sealed_address`, `device_gone`, `push_refused`) or 503 (`notifications_unavailable`, `push_unavailable`) with `Retry-After`. `getConfig` gains `notifications: {channels, vapidPublicKey}` when the deployment sends push. The tests are in `tests/devices.rs`.
 
@@ -145,6 +147,10 @@ The handlers pass no tier stamp yet (the `Principal` carries none), so a deploym
 ## The kill switch (issue #295)
 
 `src/blocks.rs` holds the handlers behind `blockPerson` (`POST /api/admin/blocks`), `unblockPerson` (`POST /api/admin/blocks/lift`) and `listBlocks` (`GET /api/admin/blocks`). All three need `admin`. The person's key is in the body, never in the path. Every answer is `no-store`. The codes are `kill_switch_disabled` (404), `already_blocked` (409) and `kill_switch_unavailable` (503). `person_blocked` (403) comes from the check when a person starts a run and from the erasure of their account. `tests/blocks.rs` runs them over HTTP. The contract is [`docs/api/kill-switch.md`](../../../docs/api/kill-switch.md).
+
+## A person's memory (ADR 0091, slice M1)
+
+`src/memory.rs` holds the handlers behind `listMyMemories`, `createMyMemory`, `editMyMemory`, `deleteMyMemory`, `getMyMemorySettings` and `putMyMemorySettings` (`/api/me/memories` and `/api/me/memory-settings`). They need no permission: the owner is the caller. The body is read without serde's words, so a note never reaches an error. Every answer is `no-store`. The codes are `memory_disabled` (404), `invalid` and `too_long` (400), `too_many` and `too_many_agents` (409) and `memory_unavailable` (503). `tests/memory.rs` has the cases. [The page](../../../docs/api/memory-v1.md).
 
 ## The limit profiles (issue #282)
 
