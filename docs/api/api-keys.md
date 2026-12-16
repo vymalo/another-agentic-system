@@ -33,7 +33,7 @@ A key acts as the person who made it, with the roles the person chose at creatio
 | `snapshot` (the default) | the roles the maker had when the key was made, kept with the key |
 | `follow` | the maker's **current** roles, read at each use |
 
-`createApiKey` and `listApiKeys` say the mode in `rolesMode` (`snapshot` or `follow`). Any other value of `roles` is a 400.
+`createApiKey` and `listMyApiKeys` say the mode in `rolesMode` (`snapshot` or `follow`). Any other value of `roles` is a 400.
 
 A scope must still be a permission the maker holds when the key is made. In both modes the key is cut to its scopes on every call. A `follow` key holds no scope the maker's current roles no longer grant.
 
