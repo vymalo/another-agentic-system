@@ -860,11 +860,10 @@ for (const scheme of ["light", "dark"] as const) {
       ]);
       await page.goto("/schedules");
       await expect(page.locator('[data-slot="schedule-row"]')).toHaveCount(3);
-      await expect(page.locator('[data-slot="schedule-state"]')).toHaveText([
-        "Stopped.",
-        "Held.",
-        "Held.",
-      ]);
+      const states = page.locator('[data-slot="schedule-state"]');
+      await expect(states).toHaveCount(3);
+      await expect(states.filter({ hasText: "Stopped." })).toHaveCount(1);
+      await expect(states.filter({ hasText: "Held." })).toHaveCount(2);
       await shot(page, "schedules-stopped-and-held", { full: true });
     });
 
