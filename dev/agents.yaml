@@ -175,3 +175,23 @@
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that works under the access tier a message names (access-tier/v1, ADR 0061, dev/tier-e2e.sh): its card lists all
   # four tiers and the default `auto`, so the composer draws the tier chip; it says in its answer which tier it was told and echoes it.
+- id: mock-team-planner
+  name: Mock team planner
+  cardUrl: http://mock-team:8080/.well-known/agent-card.json
+  wire: a2a
+  tokenEnv: MOCK_AGENT_TOKEN
+  # The three `mock-team-*` agents are one WireMock service (dev/wiremock/team, dev/team-e2e.sh, docs/guides/run-a-team-chat-locally.md): it
+  # answers as the member the orchestrator names in the message ("You are @planner,"). Three ids, so that a preset names three agents.
+  # The planner hands off to the writer.
+- id: mock-team-writer
+  name: Mock team writer
+  cardUrl: http://mock-team:8080/.well-known/agent-card.json
+  wire: a2a
+  tokenEnv: MOCK_AGENT_TOKEN
+  # The writer hands off to the reviewer.
+- id: mock-team-reviewer
+  name: Mock team reviewer
+  cardUrl: http://mock-team:8080/.well-known/agent-card.json
+  wire: a2a
+  tokenEnv: MOCK_AGENT_TOKEN
+  # The reviewer asks the person for a checkpoint.

@@ -40,6 +40,7 @@ BROWSER=${6:-http://127.0.0.1:8087}
 USAGE=${7:-http://127.0.0.1:8088}
 TIERED=${8:-http://127.0.0.1:8089}
 SESSIONS=${9:-http://127.0.0.1:8102}
+TEAM=${10:-http://127.0.0.1:8108}
 SESSIONS_EXT=https://agents.vymalo.com/a2a/extensions/child-sessions/v1
 USAGE_EXT=https://agents.vymalo.com/a2a/extensions/usage/v1
 TIER_EXT=https://agents.vymalo.com/a2a/extensions/access-tier/v1
@@ -482,6 +483,20 @@ check "mock-sessions: GetTask of round 1 of a one-shot session -> completed, the
   "$(sessions GetTask ctx-task-parent.keep-false.msg-x yes | jq -r --arg u "$SESSIONS_EXT" '.result | [.status.state, .metadata[$u].round, .metadata[$u].state, .metadata[$u].parentContextId] | join(" ")')" "TASK_STATE_COMPLETED 1 closed ctx-task-parent"
 check "mock-sessions: CancelTask of round 2 of a person's kept-open session -> canceled, in the child's context, the session idle" \
   "$(sessions CancelTask ctx-task-parent.keep-true.msg-x.r2 yes | jq -r --arg u "$SESSIONS_EXT" '.result | [.status.state, .contextId, .metadata[$u].round, .metadata[$u].state] | join(" ")')" "TASK_STATE_CANCELED ctx-ctx-task-parent.keep-true.msg-x 2 idle"
+
+echo "== the members of a team: $TEAM (mock-team, dev/team-e2e.sh)"
+# member NAME: the last text of the stream a message that starts "You are @NAME," gets.
+member() {
+  jq -n --arg t "You are @$1, a member of a team.
+[person]
+hi" '{jsonrpc: "2.0", id: "check-1", method: "SendStreamingMessage", params: {message: {messageId: "check-team", role: "ROLE_USER", parts: [{text: $t}]}}}' |
+    curl -fsS -X POST "$TEAM/a2a" -H 'Authorization: Bearer dev-mock-token' -H 'Content-Type: application/json' -d @- |
+    sed -n 's/^data: //p' | jq -rs '[.[].result.statusUpdate.status | select(.state == "TASK_STATE_COMPLETED") | .message.parts[0].text] | last'
+}
+check "mock-team: the planner's last line hands off to @writer" "$(member planner | tail -n 1 | cut -c1-9)" "@writer W"
+check "mock-team: the writer's last line hands off to @reviewer" "$(member writer | tail -n 1 | cut -c1-11)" "@reviewer C"
+check "mock-team: the reviewer's last line asks for a checkpoint" "$(member reviewer | tail -n 1 | cut -c1-15)" "[checkpoint: Th"
+check "mock-team: no token -> 401" "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$TEAM/a2a" -d '{}')" "401"
 
 [ "$fail" -eq 0 ] && echo "all checks passed"
 exit "$fail"

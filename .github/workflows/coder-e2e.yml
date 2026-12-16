@@ -48,6 +48,8 @@ name: Coder E2E
 #              under the extension's URI with the tag in its metadata and the agent answers in it, a message that names none activates nothing and
 #              carries no member, a string that is not a tag is refused before anything is written, the plain agent gets the plain message, and
 #              nothing of the tag is in the log or in the AG-UI stream),
+#              a team chat (dev/team-e2e.sh, ADR 0074: `mock-team`, a WireMock agent that answers as the planner, the writer or the reviewer of a saved team; two hand-offs and a checkpoint
+#              the person answers, the log and the AG-UI cards, and `vymalo.member` on each member's turn and words),
 #              child sessions (dev/child-sessions-e2e.sh, ADR 0072: `mock-sessions`, a WireMock agent that lists child-sessions/v1, opens a session of its helper
 #              and ends before it does; the helper is one child thread nested under the parent whose log is its round, read by task with nothing sent for it, the parent's log
 #              says it opened, then reported and closed once each, the helper's tokens are logged `counted: false` and the month counts the parent's totals once (exact

@@ -22,7 +22,7 @@ use orch_core::{
     ScheduleId, ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason, ThreadId, Timestamp,
     Timetable, UserId,
 };
-use orch_ports::{ScheduleStore, ScheduleStoreError};
+use orch_ports::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
 
 /// The `classid` of the owner's advisory lock: `schd`.
 pub const SCHEDULE_OWNER_LOCK_CLASS: i32 = 0x7363_6864;
@@ -234,17 +234,68 @@ impl ScheduleStore for PgStore {
         fired: Timestamp,
     ) -> Result<Option<Schedule>, ScheduleStoreError> {
         let row: Option<ScheduleRow> = query_as(format!(
-            "UPDATE schedules SET next_due = $3, last_fired = $4 \
+            "UPDATE schedules SET next_due = $3, last_fired = $4, firing_until = $5 \
              WHERE id = $1 AND next_due = $2 AND state = 'active' RETURNING {COLUMNS}"
         ))
         .bind(id.as_str())
         .bind(to_db(armed))
         .bind(next.map(to_db))
         .bind(to_db(fired))
+        .bind(to_db(fired.checked_add(FIRING_LEASE).unwrap_or(fired)))
         .fetch_optional(self.pool())
         .await
         .map_err(db_err)?;
         row.map(schedule_of).transpose()
+    }
+
+    async fn end_firing(
+        &self,
+        id: &ScheduleId,
+        succeeded: bool,
+    ) -> Result<bool, ScheduleStoreError> {
+        let done = query(
+            "UPDATE schedules SET firing_until = NULL, \
+             last_refusal = CASE WHEN $2 THEN NULL ELSE last_refusal END, \
+             last_refusal_at = CASE WHEN $2 THEN NULL ELSE last_refusal_at END WHERE id = $1",
+        )
+        .bind(id.as_str())
+        .bind(succeeded)
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn firings_in_flight(
+        &self,
+        owner: &UserId,
+        now: Timestamp,
+    ) -> Result<u64, ScheduleStoreError> {
+        let held: i64 =
+            query_scalar("SELECT count(*) FROM schedules WHERE owner = $1 AND firing_until > $2")
+                .bind(owner.as_str())
+                .bind(to_db(now))
+                .fetch_one(self.pool())
+                .await
+                .map_err(db_err)?;
+        Ok(u64::try_from(held).unwrap_or(0))
+    }
+
+    async fn spend_unfired(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        let done = query(
+            "UPDATE schedules SET next_due = NULL \
+             WHERE id = $1 AND next_due = $2 AND state = 'active'",
+        )
+        .bind(id.as_str())
+        .bind(to_db(armed))
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
     }
 
     async fn stop_schedule(
