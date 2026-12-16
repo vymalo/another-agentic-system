@@ -33,6 +33,8 @@ A key acts as the person who made it, with the roles the person chose at creatio
 | `snapshot` (the default) | the roles the maker had when the key was made, kept with the key |
 | `follow` | the maker's **current** roles, read at each use |
 
+`createApiKey` and `listApiKeys` say the mode in `rolesMode` (`snapshot` or `follow`). Any other value of `roles` is a 400.
+
 A scope must still be a permission the maker holds when the key is made. In both modes the key is cut to its scopes on every call. A `follow` key holds no scope the maker's current roles no longer grant.
 
 **How a `follow` key reads the roles.** The orchestrator keeps no roles of its own. Each request the maker makes with their **own** credential records the roles it carried, at most once an hour unless the set changed. A request made with a key never records. A credential that carries no roles never records. A `follow` key reads the last set recorded. A role removed at the identity provider is gone from the key at the maker's next request.
