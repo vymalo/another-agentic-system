@@ -2075,7 +2075,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
     // `POST /__mock/team-thread`: a team's thread of the session's person, with a hand-off that waits for them (ADR 0074): a lead and
     // coders `a` and `b`, the lead's hand-off to both (`proposal` 1, a note, the timers' seconds), and the thread blocked on it. The
-    // body, all optional: `{ note, to: [member], autoAfter, expiresAfter, members: [name], checkpoint: "<reason>" }`. With `checkpoint`
+    // body, all optional: `{ note, to: [member], autoAfter, expiresAfter, members: [name], checkpoint: "<reason>", said: "<words>" }`. With `checkpoint`
     // the lead's checkpoint waits instead of the hand-off. The answer is `{threadId, proposal}`, and `checkpoint` (1) for a checkpoint.
     // Nothing of the mock writes these events by itself, as nothing of the orchestrator does yet.
     if (path === "/__mock/team-thread" && method === "POST") {
@@ -3600,6 +3600,19 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       })),
     } as unknown as Event["data"]);
     append(created.id, "turn_started", orchestrator, { member: lead });
+    // `{ said: "<words>" }`: the lead's turn says them before it hands off, so the thread draws the lead's turn with its member
+    if (typeof asked.said === "string") {
+      append(
+        created.id,
+        "agent_message",
+        { type: "agent", name: "adam" },
+        {
+          messageId: "team-2",
+          final: true,
+          text: asked.said,
+        },
+      );
+    }
     // `{ checkpoint: "<reason>" }` seeds a checkpoint of the lead that waits (ADR 0074 decision 11) in place of the hand-off
     if (typeof asked.checkpoint === "string") {
       append(created.id, "team_checkpoint", { type: "agent", name: "adam" }, {
