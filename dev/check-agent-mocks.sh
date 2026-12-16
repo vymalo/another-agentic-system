@@ -21,6 +21,8 @@
 #     the same session (`[mock:plan-session-r2]`) is answered as round two; each turn is played with its SSE twin.
 #   * the `[mock:football]` script of `mock-persona` (dev/mentions-e2e.sh, dev/README.md "Mentions"): the chat's model asks `mock-researcher`, `mock-browser` and
 #     `mock-coder` with the thread tool `ask_agent`, one call a turn, then names the three answers it finds in the results; each turn is played with its SSE twin.
+#   * the `[mock:team-read]` and `[mock:team-summary]` scripts of `mock-team-lead` (dev/team-lead-e2e.sh, docs/guides/run-a-team-chat-locally.md): the lead of a team reads the steps
+#     of its thread 30 times with `read_thread` and asks for the summary; each turn is played with its SSE twin.
 #   * the `[mock:browse]` script of `mock-persona` and `mock-browse`, the browser agent's own model (dev/browser-e2e.sh, dev/README.md "The browser agent"): the chat asks
 #     `browser` with `ask_agent` and names what the page says; the browser resets, opens the page, reads it, takes a screenshot on `[mock:shot]` and
 #     answers with the page's words and URL and the screenshot it shared, as Markdown; with `[mock:browser-tool]` the chat starts its own sub-agent
@@ -678,6 +680,44 @@ twin "mock-persona [mock:football], ask the browser" mock-persona "[$fb_h1]" "" 
 twin "mock-persona [mock:football], ask the coder with both answers" mock-persona "[$fb_h2]" "" "$fb_with"
 twin "mock-persona [mock:football], the three answers" mock-persona "[$fb_h3]" 2 "$fb_with"
 twin "mock-persona [mock:football], ask_agent not offered" mock-persona "[$fb_system, $fb_user]" 2 "$fb_without"
+
+# `[mock:team-read]` and `[mock:team-summary]`: the lead of the team example (dev/team-lead-e2e.sh, `mock-team-lead`, the model of the `team-lead` folder agent). When
+# the thread's tools offer `read_thread` it reads the steps of the thread 30 times, one call a turn (`tl-1` to `tl-30`; 30 tool steps are 60 events, which is
+# what the summary needs), and says so; a message that holds `[mock:team-summary]` asks for the summary (`tl-sum`) and names what it says, taken from the result
+# (`(no summary)` when the result has none). Without `read_thread` it says so. Each turn is played with its SSE twin.
+tl_system=$(system Lead 'I lead a team')
+tl_read=$(user 'Read the thread. [mock:team-read]')
+tl_sum_user=$(user 'Summarise the thread. [mock:team-summary]')
+tl_with='[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}},{"type":"function","function":{"name":"read_thread","parameters":{"type":"object"}}}]'
+tl_h1=$(printf '%s, %s, %s' "$tl_system" "$tl_read" "$(call tl-1 read_thread), $(result tl-1 '{"pieces":[]}')")
+tl_h29=$(printf '%s, %s' "$tl_system" "$tl_read")
+for n in $(seq 1 29); do tl_h29="$tl_h29, $(call "tl-$n" read_thread), $(result "tl-$n" '{"pieces":[]}')"; done
+tl_h30="$tl_h29, $(call tl-30 read_thread), $(result tl-30 '{"pieces":[]}')"
+check "mock-team-lead [mock:team-read]: the first turn reads the steps (read_thread, tl-1)" \
+  "$(completion mock-team-lead "[$tl_system, $tl_read]" "$tl_with" | jq -r '[.finish_reason, .message.tool_calls[0].id, .message.tool_calls[0].function.name, (.message.tool_calls[0].function.arguments | fromjson | .include)] | join(" | ")')" \
+  "tool_calls | tl-1 | read_thread | steps"
+check "mock-team-lead [mock:team-read]: the result of tl-1 is in, the next turn is tl-2" \
+  "$(completion mock-team-lead "[$tl_h1]" "$tl_with" | jq -r '[.finish_reason, .message.tool_calls[0].id] | join(" | ")')" "tool_calls | tl-2"
+check "mock-team-lead [mock:team-read]: the result of tl-29 is in, the next turn is tl-30" \
+  "$(completion mock-team-lead "[$tl_h29]" "$tl_with" | jq -r '[.finish_reason, .message.tool_calls[0].id] | join(" | ")')" "tool_calls | tl-30"
+check "mock-team-lead [mock:team-read]: the result of tl-30 is in, it says it read 30 times and calls nothing" \
+  "$(completion mock-team-lead "[$tl_h30]" "$tl_with" | jq -r '[.finish_reason, (.message.content | contains("30 times")), (.message.tool_calls // [] | length)] | join(" | ")')" "stop | true | 0"
+check "mock-team-lead [mock:team-read]: with no read_thread among the tools it says so, and calls nothing" \
+  "$(completion mock-team-lead "[$tl_system, $tl_read]" "$fb_without" | jq -r '[.finish_reason, (.message.content | startswith("read_thread was not offered")), (.message.tool_calls // [] | length)] | join(" | ")')" "stop | true | 0"
+check "mock-team-lead [mock:team-summary]: the message asks for the summary, even after the steps were read (tl-sum)" \
+  "$(completion mock-team-lead "[$tl_h30, $tl_sum_user]" "$tl_with" | jq -r '[.finish_reason, .message.tool_calls[0].id, (.message.tool_calls[0].function.arguments | fromjson | .include)] | join(" | ")')" \
+  "tool_calls | tl-sum | summary"
+tl_sum_h="$tl_h30, $tl_sum_user, $(call tl-sum read_thread)"
+check "mock-team-lead [mock:team-summary]: the summary is in, it says what the result holds" \
+  "$(completion mock-team-lead "[$tl_sum_h, $(result tl-sum '{"summary":{"text":"Mock thread description."}}')]" "$tl_with" | jq -r '[.finish_reason, (.message.content | contains("The summary says: Mock thread description."))] | join(" | ")')" "stop | true"
+check "mock-team-lead [mock:team-summary]: a result with no summary shows as (no summary), never as an invented one" \
+  "$(completion mock-team-lead "[$tl_sum_h, $(result tl-sum 'this thread is too short to summarise')]" "$tl_with" | jq -r '.message.content | contains("(no summary)")')" "true"
+twin "mock-team-lead [mock:team-read], the first read" mock-team-lead "[$tl_system, $tl_read]" "" "$tl_with"
+twin "mock-team-lead [mock:team-read], a later read" mock-team-lead "[$tl_h1]" "" "$tl_with"
+twin "mock-team-lead [mock:team-read], the end" mock-team-lead "[$tl_h30]" 1 "$tl_with"
+twin "mock-team-lead [mock:team-read], read_thread not offered" mock-team-lead "[$tl_system, $tl_read]" 1 "$fb_without"
+twin "mock-team-lead [mock:team-summary], ask for the summary" mock-team-lead "[$tl_h30, $tl_sum_user]" "" "$tl_with"
+twin "mock-team-lead [mock:team-summary], the summary" mock-team-lead "[$tl_sum_h, $(result tl-sum '{"summary":{"text":"Mock thread description."}}')]" 1 "$tl_with"
 
 # `[mock:browse]`: the chat's model asking the browser agent (dev/browser-e2e.sh, ADR 0057). When the thread's tools offer `ask_agent` it asks
 # `browser` once (`browse-ask-1`) to open the page the person named (a URL on `browser-site`), and to take a screenshot too when the person's
