@@ -5,6 +5,9 @@ limits:
   # The script reads the steps 30 times, one call a turn (dev/wiremock/model/mappings/team-lead.json).
   max_turns: 60
   max_output_tokens: 8192
+# The thread's own tools other than `ask_agent` (`read_thread` is one) are behind the loader `load__group__mine` of a lean agent, and the
+# script calls `read_thread` in its first request: so every tool goes in every request (adam-rs ADR 0066).
+tools_loading: eager
 vars:
   # The name the agent says (the body opens with `Your name is {{display_name}}.`). Keep it in
   # step with `card.name`.
