@@ -35,7 +35,7 @@ The tool's face is `TeamTools` in `orch-surface-thread-tools`, a provider the bi
 
 The procedure is `decideCheckpoint(threadId, checkpoint, body)`. `checkpoint` is the number of the checkpoint in the thread, from 1, which the card and the event carry. A log written before numbers is counted by its `team_checkpoint` events that have no `decision`. The body is `{decision: "continue"}` and nothing else.
 
-The answer is 200 with `{checkpoint, decision}`. It starts no turn. A thread that the checkpoint blocked becomes `idle` (until 2026-12-15 it became `done`), and the floor is the person's.
+The answer is 200 with `{checkpoint, decision}`. It starts no turn. A thread that the checkpoint blocked becomes `idle` (until 2026-12-15 it became `done`), and the floor is the person's. The person gets a push (`needs_you`), and the gate runs first when the job pushed work (until 2026-12-16 neither happened).
 
 | Status and `code` | Meaning |
 |---|---|

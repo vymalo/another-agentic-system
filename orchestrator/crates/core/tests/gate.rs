@@ -3338,3 +3338,44 @@ fn a_redelivery_to_a_thread_that_moved_on_joins_the_job_it_reached() {
         "the rework prompt must carry what the person wrote: {task}"
     );
 }
+
+fn team_idle() -> Input {
+    Input::TeamIdle {
+        agent: agent(),
+        detail: Some("You continued the checkpoint, so the team is idle.".into()),
+    }
+}
+
+// An idle team with pushed work goes through the gate as a completion does (the owner's decision
+// of 2026-12-16); one with nothing pushed, or with no gate, rests as `idle`.
+#[test]
+fn an_idle_team_with_pushed_work_is_verified_like_a_completion() {
+    for from in [Working, Blocked] {
+        let mut start = gated(&[CheckSource::AgentChecks]);
+        start.state = from;
+        let (snap, _) = feed(start, &[branch(S1), checks(true, S1, &[])]);
+        let (snap, cmds) = feed(snap, &[team_idle()]);
+        assert_eq!(snap.state, Done, "{from:?}: a passing gate ends the job");
+        assert!(!announced(&cmds, ThreadState::Idle));
+        assert_eq!(check_results(&cmds).len(), 1);
+    }
+    let (snap, cmds) = feed(
+        gated(&[CheckSource::Ci]),
+        &[status(AgentTaskState::Working), branch(S1), team_idle()],
+    );
+    assert_eq!(snap.state, Verifying, "CI is awaited");
+    assert!(!announced(&cmds, ThreadState::Idle));
+}
+
+#[test]
+fn an_idle_team_that_pushed_nothing_or_has_no_gate_rests_as_idle() {
+    let (snap, cmds) = feed(
+        gated(&[CheckSource::AgentChecks]),
+        &[status(AgentTaskState::Working), team_idle()],
+    );
+    assert_eq!(snap.state, ThreadState::Idle);
+    assert!(announced(&cmds, ThreadState::Idle));
+    assert!(check_results(&cmds).is_empty());
+    let (snap, _) = feed(Snapshot::new(Working), &[branch(S1), team_idle()]);
+    assert_eq!(snap.state, ThreadState::Idle, "no gate, no verification");
+}
