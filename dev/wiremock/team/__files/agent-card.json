@@ -1,0 +1,49 @@
+{
+  "name": "mock-team",
+  "description": "WireMock stand-in for the members of a team (dev/team-e2e.sh; local development only).",
+  "version": "0.0.0-mock",
+  "supportedInterfaces": [
+    {
+      "url": "{{request.baseUrl}}/a2a",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "extensions": []
+  },
+  "defaultInputModes": [
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "text/plain"
+  ],
+  "skills": [
+    {
+      "id": "team-member",
+      "name": "Team member",
+      "description": "Answers as the planner, the writer or the reviewer of a release-notes team, by the name it is told.",
+      "tags": [
+        "mock",
+        "team"
+      ],
+      "examples": [
+        "You are @planner"
+      ]
+    }
+  ],
+  "securitySchemes": {
+    "bearer": {
+      "httpAuthSecurityScheme": {
+        "scheme": "Bearer",
+        "bearerFormat": "opaque"
+      }
+    }
+  },
+  "securityRequirements": [
+    {
+      "bearer": []
+    }
+  ]
+}

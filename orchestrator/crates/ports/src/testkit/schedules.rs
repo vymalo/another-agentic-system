@@ -13,7 +13,7 @@ use orch_core::{
 use orch_core::{ThreadId, Timestamp, Timetable, UserId};
 use uuid::Uuid;
 
-use crate::{ScheduleStore, ScheduleStoreError};
+use crate::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
 
 async fn within<T>(f: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(60), f)
@@ -773,6 +773,76 @@ pub async fn a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it<S: Schedu
                 .await
                 .unwrap()
         );
+    })
+    .await;
+}
+
+/// A claim marks the firing in flight until it ends or the lease runs out; the mark is the owner's alone; ending a
+/// firing that succeeded clears `lastRefusal`, ending one that failed keeps it.
+pub async fn a_claimed_firing_is_in_flight_until_it_ends<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let other = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        assert_eq!(store.firings_in_flight(&me, at(11)).await.unwrap(), 0);
+        store
+            .record_refusal(&s.id, FiringRefusal::Allowance, at(9))
+            .await
+            .unwrap();
+        store
+            .claim_schedule(&s.id, at(10), Some(at(100)), at(11))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 1);
+        assert_eq!(store.firings_in_flight(&other, at(12)).await.unwrap(), 0);
+        // a firing that failed keeps the refusal
+        assert!(store.end_firing(&s.id, false).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 0);
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert!(got.last_refusal.is_some());
+        // the mark of a worker that never ends it runs out
+        store
+            .claim_schedule(&s.id, at(100), Some(at(200)), at(101))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(store.firings_in_flight(&me, at(102)).await.unwrap(), 1);
+        let expired = at(101 + FIRING_LEASE.as_secs() + 1);
+        assert_eq!(store.firings_in_flight(&me, expired).await.unwrap(), 0);
+        // a firing that succeeded clears the refusal
+        assert!(store.end_firing(&s.id, true).await.unwrap());
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert_eq!(got.last_refusal, None);
+        let unknown = ScheduleId::from_entropy([8; 16]);
+        assert!(!store.end_firing(&unknown, true).await.unwrap());
+    })
+    .await;
+}
+
+/// A schedule that is spent unfired loses its `next_due` and keeps its `last_fired`; a stale or stopped one is left.
+pub async fn a_schedule_spent_unfired_keeps_its_last_firing<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        // a stale arm changes nothing
+        assert!(!store.spend_unfired(&s.id, at(11)).await.unwrap());
+        assert!(store.spend_unfired(&s.id, at(10)).await.unwrap());
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert_eq!(got.next_due, None);
+        assert_eq!(got.last_fired, None);
+        assert_eq!(got.state, ScheduleState::Active);
+        assert!(!store.spend_unfired(&s.id, at(10)).await.unwrap());
+        // a stopped schedule is not touched
+        let t = schedule(&me, "chat", Some(at(20)));
+        store.insert_schedule(&t).await.unwrap();
+        store
+            .stop_schedule(&t.id, StoppedReason::KeyGone, at(21))
+            .await
+            .unwrap();
+        assert!(!store.spend_unfired(&t.id, at(20)).await.unwrap());
     })
     .await;
 }

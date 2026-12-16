@@ -99,7 +99,7 @@ const sidebar = [
       page("guides/operate/logs-and-traces"),
       page("guides/operate/troubleshoot"),
     ]),
-    group("Use", []),
+    group("Use", [page("guides/run-a-team-chat-locally")]),
     group("Extend", []),
   ]),
   section("Reference", [

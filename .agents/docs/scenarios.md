@@ -50,6 +50,14 @@ not a local one.
 
 - `child-sessions-e2e.sh` — child sessions, ADR 0072: `mock-sessions`, a WireMock agent of ours, `dev/wiremock/sessions/`, whose card lists `child-sessions/v1` and which serves it as adam does: the first `Task` says its sessions, the event `opened` comes while the parent works, the parent ends while the helper still works, and the round, held 2.5 s, is served by `SubscribeToTask` and `GetTask` to a request that activates the extension (and refused with `InvalidParams` to another) and reports and closes the session by its own object; the helper is exactly one child thread (`childOf`, `nestedUnder`, in the person's list) whose log is the round alone, read by task, the agent got exactly `SendStreamingMessage` once, `GetTask` and `SubscribeToTask` (nothing sent for the child), the parent's log has `child_session_opened`, `child_session_reported` and `child_session_closed` once each, the helper's usage is `counted: false` and `GET /api/me/usage` counts the parent's totals once, exact per model (the difference of the month of `child-sessions@example.com`, a user no other scenario uses, so it runs again on the same database), and the AG-UI stream has the `planner` subagent with `vymalo.childThread`, the `vymalo.session` card and, in the child's, the `vymalo.job` card with the round
 
+## Team chat
+
+- `team-e2e.sh` — a team chat, ADR 0074. `mock-team` is a WireMock agent of ours (`dev/wiremock/team/`). It has three agent ids: `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer`.
+  It answers as the member the orchestrator names ("You are @planner,"). Its answers end with `@writer ...`, `@reviewer ...` and `[checkpoint: ...]`.
+  As `team@example.com` the script saves a preset and starts a chat that is the lead's. It answers two hand-offs (`decideHandoff`) and one checkpoint (`decideCheckpoint`).
+  It checks the log (`team_formed`, `turn_started`, `handoff_proposed`, `handoff_decided`, `team_checkpoint`) and the mock's journal (one message per member).
+  It checks the AG-UI cards and `vymalo.member`. Not covered: `read_thread` and the summary. How-to: `docs/guides/run-a-team-chat-locally.md`.
+
 ## Commands
 
 - `commands-e2e.sh` — commands/v1 on the real coder, ADR 0079: the capabilities document of `adam` lists the folder's `explain`, `fix-checks` and `review`, `chat` lists none, a message `/explain acme/app [mock:commands] <nonce>` (the stub `dev/wiremock/coder-commands`, ours, one plain answer) is logged as typed and reaches the coder's model expanded, the oldest journal request of `mock-openai` with the nonce, and `//explain` as the literal text; the A2A text the orchestrator sends is not asserted; unrun until CI has run it
