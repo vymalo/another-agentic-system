@@ -30,6 +30,15 @@
 //! find the same schedule due, one fires it. A worker that crashes after the claim and before it
 //! sends loses that firing (at most once); a schedule is never fired twice.
 //!
+//! # A firing in flight
+//!
+//! The claim also marks the firing **in flight** for [`FIRING_LEASE`]: the schedule has been claimed and its thread
+//! message is not yet written. [`end_firing`](ScheduleStore::end_firing) clears the mark (and, for a firing that
+//! succeeded, the schedule's `lastRefusal`); a worker that crashes leaves it to expire. The erase of an account stops the
+//! schedules, then asks [`firings_in_flight`](ScheduleStore::firings_in_flight): a firing claimed before the stop is
+//! seen there, so the erase is refused as busy instead of racing the firing's thread write. The mark is set in
+//! the same statement as the claim, so a firing is either refused by the stop or seen by the check.
+//!
 //! # Stopping is a state, and the claim obeys it
 //!
 //! A schedule is `active` or `stopped` ([`orch_core::ScheduleState`]). [`stop_schedule`](ScheduleStore::stop_schedule)
@@ -43,6 +52,9 @@ use std::future::Future;
 
 use orch_core::{AgentId, BoxError, Classify, ErrorClass, Timestamp, UserId};
 use orch_core::{FiringRefusal, Schedule, ScheduleId, StoppedReason, ThreadId};
+
+/// How long a claimed firing counts as in flight if its worker never ends it.
+pub const FIRING_LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(120);
 
 /// Why a store refused or failed. None holds a prompt or an owner.
 #[derive(Debug, thiserror::Error)]
@@ -165,7 +177,7 @@ pub trait ScheduleStore {
 
     /// System access: fires the schedule once. It is claimed only if it is still `active` and armed for `armed`
     /// (the `next_due` the caller read): then `next_due` becomes `next` (`None` spends it) and
-    /// `last_fired` becomes `fired`, and the schedule as it now is comes back. `None` is a lost race, a
+    /// `last_fired` becomes `fired`, the firing is marked in flight, and the schedule as it now is comes back. `None` is a lost race, a
     /// schedule that was stopped or deleted meanwhile: do not fire.
     fn claim_schedule(
         &self,
@@ -175,6 +187,41 @@ pub trait ScheduleStore {
         fired: Timestamp,
     ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
         let _ = (id, armed, next, fired);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: ends the in-flight mark that [`claim_schedule`](Self::claim_schedule) set. With `succeeded`,
+    /// the firing's message was written: `lastRefusal` is cleared too (a refusal that no longer describes the last
+    /// firing). `true` when the schedule exists.
+    fn end_firing(
+        &self,
+        id: &ScheduleId,
+        succeeded: bool,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, succeeded);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: how many schedules of `owner` have a claimed firing in flight at `now` (the mark set by
+    /// [`claim_schedule`](Self::claim_schedule), not ended and not older than [`FIRING_LEASE`]).
+    fn firings_in_flight(
+        &self,
+        owner: &UserId,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<u64, ScheduleStoreError>> + Send {
+        let _ = (owner, now);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: spends an `active` schedule armed for `armed` **without firing it**: `next_due` is cleared
+    /// and `last_fired` is left as it is. For a held `at` schedule that is too late to fire. `true` when this call
+    /// spent it; `false` when it moved, stopped or went meanwhile.
+    fn spend_unfired(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, armed);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
