@@ -28,7 +28,7 @@ No label holds a person, a thread, a key, a token or a secret. A label is one of
 | `db_pool_max_connections` | gauge | `pool` | process | The most connections the pool holds. |
 | `db_pool_waiting` | gauge | `pool` | process | Callers waiting for a pool connection. |
 
-The `db_pool_*` series are left out when no pool is registered. The label `pool` is a fixed name the binary chooses.
+The `db_pool_*` series are absent when no pool is registered. The label `pool` is a fixed name the binary chooses.
 
 ## Time
 
@@ -90,7 +90,7 @@ The `db_pool_*` series are left out when no pool is registered. The label `pool`
 | `schedules_stopped_total` | counter | `reason`: `key_gone`, `key_expired`, `permission_lost`, `person_erased` | process | Schedules stopped for a reason of authority. |
 | `schedules_held_total` | counter | `reason`: `blocked`, `roles_stale`, `allowance`, `agent_unavailable`, `other` | process | Firings held or refused for a reason of the moment. The schedule stays active. |
 
-The reasons are explained in [Stopping a schedule](schedules-v1/stopping.md).
+[Stopping a schedule](schedules-v1/stopping.md) explains the reasons.
 
 ## Not exported
 
