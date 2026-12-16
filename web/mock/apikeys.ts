@@ -28,6 +28,11 @@ export type ApiKeysConfig = {
   down: boolean;
   /** False: the deployment reads no roles claim, so a key that follows its maker is a 422 `follow_roles_unavailable`. */
   followRoles: boolean;
+  /**
+   * An instant (ISO 8601). Set, the mock makes each key at that instant and from a fixed draw, so the ends day and the last
+   * four are the same on every run: a screenshot of the list is of the same keys each time. Null: the clock and a random key.
+   */
+  now: string | null;
 };
 
 type Stored = { view: ApiKeyView; digest: string };
@@ -40,7 +45,7 @@ export type ApiKeys = {
 };
 
 export const newApiKeys = (): ApiKeys => ({
-  config: { enabled: false, down: false, followRoles: true },
+  config: { enabled: false, down: false, followRoles: true, now: null },
   items: [],
   seq: 0,
 });
@@ -73,9 +78,17 @@ export function configure(keys: ApiKeys, body: unknown): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return "a JSON object";
   const set = body as Record<string, unknown>;
   for (const key of Object.keys(set)) {
-    if (key !== "enabled" && key !== "down" && key !== "followRoles") {
+    if (key !== "enabled" && key !== "down" && key !== "followRoles" && key !== "now") {
       return `unknown member ${key}`;
     }
+  }
+  if ("now" in set && set.now !== null) {
+    if (typeof set.now !== "string" || Number.isNaN(Date.parse(set.now))) {
+      return "now must be an ISO 8601 instant or null";
+    }
+    keys.config.now = new Date(set.now).toISOString();
+  } else if ("now" in set) {
+    keys.config.now = null;
   }
   for (const key of ["enabled", "down", "followRoles"] as const) {
     if (key in set) {
@@ -114,8 +127,9 @@ export function createApiKey(
   keys: ApiKeys,
   held: readonly string[],
   body: unknown,
-  now = new Date(),
+  at = new Date(),
 ): Reply {
+  const now = keys.config.now === null ? at : new Date(keys.config.now);
   if (!held.includes("apikey.create")) return forbidden("apikey.create");
   if (!keys.config.enabled) return OFF;
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -183,8 +197,13 @@ export function createApiKey(
       "too_many_api_keys",
     );
   }
-  const key = `ak_${randomBytes(32).toString("base64url")}`;
   keys.seq += 1;
+  // a pinned clock draws the key from its place in the session, so a still of the list never moves
+  const key = `ak_${
+    keys.config.now === null
+      ? randomBytes(32).toString("base64url")
+      : createHash("sha256").update(`mock-key:${keys.seq}`).digest().toString("base64url")
+  }`;
   const view: ApiKeyView = {
     id: keyId(keys.seq),
     name,

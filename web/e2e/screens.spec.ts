@@ -901,13 +901,15 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "api-key-roles-follow");
     });
 
-    // the person's API keys (Q184): a key that keeps its roles and one that follows them, with the limit named, then the revoke dialog
+    // the person's API keys (Q184): a key that keeps its roles and one that follows them, with the limit named, then the revoke dialog;
+    // a key's ends day is its making plus its days and its last four are drawn, so the mock's clock is pinned (and its draw fixed),
+    // and so is the page's: no still then depends on the day it is taken
     test("keys: the list and the revoke dialog", async ({ page, context }, info) => {
       const person = await aPerson(page, info, { me: "key-maker" });
       const headers = { "Content-Type": "application/json", Cookie: person.cookie };
       const post = (path: string, body: unknown) =>
         rest(`${MOCK_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
-      expect((await post("/__mock/api-keys", { enabled: true })).status).toBe(204);
+      expect((await post("/__mock/api-keys", { enabled: true, now: PINNED_AT })).status).toBe(204);
       for (const [name, roles] of [
         ["Release pipeline", "snapshot"],
         ["Nightly report", "follow"],
@@ -927,6 +929,7 @@ for (const scheme of ["light", "dark"] as const) {
           url: "http://127.0.0.1:3000",
         },
       ]);
+      await page.clock.setFixedTime(PINNED_AT);
       await page.goto("/keys");
       await expect(page.locator("li[data-key]")).toHaveCount(2);
       await shot(page, "keys-page", { full: true });
