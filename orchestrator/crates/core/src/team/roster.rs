@@ -70,6 +70,11 @@ impl TeamRoster {
         !self.members.is_empty()
     }
 
+    /// Whether the turn of any member runs: it started and has not finished.
+    pub fn turn_runs(&self) -> bool {
+        !self.running.is_empty()
+    }
+
     /// The member an agent's words are: the one member that agent runs, or the one of its members
     /// whose turn runs. `None` when the agent is no member, or runs several and cannot be told
     /// apart.
