@@ -9,8 +9,9 @@ use orch_agui_proto::Event as Agui;
 use orch_agui_proto::testkit::assert_conforms;
 use orch_core::{
     Actor, AgentId, AgentMessageData, AgentStatus, AgentStatusData, Event, EventBody, GatePolicy,
-    Member, MemberName, TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, Timestamp,
-    TurnFinishedData, TurnOutcome, TurnStartedData, UserId, UserMessageData,
+    Member, MemberName, TeamFormedData, TeamMemberAddedData, TeamMemberRemovedData, ThreadState,
+    ThreadStateData, Timestamp, TurnFinishedData, TurnOutcome, TurnStartedData, UserId,
+    UserMessageData,
 };
 use serde_json::{Value, json};
 use support::log::{meta_under, thread_id};
@@ -290,8 +291,16 @@ fn settled_log() -> Vec<Event> {
                 handoff: None,
             }),
         ),
+        // the run ends at the checkpoint, which suspends the writer's invocation
         event(
             6,
+            Actor::system(),
+            EventBody::ThreadState(ThreadStateData {
+                state: ThreadState::Blocked,
+            }),
+        ),
+        event(
+            7,
             agent("agent-planner"),
             EventBody::AgentStatus(AgentStatusData {
                 status: AgentStatus::Completed,
@@ -310,7 +319,7 @@ fn the_note_that_settles_a_team_opens_no_member_and_is_the_orchestrators() {
     let note = frames
         .iter()
         .find_map(|f| match &f.event {
-            Agui::TextMessageStart(s) if s.message_id.as_str() == "st-6" => Some(s.clone()),
+            Agui::TextMessageStart(s) if s.message_id.as_str() == "st-7" => Some(s.clone()),
             _ => None,
         })
         .expect("the note is said");
