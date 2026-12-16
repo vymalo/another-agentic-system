@@ -126,6 +126,7 @@ fn store_err(e: ScheduleStoreError) -> AppError {
 pub(crate) struct ScheduleCounters {
     stopped: [AtomicU64; StoppedReason::ALL.len()],
     held: [AtomicU64; FiringRefusal::ALL.len()],
+    fired: AtomicU64,
 }
 
 /// `schedules_stopped_total{reason}` and `schedules_held_total{reason}` for this process: every reason is listed, at
@@ -137,6 +138,8 @@ pub struct ScheduleStats {
     /// Firings held or refused for a reason of the moment (the schedule stays `active`), by reason, in the order of
     /// [`FiringRefusal::ALL`]. A firing slot counts once for a reason, however many passes find it held.
     pub held: [(FiringRefusal, u64); FiringRefusal::ALL.len()],
+    /// Firings whose message was accepted (`schedules_fired_total`).
+    pub fired: u64,
 }
 
 /// What a firing finds before it claims the schedule.
@@ -428,7 +431,10 @@ impl<P: Ports> App<P> {
                 tracing::warn!(schedule = %claimed.id, error = %report(&e), "the end of a firing could not be noted");
             }
             match outcome {
-                Ok(()) => fired += 1,
+                Ok(()) => {
+                    fired += 1;
+                    self.schedule_counters.fired.fetch_add(1, Ordering::Relaxed);
+                }
                 // at most once: the claim has moved the schedule on, and the next time is armed
                 Err(e) => {
                     tracing::warn!(
@@ -735,6 +741,7 @@ impl<P: Ports> App<P> {
             stopped: StoppedReason::ALL
                 .map(|r| (r, counters.stopped[r.index()].load(Ordering::Relaxed))),
             held: FiringRefusal::ALL.map(|r| (r, counters.held[r.index()].load(Ordering::Relaxed))),
+            fired: counters.fired.load(Ordering::Relaxed),
         }
     }
 

@@ -52,6 +52,7 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -67,6 +68,62 @@ use sha2::{Digest, Sha256};
 
 use super::App;
 use crate::{AppError, Permission, Requester};
+
+/// What this process counts of API keys: `api_keys_created_total{roles_mode}`, `api_keys_revoked_total` and
+/// `api_key_auth_total{result}`. No key, person or scope is a label.
+#[derive(Debug, Default)]
+pub(crate) struct ApiKeyCounters {
+    created: [AtomicU64; 2],
+    revoked: AtomicU64,
+    /// `ok`, `invalid`, `unavailable`.
+    auth: [AtomicU64; 3],
+}
+
+/// The counters of API keys for this process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiKeyStats {
+    /// Keys made, by roles mode (`snapshot`, `follow`).
+    pub created: [(ApiKeyRolesMode, u64); 2],
+    /// Keys revoked by their maker (a key that expires is not counted).
+    pub revoked: u64,
+    /// Bearers shaped like a key that were checked, by result: `ok`, `invalid` (revoked, expired, unknown, or a
+    /// followed maker not seen in time) and `unavailable` (a store failed).
+    pub auth: [(&'static str, u64); 3],
+}
+
+impl<P: Ports> App<P> {
+    /// What this process counted of API keys.
+    pub fn api_key_stats(&self) -> ApiKeyStats {
+        let c = &self.api_key_counters;
+        ApiKeyStats {
+            created: [
+                (
+                    ApiKeyRolesMode::Snapshot,
+                    c.created[0].load(Ordering::Relaxed),
+                ),
+                (
+                    ApiKeyRolesMode::Follow,
+                    c.created[1].load(Ordering::Relaxed),
+                ),
+            ],
+            revoked: c.revoked.load(Ordering::Relaxed),
+            auth: [
+                ("ok", c.auth[0].load(Ordering::Relaxed)),
+                ("invalid", c.auth[1].load(Ordering::Relaxed)),
+                ("unavailable", c.auth[2].load(Ordering::Relaxed)),
+            ],
+        }
+    }
+
+    fn count_key_auth<T>(&self, result: &Result<T, ApiKeyAuthError>) {
+        let slot = match result {
+            Ok(_) => 0,
+            Err(ApiKeyAuthError::Invalid) => 1,
+            Err(ApiKeyAuthError::Unavailable) => 2,
+        };
+        self.api_key_counters.auth[slot].fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -492,6 +549,8 @@ impl<P: Ports> App<P> {
             .insert(who.user(), &new, MAX_ACTIVE_API_KEYS)
             .await
             .map_err(store_error)?;
+        let slot = usize::from(request.roles_mode == ApiKeyRolesMode::Follow);
+        self.api_key_counters.created[slot].fetch_add(1, Ordering::Relaxed);
         Ok(CreatedApiKey { key, secret })
     }
 
@@ -522,6 +581,9 @@ impl<P: Ports> App<P> {
         if !gone {
             return Err(AppError::NotFound);
         }
+        self.api_key_counters
+            .revoked
+            .fetch_add(1, Ordering::Relaxed);
         // The key is gone. Its schedules stop with it (`key_gone`). A failure here does not undo the revoke: the next
         // firing of each finds no key and stops its schedule itself.
         self.stop_schedules_of_key(who.user(), id).await;
@@ -538,6 +600,12 @@ impl<P: Ports> App<P> {
     /// [`ApiKeyAuthError::Invalid`] for a token that is no good key; [`ApiKeyAuthError::Unavailable`] when the
     /// store fails.
     pub async fn authenticate_api_key(&self, token: &str) -> Result<Principal, ApiKeyAuthError> {
+        let result = self.check_api_key(token).await;
+        self.count_key_auth(&result);
+        result
+    }
+
+    async fn check_api_key(&self, token: &str) -> Result<Principal, ApiKeyAuthError> {
         let Some(settings) = self.cfg.api_keys.as_ref() else {
             return Err(ApiKeyAuthError::Invalid);
         };

@@ -196,6 +196,40 @@ pub(crate) fn render_schedules(stats: &orch_app::ScheduleStats) -> String {
             reason.as_str()
         ));
     }
+    out.push_str(&format!(
+        "# HELP schedules_fired_total Firings of schedules whose message was accepted by this process.\n\
+         # TYPE schedules_fired_total counter\n\
+         schedules_fired_total {}\n",
+        stats.fired
+    ));
+    out
+}
+
+/// What this process counts of API keys: `api_keys_created_total{roles_mode}` (`snapshot`, `follow`),
+/// `api_keys_revoked_total` (keys their maker revoked) and `api_key_auth_total{result}` (`ok`, `invalid`,
+/// `unavailable`: bearers shaped like a key that were checked). No key, person or scope is a label.
+pub(crate) fn render_api_keys(stats: &orch_app::ApiKeyStats) -> String {
+    let mut out = String::from(
+        "# HELP api_keys_created_total API keys made by this process, by roles mode.\n\
+         # TYPE api_keys_created_total counter\n",
+    );
+    for (mode, n) in stats.created {
+        out.push_str(&format!(
+            "api_keys_created_total{{roles_mode=\"{}\"}} {n}\n",
+            mode.as_str()
+        ));
+    }
+    out.push_str(&format!(
+        "# HELP api_keys_revoked_total API keys revoked by their maker through this process.\n\
+         # TYPE api_keys_revoked_total counter\n\
+         api_keys_revoked_total {}\n\
+         # HELP api_key_auth_total API key bearers checked by this process, by result.\n\
+         # TYPE api_key_auth_total counter\n",
+        stats.revoked
+    ));
+    for (result, n) in stats.auth {
+        out.push_str(&format!("api_key_auth_total{{result=\"{result}\"}} {n}\n"));
+    }
     out
 }
 
@@ -359,6 +393,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_retention(&state.app.retention_stats()));
             text.push_str(&render_answer_reports(&state.app.answer_report_stats()));
             text.push_str(&render_schedules(&state.app.schedule_stats()));
+            text.push_str(&render_api_keys(&state.app.api_key_stats()));
             text.push_str(&render_clients(&state.app.client_stats()));
             text.push_str(&render_tier(&state.app.tier_stats()));
             text.push_str(&render_child_sessions(&state.app.child_session_stats()));
@@ -565,6 +600,7 @@ thread_purges_pending 3
         let text = render_schedules(&orch_app::ScheduleStats {
             stopped: StoppedReason::ALL.map(|r| (r, r.index() as u64)),
             held: FiringRefusal::ALL.map(|r| (r, 10 + r.index() as u64)),
+            fired: 7,
         });
         assert_eq!(
             text,
@@ -580,7 +616,35 @@ thread_purges_pending 3
              schedules_held_total{reason=\"roles_stale\"} 11\n\
              schedules_held_total{reason=\"allowance\"} 12\n\
              schedules_held_total{reason=\"agent_unavailable\"} 13\n\
-             schedules_held_total{reason=\"other\"} 14\n"
+             schedules_held_total{reason=\"other\"} 14\n\
+             # HELP schedules_fired_total Firings of schedules whose message was accepted by this process.\n\
+             # TYPE schedules_fired_total counter\n\
+             schedules_fired_total 7\n"
+        );
+    }
+
+    #[test]
+    fn the_api_key_counters_list_every_label_and_name_nobody() {
+        use orch_ports::ApiKeyRolesMode;
+        let text = render_api_keys(&orch_app::ApiKeyStats {
+            created: [(ApiKeyRolesMode::Snapshot, 4), (ApiKeyRolesMode::Follow, 2)],
+            revoked: 1,
+            auth: [("ok", 9), ("invalid", 3), ("unavailable", 0)],
+        });
+        assert_eq!(
+            text,
+            "# HELP api_keys_created_total API keys made by this process, by roles mode.\n\
+             # TYPE api_keys_created_total counter\n\
+             api_keys_created_total{roles_mode=\"snapshot\"} 4\n\
+             api_keys_created_total{roles_mode=\"follow\"} 2\n\
+             # HELP api_keys_revoked_total API keys revoked by their maker through this process.\n\
+             # TYPE api_keys_revoked_total counter\n\
+             api_keys_revoked_total 1\n\
+             # HELP api_key_auth_total API key bearers checked by this process, by result.\n\
+             # TYPE api_key_auth_total counter\n\
+             api_key_auth_total{result=\"ok\"} 9\n\
+             api_key_auth_total{result=\"invalid\"} 3\n\
+             api_key_auth_total{result=\"unavailable\"} 0\n"
         );
     }
 
