@@ -59,7 +59,7 @@ not a local one.
   It checks the AG-UI cards and `vymalo.member`. Not covered: `read_thread` and the summary (see `team-lead-e2e.sh`). How-to: `docs/guides/run-a-team-chat-locally.md`.
 - `team-lead-e2e.sh` — the lead of a team reads its thread, ADR 0074. `team-lead` is a folder agent on a scripted model (`mock-team-lead`, `dev/wiremock/model/mappings/team-lead.json`, plain and SSE twin). As `team@example.com` the script saves the preset `lead-reads` (lead `team-lead`, member `mock-team-writer` with no turn) and starts a chat with it.
   `[mock:team-read]` makes the lead call `read_thread` (`include: steps`) 30 times: 60 `agent_step` events, the thread ends `done`, the model's journal shows a page of `pieces`.
-  `[mock:team-summary]` makes it ask for the summary: the log has 50 events or more, so one `team_summary` event is written (from 1 to a multiple of 50, the text of `mock-description`) and the tool result and the lead's words say it.
+  `[mock:team-summary]` makes it ask for the summary. The log has 50 events or more. So one `team_summary` event is written, from 1 to a multiple of 50, with the text of `mock-description`. The tool result and the lead's words say the same text.
 
 ## Commands
 

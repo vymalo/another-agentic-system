@@ -143,7 +143,7 @@ dev/team-lead-e2e.sh
 It saves the preset `lead-reads`, with the lead `lead` (agent `team-lead`) and the member `helper`, and starts a chat with it. Two messages follow:
 
 1. A message with `[mock:team-read]`. The lead reads the steps of the thread 30 times with `read_thread` (`include: "steps"`), one call a turn. Each call is a tool step, which is two `agent_step` events, so the log passes 60 events. The lead says how many times it read, and the thread ends `done`.
-2. A message with `[mock:team-summary]`. The lead calls `read_thread` with `include: "summary"`. The log has 50 events or more, so the orchestrator asks its `description` model, which answers "Mock thread description.", and writes a `team_summary` event for the range from event 1 to the last multiple of 50. The lead's words repeat the text ([Reading a team's thread](../api/team-reading-v1.md#the-summary)).
+2. A message with `[mock:team-summary]`. The lead calls `read_thread` with `include: "summary"`. The log has 50 events or more. So the orchestrator asks its `description` model, which answers "Mock thread description." It writes a `team_summary` event for the range from event 1 to the last multiple of 50. The lead's words repeat the text ([Reading a team's thread](../api/team-reading-v1.md#the-summary)).
 
 The script reads the model's journal to check that each result went back to the lead: a page of `pieces`, then the summary. Read the same events by hand:
 
@@ -154,7 +154,7 @@ rpc_cat exportThread threadId="$THREAD" | jq -c '.events[] | select(.kind == "te
 ## What this example does not show
 
 - **The members' own tokens.** Only the lead's agent may call the team tools today. The member `helper` gets no turn.
-- **A summary the model wrote.** The model behind the summary is the stack's script, so its text is fixed.
+- **A summary the model wrote.** The model behind the summary is the stack's script, so its text never changes.
 
 ## Clean up
 
