@@ -357,6 +357,7 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
       name: "CI pipeline",
       scopes: ["agent.read", "thread.read"],
       expiresInDays: 90,
+      roles: "snapshot",
     });
 
     // masked until revealed
@@ -387,6 +388,71 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
     expect(JSON.stringify(action)).not.toContain(KEY);
     // gone from the card, and from the page
     expect(document.body.textContent).not.toContain(KEY);
+  });
+
+  it("offers the two roles modes as labelled radios, snapshot first and chosen, and sends the one picked", async () => {
+    client.POST.mockResolvedValue(answer(201, { ...MADE, rolesMode: "follow" }));
+    await draw(REQUEST);
+    const group = screen.getByRole("radiogroup", { name: "Which of your roles the key uses" });
+    expect(group).toBeTruthy();
+    const snapshot = screen.getByLabelText(/The roles you hold today/) as HTMLInputElement;
+    const follow = screen.getByLabelText(
+      /The roles you hold each time it is used/,
+    ) as HTMLInputElement;
+    expect(snapshot.checked).toBe(true);
+    expect(follow.checked).toBe(false);
+    // each choice says what it means, and the input points at those words
+    expect(snapshot.getAttribute("aria-describedby")).toBeTruthy();
+    expect(
+      document.getElementById(follow.getAttribute("aria-describedby") ?? "")?.textContent,
+    ).toMatch(/loses it too/);
+    fireEvent.click(follow);
+    expect(follow.checked).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
+    });
+    await waitFor(() => expect(client.POST).toHaveBeenCalledTimes(1));
+    expect(client.POST.mock.calls[0]?.[1].body.roles).toBe("follow");
+    expect((await screen.findByText(/Follows your roles/)).getAttribute("data-slot")).toBe(
+      "api-key-mode",
+    );
+  });
+
+  it("says in plain words that this deployment cannot follow roles", async () => {
+    client.POST.mockResolvedValue(
+      refused(422, {
+        title: "Unprocessable",
+        detail: "no roles claim",
+        code: "follow_roles_unavailable",
+      }),
+    );
+    await draw(REQUEST);
+    fireEvent.click(screen.getByLabelText(/The roles you hold each time it is used/));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toContain("cannot follow your roles"),
+    );
+  });
+
+  it("lists the keys the person has with each one's mode in words", async () => {
+    client.GET.mockResolvedValue(
+      answer(200, {
+        keys: [
+          { ...MADE, id: "k1", name: "Old one", rolesMode: "snapshot" },
+          { ...MADE, id: "k2", name: "Pipeline", rolesMode: "follow" },
+        ],
+      }),
+    );
+    await draw(REQUEST);
+    const list = await screen.findByRole("heading", { name: "Your keys" });
+    expect(list).toBeTruthy();
+    const modes = Array.from(document.querySelectorAll('[data-slot="key-mode"]')).map(
+      (n) => n.textContent,
+    );
+    expect(modes[0]).toContain("Keeps your roles from when it was made");
+    expect(modes[1]).toContain("Follows your roles");
   });
 
   it("shows a refusal in the problem's words and makes no receipt", async () => {

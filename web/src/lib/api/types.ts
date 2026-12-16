@@ -95,6 +95,7 @@ export type ApiBranchPoint = ApiBranches["points"][number];
 export type ApiAgent = Absent<M.Agent>;
 export type ApiMention = Mention;
 export type ApiMe = Absent<M.Me>;
+export type ApiKeyView = Absent<M.ApiKeyView>;
 export type ApiPermission = Absent<M.Permission>;
 /** What erasing the caller's own account says it did and could not do (`deleteAccount`, ADR 0098). */
 export type ApiAccountErased = Absent<M.AccountErased>;

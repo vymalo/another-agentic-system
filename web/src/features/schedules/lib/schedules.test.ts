@@ -9,6 +9,7 @@ import {
   forAgent,
   instantOf,
   isSpent,
+  noticeOf,
   type ScheduleFields,
   stoppedWords,
   threadPath,
@@ -173,6 +174,45 @@ describe("how a schedule is told", () => {
     expect(stoppedWords(schedule())).toBeNull();
     expect(threadPath(schedule())).toBeNull();
     expect(threadPath(schedule({ threadId: "t 1/2" }))).toBe("/threads/t%201%2F2");
+  });
+
+  it("says why a schedule is stopped, held or skipped, and what the person can do", () => {
+    expect(noticeOf(schedule())).toBeNull();
+    const stopped = noticeOf(
+      schedule({
+        state: "stopped",
+        stoppedReason: "key_expired",
+        stoppedAt: "2026-12-06T08:00:00Z",
+      }),
+    );
+    expect(stopped).toMatchObject({ tone: "stopped", word: "Stopped", at: "2026-12-06T08:00:00Z" });
+    expect(stopped?.reason).toBe("The API key that made it expired.");
+    expect(stopped?.advice).toContain("Delete it");
+    // a reason this build does not know is still said, never blank
+    expect(noticeOf(schedule({ state: "stopped", stoppedReason: "new_one" }))?.reason).toContain(
+      "no longer has the right",
+    );
+    const blocked = noticeOf(
+      schedule({ lastRefusal: "blocked", lastRefusalAt: "2026-12-07T08:00:00Z" }),
+    );
+    expect(blocked).toMatchObject({ tone: "held", word: "Held" });
+    expect(blocked?.advice).toContain("once, late");
+    const stale = noticeOf(
+      schedule({ lastRefusal: "roles_stale", credential: { kind: "api_key", id: "k" } }),
+    );
+    expect(stale?.reason).toContain("key that made it follows your roles");
+    expect(stale?.advice).toContain("Sign in");
+    expect(noticeOf(schedule({ lastRefusal: "allowance" }))).toMatchObject({ tone: "skipped" });
+    // a refusal older than the last firing was answered by it
+    expect(
+      noticeOf(
+        schedule({
+          lastRefusal: "blocked",
+          lastRefusalAt: "2026-12-01T08:00:00Z",
+          lastFired: "2026-12-07T08:00:00Z",
+        }),
+      ),
+    ).toBeNull();
   });
 
   it("narrows to one agent", () => {
