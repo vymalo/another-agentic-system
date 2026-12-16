@@ -44,6 +44,10 @@
 //! (`blocked`) and a `follow` key whose maker was not seen lately (`roles_stale`): both of these wait with no claim.
 //! The counters `schedules_stopped_total{reason}` and `schedules_held_total{reason}` count them.
 //!
+//! A held (`blocked`, `roles_stale`) `at` schedule fires late, but at most 24 hours after its time
+//! ([`orch_core::schedule::AT_MAX_LATENESS`]); later than that it is spent without firing, and `lastRefusal` keeps the
+//! reason it was held. The next firing that succeeds clears `lastRefusal`.
+//!
 //! # Firing
 //!
 //! [`App::fire_due_schedules`] reads what is due, and for each: [`orch_core::schedule::due`] says
@@ -52,6 +56,10 @@
 //! schedule's thread **exactly as if the person had sent it**, with the origin
 //! [`Origin::Schedule`]. A firing that comes late (the orchestrator was down) fires once and arms
 //! the first time after now: missed slots are not replayed.
+//!
+//! The claim marks the firing **in flight** until its message is written ([`ScheduleStore::end_firing`]). The erase of an
+//! account stops the person's schedules and then refuses (`account_busy`) while a firing is in flight, so a firing claimed
+//! just before the stop cannot write its thread after the erase's thread step.
 //!
 //! [`App::fire_into_thread`] is the one place a firing of the **orchestrator's** clock becomes a
 //! message.
@@ -73,7 +81,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use orch_core::report;
-use orch_core::schedule::{Due, due};
+use orch_core::schedule::{Due, due, too_late_to_fire};
 use orch_core::{
     AgentId, AgentTarget, FiringRefusal, Input, KnownExtension, Origin, Schedule,
     ScheduleCredential, ScheduleId, ScheduleRefusal, ScheduleSource, StoppedReason, ThreadId,
@@ -361,6 +369,11 @@ impl<P: Ports> App<P> {
                 }
                 Gate::Hold(reason) => {
                     self.hold_firing(&schedule, armed, reason, now).await;
+                    // a held `at` schedule fires late, but not more than a day: after that it is spent with no firing
+                    // (`lastRefusal` keeps the reason it was held)
+                    if too_late_to_fire(&schedule.spec.timetable, armed, now) {
+                        self.spend_late(&schedule, armed).await;
+                    }
                     continue;
                 }
                 Gate::Skip => continue,
@@ -380,7 +393,18 @@ impl<P: Ports> App<P> {
                 }
             };
             let key = format!("schedule:{}:{}", claimed.id, armed.as_second());
-            match self.fire_as(&who, &claimed, &key).await {
+            let outcome = self.fire_as(&who, &claimed, &key).await;
+            // The claim marked the firing in flight: it ends here, whatever the outcome. A firing that succeeded clears
+            // `lastRefusal`. A store that fails leaves the mark to run out (the lease).
+            if let Err(e) = self
+                .ports()
+                .store()
+                .end_firing(&claimed.id, outcome.is_ok())
+                .await
+            {
+                tracing::warn!(schedule = %claimed.id, error = %report(&e), "the end of a firing could not be noted");
+            }
+            match outcome {
                 Ok(()) => fired += 1,
                 // at most once: the claim has moved the schedule on, and the next time is armed
                 Err(e) => {
@@ -401,6 +425,28 @@ impl<P: Ports> App<P> {
             }
         }
         fired
+    }
+
+    /// Spends a held `at` schedule that is too late, with no firing. Best effort: a store that fails leaves it armed
+    /// and held, and the next pass tries again.
+    async fn spend_late(&self, schedule: &Schedule, armed: Timestamp) {
+        match self
+            .ports()
+            .store()
+            .spend_unfired(&schedule.id, armed)
+            .await
+        {
+            Ok(true) => tracing::info!(
+                schedule = %schedule.id,
+                "a held one-time schedule was spent without firing: it was more than a day late"
+            ),
+            Ok(false) | Err(ScheduleStoreError::Unsupported) => {}
+            Err(e) => tracing::warn!(
+                schedule = %schedule.id,
+                error = %report(&e),
+                "a late held schedule could not be spent; the next pass tries again"
+            ),
+        }
     }
 
     /// The credential and the kill switch of a firing, before the claim: [`firing_gate`](Self::firing_gate), then
@@ -538,6 +584,8 @@ impl<P: Ports> App<P> {
     ///
     /// # Errors
     /// [`AppError::Store`] when the store cannot be reached: the erase stops, with nothing erased.
+    /// [`AccountRefusal::Busy`] while a firing claimed before the stop has not yet written its thread message: it is
+    /// seen by the claim's in-flight mark, so it cannot write after the erase's thread step. Try again.
     pub(crate) async fn stop_schedules_of_person(&self, owner: &UserId) -> Result<u64, AppError> {
         let now = self.ports().clock().now();
         match self
@@ -558,6 +606,23 @@ impl<P: Ports> App<P> {
                         reason = StoppedReason::PersonErased.as_str(),
                         "the schedules of an account being erased stopped"
                     );
+                }
+                // the stop is done: a firing claimed before it is marked in flight, one after it loses its claim
+                let running = match self
+                    .ports()
+                    .store()
+                    .firings_in_flight(owner, self.ports().clock().now())
+                    .await
+                {
+                    Ok(running) => running,
+                    Err(ScheduleStoreError::Unsupported) => 0,
+                    Err(e) => return Err(AppError::Store(StoreError::unavailable(e))),
+                };
+                if running > 0 {
+                    return Err(crate::AccountRefusal::Busy {
+                        running: usize::try_from(running).unwrap_or(usize::MAX),
+                    }
+                    .into());
                 }
                 Ok(n)
             }
