@@ -115,7 +115,7 @@ The caller needs `thread.write` and `agent.invoke` over the agent, as for a mess
 
 ## The web screen
 
-The web's **My schedules** page (in the account menu) lists a person's schedules and narrows them to one agent. It adds one from an agent, a prompt, and a cron with a zone or one instant. It deletes one after a confirmation. Each refusal appears beside its field, chosen by its `code` and `at`. A schedule with a thread links to it.
+The web's **My schedules** page (in the account menu) lists a person's schedules and narrows them to one agent. It adds one from an agent, a prompt, and a cron with a zone or one instant. It deletes one after a confirmation. Each refusal appears beside its field, chosen by its `code` and `at`. A schedule with a thread links to it. An `at` schedule that has fired says "Done, it fired once". A stopped schedule says "Never: it is stopped" for its next time. A note under a schedule says what is not as it was set, with the word and an icon, never a color alone: **Stopped** with the `stoppedReason` in words and that it never sends again, **Held** (`blocked`, `roles_stale`) with what the person can do, and **Skipped** (`allowance`, `agent_unavailable`, `other`) when the last time was lost. A refusal older than the last firing is not shown.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-page.png">
@@ -130,6 +130,13 @@ The web's **My schedules** page (in the account menu) lists a person's schedules
 </picture>
 
 *A refusal under its field, from the web's mock server.*
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-schedules-stopped-and-held.png">
+  <img src="../../web/e2e/__screens__/desktop-light-schedules-stopped-and-held.png" alt="The My schedules page with three notes: a schedule that is Stopped because the API key that made it was revoked, one that is Held because the account is paused, and one that is Held because the app has not seen the person signed in lately, each with what the person can do." width="720">
+</picture>
+
+*A stopped schedule with its reason, and two held ones, from the web's mock server.*
 
 The thread labels a message that a schedule sent with a small **Scheduled** badge. The web reads `metadata["vymalo.origin"] = "schedule"` on the message's `TEXT_MESSAGE_START`. The orchestrator's AG-UI projection writes that member for a message a schedule fired, and for an MCP client's (`mcp`); the chat's have none.
 
