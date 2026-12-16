@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.46.0](https://github.com/vymalo/another-agentic-system/compare/v0.45.0...v0.46.0) (2026-12-16)
+
+
+### Features
+
+* **orchestrator:** a metrics reference page; counters for API keys and schedule firings ([#1109](https://github.com/vymalo/another-agentic-system/issues/1109)) ([5a0d876](https://github.com/vymalo/another-agentic-system/commit/5a0d876412af856bb175e9e9357adacf790e7f02))
+* **orchestrator:** push an idle team and run the gate when it pushed work ([#1101](https://github.com/vymalo/another-agentic-system/issues/1101)) ([ec52990](https://github.com/vymalo/another-agentic-system/commit/ec52990b54007e5bc182a03a7adba3a7ac0ea363))
+* **orchestrator:** skip the stale slot after a lift, pause agent schedules on a block, show the block message (sys[#295](https://github.com/vymalo/another-agentic-system/issues/295)) ([#1087](https://github.com/vymalo/another-agentic-system/issues/1087)) ([be83a1d](https://github.com/vymalo/another-agentic-system/commit/be83a1d6898ae2cc4a2dffa6891054373fbc235d))
+* **web:** a keys page with revoke; name the stale-roles limit ([#1113](https://github.com/vymalo/another-agentic-system/issues/1113)) ([39d523e](https://github.com/vymalo/another-agentic-system/commit/39d523e4f56030b1950472aeb3146ef841a6d592))
+
+
+### Bug Fixes
+
+* **agui-projection:** draw a team's settling note as the orchestrator's, not as an extra lead ([#1108](https://github.com/vymalo/another-agentic-system/issues/1108)) ([0486639](https://github.com/vymalo/another-agentic-system/commit/0486639e416ee480429d595217e71e7aebb47e4b))
+
+
+### Documentation
+
+* **dev:** a team lead that reads its thread and its summary on the local stack ([#1112](https://github.com/vymalo/another-agentic-system/issues/1112)) ([41f057d](https://github.com/vymalo/another-agentic-system/commit/41f057dc205101c274d2fc4fabcda742e8f56025))
+
+
+### Build System
+
+* **orchestrator:** build orch-rpc at opt-level 1 in debug ([#1107](https://github.com/vymalo/another-agentic-system/issues/1107)) ([2fb03aa](https://github.com/vymalo/another-agentic-system/commit/2fb03aa91d97f6bb308a932736a8b946bc8c4925))
+
 ## [0.45.0](https://github.com/vymalo/another-agentic-system/compare/v0.44.0...v0.45.0) (2026-12-16)
 
 
