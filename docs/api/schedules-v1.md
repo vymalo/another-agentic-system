@@ -39,7 +39,7 @@ The first firing makes the thread. Every later firing goes into it, so the perso
 
 A firing has no credential of its own. It reads the one the schedule was made with (`credential`).
 
-- **`person`**: the schedule is allowed what the person's roles at creation are allowed under the deployment's policy of the day. A person who loses a role at the identity provider keeps their schedules until they delete them.
+- **`person`**: the schedule **follows the person**. Its ceiling is the roles it was made with. A firing is allowed the roles of the ceiling that the person holds **now**, under the deployment's policy of the day. That is never more than they had when they made it, and never more than they have today. Roles come from the person's last call with their own credential, as for a key that follows its maker. A person who loses a role loses it on their schedules at their next call. A schedule that then lacks `thread.write` or `agent.invoke` stops (`permission_lost`). A person not seen within `auth.followRoles.maxAgeHours` holds their schedules: nothing is claimed, and each fires once, late, after a sign-in. A deployment that records no roles (no `auth.jwt.rolesClaim`) has the ceiling alone.
 - **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A key that is revoked or expired stops the schedule ([Stopping](schedules-v1/stopping.md)).
 
 **A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late.
@@ -109,6 +109,7 @@ A rule of the schedule is **422** with a `code` and `at`, the field of the reque
 | `agent_schedules_not_offered` | `source` | `source: "agent"` for an agent whose card does not list `schedules/v1`, or a delete at one that no longer does |
 | `agent_refused` | `timetable` | the agent refused the schedule for a reason of its own |
 | `schedule_outlives_key` | `timetable` | the schedule is made with an API key and its first time is at or after the key's expiry |
+| `agent_schedules_not_for_keys` | `source` | `source: "agent"` with an API key. The agent keeps the clock of such a schedule, so a key's schedule is always the orchestrator's. Leave `source` out |
 
 The caller needs `thread.write` and `agent.invoke` over the agent, as for a message (403 otherwise). A person who holds 50 schedules gets **409 `too_many_schedules`**. A request that is not the JSON of the route, or whose `source` is neither `orchestrator` nor `agent`, is 400.
 

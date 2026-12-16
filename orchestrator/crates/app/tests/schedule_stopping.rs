@@ -175,6 +175,8 @@ async fn revoking_a_key_stops_its_schedules_and_the_next_time_passes_with_no_mes
     );
     let of_other_key = f.app.create_schedule(&other_key, daily()).await.unwrap();
     let by_person = f.app.create_schedule(&ana(), daily()).await.unwrap();
+    // the person was seen: a person-made schedule follows the person
+    f.app.record_person_roles(&ana()).await;
     let due = a.next_due.unwrap();
 
     f.app
@@ -283,6 +285,8 @@ async fn a_maker_who_lost_agent_invoke_stops_the_schedule_as_permission_lost() {
 async fn a_person_made_schedule_whose_roles_lost_agent_invoke_stops_as_permission_lost() {
     let f = fixture();
     let s = f.app.create_schedule(&ana(), daily()).await.unwrap();
+    // the person was seen (a person-made schedule follows the person, and holds for one not seen lately)
+    f.app.record_person_roles(&ana()).await;
     // the deployment's policy of the day no longer lets the role invoke agents
     let later = f.world.app_with(config(
         &f.keys,
