@@ -209,3 +209,10 @@ rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "
 x509-cert = { version = "0.2", default-features = false }
 # A TLS listener for the provisioner's mTLS test only, on the workspace's rustls (aws-lc-rs).
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs"] }
+
+# The generated dispatcher of `orch-rpc` (`rpc_dispatch_inner`, one `match` arm per procedure) has a frame of about 600 KiB in
+# an unoptimised build, which grows by about 6 KiB with each procedure. Optimising this one crate keeps that frame small on a
+# worker's 2 MiB stack (ADR 0125; `crates/rpc/tests/stack_headroom.rs` stays the guard). The `test` profile inherits `dev`.
+# The release build, and so the image the e2e stack runs, is already optimised.
+[profile.dev.package.orch-rpc]
+opt-level = 1
