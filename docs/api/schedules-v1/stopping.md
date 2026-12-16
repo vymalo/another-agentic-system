@@ -9,17 +9,17 @@ A schedule is `active` or `stopped`. It stops when its **authority** ends, never
 | `key_gone` | The API key that made the schedule was revoked. The revoke stops the key's schedules in the same call. If that step fails, the next firing finds no key and stops the schedule itself |
 | `key_expired` | A firing finds the key past its expiry |
 | `permission_lost` | The firing's message is refused as forbidden: the credential no longer holds `thread.write`, or `agent.invoke` over the agent |
-| `person_erased` | The person erased their account. The erase stops all their schedules first, before anything is erased, so a firing in flight makes no thread after it. The schedules are then deleted, at the agent first |
+| `person_erased` | The person erased their account. The erase stops all their schedules first, before anything is erased, so a firing in flight makes no thread after it: the erase is refused as busy while a firing claimed before the stop has not written its message. The schedules are then deleted, at the agent first |
 
-A refusal of the moment never stops a schedule. It sets `lastRefusal`:
+A refusal of the moment never stops a schedule. It sets `lastRefusal`, and the next firing that succeeds clears it:
 
 | `lastRefusal` | The firing | The slot |
 |---|---|---|
 | `allowance` | refused after the claim: the person's allowance is spent | lost, and the next time is armed |
 | `agent_unavailable` | refused after the claim: the agent could not be reached | lost, and the next time is armed |
 | `other` | refused after the claim for another reason, such as a store | lost, and the next time is armed |
-| `blocked` | held before the claim: the kill switch holds the person. An `admin` is never held. A person is judged by the roles the schedule has now | kept: it fires once, late, after the lift. A spent `at` schedule is not spent by a hold |
-| `roles_stale` | held before the claim: the person, or the maker of a key that follows them, was not seen within `auth.followRoles.maxAgeHours` | kept: it fires once, late, when the person is seen |
+| `blocked` | held before the claim: the kill switch holds the person. An `admin` is never held. A person is judged by the roles the schedule has now | kept: it fires once, late, after the lift. A held `at` schedule is not spent by the hold, but one more than 24 hours past its time is spent without firing: `nextDue` goes, `lastFired` stays empty and `lastRefusal` keeps this reason |
+| `roles_stale` | held before the claim: the person, or the maker of a key that follows them, was not seen within `auth.followRoles.maxAgeHours` | kept: it fires once, late, when the person is seen. The same 24-hour limit holds for an `at` schedule |
 
 Two workers never both fire a schedule, and none fires a stopped one. The claim wins only while the schedule is `active` and still armed for the time the worker read. A worker may read a schedule as due and find it stopped before its claim. It does not fire it.
 
@@ -65,11 +65,11 @@ sequenceDiagram
   else the key is expired
     W->>S: stop, key_expired (no claim, no message)
   else the person, or the maker of a follow key, was not seen lately
-    W->>S: record lastRefusal roles_stale (no claim)
+    W->>S: record lastRefusal roles_stale (no claim, and an at schedule over 24 hours late is spent unfired)
   else the person is blocked and not an admin
-    W->>S: record lastRefusal blocked (no claim)
+    W->>S: record lastRefusal blocked (no claim, and an at schedule over 24 hours late is spent unfired)
   else the credential is good
-    W->>S: claim, only while active and armed for the time read
+    W->>S: claim, only while active and armed for the time read (marks the firing in flight)
     alt lost the race, or stopped meanwhile
       S-->>W: nothing, do not fire
     else claimed
@@ -79,7 +79,7 @@ sequenceDiagram
       else allowance spent, agent down or another refusal
         W->>S: record lastRefusal, the next time is armed
       else sent
-        O-->>W: applied
+        O-->>W: applied, lastRefusal cleared
       end
     end
   end
@@ -87,7 +87,7 @@ sequenceDiagram
 
 ## The erase of an account
 
-`eraseAccount` stops every schedule of the person (`person_erased`) before it erases anything. A firing that read its schedule earlier loses its claim, because the claim wins only while the schedule is `active`, and makes no thread. Step 3 of the erase then deletes the schedules. If the store cannot stop them, the erase stops with nothing erased.
+`eraseAccount` stops every schedule of the person (`person_erased`) before it erases anything. A firing that read its schedule earlier loses its claim, because the claim wins only while the schedule is `active`, and makes no thread. The claim marks a firing in flight, in the same statement, until its message is written. If its worker dies, the mark ends after two minutes. The erase checks the marks after the stop. While one is left, the erase is refused as busy (`account_busy`, the answer for a thread that works), with nothing erased. The person tries again a moment later, and the erase then deletes the thread that firing wrote. Step 3 of the erase then deletes the schedules. If the store cannot stop them, the erase stops with nothing erased.
 
 ## A stopped schedule the agent keeps
 

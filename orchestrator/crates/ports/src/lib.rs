@@ -242,7 +242,7 @@ pub use registry::{
     RegistryError, STATIC_SOURCE, SourceStatus,
 };
 pub use route::ByTransport;
-pub use schedules::{ScheduleStore, ScheduleStoreError};
+pub use schedules::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
 pub use search::{
     MatchedMessage, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,
     SearchRows, ThreadSearch,

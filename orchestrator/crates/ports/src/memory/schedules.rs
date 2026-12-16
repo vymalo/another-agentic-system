@@ -8,7 +8,7 @@ use orch_core::{
 };
 
 use super::MemoryStore;
-use crate::{ScheduleStore, ScheduleStoreError};
+use crate::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
 
 /// Every person's schedules, ordered by id.
 #[derive(Debug, Default)]
@@ -16,6 +16,8 @@ pub(super) struct ScheduleShelf {
     rows: BTreeMap<ScheduleId, Schedule>,
     /// The stopped schedules whose copy at the agent was deleted.
     reaped: std::collections::BTreeSet<ScheduleId>,
+    /// The claimed firings not yet ended, by the instant their lease runs out.
+    in_flight: BTreeMap<ScheduleId, Timestamp>,
 }
 
 impl ScheduleStore for MemoryStore {
@@ -110,7 +112,59 @@ impl ScheduleStore for MemoryStore {
             }
             row.next_due = next;
             row.last_fired = Some(fired);
-            Some(row.clone())
+            let claimed = row.clone();
+            let lease = fired.checked_add(FIRING_LEASE).unwrap_or(fired);
+            shelf.in_flight.insert(id.clone(), lease);
+            Some(claimed)
+        }))
+    }
+
+    async fn end_firing(
+        &self,
+        id: &ScheduleId,
+        succeeded: bool,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            shelf.in_flight.remove(id);
+            match shelf.rows.get_mut(id) {
+                Some(row) => {
+                    if succeeded {
+                        row.last_refusal = None;
+                    }
+                    true
+                }
+                None => false,
+            }
+        }))
+    }
+
+    async fn firings_in_flight(
+        &self,
+        owner: &UserId,
+        now: Timestamp,
+    ) -> Result<u64, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            shelf
+                .in_flight
+                .iter()
+                .filter(|(id, until)| {
+                    **until > now && shelf.rows.get(*id).is_some_and(|s| &s.owner == owner)
+                })
+                .count() as u64
+        }))
+    }
+
+    async fn spend_unfired(
+        &self,
+        id: &ScheduleId,
+        armed: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| match shelf.rows.get_mut(id) {
+            Some(row) if row.state.is_active() && row.next_due == Some(armed) => {
+                row.next_due = None;
+                true
+            }
+            _ => false,
         }))
     }
 
