@@ -435,6 +435,9 @@ pub struct Projector {
     invocation: Option<Invocation>,
     /// The verifier's invocation, while a verification waits for its verdict.
     verifier: Option<Invocation>,
+    /// The ids the verifier's invocations had, so a later one never reuses one (AG-UI: a
+    /// `SUBAGENT_STARTED` id names one invocation).
+    verifier_ids: BTreeSet<String>,
     /// The invocation that suspended and will reappear when the thread continues.
     suspended: Option<SubagentRunId>,
     open_text: Option<OpenText>,
@@ -659,6 +662,7 @@ impl Projector {
             run: None,
             invocation: None,
             verifier: None,
+            verifier_ids: BTreeSet::new(),
             suspended: None,
             open_text: None,
             texts: BTreeMap::new(),
@@ -2034,8 +2038,18 @@ impl Projector {
             .verifier
             .as_ref()
             .map_or_else(|| "verifier".to_owned(), ToString::to_string);
+        // `verification` does not count a verification that never started (a job a person is
+        // stopping is not judged), so a later attempt can have the same number: the id then
+        // takes a suffix, and stays the same for every replica and replay of the log.
+        let base = format!("sub-verify-{}", self.verification.max(1));
+        let mut id = base.clone();
+        let mut again = 1_u32;
+        while !self.verifier_ids.insert(id.clone()) {
+            again += 1;
+            id = format!("{base}-{again}");
+        }
         let inv = Invocation {
-            id: SubagentRunId::new(format!("sub-verify-{}", self.verification.max(1))),
+            id: SubagentRunId::new(id),
             name,
             actor,
             at: self.now.clone(),

@@ -9,12 +9,12 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{
-    AccountEraseSettings, AgentScope, ApiKeyRequest, ApiKeySettings, AppConfig, AppError,
-    KillSwitchSettings, NewSchedule, Permission, PersonRolesSettings, Policy, RoleGrant,
+    AccountEraseSettings, AccountRefusal, AgentScope, ApiKeyRequest, ApiKeySettings, AppConfig,
+    AppError, KillSwitchSettings, NewSchedule, Permission, PersonRolesSettings, Policy, RoleGrant,
     TimetableInput,
 };
 use orch_core::{
@@ -113,6 +113,49 @@ impl PersonRoles for Gated {
     }
 
     async fn erase_person(&self, person: &UserId) -> Result<u64, PersonRolesError> {
+        self.inner.erase_person(person).await
+    }
+}
+
+/// A kill-switch store whose `call`th `is_blocked` waits at a gate. A firing asks once before its claim and once as it
+/// writes its message, so parking on the second call parks a firing **between its claim and its write**.
+#[derive(Clone)]
+struct GatedBlocks {
+    inner: MemoryPersonBlocks,
+    calls: Arc<AtomicUsize>,
+    park_on: usize,
+    parked: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl orch_ports::PersonBlocks for GatedBlocks {
+    async fn block(&self, block: &orch_ports::NewBlock) -> Result<bool, orch_ports::BlockError> {
+        self.inner.block(block).await
+    }
+
+    async fn is_blocked(&self, person: &UserId) -> Result<bool, orch_ports::BlockError> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) + 1 == self.park_on {
+            self.parked.notify_one();
+            self.release.notified().await;
+        }
+        self.inner.is_blocked(person).await
+    }
+
+    async fn lift(
+        &self,
+        person: &UserId,
+        by: &UserId,
+        at: Timestamp,
+        reason: &str,
+    ) -> Result<bool, orch_ports::BlockError> {
+        self.inner.lift(person, by, at, reason).await
+    }
+
+    async fn list(&self) -> Result<Vec<orch_ports::Block>, orch_ports::BlockError> {
+        self.inner.list().await
+    }
+
+    async fn erase_person(&self, person: &UserId) -> Result<u64, orch_ports::BlockError> {
         self.inner.erase_person(person).await
     }
 }
@@ -281,6 +324,8 @@ async fn a_person_not_seen_past_the_max_age_holds_the_schedule_with_no_claim_unt
     let got = read(&f, &ana(), &s).await;
     assert!(got.thread.is_some());
     assert!(got.next_due.unwrap() > due + days(1));
+    // the firing that succeeded clears the refusal that held the one before
+    assert_eq!(got.last_refusal, None);
     assert_eq!(f.app.fire_due_schedules(due + days(1), 10).await, 0);
 }
 
@@ -318,8 +363,9 @@ async fn a_blocked_persons_at_schedule_is_still_armed_after_the_lift_and_fires_o
         .await
         .unwrap();
 
-    // the time comes and goes while blocked: no claim, no spend
-    assert_eq!(f.app.fire_due_schedules(at + days(2), 10).await, 0);
+    // the time comes and goes while blocked (for less than a day): no claim, no spend
+    let soon = at + SignedDuration::from_hours(2);
+    assert_eq!(f.app.fire_due_schedules(soon, 10).await, 0);
     let got = read(&f, &ana(), &s).await;
     assert_eq!(got.state, ScheduleState::Active);
     assert_eq!(got.next_due, Some(at), "an `at` schedule is not spent");
@@ -333,11 +379,80 @@ async fn a_blocked_persons_at_schedule_is_still_armed_after_the_lift_and_fires_o
         .await
         .unwrap();
     // it fires once, late, and is spent
-    assert_eq!(f.app.fire_due_schedules(at + days(3), 10).await, 1);
+    assert_eq!(f.app.fire_due_schedules(soon, 10).await, 1);
     let got = read(&f, &ana(), &s).await;
     assert!(got.thread.is_some());
     assert_eq!(got.next_due, None);
+    assert_eq!(got.last_refusal, None, "the firing cleared the refusal");
     assert_eq!(f.app.fire_due_schedules(at + days(4), 10).await, 0);
+}
+
+#[tokio::test]
+async fn a_held_at_schedule_more_than_a_day_late_is_spent_without_firing() {
+    let f = fixture();
+    f.app.record_person_roles(&ana()).await;
+    let at = Timestamp::now() + SignedDuration::from_hours(1);
+    let s = f
+        .app
+        .create_schedule(
+            &ana(),
+            NewSchedule {
+                timetable: TimetableInput::At(at),
+                ..daily("coder")
+            },
+        )
+        .await
+        .unwrap();
+    f.app.record_person_roles(&operator()).await;
+    f.app
+        .block_person(&operator(), "ana@example.test", "mining")
+        .await
+        .unwrap();
+
+    // exactly a day late is still waiting; past a day it is spent
+    assert_eq!(
+        f.app
+            .fire_due_schedules(at + SignedDuration::from_hours(24), 10)
+            .await,
+        0
+    );
+    assert_eq!(read(&f, &ana(), &s).await.next_due, Some(at));
+    assert_eq!(
+        f.app
+            .fire_due_schedules(at + SignedDuration::from_hours(25), 10)
+            .await,
+        0
+    );
+    let got = read(&f, &ana(), &s).await;
+    assert_eq!(got.state, ScheduleState::Active);
+    assert_eq!(got.next_due, None, "spent");
+    assert_eq!(got.last_fired, None, "and never fired");
+    assert_eq!(got.thread, None);
+    assert_eq!(got.last_refusal.unwrap().reason, FiringRefusal::Blocked);
+
+    // the lift finds nothing to fire
+    f.app
+        .unblock_person(&operator(), "ana@example.test", "reviewed")
+        .await
+        .unwrap();
+    assert_eq!(f.app.fire_due_schedules(at + days(3), 10).await, 0);
+    assert_eq!(read(&f, &ana(), &s).await.thread, None);
+}
+
+#[tokio::test]
+async fn a_held_recurring_schedule_has_no_lateness_limit() {
+    let f = fixture();
+    let s = f.app.create_schedule(&ana(), daily("coder")).await.unwrap();
+    let due = s.next_due.unwrap();
+    let old = Timestamp::now() - days(30);
+    f.roles
+        .record(&ana().user, &["maker".to_owned()], old, old)
+        .await
+        .unwrap();
+    assert_eq!(f.app.fire_due_schedules(due + days(5), 10).await, 0);
+    assert_eq!(read(&f, &ana(), &s).await.next_due, Some(due));
+    f.app.record_person_roles(&ana()).await;
+    assert_eq!(f.app.fire_due_schedules(due + days(5), 10).await, 1);
 }
 
 #[tokio::test]
@@ -426,6 +541,92 @@ async fn a_firing_in_flight_creates_no_thread_after_the_account_is_erased() {
         .unwrap()
         .1;
     assert_eq!(stopped, 1);
+}
+
+#[tokio::test]
+async fn a_firing_claimed_before_the_erase_writes_its_thread_before_the_erase_erases() {
+    let (roles, keys) = (MemoryPersonRoles::new(), MemoryApiKeys::new());
+    let blocks = MemoryPersonBlocks::new();
+    let gated = GatedBlocks {
+        inner: blocks.clone(),
+        calls: Arc::new(AtomicUsize::new(0)),
+        park_on: 2,
+        parked: Arc::new(Notify::new()),
+        release: Arc::new(Notify::new()),
+    };
+    let world = World::new();
+    let mut cfg = config(roles, &blocks, &keys);
+    cfg.kill_switch = Some(KillSwitchSettings::new(gated.clone()));
+    let app = world.app_with(cfg);
+    app.record_person_roles(&ana()).await;
+    let s = app.create_schedule(&ana(), daily("coder")).await.unwrap();
+    let due = s.next_due.unwrap();
+
+    // the firing has claimed the schedule and is about to write its thread message
+    let firing = {
+        let app = Arc::clone(&app);
+        tokio::spawn(async move { app.fire_due_schedules(due, 10).await })
+    };
+    gated.parked.notified().await;
+    assert_eq!(read_app(&app, &s).await.thread, None, "nothing written yet");
+
+    // the erase meets the firing in flight: refused as busy, with nothing erased, and the schedule stays stopped
+    let err = app
+        .erase_account(&ana(), "ana@example.test", "ana@example.test")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, AppError::Account(AccountRefusal::Busy { running: 1 })),
+        "{err:?}"
+    );
+    assert!(matches!(
+        read_app(&app, &s).await.state,
+        ScheduleState::Stopped {
+            reason: StoppedReason::PersonErased,
+            ..
+        }
+    ));
+
+    // the firing writes its message; the erase, made again, erases it with the rest
+    gated.release.notify_one();
+    assert_eq!(firing.await.unwrap(), 1);
+    let threads = world
+        .store
+        .list_threads(&ana().user, ThreadListing::recent(None, 10, true))
+        .await
+        .unwrap();
+    assert_eq!(threads.len(), 1, "the firing wrote before the erase");
+    // the thread's job runs to its end, and then the erase, made again, erases the thread with the rest
+    let running = support::spawn_dispatcher(&app, support::fast(), "worker");
+    let mut erased = false;
+    for _ in 0..200 {
+        match app
+            .erase_account(&ana(), "ana@example.test", "ana@example.test")
+            .await
+        {
+            Ok(_) => {
+                erased = true;
+                break;
+            }
+            Err(AppError::Account(AccountRefusal::Busy { .. })) => {
+                tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            }
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+    running.shutdown().await;
+    assert!(erased, "the erase went through once the job ended");
+    let threads = world
+        .store
+        .list_threads(&ana().user, ThreadListing::recent(None, 10, true))
+        .await
+        .unwrap();
+    assert!(threads.is_empty(), "no thread after the erase");
+    assert!(app.list_schedules(&ana(), None).await.unwrap().is_empty());
+}
+
+async fn read_app(app: &support::TestApp, s: &Schedule) -> Schedule {
+    app.get_schedule(&ana(), &s.id).await.unwrap()
 }
 
 #[tokio::test]
