@@ -88,6 +88,9 @@ export function configure(keys: ApiKeys, body: unknown): string | null {
 
 const keyId = (n: number): string => `0198c2d4-0000-7000-8000-${n.toString(16).padStart(12, "1")}`;
 
+/** `auth.followRoles.maxAgeHours` of the mock: the orchestrator's own default, seven days. */
+const FOLLOW_ROLES_MAX_AGE_HOURS = 168;
+
 /** What a key may never hold, whoever asks. */
 const NEVER = ["apikey.create", "account.delete", "tools.user.add"];
 
@@ -96,7 +99,14 @@ export function listMyApiKeys(keys: ApiKeys, may: boolean): Reply {
   if (!may) return forbidden("thread.read");
   if (!keys.config.enabled) return OFF;
   if (keys.config.down) return DOWN;
-  return { status: 200, body: { keys: [...keys.items].reverse().map((k) => k.view) } };
+  return {
+    status: 200,
+    body: {
+      keys: [...keys.items].reverse().map((k) => k.view),
+      // the limit is served only where the deployment keeps roles (a key can then follow), as the orchestrator does
+      ...(keys.config.followRoles ? { followRolesMaxAgeHours: FOLLOW_ROLES_MAX_AGE_HOURS } : {}),
+    },
+  };
 }
 
 /** `createApiKey`: the key is made here, answered once, and only its digest is kept. */

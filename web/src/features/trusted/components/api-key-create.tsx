@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { InlineStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
@@ -8,10 +9,12 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { type SurfaceHost, useSurfaceHost } from "@/features/chat/components/surface/surface-host";
 import type { TrustedHints } from "@/features/chat/lib/agui/vymalo";
+import { useApiKeys } from "@/features/keys/hooks/use-api-keys";
+import { KEYS_LABEL } from "@/features/keys/lib/keys";
 import { useMe } from "@/features/me/hooks/use-me";
 import { holds } from "@/features/me/lib/access";
 import { api, problemMessage } from "@/lib/api/client";
-import { type ApiActor, type ApiKeyView, isTerminal } from "@/lib/api/types";
+import { type ApiActor, isTerminal } from "@/lib/api/types";
 import {
   apiKeyReceiptOf,
   CLIPBOARD_MS,
@@ -25,7 +28,7 @@ import {
   type ApiKeyRolesMode,
   createRefusalWords,
   DEFAULT_ROLES_MODE,
-  ROLES_CHOICES,
+  rolesChoices,
   rolesModeWords,
 } from "../lib/roles-mode";
 import { TrustedFallback, TrustedNote } from "./chrome";
@@ -93,6 +96,8 @@ export function ApiKeyCreateCard({
   const id = useId();
   const host = useSurfaceHost();
   const me = useMe();
+  const keys = useApiKeys().state;
+  const choices = rolesChoices(keys.status === "ready" ? keys.followRolesMaxAgeHours : undefined);
   const person = me.status === "ready" ? me.me : null;
   const who = actor?.name ?? "the agent";
 
@@ -135,7 +140,7 @@ export function ApiKeyCreateCard({
   }
 
   const why = cannotSend(host);
-  const choice = ROLES_CHOICES.find((c) => c.mode === rolesMode);
+  const choice = choices.find((c) => c.mode === rolesMode);
   const complete = name.trim() !== "" && picked.length > 0;
 
   async function submit(event: FormEvent) {
@@ -324,7 +329,7 @@ export function ApiKeyCreateCard({
           aria-label="Which of your roles the key uses"
           className="flex flex-col gap-2"
         >
-          {ROLES_CHOICES.map((c) => (
+          {choices.map((c) => (
             <div key={c.mode} className="flex items-start gap-2 text-[0.8125rem]">
               <input
                 id={`${id}-roles-${c.mode}`}
@@ -386,46 +391,9 @@ export function ApiKeyCreateCard({
       <Button type="submit" className="self-start" disabled={pending || !complete || why !== null}>
         {pending ? "Making…" : "Make the key"}
       </Button>
-      <MyKeys />
+      <p className="text-xs text-muted-foreground">
+        Your keys, and revoking one: <Link href="/keys">{KEYS_LABEL}</Link>.
+      </p>
     </form>
-  );
-}
-
-/** The person's keys that are still good, each with its mode in words. Nothing is shown while it loads or when it cannot. */
-function MyKeys() {
-  const headingId = useId();
-  const [keys, setKeys] = useState<ApiKeyView[]>([]);
-  useEffect(() => {
-    let live = true;
-    (async () => {
-      try {
-        const { data } = await api.listMyApiKeys({});
-        if (live && data && Array.isArray(data.keys)) setKeys(data.keys);
-      } catch {
-        // the list is a convenience: the form works without it
-      }
-    })();
-    return () => {
-      live = false;
-    };
-  }, []);
-  if (keys.length === 0) return null;
-  return (
-    <section data-slot="api-key-list" aria-labelledby={headingId} className="flex flex-col gap-1">
-      <h4 id={headingId} className="text-sm font-medium">
-        Your keys
-      </h4>
-      <ul className="flex flex-col gap-1.5">
-        {keys.map((k) => (
-          <li key={k.id} data-key={k.id} className="text-[0.8125rem] [overflow-wrap:anywhere]">
-            <strong>{k.name}</strong> <span className="font-mono text-xs">…{k.last4}</span>
-            <br />
-            <span data-slot="key-mode" className="text-xs text-muted-foreground">
-              {rolesModeWords(k.rolesMode)}. Ends {k.expiresAt.slice(0, 10)}.
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

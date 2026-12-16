@@ -901,6 +901,40 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "api-key-roles-follow");
     });
 
+    // the person's API keys (Q184): a key that keeps its roles and one that follows them, with the limit named, then the revoke dialog
+    test("keys: the list and the revoke dialog", async ({ page, context }, info) => {
+      const person = await aPerson(page, info, { me: "key-maker" });
+      const headers = { "Content-Type": "application/json", Cookie: person.cookie };
+      const post = (path: string, body: unknown) =>
+        rest(`${MOCK_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+      expect((await post("/__mock/api-keys", { enabled: true })).status).toBe(204);
+      for (const [name, roles] of [
+        ["Release pipeline", "snapshot"],
+        ["Nightly report", "follow"],
+      ] as const) {
+        const made = await post("/api/me/api-keys", {
+          name,
+          scopes: ["agent.read", "thread.read"],
+          expiresInDays: 30,
+          roles,
+        });
+        expect(made.ok).toBe(true);
+      }
+      await context.addCookies([
+        {
+          name: "mock-registry",
+          value: person.cookie.split("=")[1] ?? "",
+          url: "http://127.0.0.1:3000",
+        },
+      ]);
+      await page.goto("/keys");
+      await expect(page.locator("li[data-key]")).toHaveCount(2);
+      await shot(page, "keys-page", { full: true });
+      await page.getByRole("button", { name: "Revoke Nightly report" }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await shot(page, "keys-revoke");
+    });
+
     // the person's team presets (ADR 0074): two saved teams, and the form; the dates are fixed, so the stills do not move
     async function teamsSession(context: BrowserContext, items: unknown[]) {
       const session = `screens-teams-${uuidv7()}`;

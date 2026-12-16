@@ -7430,6 +7430,15 @@ describe("a person's API keys (ADR 0083, ApiKeyCreate), as the mock does them", 
     expect(plain.rolesMode).toBe("snapshot");
   });
 
+  it("the listing names the limit of a followed maker's roles, and only where roles are read", async () => {
+    const reads = await session();
+    const listed = await ok<Listing>(LIST, "get", await send("GET", LIST, reads));
+    expect(listed.followRolesMaxAgeHours).toBe(168);
+    const none = await session("key-maker", { enabled: true, followRoles: false });
+    const without = await ok<Listing>(LIST, "get", await send("GET", LIST, none));
+    expect(without.followRolesMaxAgeHours ?? null).toBeNull();
+  });
+
   it("the eleventh key that is still good is a 409 too_many_api_keys, and a store that is down a 503", async () => {
     const who = await session();
     for (let n = 0; n < 10; n++) {

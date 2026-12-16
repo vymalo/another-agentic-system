@@ -5,6 +5,7 @@ import {
   CalendarClockIcon,
   ChartNoAxesColumnIcon,
   ChevronsUpDownIcon,
+  KeyRoundIcon,
   LogOutIcon,
   ScrollTextIcon,
   Trash2Icon,
@@ -27,6 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLanguages, usePromptsConfig } from "@/features/chat/hooks/use-ui-config";
+import { KEYS_LABEL } from "@/features/keys/lib/keys";
 import { useMe } from "@/features/me/hooks/use-me";
 import { holds } from "@/features/me/lib/access";
 import { canSignOut, signOutNow } from "@/lib/api/session";
@@ -194,6 +196,13 @@ export function AccountMenu() {
             <Link href="/schedules" className="text-foreground no-underline">
               <CalendarClockIcon aria-hidden="true" />
               {SCHEDULES_LABEL}
+            </Link>
+          </DropdownMenuItem>
+          {/* no permission gates the page: a person whose role was withdrawn can still revoke what they made, and a deployment without keys answers in words (a 404 of the list) */}
+          <DropdownMenuItem asChild>
+            <Link href="/keys" className="text-foreground no-underline">
+              <KeyRoundIcon aria-hidden="true" />
+              {KEYS_LABEL}
             </Link>
           </DropdownMenuItem>
           {/* a deployment that sends no push answers the page in words */}

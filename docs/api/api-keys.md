@@ -39,7 +39,7 @@ A scope must still be a permission the maker holds when the key is made. In both
 
 **How a `follow` key reads the roles.** The orchestrator keeps no roles of its own. Each request the maker makes with their **own** credential records the roles it carried, at most once an hour unless the set changed. A request made with a key never records. A credential that carries no roles never records. A `follow` key reads the last set recorded. A role removed at the identity provider is gone from the key at the maker's next request.
 
-**How old is too old.** `auth.followRoles.maxAgeHours` (default 168, from 1 to 720) is how old the record may be. A `follow` key used when the record is older, or when there is none, is refused with the same 401 as a revoked key. It works again once the maker makes a request. A person who never signs in again loses their `follow` keys after that time.
+**How old is too old.** `auth.followRoles.maxAgeHours` (default 168, from 1 to 720) is how old the record may be. A `follow` key used when the record is older, or when there is none, is refused with the same 401 as a revoked key. It works again once the maker makes a request. A person who never signs in again loses their `follow` keys after that time. `listMyApiKeys` answers the limit as `followRolesMaxAgeHours`, so a client can name it. The member is absent where the deployment keeps no roles.
 
 **Where it is off.** A deployment with no `auth.jwt.rolesClaim` cannot know roles. There `createApiKey` with `follow` answers 422 `follow_roles_unavailable`, and `snapshot` works as before.
 

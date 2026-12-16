@@ -4,27 +4,33 @@
  * nothing gets no surprise. Only the person chooses: the agent's hints never carry it.
  */
 
+import { followNeeds } from "@/features/keys/lib/keys";
+
 /** The `roles` member of `createApiKey`. */
 export type ApiKeyRolesMode = "snapshot" | "follow";
 
 export const DEFAULT_ROLES_MODE: ApiKeyRolesMode = "snapshot";
 
-export const ROLES_CHOICES: ReadonlyArray<{
-  mode: ApiKeyRolesMode;
-  label: string;
-  help: string;
-}> = [
-  {
-    mode: "snapshot",
-    label: "The roles you hold today",
-    help: "The key keeps your roles as they are now. If you lose a role later, the key still has it until it ends or you revoke it.",
-  },
-  {
-    mode: "follow",
-    label: "The roles you hold each time it is used",
-    help: "The key uses your roles as they are at each use. If you lose a role, the key loses it too. If this app has not seen you signed in for a while, the key stops working until you sign in again.",
-  },
-];
+export type RolesChoice = { mode: ApiKeyRolesMode; label: string; help: string };
+
+/**
+ * The two choices, in words. `followHours` is `auth.followRoles.maxAgeHours` as `listMyApiKeys` serves it: the help of the
+ * second names the limit when it is known, and says "for a while" when it is not.
+ */
+export function rolesChoices(followHours: number | undefined): ReadonlyArray<RolesChoice> {
+  return [
+    {
+      mode: "snapshot",
+      label: "The roles you hold today",
+      help: "The key keeps your roles as they are now. If you lose a role later, the key still has it until it ends or you revoke it.",
+    },
+    {
+      mode: "follow",
+      label: "The roles you hold each time it is used",
+      help: `The key uses your roles as they are at each use. If you lose a role, the key loses it too. ${followNeeds(followHours)}`,
+    },
+  ];
+}
 
 /** A key's mode in a few words, for a list; an unknown mode is said as it is. */
 export function rolesModeWords(mode: string): string {

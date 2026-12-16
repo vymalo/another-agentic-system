@@ -188,6 +188,16 @@ async fn the_default_is_a_snapshot_and_the_answer_and_the_listing_say_so() {
         .map(|k| k["rolesMode"].as_str().unwrap())
         .collect();
     assert_eq!(modes, ["follow", "snapshot"]);
+    // the limit after which a followed maker's keys stop: the default of the deployment's settings
+    assert_eq!(listed.body["followRolesMaxAgeHours"], 168);
+}
+
+#[tokio::test]
+async fn the_listing_names_no_limit_where_the_deployment_reads_no_roles() {
+    let api = start(false).await;
+    let listed = api.call("ana", "GET", "/api/me/api-keys", None).await;
+    assert_eq!(listed.status, 200, "{}", listed.text);
+    assert!(listed.body.get("followRolesMaxAgeHours").is_none());
 }
 
 #[tokio::test]
