@@ -4420,6 +4420,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-rate-limit-redis"
+version = "0.1.0"
+dependencies = [
+ "adam-request-verify",
+ "futures",
+ "jiff 0.2.37",
+ "orch-ports",
+ "redis",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "orch-registry-platform"
 version = "0.1.0"
 dependencies = [
@@ -4900,6 +4913,7 @@ dependencies = [
  "orch-provisioner-dac-plane",
  "orch-provisioner-platform",
  "orch-push-webpush",
+ "orch-rate-limit-redis",
  "orch-registry-platform",
  "orch-rpc",
  "orch-secrets-openbao",

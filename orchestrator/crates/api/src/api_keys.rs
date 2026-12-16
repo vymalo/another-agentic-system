@@ -4,8 +4,8 @@
 //!
 //! | Route | Procedure | Needs | Success |
 //! |---|---|---|---|
-//! | `GET /api/me/api-keys` | `listMyApiKeys` | `thread.read` | 200 `{keys: [{id, name, scopes, last4, createdAt, expiresAt}]}` |
-//! | `POST /api/me/api-keys` | `createApiKey` | `apikey.create` | 201 `{id, key, name, scopes, last4, createdAt, expiresAt}` |
+//! | `GET /api/me/api-keys` | `listMyApiKeys` | `thread.read` | 200 `{keys: [{id, name, scopes, last4, rolesMode, createdAt, expiresAt}]}` |
+//! | `POST /api/me/api-keys` | `createApiKey` | `apikey.create` | 201 `{id, key, name, scopes, last4, rolesMode, createdAt, expiresAt}` |
 //! | `DELETE /api/me/api-keys/{keyId}` | `revokeApiKey` | `thread.read` | 204 |
 //!
 //! **The key is in one answer only**: the 201 of `createApiKey`. No other answer carries it, and no request is
@@ -20,7 +20,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{ApiKeyRefusal, ApiKeyRequest};
-use orch_ports::{ApiKey, ApiKeyId, Ports, Principal};
+use orch_ports::{ApiKey, ApiKeyId, ApiKeyRolesMode, Ports, Principal};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -39,6 +39,7 @@ struct ApiKeyView<'a> {
     name: &'a str,
     scopes: &'a [String],
     last4: &'a str,
+    roles_mode: &'static str,
     created_at: String,
     expires_at: String,
 }
@@ -50,6 +51,7 @@ impl<'a> ApiKeyView<'a> {
             name: key.name.as_str(),
             scopes: key.scopes.as_slice(),
             last4: key.last4.as_str(),
+            roles_mode: key.roles_mode.as_str(),
             created_at: key.created_at.to_string(),
             expires_at: key.expires_at.to_string(),
         }
@@ -84,7 +86,7 @@ pub(crate) async fn list<P: Ports>(
 }
 
 /// `POST /api/me/api-keys` (`createApiKey`): 201 with the key, once. 403 without `apikey.create`, 404
-/// `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable`, 503 `api_keys_unavailable`.
+/// `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable` or `follow_roles_unavailable`, 503 `api_keys_unavailable`.
 pub(crate) async fn create<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
@@ -127,7 +129,7 @@ fn bad(sentence: &'static str) -> Problem {
 fn parse_request(mut body: Map<String, Value>) -> Result<ApiKeyRequest, Problem> {
     if body
         .keys()
-        .any(|k| !["name", "scopes", "expiresInDays"].contains(&k.as_str()))
+        .any(|k| !["name", "scopes", "expiresInDays", "roles"].contains(&k.as_str()))
     {
         return Err(bad("the body has a member this request does not take"));
     }
@@ -154,10 +156,18 @@ fn parse_request(mut body: Map<String, Value>) -> Result<ApiKeyRequest, Problem>
         ),
         Some(_) => return Err(bad("`expiresInDays` is a whole number of days")),
     };
+    let roles_mode = match body.remove("roles") {
+        None | Some(Value::Null) => ApiKeyRolesMode::default(),
+        Some(Value::String(word)) => {
+            ApiKeyRolesMode::parse(&word).ok_or_else(|| bad("`roles` is `snapshot` or `follow`"))?
+        }
+        Some(_) => return Err(bad("`roles` is `snapshot` or `follow`")),
+    };
     Ok(ApiKeyRequest {
         name,
         scopes,
         expires_in_days,
+        roles_mode,
     })
 }
 
@@ -172,6 +182,11 @@ pub(crate) fn api_key_problem(refusal: &ApiKeyRefusal) -> (Problem, Option<u64>)
             None,
         ),
         ApiKeyRefusal::TooMany { .. } => (StatusCode::CONFLICT, Some("too_many_api_keys"), None),
+        ApiKeyRefusal::FollowRolesUnavailable => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("follow_roles_unavailable"),
+            None,
+        ),
         ApiKeyRefusal::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
             Some("api_keys_unavailable"),

@@ -502,6 +502,12 @@ async fn a_schedule_does_not_fire_while_its_owner_is_blocked_and_fires_after_the
     let kept = on.get_schedule(&ana, &hers.id).await.unwrap();
     assert_eq!(kept.next_due, Some(due));
     assert_eq!(kept.thread, None);
+    // the schedule stays active and says why the slot waits
+    assert_eq!(kept.state, orch_core::ScheduleState::Active);
+    assert_eq!(
+        kept.last_refusal.map(|r| r.reason),
+        Some(orch_core::FiringRefusal::Blocked)
+    );
     assert!(
         on.get_schedule(&ben, &his.id)
             .await

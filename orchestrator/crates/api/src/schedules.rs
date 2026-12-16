@@ -20,7 +20,8 @@ use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{NewSchedule, TimetableInput};
 use orch_core::{
-    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource, Timetable,
+    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource, ScheduleState,
+    Timetable,
 };
 use orch_ports::{Ports, Principal};
 use serde::{Deserialize, Serialize};
@@ -97,6 +98,14 @@ impl TimetableBody {
     }
 }
 
+/// Contract `ScheduleCredential`: what the schedule was made with. `id` is the key's, for `api_key`.
+#[derive(Serialize)]
+struct CredentialView {
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ScheduleView {
@@ -112,6 +121,16 @@ struct ScheduleView {
     last_fired: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_id: Option<String>,
+    credential: CredentialView,
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stopped_reason: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stopped_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_refusal: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_refusal_at: Option<String>,
 }
 
 impl ScheduleView {
@@ -140,6 +159,21 @@ impl ScheduleView {
             next_due: s.next_due.map(|t| t.to_string()),
             last_fired: s.last_fired.map(|t| t.to_string()),
             thread_id: s.thread.map(|t| t.to_string()),
+            credential: CredentialView {
+                kind: s.credential.kind(),
+                id: s.credential.key_id().map(|id| id.to_string()),
+            },
+            state: s.state.as_str(),
+            stopped_reason: match s.state {
+                ScheduleState::Stopped { reason, .. } => Some(reason.as_str()),
+                ScheduleState::Active => None,
+            },
+            stopped_at: match s.state {
+                ScheduleState::Stopped { at, .. } => Some(at.to_string()),
+                ScheduleState::Active => None,
+            },
+            last_refusal: s.last_refusal.map(|r| r.reason.as_str()),
+            last_refusal_at: s.last_refusal.map(|r| r.at.to_string()),
         }
     }
 }

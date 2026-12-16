@@ -19,6 +19,7 @@ mod prompts;
 mod provisioning;
 pub mod reader;
 mod schedules;
+pub use schedules::ScheduleStats;
 mod share_link;
 mod sharing;
 mod tasks;
@@ -75,6 +76,9 @@ pub use app::{
     ReadableFile, SubscriberGuard, TeamSettings, TeamTurnWritten, TierStats, UploadCaller,
     UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError, UploadSlot,
     UsageBreakdownView, UsageDrop, UsageSettings, UsageStats,
+};
+pub use app::{
+    MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
 pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_row_id};
 pub use asks::{AskCall, AskHandle};

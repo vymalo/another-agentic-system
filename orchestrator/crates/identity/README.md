@@ -28,6 +28,7 @@ prints neither the owner nor the link. The keys print only their `kid`.
 | `issuer.assertion(&grant, audience, message_id, with_links, now)` | the `Assertion { token, expires_at }` of a message. `links` is written only when `with_links` and the grant carries a link. A grant whose fields disagree is never minted |
 | `mint(&key, &claims)`, `Claims`, `Links`, `GithubLink` | the lower level: the claims in the contract's order, `Claims::is_well_formed` |
 | `issuer.verify_own(token, now)`, `verify_as_issuer(&keys, token, issuer, now)` | the verifier for the orchestrator itself, which signed the assertion and does not know the card URL of the agent that presents it: the same checks in the same order, **but `aud`**. The lease route binds the assertion to the agent by the pseudonym `issuer.subject(agent, owner)` |
+| `issuer.renewal(&claims)`, `issuer.verify_renewal(token, now)`, `RenewalClaims`, `mint_renewal`, `verify_renewal` | the renewal handle of a lease (draft ADR 0064 amendment): an EdDSA JWS signed with the same keys, `typ` `lease-renewal+jwt`, claims `iss sub thr job caller depth ori iat exp`. It is never read as an assertion, nor the reverse. `exp` is the end of its lease, with no skew |
 | `PublicKeys::from_jwks(json)`, `verify(&keys, token, Expect { issuer, audience }, now)` | the reference verifier. Ed25519 keys only (any other type is left out of the set); the checks in the contract's order; `AssertionError` names the first that fails. It does not look at `jti` or `thr`: the agent compares them with the message |
 
 ## The assertion

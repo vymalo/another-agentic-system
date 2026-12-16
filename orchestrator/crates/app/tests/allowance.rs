@@ -245,3 +245,52 @@ async fn with_no_allowance_set_the_same_person_passes() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_firing_refused_for_the_allowance_leaves_the_schedule_active_and_arms_the_next_time() {
+    use orch_app::{NewSchedule, TimetableInput};
+    use orch_core::{FiringRefusal, ScheduleState};
+    let w = World::new();
+    let app = app_with(&w, Some(1_000));
+    let me = orch_ports::Principal::of(alice());
+    let s = app
+        .create_schedule(
+            &me,
+            NewSchedule {
+                agent: AgentId::new("plain"),
+                prompt: "news".to_owned(),
+                timetable: TimetableInput::Cron {
+                    expr: "0 9 * * *".to_owned(),
+                    zone: "UTC".to_owned(),
+                },
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+    let due = s.next_due.unwrap();
+    spend(&w, &alice(), 1_000).await;
+
+    // refused after the claim: no message, and the slot is lost (at most once)
+    assert_eq!(app.fire_due_schedules(due, 10).await, 0);
+    let got = app.get_schedule(&me, &s.id).await.unwrap();
+    assert_eq!(
+        got.state,
+        ScheduleState::Active,
+        "the moment does not stop a schedule"
+    );
+    assert_eq!(got.last_refusal.unwrap().reason, FiringRefusal::Allowance);
+    assert_eq!(got.thread, None);
+    let next = got.next_due.expect("the next time is armed");
+    assert!(next > due);
+    assert_eq!(requests(&w), 0, "nothing reached an agent");
+    let held = app.schedule_stats().held;
+    assert_eq!(
+        held.iter()
+            .find(|(r, _)| *r == FiringRefusal::Allowance)
+            .unwrap()
+            .1,
+        1
+    );
+    assert!(app.schedule_stats().stopped.iter().all(|(_, n)| *n == 0));
+}

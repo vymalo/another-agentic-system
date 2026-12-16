@@ -38,6 +38,7 @@ orch-model-openai = { path = "crates/model-openai" }
 orch-tools-mcp = { path = "crates/tools-mcp" }
 orch-credential-broker = { path = "crates/credential-broker" }
 orch-secrets-pg = { path = "crates/secrets-pg" }
+orch-rate-limit-redis = { path = "crates/rate-limit-redis" }
 orch-secrets-openbao = { path = "crates/secrets-openbao" }
 orch-link-github = { path = "crates/link-github" }
 orch-signup-hook = { path = "crates/signup-hook" }
@@ -115,6 +116,8 @@ tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "sync", "ti
 tokio-util = { version = "0.7.19", features = ["rt"] }
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 futures = "0.3.34"
+# The Redis client the stream repository's `RedisStore` is built on (the same 1.8 as its lock entry): `orch-rate-limit-redis` builds the one command it runs.
+redis = { version = "1.8", default-features = false }
 bytes = "1"
 # The S3 artifact store (ADR 0032, `orch-artifacts-s3`): only the `aws` backend (S3 and compatible servers),
 # not the local file system, Azure, GCP or plain HTTP. Its reqwest is the workspace's 0.13 and its TLS

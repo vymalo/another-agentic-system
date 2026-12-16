@@ -6,7 +6,10 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_core::{AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleSource, ScheduleSpec};
+use orch_core::{
+    AgentId, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId,
+    ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason,
+};
 use orch_core::{ThreadId, Timestamp, Timetable, UserId};
 use uuid::Uuid;
 
@@ -42,6 +45,9 @@ fn schedule(owner: &UserId, agent: &str, next: Option<Timestamp>) -> Schedule {
         thread: None,
         remote: None,
         roles: vec!["admin".to_owned(), "user".to_owned()],
+        credential: ScheduleCredential::Person,
+        state: ScheduleState::Active,
+        last_refusal: None,
     }
 }
 
@@ -344,6 +350,429 @@ pub async fn an_agent_schedule_keeps_its_remote_id_and_is_never_due<S: ScheduleS
         // the thread binds as for any schedule
         let thread = ThreadId(Uuid::now_v7());
         assert!(store.bind_schedule_thread(&kept.id, thread).await.unwrap());
+    })
+    .await;
+}
+
+/// The credential a schedule was made with reads back: a person's, and a key's by its id with no roles.
+pub async fn the_credential_reads_back<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let person = schedule(&me, "chat", Some(at(60)));
+        let key_id = Uuid::now_v7();
+        let keyed = Schedule {
+            credential: ScheduleCredential::ApiKey(key_id),
+            roles: Vec::new(),
+            ..schedule(&me, "chat", Some(at(60)))
+        };
+        store.insert_schedule(&person).await.unwrap();
+        store.insert_schedule(&keyed).await.unwrap();
+        let back = store.get_schedule(&me, &person.id).await.unwrap().unwrap();
+        assert_eq!(back.credential, ScheduleCredential::Person);
+        let back = store.get_schedule(&me, &keyed.id).await.unwrap().unwrap();
+        assert_eq!(back.credential, ScheduleCredential::ApiKey(key_id));
+        assert!(back.roles.is_empty());
+        let claimed = store
+            .claim_schedule(&keyed.id, at(60), Some(at(120)), at(61))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(claimed.credential, ScheduleCredential::ApiKey(key_id));
+    })
+    .await;
+}
+
+fn keyed(owner: &UserId, key: Uuid, next: Option<Timestamp>) -> Schedule {
+    Schedule {
+        credential: ScheduleCredential::ApiKey(key),
+        roles: Vec::new(),
+        ..schedule(owner, "chat", next)
+    }
+}
+
+/// A stopped schedule keeps its reason and time, has no next time, is never due and is never claimed; the first
+/// reason stands.
+pub async fn a_stopped_schedule_is_never_due_and_never_claimed<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        assert!(
+            store
+                .stop_schedule(&s.id, StoppedReason::PermissionLost, at(20))
+                .await
+                .unwrap()
+        );
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert_eq!(
+            got.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::PermissionLost,
+                at: at(20)
+            }
+        );
+        assert_eq!(got.next_due, None);
+        // listed with its reason until the person deletes it
+        assert_eq!(store.list_schedules(&me, None).await.unwrap().len(), 1);
+        assert!(
+            store
+                .due_schedules(at(1_000_000), 1000)
+                .await
+                .unwrap()
+                .iter()
+                .all(|d| d.id != s.id)
+        );
+        assert!(
+            store
+                .claim_schedule(&s.id, at(10), Some(at(100)), at(21))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // a second stop changes nothing, and the reason of the first stands
+        assert!(
+            !store
+                .stop_schedule(&s.id, StoppedReason::KeyGone, at(30))
+                .await
+                .unwrap()
+        );
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert_eq!(
+            got.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::PermissionLost,
+                at: at(20)
+            }
+        );
+        let unknown = ScheduleId::from_entropy([8; 16]);
+        assert!(
+            !store
+                .stop_schedule(&unknown, StoppedReason::KeyGone, at(30))
+                .await
+                .unwrap()
+        );
+        // the person deletes it, and the id is gone for good
+        assert!(store.delete_schedule(&me, &s.id).await.unwrap());
+        assert!(store.get_schedule(&me, &s.id).await.unwrap().is_none());
+    })
+    .await;
+}
+
+/// `stop_by_credential` stops the owner's active schedules of that key, and nothing else.
+pub async fn stop_by_credential_stops_that_keys_schedules_of_that_owner_only<S: ScheduleStore>(
+    store: S,
+) {
+    within(async {
+        let (me, you) = (owner(), owner());
+        let (key, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let (a, b) = (keyed(&me, key, Some(at(10))), keyed(&me, key, Some(at(20))));
+        let (of_other_key, by_person) = (
+            keyed(&me, other, Some(at(10))),
+            schedule(&me, "chat", Some(at(10))),
+        );
+        // not possible in a real deployment (a key is one person's), and a predicate all the same
+        let yours = keyed(&you, key, Some(at(10)));
+        for s in [&a, &b, &of_other_key, &by_person, &yours] {
+            store.insert_schedule(s).await.unwrap();
+        }
+        assert_eq!(
+            store
+                .stop_by_credential(&me, key, StoppedReason::KeyGone, at(50))
+                .await
+                .unwrap(),
+            2
+        );
+        for s in [&a, &b] {
+            let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+            assert_eq!(
+                got.state,
+                ScheduleState::Stopped {
+                    reason: StoppedReason::KeyGone,
+                    at: at(50)
+                }
+            );
+            assert_eq!(got.next_due, None);
+        }
+        for (owner, s) in [(&me, &of_other_key), (&me, &by_person), (&you, &yours)] {
+            let got = store.get_schedule(owner, &s.id).await.unwrap().unwrap();
+            assert_eq!(got.state, ScheduleState::Active);
+            assert!(got.next_due.is_some());
+        }
+        // idempotent
+        assert_eq!(
+            store
+                .stop_by_credential(&me, key, StoppedReason::KeyExpired, at(60))
+                .await
+                .unwrap(),
+            0
+        );
+        let got = store.get_schedule(&me, &a.id).await.unwrap().unwrap();
+        assert!(matches!(
+            got.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::KeyGone,
+                ..
+            }
+        ));
+    })
+    .await;
+}
+
+/// `stop_all_of` stops every active schedule of the owner, whatever made it, and nobody else's.
+pub async fn stop_all_of_stops_every_active_schedule_of_the_owner_only<S: ScheduleStore>(store: S) {
+    within(async {
+        let (me, you) = (owner(), owner());
+        let by_person = schedule(&me, "chat", Some(at(10)));
+        let by_key = keyed(&me, Uuid::now_v7(), Some(at(20)));
+        let spent = schedule(&me, "chat", None);
+        let kept_by_agent = Schedule {
+            source: ScheduleSource::Agent,
+            remote: Some("r-1".to_owned()),
+            next_due: None,
+            ..schedule(&me, "chat", None)
+        };
+        let yours = schedule(&you, "chat", Some(at(10)));
+        for s in [&by_person, &by_key, &spent, &kept_by_agent, &yours] {
+            store.insert_schedule(s).await.unwrap();
+        }
+        // one is stopped for another reason already: the first reason stands
+        assert!(
+            store
+                .stop_schedule(&spent.id, StoppedReason::PermissionLost, at(5))
+                .await
+                .unwrap()
+        );
+        assert_eq!(
+            store
+                .stop_all_of(&me, StoppedReason::PersonErased, at(50))
+                .await
+                .unwrap(),
+            3
+        );
+        for s in [&by_person, &by_key, &kept_by_agent] {
+            let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+            assert_eq!(
+                got.state,
+                ScheduleState::Stopped {
+                    reason: StoppedReason::PersonErased,
+                    at: at(50)
+                }
+            );
+            assert_eq!(got.next_due, None);
+        }
+        let got = store.get_schedule(&me, &spent.id).await.unwrap().unwrap();
+        assert!(matches!(
+            got.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::PermissionLost,
+                ..
+            }
+        ));
+        let got = store.get_schedule(&you, &yours.id).await.unwrap().unwrap();
+        assert_eq!(got.state, ScheduleState::Active);
+        assert!(got.next_due.is_some());
+        // nothing is due for the stopped, and a claim read before the stop loses
+        assert!(
+            store
+                .claim_schedule(&by_person.id, at(10), Some(at(100)), at(51))
+                .await
+                .unwrap()
+                .is_none()
+        );
+        // idempotent
+        assert_eq!(
+            store
+                .stop_all_of(&me, StoppedReason::PersonErased, at(60))
+                .await
+                .unwrap(),
+            0
+        );
+    })
+    .await;
+}
+
+/// A stopped schedule the agent keeps is listed for the reaper until its copy at the agent is noted deleted, once.
+pub async fn a_stopped_agent_schedule_is_listed_for_the_reaper_until_its_copy_is_deleted<
+    S: ScheduleStore,
+>(
+    store: S,
+) {
+    within(async {
+        let me = owner();
+        let kept = |remote: &str| Schedule {
+            source: ScheduleSource::Agent,
+            remote: Some(remote.to_owned()),
+            next_due: None,
+            ..schedule(&me, "chat", None)
+        };
+        let (running, stopped, own) = (
+            kept("r-1"),
+            kept("r-2"),
+            schedule(&me, "chat", Some(at(10))),
+        );
+        for s in [&running, &stopped, &own] {
+            store.insert_schedule(s).await.unwrap();
+        }
+        // an active schedule has nothing to reap, and is not marked
+        assert!(
+            !store
+                .mark_agent_copy_deleted(&running.id, at(1))
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .stop_schedule(&stopped.id, StoppedReason::PermissionLost, at(5))
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .stop_schedule(&own.id, StoppedReason::PermissionLost, at(5))
+                .await
+                .unwrap()
+        );
+        let listed = store.stopped_agent_schedules(1000).await.unwrap();
+        assert!(listed.iter().any(|s| s.id == stopped.id));
+        // neither an active schedule nor one the orchestrator keeps is the reaper's
+        assert!(listed.iter().all(|s| s.id != running.id && s.id != own.id));
+        assert!(!store.mark_agent_copy_deleted(&own.id, at(6)).await.unwrap());
+        assert!(
+            store
+                .mark_agent_copy_deleted(&stopped.id, at(6))
+                .await
+                .unwrap()
+        );
+        // once, and no longer listed; the row stays for the person to see
+        assert!(
+            !store
+                .mark_agent_copy_deleted(&stopped.id, at(7))
+                .await
+                .unwrap()
+        );
+        assert!(
+            store
+                .stopped_agent_schedules(1000)
+                .await
+                .unwrap()
+                .iter()
+                .all(|s| s.id != stopped.id)
+        );
+        assert!(
+            store
+                .get_schedule(&me, &stopped.id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+    })
+    .await;
+}
+
+/// Of many workers that find a schedule due and one that stops it, no claim wins after the stop, and at most one
+/// before it: the claim is the same compare and swap, guarded by the state.
+pub async fn a_stop_racing_claims_leaves_at_most_one_firing_and_none_after<
+    S: ScheduleStore + Send + Sync + 'static,
+>(
+    store: S,
+) {
+    within(async {
+        let store = Arc::new(store);
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        let mut tasks = Vec::new();
+        for i in 0..8 {
+            let store = Arc::clone(&store);
+            let id = s.id.clone();
+            tasks.push(tokio::spawn(async move {
+                store
+                    .claim_schedule(&id, at(10), Some(at(100)), at(11 + i))
+                    .await
+                    .unwrap()
+                    .is_some()
+            }));
+        }
+        let stopper = {
+            let store = Arc::clone(&store);
+            let id = s.id.clone();
+            tokio::spawn(async move {
+                store
+                    .stop_schedule(&id, StoppedReason::KeyGone, at(12))
+                    .await
+                    .unwrap()
+            })
+        };
+        let mut wins = 0;
+        for t in tasks {
+            if t.await.unwrap() {
+                wins += 1;
+            }
+        }
+        assert!(stopper.await.unwrap(), "an active schedule is stopped");
+        assert!(wins <= 1, "two workers fired one schedule");
+        // after the stop, no claim wins, whatever instant it read
+        for armed in [at(10), at(100)] {
+            assert!(
+                store
+                    .claim_schedule(&s.id, armed, Some(at(200)), at(300))
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    })
+    .await;
+}
+
+/// A refusal of the moment is recorded and read back, a claim leaves it, and an unknown id is `false`.
+pub async fn a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        assert!(
+            store
+                .record_refusal(&s.id, FiringRefusal::Allowance, at(11))
+                .await
+                .unwrap()
+        );
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert_eq!(
+            got.last_refusal,
+            Some(LastRefusal {
+                reason: FiringRefusal::Allowance,
+                at: at(11)
+            })
+        );
+        assert_eq!(got.state, ScheduleState::Active);
+        assert_eq!(got.next_due, Some(at(10)));
+        // the last one replaces the one before
+        assert!(
+            store
+                .record_refusal(&s.id, FiringRefusal::Blocked, at(12))
+                .await
+                .unwrap()
+        );
+        let claimed = store
+            .claim_schedule(&s.id, at(10), Some(at(100)), at(13))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            claimed.last_refusal,
+            Some(LastRefusal {
+                reason: FiringRefusal::Blocked,
+                at: at(12)
+            })
+        );
+        let unknown = ScheduleId::from_entropy([7; 16]);
+        assert!(
+            !store
+                .record_refusal(&unknown, FiringRefusal::Other, at(14))
+                .await
+                .unwrap()
+        );
     })
     .await;
 }

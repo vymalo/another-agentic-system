@@ -343,6 +343,9 @@ impl<P: Ports> App<P> {
             .map_err(|_| {
                 AppError::internal("the keep period of an erased account is out of range")
             })?;
+        // Stop-first: every schedule of the person stops before anything is erased, so a firing that is in flight
+        // cannot claim, and create a thread, after the erase.
+        self.stop_schedules_of_person(user).await?;
         let link = self.erase_links(user).await?;
         let servers = self.erase_servers(who).await?;
         let schedules = self.erase_schedules(who).await?;
@@ -359,6 +362,9 @@ impl<P: Ports> App<P> {
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
             + self.erase_profile_of(user).await?;
+        // The seen roles are deleted but never counted: the request that erases wrote them itself (the identity layer
+        // records a person's roles on each call), so they are no sign that an account existed.
+        self.erase_person_roles_of(user).await?;
         let counts = self
             .ports
             .store()

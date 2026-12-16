@@ -3917,3 +3917,66 @@ fn the_chat_section_takes_parts_unless_it_says_not() {
     ));
     assert!(wrong.iter().any(|l| l.contains("chat")), "{wrong:?}");
 }
+
+#[test]
+fn follow_roles_defaults_to_seven_days_and_reads_its_age() {
+    let valid = load(MINIMAL, &minimal_env()).unwrap();
+    assert!(valid.config.auth.follow_roles.is_none());
+    let text = format!("{MINIMAL}{JWT}").replace(
+        "audiences: [orchestrator-web]\n",
+        "audiences: [orchestrator-web]\n    rolesClaim: realm_access.roles\n",
+    );
+    // the section with no key: the default
+    let defaulted = load(&format!("{text}  followRoles: {{}}\n"), &minimal_env()).unwrap();
+    assert_eq!(
+        defaulted.config.auth.follow_roles.unwrap().max_age_hours,
+        168
+    );
+    let set = load(
+        &format!("{text}  followRoles: {{ maxAgeHours: 24 }}\n"),
+        &minimal_env(),
+    )
+    .unwrap();
+    assert_eq!(set.config.auth.follow_roles.unwrap().max_age_hours, 24);
+}
+
+#[test]
+fn follow_roles_rules_name_their_key() {
+    let with_claim = format!("{MINIMAL}{JWT}").replace(
+        "audiences: [orchestrator-web]\n",
+        "audiences: [orchestrator-web]\n    rolesClaim: groups\n",
+    );
+    for age in ["0", "721"] {
+        let errors = lines(load(
+            &format!("{with_claim}  followRoles: {{ maxAgeHours: {age} }}\n"),
+            &minimal_env(),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.starts_with("auth.followRoles.maxAgeHours")),
+            "{age}: {errors:?}"
+        );
+    }
+    for age in ["1", "720"] {
+        assert!(
+            load(
+                &format!("{with_claim}  followRoles: {{ maxAgeHours: {age} }}\n"),
+                &minimal_env()
+            )
+            .is_ok(),
+            "{age}"
+        );
+    }
+    // without a roles claim a deployment cannot know roles: refused, so that it does not silently do nothing
+    let errors = lines(load(
+        &format!("{MINIMAL}{JWT}  followRoles: {{ maxAgeHours: 24 }}\n"),
+        &minimal_env(),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.starts_with("auth.followRoles: needs auth.jwt.rolesClaim")),
+        "{errors:?}"
+    );
+}

@@ -76,6 +76,7 @@ impl ApiKeys for MemoryApiKeys {
                 name: key.name.clone(),
                 scopes: key.scopes.clone(),
                 last4: key.last4.clone(),
+                roles_mode: key.roles_mode,
                 created_at: key.created_at,
                 expires_at: key.expires_at,
             };
@@ -131,6 +132,29 @@ impl ApiKeys for MemoryApiKeys {
                         id: k.key.id,
                         owner: owner.clone(),
                         roles: k.roles.clone(),
+                        roles_mode: k.key.roles_mode,
+                        scopes: k.key.scopes.clone(),
+                        expires_at: k.key.expires_at,
+                        last_used_at: k.last_used_at,
+                    })
+            })
+        }))
+    }
+
+    async fn find_by_id(
+        &self,
+        id: ApiKeyId,
+        now: Timestamp,
+    ) -> Result<Option<ApiKeyGrant>, ApiKeyError> {
+        Ok(self.up()?.with(|state| {
+            state.keys.iter().find_map(|(owner, kept)| {
+                kept.iter()
+                    .find(|k| k.key.id == id && k.key.expires_at > now)
+                    .map(|k| ApiKeyGrant {
+                        id: k.key.id,
+                        owner: owner.clone(),
+                        roles: k.roles.clone(),
+                        roles_mode: k.key.roles_mode,
                         scopes: k.key.scopes.clone(),
                         expires_at: k.key.expires_at,
                         last_used_at: k.last_used_at,

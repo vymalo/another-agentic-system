@@ -96,7 +96,7 @@ folder agents named `k-<owner>-<suffix>`, through the same owner routes. `AgentK
 * **create** is `PUT /v1/owners/{owner}/agents/{id}` with `If-None-Match: *`.
   * The body starts from the deployment's `with_form(AgentKind::Folder, ..)`, the `cloudAgents.forms.folder` defaults.
   * The person's parts are merged in: `name`, `owner`, `account`, `suspend: false`, `title` and `description`.
-  * `model` is the form's model id, looked up in `with_cloud_agent_models` for the platform's endpoint and alias.
+  * `model` is the form's model id, looked up in `with_cloud_agent_models` for the platform's endpoint and alias. They are merged into the form's own `model` mapping, which keeps its other keys (such as `auth: injector`).
   * `tags` holds one `tool-<id>` per tool server, which a list reads back. `agent.files["skills/<name>/SKILL.md"]` holds each of the person's skills: a frontmatter of the name and the description, then the text. The skill's own files sit beside it, and a skill never adds a tag or a tool. A skill name or path that is not plain, or a path the deployment's form already holds, is `Invalid`. `agent.files["instructions.md"]` holds the
     instructions.
   * **The adapter never sends `audience`**, even when the deployment's defaults carry one. The platform then lists the

@@ -24,7 +24,7 @@ The section needs the Cargo feature `push-webpush`, which is **on by default**. 
 
 The two test-only keys exist for [`dev/notify-e2e.sh`](../../../dev/notify-e2e.sh), whose push service is a container on the stack's own network. A deployment that serves people sets neither. [The push path](../notifications-v1/push-path.md) shows where the guard stands.
 
-`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_twenty_nine_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
+`push.addressKey` and `push.webPush.vapidPrivateKey` are two more of the secrets of the contract, which `the_secrets_are_the_thirty_the_contract_names` in `crates/config/tests/schema.rs` lists. A secret that does not resolve stops the process at startup. So does one that is not a key. The error names the key and never its text. Changing the VAPID key makes every browser subscription refuse the next push, so the web subscribes again.
 
 **The dispatcher that sends** (slice N3c) is built. It runs in a process that runs workers (`all`, `worker`), which builds the same vault and the Web Push sender from `push.webPush`. A process that serves routes (`all`, `control-plane`) builds it for the devices and the presence of the streams. A `worker` therefore needs the `push` section, `secrets` and its keys as well. A worker without `push` finishes a `notify` row as skipped and sends nothing. There is no new key.
 

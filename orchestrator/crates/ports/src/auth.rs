@@ -218,6 +218,11 @@ pub struct Principal {
     /// dropped by the policy, so a stored scope cannot widen a key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_scopes: Option<BTreeSet<String>>,
+    /// Set **only** by the API-key authenticator (ADR 0083) and by the firing of a schedule made with a key: the id
+    /// of the key. A schedule made with a key records it, so that each firing reads the key again (its roles, scopes
+    /// and expiry). `None` is every other credential.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<crate::ApiKeyId>,
 }
 
 impl Principal {
@@ -234,6 +239,7 @@ impl Principal {
             subject: None,
             edge_client: None,
             key_scopes: None,
+            key_id: None,
         }
     }
 }

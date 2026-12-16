@@ -126,6 +126,7 @@ impl TokenTable {
                 principal: Principal {
                     edge_client: None,
                     key_scopes: None,
+                    key_id: None,
                     subject: None,
                     email,
                     user,

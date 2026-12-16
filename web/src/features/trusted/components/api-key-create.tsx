@@ -11,7 +11,7 @@ import type { TrustedHints } from "@/features/chat/lib/agui/vymalo";
 import { useMe } from "@/features/me/hooks/use-me";
 import { holds } from "@/features/me/lib/access";
 import { api, problemMessage } from "@/lib/api/client";
-import { type ApiActor, isTerminal } from "@/lib/api/types";
+import { type ApiActor, type ApiKeyView, isTerminal } from "@/lib/api/types";
 import {
   apiKeyReceiptOf,
   CLIPBOARD_MS,
@@ -21,6 +21,13 @@ import {
   REVEAL_MS,
   type Receipt,
 } from "../lib/receipt";
+import {
+  type ApiKeyRolesMode,
+  createRefusalWords,
+  DEFAULT_ROLES_MODE,
+  ROLES_CHOICES,
+  rolesModeWords,
+} from "../lib/roles-mode";
 import { TrustedFallback, TrustedNote } from "./chrome";
 
 /*
@@ -71,7 +78,7 @@ function clearClipboardLater(copied: string) {
   }, CLIPBOARD_MS);
 }
 
-type Made = { key: string; receipt: Receipt };
+type Made = { key: string; receipt: Receipt; rolesMode: string };
 
 export function ApiKeyCreateCard({
   card,
@@ -98,6 +105,7 @@ export function ApiKeyCreateCard({
   const [ticked, setPicked] = useState<string[] | null>(null);
   const picked = ticked ?? (hints.scopes ?? []).filter((scope) => grantable.includes(scope));
   const [days, setDays] = useState<number>(startingDays(hints.expiresInDays));
+  const [rolesMode, setRolesMode] = useState<ApiKeyRolesMode>(DEFAULT_ROLES_MODE);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
@@ -127,6 +135,7 @@ export function ApiKeyCreateCard({
   }
 
   const why = cannotSend(host);
+  const choice = ROLES_CHOICES.find((c) => c.mode === rolesMode);
   const complete = name.trim() !== "" && picked.length > 0;
 
   async function submit(event: FormEvent) {
@@ -136,18 +145,20 @@ export function ApiKeyCreateCard({
     setPending(true);
     try {
       const { data, error, response } = await api.createApiKey({
-        body: { name: name.trim(), scopes: picked, expiresInDays: days },
+        body: { name: name.trim(), scopes: picked, expiresInDays: days, roles: rolesMode },
       });
       if (!data) {
         setProblem(
           response.status === 401
             ? "You are signed out. Sign in again to make a key."
-            : problemMessage(error),
+            : (createRefusalWords((error as { code?: string } | undefined)?.code) ??
+                problemMessage(error)),
         );
         return;
       }
       setMade({
         key: data.key,
+        rolesMode: data.rolesMode,
         receipt: apiKeyReceiptOf({
           id: data.id,
           name: data.name,
@@ -203,6 +214,9 @@ export function ApiKeyCreateCard({
       >
         <p>
           Made: <strong>{receipt.name}</strong>. Copy it now: it is shown this once.
+        </p>
+        <p data-slot="api-key-mode" className="text-xs text-muted-foreground">
+          {rolesModeWords(made.rolesMode)}.
         </p>
         <output
           data-slot="api-key"
@@ -303,6 +317,44 @@ export function ApiKeyCreateCard({
         </p>
       </fieldset>
 
+      <fieldset data-slot="roles-mode" className="flex flex-col gap-1.5">
+        <legend className="text-sm font-medium">Which of your roles the key uses</legend>
+        <div
+          role="radiogroup"
+          aria-label="Which of your roles the key uses"
+          className="flex flex-col gap-2"
+        >
+          {ROLES_CHOICES.map((c) => (
+            <div key={c.mode} className="flex items-start gap-2 text-[0.8125rem]">
+              <input
+                id={`${id}-roles-${c.mode}`}
+                type="radio"
+                name={`${id}-roles`}
+                value={c.mode}
+                checked={rolesMode === c.mode}
+                aria-describedby={`${id}-roles-${c.mode}-help`}
+                className="mt-0.5"
+                onChange={() => setRolesMode(c.mode)}
+              />
+              <div className="flex flex-col gap-0.5">
+                <Label htmlFor={`${id}-roles-${c.mode}`}>
+                  {c.label}
+                  {c.mode === DEFAULT_ROLES_MODE ? (
+                    <span className="font-normal text-muted-foreground"> (the usual choice)</span>
+                  ) : null}
+                </Label>
+                <p id={`${id}-roles-${c.mode}-help`} className="text-xs text-muted-foreground">
+                  {c.help}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="sr-only" aria-live="polite">
+          {choice ? `Chosen: ${choice.label}.` : ""}
+        </p>
+      </fieldset>
+
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${id}-days`}>Lasts</Label>
         <NativeSelect
@@ -334,6 +386,46 @@ export function ApiKeyCreateCard({
       <Button type="submit" className="self-start" disabled={pending || !complete || why !== null}>
         {pending ? "Making…" : "Make the key"}
       </Button>
+      <MyKeys />
     </form>
+  );
+}
+
+/** The person's keys that are still good, each with its mode in words. Nothing is shown while it loads or when it cannot. */
+function MyKeys() {
+  const headingId = useId();
+  const [keys, setKeys] = useState<ApiKeyView[]>([]);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const { data } = await api.listMyApiKeys({});
+        if (live && data && Array.isArray(data.keys)) setKeys(data.keys);
+      } catch {
+        // the list is a convenience: the form works without it
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (keys.length === 0) return null;
+  return (
+    <section data-slot="api-key-list" aria-labelledby={headingId} className="flex flex-col gap-1">
+      <h4 id={headingId} className="text-sm font-medium">
+        Your keys
+      </h4>
+      <ul className="flex flex-col gap-1.5">
+        {keys.map((k) => (
+          <li key={k.id} data-key={k.id} className="text-[0.8125rem] [overflow-wrap:anywhere]">
+            <strong>{k.name}</strong> <span className="font-mono text-xs">…{k.last4}</span>
+            <br />
+            <span data-slot="key-mode" className="text-xs text-muted-foreground">
+              {rolesModeWords(k.rolesMode)}. Ends {k.expiresAt.slice(0, 10)}.
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

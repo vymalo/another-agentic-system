@@ -70,6 +70,7 @@ fn request(scopes: &[&str]) -> ApiKeyRequest {
         name: "CI".to_owned(),
         scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
         expires_in_days: None,
+        roles_mode: Default::default(),
     }
 }
 

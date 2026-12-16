@@ -325,6 +325,31 @@ async fn a_create_sends_the_deployments_form_with_the_persons_parts_merged_in() 
 }
 
 #[tokio::test]
+async fn the_forms_model_keys_survive_next_to_the_chosen_endpoint_and_model() {
+    let (url, platform) = serve();
+    let mut defaults = folder_defaults();
+    defaults["model"] = json!({"auth": "injector", "endpoint": "ignored", "model": "ignored"});
+    let cfg = PlatformConfig::new(url.as_str(), SecretString::from(TOKEN.to_owned()))
+        .with_form(AgentKind::Folder, defaults)
+        .with_cloud_agent_models(vec![CloudAgentModel {
+            id: "m1".to_owned(),
+            endpoint: "gateway".to_owned(),
+            model: "alias-1".to_owned(),
+        }])
+        .with_poll_interval(Duration::from_millis(20))
+        .without_system_proxy();
+    let p = PlatformProvisioner::new(cfg).unwrap();
+    p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &form("One"), None)
+        .await
+        .unwrap();
+    let sent = platform.bodies.with(|b| b[0].clone());
+    assert_eq!(
+        sent["model"],
+        json!({"auth": "injector", "endpoint": "gateway", "model": "alias-1"})
+    );
+}
+
+#[tokio::test]
 async fn the_audience_is_never_sent_so_the_agent_is_for_administrators_alone() {
     let (p, platform) = rig();
     p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &form("One"), None)

@@ -23,6 +23,8 @@
 //!   the log keeps only the reference (ADR 0032); [`NoArtifacts`] is a deployment without one;
 //! - [`PersonFiles`]: where the files a person attaches to a message are kept, by account, thread and
 //!   content hash; a message names one by [`FileId`] (ADR 0128); [`NoPersonFiles`] is a deployment without one;
+//! - [`PersonRoles`]: the roles a person was last seen with on their own credential, what a key that follows
+//!   its maker reads;
 //! - [`ToolServerClient`]: the orchestrator as a client of an MCP server, to list its tools and call
 //!   one (ADR 0024); what a server answers is untrusted text, and its credentials are
 //!   [`ToolSecret`]s that never print;
@@ -94,10 +96,12 @@ mod notes;
 mod notifications;
 mod pending;
 mod person_files;
+mod person_roles;
 mod platform_credentials;
 mod profiles;
 mod prompts;
 mod provisioner;
+mod rate_limit;
 mod registry;
 mod route;
 mod schedules;
@@ -136,7 +140,7 @@ pub use answer_reports::{
     MAX_REPORT_TEXT_BYTES, ReportHome, ReportKind,
 };
 pub use api_keys::{
-    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeys, BadDigest, KeyDigest,
+    ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeyRolesMode, ApiKeys, BadDigest, KeyDigest,
     MAX_API_KEY_NAME_CHARS, MAX_API_KEY_ROLE_BYTES, MAX_API_KEY_ROLES, MAX_API_KEY_SCOPE_BYTES,
     MAX_API_KEY_SCOPES, NewApiKey,
 };
@@ -208,6 +212,10 @@ pub use pending::{
 pub use person_files::{
     AccountSegment, FileId, NoPersonFiles, PERSON_FILES_PREFIX, PersonFileKey, PersonFiles,
 };
+pub use person_roles::{
+    MAX_PERSON_ROLE_BYTES, MAX_PERSON_ROLES, PersonRoles, PersonRolesError, SeenRoles,
+    normalise_roles,
+};
 pub use platform_credentials::{
     PlatformCertificateFuture, PlatformClientCertificate, PlatformClientCertificates,
     PlatformCredentials, PlatformCredentialsError, PlatformToken, PlatformTokenFuture,
@@ -223,6 +231,10 @@ pub use prompts::{
 pub use provisioner::{
     AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, InvalidAgentOwner,
     MAX_OWNER_CHARS, ProvisionError, ProvisionedAgent, ProvisionedRoute,
+};
+pub use rate_limit::{
+    MAX_RATE_KEY_BYTES, MemoryRateLimiter, RateDecision, RateLimitError, RateLimiter,
+    check_rate_key, retry_after_secs,
 };
 pub use registry::{
     AUDIENCE_EVERYONE, AgentAudience, AgentListing, AgentRegistry, AudienceRoles,

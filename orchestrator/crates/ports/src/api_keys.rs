@@ -13,6 +13,7 @@
 //! | [`revoke`](ApiKeys::revoke) | Deletes one of the person's keys. A key that is gone cannot be told from one that never was. |
 //! | [`erase_owner`](ApiKeys::erase_owner) | Deletes every key of a person (the erasure of an account, ADR 0098). Idempotent. |
 //! | [`find`](ApiKeys::find) | The key a presented digest names, when it is still good: what the authenticator reads. |
+//! | [`find_by_id`](ApiKeys::find_by_id) | The key an id names, when it is still good: what a schedule made with a key reads. |
 //! | [`touch`](ApiKeys::touch) | Records a use of a key, at most once in a while. |
 //!
 //! # What an implementation owes
@@ -48,8 +49,41 @@ pub const MAX_API_KEY_ROLES: usize = 64;
 /// The most bytes of one role a key keeps (the bound of a role name in a token here).
 pub const MAX_API_KEY_ROLE_BYTES: usize = 256;
 
+/// How a key gets its roles (draft ADR amendment to ADR 0083; the design "API key roles and schedule binding").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ApiKeyRolesMode {
+    /// The roles the maker's credential carried when the key was made, kept with the key. The default.
+    #[default]
+    Snapshot,
+    /// The maker's current roles: the last set seen on the maker's own credential ([`PersonRoles`](crate::PersonRoles)),
+    /// read at each use. No roles are kept with the key.
+    Follow,
+}
+
+impl ApiKeyRolesMode {
+    /// The wire and column word: `snapshot` or `follow`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ApiKeyRolesMode::Snapshot => "snapshot",
+            ApiKeyRolesMode::Follow => "follow",
+        }
+    }
+
+    /// The mode a word names, or `None` for any other text.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "snapshot" => Some(ApiKeyRolesMode::Snapshot),
+            "follow" => Some(ApiKeyRolesMode::Follow),
+            _ => None,
+        }
+    }
+}
+
 /// The id of a key: not secret, and what a person revokes it by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
 pub struct ApiKeyId(pub Uuid);
 
 impl fmt::Display for ApiKeyId {
@@ -108,6 +142,8 @@ pub struct NewApiKey {
     /// them (at most [`MAX_API_KEY_ROLES`], each at most [`MAX_API_KEY_ROLE_BYTES`] bytes). The key acts
     /// as these roles cut to its scopes (ADR 0083), so a key is no wider than its maker was.
     pub roles: Vec<String>,
+    /// How the key gets its roles. With [`ApiKeyRolesMode::Follow`], `roles` is empty.
+    pub roles_mode: ApiKeyRolesMode,
     /// The digest of the key.
     pub digest: KeyDigest,
     /// The key's last four characters, shown in the list so a person can tell their keys apart.
@@ -129,6 +165,8 @@ pub struct ApiKey {
     pub scopes: Vec<String>,
     /// The key's last four characters.
     pub last4: String,
+    /// How it gets its roles.
+    pub roles_mode: ApiKeyRolesMode,
     /// When it was made.
     pub created_at: Timestamp,
     /// When it stops being good.
@@ -143,8 +181,10 @@ pub struct ApiKeyGrant {
     pub id: ApiKeyId,
     /// The person who made it, and whom it acts as.
     pub owner: UserId,
-    /// The roles its maker's credential carried when it was made.
+    /// The roles its maker's credential carried when it was made: empty for a key that follows its maker.
     pub roles: Vec<String>,
+    /// How it gets its roles: kept (`snapshot`) or the maker's current ones (`follow`).
+    pub roles_mode: ApiKeyRolesMode,
     /// The permissions it may use, by name.
     pub scopes: Vec<String>,
     /// When it stops being good.
@@ -260,6 +300,17 @@ pub trait ApiKeys: Send + Sync + 'static {
     fn find(
         &self,
         digest: &KeyDigest,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<Option<ApiKeyGrant>, ApiKeyError>> + Send;
+
+    /// The key `id`, when it is still good at `now` (`expires_at > now`): what a schedule made with a key reads at
+    /// each firing. A key that was revoked, that expired or that never was is the same `None`.
+    ///
+    /// # Errors
+    /// [`ApiKeyError::Unavailable`] when the store fails.
+    fn find_by_id(
+        &self,
+        id: ApiKeyId,
         now: Timestamp,
     ) -> impl Future<Output = Result<Option<ApiKeyGrant>, ApiKeyError>> + Send;
 
