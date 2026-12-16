@@ -2622,16 +2622,32 @@ impl Checker<'_> {
                 "title",
                 "description",
                 "tags",
-                "model",
             ]
             .into_iter()
             .find(|key| form.contains_key(*key))
             {
                 self.invalid(
                     format!("{at}.{key}"),
-                    "the orchestrator sets name, owner, account, suspend, title, description, \
-                     tags and model: leave it out",
+                    "the orchestrator sets name, owner, account, suspend, title, description \
+                     and tags: leave it out",
                 );
+            }
+            // `model` may carry the platform's other settings of a model, such as `auth: injector`
+            // (a keyless endpoint needs it). The person's choice sets `endpoint` and `model`.
+            match form.get("model") {
+                None => {}
+                Some(serde_json::Value::Object(model)) => {
+                    if let Some(key) = ["endpoint", "model"]
+                        .into_iter()
+                        .find(|key| model.contains_key(*key))
+                    {
+                        self.invalid(
+                            format!("{at}.model.{key}"),
+                            "the person's model sets endpoint and model: leave it out",
+                        );
+                    }
+                }
+                Some(_) => self.invalid(format!("{at}.model"), "expected a mapping"),
             }
             // ADR 0132: a cloud agent always sleeps when idle. The deployment's form carries the
             // platform's `spec.scaling.idleTimeout`, and a person's input can neither set nor remove it.
