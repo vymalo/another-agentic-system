@@ -265,3 +265,31 @@ async fn a_store_that_is_down_is_unavailable() {
     ));
     assert_eq!(error.class(), ErrorClass::Transient);
 }
+
+#[tokio::test]
+async fn keys_made_revoked_and_checked_are_counted_without_naming_anyone() {
+    use orch_ports::ApiKeyRolesMode;
+    let f = fixture(true);
+    let created = f
+        .app
+        .create_api_key(&ana(), request(&["agent.read"]))
+        .await
+        .unwrap();
+    // a refused request is not a key made
+    assert!(f.app.create_api_key(&ana(), request(&[])).await.is_err());
+    f.app.authenticate_api_key(created.secret()).await.unwrap();
+    f.app.authenticate_api_key(created.secret()).await.unwrap();
+    let never_made = format!("{API_KEY_PREFIX}{}", "A".repeat(43));
+    assert!(f.app.authenticate_api_key(&never_made).await.is_err());
+    f.app.revoke_api_key(&ana(), created.key.id).await.unwrap();
+    // a revoke that finds nothing is not counted
+    assert!(f.app.revoke_api_key(&ana(), created.key.id).await.is_err());
+
+    let stats = f.app.api_key_stats();
+    assert_eq!(
+        stats.created,
+        [(ApiKeyRolesMode::Snapshot, 1), (ApiKeyRolesMode::Follow, 0)]
+    );
+    assert_eq!(stats.revoked, 1);
+    assert_eq!(stats.auth, [("ok", 2), ("invalid", 1), ("unavailable", 0)]);
+}

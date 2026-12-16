@@ -81,8 +81,8 @@ pub use account::{
 pub use answer_reports::{AnswerReportRequest, AnswerReportStats};
 pub use api_keys::{
     API_KEY_LEN, API_KEY_PREFIX, ApiKeyAuthError, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings,
-    ApiKeyStore, CreatedApiKey, DEFAULT_API_KEY_DAYS, LAST_USED_GRANULARITY, MAX_ACTIVE_API_KEYS,
-    MAX_API_KEY_DAYS, is_api_key_bearer,
+    ApiKeyStats, ApiKeyStore, CreatedApiKey, DEFAULT_API_KEY_DAYS, LAST_USED_GRANULARITY,
+    MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS, is_api_key_bearer,
 };
 pub use blocks::{BlockRefusal, BlockStore, KillSwitchSettings};
 pub use devices::{
@@ -778,6 +778,7 @@ pub struct App<P: Ports> {
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
     answer_report_counters: answer_reports::AnswerReportCounters,
+    api_key_counters: api_keys::ApiKeyCounters,
     pub(crate) schedule_counters: crate::schedules::ScheduleCounters,
     client_counters: ClientCounters,
     echo_counters: EchoCounters,
@@ -931,6 +932,7 @@ impl<P: Ports> App<P> {
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
             answer_report_counters: answer_reports::AnswerReportCounters::default(),
+            api_key_counters: api_keys::ApiKeyCounters::default(),
             schedule_counters: crate::schedules::ScheduleCounters::default(),
             client_counters: ClientCounters::default(),
             echo_counters: EchoCounters::default(),

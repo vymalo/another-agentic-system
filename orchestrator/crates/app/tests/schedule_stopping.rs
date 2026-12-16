@@ -195,6 +195,7 @@ async fn revoking_a_key_stops_its_schedules_and_the_next_time_passes_with_no_mes
     assert_eq!(stopped_count(&f, StoppedReason::KeyGone), 2);
     // only the other schedules fire, and the stopped ones left no message
     assert_eq!(f.app.fire_due_schedules(due, 10).await, 2);
+    assert_eq!(f.app.schedule_stats().fired, 2, "schedules_fired_total");
     assert_eq!(messages(&f, &a).await, 0);
     assert_eq!(messages(&f, &b).await, 0);
     assert_eq!(messages(&f, &of_other_key).await, 1);
