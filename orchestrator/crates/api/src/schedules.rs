@@ -20,7 +20,8 @@ use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{NewSchedule, TimetableInput};
 use orch_core::{
-    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource, Timetable,
+    AgentId, MAX_SCHEDULES, Schedule, ScheduleId, ScheduleRefusal, ScheduleSource, ScheduleState,
+    Timetable,
 };
 use orch_ports::{Ports, Principal};
 use serde::{Deserialize, Serialize};
@@ -121,6 +122,15 @@ struct ScheduleView {
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_id: Option<String>,
     credential: CredentialView,
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stopped_reason: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stopped_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_refusal: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_refusal_at: Option<String>,
 }
 
 impl ScheduleView {
@@ -153,6 +163,17 @@ impl ScheduleView {
                 kind: s.credential.kind(),
                 id: s.credential.key_id().map(|id| id.to_string()),
             },
+            state: s.state.as_str(),
+            stopped_reason: match s.state {
+                ScheduleState::Stopped { reason, .. } => Some(reason.as_str()),
+                ScheduleState::Active => None,
+            },
+            stopped_at: match s.state {
+                ScheduleState::Stopped { at, .. } => Some(at.to_string()),
+                ScheduleState::Active => None,
+            },
+            last_refusal: s.last_refusal.map(|r| r.reason.as_str()),
+            last_refusal_at: s.last_refusal.map(|r| r.at.to_string()),
         }
     }
 }

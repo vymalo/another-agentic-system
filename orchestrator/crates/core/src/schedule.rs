@@ -702,6 +702,166 @@ impl ScheduleCredential {
     }
 }
 
+/// Whether a schedule fires (draft ADR amendment to the schedules ADR, issue #414: the design "API key roles and
+/// schedule binding"). Closed on purpose: a new variant must fail to compile where a schedule is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScheduleState {
+    /// The schedule fires when it is due. A spent `at` schedule is `Active` with no `next_due`.
+    Active,
+    /// The schedule ended for a reason of authority and never fires again. It stays listed, with the reason, until
+    /// its owner deletes it. A new schedule is a new id.
+    Stopped {
+        /// Why.
+        reason: StoppedReason,
+        /// When.
+        at: Timestamp,
+    },
+}
+
+impl ScheduleState {
+    /// The wire spelling, the `state` of the API's schedule record: `active` or `stopped`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ScheduleState::Active => "active",
+            ScheduleState::Stopped { .. } => "stopped",
+        }
+    }
+
+    /// Whether the schedule may fire.
+    pub fn is_active(self) -> bool {
+        matches!(self, ScheduleState::Active)
+    }
+
+    /// Reads the stored columns back: `None` for a combination that is not one (a stopped schedule with no
+    /// reason or time, an active one with either).
+    pub fn from_parts(state: &str, reason: Option<&str>, at: Option<Timestamp>) -> Option<Self> {
+        match (state, reason, at) {
+            ("active", None, None) => Some(ScheduleState::Active),
+            ("stopped", Some(reason), Some(at)) => Some(ScheduleState::Stopped {
+                reason: StoppedReason::parse(reason)?,
+                at,
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Why a schedule stopped: a refusal about **authority**, which no later firing could cure. A refusal about the
+/// moment (the allowance is spent, the agent is down, the person is blocked) never stops a schedule
+/// ([`FiringRefusal`]). Closed on purpose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StoppedReason {
+    /// The API key the schedule was made with is revoked, or gone.
+    KeyGone,
+    /// The API key the schedule was made with expired.
+    KeyExpired,
+    /// The credential no longer holds what a firing needs (`thread.write`, `agent.invoke` over the agent): the
+    /// firing was refused as forbidden.
+    PermissionLost,
+    /// The person erased their account.
+    PersonErased,
+}
+
+impl StoppedReason {
+    /// Every reason, in the order the metrics list them.
+    pub const ALL: [StoppedReason; 4] = [
+        StoppedReason::KeyGone,
+        StoppedReason::KeyExpired,
+        StoppedReason::PermissionLost,
+        StoppedReason::PersonErased,
+    ];
+
+    /// The wire spelling, the `stoppedReason` of the API's schedule record and the label of
+    /// `schedules_stopped_total`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StoppedReason::KeyGone => "key_gone",
+            StoppedReason::KeyExpired => "key_expired",
+            StoppedReason::PermissionLost => "permission_lost",
+            StoppedReason::PersonErased => "person_erased",
+        }
+    }
+
+    /// Reads the wire spelling.
+    pub fn parse(text: &str) -> Option<Self> {
+        StoppedReason::ALL.into_iter().find(|r| r.as_str() == text)
+    }
+
+    /// The position in [`ALL`](Self::ALL).
+    pub fn index(self) -> usize {
+        match self {
+            StoppedReason::KeyGone => 0,
+            StoppedReason::KeyExpired => 1,
+            StoppedReason::PermissionLost => 2,
+            StoppedReason::PersonErased => 3,
+        }
+    }
+}
+
+/// Why a firing did not happen, or was refused, **for a reason of the moment**. The schedule stays `active`
+/// (`lastRefusal` says it). Closed on purpose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FiringRefusal {
+    /// The kill switch holds the person. The firing waits, with no claim.
+    Blocked,
+    /// The person whose roles the key follows was not seen lately. The firing waits, with no claim.
+    RolesStale,
+    /// The person's allowance is spent. The slot is lost and the next time is armed.
+    Allowance,
+    /// The agent could not be reached, or refused the message. The slot is lost and the next time is armed.
+    AgentUnavailable,
+    /// Anything else that refused the message (a store, a limit, a thread that is gone).
+    Other,
+}
+
+impl FiringRefusal {
+    /// Every refusal, in the order the metrics list them.
+    pub const ALL: [FiringRefusal; 5] = [
+        FiringRefusal::Blocked,
+        FiringRefusal::RolesStale,
+        FiringRefusal::Allowance,
+        FiringRefusal::AgentUnavailable,
+        FiringRefusal::Other,
+    ];
+
+    /// The wire spelling, the `lastRefusal` of the API's schedule record and the label of
+    /// `schedules_held_total`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FiringRefusal::Blocked => "blocked",
+            FiringRefusal::RolesStale => "roles_stale",
+            FiringRefusal::Allowance => "allowance",
+            FiringRefusal::AgentUnavailable => "agent_unavailable",
+            FiringRefusal::Other => "other",
+        }
+    }
+
+    /// Reads the wire spelling.
+    pub fn parse(text: &str) -> Option<Self> {
+        FiringRefusal::ALL.into_iter().find(|r| r.as_str() == text)
+    }
+
+    /// The position in [`ALL`](Self::ALL).
+    pub fn index(self) -> usize {
+        match self {
+            FiringRefusal::Blocked => 0,
+            FiringRefusal::RolesStale => 1,
+            FiringRefusal::Allowance => 2,
+            FiringRefusal::AgentUnavailable => 3,
+            FiringRefusal::Other => 4,
+        }
+    }
+}
+
+/// The last firing that did not happen for a reason of the moment, and when it was found out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastRefusal {
+    /// Why.
+    pub reason: FiringRefusal,
+    /// When.
+    pub at: Timestamp,
+}
+
 /// A schedule as it is kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
@@ -731,6 +891,10 @@ pub struct Schedule {
     pub roles: Vec<String>,
     /// The credential the schedule was made with.
     pub credential: ScheduleCredential,
+    /// Whether it fires, and if it stopped, why.
+    pub state: ScheduleState,
+    /// The last firing refused for a reason of the moment, if any. Set by the store; a claim leaves it.
+    pub last_refusal: Option<LastRefusal>,
 }
 
 #[cfg(test)]

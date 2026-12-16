@@ -169,8 +169,21 @@ export function timetableLine(s: ApiSchedule): string {
   return `${t.cron ?? ""} (${t.zone ?? "UTC"})`;
 }
 
-/** Whether the schedule has nothing left to fire: an `at` that has fired has no `nextDue`. */
-export const isSpent = (s: ApiSchedule): boolean => s.nextDue === undefined;
+/** Whether the schedule has nothing left to fire: an `at` that has fired has no `nextDue`. A stopped one is not spent. */
+export const isSpent = (s: ApiSchedule): boolean => s.state === "active" && s.nextDue === undefined;
+
+const STOPPED_WORDS: Readonly<Record<string, string>> = {
+  key_gone: "Stopped: the API key that made it was revoked.",
+  key_expired: "Stopped: the API key that made it expired.",
+  permission_lost: "Stopped: it no longer has the right to send to this agent.",
+  person_erased: "Stopped: the account was erased.",
+};
+
+/** Why a stopped schedule stopped, in words; `null` for one that is active. */
+export const stoppedWords = (s: ApiSchedule): string | null =>
+  s.state === "stopped"
+    ? (STOPPED_WORDS[s.stoppedReason ?? ""] ?? "Stopped: it no longer has the right to fire.")
+    : null;
 
 /** The path of the schedule's thread, once it has one (the first firing makes it). */
 export const threadPath = (s: ApiSchedule): string | null =>

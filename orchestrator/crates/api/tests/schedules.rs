@@ -185,6 +185,11 @@ async fn a_person_makes_lists_reads_and_deletes_their_own_schedule() {
     assert_eq!(made.status, 200, "{}", made.body);
     assert!(made.no_store);
     assert_eq!(made.body["source"], "orchestrator");
+    // it fires: `active`, with no reason of a stop and no refusal
+    assert_eq!(made.body["state"], "active");
+    for member in ["stoppedReason", "stoppedAt", "lastRefusal", "lastRefusalAt"] {
+        assert!(made.body.get(member).is_none(), "{member}");
+    }
     assert_eq!(made.body["timetable"]["zone"], "Europe/Paris");
     assert!(made.body["nextDue"].is_string());
     assert!(made.body.get("threadId").is_none());

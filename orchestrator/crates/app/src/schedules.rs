@@ -20,9 +20,24 @@
 //! A firing has no credential, so it reads the one the schedule was made with
 //! ([`App::schedule_principal`]). A schedule made with an API key **re-reads the key at each firing**: its roles
 //! (the kept ones, or the maker's current ones for a `follow` key), its scopes and its expiry. So it is never
-//! wider than its key, in permissions or in time. A key that is revoked, expired or no longer followed refuses the
-//! firing; stopping the schedule for it is a later slice. A schedule made with a key whose first time is at or
+//! wider than its key, in permissions or in time. A schedule made with a key whose first time is at or
 //! after the key's expiry is refused at creation (422 `schedule_outlives_key`).
+//!
+//! # Stopping
+//!
+//! A schedule is `active` or `stopped` ([`orch_core::ScheduleState`]). It stops for a reason of **authority**, and
+//! stays listed with the reason until the person deletes it:
+//!
+//! | Reason | When |
+//! |---|---|
+//! | `key_gone` | the key was revoked: [`App::revoke_api_key`] stops the key's schedules; if that fails, the next firing finds no key and stops the schedule itself |
+//! | `key_expired` | a firing finds the key past its expiry |
+//! | `permission_lost` | the firing's message is `Forbidden`: the credential no longer holds `thread.write` or `agent.invoke` over the agent |
+//!
+//! A refusal of **the moment** never stops a schedule: the allowance spent, the agent down, a store (`lastRefusal`
+//! `allowance`, `agent_unavailable`, `other`: the slot is lost and the next time is armed), the kill switch
+//! (`blocked`) and a `follow` key whose maker was not seen lately (`roles_stale`): both of these wait with no claim.
+//! The counters `schedules_stopped_total{reason}` and `schedules_held_total{reason}` count them.
 //!
 //! # Firing
 //!
@@ -50,12 +65,14 @@
 //! of replicas may poll and a restart replays nothing.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use orch_core::report;
 use orch_core::schedule::{Due, due};
 use orch_core::{
-    AgentId, AgentTarget, Input, KnownExtension, Origin, Schedule, ScheduleCredential, ScheduleId,
-    ScheduleRefusal, ScheduleSource, ThreadId, Timestamp, UserId,
+    AgentId, AgentTarget, FiringRefusal, Input, KnownExtension, Origin, Schedule,
+    ScheduleCredential, ScheduleId, ScheduleRefusal, ScheduleSource, StoppedReason, ThreadId,
+    Timestamp, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentRegistry, ApiKeyId, Clock, IdGen, Ports, Principal,
@@ -66,6 +83,7 @@ use orch_schedules::{
 };
 
 use crate::App;
+use crate::app::KeyStanding;
 use crate::app::{Creation, Inbound, NewThread, validate_text};
 use crate::error::AppError;
 use orch_authz::{Permission, Requester, Resource};
@@ -86,6 +104,57 @@ impl From<ScheduleError> for AppError {
 
 fn store_err(e: ScheduleStoreError) -> AppError {
     schedule_store_error(e).into()
+}
+
+/// What this process stopped and held, by reason (`schedules_stopped_total{reason}`, `schedules_held_total{reason}`).
+/// No schedule, person or key is a label.
+#[derive(Debug, Default)]
+pub(crate) struct ScheduleCounters {
+    stopped: [AtomicU64; StoppedReason::ALL.len()],
+    held: [AtomicU64; FiringRefusal::ALL.len()],
+}
+
+/// `schedules_stopped_total{reason}` and `schedules_held_total{reason}` for this process: every reason is listed, at
+/// `0` before its first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScheduleStats {
+    /// Schedules stopped, by reason, in the order of [`StoppedReason::ALL`].
+    pub stopped: [(StoppedReason, u64); StoppedReason::ALL.len()],
+    /// Firings held or refused for a reason of the moment (the schedule stays `active`), by reason, in the order of
+    /// [`FiringRefusal::ALL`]. A firing slot counts once for a reason, however many passes find it held.
+    pub held: [(FiringRefusal, u64); FiringRefusal::ALL.len()],
+}
+
+/// What a firing finds before it claims the schedule.
+enum Gate {
+    /// Fire, as this person.
+    Go(Box<Principal>),
+    /// The credential ended: stop the schedule.
+    Stop(StoppedReason),
+    /// Not now, for a reason of the moment: no claim, the schedule stays armed.
+    Hold(FiringRefusal),
+    /// A store could not answer: not now, nothing recorded.
+    Skip,
+}
+
+/// What a refused firing is. Authority stops the schedule; the moment does not.
+enum Refused {
+    Stop(StoppedReason),
+    Moment(FiringRefusal),
+}
+
+fn refusal_of(error: &AppError) -> Refused {
+    match error {
+        // the credential no longer holds what a firing needs (`thread.write`, `agent.invoke` over the agent)
+        AppError::Forbidden { .. } => Refused::Stop(StoppedReason::PermissionLost),
+        AppError::AllowanceSpent { .. } => Refused::Moment(FiringRefusal::Allowance),
+        AppError::Block(crate::BlockRefusal::Blocked) => Refused::Moment(FiringRefusal::Blocked),
+        AppError::Upstream { .. }
+        | AppError::RegistryUnavailable { .. }
+        | AppError::CardUnavailable { .. }
+        | AppError::AgentNotReady { .. } => Refused::Moment(FiringRefusal::AgentUnavailable),
+        _ => Refused::Moment(FiringRefusal::Other),
+    }
 }
 
 impl<P: Ports> ScheduleHost for App<P> {
@@ -237,6 +306,19 @@ impl<P: Ports> App<P> {
     }
 
     /// Fires what is due at `now`, at most `limit` schedules. Returns how many it fired.
+    ///
+    /// For each schedule that is due, in this order:
+    ///
+    /// 1. **The kill switch**: a blocked owner's schedule is held, with no claim (`lastRefusal` `blocked`).
+    /// 2. **The credential**, read again ([`schedule_principal`](Self::schedule_principal)): a key that is gone or
+    ///    expired stops the schedule (`key_gone`, `key_expired`), with no claim and no thread message; a key that
+    ///    follows a maker not seen lately holds it (`roles_stale`).
+    /// 3. **The claim**, a compare and swap that wins only while the schedule is `active` and still armed for the
+    ///    instant read, so of several workers one fires, and a schedule stopped meanwhile (a revoke on another
+    ///    replica) is not fired at all.
+    /// 4. **The message**, as the person. A refusal for **authority** (`Forbidden`) stops the schedule
+    ///    (`permission_lost`). A refusal of **the moment** (the allowance is spent, the agent is down, a store) leaves
+    ///    it `active` with `lastRefusal` set; the claim has moved it on and the next time is armed (at most once).
     pub async fn fire_due_schedules(&self, now: Timestamp, limit: u32) -> usize {
         let due_now = match self.ports().store().due_schedules(now, limit).await {
             Ok(rows) => rows,
@@ -264,8 +346,22 @@ impl<P: Ports> App<P> {
             // The kill switch: a blocked owner's schedule is refused here, **before the claim**, so it
             // stays armed and fires once after the lift. A store that cannot answer skips it as well.
             if self.owner_is_stopped(&schedule, &mut stopped).await {
+                self.hold_firing(&schedule, armed, FiringRefusal::Blocked, now)
+                    .await;
                 continue;
             }
+            let who = match self.firing_gate(&schedule, now).await {
+                Gate::Go(who) => who,
+                Gate::Stop(reason) => {
+                    self.stop_schedule_for(&schedule, reason, now).await;
+                    continue;
+                }
+                Gate::Hold(reason) => {
+                    self.hold_firing(&schedule, armed, reason, now).await;
+                    continue;
+                }
+                Gate::Skip => continue,
+            };
             let claimed = match self
                 .ports()
                 .store()
@@ -273,7 +369,7 @@ impl<P: Ports> App<P> {
                 .await
             {
                 Ok(Some(s)) => s,
-                // another worker fired it, or the person deleted it
+                // another worker fired it, the person deleted it, or it was stopped meanwhile
                 Ok(None) => continue,
                 Err(e) => {
                     tracing::warn!(error = %report(&e), "claiming a schedule failed");
@@ -281,17 +377,161 @@ impl<P: Ports> App<P> {
                 }
             };
             let key = format!("schedule:{}:{}", claimed.id, armed.as_second());
-            match self.fire_into_thread(&claimed, &key).await {
+            match self.fire_as(&who, &claimed, &key).await {
                 Ok(()) => fired += 1,
                 // at most once: the claim has moved the schedule on, and the next time is armed
-                Err(e) => tracing::warn!(
-                    schedule = %claimed.id,
-                    error = %report(&e),
-                    "a schedule fired and its message was refused"
-                ),
+                Err(e) => {
+                    tracing::warn!(
+                        schedule = %claimed.id,
+                        error = %report(&e),
+                        "a schedule fired and its message was refused"
+                    );
+                    match refusal_of(&e) {
+                        Refused::Stop(reason) => {
+                            self.stop_schedule_for(&claimed, reason, now).await;
+                        }
+                        Refused::Moment(reason) => {
+                            self.record_firing_refusal(&claimed, reason, now).await;
+                        }
+                    }
+                }
             }
         }
         fired
+    }
+
+    /// What a firing of `schedule` finds in its credential before the claim. A person's own credential has the
+    /// roles kept with the schedule; a key is read again.
+    async fn firing_gate(&self, schedule: &Schedule, now: Timestamp) -> Gate {
+        let ScheduleCredential::ApiKey(id) = schedule.credential else {
+            let mut who = Principal::of(schedule.owner.clone());
+            who.roles = schedule
+                .roles
+                .iter()
+                .map(|r| Role::new(r.as_str()))
+                .collect();
+            return Gate::Go(Box::new(who));
+        };
+        let grant = match self.api_key_standing(ApiKeyId(id), now).await {
+            Ok(KeyStanding::Good(grant)) => grant,
+            Ok(KeyStanding::Expired) => return Gate::Stop(StoppedReason::KeyExpired),
+            Ok(KeyStanding::Gone) => return Gate::Stop(StoppedReason::KeyGone),
+            Err(_) => return Gate::Skip,
+        };
+        // a key is its maker's: a row that says otherwise is not one this owner made
+        if grant.owner != schedule.owner {
+            return Gate::Stop(StoppedReason::KeyGone);
+        }
+        match self.principal_of_grant(&grant, now).await {
+            Ok(who) => Gate::Go(Box::new(who)),
+            // a `follow` key whose maker was not seen lately: the key is fine, the roles are not known
+            Err(crate::ApiKeyAuthError::Invalid) => Gate::Hold(FiringRefusal::RolesStale),
+            Err(_) => Gate::Skip,
+        }
+    }
+
+    /// Stops `schedule` for `reason` and counts it. `schedules_stopped_total{reason}` counts only a stop this call
+    /// made. The log names the schedule and the reason, never the prompt, the key or the roles.
+    async fn stop_schedule_for(&self, schedule: &Schedule, reason: StoppedReason, now: Timestamp) {
+        match self
+            .ports()
+            .store()
+            .stop_schedule(&schedule.id, reason, now)
+            .await
+        {
+            Ok(true) => {
+                self.schedule_counters.stopped[reason.index()].fetch_add(1, Ordering::Relaxed);
+                tracing::info!(schedule = %schedule.id, reason = reason.as_str(), "a schedule stopped");
+            }
+            // stopped already (the revoke got there first) or deleted
+            Ok(false) => {}
+            Err(e) => tracing::warn!(
+                schedule = %schedule.id,
+                error = %report(&e),
+                "a schedule could not be stopped; the next firing tries again"
+            ),
+        }
+    }
+
+    /// Stops every schedule of `owner` made with the key `key`, for the revoke of the key (`key_gone`). Best effort:
+    /// a store that fails leaves the schedules to stop themselves at their next firing.
+    pub(crate) async fn stop_schedules_of_key(&self, owner: &UserId, key: ApiKeyId) {
+        let now = self.ports().clock().now();
+        match self
+            .ports()
+            .store()
+            .stop_by_credential(owner, key.0, StoppedReason::KeyGone, now)
+            .await
+        {
+            Ok(0) | Err(ScheduleStoreError::Unsupported) => {}
+            Ok(n) => {
+                self.schedule_counters.stopped[StoppedReason::KeyGone.index()]
+                    .fetch_add(n, Ordering::Relaxed);
+                tracing::info!(
+                    stopped = n,
+                    reason = StoppedReason::KeyGone.as_str(),
+                    "the schedules of a revoked key stopped"
+                );
+            }
+            Err(e) => tracing::warn!(
+                error = %report(&e),
+                "the schedules of a revoked key could not be stopped; each stops at its next firing"
+            ),
+        }
+    }
+
+    /// A firing held before the claim: written once per slot and reason, not on every pass that finds it again.
+    async fn hold_firing(
+        &self,
+        schedule: &Schedule,
+        armed: Timestamp,
+        reason: FiringRefusal,
+        now: Timestamp,
+    ) {
+        if schedule
+            .last_refusal
+            .is_some_and(|last| last.reason == reason && last.at >= armed)
+        {
+            return;
+        }
+        self.record_firing_refusal(schedule, reason, now).await;
+    }
+
+    /// Records that the last firing of `schedule` was refused for `reason`, and counts it
+    /// (`schedules_held_total{reason}`). A store that fails loses the note, never the firing's outcome.
+    async fn record_firing_refusal(
+        &self,
+        schedule: &Schedule,
+        reason: FiringRefusal,
+        now: Timestamp,
+    ) {
+        match self
+            .ports()
+            .store()
+            .record_refusal(&schedule.id, reason, now)
+            .await
+        {
+            Ok(true) => {
+                self.schedule_counters.held[reason.index()].fetch_add(1, Ordering::Relaxed);
+                tracing::debug!(schedule = %schedule.id, reason = reason.as_str(), "a firing was refused");
+            }
+            Ok(false) | Err(ScheduleStoreError::Unsupported) => {}
+            Err(e) => tracing::warn!(
+                schedule = %schedule.id,
+                error = %report(&e),
+                "the refusal of a firing could not be recorded"
+            ),
+        }
+    }
+
+    /// The schedules this process stopped and held, by reason.
+    pub fn schedule_stats(&self) -> ScheduleStats {
+        let counters = &self.schedule_counters;
+        ScheduleStats {
+            stopped: StoppedReason::ALL
+                .map(|r| (r, counters.stopped[r.index()].load(Ordering::Relaxed))),
+            held: FiringRefusal::ALL.map(|r| (r, counters.held[r.index()].load(Ordering::Relaxed))),
+        }
     }
 
     /// Who a firing of `schedule` acts as: the credential it was made with, read again now.
@@ -379,9 +619,19 @@ impl<P: Ports> App<P> {
     /// that is gone).
     pub async fn fire_into_thread(&self, schedule: &Schedule, key: &str) -> Result<(), AppError> {
         let who = self.schedule_principal(schedule).await?;
+        self.fire_as(&who, schedule, key).await
+    }
+
+    /// [`fire_into_thread`](Self::fire_into_thread) for a person already read.
+    async fn fire_as(
+        &self,
+        who: &Principal,
+        schedule: &Schedule,
+        key: &str,
+    ) -> Result<(), AppError> {
         let text = schedule.spec.prompt.clone();
         match schedule.thread {
-            Some(thread) => self.post_scheduled(&who, thread, text, key).await,
+            Some(thread) => self.post_scheduled(who, thread, text, key).await,
             None => {
                 let id = ThreadId(self.ports().ids().new_id());
                 let req = NewThread {
@@ -397,7 +647,7 @@ impl<P: Ports> App<P> {
                     key: Some(key.to_owned()),
                     ..Inbound::default()
                 };
-                match self.create_thread_as(&who, id, req, inbound).await? {
+                match self.create_thread_as(who, id, req, inbound).await? {
                     Creation::Created { .. } => {
                         self.ports()
                             .store()
@@ -458,6 +708,19 @@ impl<P: Ports> App<P> {
                     // not one of ours (or already deleted): nothing to tell
                     continue;
                 };
+                // a stopped schedule's firings are dropped: the agent runs on, and a person's thread records nothing
+                if !schedule.state.is_active() {
+                    continue;
+                }
+                // a key that ended stops the schedule here as at a firing of the orchestrator's own clock
+                if schedule.credential.key_id().is_some()
+                    && let Gate::Stop(reason) =
+                        self.firing_gate(schedule, self.ports().clock().now()).await
+                {
+                    self.stop_schedule_for(schedule, reason, self.ports().clock().now())
+                        .await;
+                    continue;
+                }
                 // The kill switch: the agent ran it already and has no pause, but a blocked owner's
                 // thread records nothing; it is read again after the lift while it is in the window.
                 if self.owner_is_stopped(schedule, &mut stopped).await {

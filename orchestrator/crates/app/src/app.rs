@@ -61,6 +61,7 @@ pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
 mod answer_reports;
 mod api_keys;
+pub(crate) use api_keys::KeyStanding;
 mod blocks;
 mod cloud_agents;
 mod devices;
@@ -777,6 +778,7 @@ pub struct App<P: Ports> {
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
     answer_report_counters: answer_reports::AnswerReportCounters,
+    pub(crate) schedule_counters: crate::schedules::ScheduleCounters,
     client_counters: ClientCounters,
     echo_counters: EchoCounters,
     child_session_counters: ChildSessionCounters,
@@ -929,6 +931,7 @@ impl<P: Ports> App<P> {
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
             answer_report_counters: answer_reports::AnswerReportCounters::default(),
+            schedule_counters: crate::schedules::ScheduleCounters::default(),
             client_counters: ClientCounters::default(),
             echo_counters: EchoCounters::default(),
             child_session_counters: ChildSessionCounters::default(),

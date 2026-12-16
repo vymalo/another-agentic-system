@@ -10,6 +10,7 @@ import {
   instantOf,
   isSpent,
   type ScheduleFields,
+  stoppedWords,
   threadPath,
   timetableLine,
   validate,
@@ -34,6 +35,7 @@ const schedule = (over: Partial<ApiSchedule> = {}): ApiSchedule => ({
   timetable: { kind: "cron", cron: "0 9 * * mon", zone: "Europe/Paris" },
   createdAt: "2026-12-05T10:00:00Z",
   credential: { kind: "person" },
+  state: "active",
   nextDue: "2026-12-07T08:00:00Z",
   ...over,
 });
@@ -163,6 +165,12 @@ describe("how a schedule is told", () => {
     expect(isSpent(schedule())).toBe(false);
     const { nextDue: _gone, ...spent } = schedule();
     expect(isSpent(spent)).toBe(true);
+    // a stopped schedule has no next time and is not "done": it says why it stopped
+    const stopped = schedule({ state: "stopped", stoppedReason: "key_gone" });
+    const { nextDue: _next, ...noNext } = stopped;
+    expect(isSpent(noNext)).toBe(false);
+    expect(stoppedWords(noNext)).toContain("revoked");
+    expect(stoppedWords(schedule())).toBeNull();
     expect(threadPath(schedule())).toBeNull();
     expect(threadPath(schedule({ threadId: "t 1/2" }))).toBe("/threads/t%201%2F2");
   });

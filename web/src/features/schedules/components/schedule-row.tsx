@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ApiSchedule } from "@/lib/api/types";
 import type { SchedulesView } from "../hooks/use-schedules";
-import { isSpent, threadPath, timetableLine, when } from "../lib/schedules";
+import { isSpent, stoppedWords, threadPath, timetableLine, when } from "../lib/schedules";
 import { DeleteScheduleDialog } from "./delete-schedule-dialog";
 
 type Props = {
@@ -45,7 +45,8 @@ export function ScheduleRow({ schedule, agentName, actions }: Props) {
             </dd>
             <dt className="text-muted-foreground">Next</dt>
             <dd data-slot="next">
-              {isSpent(schedule) ? "Done, it fired once" : when(schedule.nextDue ?? "")}
+              {stoppedWords(schedule) ??
+                (isSpent(schedule) ? "Done, it fired once" : when(schedule.nextDue ?? ""))}
             </dd>
             {schedule.lastFired ? (
               <>

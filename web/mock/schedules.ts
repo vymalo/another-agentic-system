@@ -311,6 +311,7 @@ function create(shelf: Shelf, caller: Caller, body: unknown, now: Date): Reply {
     timetable,
     createdAt: now.toISOString(),
     credential: { kind: "person" },
+    state: "active",
     ...(nextDue ? { nextDue } : {}),
   };
   shelf.items.push(schedule);
@@ -357,6 +358,7 @@ export function addSchedule(shelf: Shelf, body: unknown, now: Date): Schedule | 
     timetable: body.timetable as Timetable,
     createdAt: typeof body.createdAt === "string" ? body.createdAt : now.toISOString(),
     credential: { kind: "person" },
+    state: "active",
     ...(typeof body.nextDue === "string" ? { nextDue: body.nextDue } : {}),
     ...(typeof body.lastFired === "string" ? { lastFired: body.lastFired } : {}),
     ...(typeof body.threadId === "string" ? { threadId: body.threadId } : {}),

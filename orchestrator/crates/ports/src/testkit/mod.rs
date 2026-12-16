@@ -1008,6 +1008,10 @@ macro_rules! schedule_store_conformance {
             a_deleted_schedule_is_not_claimed
             an_agent_schedule_keeps_its_remote_id_and_is_never_due
             the_credential_reads_back
+            a_stopped_schedule_is_never_due_and_never_claimed
+            stop_by_credential_stops_that_keys_schedules_of_that_owner_only
+            a_stop_racing_claims_leaves_at_most_one_firing_and_none_after
+            a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it
         );
     };
     (@cases $make:path; $($case:ident)*) => {
