@@ -22,7 +22,7 @@ it.
 
 No Cargo features. The crate reads no environment variables of its own; a connection string is completed from the `PG*` variables and the password file by `orch-pg-connect`, as sqlx completed it.
 
-**Schedules (issue #414).** `PgStore` implements `ScheduleStore` over the table `schedules` (migration `0047`), beside the log. The limit of 50 is kept under an advisory lock of the owner (class `schd`), and a firing is one `UPDATE ... WHERE next_due = $armed AND state = 'active'`. Migration `0077` adds `state`, `stopped_reason`, `stopped_at`, `last_refusal` and `last_refusal_at`; `stop_schedule` and `stop_by_credential` clear `next_due`. `tests/schedules.rs` runs the conformance testkit and cannot skip.
+**Schedules (issue #414).** `PgStore` implements `ScheduleStore` over the table `schedules` (migration `0047`), beside the log. The limit of 50 is kept under an advisory lock of the owner (class `schd`), and a firing is one `UPDATE ... WHERE next_due = $armed AND state = 'active'`. Migration `0077` adds `state`, `stopped_reason`, `stopped_at`, `last_refusal` and `last_refusal_at`; `stop_schedule`, `stop_by_credential` and `stop_all_of` clear `next_due`. Migration `0078` adds `agent_deleted_at`, set by `mark_agent_copy_deleted` once the agent no longer holds a stopped schedule. `tests/schedules.rs` runs the conformance testkit and cannot skip.
 
 Migration `0048` adds `remote_id` and the source `agent`: such a row has the agent's id and no `next_due`, so the dispatcher never fires it.
 

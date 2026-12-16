@@ -80,11 +80,18 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             last_refusal: None,
         };
         let mut at_agent = None;
+        // The agent keeps the clock of a schedule it keeps, so the orchestrator could not stop a firing the key no
+        // longer allows before the agent ran it: a key's schedule is the orchestrator's alone (design, 4.5).
+        let by_key = schedule.credential.key_id().is_some();
         match req.source {
             Some(ScheduleSource::Orchestrator) => {}
+            Some(ScheduleSource::Agent) if by_key => {
+                return Err(ScheduleRefusal::AgentSchedulesNotForKeys.into());
+            }
             Some(ScheduleSource::Agent) => {
                 at_agent = Some(self.make_at_agent(endpoint, &schedule).await?);
             }
+            None if by_key => {}
             // the agent when it offers, decided on the card of this call: a card that cannot be
             // read, or that does not list the extension, is a schedule of the orchestrator's
             None => {

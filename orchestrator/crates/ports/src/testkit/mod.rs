@@ -1011,6 +1011,8 @@ macro_rules! schedule_store_conformance {
             a_stopped_schedule_is_never_due_and_never_claimed
             stop_by_credential_stops_that_keys_schedules_of_that_owner_only
             a_stop_racing_claims_leaves_at_most_one_firing_and_none_after
+            stop_all_of_stops_every_active_schedule_of_the_owner_only
+            a_stopped_agent_schedule_is_listed_for_the_reaper_until_its_copy_is_deleted
             a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it
         );
     };

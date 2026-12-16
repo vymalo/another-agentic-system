@@ -204,6 +204,19 @@ pub trait ScheduleStore {
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
+    /// Stops every active schedule of `owner`, whatever credential made it (see
+    /// [`stop_schedule`](Self::stop_schedule)): the first step of erasing an account, so that no firing claims after
+    /// it. How many it stopped. Idempotent: a second call stops none.
+    fn stop_all_of(
+        &self,
+        owner: &UserId,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<u64, ScheduleStoreError>> + Send {
+        let _ = (owner, reason, at);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
     /// System access: records that the last firing was refused for a reason of the moment
     /// ([`FiringRefusal`]), at `at`. The schedule stays as it is, `active` or not. `true` when the schedule exists.
     fn record_refusal(
@@ -223,6 +236,29 @@ pub trait ScheduleStore {
         limit: u32,
     ) -> impl Future<Output = Result<Vec<Schedule>, ScheduleStoreError>> + Send {
         let _ = limit;
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: the **stopped** schedules the agents keep whose copy at the agent has not been deleted yet
+    /// ([`mark_agent_copy_deleted`](Self::mark_agent_copy_deleted)), at most `limit`, by id. The reaper deletes
+    /// each at its agent.
+    fn stopped_agent_schedules(
+        &self,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<Schedule>, ScheduleStoreError>> + Send {
+        let _ = limit;
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: notes that the agent no longer holds its copy of the stopped schedule `id`, so the reaper
+    /// stops asking. `true` when this call noted it; `false` when the schedule is gone, is not stopped, or was
+    /// noted already.
+    fn mark_agent_copy_deleted(
+        &self,
+        id: &ScheduleId,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, at);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 

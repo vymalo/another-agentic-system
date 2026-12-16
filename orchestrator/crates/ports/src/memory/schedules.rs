@@ -14,6 +14,8 @@ use crate::{ScheduleStore, ScheduleStoreError};
 #[derive(Debug, Default)]
 pub(super) struct ScheduleShelf {
     rows: BTreeMap<ScheduleId, Schedule>,
+    /// The stopped schedules whose copy at the agent was deleted.
+    reaped: std::collections::BTreeSet<ScheduleId>,
 }
 
 impl ScheduleStore for MemoryStore {
@@ -147,6 +149,60 @@ impl ScheduleStore for MemoryStore {
                 stopped += 1;
             }
             stopped
+        }))
+    }
+
+    async fn stop_all_of(
+        &self,
+        owner: &UserId,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> Result<u64, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let mut stopped = 0;
+            for row in shelf
+                .rows
+                .values_mut()
+                .filter(|s| &s.owner == owner && s.state.is_active())
+            {
+                row.state = ScheduleState::Stopped { reason, at };
+                row.next_due = None;
+                stopped += 1;
+            }
+            stopped
+        }))
+    }
+
+    async fn stopped_agent_schedules(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            shelf
+                .rows
+                .values()
+                .filter(|s| {
+                    s.source == ScheduleSource::Agent
+                        && !s.state.is_active()
+                        && !shelf.reaped.contains(&s.id)
+                })
+                .take(usize::try_from(limit).unwrap_or(usize::MAX))
+                .cloned()
+                .collect()
+        }))
+    }
+
+    async fn mark_agent_copy_deleted(
+        &self,
+        id: &ScheduleId,
+        _at: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let stopped_agent = shelf
+                .rows
+                .get(id)
+                .is_some_and(|s| s.source == ScheduleSource::Agent && !s.state.is_active());
+            stopped_agent && shelf.reaped.insert(id.clone())
         }))
     }
 

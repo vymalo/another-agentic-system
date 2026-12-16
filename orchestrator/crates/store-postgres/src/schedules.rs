@@ -288,6 +288,57 @@ impl ScheduleStore for PgStore {
         Ok(done.rows_affected())
     }
 
+    async fn stop_all_of(
+        &self,
+        owner: &UserId,
+        reason: StoppedReason,
+        at: Timestamp,
+    ) -> Result<u64, ScheduleStoreError> {
+        let done = query(
+            "UPDATE schedules SET state = 'stopped', stopped_reason = $2, stopped_at = $3, \
+             next_due = NULL WHERE owner = $1 AND state = 'active'",
+        )
+        .bind(owner.as_str())
+        .bind(reason.as_str())
+        .bind(to_db(at))
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected())
+    }
+
+    async fn stopped_agent_schedules(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+        let rows: Vec<ScheduleRow> = query_as(format!(
+            "SELECT {COLUMNS} FROM schedules WHERE source = 'agent' AND state = 'stopped' \
+             AND agent_deleted_at IS NULL ORDER BY id LIMIT $1"
+        ))
+        .bind(i64::from(limit))
+        .fetch_all(self.pool())
+        .await
+        .map_err(db_err)?;
+        rows.into_iter().map(schedule_of).collect()
+    }
+
+    async fn mark_agent_copy_deleted(
+        &self,
+        id: &ScheduleId,
+        at: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        let done = query(
+            "UPDATE schedules SET agent_deleted_at = $2 WHERE id = $1 AND source = 'agent' \
+             AND state = 'stopped' AND agent_deleted_at IS NULL",
+        )
+        .bind(id.as_str())
+        .bind(to_db(at))
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
     async fn record_refusal(
         &self,
         id: &ScheduleId,

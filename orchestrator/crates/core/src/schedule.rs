@@ -180,6 +180,11 @@ pub enum ScheduleRefusal {
     /// would never fire. Nothing was written.
     #[error("the first time of the schedule is not before the API key it is made with expires")]
     ScheduleOutlivesKey,
+    /// A schedule made with an API key was asked for as `source: "agent"`. The agent keeps the clock of such a
+    /// schedule, so the orchestrator could not stop a firing the key no longer allows: a key's schedule is always the
+    /// orchestrator's. Nothing was written.
+    #[error("a schedule made with an API key is kept by the orchestrator, not by the agent")]
+    AgentSchedulesNotForKeys,
 }
 
 impl ScheduleRefusal {
@@ -198,6 +203,7 @@ impl ScheduleRefusal {
             ScheduleRefusal::AgentSchedulesNotOffered => "agent_schedules_not_offered",
             ScheduleRefusal::AgentRefused => "agent_refused",
             ScheduleRefusal::ScheduleOutlivesKey => "schedule_outlives_key",
+            ScheduleRefusal::AgentSchedulesNotForKeys => "agent_schedules_not_for_keys",
         }
     }
 
@@ -212,7 +218,8 @@ impl ScheduleRefusal {
             ScheduleRefusal::AtInPast => "timetable.at",
             ScheduleRefusal::EmptyPrompt | ScheduleRefusal::PromptTooLong => "prompt",
             ScheduleRefusal::UnknownAgent => "agent",
-            ScheduleRefusal::AgentSchedulesNotOffered => "source",
+            ScheduleRefusal::AgentSchedulesNotOffered
+            | ScheduleRefusal::AgentSchedulesNotForKeys => "source",
             ScheduleRefusal::AgentRefused | ScheduleRefusal::ScheduleOutlivesKey => "timetable",
         }
     }
