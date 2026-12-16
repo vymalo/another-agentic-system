@@ -2256,7 +2256,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       return void res.writeHead(204).end();
     }
     // The session's schedules (issue #414), as a test sets them: `{ enabled?: false, items?: [{ agent, prompt, timetable, id?,
-    // createdAt?, nextDue?, lastFired?, threadId? }] }`. Nothing fires by itself: `POST /__mock/schedules/fire?id=<schedule>`
+    // createdAt?, nextDue?, lastFired?, threadId?, credential?, state?, stoppedReason?, stoppedAt?, lastRefusal?, lastRefusalAt? }] }`. Nothing fires by itself: `POST /__mock/schedules/fire?id=<schedule>`
     // is a firing (the first one makes the thread, whose message has `origin: "schedule"`), and answers `{ threadId }`.
     if (path === "/__mock/schedules" && method === "POST") {
       const shelf = registryOf(
