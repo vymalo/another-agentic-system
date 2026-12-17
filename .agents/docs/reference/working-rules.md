@@ -27,19 +27,19 @@ Every crate under `orchestrator/crates/` and `orchestrator/bin/` has a `README.m
 in the manifest); update it in the same PR as any change to the crate's public API, environment variables or tests. `tools/docs-check`
 fails when a crate has no README and checks its relative links; it cannot check accuracy, so review does.
 
-Rust: `thiserror` in library crates, `anyhow` in binaries, no `f64` for time or money, `jiff` for time, `tokio-postgres` (pools and
-connections through `orch-pg-connect`, migrations through `orch-pg-migrate`; no `sqlx`, which `cargo xtask check sqlx-out` keeps out of the
-lockfile) + `axum`. The `core` crate stays free of async and I/O so the compiler enforces purity.
+Rust: `thiserror` in library crates, `anyhow` in binaries, no `f64` for time or money, `jiff` for time, `tokio-postgres` + `axum`. Pools and
+connections go through `orch-pg-connect` and migrations through `orch-pg-migrate`. There is no `sqlx`: `cargo xtask check sqlx-out` keeps it out of the
+lockfile. The `core` crate stays free of async and I/O so the compiler enforces purity.
 
 ## Commands
 
 Checks and tools are `cargo xtask <group> <job>` commands, run from the repository root. The alias in `.cargo/config.toml` points at
 `tools/xtask`, a small Cargo workspace of its own that builds in seconds and never builds the orchestrator. `cargo xtask --help` lists the
-groups and `cargo xtask <group> --help` the jobs of one. A new check is a variant of its group's `Cmd` enum in `tools/xtask/src/<group>.rs`
-(a long one gets its own file in the group's folder), with its unit test written first. A workflow only installs tools and calls
-`cargo xtask`: a job with no Rust toolchain gets one from `.github/actions/xtask`, which builds xtask before any other step.
+groups and `cargo xtask <group> --help` the jobs of one. A new check is a variant of its group's `Cmd` enum in `tools/xtask/src/<group>.rs`.
+A long one gets its own file in the group's folder. Write its unit test first. A workflow only installs tools and calls
+`cargo xtask`. A job with no Rust toolchain gets one from `.github/actions/xtask`, which builds xtask before any other step.
 
-A bash script is the exception. `tools/xtask/shell.allow` lists the `.sh` files that still exist; `cargo xtask check no-shell` fails on a
+A bash script is the exception. `tools/xtask/shell.allow` lists the `.sh` files that still exist. `cargo xtask check no-shell` fails on a
 script it does not list and on a listed script that is gone, so the list only shrinks. Never add a line. Port a script, delete it and its
 line, and update every caller, in one commit.
 
