@@ -112,6 +112,17 @@ impl Cmd {
         ))
     }
 
+    /// Runs it with every stream on the terminal and returns its exit code. Only a command that
+    /// cannot start is an error. Echoes the command line first.
+    pub fn status(&self) -> Result<i32> {
+        eprintln!("{}", self.line());
+        let status = self
+            .command()
+            .status()
+            .with_context(|| format!("start {}", self.prog))?;
+        Ok(status.code().unwrap_or(-1))
+    }
+
     /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
     /// code other than 0 is an error, and so is a command that cannot start.
     pub fn output(&self) -> Result<String> {

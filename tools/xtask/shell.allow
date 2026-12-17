@@ -124,7 +124,6 @@ tools/ci/apt-sources.sh
 tools/ci/changes-test.sh
 tools/ci/changes.sh
 tools/ci/compose-diag.sh
-tools/ci/docs-prose.sh
 tools/ci/embed-targets.sh
 tools/dashboards/regenerate.sh
 tools/embedded-deps/check.sh

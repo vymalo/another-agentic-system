@@ -5,6 +5,7 @@
 //! nothing here. See `.agents/docs/reference/working-rules.md`.
 
 mod check;
+mod ci;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -22,6 +23,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Group {
+    /// The helpers the workflows call
+    Ci {
+        #[command(subcommand)]
+        job: ci::Cmd,
+    },
     /// Small checks that guard one rule
     Check {
         #[command(subcommand)]
@@ -33,6 +39,7 @@ fn main() {
     let cli = Cli::parse();
     let result = match cli.group {
         Group::Check { job } => check::run(job),
+        Group::Ci { job } => ci::run(job),
     };
     if let Err(err) = result {
         eprintln!("error: {err:#}");
