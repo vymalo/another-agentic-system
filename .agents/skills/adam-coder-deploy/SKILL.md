@@ -72,7 +72,7 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
    `sh tools/release/check-versions.sh` (CI, job `fmt`) fails. The release needs a GitHub App
    (secrets `RELEASE_PLEASE_APP_CLIENT_ID`, `RELEASE_PLEASE_APP_PRIVATE_KEY`): a tag made with
    `GITHUB_TOKEN` starts no workflow. Every pull request title is a Conventional Commit
-   (`tools/commit-lint.sh`, workflow `commit-lint.yml`): it is the commit release-please reads.
+   (`cargo xtask check commit-lint`, workflow `commit-lint.yml`): it is the commit release-please reads.
    **Production deploys a release**, pinned `X.Y.Z@sha256:<digest>`:
 
    ```sh

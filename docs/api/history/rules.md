@@ -36,9 +36,9 @@ This page is part of [Thread history pages](../history.md).
 6. **`end` is a settled cursor.** `Last-Event-ID: <end>` on `connectThread` gives the rest, with no run to reopen. A client that wants a run in
    progress asks the stream, which says it in full from its `RUN_STARTED`.
 7. **Versions.** `projection` is an integer in `orch-agui-projection` (`PROJECTION_VERSION`). It rises whenever the frames written for an event already in a log could change
-   (a new activity, another id rule). A table in the repository (`orchestrator/crates/agui-projection/tests/projection-digests.txt`) pins, **per golden, over a fixed `ThreadMeta`**, the SHA-256 of its frames, and the table's
-   first line is the version; a test fails when an existing line differs from the frames, a new golden adds a line and changes nothing else, and a CI
-   check (`tools/projection-digests-check.sh`, in `orchestrator.yml`) fails a change to an existing line that does not also raise the version. A client that stored frames of another version discards them
+   (a new activity, another id rule). A table in the repository (`orchestrator/crates/agui-projection/tests/projection-digests.txt`) pins, **per golden, over a fixed `ThreadMeta`**, the SHA-256 of its frames.
+   The table's first line is the version. A test fails when an existing line differs from the frames, and a new golden adds a line and changes nothing else. A CI
+   check (`cargo xtask check projection-digests`, in `orchestrator.yml`) fails a change to an existing line that does not also raise the version. A client that stored frames of another version discards them
    ([ADR 0060](../../architecture/09-architecture-decisions.md)).
 8. **The anchor** of a catch-up is what makes a stored copy checkable: the log of a thread restored from a backup and then written to again can reach
    a `lastSeq` above a copy's last event while telling a different story. The copy keeps the `runId` of its last settled run, and a catch-up whose

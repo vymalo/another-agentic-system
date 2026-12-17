@@ -87,7 +87,7 @@ and never `X.Y` or `latest`.
 ## 2. Pick the version and write it down
 
 Read the release notes before you pick. The changelog, `Chart.yaml`'s `version` and the app's version
-files all carry the release's one version, and `tools/check-release-version.sh` refuses a tag whose
+files all carry the release's one version, and `cargo xtask check release-version` refuses a tag whose
 files disagree.
 
 Then write the version into the values your deployment actually uses. Two shapes exist:

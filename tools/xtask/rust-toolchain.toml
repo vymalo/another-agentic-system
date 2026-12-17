@@ -1,0 +1,6 @@
+# The same channel as orchestrator/rust-toolchain.toml (mise.toml lists both). No targets: xtask
+# builds for the host only.
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

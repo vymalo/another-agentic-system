@@ -128,7 +128,7 @@ trait, breaks the invariant.
 This is the *orchestration layer*. "Harness" means an agent's internal framework in another-agentic-platform — do
 not reuse it here.
 
-**How to check.** `sh tools/check-private-names.sh` (also in CI) refuses a tracked file that names a private
+**How to check.** `cargo xtask check private-names` (also in CI) refuses a tracked file that names a private
 repository or its organisation. Read the prose: a new page or a new type says "orchestration layer", "orchestrator",
 "agent" — never "harness".
 

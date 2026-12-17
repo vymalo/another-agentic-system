@@ -54,7 +54,7 @@ on:
       - "release-please-config.json"
       - ".release-please-manifest.json"
       - "deploy/chart/**"
-      - "tools/check-release-version.sh"
+      - "tools/xtask/**"
       - "tools/release-source.sh"
       - "tools/wait-for-image.sh"
       - ".github/workflows/release.yml"
@@ -97,6 +97,7 @@ jobs:
           fetch-depth: 0
           ref: ${{ inputs.tag || '' }}
           persist-credentials: false
+      - uses: ./.github/actions/xtask
       - id: v
         name: read the tag and refuse what contradicts it
         env:
@@ -111,7 +112,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # A dry run: the release scripts are clean, each image workflow names a commit, every version file is listed and
             # marked, and on release-please's own pull request there is one version everywhere.
-            shellcheck tools/check-release-version.sh tools/release-source.sh tools/wait-for-image.sh deploy/chart/release-pin.sh
+            shellcheck tools/release-source.sh tools/wait-for-image.sh deploy/chart/release-pin.sh
             missing=0
             for w in orchestrator web; do
               src=$(sh tools/release-source.sh ".github/workflows/$w.yml" HEAD)
@@ -130,9 +131,9 @@ jobs:
             [ "$missing" = 0 ] || exit 1
             version=$(sed -n 's/^ *"\." *: *"\([^"]*\)".*$/\1/p' .release-please-manifest.json)
             if [ "$HEAD_REF" = release-please--branches--main ]; then
-              sh tools/check-release-version.sh "$version"
+              cargo xtask check release-version "$version"
             else
-              sh tools/check-release-version.sh
+              cargo xtask check release-version
             fi
             {
               echo "tag=v$version"; echo "version=$version"; echo "minor=${version%.*}"; echo "sha=$GITHUB_SHA"
@@ -152,7 +153,7 @@ jobs:
           sha=$(git rev-parse "refs/tags/$tag^{commit}") || { echo "::error::no tag $tag"; exit 1; }
           git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$tag ($sha) is not on main: nothing is released from another branch"; exit 1; }
           # The tag, the manifest, the Tauri app and the chart say one version (release-please wrote them all in the release commit).
-          sh tools/check-release-version.sh "$version"
+          cargo xtask check release-version "$version"
           minor=${version%.*}
           highest=$(git tag -l "v$minor.*" | grep -Ex "v$minor\.[0-9]+" | sort -V | tail -1)
           move_minor=false

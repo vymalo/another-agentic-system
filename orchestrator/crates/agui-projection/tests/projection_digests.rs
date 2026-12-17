@@ -5,7 +5,7 @@
 //! log do not change while [`PROJECTION_VERSION`] stays the same. This is the guard: the first line
 //! of the table is the version, every other line a golden and the SHA-256 of its frames, and a
 //! change to a frame fails here. A new golden adds a line and changes nothing else. A change to an
-//! existing line must raise the version in the same change (`tools/projection-digests-check.sh`
+//! existing line must raise the version in the same change (`cargo xtask check projection-digests`
 //! checks that against the base branch in CI).
 //!
 //! `UPDATE_DIGESTS=1 cargo test -p orch-agui-projection --test projection_digests` rewrites the

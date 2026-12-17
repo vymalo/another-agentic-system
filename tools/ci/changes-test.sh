@@ -238,7 +238,7 @@ for a in rust web agui deploy keycloak dev; do is "$a" false; done
 name="tools-script-only"
 repo_new tools-script-only
 base=$(git -C "$repo" rev-parse HEAD)
-head=$(commit_file tools/sqlx-out-check.sh "#!/bin/sh")
+head=$(commit_file tools/xtask/src/check.rs "// a check")
 run_changes pull_request "$base" "$head"
 exits_clean
 all_off

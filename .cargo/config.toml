@@ -1,0 +1,4 @@
+# `cargo xtask <group> <job>` is the one entry point for people and CI. This file holds the alias and
+# nothing else, so it changes no build under orchestrator/ or apps/tauri/.
+[alias]
+xtask = "run --quiet --locked --manifest-path tools/xtask/Cargo.toml --"

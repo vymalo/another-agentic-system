@@ -40,4 +40,4 @@ Each one in full, with how to check it: [invariants](.agents/docs/invariants.md)
 
 ## Commits
 
-Conventional Commits, enforced by `tools/commit-lint.sh`: `<type>[(scope)][!]: <description>`, types `feat fix docs style refactor perf test build ci chore revert`. The PR title is checked too.
+Conventional Commits, enforced by `cargo xtask check commit-lint`: `<type>[(scope)][!]: <description>`, types `feat fix docs style refactor perf test build ci chore revert`. The PR title is checked too.
