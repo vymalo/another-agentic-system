@@ -33,7 +33,7 @@ name: Release
 #   gh attestation verify oci://ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z -R vymalo/another-agentic-system
 #
 # The chart: a COPY of deploy/chart has `orchestrator.image` and `web.image` set to X.Y.Z and their digests by
-# deploy/chart/release-pin.sh, and is packaged; git keeps `sha-<7>`, written by `cargo xtask chart bump-tag` only, and main's bump commits are
+# `cargo xtask chart release-pin`, and is packaged; git keeps `sha-<7>`, written by `cargo xtask chart bump-tag` only, and main's bump commits are
 # unchanged. A published version is never pushed over.
 #
 # On a pull request that touches what a release reads, the `version` and `chart` jobs run as a dry run (placeholder digests,
@@ -108,9 +108,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$EVENT" = pull_request ]; then
-            # A dry run: the release scripts are clean, each image workflow names a commit, every version file is listed and
+            # A dry run: each image workflow names a commit, every version file is listed and
             # marked, and on release-please's own pull request there is one version everywhere.
-            shellcheck deploy/chart/release-pin.sh
             missing=0
             for w in orchestrator web; do
               src=$(cargo xtask ci release-source ".github/workflows/$w.yml" HEAD)
@@ -276,6 +275,7 @@ jobs:
         with:
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
+      - uses: ./.github/actions/xtask
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
@@ -295,8 +295,8 @@ jobs:
           stage="$RUNNER_TEMP/stage"; pkg="$RUNNER_TEMP/charts"; ns=another-agentic-system
           mkdir -p "$stage" "$pkg"
           cp -R deploy/chart "$stage/chart"
-          # The copy only: release-pin.sh refuses a file git tracks.
-          sh deploy/chart/release-pin.sh "$stage/chart/values.yaml" "$VERSION" "$ORCH" "$WEB"
+          # The copy only: release-pin refuses a file git tracks.
+          cargo xtask chart release-pin "$stage/chart/values.yaml" "$VERSION" "$ORCH" "$WEB"
           # The chart refuses to render without a host and an issuer, and mobile app links are on by default: the netcup example and
           # the test-only app-link identities, as deploy.yml renders it.
           values="-f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/mobile-app-links.values.yaml"

@@ -22,7 +22,6 @@ web/scripts/screens-select.sh
 # Follow-up groups: not yet ported (see the pull request that introduced this file).
 apps/tauri/scripts/homebrew-smoke.sh
 apps/tauri/scripts/verify-macos-release.sh
-deploy/chart/release-pin.sh
 deploy/chart/tests/backup-e2e/backup-e2e.sh
 deploy/chart/tests/config-check.sh
 deploy/chart/tests/files-host-ci.sh
@@ -34,7 +33,6 @@ deploy/chart/tests/golden/internal-objects.sh
 deploy/chart/tests/pooler-e2e/pooler-e2e.sh
 deploy/chart/tests/print-config.sh
 deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh
-deploy/chart/tests/release-pin-test.sh
 deploy/chart/tests/render-check.sh
 deploy/keycloak/tests/import-check.sh
 dev/account-e2e.sh

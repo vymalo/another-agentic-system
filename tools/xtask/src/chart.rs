@@ -2,6 +2,7 @@
 //! line to `run`; a job with real code gets its own file under `chart/`.
 
 mod bump_tag;
+mod release_pin;
 
 use std::path::PathBuf;
 
@@ -19,6 +20,17 @@ pub enum Cmd {
         /// sha-<7 hex digits>
         tag: String,
     },
+    /// Pin the orchestrator and web images of a COPY of the chart by version and digest, for a release
+    ReleasePin {
+        /// The values file of a copy of the chart (never the file git tracks)
+        file: PathBuf,
+        /// X.Y.Z, without a leading v
+        version: String,
+        /// The orchestrator image digest, sha256:...
+        orchestrator: String,
+        /// The web image digest, sha256:...
+        web: String,
+    },
 }
 
 pub fn run(cmd: Cmd) -> Result<()> {
@@ -28,6 +40,12 @@ pub fn run(cmd: Cmd) -> Result<()> {
             component,
             tag,
         } => bump_tag::run(&file, &component, &tag),
+        Cmd::ReleasePin {
+            file,
+            version,
+            orchestrator,
+            web,
+        } => release_pin::run(&file, &version, &orchestrator, &web),
     }
 }
 

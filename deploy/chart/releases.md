@@ -55,7 +55,7 @@ stateDiagram-v2
   ```
 
 - **Git keeps `sha-<7>`.** The packaged chart is a copy whose `orchestrator.image` and `web.image` are set to `X.Y.Z` and their
-  digests by [`release-pin.sh`](release-pin.sh), which refuses the file git tracks: on `main`, `cargo xtask chart bump-tag` stays the only writer of
+  digests by `cargo xtask chart release-pin`, which refuses the file git tracks: on `main`, `cargo xtask chart bump-tag` stays the only writer of
   those tags, so a render from git and the published chart are told apart by their tags. `_validate.tpl` accepts a first-party tag
   `X.Y.Z` only with its digest, and never `X.Y` or `latest`.
 - **Versions are release-please's.** `Chart.yaml`'s `version` and `appVersion` carry `# x-release-please-version`. They are in the

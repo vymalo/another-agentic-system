@@ -2,4 +2,3 @@
 tests/
 README.md
 .helmignore
-release-pin.sh

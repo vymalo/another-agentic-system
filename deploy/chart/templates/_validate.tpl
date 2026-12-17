@@ -1458,7 +1458,7 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- end -}}
 {{- /* Images: first-party by an explicit commit tag, or by a release version and its digest (the packaged chart of a
-       release, ADR 0106: release-pin.sh sets both); third-party by tag and digest. Never latest, never a moving X.Y. */ -}}
+       release, ADR 0106: `cargo xtask chart release-pin` sets both); third-party by tag and digest. Never latest, never a moving X.Y. */ -}}
 {{- $firstParty := list "orchestrator" "web" -}}
 {{- if .Values.webSearch.enabled -}}{{- $firstParty = append $firstParty "webSearch" -}}{{- end -}}
 {{- range $c := $firstParty -}}

@@ -5,7 +5,7 @@ mod commit_lint;
 mod no_shell;
 mod private_names;
 mod projection_digests;
-mod release_version;
+pub mod release_version;
 mod sqlx_out;
 
 use std::path::PathBuf;

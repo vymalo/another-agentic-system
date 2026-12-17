@@ -63,7 +63,7 @@ helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml
 helm template another-agentic-system deploy/chart --namespace another-agentic-system -f deploy/chart/examples/netcup.values.yaml
 sh deploy/chart/tests/render-check.sh                     # the guarantees, asserted on the render and on the refusals
 cargo test --manifest-path tools/xtask/Cargo.toml chart::bump_tag   # the tag bump
-sh deploy/chart/tests/release-pin-test.sh                 # a release pins a copy by version and digest (needs git and helm)
+cargo test --manifest-path tools/xtask/Cargo.toml -- --ignored chart::release_pin   # a release pins a copy by version and digest (needs git and helm)
 sh deploy/chart/tests/print-config.sh deploy/chart/examples/netcup.values.yaml bin ./orchestrator            # a local binary reads the rendered configuration
 sh deploy/chart/tests/print-config.sh deploy/chart/examples/netcup.values.yaml docker ghcr.io/vymalo/another-agentic-system/orchestrator:sha-d44f285   # CI's form
 ```
