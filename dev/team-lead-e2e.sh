@@ -38,6 +38,8 @@ email=${AUTH_EMAIL:-team@example.com}
 # id_header is read by dev/lib/rpc.sh, which shellcheck does not follow
 # shellcheck disable=SC2034
 id_header=$(sh "$(dirname "$0")/auth-header.sh" "$email")
+# The same person as the signing client (`auth.signingClients`), for the run whose answer needs the orchestrator's own model call (see `send`).
+sign_header=$(OIDC_AZP=dev-signing sh "$(dirname "$0")/auth-header.sh" "$email")
 # shellcheck disable=SC1091
 . "$(dirname "$0")/lib/rpc.sh"
 model=${MOCK_MODEL_URL:-http://127.0.0.1:${MOCK_MODEL_PORT:-8094}}
@@ -91,14 +93,22 @@ wait_state() {
   done
 }
 
-# send THREAD TEXT FILE [PROPS]: runs one message of the person in THREAD (a new thread when it is new) and reads the run to its end.
+# send THREAD TEXT FILE [PROPS] [SIGN]: runs one message of the person in THREAD (a new thread when it is new) and reads the run to its end.
+# With SIGN set to `sign` the run is sent as the signing client with the person's prompt envelope (ADR 0123), which is what the orchestrator's own
+# model calls need: the summary of `read_thread` is written by the utility model and makes no call for a thread whose latest message has none.
+# The envelope binds `forwardedProps` as `{}` (dev/prompt-envelope.py), so only a run with no props can be signed.
 send() {
   _props=${4:-}
   [ -n "$_props" ] || _props='{}'
   jq -n --arg thread "$1" --arg run "$(uuid)" --arg msg "$(uuid)" --arg text "$2" --argjson props "$_props" '{
     threadId: $thread, runId: $run, state: {}, tools: [], context: [],
     messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}' >"$tmp/run.json"
-  _code=$(rpc_frames_code "$3" -t "$timeout" runAgent agentId=team-lead body:=@"$tmp/run.json" 2>"$tmp/err")
+  if [ "${5:-}" = sign ]; then
+    _env=$(python3 -I "$(dirname "$0")/prompt-envelope.py" team-lead "$1" "$(jq -r '.messages[0].id' "$tmp/run.json")" "$2" | sed -n 1p)
+    _code=$(rpc_frames_code "$3" -t "$timeout" -H "$sign_header" runAgent agentId=team-lead body:=@"$tmp/run.json" promptUserSignature="$_env" 2>"$tmp/err")
+  else
+    _code=$(rpc_frames_code "$3" -t "$timeout" runAgent agentId=team-lead body:=@"$tmp/run.json" 2>"$tmp/err")
+  fi
   rpc_run_to_end "$1" "$3" "$timeout" || true
   echo "$_code"
 }
@@ -190,7 +200,7 @@ expect "the thread is the lead's: the page names the person's first message" \
 echo "== the lead reads the summary"
 events_now=$(jq -r '.events | length' "$tmp/log.json")
 if [ "$events_now" -ge 50 ]; then ok "the log has $events_now events: a summary can be written for 1 to 50"; else bad "the log has only $events_now events, a summary needs 50"; fi
-code=$(send "$thread" "Now read the summary of the thread and say what it holds. [mock:team-summary]" "$tmp/run2.frames" "{}")
+code=$(send "$thread" "Now read the summary of the thread and say what it holds. [mock:team-summary]" "$tmp/run2.frames" "{}" sign)
 expect "the second message answers 200" "$code" "200"
 wait_log "$thread" '.kind == "team_summary"' 1 "a team_summary event" || finish
 expect "the thread ends done again" "$(wait_state "$thread" "done")" "done"
