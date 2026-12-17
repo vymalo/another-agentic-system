@@ -50,7 +50,7 @@ A delegate does not see this conversation. Each brief is self-contained: the goa
 ## Git
 
 - Work on a branch from `origin/main`, never on `main`.
-- Commit subjects are Conventional Commits and must pass `tools/commit-lint.sh`. Use the attribution lines the session gives for commits and pull requests.
+- Commit subjects are Conventional Commits and must pass `cargo xtask check commit-lint`. Use the attribution lines the session gives for commits and pull requests.
 - The pull request body follows `.github/PULL_REQUEST_TEMPLATE.md`.
 - Push or open a pull request only when the person asks, through `zsh -i -c '…'`. Never merge.
 

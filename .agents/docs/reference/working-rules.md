@@ -2,7 +2,7 @@
 
 For agents. The index is [`CLAUDE.md`](../../../CLAUDE.md), which moved the full text of its *Writing docs*, *Code*,
 *Commands*, *Commits*, *Pull requests* and *Related repositories* sections here. It keeps the commit types, because
-`tools/commit-lint.sh` and the commit-lint workflow cite its *Commits* section. This page is not published: the site
+`cargo xtask check commit-lint` and the commit-lint workflow cite its *Commits* section. This page is not published: the site
 builds from `docs/` only.
 
 ## Writing docs
@@ -28,7 +28,7 @@ in the manifest); update it in the same PR as any change to the crate's public A
 fails when a crate has no README and checks its relative links; it cannot check accuracy, so review does.
 
 Rust: `thiserror` in library crates, `anyhow` in binaries, no `f64` for time or money, `jiff` for time, `tokio-postgres` (pools and
-connections through `orch-pg-connect`, migrations through `orch-pg-migrate`; no `sqlx`, which `tools/sqlx-out-check.sh` keeps out of the
+connections through `orch-pg-connect`, migrations through `orch-pg-migrate`; no `sqlx`, which `cargo xtask check sqlx-out` keeps out of the
 lockfile) + `axum`. The `core` crate stays free of async and I/O so the compiler enforces purity.
 
 ## Commands
@@ -45,6 +45,10 @@ line, and update every caller, in one commit.
 
 ```sh
 cargo xtask check no-shell                # (also in CI) no bash script that tools/xtask/shell.allow does not list
+cargo xtask check commit-lint --message "<subject>"   # the local hook and the Commit Lint workflow run it: a Conventional Commit subject
+cargo xtask check sqlx-out                # (also in CI) no sqlx package in orchestrator/Cargo.lock
+cargo xtask check projection-digests origin/main   # (also in CI) a pinned digest line changes only with the projection's version
+cargo xtask check release-version [X.Y.Z] # (also in CI) every release-please version file is listed and marked, and is X.Y.Z when given
 cargo test --manifest-path tools/xtask/Cargo.toml   # the xtask crate's own tests
 npm --prefix tools/docs-check ci          # once per clone
 node tools/docs-check/check-docs.mjs      # every diagram parses, every relative link and image resolves, no conflict marker
@@ -53,7 +57,7 @@ node tools/agui-conformance/check.mjs     # every AG-UI golden reads cleanly thr
 node tools/agents/sync.mjs                # after editing .agents/agents: writes the links and adapters
 node tools/agents/sync.mjs --check        # (also in CI) every agent link and adapter matches .agents/agents
 sh tools/scan-image.sh IMAGE.tar|REF         # (also in CI, before each image is pushed) Trivy 0.70.0: a fixable HIGH or CRITICAL finding exits 1
-sh tools/check-private-names.sh           # (also in CI) no tracked file names a private repository or its org
+cargo xtask check private-names          # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
 sh tools/ci/apt-sources.sh                    # drops the runner image's packages.microsoft.com apt source; CI calls it before every apt-get and `playwright install --with-deps`
@@ -66,7 +70,7 @@ git config core.hooksPath .githooks       # once per clone: local Conventional C
 
 ## Commits
 
-- Conventional Commits, enforced by `tools/commit-lint.sh` (local hook and CI): `<type>[(scope)][!]: <description>`, types `feat fix docs style refactor perf test build ci chore revert`; the PR title is validated too.
+- Conventional Commits, enforced by `cargo xtask check commit-lint` (local hook and CI): `<type>[(scope)][!]: <description>`, types `feat fix docs style refactor perf test build ci chore revert`; the PR title is validated too.
 
 ## Pull requests
 

@@ -97,22 +97,32 @@ impl Cmd {
         c
     }
 
-    /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
-    /// code other than 0 is an error, and so is a command that cannot start.
-    pub fn output(&self) -> Result<String> {
+    /// Runs it, returns its exit code and its standard output; its standard error stays on the
+    /// terminal. Only a command that cannot start is an error, so a caller can read the code
+    /// (`git grep` exits 1 for "no match").
+    pub fn output_code(&self) -> Result<(i32, String)> {
         let out = self
             .command()
             .stderr(Stdio::inherit())
             .output()
             .with_context(|| format!("start {}", self.prog))?;
-        if !out.status.success() {
+        Ok((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ))
+    }
+
+    /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
+    /// code other than 0 is an error, and so is a command that cannot start.
+    pub fn output(&self) -> Result<String> {
+        let (code, out) = self.output_code()?;
+        if code != 0 {
             bail!(
-                "`{}` failed ({})",
-                self.line().trim_start_matches("+ "),
-                out.status
+                "`{}` failed (exit {code})",
+                self.line().trim_start_matches("+ ")
             );
         }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        Ok(out)
     }
 }
 

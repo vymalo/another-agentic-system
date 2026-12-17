@@ -66,7 +66,7 @@ pass: [`.github/workflows`](.github/workflows).
 
 ## Conventions
 
-- **Conventional Commits**, enforced by `tools/commit-lint.sh` in the local hook and in CI. Shape:
+- **Conventional Commits**, enforced by `cargo xtask check commit-lint` in the local hook and in CI. Shape:
   `<type>[(scope)][!]: <description>`. Types: `feat fix docs style refactor perf test build ci chore revert`. The pull
   request title is checked too, and so is every commit.
 - **Decisions are ADRs.** Ask the owner to add the ADR (the next number) to their private context repository, and add a row
@@ -82,7 +82,7 @@ pass: [`.github/workflows`](.github/workflows).
   tests. `tools/docs-check` fails on a missing one.
 - **Rust.** Use `thiserror` in libraries and `anyhow` in binaries. Use no `f64` for time or money, and `jiff` for time.
   Use `tokio-postgres` and `axum`; pools and connections go through `orch-pg-connect`, migrations through `orch-pg-migrate`.
-  **No `sqlx`**: `tools/sqlx-out-check.sh` keeps it out of the lockfile. The `core` crate stays free of async and I/O.
+  **No `sqlx`**: `cargo xtask check sqlx-out` keeps it out of the lockfile. The `core` crate stays free of async and I/O.
   Never edit a migration that has been applied: CI refuses it.
 - **Secrets** are references in the configuration (ADR 0034). Never put one in a file, a log or an issue.
 

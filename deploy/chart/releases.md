@@ -59,7 +59,7 @@ stateDiagram-v2
   those tags, so a render from git and the published chart are told apart by their tags. `_validate.tpl` accepts a first-party tag
   `X.Y.Z` only with its digest, and never `X.Y` or `latest`.
 - **Versions are release-please's.** `Chart.yaml`'s `version` and `appVersion` carry `# x-release-please-version` and are in the
-  config's `extra-files`, beside the Tauri app's three files; [`tools/check-release-version.sh`](../../tools/check-release-version.sh)
+  config's `extra-files`, beside the Tauri app's three files; `cargo xtask check release-version`
   holds them, and a tag whose files disagree publishes nothing. The chart said 0.2.0 when the manifest said 0.8.0: the first release
   after the markers makes them one version. A new version changes the labels `helm.sh/chart` and `app.kubernetes.io/version`, and
   the checksums of the configuration and the Secrets include them, so **a release rolls those pods once** even when nothing else moved.

@@ -50,8 +50,7 @@ on:
       - "dev/agents.yaml"
       - "dev/agents.live.yaml"
       - "dev/mcp-tokens.yaml"
-      - "tools/projection-digests-check.sh"
-      - "tools/sqlx-out-check.sh"
+      - "tools/xtask/**"
       - "tools/embedded-deps/check.sh"
       - "tools/ci/embed-targets.sh"
       - ".github/workflows/orchestrator.yml"
@@ -71,7 +70,7 @@ on:
       - "dev/agents.yaml"
       - "dev/agents.live.yaml"
       - "dev/mcp-tokens.yaml"
-      - "tools/sqlx-out-check.sh"
+      - "tools/xtask/**"
       - "tools/embedded-deps/check.sh"
       - "tools/ci/embed-targets.sh"
       - ".github/workflows/orchestrator.yml"
@@ -151,6 +150,7 @@ jobs:
             echo "$changed"
             exit 1
           fi
+      - uses: ./.github/actions/xtask
       - name: The projection's pinned frames change only with its version
         # Rule 7 of docs/api/history.md: a client that stored frames trusts that the frames written for an
         # event already in a log do not change while the version stays. A line of the digest table that was
@@ -159,12 +159,12 @@ jobs:
         working-directory: .
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: sh tools/projection-digests-check.sh "origin/${BASE_REF}"
+        run: cargo xtask check projection-digests "origin/${BASE_REF}"
       - name: sqlx stays out of the workspace
         # ADR 0076, sys#382 E1: every Postgres crate is on tokio-postgres; a package named sqlx or sqlx-* in
         # the lockfile, a dev-dependency's included, brings it back.
         working-directory: .
-        run: sh tools/sqlx-out-check.sh
+        run: cargo xtask check sqlx-out
       - name: the embedded build stays a library, not a server
         # ADR 0076, sys#382 E3: `orch-embed` composes the app and the SQLite store and speaks no protocol, so its
         # normal edges hold no axum, sqlx, hyper or tokio-postgres, and exactly one libsqlite3-sys. Counts the set

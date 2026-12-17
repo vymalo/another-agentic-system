@@ -7,14 +7,14 @@ name: Docs
 # The development agents (.agents/agents, ADR 0038) must match their links and generated adapters
 # (tools/agents/sync.mjs --check); it needs no npm install.
 #
-# No tracked file may name a private repository (tools/check-private-names.sh): this repository is public.
+# No tracked file may name a private repository (`cargo xtask check private-names`): this repository is public.
 #
 # The AG-UI golden streams (docs/api/examples/agui) must also read cleanly through the
 # reference client, @ag-ui/client 1.0.0 (tools/agui-conformance). That is a behavioural check the
 # Rust schema tests cannot make: ordering, balanced runs, and what a standard client ends up holding.
 #
 # Which jobs run (card ANR-1682): `check` is unconditional and stays so — it is 27 s, and it walks every Markdown file,
-# every crate README's existence, the screen stills and every tracked file (`tools/check-private-names.sh`), so it reads
+# every crate README's existence, the screen stills and every tracked file (`cargo xtask check private-names`), so it reads
 # the whole repository. `agui-goldens` is gated on `agui` (docs/api/examples/**, tools/agui-conformance/**, the AG-UI
 # schema). A pull request that changes only docs prose therefore runs `check` and nothing else — that is the whole saving of
 # this workflow. The rules
@@ -75,7 +75,7 @@ jobs:
       - name: Check the agent definitions, their links and adapters
         run: node tools/agents/sync.mjs --check
       - name: Check that no tracked file names a private repository
-        run: sh tools/check-private-names.sh
+        run: cargo xtask check private-names
       - name: mise.toml pins the tool versions CI uses
         # `mise install` gives a developer the toolchain of the checks; a pin that drifted from CI's would pass or fail
         # there and not here. Each pin is read from the file CI reads. shellcheck has no such file (the runner image's).

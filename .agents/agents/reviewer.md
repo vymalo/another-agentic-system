@@ -31,7 +31,7 @@ A range, by default `origin/main...HEAD`. Read the diff and the files around it,
 - A crate's `README.md` updated with its public API, environment variables and tests; `thiserror` in libraries, `anyhow` in binaries, `jiff` for time.
 - Images pinned by tag and digest; the vendored files under `dev/coder/` untouched.
 - Docs: facts marked verified or unverified, a Mermaid pair for a process, an ADR for each decision, links and screenshots that resolve.
-- Commit subjects that pass `tools/commit-lint.sh`; a pull request body with every section of `.github/PULL_REQUEST_TEMPLATE.md`.
+- Commit subjects that pass `cargo xtask check commit-lint`; a pull request body with every section of `.github/PULL_REQUEST_TEMPLATE.md`.
 - Simplifications (`code-simplification`) and anti-patterns (`m15-anti-pattern`).
 
 ## Output
