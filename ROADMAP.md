@@ -62,6 +62,7 @@ tests run under nextest, and the pooler run is split in five ([crate view](docs/
 | The admin dashboard in the web | ADR 0045: only its first decision (who may use an agent) is built | no card yet |
 | Temporary chats, tags, import, an artifacts panel, French; the components List, Stepper and Web view; trusted components | ADR 0067, ADR 0083; the chat slices not about agents are paused | [sys#335](https://github.com/vymalo/another-agentic-system/issues/335) |
 | Schedules, projects, missions, an inspector, a terminal client, cold threads, regions | Decided or proposed, nothing built | [sys#342](https://github.com/vymalo/another-agentic-system/issues/342) (missions); [sys#402](https://github.com/vymalo/another-agentic-system/issues/402) to [#407](https://github.com/vymalo/another-agentic-system/issues/407) (M6 to M11) |
+| A preview of a large file of a thread: the first pages of a PDF as pictures, the first rows of a spreadsheet, so a client fetches only what it shows | Asked for on 2026-12-17; nothing built. Text and CSV need none: a client can stop reading the file early | no card yet |
 
 | Incomplete: started, or built but unproven | What proves it, or what has never run | Card |
 |---|---|---|
@@ -137,14 +138,7 @@ when a run waits for them or ends. What this repository must build for it:
 
 ### Waits for a later release, or not planned
 
-| Work | Verdict | Why |
-|---|---|---|
-| Missions, then federation ([sys#342](https://github.com/vymalo/another-agentic-system/issues/342)) | After R3 | They need cloud agents, limits and sys ADR 0064 first |
-| Windows: browser frames, web and phone previews ([sys#339](https://github.com/vymalo/another-agentic-system/issues/339)) | After R3 | No release needs them |
-| Memory, then its refinement ([sys#337](https://github.com/vymalo/another-agentic-system/issues/337)) | Memory after R2; refinement after R3 | Not needed to run R1 or R2 |
-| The API gaps 3 to 8 and the reference client ([sys#336](https://github.com/vymalo/another-agentic-system/issues/336)) | Later | A person's own MCP servers are not in R1 |
-
-Not planned: diagrams as a UI catalog component (sys#340), and search by meaning (sys#343), since word search is built.
+The work that waits for a later release, and what is not planned, is in [docs/roadmap.md](docs/roadmap.md#waits-for-a-later-release-or-not-planned).
 
 ## Milestones
 
