@@ -38,12 +38,13 @@ stateDiagram-v2
   Published --> [*]
 ```
 
-- **Nothing is rebuilt.** A release commit changes only the changelog and the version files, which are in neither image
-  workflow's paths, so `release.yml` takes, for each image, the newest commit at or before the tag that changed that workflow's
-  `on.push.paths` (`cargo xtask ci release-source` reads them from the workflow itself): the same tree, under
-  those paths, as the tag. It waits for that commit's `sha-<7>` (pushed only after its checks passed), refuses an image whose
-  `org.opencontainers.image.revision` label is another commit, and for the web also one whose export does not inline that commit
-  and `/oauth2/start` (`NEXT_PUBLIC_SIGN_IN_PATH`, the one build-time value this chart needs). Then it copies the image **by digest**.
+- **Nothing is rebuilt.** A release commit changes only the changelog and the version files. Neither image workflow's paths
+  list them. So for each image, `release.yml` takes the newest commit at or before the tag that changed that workflow's
+  `on.push.paths`. `cargo xtask ci release-source` reads them from the workflow itself. That commit has the same tree, under
+  those paths, as the tag. The release waits for that commit's `sha-<7>`, which is pushed only after its checks passed. It refuses an
+  image whose `org.opencontainers.image.revision` label is another commit. For the web it also refuses an image whose export does
+  not inline that commit and `/oauth2/start` (`NEXT_PUBLIC_SIGN_IN_PATH`, the one build-time value this chart needs). Then it copies
+  the image **by digest**.
 - **Signed and attested.** Each image digest and the chart get a cosign keyless signature from this workflow; each image an SPDX
   SBOM and a provenance attestation (of the publishing run; the summary names the run that built it). Check one before you pin it:
 
@@ -54,9 +55,9 @@ stateDiagram-v2
   gh attestation verify oci://ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z -R vymalo/another-agentic-system
   ```
 
-- **Git keeps `sha-<7>`.** The packaged chart is a copy whose `orchestrator.image` and `web.image` are set to `X.Y.Z` and their
-  digests by `cargo xtask chart release-pin`, which refuses the file git tracks: on `main`, `cargo xtask chart bump-tag` stays the only writer of
-  those tags, so a render from git and the published chart are told apart by their tags. `_validate.tpl` accepts a first-party tag
+- **Git keeps `sha-<7>`.** The packaged chart is a copy. `cargo xtask chart release-pin` sets its `orchestrator.image` and
+  `web.image` to `X.Y.Z` and their digests. It refuses the file git tracks. On `main`, `cargo xtask chart bump-tag` stays the only
+  writer of those tags, so a render from git and the published chart are told apart by their tags. `_validate.tpl` accepts a first-party tag
   `X.Y.Z` only with its digest, and never `X.Y` or `latest`.
 - **Versions are release-please's.** `Chart.yaml`'s `version` and `appVersion` carry `# x-release-please-version`. They are in the
   config's `extra-files`, beside the Tauri app's three files. `cargo xtask check release-version`

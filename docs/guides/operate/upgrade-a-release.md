@@ -11,7 +11,7 @@ installs from a clone. Every value, its default and what the chart refuses are i
 [chart's README](../../../deploy/chart/README.md).
 
 **How far this page is proven (2026-12-17).** `cargo xtask chart bump-tag` was run against a copy of
-`deploy/chart/values.yaml`: it moved `orchestrator.image.tag`, said `unchanged` on a second run, and
+`deploy/chart/values.yaml`. It moved `orchestrator.image.tag` and said `unchanged` on a second run. It
 refused `1.4.0` and a component it does not know, both with exit `2`. Everything that needs a
 cluster, Argo CD, a registry, a release tag or a database is ***unverified*: there was none where the
 page was written.** The migrations, their refusals and the exit codes are read in the sources named in
@@ -149,8 +149,8 @@ cargo xtask chart bump-tag my-values.yaml chat sha-abc1234
 ```
 
 Two consequences. **A release tag is not written this way**: `X.Y.Z` comes from the packaged chart, and
-the job refuses it. And only `tag:` inside `<component>:` / `image:` is touched, every other line is
-preserved byte for byte, so the bump is safe to review as a one-line diff.
+the job refuses it. The job touches only `tag:` inside `<component>:` / `image:`. It keeps every other line
+byte for byte, so the bump is safe to review as a one-line diff.
 
 ## 4. Let the rollout happen
 
