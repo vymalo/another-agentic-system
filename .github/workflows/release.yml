@@ -10,7 +10,7 @@ name: Release
 #
 # The images are NOT rebuilt. orchestrator.yml and web.yml build, smoke-test and push `sha-<7>` on main only after their checks
 # pass. A release commit touches only the changelog and the version files, which are in neither workflow's paths, so the image of a
-# release is the one built for the newest commit at or before the tag that changed that workflow's paths (tools/release-source.sh,
+# release is the one built for the newest commit at or before the tag that changed that workflow's paths (`cargo xtask ci release-source`,
 # which reads the paths from the workflow itself): the same tree, under those paths, as the tag. This workflow waits for that
 # `sha-<7>`, checks that its `org.opencontainers.image.revision` label is that commit (for the web also that its export inlines that
 # commit and the edge's sign-in path, `/oauth2/start`, the one production value the chart needs), and copies it by digest
@@ -55,7 +55,6 @@ on:
       - ".release-please-manifest.json"
       - "deploy/chart/**"
       - "tools/xtask/**"
-      - "tools/release-source.sh"
       - "tools/wait-for-image.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/release-please.yml"
@@ -112,10 +111,10 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # A dry run: the release scripts are clean, each image workflow names a commit, every version file is listed and
             # marked, and on release-please's own pull request there is one version everywhere.
-            shellcheck tools/release-source.sh tools/wait-for-image.sh deploy/chart/release-pin.sh
+            shellcheck tools/wait-for-image.sh deploy/chart/release-pin.sh
             missing=0
             for w in orchestrator web; do
-              src=$(sh tools/release-source.sh ".github/workflows/$w.yml" HEAD)
+              src=$(cargo xtask ci release-source ".github/workflows/$w.yml" HEAD)
               echo "$w.yml: a release of this commit would copy sha-${src:0:7} ($(git log -1 --format=%s "$src"))" | tee -a "$GITHUB_STEP_SUMMARY"
               # On release-please's own pull request the image must exist before it merges: a release is cut when this merges, and the
               # tag's source commit cannot change afterwards. An image that main did not build (a red check, a run still going)
@@ -181,10 +180,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # tools/release-source.sh walks the history back from the tag.
+          # `cargo xtask ci release-source` walks the history back from the tag.
           fetch-depth: 0
           ref: ${{ needs.version.outputs.sha }}
           persist-credentials: false
+      - uses: ./.github/actions/xtask
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -235,8 +235,8 @@ jobs:
               sleep 60
             done
           }
-          orch_src=$(sh tools/release-source.sh .github/workflows/orchestrator.yml "$SHA")
-          web_src=$(sh tools/release-source.sh .github/workflows/web.yml "$SHA")
+          orch_src=$(cargo xtask ci release-source .github/workflows/orchestrator.yml "$SHA")
+          web_src=$(cargo xtask ci release-source .github/workflows/web.yml "$SHA")
           orch=$(wait_for orchestrator.yml "$ORCH_IMAGE" "$orch_src")
           web=$(wait_for web.yml "$WEB_IMAGE" "$web_src")
           # A seven-digit tag names a commit, it does not prove one: the revision label must be the full commit.

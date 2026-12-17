@@ -126,7 +126,6 @@ tools/ci/compose-diag.sh
 tools/ci/embed-targets.sh
 tools/dashboards/regenerate.sh
 tools/embedded-deps/check.sh
-tools/release-source.sh
 tools/scan-image.sh
 tools/wait-for-image.sh
 web/e2e-system/orch.sh

@@ -236,6 +236,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - uses: ./.github/actions/xtask
       - name: Set web.image.tag and push
         env:
           SHA: ${{ github.sha }}
@@ -249,8 +250,8 @@ jobs:
             git reset --hard origin/main
             # A newer commit that changes what this workflow builds makes its own image and bumps for itself; do not put the tag
             # back to this older one (image jobs can finish out of order). Commits elsewhere (the chart, the other image) do not count.
-            # The paths are read from this workflow's own on.push.paths (tools/release-source.sh), so the list cannot drift.
-            newest="$(sh tools/release-source.sh .github/workflows/web.yml origin/main)"
+            # The paths are read from this workflow's own on.push.paths (`cargo xtask ci release-source`), so the list cannot drift.
+            newest="$(cargo xtask ci release-source .github/workflows/web.yml origin/main)"
             if [ "$newest" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$newest"; then
               echo "main has moved on since $SHA; the newer build will bump"
               exit 0

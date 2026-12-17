@@ -40,7 +40,7 @@ stateDiagram-v2
 
 - **Nothing is rebuilt.** A release commit changes only the changelog and the version files, which are in neither image
   workflow's paths, so `release.yml` takes, for each image, the newest commit at or before the tag that changed that workflow's
-  `on.push.paths` ([`tools/release-source.sh`](../../tools/release-source.sh) reads them from the workflow itself): the same tree, under
+  `on.push.paths` (`cargo xtask ci release-source` reads them from the workflow itself): the same tree, under
   those paths, as the tag. It waits for that commit's `sha-<7>` (pushed only after its checks passed), refuses an image whose
   `org.opencontainers.image.revision` label is another commit, and for the web also one whose export does not inline that commit
   and `/oauth2/start` (`NEXT_PUBLIC_SIGN_IN_PATH`, the one build-time value this chart needs). Then it copies the image **by digest**.

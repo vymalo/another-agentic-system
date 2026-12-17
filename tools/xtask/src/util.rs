@@ -7,6 +7,27 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
+/// An error for input a job refuses (a bad argument, a file it will not touch): `main` exits 2 for
+/// it, as the shell scripts did, and 1 for any other error.
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Returns early with a [`Refused`] error (exit code 2).
+macro_rules! refuse {
+    ($($arg:tt)*) => {
+        return Err($crate::util::Refused(format!($($arg)*)).into())
+    };
+}
+pub(crate) use refuse;
+
 /// The repository root: `tools/xtask/../..`, fixed when xtask is built.
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -121,6 +142,20 @@ impl Cmd {
             .status()
             .with_context(|| format!("start {}", self.prog))?;
         Ok(status.code().unwrap_or(-1))
+    }
+
+    /// Like [`Cmd::output_code`], but its standard error is thrown away: for a probe whose failure
+    /// is an answer, not a problem (`git rev-parse --verify` on a name that is no commit).
+    pub fn probe(&self) -> Result<(i32, String)> {
+        let out = self
+            .command()
+            .stderr(Stdio::null())
+            .output()
+            .with_context(|| format!("start {}", self.prog))?;
+        Ok((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ))
     }
 
     /// Runs it, returns its standard output; its standard error stays on the terminal. An exit

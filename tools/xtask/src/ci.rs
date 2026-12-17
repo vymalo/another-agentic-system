@@ -3,6 +3,7 @@
 
 mod compose_project;
 mod docs_prose;
+mod release_source;
 
 use anyhow::Result;
 use clap::Subcommand;
@@ -16,11 +17,19 @@ pub enum Cmd {
     },
     /// Two checkouts of the repository get two compose project names (compose.yaml pins none)
     ComposeProject,
+    /// The commit whose image a release copies for one image workflow, printed as a full SHA
+    ReleaseSource {
+        /// .github/workflows/orchestrator.yml or web.yml
+        workflow: String,
+        /// The commit the release is cut at
+        commit: String,
+    },
 }
 
 pub fn run(cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::DocsProse { base } => docs_prose::run(base.as_deref()),
         Cmd::ComposeProject => compose_project::run(),
+        Cmd::ReleaseSource { workflow, commit } => release_source::run(&workflow, &commit),
     }
 }

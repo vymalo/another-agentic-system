@@ -43,7 +43,8 @@ fn main() {
     };
     if let Err(err) = result {
         eprintln!("error: {err:#}");
-        std::process::exit(1);
+        let refused = err.downcast_ref::<util::Refused>().is_some();
+        std::process::exit(if refused { 2 } else { 1 });
     }
 }
 
