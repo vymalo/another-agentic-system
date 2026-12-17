@@ -5,3 +5,6 @@ node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
 docs/.shots/
+
+# The xtask crate's build output.
+/tools/xtask/target/

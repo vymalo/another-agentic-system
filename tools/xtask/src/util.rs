@@ -1,0 +1,142 @@
+//! Helpers shared by every group. A porter adds to this file only what a second job needs; one
+//! job's own helper stays in that job's file.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result, bail};
+
+/// The repository root: `tools/xtask/../..`, fixed when xtask is built.
+pub fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("tools/xtask sits two levels below the repository root")
+        .to_path_buf()
+}
+
+/// The variables a child must not inherit. `cargo run` (the `cargo xtask` alias) and rustup's
+/// proxy export them to xtask, and a nested `cargo` that inherits them ignores the
+/// `rust-toolchain.toml` of the directory it runs in (`RUSTUP_TOOLCHAIN`) or sees xtask's own
+/// package (`CARGO_PKG_*`, `CARGO_MANIFEST_DIR`, ...). `RUSTC_WRAPPER` and `CARGO_HOME`-style
+/// settings are the machine's, so they stay.
+pub fn is_leaked_var(name: &str) -> bool {
+    matches!(
+        name,
+        "RUSTUP_TOOLCHAIN"
+            | "CARGO"
+            | "CARGO_MANIFEST_DIR"
+            | "CARGO_MANIFEST_PATH"
+            | "CARGO_BIN_NAME"
+            | "CARGO_CRATE_NAME"
+            | "CARGO_PRIMARY_PACKAGE"
+    ) || name.starts_with("CARGO_PKG_")
+        || name.starts_with("CARGO_BIN_EXE_")
+}
+
+fn quote(arg: &str) -> String {
+    let plain = !arg.is_empty()
+        && arg
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_./=:,@+%".contains(c));
+    if plain {
+        arg.to_string()
+    } else {
+        format!("'{}'", arg.replace('\'', r"'\''"))
+    }
+}
+
+/// A command to run from the repository root. It echoes its line
+/// (`+ prog args`) before it runs.
+pub struct Cmd {
+    prog: String,
+    args: Vec<String>,
+}
+
+impl Cmd {
+    pub fn new(prog: impl AsRef<OsStr>) -> Self {
+        Self {
+            prog: prog.as_ref().to_string_lossy().into_owned(),
+            args: Vec::new(),
+        }
+    }
+
+    pub fn arg(mut self, a: impl AsRef<OsStr>) -> Self {
+        self.args.push(a.as_ref().to_string_lossy().into_owned());
+        self
+    }
+
+    pub fn args<I, S>(mut self, args: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        for a in args {
+            self = self.arg(a);
+        }
+        self
+    }
+
+    /// The line echoed before the command runs.
+    pub fn line(&self) -> String {
+        let mut parts = vec![quote(&self.prog)];
+        parts.extend(self.args.iter().map(|a| quote(a)));
+        format!("+ {}", parts.join(" "))
+    }
+
+    fn command(&self) -> Command {
+        let mut c = Command::new(&self.prog);
+        c.args(&self.args);
+        c.current_dir(root());
+        for (name, _) in std::env::vars_os() {
+            if name.to_str().is_some_and(is_leaked_var) {
+                c.env_remove(name);
+            }
+        }
+        c
+    }
+
+    /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
+    /// code other than 0 is an error, and so is a command that cannot start.
+    pub fn output(&self) -> Result<String> {
+        let out = self
+            .command()
+            .stderr(Stdio::inherit())
+            .output()
+            .with_context(|| format!("start {}", self.prog))?;
+        if !out.status.success() {
+            bail!(
+                "`{}` failed ({})",
+                self.line().trim_start_matches("+ "),
+                out.status
+            );
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_holds_the_workspace_files() {
+        assert!(root().join("tools/xtask/Cargo.toml").is_file());
+        assert!(root().join("CLAUDE.md").is_file());
+    }
+
+    #[test]
+    fn a_child_does_not_inherit_the_toolchain_of_xtask() {
+        assert!(is_leaked_var("RUSTUP_TOOLCHAIN"));
+        assert!(is_leaked_var("CARGO_PKG_NAME"));
+        assert!(!is_leaked_var("CARGO_HOME"));
+        assert!(!is_leaked_var("RUSTC_WRAPPER"));
+    }
+
+    #[test]
+    fn a_command_line_is_quoted_like_a_shell_would() {
+        let c = Cmd::new("git").args(["log", "a b", "it's"]);
+        assert_eq!(c.line(), r"+ git log 'a b' 'it'\''s'");
+    }
+}

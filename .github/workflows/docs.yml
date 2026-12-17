@@ -69,6 +69,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      - uses: ./.github/actions/xtask
+      - name: No bash script that tools/xtask/shell.allow does not list
+        run: cargo xtask check no-shell
       - name: Check the agent definitions, their links and adapters
         run: node tools/agents/sync.mjs --check
       - name: Check that no tracked file names a private repository
@@ -87,7 +90,7 @@ jobs:
               fail=1
             fi
           }
-          toolchains=$(sed -nE 's/^channel = "([^"]+)"$/\1/p' orchestrator/rust-toolchain.toml apps/tauri/src-tauri/rust-toolchain.toml)
+          toolchains=$(sed -nE 's/^channel = "([^"]+)"$/\1/p' orchestrator/rust-toolchain.toml apps/tauri/src-tauri/rust-toolchain.toml tools/xtask/rust-toolchain.toml)
           installs=$(sed -nE 's/.*rustup toolchain install ([0-9][0-9.]*).*/\1/p' .github/workflows/*.yml)
           expect rust "$(printf '%s\n%s\n' "$toolchains" "$installs" | sort -u)" "the rust-toolchain.toml files and the workflows' rustup installs"
           expect node "$(sed -nE 's/^ *node-version: "?([0-9]+)"?$/\1/p' .github/workflows/*.yml | sort -u)" "setup-node in the workflows"

@@ -33,7 +33,19 @@ lockfile) + `axum`. The `core` crate stays free of async and I/O so the compiler
 
 ## Commands
 
+Checks and tools are `cargo xtask <group> <job>` commands, run from the repository root. The alias in `.cargo/config.toml` points at
+`tools/xtask`, a small Cargo workspace of its own that builds in seconds and never builds the orchestrator. `cargo xtask --help` lists the
+groups and `cargo xtask <group> --help` the jobs of one. A new check is a variant of its group's `Cmd` enum in `tools/xtask/src/<group>.rs`
+(a long one gets its own file in the group's folder), with its unit test written first. A workflow only installs tools and calls
+`cargo xtask`: a job with no Rust toolchain gets one from `.github/actions/xtask`, which builds xtask before any other step.
+
+A bash script is the exception. `tools/xtask/shell.allow` lists the `.sh` files that still exist; `cargo xtask check no-shell` fails on a
+script it does not list and on a listed script that is gone, so the list only shrinks. Never add a line. Port a script, delete it and its
+line, and update every caller, in one commit.
+
 ```sh
+cargo xtask check no-shell                # (also in CI) no bash script that tools/xtask/shell.allow does not list
+cargo test --manifest-path tools/xtask/Cargo.toml   # the xtask crate's own tests
 npm --prefix tools/docs-check ci          # once per clone
 node tools/docs-check/check-docs.mjs      # every diagram parses, every relative link and image resolves, no conflict marker
 npm --prefix tools/agui-conformance ci    # once per clone, for the next line
