@@ -50,6 +50,7 @@ cargo xtask check sqlx-out                # (also in CI) no sqlx package in orch
 cargo xtask check projection-digests origin/main   # (also in CI) a pinned digest line changes only with the projection's version
 cargo xtask check release-version [X.Y.Z] # (also in CI) every release-please version file is listed and marked, and is X.Y.Z when given
 cargo xtask ci docs-prose [BASE]          # (also in CI) the agent guide is in budget and the Markdown a change touched is plain, read against BASE (default origin/main)
+cargo xtask ci compose-project            # (also in CI, compose.yml; needs docker) two checkouts get two compose project names
 cargo test --manifest-path tools/xtask/Cargo.toml   # the xtask crate's own tests
 npm --prefix tools/docs-check ci          # once per clone
 node tools/docs-check/check-docs.mjs      # every diagram parses, every relative link and image resolves, no conflict marker

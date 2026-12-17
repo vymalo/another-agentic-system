@@ -104,7 +104,7 @@ the main clone (`another-agentic-system`) gets `another-agentic-system`, a workt
 Containers, networks and volumes are prefixed with it, so `docker compose up` in one worktree never
 recreates another's stack, and `docker compose down -v` removes only that project's volumes.
 Host ports are not per project: two stacks side by side need different `*_PORT` values (`POSTGRES_PORT=15432`, ...).
-`sh tools/check-compose-project.sh` checks that two checkouts give two names (also in CI).
+`cargo xtask ci compose-project` checks that two checkouts give two names (also in CI).
 
 **Two stacks side by side, in two checkouts** — the recipe, with a worktree `../wt-fix`. The first stack holds the
 defaults of every port it publishes, so the second moves all of them, not three: `--suggest` prints exactly the

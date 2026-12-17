@@ -119,7 +119,6 @@ dev/verifier-e2e.sh
 dev/verify-e2e.sh
 dev/windows-e2e.sh
 dev/workspace-e2e.sh
-tools/check-compose-project.sh
 tools/ci/apt-sources.sh
 tools/ci/changes-test.sh
 tools/ci/changes.sh
