@@ -18,7 +18,7 @@ sequenceDiagram
   participant G as ghcr.io
   M->>CI: a commit that changes their paths
   CI->>G: sha-<7>, after the checks pass
-  CI->>M: bump-tag.sh writes values.yaml (sha-<7>)
+  CI->>M: xtask chart bump-tag writes values.yaml (sha-<7>)
   RP->>M: the release PR merges: vX.Y.Z (changelog, Chart.yaml, the Tauri app)
   M->>R: the tag
   R->>R: the newest commit at the tag that changed each workflow's paths
@@ -55,7 +55,7 @@ stateDiagram-v2
   ```
 
 - **Git keeps `sha-<7>`.** The packaged chart is a copy whose `orchestrator.image` and `web.image` are set to `X.Y.Z` and their
-  digests by [`release-pin.sh`](release-pin.sh), which refuses the file git tracks: on `main`, `bump-tag.sh` stays the only writer of
+  digests by [`release-pin.sh`](release-pin.sh), which refuses the file git tracks: on `main`, `cargo xtask chart bump-tag` stays the only writer of
   those tags, so a render from git and the published chart are told apart by their tags. `_validate.tpl` accepts a first-party tag
   `X.Y.Z` only with its digest, and never `X.Y` or `latest`.
 - **Versions are release-please's.** `Chart.yaml`'s `version` and `appVersion` carry `# x-release-please-version`. They are in the

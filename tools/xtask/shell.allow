@@ -22,10 +22,8 @@ web/scripts/screens-select.sh
 # Follow-up groups: not yet ported (see the pull request that introduced this file).
 apps/tauri/scripts/homebrew-smoke.sh
 apps/tauri/scripts/verify-macos-release.sh
-deploy/chart/bump-tag.sh
 deploy/chart/release-pin.sh
 deploy/chart/tests/backup-e2e/backup-e2e.sh
-deploy/chart/tests/bump-tag-test.sh
 deploy/chart/tests/config-check.sh
 deploy/chart/tests/files-host-ci.sh
 deploy/chart/tests/files-host-proof.sh

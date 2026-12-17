@@ -796,7 +796,7 @@ jobs:
               echo "main has moved on since $SHA; the newer build will bump"
               exit 0
             fi
-            result="$(sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator "$tag")"
+            result="$(cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator "$tag")"
             echo "$result"
             case "$result" in
               unchanged*) exit 0 ;;

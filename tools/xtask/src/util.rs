@@ -186,6 +186,15 @@ impl Cmd {
     }
 }
 
+/// A fresh empty directory for a test, under `$TMPDIR`, named after the test.
+#[cfg(test)]
+pub fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("xtask-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create the scratch directory");
+    dir
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -33,7 +33,7 @@ name: Release
 #   gh attestation verify oci://ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z -R vymalo/another-agentic-system
 #
 # The chart: a COPY of deploy/chart has `orchestrator.image` and `web.image` set to X.Y.Z and their digests by
-# deploy/chart/release-pin.sh, and is packaged; git keeps `sha-<7>`, written by bump-tag.sh only, and main's bump commits are
+# deploy/chart/release-pin.sh, and is packaged; git keeps `sha-<7>`, written by `cargo xtask chart bump-tag` only, and main's bump commits are
 # unchanged. A published version is never pushed over.
 #
 # On a pull request that touches what a release reads, the `version` and `chart` jobs run as a dry run (placeholder digests,

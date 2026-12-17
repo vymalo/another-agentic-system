@@ -636,7 +636,7 @@ jobs:
         run: sh deploy/chart/tests/files-host-ci.sh
 
   # Gated on `deploy` (deploy/**): shellcheck of deploy/chart/*.sh, deploy/chart/tests/*.sh and deploy/keycloak/tests/*.sh,
-  # bump-tag-test.sh (fixtures only), release-pin-test.sh (renders the chart, so the chart is an input too) and the Keycloak
+  # the bump-tag tests of tools/xtask (fixtures and the chart's values file), release-pin-test.sh (renders the chart, so the chart is an input too) and the Keycloak
   # exports. Every one of them is under deploy/, so a change to dev/Caddyfile, metrics.rs, dev/agents/** or the
   # configuration schema does not need it.
   scripts:
@@ -647,9 +647,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: shellcheck
-        run: shellcheck deploy/chart/bump-tag.sh deploy/chart/release-pin.sh deploy/chart/tests/*.sh deploy/chart/tests/backup-e2e/*.sh deploy/chart/tests/ratelimit-e2e/*.sh deploy/chart/tests/pooler-e2e/*.sh deploy/keycloak/tests/*.sh
-      - name: bump-tag.sh is idempotent and edits only the image tags
-        run: sh deploy/chart/tests/bump-tag-test.sh
+        run: shellcheck deploy/chart/release-pin.sh deploy/chart/tests/*.sh deploy/chart/tests/backup-e2e/*.sh deploy/chart/tests/ratelimit-e2e/*.sh deploy/chart/tests/pooler-e2e/*.sh deploy/keycloak/tests/*.sh
+      - uses: ./.github/actions/xtask
+      - name: the tag bump is idempotent and edits only the image tags
+        run: cargo test --locked --manifest-path tools/xtask/Cargo.toml chart::bump_tag
       - name: The Keycloak exports are JSON and hold no secret
         run: |
           set -eu
@@ -689,14 +690,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: What the bumps would change on main
         env:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           tag="sha-$(printf '%s' "$SHA" | cut -c1-7)"
-          sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator "$tag"
-          sh deploy/chart/bump-tag.sh deploy/chart/values.yaml web "$tag"
-          sh deploy/chart/bump-tag.sh deploy/chart/values.yaml webSearch "$tag"
+          cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator "$tag"
+          cargo xtask chart bump-tag deploy/chart/values.yaml web "$tag"
+          cargo xtask chart bump-tag deploy/chart/values.yaml webSearch "$tag"
           {
             echo "### Tag bump dry run"
             echo
