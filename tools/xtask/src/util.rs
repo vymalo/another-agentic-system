@@ -158,6 +158,20 @@ impl Cmd {
         ))
     }
 
+    /// Runs it and returns its exit code with its standard output and its standard error, both
+    /// captured: for a caller that shows the error later, in a message of its own.
+    pub fn capture(&self) -> Result<(i32, String, String)> {
+        let out = self
+            .command()
+            .output()
+            .with_context(|| format!("start {}", self.prog))?;
+        Ok((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
     /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
     /// code other than 0 is an error, and so is a command that cannot start.
     pub fn output(&self) -> Result<String> {

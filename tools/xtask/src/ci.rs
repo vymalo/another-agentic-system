@@ -4,6 +4,7 @@
 mod compose_project;
 mod docs_prose;
 mod release_source;
+mod wait_for_image;
 
 use anyhow::Result;
 use clap::Subcommand;
@@ -24,6 +25,18 @@ pub enum Cmd {
         /// The commit the release is cut at
         commit: String,
     },
+    /// Waits for the image an image workflow pushed for a commit and prints its digest
+    WaitForImage {
+        /// orchestrator.yml or web.yml
+        workflow: String,
+        /// The image name, without a tag
+        image: String,
+        /// The commit whose sha-<7> tag is awaited
+        commit: String,
+        /// The longest wait
+        #[arg(default_value_t = wait_for_image::DEFAULT_SECONDS)]
+        seconds: u64,
+    },
 }
 
 pub fn run(cmd: Cmd) -> Result<()> {
@@ -31,5 +44,11 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::DocsProse { base } => docs_prose::run(base.as_deref()),
         Cmd::ComposeProject => compose_project::run(),
         Cmd::ReleaseSource { workflow, commit } => release_source::run(&workflow, &commit),
+        Cmd::WaitForImage {
+            workflow,
+            image,
+            commit,
+            seconds,
+        } => wait_for_image::run(&workflow, &image, &commit, seconds),
     }
 }

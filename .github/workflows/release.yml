@@ -55,7 +55,6 @@ on:
       - ".release-please-manifest.json"
       - "deploy/chart/**"
       - "tools/xtask/**"
-      - "tools/wait-for-image.sh"
       - ".github/workflows/release.yml"
       - ".github/workflows/release-please.yml"
 
@@ -77,7 +76,7 @@ jobs:
   version:
     name: the version, and one version everywhere
     runs-on: ubuntu-24.04
-    # On release-please's pull request the check waits for the image builds (tools/wait-for-image.sh), as `images` does after a tag.
+    # On release-please's pull request the check waits for the image builds (`cargo xtask ci wait-for-image`), as `images` does after a tag.
     timeout-minutes: 180
     permissions:
       contents: read
@@ -111,7 +110,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             # A dry run: the release scripts are clean, each image workflow names a commit, every version file is listed and
             # marked, and on release-please's own pull request there is one version everywhere.
-            shellcheck tools/wait-for-image.sh deploy/chart/release-pin.sh
+            shellcheck deploy/chart/release-pin.sh
             missing=0
             for w in orchestrator web; do
               src=$(cargo xtask ci release-source ".github/workflows/$w.yml" HEAD)
@@ -124,7 +123,7 @@ jobs:
               # and v0.32.0 were merged over a red or unfinished check and then could not be published).
               if [ "$HEAD_REF" = release-please--branches--main ]; then
                 img=$ORCH_IMAGE; [ "$w" = web ] && img=$WEB_IMAGE
-                sh tools/wait-for-image.sh "$w.yml" "$img" "$src" > /dev/null || missing=1
+                cargo xtask ci wait-for-image "$w.yml" "$img" "$src" > /dev/null || missing=1
               fi
             done
             [ "$missing" = 0 ] || exit 1
