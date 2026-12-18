@@ -28,7 +28,7 @@ function useParentAgent(parentId: string | undefined): string | null {
 }
 
 /**
- * Where a fork begins (`vymalo.fork`, docs/api/agui.md "Forks"): "Forked from <title>", a link to
+ * Where a fork begins (`vymalo.fork`, docs/api/agui/thread/fork.md): "Forked from <title>", a link to
  * the parent while it still exists, and "continued with <agent>" when the fork talks to another
  * agent than its parent did. An edit says nothing here: the branch picker under the message says
  * it (an edit is a version of a message, not a conversation of its own).

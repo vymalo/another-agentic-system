@@ -5,9 +5,9 @@
 ## Where it starts
 
 - At the first log event the request's input caused. A `resume` that cancels writes none: the response starts at the cancellation.
-- If a run is open by then (an event opened one between the read and the write), its opening frames come first: `RUN_STARTED`, the open `SUBAGENT_STARTED`, a `STATE_SNAPSHOT`. So the response always starts with `RUN_STARTED`.
+- If a run is open by then (an event opened one between the read and the write), its opening frames come first. They are `RUN_STARTED`, the open `SUBAGENT_STARTED` and a `STATE_SNAPSHOT`. So the response always starts with `RUN_STARTED`.
 - A run that creates its thread as a fork (`vymalo.fork`) starts at its own `RUN_STARTED`, after the copied events, which are folded and not written.
-- An **attach** (nothing new, the `runId` is recorded) starts at that run's `RUN_STARTED`, wherever it is in the log, and follows it to its terminal event, live if it is still open. A finished run is replayed and the response ends.
+- An **attach** (nothing new, the `runId` is recorded) starts at that run's `RUN_STARTED`, wherever it is in the log. It follows the run to its terminal event, live if it is still open. A finished run is replayed and the response ends.
 
 ## Where it ends
 

@@ -11,6 +11,6 @@ The contract the gate reads (`orch_core::recognise_artifact`, ADR 0018): an arti
 | `base_commit` | optional full commit hash: the base the failing checks were re-run on, for the note |
 | `preexisting` | optional boolean: `true` marks **every** finding of the report as pre-existing (the coder's shape: one command, re-run on the base, fails there too) |
 
-A finding object may carry **`preexisting: true`** (exactly a boolean) and `base_commit`: the check was re-run on the base commit of the pushed work (the commit the branch was cut from) and fails there too, so this work did not cause it (ADR 0018). [What the gate does with it](preexisting.md).
+A finding object may carry **`preexisting: true`** (exactly a boolean) and `base_commit`. The check was re-run on the base commit of the pushed work (the commit the branch was cut from) and fails there too. So this work did not cause it (ADR 0018). [What the gate does with it](preexisting.md).
 
 adam-rs's coder marks the **report**: `preexisting: true` and `base_commit` beside `passed: false`, its findings strings (`bin/adam-coder/src/tools/checks.rs`, `ChecksReport`). A report marked with anything but the boolean `true` is not marked.

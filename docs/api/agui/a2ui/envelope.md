@@ -2,7 +2,7 @@
 
 Every A2UI part passes it before anything is stored or shown. `orch_core::check_operations` runs in the A2A adapter on each part and again in `transition` on every `AgentUpdate::Ui`, so an unchecked payload cannot reach the log.
 
-A failing part becomes an `error` event (`retryable:false`, the broken rule, attributed to the agent) and **none of it is passed on**; the rest of the message and the turn go on.
+A failing part becomes an `error` event (`retryable:false`, the broken rule, attributed to the agent). **None of it is passed on**; the rest of the message and the turn go on.
 
 | Rule | Limit |
 |---|---|

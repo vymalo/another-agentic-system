@@ -1,4 +1,4 @@
-//! A rename (`thread_titled`, `docs/api/agui.md`, "Titles"), row by row, on hand-written logs: the
+//! A rename (`thread_titled`, `docs/api/agui/thread/titles.md`), row by row, on hand-written logs: the
 //! title is part of every `STATE_SNAPSHOT`, so a rename is said as one, inside a run or, when
 //! nothing is going on, as a run of its own that holds only that snapshot.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]

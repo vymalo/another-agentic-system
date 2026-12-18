@@ -4,7 +4,7 @@
 
 The card is read on every request and never cached (ADR 0008). A card that cannot be read in 3 s gives the smaller document (fail closed): identity with the name only, and no `custom`.
 
-- `identity`: `name` is the display name from the configuration or the registry; `description` and `version` come from the live A2A card, and are absent when it has none or cannot be read.
+- `identity`: `name` is the display name from the configuration or the registry. `description` and `version` come from the live A2A card. They are absent when it has none or cannot be read.
 - `transport{streaming:true, resumable:true}`: `resumable` speaks of the [connect stream](../connect/stream.md), a transport of our own (the spec: a consumer "MUST NOT expect either of the standard bindings to honour" it).
 - `humanInTheLoop{supported:true, interrupts:true}`.
 - `multiAgent{supported:true, delegation:true, subagents:[{name:<agentId>, description}]}`: the agent runs as a subagent of the run, and `name` is the `name` of its `SUBAGENT_STARTED`. `subagents` is a list in the 1.0 schema, not a flag.

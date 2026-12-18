@@ -1,6 +1,6 @@
 /**
  * The mock's copy of the live overlay of the orchestrator's AG-UI projection
- * (`orch-agui-projection`, `src/live.rs`; docs/api/agui.md "Live text", ADR 0027): the words of a
+ * (`orch-agui-projection`, `src/live.rs`; docs/api/agui/words/live-text.md, ADR 0027): the words of a
  * reply that is still being written, as frames made beside the projection of the log, never with an
  * `id:`, and merged by message id with the log's own message. `golden.test.ts` plays the `stream`
  * golden through it, so it cannot drift from the real one unnoticed.

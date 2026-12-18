@@ -1,4 +1,4 @@
-//! The suggestions of a job (`thread_suggested`, `docs/api/agui.md`, "Suggestions"), row by row,
+//! The suggestions of a job (`thread_suggested`, `docs/api/agui/thread/suggestions.md`), row by row,
 //! on hand-written logs: a job-scoped card of its own (`vymalo.suggestions`), never the thread's
 //! state and never a message.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]

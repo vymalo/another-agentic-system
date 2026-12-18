@@ -8,6 +8,6 @@ A 422 is written before the stream; nothing was written to the log.
 - `code: message_id_reused`: a message id the log holds, sent with other words. An id is bound to its text, so an edited message needs a new id.
 - More than one new message; a new message that is not from the user; a message without text.
 - A `resume` payload with no `text`; a `resume` answer together with a new message; a reused `runId`.
-- An A2UI action that is malformed, names a surface the thread does not have, names one whose operations are not `"1.0"`, or comes with a message, an answer or a cancel ([actions](../a2ui/actions.md)).
+- An A2UI action is refused when it is malformed or names a surface the thread does not have. It is refused when it names one whose operations are not `"1.0"`. It is refused when it comes with a message, an answer or a cancel ([actions](../a2ui/actions.md)).
 - A `vymalo.tools` that names a server the deployment does not offer for the agent, or more than 16 (ADR 0024).
 - `code: child_thread`: a fork from a child session's thread, or a run on a child's own thread (ADR 0072).

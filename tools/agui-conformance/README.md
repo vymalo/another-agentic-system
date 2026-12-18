@@ -30,7 +30,7 @@ comment after each run) and read through the reference `HttpAgent` pipeline:
 2. **The whole stream with its head told**: the same bytes with `id:`-only blocks (no `data:`)
    after **every** frame that carries an `id:`, and two in a row at the end, which is what a connect
    stream writes when the log ends in events that have no frame (`thread_shared`, `ui_catalog`:
-   [`agui.md`](../../docs/api/agui.md), "Resume points") and after each such event that follows.
+   [resume points](../../docs/api/agui/connect/resume.md)) and after each such event that follows.
    The ids only grow and never name the next frame's (a block is the frame's id plus one when that
    leaves room before the next frame's, else the frame's own id again); a self-test checks that on a
    stream with gaps, adjacent ids and frames without one. The client must hold exactly what it held

@@ -1,6 +1,6 @@
 # Prompt signature: checks and refusals
 
-A deployment that lists the caller's OAuth client in `auth.signingClients` (the token's `azp`, else its `client_id`) **requires** the header on the new user message, or on the `resume` entry that carries an answer. A token that names neither claim is one of them: it fails closed. The web is a client like any other, and is not listed by default. The orchestrator signs nothing: a listed client must send the envelope.
+A deployment that lists the caller's OAuth client in `auth.signingClients` (the token's `azp`, else its `client_id`) **requires** the header. It is needed on the new user message, or on the `resume` entry that carries an answer. A token that names neither claim is one of them: it fails closed. The web is a client like any other, and is not listed by default. The orchestrator signs nothing: a listed client must send the envelope.
 
 ## Refusals
 

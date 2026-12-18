@@ -16,3 +16,4 @@ Status: **built**. The web runs on it and renders A2UI surfaces.
 - [A2UI](agui/a2ui.md)
 - [Forks, titles, suggestions, MCP servers](agui/thread.md)
 - [`vymalo.*` schemas](agui/schemas.md)
+- [Goldens](agui/goldens.md)

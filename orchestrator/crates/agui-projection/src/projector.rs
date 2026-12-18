@@ -1,4 +1,4 @@
-//! The fold from the event log to AG-UI frames (`docs/api/agui.md`, "Outbound").
+//! The fold from the event log to AG-UI frames (`docs/api/agui/outbound.md`).
 //!
 //! # The model
 //!

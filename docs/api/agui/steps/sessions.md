@@ -1,6 +1,6 @@
 # Child sessions as subagents
 
-A helper the agent runs as a **session** ([`child-sessions-v1.md`](../../child-sessions-v1.md), ADR 0072) has a thread of its own (the child) and, in the parent's stream, a **subagent** named after the helper and a `vymalo.session` card.
+A helper the agent runs as a **session** ([`child-sessions-v1.md`](../../child-sessions-v1.md), ADR 0072) has a thread of its own, the child. In the parent's stream it has a **subagent** named after the helper and a `vymalo.session` card.
 
 ![A session across rounds in the parent's stream](sessions.svg)
 

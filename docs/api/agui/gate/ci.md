@@ -1,6 +1,6 @@
 # CI results (`vymalo.ci`)
 
-When a CI system reports on a commit ([`webhooks.md`](../../webhooks.md)), the orchestrator logs a `ci_result` and the projection shows a `vymalo.ci` card **for every report**: one the gate counts (the pushed commit, a required name) and one it does not (another commit, a check nobody asked for, a repeat). What the gate made of a report is the `vymalo.check` card of source `ci` beside it.
+When a CI system reports on a commit ([`webhooks.md`](../../webhooks.md)), the orchestrator logs a `ci_result` and the projection shows a `vymalo.ci` card **for every report**. Some reports the gate counts (the pushed commit, a required name). Others it does not (another commit, a check nobody asked for, a repeat). What the gate made of a report is the `vymalo.check` card of source `ci` beside it.
 
 - **Id** `ci-<provider>-<sha>-<name>-<seq>`, unique per report: the provider (`generic` or `github`), the full 40-digit hash, the check's name and the report's `seq`.
 - **Never replaces.** The snapshot says `replace: false`, so a rerun, a repeat or a forged report leaves the earlier card, red evidence included. The gate's verdict is the `vymalo.check` card of source `ci`, replaced in place. The card is the orchestrator's (no `subagentRunId`), actor `system`.

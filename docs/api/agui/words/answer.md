@@ -1,6 +1,6 @@
 # Status words and what words are for
 
-What the agent says when it finishes or asks is its **answer**: a chat shows it as an assistant message, not as a detail of a status line (ADR 0012). For an `agent_status` `completed`, `input_required` or `auth_required` whose `detail` is not blank, the projection emits, **before** the status activity and inside the open invocation:
+What the agent says when it finishes or asks is its **answer**. A chat shows it as an assistant message, not as a detail of a status line (ADR 0012). For an `agent_status` `completed`, `input_required` or `auth_required` whose `detail` is not blank, the projection emits, **before** the status activity and inside the open invocation:
 
 `TEXT_MESSAGE_START{messageId:"st-<seq>", role:"assistant", name:agentId, subagentRunId, metadata:{"vymalo.actor"}}` → `TEXT_MESSAGE_CONTENT{delta:detail}` → `TEXT_MESSAGE_END`
 

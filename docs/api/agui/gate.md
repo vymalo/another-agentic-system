@@ -1,6 +1,6 @@
 # Verification gate
 
-A thread whose gate requires a source is not `done` when the agent says `completed`: the orchestrator checks the work, sends the agent back with the findings while attempts are left, and only then finishes (ADR 0018). A viewer sees one run across all the attempts.
+A thread whose gate requires a source is not `done` when the agent says `completed`. The orchestrator checks the work and sends the agent back with the findings while attempts are left. Only then does it finish (ADR 0018). A viewer sees one run across all the attempts.
 
 - [Flow and states](gate/flow.md), [cards](gate/cards.md)
 - Policy: [layers and the `vymalo.gate` key](gate/policy.md), [sources](gate/policy-sources.md)

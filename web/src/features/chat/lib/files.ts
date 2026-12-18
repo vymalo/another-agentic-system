@@ -8,8 +8,7 @@ import {
 import type { FileFrame } from "@/lib/api/rpc";
 
 /*
- * The files an agent handed over and the artifact store kept (ADR 0032, docs/api/agui.md "Typed
- * artifacts"), as the web reads them. A file is read through its `href` (the reference of the file in
+ * The files an agent handed over and the artifact store kept (ADR 0032, docs/api/agui/steps/typed-artifacts.md), as the web reads them. A file is read through its `href` (the reference of the file in
  * the thread, which names the procedure that answers it, `lib/file-access.ts`) and from nothing else:
  * never from the agent's `uri`. An image is drawn as an `<img src>` of an object URL (never inline SVG
  * markup), a text file as text, and every file can be downloaded.

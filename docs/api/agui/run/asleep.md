@@ -1,6 +1,6 @@
 # An agent that is asleep
 
-An agent whose deployment scales to zero while idle is **woken** by the platform (a held request or a `503` with `Retry-After`, ADR 0096). The **stream is unaffected**: it is a projection of the log, so a client's connection stays open with no new events while the agent is at zero. What a client sees is what a **dispatch** is doing.
+An agent whose deployment scales to zero while idle is **woken** by the platform (a held request or a `503` with `Retry-After`, ADR 0096). The **stream is unaffected**. It is a projection of the log, so a client's connection stays open with no new events while the agent is at zero. What a client sees is what a **dispatch** is doing.
 
 - **State.** While a send is retried against a sleeping agent the thread reads **`waking`**, a `RunAgentState` a client already renders.
 - **Event.** One custom event, `vymalo.waking`, `{ thread, since, attempt, wakeTimeoutSecs }`, so a client can say *why* it waits.

@@ -3,7 +3,7 @@ import { api } from "@/lib/api/client";
 
 /**
  * What the agent's card lists, as far as the screen could tell (`GET /agui/agents/{id}/capabilities`,
- * docs/api/agui.md "Capabilities document"). `custom` has one key for each extension of the
+ * docs/api/agui/share/capabilities.md). `custom` has one key for each extension of the
  * orchestrator's own that the live card lists, by exact URI (ADR 0008): the key is the signal. The
  * card is read on every request and never cached, so this reads it again whenever the agent
  * changes and whenever `refresh` is called (the picker opens). A card that cannot be read in time

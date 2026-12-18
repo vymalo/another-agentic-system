@@ -1,4 +1,4 @@
-//! Child sessions (ADR 0072, `docs/api/agui.md`, "Child sessions as subagents"), row by row, on
+//! Child sessions (ADR 0072, `docs/api/agui/steps/sessions.md`), row by row, on
 //! hand-written logs: an opened session is a subagent of the agent's invocation and a
 //! `vymalo.session` card; a report ends the round (the subagent finishes, or errors for a failed
 //! round) and a later round opens the same subagent again; a close ends the card and the subagent

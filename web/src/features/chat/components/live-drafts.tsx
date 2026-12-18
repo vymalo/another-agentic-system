@@ -7,7 +7,7 @@ import type { Draft } from "@/features/chat/lib/agui/live-drafts";
 import type { ThreadAgent } from "@/features/chat/lib/agui/thread-agent";
 
 /*
- * The words of a reply that is still being written (docs/api/agui.md "Live text"). They are not in
+ * The words of a reply that is still being written (docs/api/agui/words/live-text.md). They are not in
  * the runtime's transcript, which is the log and has the reply only when it is final: the agent
  * keeps them as drafts (`live-drafts.ts`) and the turn draws them after its parts, in the same
  * place and the same type as the final words, with a caret. When the log's message arrives it is

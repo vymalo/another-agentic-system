@@ -4,8 +4,8 @@
 
 Depends on the agent (ADR 0036, [`steer-v1.md`](../../steer-v1.md)).
 
-- An agent whose card lists `steer/v1` (the capabilities `custom` says so) has the message **read by its running task**. The job is one job, the task says what it read as an agent message of the same invocation, and the second run ends with that job (`thread_state{done}`), once.
-- Any other agent gets it **after the turn**. The second run ends with the first job, and the message starts job 2 in a producer-initiated run (`run-<seq>` of its `job_started`, as for any redelivered message, ADR 0020). So does a message the agent refused.
+- An agent whose card lists `steer/v1` (the capabilities `custom` says so) has the message **read by its running task**. The job stays one job. The task says what it read as an agent message of the same invocation. The second run ends with that job (`thread_state{done}`), once.
+- Any other agent gets it **after the turn**. The second run ends with the first job. The message starts job 2 in a producer-initiated run (`run-<seq>` of its `job_started`, as for any redelivered message, ADR 0020). So does a message the agent refused.
 
 ## `interrupt`
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cardNewer, childOf, parseSession, parseSessionStart } from "./cards";
 
 /*
- * The cards a child session is told by (docs/api/agui.md "Child sessions as subagents" and "A person
+ * The cards a child session is told by (docs/api/agui/steps/sessions.md and "A person
  * starts, sends and closes a session"): the parent's `vymalo.session`, the child's own `session-self`
  * (no `threadId`), `vymalo.sessionStart`, and `childOf` of a thread. The enums are closed, unknown
  * members are ignored, a bad shape is `null`, and a `threadId` that is not a UUID gives no link.

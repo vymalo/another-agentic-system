@@ -77,7 +77,7 @@
 #   rpc_frames runAgent agentId="$agent" body:=@"$tmp/input.json" >"$tmp/run.json" 2>"$tmp/err" || bad "..."
 #   rpc_run_to_end "$thread" "$tmp/run.json" "$timeout"
 #
-# It reopens `connectThread` with `mode=run` and `lastEventId` the last `id` the file holds (docs/api/agui.md, "Resume points"),
+# It reopens `connectThread` with `mode=run` and `lastEventId` the last `id` the file holds (docs/api/agui/connect/resume.md),
 # appends the answer to the same file, and repeats until the file holds `RUN_FINISHED` or `RUN_ERROR`, or TIMEOUT passes. What it
 # leaves is what one uninterrupted stream would have written: every frame once, in order. An append alone would not do:
 #   * `id` is set on the last frame of a log event only, and never while a text message of the log is open, so what a cut

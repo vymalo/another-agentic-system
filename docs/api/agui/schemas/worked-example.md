@@ -16,4 +16,4 @@ STATE_SNAPSHOT       {snapshot:{thread:{state:"blocked", …}}}
 RUN_FINISHED         {runId:"run-1", outcome:{type:"interrupt", interrupts:[{id:"int-3", reason:"input_required", message:"Which branch?", subagentRunId:"sub-2", responseSchema:{…}}]}}   id: 4
 ```
 
-The answer, `main`, opens `run-5` (`id: 5` the user triad, `6` working, `7` a `vymalo.artifact`, `8` `SUBAGENT_FINISHED sub-2`, `9` `RUN_FINISHED{success}`); `sub-2` starts again, the same A2A task continuing.
+The answer, `main`, opens `run-5` (`id: 5` the user triad, `6` working, `7` a `vymalo.artifact`, `8` `SUBAGENT_FINISHED sub-2`, `9` `RUN_FINISHED{success}`). Then `sub-2` starts again, the same A2A task continuing.

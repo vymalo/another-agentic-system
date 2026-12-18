@@ -32,7 +32,7 @@
 #     for a mismatch of repository spelling or commit);
 #   * the thread exports (dev/export-thread.sh, exportThread): a version 1 `thread-export` whose
 #     job holds the pushed commit and the agent's checks passed on it, and whose log is not empty;
-#   * the coder's work is a tree of steps (`steps/v1`, adam-rs e1d77be; docs/api/agui.md, "Nested steps"): the calls of
+#   * the coder's work is a tree of steps (`steps/v1`, adam-rs e1d77be; docs/api/agui/steps/nested-steps.md): the calls of
 #     prepare_workspace, run_checks, commit_and_push and open_pull_request are `vymalo.step` activities labelled with each tool's title
 #     (adam-rs ADR 0027, since d804f99: `Prepare the workspace`, `Run the checks`, `Commit and push`, `Open a pull request`), and so is
 #     the coder's own `write_file` (`Write a file`: since adam-rs 7418467 the coder makes the change itself, there is no OpenCode and no
@@ -41,7 +41,7 @@
 #     write_file, run_checks, commit_and_push and open_pull_request has the `input` the script sent (the repository, the path, the check
 #     command, the commit message, the title), the end is `completed` with an `output` whose text is not empty and not an error, and so
 #     does `github__list_branches` (an MCP tool: its input the repository, its output the branch `main`);
-#   * the coder's answer is shown as it is written (`text-stream/v1`, adam-rs cf6ddbb; docs/api/agui.md, "Live text"): on the run
+#   * the coder's answer is shown as it is written (`text-stream/v1`, adam-rs cf6ddbb; docs/api/agui/words/live-text.md): on the run
 #     stream an assistant message marked `metadata["vymalo.live"]` opens, grows in at least two live deltas from offset 0, and the log's
 #     final message completes the SAME message id (one START, the live deltas, the final delta, one END); what the deltas say, read by
 #     offset, is the text of the one final agent_message of the log, which starts with "Opened the pull request"; a connection opened
@@ -326,7 +326,7 @@ fi
 # agent_step events that carry their path, not as a flood of status lines: every tool call is a step labelled with the tool's title
 # (adam-rs ADR 0027: a title a person reads, not the name the model calls it by; the table is adam-rs bin/adam-coder/README.md),
 # and the coder's own `write_file` is one of them (since adam-rs 7418467 there is no OpenCode and no sub-agent step `Hand to OpenCode`). The projection draws the tree with AG-UI's subagents (SUBAGENT_STARTED, nested by parentSubagentRunId) and one
-# `vymalo.step` activity per step (docs/api/agui.md, "Nested steps"; the golden docs/api/examples/agui/steps.agui.json), and the log
+# `vymalo.step` activity per step (docs/api/agui/steps/nested-steps.md; the golden docs/api/examples/agui/steps.agui.json), and the log
 # keeps a bounded number of reports per step: the start, at most four updates and the end (docs/api/steps-v1.md). The frames are the
 # thread's replay ($events), the log is the export.
 # shellcheck disable=SC2016 # jq's own variables, not the shell's
@@ -341,7 +341,7 @@ for pair in "prepare_workspace:Prepare the workspace" "write_file:Write a file" 
     *) bad "steps: no vymalo.step labelled '$title' for the call of $tool (top-level tool steps: ${top_tools:-none}); does the coder's card list steps/v1?" ;;
   esac
 done
-# What each tool step says of its call (steps/v1 "Input and output", adam-rs d56dd94; docs/api/agui.md, "Nested steps"): the step's start
+# What each tool step says of its call (steps/v1 "Input and output", adam-rs d56dd94; docs/api/agui/steps/nested-steps.md): the step's start
 # carries the call's `input` (the arguments the scripted model sent) and its end carries the `output` (`{text}`, what the tool returned).
 # The replay holds one snapshot per report, the start first, the end last, and the end says the step as it stands. Only what the scripts
 # fix is asserted: the input, which the script spells, and that the output is a non-empty text that is not an error; what a tool says is
@@ -401,8 +401,7 @@ fi
 
 # --- the answer, as it was written (text-stream/v1, adam-rs cf6ddbb) ----------------------------------------------------
 # The coder streams its model calls and the orchestrator activates `text-stream/v1` (the card lists it), so the last answer
-# reaches the run stream while it is written: TEXT_MESSAGE_* frames marked metadata["vymalo.live"] (docs/api/agui.md, "Live
-# text"; the golden docs/api/examples/agui/stream.agui.json), and then the log's message, final, completes the SAME message id.
+# reaches the run stream while it is written: TEXT_MESSAGE_* frames marked metadata["vymalo.live"] (docs/api/agui/words/live-text.md; the golden docs/api/examples/agui/stream.agui.json), and then the log's message, final, completes the SAME message id.
 # The pieces are never in the log, so they are in the run stream, not in the replay ($events): the replay holds the message once,
 # plain. The script's last answer is a text the mock model dribbles over about two seconds, so it comes in several pieces.
 # `reading` is how a client keeps a message: a live delta continues from its offset (UTF-16 code units; the mock's words are ASCII,

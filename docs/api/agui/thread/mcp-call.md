@@ -1,6 +1,6 @@
 # A relayed call is a step
 
-A call of a relayed tool (`<server>__<tool>` on the thread's endpoint) is reported by the orchestrator as **one step** ([`steps-v1.md`](../../steps-v1/5-in-ag-ui.md)): the same two `agent_step` events and `vymalo.step` activities as any tool step ([nested steps](../steps/nested-steps.md)), with:
+A call of a relayed tool (`<server>__<tool>` on the thread's endpoint) is reported by the orchestrator as **one step** ([`steps-v1.md`](../../steps-v1/5-in-ag-ui.md)). It has the same two `agent_step` events and `vymalo.step` activities as any tool step ([nested steps](../steps/nested-steps.md)), with:
 
 | Member | Value |
 |---|---|
