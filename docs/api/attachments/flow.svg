@@ -26,7 +26,7 @@
 <line x1="127" y1="248" x2="830" y2="248" stroke="#444" marker-end="url(#a)"/>
 <text x="479.5" y="243" text-anchor="middle" fill="#1f2328">threadId, sha256</text>
 <path d="M832,274 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
-<text x="866" y="286" fill="#1f2328">artifact.read: the owner only</text>
+<text x="866" y="286" fill="#1f2328">owner only</text>
 <line x1="832" y1="316" x2="129" y2="316" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
 <text x="479.5" y="311" text-anchor="middle" fill="#1f2328">a stream of FileFrame</text>
 </svg>

@@ -490,8 +490,12 @@ async fn a_deployment_with_no_store_says_so() {
 #[test]
 fn the_contract_page_exists_and_is_indexed() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/api");
-    let page = std::fs::read_to_string(format!("{root}/files.md"))
+    let mut page = std::fs::read_to_string(format!("{root}/files.md"))
         .expect("docs/api/files.md is the contract of these routes");
+    // The page is a short index. Its parts, the pages of `docs/api/files/`, hold the rest of the contract.
+    for part in std::fs::read_dir(format!("{root}/files")).unwrap() {
+        page.push_str(&std::fs::read_to_string(part.unwrap().path()).unwrap());
+    }
     for member in [
         "uploadFile",
         "readFile",
