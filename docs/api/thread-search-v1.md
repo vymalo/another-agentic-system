@@ -120,11 +120,14 @@ same word). Terms are never split between documents: `tomatoes basil` finds a me
 
 These sections are on pages of their own:
 
-- [The result](thread-search-v1/the-result.md#the-result)
-- [The snippet](thread-search-v1/the-result.md#the-snippet)
-- [The vectors of the corpus](thread-search-v1/the-result.md#the-vectors-of-the-corpus)
-- [Limits and errors](thread-search-v1/the-result.md#limits-and-errors)
-- [Limitations (what this is not)](thread-search-v1/the-result.md#limitations-what-this-is-not)
-- [Operating a server (the orchestrator)](thread-search-v1/the-result.md#operating-a-server-the-orchestrator)
-- [Client recipe](thread-search-v1/client-recipe.md#client-recipe)
-- [API gaps found](thread-search-v1/client-recipe.md#api-gaps-found)
+- [The result](thread-search-v1/the-result.md)
+- [What `seq` names](thread-search-v1/seq.md)
+- [The snippet](thread-search-v1/the-snippet.md)
+- [Snippet boundaries and vectors](thread-search-v1/snippet-boundaries.md)
+- [Limits and errors](thread-search-v1/limits-and-errors.md)
+- [Error statuses](thread-search-v1/error-statuses.md)
+- [Which error wins](thread-search-v1/error-order.md)
+- [Limitations](thread-search-v1/limitations.md)
+- [Operating a server](thread-search-v1/operating-a-server-the-orchestrator.md)
+- [Folding changes, old logs and cost](thread-search-v1/operating-fold-and-cost.md)
+- [Client recipe](thread-search-v1/client-recipe.md)

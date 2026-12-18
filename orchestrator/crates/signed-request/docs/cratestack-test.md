@@ -1,0 +1,3 @@
+# The cratestack tests
+
+**`tests/cratestack.rs`** uses `cratestack-cose` directly, as a tool server would. The real `open_claims`, with the library's resolver, opens what the orchestrator signs for stretching inputs. These are an empty body, 100 000 bytes, a non-ASCII owner, the longest path and owner, and a nil and a maximal thread. It returns the `kid`, algorithm, four claims and five members in order. Another `typ` and `external_aad` are refused. The library's `Ed25519Signer` writes the vector's bytes. The reference verifier accepts what that signer signs and answers `WrongType` for another `typ`.

@@ -103,7 +103,7 @@ A **reference** is an object with exactly these members:
 only producer. Counting in code points (`Array.from`) would need a conversion at the place where a mistake is silent (an
 emoji before the mention moves every later offset by one); counting in UTF-8 bytes would need an encoder for nothing. Rust
 reads it with `str::encode_utf16` or by adding `char::len_utf16`, which is a loop, not a risk. It is also the default of
-the Language Server Protocol, for the same reason ([verified](mentions-v1/4-what-the-agent-receives.md#verified-and-unverified-2026-10-02)).
+the Language Server Protocol, for the same reason ([verified](mentions-v1/checked-against.md)).
 
 - An offset **must not fall inside a surrogate pair** (a code unit that is a low surrogate preceded by a high one): a
   reference whose `start` or `end` does is refused (422).
@@ -153,6 +153,7 @@ message's references are moved by the UTF-16 length of what stands in front of i
 
 These sections are on pages of their own:
 
-- [4. What the agent receives](mentions-v1/4-what-the-agent-receives.md#4-what-the-agent-receives)
-- [5. In the log and on screen](mentions-v1/4-what-the-agent-receives.md#5-in-the-log-and-on-screen)
-- [Verified and unverified (2026-10-02)](mentions-v1/4-what-the-agent-receives.md#verified-and-unverified-2026-10-02)
+- [4. What the agent receives](mentions-v1/4-what-the-agent-receives.md)
+- [5. In the log and on screen](mentions-v1/5-in-the-log-and-on-screen.md)
+- [What the agent should do](mentions-v1/what-the-agent-should-do.md)
+- [Checked against](mentions-v1/checked-against.md)

@@ -75,7 +75,16 @@ stream (rule 2). Live text is never in a page: it is relayed, not stored ([ADR 0
 
 These sections are on pages of their own:
 
-- [Rules](history/rules.md#rules)
-- [Errors](history/rules.md#errors)
-- [Configuration](history/rules.md#configuration)
-- [Tests the contract has](history/tests-the-contract-has.md#tests-the-contract-has)
+- [Rules](history/rules.md)
+- [The cost of a page](history/fold-cost.md)
+- [Cut](history/rules-cut.md)
+- [Self-containment and the cursor](history/rules-self-contained.md)
+- [Versions and the anchor](history/rules-versions.md)
+- [The carry](history/carry.md)
+- [What counts as the agent's turn](history/carry-turns.md)
+- [Using the carry](history/carry-use.md)
+- [Errors](history/errors.md)
+- [Configuration](history/configuration.md)
+- [Capability and the public route](history/capability.md)
+- [Tests the contract has](history/tests-the-contract-has.md)
+- [Tests of the HTTP route and the web](history/tests-http-and-web.md)
