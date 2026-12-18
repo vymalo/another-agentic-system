@@ -4,17 +4,40 @@
 //
 //   node generate-api-reference.mjs           write the page
 //   node generate-api-reference.mjs --check   fail when the page on disk is not what the schemas give (the docs build runs this)
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schemas = resolve(here, "../orchestrator/schema");
 const page = resolve(here, "api/reference.md");
-// The page is cut in two so neither is over the docs' 2,400-word limit: the schema files below are on the second page, a
-// page in the folder named after the first (docs/api/agui.md and docs/api/agui/ are cut the same way).
-const SECOND = ["chat/threads.cstack", "chat/sharing.cstack", "chat/agui.cstack", "chat/files.cstack", "public.cstack"];
-const secondPage = resolve(here, "api/reference/threads-runs-and-files.md");
+// The page is an index and one short page for each topic below, so that no page is over 400 tokens (1,600 characters): the
+// generator fails when one is. A topic is some schema files (the keys of GROUPS), and the pages are in the folder reference/.
+const folder = resolve(here, "api/reference");
+const PAGE_LIMIT = 1600;
+const TOPICS = [
+  ["account", "Account", "The person's identity, usage and own account.", ["chat/me.cstack", "chat/account.cstack"]],
+  ["api-keys-and-agents", "API keys and agents", "A person's keys, and the agents they may target.", ["chat/apikeys.cstack", "chat/agents.cstack"]],
+  ["tool-servers", "Tool servers", null, ["chat/tools.cstack"]],
+  ["links", "Linked accounts", null, ["chat/links.cstack"]],
+  ["sign-up", "Sign-up gate", null, ["chat/signup.cstack"]],
+  ["limit-profiles", "Limit profiles", null, ["chat/profiles.cstack"]],
+  ["kill-switch-and-reports", "Kill switch and answer reports", "An operator stops a person, and a person reports a bad answer.", ["chat/blocks.cstack", "chat/answer_reports.cstack"]],
+  ["memory", "Memory", null, ["chat/memory.cstack"]],
+  ["devices", "Push devices", null, [["chat/devices.cstack", ["listMyDevices", "registerDevice", "deleteDevice", "sendTestPush"]]]],
+  ["notifications", "Notification settings", null, [["chat/devices.cstack", ["getNotificationSettings", "putNotificationSettings", "getNotification", "getThreadNotifications", "putThreadNotifications"]]]],
+  ["cloud-agents", "Cloud agents", null, ["chat/cloud_agents.cstack"]],
+  ["schedules", "Schedules", null, ["chat/schedules.cstack"]],
+  ["teams", "Teams", null, ["chat/teams.cstack"]],
+  ["prompts", "Prompts", null, ["chat/prompts.cstack"]],
+  ["threads", "Threads", null, [["chat/threads.cstack", ["listThreads", "getThread", "patchThread", "deleteThread", "arrangeThread", "putThreadTools", "cancelThread"]]]],
+  ["forks-and-search", "Forks, helpers and search", null, [["chat/threads.cstack", ["closeChildSession", "startChildSession", "forkThread", "listBranches", "searchThreads"]]]],
+  ["sharing", "Sharing", null, ["chat/sharing.cstack"]],
+  ["agui", "Running an agent (AG-UI)", null, ["chat/agui.cstack"]],
+  ["export-and-artifacts", "Export and artifacts", null, [["chat/files.cstack", ["exportThread", "listThreadArtifacts", "readArtifact", "readSharedArtifact"]]]],
+  ["files", "A person's files and imports", null, [["chat/files.cstack", ["uploadAttachment", "importThread", "uploadFile", "readFile", "deleteFile", "deleteThreadFiles"]]]],
+  ["public", "Without sign-in", null, ["public.cstack"]],
+];
 
 // What each procedure does, in one sentence. The schemas hold no descriptions of their own.
 const WHAT = {
@@ -177,110 +200,131 @@ const resultText = (p) =>
   p.result === "NoContent" ? "`NoContent` (`{}`)" : p.kind === "stream" ? `stream of \`${p.result.replace(/\[\]$/, "")}\`` : `\`${p.result}\``;
 
 const all = [];
-let body = "";
-let second = "";
+const tables = new Map();
 for (const file of files()) {
   const group = GROUPS[file];
   if (!group) throw new Error(`no title for ${file}: add it to GROUPS in generate-api-reference.mjs`);
   const list = procedures(file);
   all.push(...list);
-  const up = SECOND.includes(file) ? "../../../" : "../../";
-  let section = `## ${group[0]}\n\n${group[1]} Schema: [\`${file}\`](${up}orchestrator/schema/${file}).\n\n| Procedure | Kind | What it does | Arguments | Result |\n|---|---|---|---|---|\n`;
+  const rows = new Map();
   for (const p of list) {
     if (!WHAT[p.name]) throw new Error(`no description for ${p.name}: add it to WHAT in generate-api-reference.mjs`);
-    section += `| \`${p.name}\` | ${p.kind} | ${cell(WHAT[p.name])} | ${p.args.length ? p.args.map(argText).join(", ") : "none"} | ${resultText(p)} |\n`;
+    rows.set(p.name, `| \`${p.name}\` | ${p.kind} | ${cell(WHAT[p.name])} | ${p.args.length ? p.args.map(argText).join(", ") : "none"} | ${resultText(p)} |\n`);
   }
-  section += "\n";
-  if (SECOND.includes(file)) second += section;
-  else body += section;
+  tables.set(file, { group, rows });
 }
-const missing = SECOND.filter((f) => !files().includes(f));
-if (missing.length) throw new Error(`SECOND names a schema file the API does not have: ${missing.join(", ")}`);
 const extra = Object.keys(WHAT).filter((n) => !all.some((p) => p.name === n));
 if (extra.length) throw new Error(`description with no procedure: ${extra.join(", ")}`);
+const itemFile = (i) => (Array.isArray(i) ? i[0] : i);
+const itemNames = (i) => (Array.isArray(i) ? i[1] : [...tables.get(i).rows.keys()]);
+const placed = TOPICS.flatMap((t) => t[3].map(itemFile));
+const placedNames = TOPICS.flatMap((t) => t[3].flatMap(itemNames));
+const everyName = [...tables.values()].flatMap((t) => [...t.rows.keys()]);
+const unplaced = everyName.filter((n) => placedNames.filter((m) => m === n).length !== 1);
+if (unplaced.length) throw new Error(`procedure not on exactly one page: ${unplaced.join(", ")}; fix TOPICS in generate-api-reference.mjs`);
+const unknown = placed.filter((f) => !files().includes(f));
+if (unknown.length) throw new Error(`TOPICS names a schema file the API does not have: ${unknown.join(", ")}`);
 
+const NOTE = "<!-- Generated by docs/generate-api-reference.mjs. Do not edit: change the schemas, then run it. -->";
+// The pages of the folder reference/ are one level below docs/api/, so a link of the lead-ins climbs one level.
+const lift = (text) => text.replace(/\]\((?!https?:|#|\.\.\/)/g, "](../");
+const out = new Map();
+const TABLE_HEAD = "| Procedure | Kind | What it does | Arguments | Result |\n|---|---|---|---|---|\n";
+for (const [slug, title, lead, items] of TOPICS) {
+  const many = items.length > 1;
+  let text = `# Chat API reference: ${title}\n\n${NOTE}\n\nPart of the [chat API reference](../reference.md).${lead ? ` ${lead}` : ""}${many ? " Schemas: [`orchestrator/schema`](../../../orchestrator/schema/)." : ""}\n\n`;
+  for (const item of items) {
+    const file = itemFile(item);
+    const { group, rows } = tables.get(file);
+    const table = TABLE_HEAD + itemNames(item).map((n) => rows.get(n) ?? (() => { throw new Error(`${n} is not in ${file}`); })()).join("");
+    const schema = `Schema: [\`${file}\`](../../../orchestrator/schema/${file}).`;
+    if (many) text += `## ${group[0]}\n\n${lift(group[1])} Schema: \`${file}\`.\n\n${table}\n`;
+    else text += `${lift(group[1])} ${schema}\n\n${table}`;
+  }
+  out.set(`${slug}.md`, text.trimEnd() + "\n");
+}
+
+out.set(
+  "how-a-call-works.md",
+  `---
+title: "Chat API reference: how a call works"
+---
+
+# Chat API reference: how a call works
+
+${NOTE}
+
+Part of the [chat API reference](../reference.md).
+
+| | Signed in | No sign-in |
+|---|---|---|
+| Call | \`POST /rpc/procedure.<name>\` | \`POST /public/rpc/procedure.<name>\` |
+| Schema | \`chat.cstack\` | \`public.cstack\` |
+
+- **Arguments.** A path value is an argument of the same name, a query value an optional one, a body the argument \`body\`. A header the call reads is an optional argument (\`promptUserSignature\`, \`lastEventId\`). \`?\` marks an optional one.
+- **Results.** The result is the answer's body. No body answers \`NoContent\`, which is \`{}\`. A list is an array.
+- **Kinds.** A *query* reads and a *mutation* changes state. A *stream* answers \`AguiFrame\` items ([ADR 0118](../../architecture/09-architecture-decisions.md)) until it ends.
+- **Times** are RFC 3339 text. The [\`orch-rpc\` README](../../../orchestrator/crates/rpc/README.md) maps a refusal to its status.
+
+Files and the routes that are not calls are on [their page](files-and-plain-routes.md).
+`,
+);
+
+out.set(
+  "files-and-plain-routes.md",
+  `# Chat API reference: files and plain routes
+
+${NOTE}
+
+Part of the [chat API reference](../reference.md); [how a call works](how-a-call-works.md).
+
+A file is a procedure too ([ADR 0133](../../architecture/09-architecture-decisions.md)). A file in an answer is a stream of \`FileFrame\` items: a \`head\` (type, name, size), then \`data\` pieces or one \`redirect\`. A file in a call is the argument \`data\` of type \`Bytes\`, sent as CBOR (JSON writes it as an array of integers). Contracts: [\`attachments.md\`](../attachments.md), [\`files.md\`](../files.md).
+
+The orchestrator serves no other API. These stay plain HTTP because none is a call: \`/healthz\`, \`/readyz\`, \`/metrics\`, the OAuth callback and client metadata document, \`/.well-known/api-catalog\`, \`/webhooks/*\` and \`/mcp\`.
+`,
+);
+
+
+const list = TOPICS.map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---
 
 # Chat API reference
 
-<!-- Generated by docs/generate-api-reference.mjs from orchestrator/schema. Do not edit: change the schemas, then run \`node docs/generate-api-reference.mjs\`. -->
+${NOTE}
 
-The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas
-[\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold
-every type; this page lists the procedures. [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them and [\`orch-sdk\`](../../orchestrator/crates/sdk/README.md) is generated from them.
+The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
 
-## How a call works
-
-| | Signed in | No sign-in |
-|---|---|---|
-| Call | \`POST /rpc/procedure.<name>\` | \`POST /public/rpc/procedure.<name>\` |
-| Schema | [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) | [\`public.cstack\`](../../orchestrator/schema/public.cstack) |
-
-- **Arguments.** A path value is an argument of the same name, and a query value is an optional one. A request body is one argument,
-  \`body\`. A header the call reads is an optional argument (\`promptUserSignature\`, \`lastEventId\`). \`?\` marks an optional argument.
-- **Results.** The result is the body of the answer. A procedure with no body answers \`NoContent\`, which is \`{}\`. A list is an array.
-- **Kinds.** A *query* reads and a *mutation* changes state. A *stream* answers \`AguiFrame\` items (the compact stream of
-  [ADR 0118](../architecture/09-architecture-decisions.md)) until it ends.
-- **Times** are RFC 3339 text.
-- **Errors.** The [\`orch-rpc\` README](../../orchestrator/crates/rpc/README.md) maps a refusal to its status.
-
-A file is a procedure too ([ADR 0133](../architecture/09-architecture-decisions.md)). A file in an answer, such as the export, is a stream of
-\`FileFrame\` items. That is a \`head\` with the type, name and size, then \`data\` pieces, or one \`redirect\`. A file in a call, an upload, is the argument \`data\` of type \`Bytes\`.
-Send it as CBOR, because JSON writes \`Bytes\` as an array of integers.
-The pages [\`attachments.md\`](attachments.md) and [\`files.md\`](files.md) have the contract.
-
-The orchestrator serves no other API. These routes stay plain HTTP because none is a call:
-
-- \`/healthz\`, \`/readyz\` and \`/metrics\`, for a prober or a scraper;
-- the OAuth callback and the client metadata document, which a browser opens;
-- \`/.well-known/api-catalog\`, for discovery;
-- \`/webhooks/*\`, which a forge or a CI system calls;
-- \`/mcp\`, for MCP.
-
-${body.trimEnd()}
-
-## Threads, runs and files
-
-The rest are on [Threads, runs and files](reference/threads-runs-and-files.md). That page has threads, sharing, running an
-agent (AG-UI), files, and the calls with no sign-in.
+${list}
 `;
 
-const secondText = `---
-title: "Chat API reference: threads, runs and files"
----
-
-# Chat API reference: threads, runs and files
-
-<!-- Generated by docs/generate-api-reference.mjs from orchestrator/schema. Do not edit: change the schemas, then run \`node docs/generate-api-reference.mjs\`. -->
-
-The second part of the [chat API reference](../reference.md), which says how a call works.
-
-${second.trimEnd()}
-`;
+const tooLong = [["reference.md", text], ...[...out].map(([n, b]) => [`reference/${n}`, b])].filter(([, body]) => body.length > PAGE_LIMIT);
+if (tooLong.length) throw new Error(`over ${PAGE_LIMIT} characters (400 tokens): ${tooLong.map(([n, b]) => `docs/api/${n} (${b.length})`).join(", ")}; split the topic in TOPICS in generate-api-reference.mjs`);
+const pages = new Map([[page, text], ...[...out].map(([n, b]) => [resolve(folder, n), b])]);
 
 if (process.argv.includes("--check")) {
-  let current = "";
+  const wrong = [...pages].filter(([file, body]) => {
+    try {
+      return readFileSync(file, "utf8") !== body;
+    } catch {
+      return true;
+    }
+  });
+  let stale = [];
   try {
-    current = readFileSync(page, "utf8");
+    stale = readdirSync(folder).filter((f) => f.endsWith(".md") && !out.has(f));
   } catch {
-    // missing: reported below
+    // no folder yet: reported above
   }
-  let currentSecond = "";
-  try {
-    currentSecond = readFileSync(secondPage, "utf8");
-  } catch {
-    // missing: reported below
-  }
-  if (current !== text || currentSecond !== secondText) {
-    console.error("docs/api/reference.md or docs/api/reference/threads-runs-and-files.md is not what orchestrator/schema gives: run `node docs/generate-api-reference.mjs` and commit the result");
+  if (wrong.length || stale.length) {
+    console.error("docs/api/reference.md or docs/api/reference/ is not what orchestrator/schema gives: run `node docs/generate-api-reference.mjs` and commit the result");
     process.exit(1);
   }
-  console.log(`docs/api/reference.md matches the schemas (${all.length} procedures)`);
+  console.log(`docs/api/reference.md and ${out.size} pages in docs/api/reference/ match the schemas (${all.length} procedures)`);
 } else {
-  mkdirSync(dirname(secondPage), { recursive: true });
-  writeFileSync(page, text);
-  writeFileSync(secondPage, secondText);
-  console.log(`wrote docs/api/reference.md and docs/api/reference/threads-runs-and-files.md (${all.length} procedures)`);
+  mkdirSync(folder, { recursive: true });
+  for (const f of readdirSync(folder)) if (f.endsWith(".md") && !out.has(f)) unlinkSync(resolve(folder, f));
+  for (const [file, body] of pages) writeFileSync(file, body);
+  console.log(`wrote docs/api/reference.md and ${out.size} pages in docs/api/reference/ (${all.length} procedures)`);
 }
