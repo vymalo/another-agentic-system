@@ -2,7 +2,14 @@
 
 ## The order of the checks
 
-401, 403 `no_access`, 415 (the body is `application/json`), the shape (400 `bad_request`, in fixed words that quote nothing), then for a replace 404 and 409 `stale_revision`, then the values (400 with `code` and `at`), the agents (422), and last the store (409 `name_taken`, then `too_many_teams`). A bad id or cursor is 400 (`bad_request`, `bad_cursor`).
+1. 401, 403 `no_access`, 415 (the body is `application/json`).
+2. The shape: 400 `bad_request`, in fixed words that quote nothing.
+3. For a replace: 404, then 409 `stale_revision`.
+4. The values: 400 with `code` and `at`.
+5. The agents: 422.
+6. The store: 409 `name_taken`, then `too_many_teams`.
+
+A bad id or cursor is 400 (`bad_request`, `bad_cursor`).
 
 ## The rules a save is refused by
 

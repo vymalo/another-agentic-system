@@ -1,6 +1,6 @@
 # Windows (v1)
 
-A **window** is a view onto something a run produces (a page it serves, an app it builds) that a person can watch and an agent can drive.
+A **window** is a view onto something a run produces, such as a page it serves or an app it builds. A person can watch it and an agent can drive it.
 
 [ADR 0092](../architecture/09-architecture-decisions.md). **Proposed.** Built: the port, a fake adapter and the four tools on it (slice 3). No real adapter exists.
 

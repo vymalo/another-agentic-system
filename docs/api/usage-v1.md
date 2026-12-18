@@ -7,7 +7,7 @@
 
 ## Purpose
 
-An agent tells its client the tokens each model call cost, and the task's cost when it ends, so a screen can show how full the context is and what a thread spent, sub-agents apart. The counts follow AG-UI 1.0's `TokenUsage` exactly, so they pass unconverted.
+An agent tells its client the tokens each model call cost, and the task's cost when it ends. A screen can then show how full the context is and what a thread spent, sub-agents apart. The counts follow AG-UI 1.0's `TokenUsage` exactly, so they pass unconverted.
 
 An agent that does not list the extension reports nothing, and the screen shows no gauge.
 

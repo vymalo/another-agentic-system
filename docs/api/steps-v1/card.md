@@ -10,4 +10,4 @@ The orchestrator reads the card on **every send** (never cached) and fails close
 
 It names the URI in the `A2A-Extensions` header and `message.extensions` of `SendStreamingMessage` and `SubscribeToTask` (a resubscribe) **only when the live card lists it**.
 
-The response is read as **data** whether or not the request activated the extension, as A2UI is ([ADR 0013](../../architecture/09-architecture-decisions.md)): a status that carries a valid step is a step, so a stream, a resubscribe and a poll map to the same events.
+The response is read as **data** whether or not the request activated the extension, as A2UI is ([ADR 0013](../../architecture/09-architecture-decisions.md)). A status that carries a valid step is a step, so a stream, a resubscribe and a poll map to the same events.

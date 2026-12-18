@@ -7,4 +7,4 @@
 5. The person acts: the web runs with `forwardedProps.a2uiAction` (the five members), logged as `ui_action` and sent to the same task as `[{"version": "1.0", "action": {...}}]`.
 6. An agent that restarted and lost its copy calls `get_ui_catalog {knownDigest?}` on the thread tools and gets `{catalogId, version, digest, unchanged, catalog}`.
 
-A thread's catalog moves only forward. A thread whose current catalog is v1 (version 8 or lower) moves to 9 on its next run with no migration, and its v1 catalogs stay in the log. The same digest again records nothing. An older version is recorded and never current.
+A thread's catalog moves only forward. A thread whose current catalog is v1 (version 8 or lower) moves to 9 on its next run, with no migration. Its v1 catalogs stay in the log. The same digest again records nothing. An older version is recorded and never current.

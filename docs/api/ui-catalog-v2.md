@@ -8,7 +8,7 @@
 
 ## Purpose
 
-As in v1, an agent learns which components the screen can draw, answers and asks through them, and keeps working across UI versions, using only the A2A card, message metadata, A2UI's own capabilities and one MCP tool. What changes is the A2UI version under it: **A2UI v1.0 only**, no second dialect.
+As in v1, an agent learns which components the screen can draw, answers and asks through them, and keeps working across UI versions. It uses only the A2A card, message metadata, A2UI's own capabilities and one MCP tool. What changes is the A2UI version under it: **A2UI v1.0 only**, no second dialect.
 
 ## More
 

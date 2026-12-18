@@ -11,7 +11,7 @@ sidebarTitle: "Wire: standard and compact"
 Every endpoint serves two kinds of client.
 
 - A **third-party client** speaks the endpoint's standard protocol: A2A JSON-RPC or HTTP+JSON, MCP over Streamable HTTP, JSON, SSE, or OpenAPI. Nothing here changes what it sends or reads.
-- A **first-party client** is built by the same project as the server: the web, the desktop and mobile apps, the orchestrator, the adam agents, the platform's services and CLI. It uses the compact signed wire for requests and CBOR for answers. **It never sends a JSON request body.**
+- A **first-party client** is built by the same project as the server. That covers the web, the desktop and mobile apps, the orchestrator, the adam agents, and the platform's services and CLI. It uses the compact signed wire for requests and CBOR for answers. **It never sends a JSON request body.**
 
 Both reach the same handlers. The format is a layer in front, never a second implementation.
 

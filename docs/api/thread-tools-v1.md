@@ -5,7 +5,7 @@
 
 ## Purpose
 
-Give an agent **one MCP endpoint** per thread through which it reaches what the orchestrator holds for it: the UI catalog, the person's attached tools and the agents it may ask. The agent needs no other credential, and no tool server's credential travels in an A2A message or reaches the log or outbox ([ADR 0024](../architecture/09-architecture-decisions.md)). The orchestrator sees each call, so it can report a step ([ADR 0025](../architecture/09-architecture-decisions.md)).
+Give an agent **one MCP endpoint** per thread. Through it the agent reaches what the orchestrator holds for it: the UI catalog, the person's attached tools and the agents it may ask. The agent needs no other credential, and no tool server's credential travels in an A2A message or reaches the log or outbox ([ADR 0024](../architecture/09-architecture-decisions.md)). The orchestrator sees each call, so it can report a step ([ADR 0025](../architecture/09-architecture-decisions.md)).
 
 An agent whose card does not list it gets nothing.
 

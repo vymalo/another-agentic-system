@@ -25,4 +25,4 @@ The agent sends `method`, `url`, **every** header as given, and the bytes. A req
 
 `uploadId` is a MAC, so the dispatcher checks it with no table ([as built](as-built.md)).
 
-Checks run in this order, the card last: the caller is the addressed agent, the store presigns, the task is not over, `size` is within `maxBytes`, the job has room, the live card lists both extensions.
+Checks run in this order, the card last. The caller is the addressed agent. The store presigns. The task is not over. `size` is within `maxBytes`. The job has room. The live card lists both extensions.

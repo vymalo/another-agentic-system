@@ -7,7 +7,7 @@
 
 ## Purpose
 
-An agent's work has a shape: the thread's agent, a sub-agent it handed a task to (OpenCode, over ACP), and the tools and commands they ran.
+An agent's work has a shape: the thread's agent, a sub-agent it handed a task to (OpenCode, over ACP), and their tools and commands.
 
 This extension lets an agent say **which step** each progress report is about and **under which step it runs**. The orchestrator keeps a tree and a small log, and the screen shows a line per level that opens on demand. An agent that does not list it is one level: its status text shows under it.
 

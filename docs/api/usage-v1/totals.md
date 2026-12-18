@@ -1,6 +1,6 @@
 # Usage: the totals
 
-When the task reaches a terminal state (`completed`, `failed`, `canceled`, `rejected`) or an interrupted one (`input-required`, `auth-required`), the agent sets the **task's** `metadata` under the URI. The status update that ends the task carries **none**: a streaming client fetches the task (`GetTask`), or reads a `Task` snapshot (a poll, the first frame of `SubscribeToTask`).
+At a terminal state (`completed`, `failed`, `canceled`, `rejected`) or an interrupted one (`input-required`, `auth-required`), the agent sets the **task's** `metadata` under the URI. The status update that ends the task carries **none**. A streaming client fetches the task (`GetTask`), or reads a `Task` snapshot (a poll, the first frame of `SubscribeToTask`).
 
 ```json
 "metadata": { "https://agents.vymalo.com/a2a/extensions/usage/v1": {

@@ -14,7 +14,7 @@
 ## Checks
 
 - The store conformance suites (memory, SQLite, Postgres) read the flag back and offer only idle temporary threads, oldest first after a cursor.
-- `orchestrator/crates/app/tests/temporary_chat.rs` runs the sweep: a thread past its day goes with its edits and child sessions, a younger, a working and an ordinary one stay, and the month's usage is unchanged.
+- `orchestrator/crates/app/tests/temporary_chat.rs` runs the sweep. A thread past its day goes with its edits and child sessions. A younger one, a working one and an ordinary one stay. The month's usage is unchanged.
 - `orchestrator/crates/surface-agui/tests/temporary.rs` runs the member: set, `false`, `null`, absent, malformed, and on a continuing run.
 - The web's mock serves the same flag, and its tests read it into the list and header.
 - *Unverified*: a client other than the web's mock, and a real database in a deployment.

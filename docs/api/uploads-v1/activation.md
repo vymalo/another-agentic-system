@@ -20,4 +20,4 @@ A message that does not activate the extension is the message it is today. An ag
 
 ## Lifecycle of a slot
 
-`request_upload` is refused (too large, over the job's limits, no presigning store, an asked agent) or **issued**. An issued slot is **uploaded** by the agent's `PUT`, or **expires** with no `PUT` before `expiresAt`. An uploaded file is **referenced** when the artifact names the `uploadId` and the object is as declared, or **rejected** otherwise: an error event says the file could not be kept, and the object is deleted unless a file of the thread uses its key. One never named is left to the orphan sweep (not built).
+`request_upload` is refused (too large, over the job's limits, no presigning store, an asked agent) or **issued**. An issued slot is **uploaded** by the agent's `PUT`, or **expires** at `expiresAt`. An uploaded file is **referenced** when the artifact names the `uploadId` and the object is as declared. Otherwise it is **rejected**. An error event says the file could not be kept, and the object is deleted unless a file of the thread uses its key. One never named is left to the orphan sweep (not built).

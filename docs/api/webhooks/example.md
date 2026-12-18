@@ -1,6 +1,6 @@
 # Webhooks: a worked example and known-answer vectors
 
-Take the compose stack's secret `dev-webhook-secret-0123456789abcdef0123`, a body like the one in [the generic route](generic.md#body) written with no trailing newline (the signature covers every byte), and a current timestamp (a fixed one is outside a live skew window):
+Take the compose stack's secret `dev-webhook-secret-0123456789abcdef0123` and a body like the one in [the generic route](generic.md#body), with no trailing newline (the signature covers every byte). Use a current timestamp, since a fixed one is outside a live skew window:
 
 ```sh [terminal]
 SECRET=dev-webhook-secret-0123456789abcdef0123

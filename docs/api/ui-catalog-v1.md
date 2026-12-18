@@ -1,9 +1,9 @@
 # A2A extension: UI catalog (v1)
 
-**This page is a record.** `ui-catalog/v2` replaced v1 in the A2UI v1.0 cutover ([ADR 0075](../architecture/09-architecture-decisions.md)). **What is built is [`ui-catalog-v2.md`](ui-catalog-v2.md).** v2 links here for the components, forms and answers it keeps. Where they differ, v2 is right.
+**This page is a record.** `ui-catalog/v2` replaced v1 in the A2UI v1.0 cutover ([ADR 0075](../architecture/09-architecture-decisions.md)). **What is built is [`ui-catalog-v2.md`](ui-catalog-v2.md).** v2 links here for the components, forms and answers it keeps.
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/ui-catalog/v1`
-- **Status:** ➖ retired · A2UI v1.0 requires `"protocolVersion": "1.0"` on a catalog, which broke v1's document. v2 has a new URI and page, the same `catalogId`, version 9 on.
+- **Status:** ➖ retired · A2UI v1.0 requires `"protocolVersion": "1.0"` on a catalog, which broke v1's document. v2 has a new URI and page. It keeps the `catalogId`, from version 9.
 - **Decided in:** [ADR 0023](../architecture/09-architecture-decisions.md). **Defined by:** the web. **Carried by:** the orchestrator.
 
 ## The parts

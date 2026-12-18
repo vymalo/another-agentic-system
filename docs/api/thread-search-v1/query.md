@@ -17,6 +17,6 @@ There is **no query syntax**. Quotes, `OR`, `-`, `*`, `:`, `|`, `&`, `!`, parent
 
 ## When a document matches
 
-A document **matches** when **every term is a prefix of the key of at least one of its words** (two terms may prefix the same word). Terms are never split between documents: `tomatoes basil` finds a message with both, not a thread whose one message has `tomatoes` and another `basil`.
+A document **matches** when **every term is a prefix of the key of at least one of its words**. Two terms may prefix the same word. Terms are never split between documents. `tomatoes basil` finds a message with both, not a thread whose one message has `tomatoes` and another `basil`.
 
 A thread is a **hit** when its title, description or at least one message matches.

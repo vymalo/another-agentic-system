@@ -1,6 +1,6 @@
 # Webhooks: which reports count, and reading a request
 
-**Nothing counts unless the gate names it.** A gate that requires `ci` must name at least one check in `ci.required`: the check's name for GitHub's `check_run`, the workflow's name for `workflow_run`, the `name` of a generic report. The orchestrator does not start (exit 78) with a deployment or agent entry that requires `ci` without names (`ORCH_CI_REQUIRED` names them for the deployment). A per-thread request that adds `ci` over a policy with none is a `400`. Only a named check decides. Every other report is a card.
+**Nothing counts unless the gate names it.** A gate that requires `ci` must name at least one check in `ci.required`. That is the check's name for GitHub's `check_run`, the workflow's name for `workflow_run`, and the `name` of a generic report. The orchestrator does not start (exit 78) with a deployment or agent entry that requires `ci` without names (`ORCH_CI_REQUIRED` names them for the deployment). A per-thread request that adds `ci` over a policy with no names is a `400`. Only a named check decides. Every other report is a card.
 
 A process that mounts neither webhook surface refuses `ci` in every layer and per thread: "no CI webhook surface is mounted (ORCH_SURFACES)".
 

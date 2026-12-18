@@ -6,7 +6,7 @@ Proved by `crates/surface-thread-tools/tests/windows.rs` and `dev/windows-e2e.sh
 
 Where the code differs from the contract:
 
-- **A provider, not a variant of the closed enum** (ADR 0092 decision 2): the built-in `call` takes only the application, and the tools need the adapter the composition root picks.
+- **A provider, not a variant of the closed enum** (ADR 0092 decision 2): the built-in `call` takes only the application. The tools need the adapter the composition root picks.
 - **`windows_off` is never answered.** With no provider the tool name is unknown (`-32602`).
 - **`look` of a gone window is an answer** (`{"frame": null, "state": "closed"}`). `act` on one is `window_unknown`. `close` is `{"closed": false}`.
 - **Every failure is a tool error** (`isError: true`, text `<code>: <reason>`). Arguments that do not parse are `invalid`. `unavailable` is a call over 30 seconds.

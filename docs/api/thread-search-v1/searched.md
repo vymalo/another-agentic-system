@@ -9,7 +9,7 @@ Vectors: [`queries/`](../examples/thread-search/queries/).
 | a person's message | the `text` of every `user_message` | attached files |
 | an agent's message | the `text` of a **final** `agent_message` (`final: true`) whose `purpose` is not `working` | partial messages, working text, reasoning, steps, tool results, surfaces, plans, form answers, file names, usage, checks, shares |
 
-A final `agent_message` **replaces** earlier ones of the thread with the same `messageId`: only the last is searched, and not at all if it is working text. [Thread markdown](../thread-markdown-v1.md) uses the same rule. A person's messages are never replaced. A message with `final: false` is ignored: not searched, and it replaces nothing.
+A final `agent_message` **replaces** earlier ones of the thread with the same `messageId`: only the last is searched. It is not searched at all if it is working text. [Thread markdown](../thread-markdown-v1.md) uses the same rule. A person's messages are never replaced. A message with `final: false` is ignored: not searched, and it replaces nothing.
 
 ## Forks and branches
 

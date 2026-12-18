@@ -1,6 +1,6 @@
 # Steer: refusals, security and conformance
 
-A refusal is an **A2A error response**. The agent picks the error. **Every error, and every first event that is not the same task in a non-terminal state, means "not delivered"**: the message, already in the log, is sent after the turn as a new task referencing the task.
+A refusal is an **A2A error response**. The agent picks the error. **Every error, and every first event that is not the same task in a non-terminal state, means "not delivered"**. The message is already in the log: it is sent after the turn as a new task referencing the task.
 
 | Situation | Agent answers | Orchestrator |
 |---|---|---|

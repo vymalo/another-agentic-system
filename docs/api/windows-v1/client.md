@@ -2,7 +2,7 @@
 
 ## The client side
 
-- **An image, sandboxed.** A frame is drawn as an image. Any interactive surface is a **separate origin** with `sandbox="allow-scripts"` and a CSP whose `connect-src` is `'none'` (ADR 0092 decision 7): it cannot reach the API or touch a credential. No `allow-same-origin`.
+- **An image, sandboxed.** A frame is drawn as an image. Any interactive surface is a **separate origin** with `sandbox="allow-scripts"` and a CSP whose `connect-src` is `'none'` (ADR 0092 decision 7). It cannot reach the API or touch a credential. No `allow-same-origin`.
 - **Closing is not losing.** The client re-reads the window when it returns (decision 6).
 - **The capability is the deployment's.** `GET /api/config` says whether windows are served and which adapters exist. A client draws nothing where `windows` is absent.
 

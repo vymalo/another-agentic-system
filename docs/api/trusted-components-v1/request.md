@@ -12,7 +12,7 @@ The request is an agent **`Message`** whose `metadata` holds the extension's URI
 
 - It may ride on a message with words or a surface, or stand alone.
 - It may also be the `status.message` of an `input-required` status, with the same `metadata` and bounds. adam parks a turn only through that question.
-- **One request per status message**, keyed by the message's id: the same status seen twice is one request, and a task that returns to `input-required` with a new question asks again. On any other state a status message is not a carrier.
+- **One request per status message**, keyed by the message's id: the same status seen twice is one request. A task that returns to `input-required` with a new question asks again. On any other state a status message is not a carrier.
 - `component` must be one this build draws, matched exactly. `hints` must be an object:
 
 | Hint | Bound |
@@ -21,6 +21,6 @@ The request is an agent **`Message`** whose `metadata` holds the extension's URI
 | `scopes` | at most 32 entries, each 1 to 128 bytes of visible ASCII with no space, quote or backslash (RFC 6749, as ADR 0046 checks) |
 | `expiresInDays` | a whole number, 1 to 3650 |
 
-Unknown members are ignored. A wrong type, a missing `component` or `hints`, an undrawn component or a hint out of bounds means **the request is not read at all**: no event, no card. It is never approximated.
+Unknown members are ignored. A wrong type, a missing `component` or `hints`, an undrawn component or a hint out of bounds means **the request is not read at all**. There is no event and no card. It is never approximated.
 
 The adapter drops a request for a component the card did not offer. An asked agent cannot make one.

@@ -20,4 +20,4 @@ The orchestrator reads it as every extension ([ADR 0008](../../architecture/09-a
 
 ## Activation
 
-The URI is activated on a message (`A2A-Extensions`, `message.extensions`) only when the card read for that very call offers it well formed, on a send and on a resubscribe. A steer activates it too: the person may be asked for a credential in answer to what they steered. An agent sent a message without the activation must not ask.
+The orchestrator activates the URI on a message (`A2A-Extensions`, `message.extensions`) only when the card read for that very call offers it well formed. That holds on a send and on a resubscribe. A steer activates it too, because the person may be asked for a credential in answer to what they steered. An agent sent a message without the activation must not ask.

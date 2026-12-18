@@ -23,4 +23,4 @@ sequenceDiagram
 
 ## Memory
 
-In a thread with `temporary` set, [memory](../memory-v1.md) is **off**: the memory tools MUST NOT read a note into it or save one from it, whatever the person's switch says. The flag is the whole contract.
+In a thread with `temporary` set, [memory](../memory-v1.md) is **off**. The memory tools MUST NOT read a note into it or save one from it, whatever the person's switch says. The flag is the whole contract.

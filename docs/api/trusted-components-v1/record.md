@@ -16,4 +16,4 @@ Two requests are two cards. The client draws the interface, the mark and "the ag
 
 ## A client without the extension
 
-It ignores the request ([ADR 0008](../../architecture/09-architecture-decisions.md)). The agent says what to do, and the client offers the link to the screen that does it: words and a link, never a plain form.
+It ignores the request ([ADR 0008](../../architecture/09-architecture-decisions.md)). The agent says what to do. The client offers the link to the screen that does it: words and a link, never a plain form.
