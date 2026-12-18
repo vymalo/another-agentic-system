@@ -69,7 +69,14 @@ leaves out the agent's answer.
 
 These sections are on pages of their own:
 
-- [Rules](thread-markdown-v1/rules.md#rules)
-- [What is not escaped, and why](thread-markdown-v1/rules.md#what-is-not-escaped-and-why)
-- [Limitations (API gaps)](thread-markdown-v1/rules.md#limitations-api-gaps)
-- [Client recipe for Copy and Quote](thread-markdown-v1/rules.md#client-recipe-for-copy-and-quote)
+- [Rules for the document](thread-markdown-v1/rules.md)
+- [Sections and headings](thread-markdown-v1/rules-sections.md)
+- [An agent's turn](thread-markdown-v1/rules-turn.md)
+- [Files and artifacts](thread-markdown-v1/rules-files.md)
+- [Interfaces and form answers](thread-markdown-v1/rules-interfaces.md)
+- [Forks, branches and errors](thread-markdown-v1/rules-forks.md)
+- [Escaping](thread-markdown-v1/escaping.md)
+- [The interface placeholder](thread-markdown-v1/interface-placeholder.md)
+- [Limitations](thread-markdown-v1/limitations.md)
+- [Client recipe for Copy and Quote](thread-markdown-v1/client-recipe.md)
+- [What Quote quotes](thread-markdown-v1/quote.md)
