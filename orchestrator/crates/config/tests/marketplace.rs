@@ -74,3 +74,26 @@ fn a_bad_entry_is_refused_naming_its_key() {
         "{errors:?}"
     );
 }
+
+/// The catalogue holds at most 1000 skills: the schema's `maxItems` (pass 2, `shape.rs`) refuses 1001 and
+/// passes 1000. This pins it, so a change to the schema cannot lose the cap unnoticed.
+fn skills_body(count: usize) -> String {
+    let mut body = String::from("marketplace:\n  skills:\n");
+    for i in 0..count {
+        body.push_str(&format!("    - {{ id: skill-{i}, path: /skills/{i} }}\n"));
+    }
+    body
+}
+
+#[test]
+fn at_most_a_thousand_skills_are_written() {
+    let at_the_cap = load(&format!("{MINIMAL}{}", skills_body(1000)), &env());
+    assert!(at_the_cap.is_ok(), "1000 skills should pass");
+
+    let over = lines(load(&format!("{MINIMAL}{}", skills_body(1001)), &env()));
+    assert!(
+        over.iter()
+            .any(|l| l.contains("marketplace.skills") && l.contains("at most 1000")),
+        "1001 skills should be refused naming marketplace.skills: {over:?}"
+    );
+}
