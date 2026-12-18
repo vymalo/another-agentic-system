@@ -1,5 +1,5 @@
 /*
- * The two ways an API key may hold the maker's roles (`createApiKey`'s `roles`, docs/api/api-keys.md#the-roles-of-a-key),
+ * The two ways an API key may hold the maker's roles (`createApiKey`'s `roles`, docs/api/api-keys/roles.md),
  * in the words a person chooses by. The default is `snapshot`: it is what a key has always done, so a person who says
  * nothing gets no surprise. Only the person chooses: the agent's hints never carry it.
  */
