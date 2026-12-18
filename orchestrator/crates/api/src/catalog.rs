@@ -25,7 +25,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use url::Url;
 
-use crate::limiter::{LinkKey, PublicLimiter};
+use crate::limiter::{LinkKey, PublicLimiter, Refusal};
 use crate::problem::Problem;
 
 /// The key the catalogue is limited under (see [`router`]).
@@ -527,11 +527,15 @@ async fn guard(
     request: Request,
     next: Next,
 ) -> Response<Body> {
-    let refused = limiter
-        .as_deref()
-        .and_then(|limiter| limiter.admit(LinkKey::of(LIMIT_KEY)).err())
-        .map(|limited| limited.retry_after_secs);
-    if let Some(wait) = refused {
+    let refused = match limiter.as_deref() {
+        Some(limiter) => limiter.admit(LinkKey::of(LIMIT_KEY)).await.err(),
+        None => None,
+    };
+    if refused == Some(Refusal::Unavailable) {
+        return crate::limiter::unavailable();
+    }
+    if let Some(Refusal::Limited(limited)) = refused {
+        let wait = limited.retry_after_secs;
         let mut response = Problem::new(
             StatusCode::TOO_MANY_REQUESTS,
             "too many requests: try again shortly",

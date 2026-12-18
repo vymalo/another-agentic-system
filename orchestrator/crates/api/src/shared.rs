@@ -25,7 +25,7 @@ use orch_ports::{Ports, Principal};
 
 use crate::ApiState;
 use crate::artifacts::{DownloadQuery, SHARED_CACHE_CONTROL, deliver};
-use crate::limiter::{Limited, LinkKey, PublicAccess, PublicLimiter};
+use crate::limiter::{Limited, LinkKey, PublicAccess, PublicLimiter, Refusal};
 use crate::problem::{ApiError, Problem};
 
 type ApiResult<T> = Result<T, ApiError>;
@@ -170,8 +170,10 @@ pub(crate) async fn guard(
         return harden(Problem::not_found("no such thread").into_response());
     };
     let link = LinkKey::of(token_of(request.uri().path()));
-    if let Err(limited) = limiter.admit(link) {
-        return harden(too_many(limited));
+    match limiter.admit(link).await {
+        Ok(()) => {}
+        Err(Refusal::Limited(limited)) => return harden(too_many(limited)),
+        Err(Refusal::Unavailable) => return harden(crate::limiter::unavailable()),
     }
     request
         .extensions_mut()
@@ -182,7 +184,7 @@ pub(crate) async fn guard(
     let response = next.run(request).await;
     if guess && response.status() == StatusCode::NOT_FOUND {
         // A guess has no link of its own to be charged to: the shared bucket pays for it.
-        limiter.failed();
+        limiter.failed().await;
     }
     harden(response)
 }

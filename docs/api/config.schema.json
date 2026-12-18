@@ -2462,7 +2462,7 @@
         },
         "rateLimit": {
           "$ref": "#/$defs/SharingRateLimit",
-          "description": "The limits of the public routes, per process. Only with `mode: public`; the defaults are the ADR's starting numbers, not yet measured under load."
+          "description": "The limits of the public routes, per process unless `backend` says otherwise. Only with `mode: public`; the defaults are the ADR's starting numbers, not yet measured under load."
         },
         "secret": {
           "$ref": "#/$defs/SecretRef",
@@ -2501,6 +2501,11 @@
       "additionalProperties": false,
       "description": "The limits of the public routes (ADR 0040, section 10): a token bucket per link and one for all of them, and a ceiling on open streams. Every failure of these routes counts against the shared bucket, so guessing tokens is throttled.",
       "properties": {
+        "backend": {
+          "$ref": "#/$defs/SharingRateLimitBackend",
+          "default": "memory",
+          "description": "Where the request buckets are kept (default `memory`: each replica counts for itself). `postgres` shares one count between replicas, in the orchestrator's own database. Open streams are always counted per process. A store that cannot answer makes the public routes answer `503`."
+        },
         "perLinkPerSecond": {
           "default": 10,
           "description": "Requests a second for one link, 1 to 1000 (default 10).",
@@ -2535,6 +2540,14 @@
         }
       },
       "type": "object"
+    },
+    "SharingRateLimitBackend": {
+      "description": "The store `sharing.rateLimit.backend` names.",
+      "enum": [
+        "memory",
+        "postgres"
+      ],
+      "type": "string"
     },
     "Signup": {
       "additionalProperties": false,

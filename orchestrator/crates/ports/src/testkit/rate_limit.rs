@@ -10,7 +10,7 @@ use std::time::Duration;
 use futures::future::join_all;
 use jiff::Timestamp;
 
-use crate::{MAX_RATE_KEY_BYTES, RateDecision, RateLimitError, RateLimiter};
+use crate::{BucketSpec, Charge, MAX_RATE_KEY_BYTES, RateDecision, RateLimitError, RateLimiter};
 
 fn rate(n: u32) -> NonZeroU32 {
     NonZeroU32::new(n).expect("a rate is not zero")
@@ -131,4 +131,194 @@ pub async fn a_bad_key_is_refused(limiter: impl RateLimiter) {
     }
     let longest = "k".repeat(MAX_RATE_KEY_BYTES - 40) + &uuid::Uuid::now_v7().simple().to_string();
     assert!(allowed(&limiter.take(&longest, rate(1), at).await));
+}
+
+fn nz(n: u32) -> NonZeroU32 {
+    rate(n)
+}
+
+/// The bucket of the public sharing limiter: `n` tokens that gain `n` a second.
+fn per_second(n: u32) -> BucketSpec {
+    BucketSpec::per_second(nz(n)).expect("a bucket per second")
+}
+
+fn take(n: u32) -> Charge {
+    Charge::Take(nz(n))
+}
+
+/// A take of several tokens is all or nothing: with too few left it is refused and takes none, so a smaller take
+/// still finds them.
+pub async fn a_take_of_several_tokens_is_all_or_nothing(limiter: impl RateLimiter) {
+    let (key, at) = (key("cost"), start());
+    let spec = BucketSpec::per_minute(rate(5));
+    assert!(allowed(&limiter.charge(&key, spec, take(3), at).await));
+    // two are left: three are refused, and the refusal took nothing
+    assert!(!allowed(&limiter.charge(&key, spec, take(3), at).await));
+    assert!(allowed(&limiter.charge(&key, spec, take(2), at).await));
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+}
+
+/// The refill and the capacity are apart: a bucket of 10 that gains 600 a minute is full after a second, and a
+/// long wait does not stock more than 10.
+pub async fn a_bucket_refills_at_its_own_rate_up_to_its_capacity(limiter: impl RateLimiter) {
+    let (key, at) = (key("spec"), start());
+    let spec = per_second(10);
+    for _ in 0..10 {
+        assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    }
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+    // 300 ms is three tokens at ten a second, and not four
+    let later_at = later(at, 300);
+    for _ in 0..3 {
+        assert!(allowed(
+            &limiter.charge(&key, spec, take(1), later_at).await
+        ));
+    }
+    assert!(!allowed(
+        &limiter.charge(&key, spec, take(1), later_at).await
+    ));
+    let much_later = later(at, 600_000);
+    for _ in 0..10 {
+        assert!(allowed(
+            &limiter.charge(&key, spec, take(1), much_later).await
+        ));
+    }
+    assert!(!allowed(
+        &limiter.charge(&key, spec, take(1), much_later).await
+    ));
+}
+
+/// A refusal of a take of several tokens says when that many will be there.
+pub async fn a_refusal_of_a_big_take_waits_for_all_its_tokens(limiter: impl RateLimiter) {
+    let (key, at) = (key("wait"), start());
+    // one token a second, and the bucket holds one: a take of one is allowed, then the wait for one is a second
+    let spec = BucketSpec::new(rate(5), rate(300)).expect("a bucket");
+    for _ in 0..5 {
+        assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    }
+    // 300 a minute is five a second: one token is 200 ms, which rounds up to a second; five tokens are a second
+    assert_eq!(
+        limiter.charge(&key, spec, take(1), at).await,
+        Ok(RateDecision::Limited {
+            retry_after_secs: 1
+        })
+    );
+    let slow = BucketSpec::new(rate(4), rate(60)).expect("a bucket");
+    let slow_key = self::key("wait-slow");
+    for _ in 0..4 {
+        assert!(allowed(&limiter.charge(&slow_key, slow, take(1), at).await));
+    }
+    // one token a second: four tokens are four seconds
+    assert_eq!(
+        limiter.charge(&slow_key, slow, take(4), at).await,
+        Ok(RateDecision::Limited {
+            retry_after_secs: 4
+        })
+    );
+}
+
+/// A debt is taken whether the tokens are there or not, and is bounded by the capacity: however much is charged, the
+/// bucket is allowed again after the capacity's worth of refill twice over.
+pub async fn a_debt_is_always_taken_and_bounded_by_the_capacity(limiter: impl RateLimiter) {
+    let (key, at) = (key("debt"), start());
+    let spec = per_second(10);
+    // the bucket is full; a debt of 4 leaves 6
+    assert!(allowed(
+        &limiter.charge(&key, spec, Charge::Debt(nz(4)), at).await
+    ));
+    for _ in 0..6 {
+        assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    }
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+    // a huge debt goes down to minus the capacity (-10) and no further
+    for _ in 0..50 {
+        assert!(allowed(
+            &limiter.charge(&key, spec, Charge::Debt(nz(1000)), at).await
+        ));
+    }
+    // 10 a second: 1.9 s leaves it at -10 + 19 = 9 tokens, 2 s at 10
+    assert!(!allowed(
+        &limiter.charge(&key, spec, take(1), later(at, 1_000)).await
+    ));
+    assert!(allowed(
+        &limiter.charge(&key, spec, take(1), later(at, 2_100)).await
+    ));
+}
+
+/// A debt makes a refusal wait for it to be paid.
+pub async fn a_refusal_in_debt_waits_for_the_debt(limiter: impl RateLimiter) {
+    let (key, at) = (key("debtwait"), start());
+    let spec = per_second(10);
+    assert!(allowed(
+        &limiter.charge(&key, spec, Charge::Debt(nz(1000)), at).await
+    ));
+    // the tokens are at -10: eleven are needed for one, at ten a second that is 1.1 s, so two seconds
+    assert_eq!(
+        limiter.charge(&key, spec, take(1), at).await,
+        Ok(RateDecision::Limited {
+            retry_after_secs: 2
+        })
+    );
+}
+
+/// A refund gives tokens back, never above the capacity, and a refund of a take is as if it had not been made.
+pub async fn a_refund_gives_tokens_back_up_to_the_capacity(limiter: impl RateLimiter) {
+    let (key, at) = (key("refund"), start());
+    let spec = BucketSpec::per_minute(rate(3));
+    for _ in 0..3 {
+        assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    }
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+    assert!(allowed(
+        &limiter.charge(&key, spec, Charge::Refund(nz(1)), at).await
+    ));
+    assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+    // a refund of more than was taken stops at the capacity
+    assert!(allowed(
+        &limiter
+            .charge(&key, spec, Charge::Refund(nz(100)), at)
+            .await
+    ));
+    for _ in 0..3 {
+        assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    }
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+}
+
+/// A bucket that cannot be filled in a minute, and a take of more than it holds, are refused and change nothing.
+pub async fn a_bucket_or_a_take_that_cannot_be_served_is_refused(limiter: impl RateLimiter) {
+    assert_eq!(
+        BucketSpec::new(rate(10), rate(9)),
+        Err(RateLimitError::BadCharge)
+    );
+    assert_eq!(
+        BucketSpec::per_second(rate(u32::MAX)),
+        Err(RateLimitError::BadCharge)
+    );
+    let (key, at) = (key("toobig"), start());
+    let spec = BucketSpec::per_minute(rate(3));
+    assert_eq!(
+        limiter.charge(&key, spec, take(4), at).await,
+        Err(RateLimitError::BadCharge)
+    );
+    // nothing was taken
+    for _ in 0..3 {
+        assert!(allowed(&limiter.charge(&key, spec, take(1), at).await));
+    }
+}
+
+/// Takes of several tokens that race on one key allow exactly the bucket's worth, and a debt that races with them is
+/// not lost.
+pub async fn racing_charges_lose_nothing(limiter: impl RateLimiter) {
+    let (key, at) = (key("racecharge"), start());
+    let spec = per_second(10);
+    let charges = (0..24).map(|i| {
+        let charge = if i < 4 { Charge::Debt(nz(1)) } else { take(1) };
+        limiter.charge(&key, spec, charge, at)
+    });
+    let results = join_all(charges).await;
+    assert!(results.iter().all(Result::is_ok), "{results:?}");
+    // 4 debts of one and 20 takes of one against ten tokens: 6 takes are allowed
+    assert_eq!(results.iter().filter(|r| allowed(r)).count(), 4 + 6);
 }
