@@ -23,4 +23,9 @@ Part of [child sessions (v1)](../child-sessions-v1.md).
 
 The orchestrator reads the card on every send, never cached. It uses the extension only when the URI matches exactly and `params` is well formed; unknown members are ignored. Bad `params` count as not listing it.
 
-Two limits are not on the card: rounds working at once in a parent context (adam-rs: 4, at most `maxOpen`) and rounds per session (adam-rs: 20). A round that only closes counts toward neither. Clients learn them from [refusals](refusals.md).
+Two limits are not on the card:
+
+- rounds working at once in a parent context (adam-rs: 4, at most `maxOpen`);
+- rounds per session (adam-rs: 20).
+
+ A round that only closes counts toward neither. Clients learn them from [refusals](refusals.md).
