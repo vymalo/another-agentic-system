@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 210" width="900" height="210" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="900" height="210" rx="6" fill="#f6f8fa"/>
+<line x1="165" y1="78" x2="275" y2="92" stroke="#444" marker-end="url(#a)"/>
+<text x="232" y="62" text-anchor="middle" fill="#1f2328">PUT before expiry</text>
+<line x1="100" y1="85" x2="100" y2="155" stroke="#444" marker-end="url(#a)"/>
+<text x="160" y="124" text-anchor="middle" fill="#1f2328">no PUT in time</text>
+<line x1="405" y1="89" x2="665" y2="43" stroke="#444" marker-end="url(#a)"/>
+<text x="515" y="38" text-anchor="middle" fill="#1f2328">named; object as declared</text>
+<line x1="405" y1="100" x2="665" y2="100" stroke="#444" marker-end="url(#a)"/>
+<text x="520" y="92" text-anchor="middle" fill="#1f2328">not as declared: object deleted</text>
+<line x1="405" y1="111" x2="665" y2="157" stroke="#444" marker-end="url(#a)"/>
+<text x="480" y="190" text-anchor="middle" fill="#1f2328">never named: orphan sweep (not built)</text>
+<rect x="35.0" y="55.0" width="130" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="100" y="74" text-anchor="middle" fill="#1f2328" font-weight="600">Issued</text>
+<rect x="275.0" y="85.0" width="130" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="340" y="104" text-anchor="middle" fill="#1f2328" font-weight="600">Uploaded</text>
+<rect x="665.0" y="15.0" width="150" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="740" y="34" text-anchor="middle" fill="#1f2328" font-weight="600">Referenced</text>
+<rect x="665.0" y="85.0" width="150" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="740" y="104" text-anchor="middle" fill="#1f2328" font-weight="600">Rejected</text>
+<rect x="665.0" y="155.0" width="150" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="740" y="174" text-anchor="middle" fill="#1f2328" font-weight="600">Unreferenced</text>
+<rect x="35.0" y="155.0" width="130" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="100" y="174" text-anchor="middle" fill="#1f2328" font-weight="600">Expired</text>
+</svg>
