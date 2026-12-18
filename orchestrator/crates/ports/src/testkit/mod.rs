@@ -119,6 +119,7 @@ macro_rules! thread_store_conformance {
             idle_watches_go_and_the_watches_of_a_live_job_stay
             file_age_sweep_marks_idle_threads_and_only_while_they_stand
             temporary_chats_keep_their_flag_and_are_offered_when_idle
+            a_temporary_chat_is_in_no_listing
             inbox_only_commit_finishes_the_row_and_leaves_the_thread_alone
             verify_rows_are_unordered_and_keep_their_task_on_the_row
             ask_rows_are_unordered_and_keep_their_task_on_the_row ask_events_roundtrip
@@ -735,6 +736,7 @@ macro_rules! thread_search_conformance {
     (@common $make:path) => {
         $crate::thread_search_conformance!(@cases $make;
             search_finds_title_description_and_message
+            a_temporary_chat_is_never_a_search_hit
             search_is_the_owners
             deleted_thread_leaves_no_hit
             fork_copied_events_do_not_hit_until_parent_deleted

@@ -192,6 +192,7 @@ pub(crate) async fn list_threads<P: Ports>(
                 include_edits,
                 order,
                 archived,
+                include_temporary: false,
             },
         )
         .await?;
