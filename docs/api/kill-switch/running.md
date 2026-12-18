@@ -13,6 +13,6 @@ If the sweep fails for a thread, the call fails but the block stands. Call `bloc
 While the owner is blocked, a due schedule is not fired and not claimed. It stays armed; nothing is paused or deleted.
 
 - A slot that came due **during** the block is **not fired late**. The first pass after the lift moves the schedule to its next slot and sends nothing; `lastFired` stays. A slot due before the block began fires once, late, as any late firing does.
-- A one-time (`at`) schedule whose instant fell in a block is spent without firing.
+- A one-time (`at`) schedule whose instant fell in a block stops as `missed`, without firing.
 - A person who holds `admin` now is never held. The firing judges the roles the schedule has at that moment. Those are the roles it was made with, cut to the roles the person was last seen with. A person who lost `admin` is held.
 - `listSchedules` and `getSchedule` show `pausedByBlock: true` on each `active` schedule of a person blocked now, and the web page says the schedule is held.

@@ -6,6 +6,6 @@ The orchestrator fires what is due, once, from any replica. The message lands in
 
 A firing is at most once. If the message is refused for a reason of the moment, the schedule has moved on and the next time is armed.
 
-**A late firing fires once.** After downtime a due schedule fires once and arms the next time after that moment: no replay of missed slots. A missed `at` fires late, up to 24 hours after its time. After that it is spent without firing, as is one whose time fell in a block. `lastRefusal` says why a firing was held; the next success clears it.
+**A late firing fires once.** After downtime a due schedule fires once and arms the next time after that moment: no replay of missed slots. A missed `at` fires late, up to 24 hours after its time. After that, or if its time fell in a block, it stops as `missed` without firing. `lastRefusal` says why a firing was held; the next success clears it.
 
-**A block skips the slot.** While the [kill switch](../kill-switch.md) blocks the owner, nothing fires. A slot that came due *during* the block is not fired late after the lift: the schedule waits for its next slot. A slot due before the block still fires once, late.
+**A block skips the slot.** While the [kill switch](../kill-switch.md) blocks the owner, nothing fires. A slot that came due *during* the block is not fired late after the lift: the schedule waits for its next slot. A slot due before the block still fires once, late. A one-time schedule whose instant fell in a block stops as `missed`.

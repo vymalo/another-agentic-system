@@ -23,8 +23,8 @@ use orch_core::{
 };
 use orch_ports::memory::{MemoryApiKeys, MemoryPersonBlocks, MemoryPersonRoles};
 use orch_ports::{
-    ApiKeyRolesMode, PersonRoles, PersonRolesError, Principal, Role, ScheduledFiring, SeenRoles,
-    ThreadListing, ThreadStore as _,
+    ApiKeyRolesMode, PersonRoles, PersonRolesError, Principal, Role, ScheduleStore as _,
+    ScheduledFiring, SeenRoles, ThreadListing, ThreadStore as _,
 };
 use support::World;
 use tokio::sync::Notify;
@@ -395,7 +395,7 @@ async fn a_blocked_persons_at_schedule_is_still_armed_after_the_lift_and_fires_o
 }
 
 #[tokio::test]
-async fn a_held_at_schedule_more_than_a_day_late_is_spent_without_firing() {
+async fn a_held_at_schedule_more_than_a_day_late_is_missed_without_firing() {
     let f = fixture();
     f.app.record_person_roles(&ana()).await;
     let at = Timestamp::now() + SignedDuration::from_hours(1);
@@ -416,7 +416,7 @@ async fn a_held_at_schedule_more_than_a_day_late_is_spent_without_firing() {
         .await
         .unwrap();
 
-    // exactly a day late is still waiting; past a day it is spent
+    // exactly a day late is still waiting; past a day it is stopped as missed
     assert_eq!(
         f.app
             .fire_due_schedules(at + SignedDuration::from_hours(24), 10)
@@ -431,8 +431,27 @@ async fn a_held_at_schedule_more_than_a_day_late_is_spent_without_firing() {
         0
     );
     let got = read(&f, &ana(), &s).await;
-    assert_eq!(got.state, ScheduleState::Active);
+    assert!(
+        matches!(
+            got.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::Missed,
+                ..
+            }
+        ),
+        "{:?}",
+        got.state
+    );
     assert_eq!(got.next_due, None, "spent");
+    let counted = f
+        .app
+        .schedule_stats()
+        .stopped
+        .iter()
+        .find(|(r, _)| *r == StoppedReason::Missed)
+        .unwrap()
+        .1;
+    assert_eq!(counted, 1);
     assert_eq!(got.last_fired, None, "and never fired");
     assert_eq!(got.thread, None);
     assert_eq!(got.last_refusal.unwrap().reason, FiringRefusal::Blocked);
@@ -634,6 +653,100 @@ async fn a_firing_claimed_before_the_erase_writes_its_thread_before_the_erase_er
 
 async fn read_app(app: &support::TestApp, s: &Schedule) -> Schedule {
     app.get_schedule(&ana(), &s.id).await.unwrap()
+}
+
+/// An agent-kept schedule with a finished firing at the agent, and an app whose `call`th kill-switch question parks.
+fn agent_kept_fixture(park_on: usize) -> (Arc<support::TestApp>, World, GatedBlocks) {
+    let (roles, keys) = (MemoryPersonRoles::new(), MemoryApiKeys::new());
+    let blocks = MemoryPersonBlocks::new();
+    let gated = GatedBlocks {
+        inner: blocks.clone(),
+        calls: Arc::new(AtomicUsize::new(0)),
+        park_on,
+        parked: Arc::new(Notify::new()),
+        release: Arc::new(Notify::new()),
+    };
+    let world = World::new();
+    let mut cfg = config(roles, &blocks, &keys);
+    cfg.kill_switch = Some(KillSwitchSettings::new(gated.clone()));
+    let app = world.app_with(cfg);
+    world.agent.keep_schedules("coder", None);
+    world.agent.set_firings(
+        "coder",
+        vec![firing_of("r-1", "2026-12-06T09:00:00Z", "t1")],
+    );
+    (app, world, gated)
+}
+
+#[tokio::test]
+async fn an_agent_kept_firing_in_flight_makes_the_erase_busy_until_its_thread_is_written() {
+    let (app, world, gated) = agent_kept_fixture(2);
+    app.record_person_roles(&ana()).await;
+    let s = app.create_schedule(&ana(), daily("coder")).await.unwrap();
+    assert_eq!(s.source, ScheduleSource::Agent);
+    let since = Timestamp::now() - SignedDuration::from_hours(1);
+
+    // the pass has marked the firing and is about to write its thread message
+    let importing = {
+        let app = Arc::clone(&app);
+        tokio::spawn(async move { app.import_agent_firings(since, 100).await })
+    };
+    gated.parked.notified().await;
+    assert_eq!(read_app(&app, &s).await.thread, None, "nothing written yet");
+
+    // the erase meets the firing in flight: refused as busy, with nothing erased
+    let err = app
+        .erase_account(&ana(), "ana@example.test", "ana@example.test")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, AppError::Account(AccountRefusal::Busy { running: 1 })),
+        "{err:?}"
+    );
+
+    // the firing writes its message, and the mark ends
+    gated.release.notify_one();
+    assert_eq!(importing.await.unwrap(), 1);
+    let threads = world
+        .store
+        .list_threads(&ana().user, ThreadListing::recent(None, 10, true))
+        .await
+        .unwrap();
+    assert_eq!(threads.len(), 1, "the firing wrote before the erase");
+    let in_flight = world
+        .store
+        .firings_in_flight(&ana().user, Timestamp::now())
+        .await
+        .unwrap();
+    assert_eq!(in_flight, 0, "the mark ended");
+}
+
+#[tokio::test]
+async fn an_agent_kept_firing_of_a_schedule_stopped_by_the_erase_writes_no_thread() {
+    // parks at the first kill-switch question: after the schedule was read, before the mark
+    let (app, world, gated) = agent_kept_fixture(1);
+    app.record_person_roles(&ana()).await;
+    app.create_schedule(&ana(), daily("coder")).await.unwrap();
+    let since = Timestamp::now() - SignedDuration::from_hours(1);
+    let importing = {
+        let app = Arc::clone(&app);
+        tokio::spawn(async move { app.import_agent_firings(since, 100).await })
+    };
+    gated.parked.notified().await;
+
+    // the account is erased meanwhile: the schedule is stopped first, and nothing is in flight
+    app.erase_account(&ana(), "ana@example.test", "ana@example.test")
+        .await
+        .unwrap();
+    gated.release.notify_one();
+
+    assert_eq!(importing.await.unwrap(), 0, "no mark, no write");
+    let threads = world
+        .store
+        .list_threads(&ana().user, ThreadListing::recent(None, 10, true))
+        .await
+        .unwrap();
+    assert!(threads.is_empty(), "no thread after the erase");
 }
 
 #[tokio::test]
