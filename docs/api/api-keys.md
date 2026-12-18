@@ -1,6 +1,6 @@
 # API keys as credentials
 
-An API key lets a script call the orchestrator as a person, with fewer rights than that person. A person makes a key with the `ApiKeyCreate` component ([contract](trusted-components-v1.md#7-apikeycreate)). This page says how the orchestrator accepts one.
+An API key lets a script call the orchestrator as a person, with fewer rights than that person. A person makes a key with the `ApiKeyCreate` component ([contract](trusted-components-v1/api-key-create.md)). This page says how the orchestrator accepts one.
 
 Keys need no setting. A person can make one only when a role holds `apikey.create`; no role does by default.
 

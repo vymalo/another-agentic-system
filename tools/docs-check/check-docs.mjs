@@ -79,7 +79,6 @@ const failures = [];
 // same relative path, and each pair links the other. A page that is still mixed is named here until it is
 // split, so the rule cannot pass by nobody having looked.
 const MIXED_PAGES = new Set([
-  'docs/api/locale-v1.md',
   'docs/api/signed-turns-v1.md',
 ]);
 // Dated records keep their evidence as written (ADR 0113, decision 1): the ADRs, and a review of a vendor or a

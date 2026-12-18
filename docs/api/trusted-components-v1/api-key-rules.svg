@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 292" width="880" height="292" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="880" height="292" rx="6" fill="#f6f8fa"/>
+<line x1="117" y1="44" x2="117" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="199" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="117" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<line x1="332" y1="44" x2="332" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="233" y="8" width="199" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="332" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="547" y1="44" x2="547" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="448" y="8" width="199" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="547" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Client</text>
+<line x1="762" y1="44" x2="762" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="663" y="8" width="199" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="762" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator API</text>
+<line x1="117" y1="78" x2="330" y2="78" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="224.5" y="73" text-anchor="middle" fill="#1f2328">metadata: ApiKeyCreate + hints</text>
+<line x1="332" y1="112" x2="545" y2="112" stroke="#444" marker-end="url(#a)"/>
+<text x="439.5" y="107" text-anchor="middle" fill="#1f2328">card vymalo.trustedRequest</text>
+<line x1="547" y1="146" x2="760" y2="146" stroke="#444" marker-end="url(#a)"/>
+<text x="654.5" y="141" text-anchor="middle" fill="#1f2328">createApiKey (person&#x27;s credentials)</text>
+<line x1="762" y1="180" x2="549" y2="180" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="654.5" y="175" text-anchor="middle" fill="#1f2328">key once, id, last4</text>
+<line x1="547" y1="214" x2="334" y2="214" stroke="#444" marker-end="url(#a)"/>
+<text x="439.5" y="209" text-anchor="middle" fill="#1f2328">ui_action: receipt, never the key</text>
+<line x1="332" y1="248" x2="119" y2="248" stroke="#444" marker-end="url(#a)"/>
+<text x="224.5" y="243" text-anchor="middle" fill="#1f2328">receipt only</text>
+</svg>
