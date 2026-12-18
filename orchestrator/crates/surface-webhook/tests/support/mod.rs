@@ -93,6 +93,19 @@ impl Rig {
             .len()
     }
 
+    /// Every inbox row, claimed (the clock a test holds is far ahead of any lease).
+    pub async fn store_rows(&self) -> Vec<InboxItem> {
+        self.store
+            .claim_inbox("probe", self.now(), Duration::from_secs(1), 100)
+            .await
+            .unwrap()
+    }
+
+    /// Moves the clock the route reads forward.
+    pub fn advance(&self, by: Duration) {
+        self.clock.advance(by);
+    }
+
     pub async fn find(&self, source: &str, key: &str) -> Option<InboxItem> {
         self.store.find_inbox(source, key).await.unwrap()
     }
