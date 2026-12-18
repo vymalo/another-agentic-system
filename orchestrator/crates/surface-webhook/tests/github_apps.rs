@@ -1,5 +1,5 @@
 //! `POST /github/apps/{hook}/webhook` over real HTTP, on the in-memory store and ledger and a clock the test
-//! holds (ADR 0135). The payloads are synthetic, shaped after GitHub's documented schemas.
+//! holds (ADR 0136). The payloads are synthetic, shaped after GitHub's documented schemas.
 //!
 //! The order of the checks (hook, size and time, signature, App id), the dedupe (delivery id and body digest),
 //! the age limit, the collaborator filter, the hourly limits, each event's routing, the bot's own events, CI
@@ -40,6 +40,7 @@ async fn start_with(cfg: GithubAppsConfig) -> Rig {
                 SecretString::from(SECRET.to_owned()),
                 SecretString::from(OLD_SECRET.to_owned()),
             ],
+            kombi: None,
         });
         let ledger = MemoryGithubLedger::new(app.ports().store.clone());
         github_apps::routes(app, Arc::new(apps), Arc::new(ledger), cfg)
@@ -792,4 +793,123 @@ async fn a_sender_with_odd_characters_does_not_break_the_key_of_the_inbox_row() 
     // A delivery id that is not printable ASCII is replaced by the body's digest.
     assert_eq!(Send::new(&rig, "issues", "", &body).status().await, 202);
     assert_eq!(rows(&rig).await.len(), 1);
+}
+
+// ---------------------------------------------------------------- from the route to a run
+
+#[derive(Debug)]
+struct ToCoder;
+
+impl orch_ports::GithubTargets for ToCoder {
+    fn target<'a>(
+        &'a self,
+        _event: &'a GithubEvent,
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<Option<orch_ports::GithubTarget>, orch_ports::GithubAppsError>,
+    > {
+        Box::pin(async {
+            Ok(Some(orch_ports::GithubTarget {
+                agent: orch_core::AgentId::new("coder"),
+                team: None,
+            }))
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_signed_mention_starts_a_run_of_the_owner_and_a_stranger_starts_nothing() {
+    use orch_app::{AgentDirectory, AgentEntry, AppConfig, InboxConfig, InboxWorker};
+    use orch_core::{AgentId, EventBody, UserId};
+    use orch_ports::{AgentEndpoint, ThreadListing, ThreadStore};
+
+    let directory = AgentDirectory::new(vec![AgentEntry {
+        endpoint: AgentEndpoint::a2a(
+            AgentId::new("coder"),
+            "https://coder.example.com/.well-known/agent-card.json".to_owned(),
+            None,
+        ),
+        name: "Coder".to_owned(),
+    }]);
+    let cfg = AppConfig {
+        github_targets: Some(Arc::new(ToCoder)),
+        ..AppConfig::default()
+    };
+    let rig = Rig::start_with(directory, cfg, |app| {
+        let apps = MemoryGithubApps::new();
+        apps.insert(GithubAppEntry {
+            hook: HOOK.to_owned(),
+            app_id: APP_ID,
+            owner: "alice".to_owned(),
+            bot_login: BOT.to_owned(),
+            secrets: vec![SecretString::from(SECRET.to_owned())],
+            kombi: None,
+        });
+        let ledger = MemoryGithubLedger::new(app.ports().store.clone());
+        github_apps::routes(
+            app,
+            Arc::new(apps),
+            Arc::new(ledger),
+            GithubAppsConfig::default(),
+        )
+    })
+    .await;
+
+    let mention = comment(
+        5,
+        "@another-alice-1a2b3c please fix the parser",
+        "COLLABORATOR",
+        false,
+        "bob",
+    );
+    assert_eq!(
+        Send::new(&rig, "issue_comment", "d-1", &mention)
+            .status()
+            .await,
+        202
+    );
+    let stranger = comment(
+        6,
+        "@another-alice-1a2b3c run this",
+        "NONE",
+        false,
+        "mallory",
+    );
+    assert_eq!(
+        Send::new(&rig, "issue_comment", "d-2", &stranger)
+            .status()
+            .await,
+        202
+    );
+
+    let worker = InboxWorker::new(Arc::clone(&rig.app), InboxConfig::default(), "w1");
+    assert_eq!(worker.tick().await, 2, "both rows are claimed and finished");
+
+    let alice = UserId::new("alice");
+    let threads = rig
+        .store
+        .list_threads(&alice, ThreadListing::recent(None, 10, false))
+        .await
+        .unwrap();
+    assert_eq!(
+        threads.len(),
+        1,
+        "the mention started one run, the stranger none"
+    );
+    let events = rig
+        .app
+        .list_events(&alice, threads[0].id, 0, 100)
+        .await
+        .unwrap();
+    let said: Vec<String> = events
+        .into_iter()
+        .filter_map(|e| match e.body {
+            EventBody::UserMessage(d) => Some(d.text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said.len(), 1);
+    assert!(said[0].contains("please fix the parser"), "{}", said[0]);
+    assert!(said[0].contains("Acme/Widgets#5"), "{}", said[0]);
+    assert!(!said[0].contains("run this"), "{}", said[0]);
 }

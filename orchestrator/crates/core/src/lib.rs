@@ -298,5 +298,7 @@ pub use usage_record::{
     usage_change, usage_counted_through,
 };
 
+pub use verify::quote_untrusted;
+
 /// Timestamps are `jiff` instants everywhere (no `f64` time).
 pub use jiff::Timestamp;

@@ -1703,6 +1703,7 @@ fn project(
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
+        github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,
         auth: super::auth::AuthSettings::from_file(&c.auth),
@@ -4236,6 +4237,69 @@ webhooks:
             errors
                 .iter()
                 .any(|l| l.starts_with("webhooks.generic.secrets")),
+            "{errors:?}"
+        );
+    }
+
+    /// ADR 0136: the App webhook surface is mounted by its name, read from `webhooks.githubApps` with the conservative
+    /// defaults, and refused without the `provisioner` the registry is reached through.
+    #[cfg(feature = "surface-webhook-github-apps")]
+    #[test]
+    fn the_app_webhook_surface_reads_its_section_and_needs_the_provisioner() {
+        let pairs = [
+            ("ORCH_CONFIG_FILE", "/etc/orch/config.yaml"),
+            ("DATABASE_URL", "postgres://u:pw@db/orch"),
+            ("CODER_A2A_TOKEN", "tok-123"),
+            ("PLATFORM_CLIENT_SECRET", "hunter2-hunter2-hunter2"),
+        ];
+        let head = "\
+version: 1
+server: { surfaces: [agui, webhook-github-apps] }
+database: { url: { env: DATABASE_URL } }
+agents: { file: agents.yaml }
+auth:
+  mode: jwt
+  jwt: { issuer: 'https://idp.example/realms/main', audiences: [web], userClaim: sub }
+webhooks:
+  githubApps:
+    openbao: { address: 'https://bao.internal:8200', authRole: orch-hooks }
+    triggers: [OWNER, MEMBER]
+";
+        let provisioner = "\
+provisioner:
+  url: http://platform-api:8080
+  kinds: [coder]
+  forms:
+    coder: { kind: coder, model: { endpoint: main } }
+  credentials:
+    type: dev-oidc
+    tokenUrl: http://mock-oidc:8080/token
+    clientId: orchestrator
+    clientSecret: { env: PLATFORM_CLIENT_SECRET }
+    roles: [\"platform:agents.own\"]
+";
+        let loaded = load_file_only(&pairs, &format!("{head}{provisioner}")).unwrap();
+        let apps = loaded.config.github_apps.as_ref().unwrap();
+        assert_eq!(apps.route.triggers, ["OWNER", "MEMBER"]);
+        assert_eq!(apps.route.label, "kombi");
+        assert_eq!(apps.route.limits.starts_per_hour, 10);
+        assert_eq!(apps.openbao.mount, "secret");
+        assert_eq!(
+            apps.openbao.token_file,
+            "/var/run/secrets/kubernetes.io/serviceaccount/token"
+        );
+        assert!(
+            loaded
+                .config
+                .surfaces
+                .contains(&crate::config::Surface::WebhookGithubApps)
+        );
+        // The registry is the platform's: without `provisioner` the surface is refused, naming the key.
+        let errors = lines(load_file_only(&pairs, head));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.starts_with("webhooks.githubApps: needs the provisioner")),
             "{errors:?}"
         );
     }

@@ -7,6 +7,6 @@
 | `server.listen` | socket address, `0.0.0.0:8080` | `LISTEN_ADDR` |
 | `server.role` | `all` \| `control-plane` \| `worker`, `all` | `ORCH_ROLE` (kept as a process override) |
 | `server.instanceId` | string, `$HOSTNAME-<uuid>` | `ORCH_INSTANCE_ID` (kept as a process override) |
-| `server.surfaces` | list of `agui`, `mcp`, `thread-tools`, `webhook-generic`, `webhook-github`; `[agui]` | `ORCH_SURFACES` (a comma list) |
+| `server.surfaces` | list of `agui`, `mcp`, `thread-tools`, `webhook-generic`, `webhook-github`, `webhook-github-apps`; `[agui]` | `ORCH_SURFACES` (a comma list) |
 | `server.publicUrl` | origin, none; the address a link is shown under | `ORCH_PUBLIC_URL` |
 | `server.shutdownGraceSecs` | ≥ 1, `15` | `SHUTDOWN_GRACE_SECS` |
