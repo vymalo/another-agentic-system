@@ -63,6 +63,39 @@ impl TaskSettings {
     }
 }
 
+/// How the voice note task asks the model gateway (`tasks.transcription`): a message that carries a
+/// voice note is sent to the agent with the person's dictated words beside the file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranscriptionSettings {
+    /// The switch. `false`: no call is made, and the agent gets the file alone.
+    pub enabled: bool,
+    /// The endpoint to ask: a name of `models.endpoints`. A model that holds none of this name makes
+    /// the call a failure, which the agent is told in a note.
+    pub endpoint: String,
+    /// The speech model's name at the endpoint.
+    pub model: String,
+    /// The largest voice note that is transcribed, in bytes.
+    pub max_bytes: u64,
+    /// The longest voice note that is transcribed, in seconds.
+    pub max_seconds: u32,
+    /// The longest the call may take, whatever the adapter does: its own bound, not the endpoint's.
+    pub timeout: Duration,
+}
+
+impl Default for TranscriptionSettings {
+    /// On, at the endpoint `default` with `whisper-1`, 10 MiB, two minutes, a 90 second timeout.
+    fn default() -> Self {
+        TranscriptionSettings {
+            enabled: true,
+            endpoint: "default".to_owned(),
+            model: "whisper-1".to_owned(),
+            max_bytes: 10 * 1024 * 1024,
+            max_seconds: 120,
+            timeout: Duration::from_secs(90),
+        }
+    }
+}
+
 /// The public subset of the configuration, which the web reads from `GET /api/config` (ADR 0034).
 /// It is the `ui` section of the file with its effective values; nothing else of the file is ever
 /// in it, and no field of it is a secret.

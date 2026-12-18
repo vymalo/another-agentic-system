@@ -87,10 +87,10 @@ pub use types::{
     ServerAgentTls, ServerAgentVerify, ServerAgentVerifyRedis, ServerInternal, Sharing,
     SharingMode, SharingPublic, SharingRateLimit, SharingRateLimitBackend, Signup, SignupHook,
     SignupMode, SplitScope, Steps, SuggestionsTask, Surface, Tasks, ThreadTools, TitleTask,
-    ToolServer, ToolServerProtocol, ToolServerSigning, Ui, UrlRef, Usage, UsageModelPrice,
-    UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets, UserSecretsOpenbao, UserSecretsPg,
-    UserToolServers, UserToolServersEgress, UserToolServersOauth, WebhookGeneric, WebhookGithub,
-    WebhookGithubApps, Webhooks,
+    ToolServer, ToolServerProtocol, ToolServerSigning, TranscriptionTask, Ui, UrlRef, Usage,
+    UsageModelPrice, UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets,
+    UserSecretsOpenbao, UserSecretsPg, UserToolServers, UserToolServersEgress,
+    UserToolServersOauth, WebhookGeneric, WebhookGithub, WebhookGithubApps, Webhooks,
 };
 
 /// The version of the file's format this build reads.

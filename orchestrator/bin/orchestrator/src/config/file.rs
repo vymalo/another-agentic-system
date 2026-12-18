@@ -2094,7 +2094,22 @@ fn models_of(valid: &Validated) -> ModelsSettings {
             },
         );
     }
-    ModelsSettings { endpoints, tasks }
+    // the voice note task is on without a word of the file (`tasks.transcription`): its defaults
+    // apply, and a missing endpoint is a call that fails with a note, never a refused file
+    let voice = c.tasks.transcription.clone().unwrap_or_default();
+    let transcription = orch_app::TranscriptionSettings {
+        enabled: voice.enabled,
+        timeout: Duration::from_secs(voice.timeout_secs),
+        endpoint: voice.endpoint,
+        model: voice.model,
+        max_bytes: voice.max_bytes,
+        max_seconds: voice.max_seconds,
+    };
+    ModelsSettings {
+        endpoints,
+        tasks,
+        transcription,
+    }
 }
 
 /// The tool servers of the valid file, as far as the application knows them (ADR 0024): the public
@@ -3447,6 +3462,61 @@ auth:
             errors[0].starts_with("WEBHOOK_GITHUB_MAX_AGE_SECS is invalid"),
             "{errors:?}"
         );
+    }
+
+    #[test]
+    fn the_voice_note_task_is_on_without_a_word_of_the_file_and_the_file_changes_it() {
+        // absent: on, for the endpoint `default`, `whisper-1`, 10 MiB and two minutes, with its own 90 second timeout
+        let loaded = load_file_only(&base(), FILE).unwrap();
+        let t = &loaded.config.models.transcription;
+        assert!(t.enabled);
+        assert_eq!(
+            (t.endpoint.as_str(), t.model.as_str()),
+            ("default", "whisper-1")
+        );
+        assert_eq!((t.max_bytes, t.max_seconds), (10 * 1024 * 1024, 120));
+        assert_eq!(t.timeout.as_secs(), 90);
+        assert_eq!(loaded.config.app_config().transcription, *t);
+
+        // written: every key is read
+        let written = FILE.replace(
+            "  title: { endpoint: default, model: small-model }\n",
+            "  title: { endpoint: default, model: small-model }\n  transcription: { enabled: false, model: speech-2, maxBytes: 1000, maxSeconds: 30, timeoutSecs: 45 }\n",
+        );
+        assert_ne!(written, FILE);
+        let t = load_file_only(&base(), &written)
+            .unwrap()
+            .config
+            .models
+            .transcription;
+        assert!(!t.enabled);
+        assert_eq!(t.model, "speech-2");
+        assert_eq!((t.max_bytes, t.max_seconds), (1000, 30));
+        assert_eq!(t.timeout.as_secs(), 45);
+
+        // over the file's own ceilings, or naming an endpoint the file does not have, it is refused
+        for (bad, key) in [
+            ("{ maxBytes: 10485761 }", "tasks.transcription.maxBytes"),
+            ("{ maxSeconds: 601 }", "tasks.transcription.maxSeconds"),
+            ("{ timeoutSecs: 0 }", "tasks.transcription.timeoutSecs"),
+            ("{ timeoutSecs: 601 }", "tasks.transcription.timeoutSecs"),
+            ("{ endpoint: elsewhere }", "tasks.transcription.endpoint"),
+        ] {
+            let file = FILE.replace(
+                "  title: { endpoint: default, model: small-model }\n",
+                &format!(
+                    "  title: {{ endpoint: default, model: small-model }}\n  transcription: {bad}\n"
+                ),
+            );
+            let errors = lines(load_file_only(&base(), &file));
+            assert!(errors.iter().any(|l| l.contains(key)), "{key}: {errors:?}");
+        }
+        // switched off, the endpoint it names need not exist
+        let off = FILE.replace(
+            "  title: { endpoint: default, model: small-model }\n",
+            "  title: { endpoint: default, model: small-model }\n  transcription: { enabled: false, endpoint: elsewhere }\n",
+        );
+        assert!(load_file_only(&base(), &off).is_ok());
     }
 
     #[test]

@@ -26,6 +26,7 @@ mod tasks;
 mod teams;
 pub mod tier;
 mod user_tools;
+mod voice;
 mod workers;
 
 pub use app::ImportedThread;
@@ -130,7 +131,8 @@ pub use sharing::{
     SharingSettings, SharingStats,
 };
 pub use tasks::{
-    DEFAULT_LANGUAGES, PublicConfig, TaskSettings, UiHistory, UiSettings, WindowsSettings,
+    DEFAULT_LANGUAGES, PublicConfig, TaskSettings, TranscriptionSettings, UiHistory, UiSettings,
+    WindowsSettings,
 };
 pub use teams::TeamPresetRefusal;
 pub use tier::THREAD_TIER_KEY;
