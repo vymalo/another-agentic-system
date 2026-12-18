@@ -1,4 +1,4 @@
-//! `POST /github/apps/{hook}/webhook`: the webhooks of each person's GitHub App (ADR 0135).
+//! `POST /github/apps/{hook}/webhook`: the webhooks of each person's GitHub App (ADR 0136).
 //!
 //! One URL for each App: `{hook}` is the orchestrator's own random id, minted before the App's manifest is sent.
 //! The guard runs in this order, and answers before anything is written:
@@ -327,6 +327,9 @@ async fn accept<P: Ports>(
                 url: c.url.clone(),
                 owner: a.app.owner.clone(),
                 untrusted: c.untrusted.clone(),
+                head_sha: c.head_sha.clone(),
+                label: c.label.clone(),
+                kombi: a.app.kombi.clone(),
             }),
             correlation: Some(c.key.clone()),
         })

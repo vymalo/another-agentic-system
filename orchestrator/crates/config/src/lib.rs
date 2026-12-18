@@ -66,11 +66,11 @@ pub use types::{
     DEFAULT_SIGNUP_HOOK_TIMEOUT_MS, DEFAULT_SIGNUP_INVITE_DAYS, DEFAULT_SWEEP_INTERVAL_SECS,
     DEFAULT_TOOL_SERVER_TIMEOUT_SECS, DEFAULT_TOOL_SIGNING_TTL_SECS, DEFAULT_UPLOAD_TTL_SECS,
     DEFAULT_USAGE_RETENTION_MONTHS, DacPlaneProvisioner, Database, DatabasePool, DescriptionTask,
-    Dispatcher, DispatcherOrder, Endpoint, Environment, Gate, GateCi, GateSource,
-    INBOX_REDELIVERY_FLOOR_DAYS, Inbox, Jwt, KillSwitch, Language, Leaf, LeafSourceKind,
-    LeaseRateLimit, LeaseRateLimitBackend, LeaseRateLimitRedis, LimitAppliesTo, LimitOnExceed,
-    LimitResource, LimitRule, LimitWindow, Limits, Links, LinksGithub, Log, LogFormat,
-    MAX_ACCOUNT_KEEP_DAYS, MAX_EGRESS_PATTERNS, MAX_FILE_BYTES_LIMIT,
+    Dispatcher, DispatcherOrder, Endpoint, Environment, Gate, GateCi, GateSource, GithubAppsLimits,
+    GithubAppsOpenBao, GithubAssociation, INBOX_REDELIVERY_FLOOR_DAYS, Inbox, Jwt, KillSwitch,
+    Language, Leaf, LeafSourceKind, LeaseRateLimit, LeaseRateLimitBackend, LeaseRateLimitRedis,
+    LimitAppliesTo, LimitOnExceed, LimitResource, LimitRule, LimitWindow, Limits, Links,
+    LinksGithub, Log, LogFormat, MAX_ACCOUNT_KEEP_DAYS, MAX_EGRESS_PATTERNS, MAX_FILE_BYTES_LIMIT,
     MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS, MAX_GITHUB_LEASE_TTL_SECS,
     MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PER_JOB_BYTES_LIMIT,
     MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
@@ -90,7 +90,7 @@ pub use types::{
     ToolServer, ToolServerProtocol, ToolServerSigning, Ui, UrlRef, Usage, UsageModelPrice,
     UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets, UserSecretsOpenbao, UserSecretsPg,
     UserToolServers, UserToolServersEgress, UserToolServersOauth, WebhookGeneric, WebhookGithub,
-    Webhooks,
+    WebhookGithubApps, Webhooks,
 };
 
 /// The version of the file's format this build reads.

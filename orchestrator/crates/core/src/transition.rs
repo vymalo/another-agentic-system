@@ -3318,6 +3318,25 @@ fn agent_input(
         AgentUpdate::UsageRejected(_) => Ok((state, vec![])),
         // counted by the application before the core; a core that is handed one changes nothing
         AgentUpdate::TierRejected => Ok((state, vec![])),
+        // a run that waits in the model's queue says so in the log; the state, the job and the
+        // delegation are as they were. Nothing runs in any other state, so nothing waits.
+        AgentUpdate::ModelBusy { retry_after_secs } => match state {
+            ThreadState::Queued | ThreadState::Working => Ok((
+                state,
+                vec![append(
+                    Actor::system(),
+                    EventBody::RunLimited(crate::run_limit::RunLimitedData::model_busy(
+                        *retry_after_secs,
+                    )),
+                )],
+            )),
+            ThreadState::Blocked
+            | ThreadState::Verifying
+            | ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
+        },
         // the dispatcher hands sessions to the application, which writes the events through
         // `Input::ChildSession`; a core that is handed them here changes nothing
         AgentUpdate::ChildSessions(_) | AgentUpdate::ChildSessionsRejected(_) => {

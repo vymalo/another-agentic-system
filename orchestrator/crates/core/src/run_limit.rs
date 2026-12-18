@@ -16,6 +16,11 @@ pub enum RunLimitAction {
     Deferred,
     /// The run crossed the limit and was stopped at the next safe point.
     Stopped,
+    /// The run is working and waits in the model's queue: the model answered busy (HTTP 429, a wait
+    /// asked for), and the agent tries again after it. Nothing is held and nothing stops: the run
+    /// goes on by itself. [`RunLimitedData::code`] and [`RunLimitedData::limit`] are `model_busy`,
+    /// the counts are 0 and [`RunLimitedData::retry_after_secs`] is the wait the agent reports.
+    Waiting,
 }
 
 /// `data` of a `run_limited` event: which limit held the run, how far the person was, and when it turns.
@@ -36,6 +41,29 @@ pub struct RunLimitedData {
     /// send again. Absent when no moment is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<Timestamp>,
+    /// For `waiting`: the seconds the model asked the agent to wait, as the agent reported them,
+    /// when it did. The log has no clock of its own, so the moment is the event's time plus these
+    /// seconds, which the projection says as `until`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_secs: Option<u32>,
+}
+
+/// The code and the limit name of a wait on a busy model.
+pub const MODEL_BUSY: &str = "model_busy";
+
+impl RunLimitedData {
+    /// The wait on a busy model, with the seconds the agent said, when it said.
+    pub fn model_busy(retry_after_secs: Option<u32>) -> Self {
+        RunLimitedData {
+            action: RunLimitAction::Waiting,
+            code: MODEL_BUSY.to_owned(),
+            limit: MODEL_BUSY.to_owned(),
+            in_use: 0,
+            max: 0,
+            until: None,
+            retry_after_secs,
+        }
+    }
 }
 
 /// A run to start at `until`, because the person is over a `pause` rule now.
@@ -63,6 +91,7 @@ impl Deferral {
             in_use: self.in_use,
             max: self.max,
             until: Some(self.until),
+            retry_after_secs: None,
         }
     }
 }
@@ -114,6 +143,7 @@ impl StopFacts {
             in_use: self.in_use,
             max: self.max,
             until: self.until,
+            retry_after_secs: None,
         }
     }
 }
@@ -121,6 +151,12 @@ impl StopFacts {
 /// The message the person reads for a run held by a limit.
 pub fn message(data: &RunLimitedData) -> String {
     match (data.action, data.until) {
+        (RunLimitAction::Waiting, _) => match data.retry_after_secs {
+            Some(secs) => format!(
+                "Busy, you're in the queue: the model answers again in about {secs} seconds."
+            ),
+            None => "Busy, you're in the queue.".to_owned(),
+        },
         (RunLimitAction::Deferred, Some(until)) => format!(
             "You are over a limit ({}): this message waits, and the run starts at {until}.",
             data.limit

@@ -1,4 +1,4 @@
-//! What an App delivery means: which thread it is about, and what to do about it (ADR 0135, `events.md` and
+//! What an App delivery means: which thread it is about, and what to do about it (ADR 0136, `events.md` and
 //! `safety.md`). Pure: no I/O, so each row of the table is a unit test.
 //!
 //! Nothing here believes the text. The typed part (`key`, repository, number, login, association, link) is read
@@ -23,6 +23,10 @@ pub(crate) struct Classified {
     pub(crate) untrusted: Option<UntrustedText>,
     /// The payload's own date, for the age limit.
     pub(crate) dated: Option<String>,
+    /// The pull request's head commit, where the payload has one.
+    pub(crate) head_sha: Option<String>,
+    /// The label that was added, where the event is a labelling.
+    pub(crate) label: Option<String>,
 }
 
 /// The result of reading a delivery.
@@ -142,6 +146,10 @@ pub(crate) fn classify(event: &str, v: &Value, ctx: &Ctx<'_>) -> Class {
             action: action.map(str::to_owned),
             untrusted,
             dated: dated.map(str::to_owned),
+            head_sha: s(v, "/pull_request/head/sha").map(str::to_owned),
+            label: (event == "issues" && action == Some("labeled"))
+                .then(|| s(v, "/label/name").map(str::to_owned))
+                .flatten(),
         }))
     };
 

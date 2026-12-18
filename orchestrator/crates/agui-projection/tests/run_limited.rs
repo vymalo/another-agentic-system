@@ -43,6 +43,7 @@ fn limited(seq: i64, action: RunLimitAction, code: &str) -> Event {
             in_use: 150,
             max: 100,
             until: Some("2027-01-01T00:00:00Z".parse().unwrap()),
+            retry_after_secs: None,
         }),
     )
 }
@@ -172,6 +173,68 @@ fn a_run_a_limit_stopped_ends_with_the_limits_error_and_not_as_a_stop() {
     let frames = project(&[user(1, "go"), working(2), thread(3, ThreadState::Cancelled)]);
     assert!(
         !lines(&frames).last().unwrap().starts_with("RUN_ERROR"),
+        "{:#?}",
+        lines(&frames)
+    );
+}
+
+// ---- a busy model: a wait in the model's queue (`waiting`), mid-run ----
+
+fn waiting(seq: i64, secs: Option<u32>) -> Event {
+    ev(
+        seq,
+        Actor::system(),
+        EventBody::RunLimited(RunLimitedData {
+            action: RunLimitAction::Waiting,
+            code: "model_busy".to_owned(),
+            limit: "model_busy".to_owned(),
+            in_use: 0,
+            max: 0,
+            until: None,
+            retry_after_secs: secs,
+        }),
+    )
+}
+
+#[test]
+fn a_busy_model_is_a_limit_activity_that_says_when_to_look_again() {
+    let frames = project(&[user(1, "go"), working(2), waiting(3, Some(30))]);
+    let cards = activities(&frames, "vymalo.limit");
+    assert_eq!(cards.len(), 1, "{:#?}", lines(&frames));
+    assert_eq!(cards[0]["action"], "waiting");
+    assert_eq!(cards[0]["code"], "model_busy");
+    assert_eq!(cards[0]["limit"], "model_busy");
+    assert_eq!(cards[0]["retryAfterSecs"], 30);
+    // the event's own time (seq 3) and the seconds
+    assert_eq!(
+        cards[0]["until"],
+        Timestamp::from_second(1_800_000_033).unwrap().to_string()
+    );
+    assert_eq!(
+        cards[0]["message"],
+        "Busy, you're in the queue: the model answers again in about 30 seconds."
+    );
+}
+
+#[test]
+fn a_wait_with_no_seconds_has_no_end_and_defers_nothing() {
+    let frames = project(&[user(1, "go"), working(2), waiting(3, None)]);
+    let cards = activities(&frames, "vymalo.limit");
+    assert_eq!(cards[0]["action"], "waiting");
+    assert!(cards[0].get("retryAfterSecs").is_none());
+    assert!(cards[0].get("until").is_none());
+    // the thread is working, not waiting for a window: no snapshot says it starts later
+    for snapshot in snapshots(&frames) {
+        assert!(
+            snapshot["thread"].get("deferredUntil").is_none(),
+            "{snapshot}"
+        );
+    }
+    // and the run is still open
+    assert!(
+        !lines(&frames)
+            .iter()
+            .any(|l| l.starts_with("RUN_FINISHED") || l.starts_with("RUN_ERROR")),
         "{:#?}",
         lines(&frames)
     );

@@ -1102,6 +1102,93 @@
       ],
       "type": "string"
     },
+    "GithubAppsLimits": {
+      "additionalProperties": false,
+      "description": "The hourly limits of one App (ADR 0136, `safety.md`), counted from stored rows when a delivery arrives.",
+      "properties": {
+        "deliveriesPerHour": {
+          "default": 600,
+          "description": "Deliveries one App acts on in an hour, at least 1 (default 600); past it work is kept as a notification only.",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "startsPerHour": {
+          "default": 10,
+          "description": "Runs one App starts in an hour, at least 1 (default 10).",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "startsPerSenderPerHour": {
+          "default": 3,
+          "description": "Runs one sender starts on one App in an hour, at least 1 (default 3).",
+          "format": "uint32",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "GithubAppsOpenBao": {
+      "additionalProperties": false,
+      "description": "OpenBao, as the App webhook reader sees it: a login over the pod's service account, and a read.",
+      "properties": {
+        "address": {
+          "description": "OpenBao's address: an `http` or `https` URL with a host and no user name, password, query or fragment.",
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+        },
+        "authRole": {
+          "description": "The role the pod logs in as. It carries the read-only policy of `crates/github-apps/docs/openbao-policy.md` and no other.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "caFile": {
+          "description": "A file of PEM certificates OpenBao's certificate is checked against, besides the system's roots. Relative to the configuration file's directory, read at startup.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kubernetesMount": {
+          "default": "kubernetes",
+          "description": "The Kubernetes auth method's mount (default `kubernetes`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "mount": {
+          "default": "secret",
+          "description": "The KV v2 mount (default `secret`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "serviceAccountTokenFile": {
+          "description": "The file the pod's service-account token is read from, at each login (default `/var/run/secrets/kubernetes.io/serviceaccount/token`).",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "address",
+        "authRole"
+      ],
+      "type": "object"
+    },
+    "GithubAssociation": {
+      "description": "Who may start work from GitHub: the `author_association` of the payload (ADR 0136, `safety.md`).",
+      "enum": [
+        "OWNER",
+        "MEMBER",
+        "COLLABORATOR",
+        "CONTRIBUTOR"
+      ],
+      "type": "string"
+    },
     "Inbox": {
       "additionalProperties": false,
       "description": "The inbox worker.",
@@ -2675,13 +2762,14 @@
       "type": "object"
     },
     "Surface": {
-      "description": "An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`: `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`).",
+      "description": "An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`: `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`). `webhook-github-apps`: `POST /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (needs `webhooks.githubApps` and `provisioner`, ADR 0136).",
       "enum": [
         "agui",
         "mcp",
         "thread-tools",
         "webhook-generic",
-        "webhook-github"
+        "webhook-github",
+        "webhook-github-apps"
       ],
       "type": "string"
     },
@@ -3333,6 +3421,93 @@
       ],
       "type": "object"
     },
+    "WebhookGithubApps": {
+      "additionalProperties": false,
+      "description": "The webhooks of the GitHub Apps of the people (ADR 0136). Every default is the most conservative choice.",
+      "properties": {
+        "bodyLimitBytes": {
+          "default": 5242880,
+          "description": "The most bytes of a delivery, 1 KiB to 25 MiB (default 5242880, GitHub's own limit).",
+          "format": "uint64",
+          "maximum": 26214400,
+          "minimum": 1024,
+          "type": "integer"
+        },
+        "defaultAgent": {
+          "default": "coder",
+          "description": "Where an event goes when the App is the person's and no label names a Kombi: an agent id (default `coder`, the agent the deployment provisions).",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "label": {
+          "default": "kombi",
+          "description": "The label that starts a run, and the prefix of `<label>:<name>`, which picks one of the person's Kombis (default `kombi`). Lower-case letters, digits and `-`.",
+          "maxLength": 40,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limits": {
+          "$ref": "#/$defs/GithubAppsLimits",
+          "default": {
+            "deliveriesPerHour": 600,
+            "startsPerHour": 10,
+            "startsPerSenderPerHour": 3
+          },
+          "description": "The hourly limits."
+        },
+        "maxAgeSecs": {
+          "default": 259200,
+          "description": "Seconds old the event's own date may be, 60 to 2592000 (default 259200, three days: GitHub's redelivery window).",
+          "format": "uint64",
+          "maximum": 2592000,
+          "minimum": 60,
+          "type": "integer"
+        },
+        "mention": {
+          "default": true,
+          "description": "Whether a mention of the App's bot starts a run (default true).",
+          "type": "boolean"
+        },
+        "openbao": {
+          "$ref": "#/$defs/GithubAppsOpenBao",
+          "description": "OpenBao, where the App's webhook secret is read."
+        },
+        "readTimeoutSecs": {
+          "default": 10,
+          "description": "Seconds a delivery may take to arrive and be answered, 1 to 60 (default 10, GitHub's own limit).",
+          "format": "uint64",
+          "maximum": 60,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "secretsPath": {
+          "default": "github-apps",
+          "description": "Where the platform wrote each App's secrets in OpenBao's KV v2 (default `github-apps`): a path the registry names that is not under it is refused. The orchestrator **reads** here and never writes.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "triggers": {
+          "default": [
+            "OWNER",
+            "MEMBER",
+            "COLLABORATOR"
+          ],
+          "description": "Who may start work, by the `author_association` of the payload, at least one (default `OWNER`, `MEMBER`, `COLLABORATOR`).",
+          "items": {
+            "$ref": "#/$defs/GithubAssociation"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "openbao"
+      ],
+      "type": "object"
+    },
     "Webhooks": {
       "additionalProperties": false,
       "description": "The webhook surfaces.",
@@ -3344,6 +3519,10 @@
         "github": {
           "$ref": "#/$defs/WebhookGithub",
           "description": "`POST /webhooks/github`. Required when the surface `webhook-github` is mounted by a role that serves routes."
+        },
+        "githubApps": {
+          "$ref": "#/$defs/WebhookGithubApps",
+          "description": "`POST /github/apps/{hook}/webhook`, the webhooks of each person's GitHub App (ADR 0136). Required when the surface `webhook-github-apps` is mounted by a role that serves routes; it also needs `provisioner` (the platform's registry finds the App of a hook)."
         }
       },
       "type": "object"

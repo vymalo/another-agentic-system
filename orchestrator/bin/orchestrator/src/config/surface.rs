@@ -27,6 +27,10 @@ pub enum Surface {
     /// `POST /webhooks/github` (`orch-surface-webhook`): GitHub's own `check_run` and
     /// `workflow_run` deliveries, a machine route guarded by `X-Hub-Signature-256` (ADR 0017).
     WebhookGithub,
+    /// `POST /github/apps/{hook}/webhook` (`orch-surface-webhook`): the webhooks of each person's GitHub App,
+    /// a machine route guarded by the App's own secret (ADR 0136). Needs `provisioner` and
+    /// `webhooks.githubApps`.
+    WebhookGithubApps,
 }
 
 /// A surface name that used to exist. Asking for one is a [`ConfigError::RemovedSurface`], not an
@@ -73,6 +77,7 @@ impl Surface {
         Surface::ThreadTools,
         Surface::WebhookGeneric,
         Surface::WebhookGithub,
+        Surface::WebhookGithubApps,
     ];
 
     /// The name used in `ORCH_SURFACES`.
@@ -83,6 +88,7 @@ impl Surface {
             Surface::ThreadTools => "thread-tools",
             Surface::WebhookGeneric => "webhook-generic",
             Surface::WebhookGithub => "webhook-github",
+            Surface::WebhookGithubApps => "webhook-github-apps",
         }
     }
 
@@ -93,6 +99,7 @@ impl Surface {
             Surface::Mcp => "surface-mcp",
             Surface::ThreadTools => "surface-thread-tools",
             Surface::WebhookGeneric | Surface::WebhookGithub => "surface-webhook",
+            Surface::WebhookGithubApps => "surface-webhook-github-apps",
         }
     }
 
@@ -103,6 +110,7 @@ impl Surface {
             Surface::Mcp => cfg!(feature = "surface-mcp"),
             Surface::ThreadTools => cfg!(feature = "surface-thread-tools"),
             Surface::WebhookGeneric | Surface::WebhookGithub => cfg!(feature = "surface-webhook"),
+            Surface::WebhookGithubApps => cfg!(feature = "surface-webhook-github-apps"),
         }
     }
 

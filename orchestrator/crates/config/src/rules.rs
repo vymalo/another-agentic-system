@@ -32,7 +32,7 @@ use crate::types::{
     MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
     Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
     RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Signup, Surface,
-    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers,
+    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -160,6 +160,9 @@ pub struct Secrets {
     /// `provisioner.credentials.serverCaFile` (`openbao-pki`), read: the PEM text of the
     /// certificates the platform's listener is checked against.
     pub provisioner_server_ca: Option<Secret>,
+    /// `webhooks.githubApps.openbao.caFile`, read: the PEM text of the certificates OpenBao's certificate is
+    /// checked against. `None` without the file, and for a process that serves no routes.
+    pub github_apps_openbao_ca: Option<Secret>,
 }
 
 /// One key of `person.signing.keys`, resolved. `Debug` shows the reference, never the key.
@@ -872,16 +875,30 @@ impl Checker<'_> {
             );
         }
 
+        if mounts(Surface::WebhookGithubApps) && serves {
+            match &cfg.webhooks.github_apps {
+                None => self.invalid(
+                    "webhooks.githubApps",
+                    "required when server.surfaces mounts webhook-github-apps",
+                ),
+                Some(section) => self.github_apps(cfg, section),
+            }
+        }
+
         // retention.inboxDays (ADR 0094, decision 5): an age shorter than the redelivery window of an
         // enabled sender would turn a late redelivery into a new message, so it is a startup error
         if let RetentionAge::Days(days) = cfg.retention.inbox_days
             && days < INBOX_REDELIVERY_FLOOR_DAYS
         {
-            let senders: Vec<&str> = [Surface::WebhookGithub, Surface::WebhookGeneric]
-                .into_iter()
-                .filter(|s| mounts(*s))
-                .map(Surface::as_str)
-                .collect();
+            let senders: Vec<&str> = [
+                Surface::WebhookGithub,
+                Surface::WebhookGithubApps,
+                Surface::WebhookGeneric,
+            ]
+            .into_iter()
+            .filter(|s| mounts(*s))
+            .map(Surface::as_str)
+            .collect();
             if !senders.is_empty() {
                 self.invalid(
                     "retention.inboxDays",
@@ -2536,6 +2553,14 @@ impl Checker<'_> {
                 ),
                 None => (None, None, None),
             };
+        let github_apps_openbao_ca = match &cfg.webhooks.github_apps {
+            Some(section) if serves && surfaces.contains(&Surface::WebhookGithubApps) => self
+                .pem_file(
+                    section.openbao.ca_file.as_deref(),
+                    "webhooks.githubApps.openbao.caFile",
+                ),
+            _ => None,
+        };
         Some(Secrets {
             database_url: database_url?,
             database_direct_url,
@@ -2571,6 +2596,7 @@ impl Checker<'_> {
             provisioner_client_secret,
             provisioner_openbao_ca,
             provisioner_server_ca,
+            github_apps_openbao_ca,
         })
     }
 
@@ -2586,6 +2612,92 @@ impl Checker<'_> {
                 "the file holds no PEM certificate (-----BEGIN CERTIFICATE-----)",
             );
             None
+        }
+    }
+
+    /// `webhooks.githubApps` (ADR 0136): the platform's registry is reached through `provisioner`, OpenBao is a
+    /// URL the reader can use, and every name is one a path and a label can hold.
+    fn github_apps(&mut self, cfg: &Config, section: &WebhookGithubApps) {
+        const AT: &str = "webhooks.githubApps";
+        if cfg.provisioner.is_none() {
+            self.invalid(
+                AT,
+                "needs the provisioner section: the platform's registry finds the App of a hook through it",
+            );
+        }
+        let name = |s: &str| {
+            !s.is_empty()
+                && s.len() <= 128
+                && s.split('/').all(|p| {
+                    !p.is_empty()
+                        && p != "."
+                        && p != ".."
+                        && p.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                })
+        };
+        if !name(&section.secrets_path) {
+            self.invalid(
+                format!("{AT}.secretsPath"),
+                "not a path of letters, digits, `-`, `_` and `.` joined by `/`",
+            );
+        }
+        for (key, value) in [
+            ("openbao.mount", &section.openbao.mount),
+            ("openbao.kubernetesMount", &section.openbao.kubernetes_mount),
+            ("openbao.authRole", &section.openbao.auth_role),
+        ] {
+            if !name(value) {
+                self.invalid(
+                    format!("{AT}.{key}"),
+                    "not a name of letters, digits, `-`, `_` and `.`",
+                );
+            }
+        }
+        let url_ok = url::Url::parse(section.openbao.address.trim()).is_ok_and(|u| {
+            matches!(u.scheme(), "http" | "https")
+                && u.host_str().is_some()
+                && u.username().is_empty()
+                && u.password().is_none()
+                && u.query().is_none()
+                && u.fragment().is_none()
+        });
+        if !url_ok {
+            self.invalid(
+                format!("{AT}.openbao.address"),
+                "not an absolute http or https URL with a host, and no user name, password, query or fragment",
+            );
+        }
+        let label_ok = !section.label.is_empty()
+            && section.label.len() <= 40
+            && section
+                .label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !label_ok {
+            self.invalid(
+                format!("{AT}.label"),
+                "lower-case letters, digits and `-`, 1 to 40",
+            );
+        }
+        if !is_agent_id(&section.default_agent) {
+            self.invalid(
+                format!("{AT}.defaultAgent"),
+                "not an agent id (lower-case letters, digits and `-`, starting with a letter or digit)",
+            );
+        }
+        let mut seen = Vec::new();
+        for (i, t) in section.triggers.iter().enumerate() {
+            if seen.contains(t) {
+                self.invalid(format!("{AT}.triggers[{i}]"), "listed twice");
+            }
+            seen.push(*t);
+        }
+        if section.limits.starts_per_sender_per_hour > section.limits.starts_per_hour {
+            self.invalid(
+                format!("{AT}.limits.startsPerSenderPerHour"),
+                "more than startsPerHour: the App's limit would always come first",
+            );
         }
     }
 

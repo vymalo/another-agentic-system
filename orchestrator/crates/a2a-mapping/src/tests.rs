@@ -27,6 +27,7 @@ use crate::usage::{usage_totals, wants_task_read, wants_usage_totals};
 
 mod a2ui;
 mod answer;
+mod busy;
 mod reasoning;
 mod sessions;
 mod steps;
