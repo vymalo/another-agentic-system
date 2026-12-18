@@ -1163,3 +1163,80 @@ impl CloudAgents for PlatformProvisioner {
         Err(cloud_error(raced()))
     }
 }
+
+/// The platform's registry of GitHub Apps (ADR 0131 decision 8, ADR 0135), over `GET /v1/github-apps/by-hook/{hook}`:
+/// read only, with the same identity as every other call. The answer is the platform's `AppRecord`: ids, a slug,
+/// the person, the scope and the path of the App's secrets. It holds no secret.
+impl orch_ports::GithubAppDirectory for PlatformProvisioner {
+    fn find_by_hook<'a>(
+        &'a self,
+        hook: &'a str,
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<Option<orch_ports::GithubAppRecord>, orch_ports::GithubAppsError>,
+    > {
+        use orch_ports::{GithubAppRecord, GithubAppsError};
+        let failed = |what: &str| GithubAppsError(format!("the platform's App registry: {what}"));
+        Box::pin(async move {
+            // A hook is what the route's path allows: nothing else is put in a URL.
+            let ok = !hook.is_empty()
+                && hook.len() <= 64
+                && hook
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+            if !ok {
+                return Ok(None);
+            }
+            let mut url = self.base.clone();
+            url.path_segments_mut()
+                .map_err(|()| failed("the platform URL cannot take a path"))?
+                .pop_if_empty()
+                .extend(["v1", "github-apps", "by-hook", hook]);
+            let response = self
+                .send(Method::GET, url, &[], None)
+                .await
+                .map_err(|_| failed("it did not answer"))?;
+            match response.status() {
+                StatusCode::OK => {
+                    let body: Value = response
+                        .json()
+                        .await
+                        .map_err(|_| failed("the answer is not JSON"))?;
+                    let text = |k: &str| body.get(k).and_then(Value::as_str);
+                    let (Some(hook), Some(app_id), Some(person), Some(slug), Some(path)) = (
+                        text("hook"),
+                        body.get("appId").and_then(Value::as_u64),
+                        text("person"),
+                        text("slug"),
+                        text("secretPath"),
+                    ) else {
+                        return Err(failed("the answer is not an App record"));
+                    };
+                    let kombi = match body.pointer("/scope/kind").and_then(Value::as_str) {
+                        Some("person") => None,
+                        Some("kombi") => Some(
+                            body.pointer("/scope/kombi")
+                                .and_then(Value::as_str)
+                                .ok_or_else(|| failed("a Kombi's App names no Kombi"))?
+                                .to_owned(),
+                        ),
+                        _ => return Err(failed("the scope is neither a person's nor a Kombi's")),
+                    };
+                    Ok(Some(GithubAppRecord {
+                        hook: hook.to_owned(),
+                        app_id,
+                        person: person.to_owned(),
+                        kombi,
+                        slug: slug.to_owned(),
+                        secret_path: path.to_owned(),
+                    }))
+                }
+                StatusCode::NOT_FOUND => Ok(None),
+                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+                    Err(failed("it refused the orchestrator"))
+                }
+                _ => Err(failed("it answered a failure")),
+            }
+        })
+    }
+}

@@ -1,0 +1,30 @@
+[package]
+name = "orch-github-apps"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The GithubAppRegistry of the App webhook surface (ADR 0135): the hook found in the platform's registry, the App's webhook secrets read from OpenBao (read only), cached for a minute; and the GithubTargets that say which Kombi an event is for."
+readme = "README.md"
+
+[dependencies]
+orch-core.workspace = true
+orch-ports.workspace = true
+futures.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["fs", "macros", "net", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[lints]
+workspace = true

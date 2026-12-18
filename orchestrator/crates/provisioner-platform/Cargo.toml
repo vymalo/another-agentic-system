@@ -11,6 +11,7 @@ readme = "README.md"
 [dependencies]
 orch-cell.workspace = true
 base64.workspace = true
+futures.workspace = true
 orch-core.workspace = true
 orch-ports.workspace = true
 reqwest.workspace = true
