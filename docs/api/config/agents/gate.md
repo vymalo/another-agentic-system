@@ -1,6 +1,6 @@
 # Every key: gate
 
-The deployment's layer of the verification gate ([ADR 0018](../../../architecture/09-architecture-decisions.md)), with the member names of an agent entry's `gate` in the agents file, plus the keys only a deployment has.
+The deployment's layer of the verification gate ([ADR 0018](../../../architecture/09-architecture-decisions.md)). It has the member names of an agent entry's `gate` in the agents file, plus the keys only a deployment has.
 
 | Key | Type, default | Replaces |
 |---|---|---|
