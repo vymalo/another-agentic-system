@@ -232,6 +232,14 @@ spec:
               - key: context7-api-key
                 path: context7-api-key
               {{- end }}
+              {{- if include "agentic.links.github" . }}
+              - key: links-github-client-secret
+                path: links-github-client-secret
+              {{- if eq (include "agentic.links.backend" .) "redis" }}
+              - key: links-github-lease-redis-url
+                path: links-github-lease-redis-url
+              {{- end }}
+              {{- end }}
               {{- if include "agentic.sharing" . }}
               - key: sharing-secret
                 path: sharing-secret

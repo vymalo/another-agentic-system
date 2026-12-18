@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.47.0](https://github.com/vymalo/another-agentic-system/compare/v0.46.2...v0.47.0) (2026-12-18)
+
+
+### Features
+
+* **chart:** render the GitHub link and lease config (orchestrator.links.github) ([#1139](https://github.com/vymalo/another-agentic-system/issues/1139)) ([fdb651a](https://github.com/vymalo/another-agentic-system/commit/fdb651a642cad60afd88dda8bde264fcd2483ead))
+
+
+### Documentation
+
+* **api:** cut 20 extension and team API pages to 400 tokens or fewer ([#1136](https://github.com/vymalo/another-agentic-system/issues/1136)) ([7811ba4](https://github.com/vymalo/another-agentic-system/commit/7811ba4c679c1669cbf1248e5ca349e75c4812bf))
+
 ## [0.46.2](https://github.com/vymalo/another-agentic-system/compare/v0.46.1...v0.46.2) (2026-12-18)
 
 

@@ -9,7 +9,7 @@ dev/team-lead-e2e.sh
 It saves the preset `lead-reads` (lead `lead` on `team-lead`, member `helper`) and sends two messages:
 
 1. `[mock:team-read]`: the lead calls `read_thread` 30 times with `include: "steps"`, one a turn (two `agent_step` events each, so over 60 events). It says how many times, and the thread ends `done`.
-2. `[mock:team-summary]`: the lead calls `read_thread` with `include: "summary"`. With 50 or more events the orchestrator asks its `description` model ("Mock thread description."). It writes a `team_summary` event from event 1 to the last multiple of 50, and the lead repeats it ([the summary](../../api/team-reading-v1.md#the-summary)).
+2. `[mock:team-summary]`: the lead calls `read_thread` with `include: "summary"`. With 50 or more events the orchestrator asks its `description` model ("Mock thread description."). It writes a `team_summary` event from event 1 to the last multiple of 50, and the lead repeats it ([the summary](../../api/team-reading-v1/summary.md)).
 
 The script reads the model's journal to check each result went back to the lead. By hand:
 

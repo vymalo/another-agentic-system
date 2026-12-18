@@ -1,5 +1,5 @@
 -- The `idle` notification kind (the owner's decision of 2026-12-18, Q186): the SQLite form of
--- `store-postgres/migrations/0080_notification_idle.sql`, which has the reasons.
+-- `store-postgres/migrations/0082_notification_idle.sql`, which has the reasons.
 --
 -- SQLite cannot change a CHECK in place, so `notifications` is rebuilt the documented way: the new
 -- table is the old one with `idle` in the kind CHECK and the columns in the same order, the rows

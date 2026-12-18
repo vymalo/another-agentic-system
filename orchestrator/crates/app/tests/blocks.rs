@@ -713,7 +713,7 @@ async fn a_slot_that_came_due_while_blocked_is_not_fired_late_after_the_lift() {
 }
 
 #[tokio::test]
-async fn a_slot_before_the_block_still_fires_once_late_and_a_one_time_slot_in_a_block_is_spent() {
+async fn a_slot_before_the_block_still_fires_once_late_and_a_one_time_slot_in_a_block_is_missed() {
     let w = World::new();
     let store = MemoryPersonBlocks::new();
     let on = app(&w, Some(&store));
@@ -751,6 +751,18 @@ async fn a_slot_before_the_block_still_fires_once_late_and_a_one_time_slot_in_a_
     on.fire_due_schedules(at + hour * 2, 10).await;
     let spent = on.get_schedule(&ben, &once.id).await.unwrap();
     assert_eq!((spent.next_due, spent.thread), (None, None));
+    // and it says why it never ran
+    assert!(
+        matches!(
+            spent.state,
+            orch_core::ScheduleState::Stopped {
+                reason: orch_core::StoppedReason::Missed,
+                ..
+            }
+        ),
+        "{:?}",
+        spent.state
+    );
 }
 
 /// How many `pause` and how many `resume` calls reached the agent.

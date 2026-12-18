@@ -154,14 +154,34 @@ impl ScheduleStore for MemoryStore {
         }))
     }
 
+    async fn begin_firing(
+        &self,
+        id: &ScheduleId,
+        now: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            if !shelf.rows.get(id).is_some_and(|s| s.state.is_active()) {
+                return false;
+            }
+            let lease = now.checked_add(FIRING_LEASE).unwrap_or(now);
+            shelf.in_flight.insert(id.clone(), lease);
+            true
+        }))
+    }
+
     async fn spend_unfired(
         &self,
         id: &ScheduleId,
         armed: Timestamp,
+        at: Timestamp,
     ) -> Result<bool, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| match shelf.rows.get_mut(id) {
             Some(row) if row.state.is_active() && row.next_due == Some(armed) => {
                 row.next_due = None;
+                row.state = ScheduleState::Stopped {
+                    reason: StoppedReason::Missed,
+                    at,
+                };
                 true
             }
             _ => false,
@@ -280,6 +300,7 @@ impl ScheduleStore for MemoryStore {
         id: &ScheduleId,
         armed: Timestamp,
         next: Option<Timestamp>,
+        at: Timestamp,
     ) -> Result<Option<Schedule>, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
             let row = shelf.rows.get_mut(id)?;
@@ -287,6 +308,12 @@ impl ScheduleStore for MemoryStore {
                 return None;
             }
             row.next_due = next;
+            if next.is_none() {
+                row.state = ScheduleState::Stopped {
+                    reason: StoppedReason::Missed,
+                    at,
+                };
+            }
             Some(row.clone())
         }))
     }

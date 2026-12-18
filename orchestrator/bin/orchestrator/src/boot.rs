@@ -1024,6 +1024,19 @@ async fn lease_limiter(cfg: &Config, store: &PgStore) -> anyhow::Result<LeaseLim
     })
 }
 
+/// The store of the public routes' request buckets (`sharing.rateLimit.backend`, sys#1084): `None` is the memory of each
+/// process, which the limiter builds itself; `postgres` is the orchestrator's own pool, shared by every replica.
+fn public_limit_store(cfg: &Config, store: &PgStore) -> Option<orch_api::PublicLimitStore> {
+    match cfg.public_limit_backend {
+        orch_config::SharingRateLimitBackend::Memory => None,
+        orch_config::SharingRateLimitBackend::Postgres => {
+            Some(orch_api::PublicLimitStore::new(Arc::new(
+                orch_store_postgres::PgRateLimiter::from_pool(store.pool().clone()),
+            )))
+        }
+    }
+}
+
 /// The agents' listener and its router (ADR 0122), when the configuration has
 /// `server.agentListener` and this role serves routes: the thread-tools endpoint and **nothing
 /// else** — no resource API, no probe and no identity layer, so a stamp sent here is never read.
@@ -1293,6 +1306,7 @@ fn control_plane_router(
     app: &Arc<App<Stack>>,
     bound: SocketAddr,
     lease_limiter: &LeaseLimiter,
+    public_limit_store: Option<orch_api::PublicLimitStore>,
 ) -> Result<Router, ConfigError> {
     // What the web signs in with (ADR 0054): the issuer is the one the tokens say, `auth.jwt.issuer`.
     let browser_auth = match (&cfg.auth.browser, &cfg.auth.jwt) {
@@ -1321,6 +1335,7 @@ fn control_plane_router(
     }
     let api = ApiConfig {
         public_limits: Some(cfg.public_limits),
+        public_limit_store,
         browser_auth,
         cors_allowed_origins: cfg.cors_allowed_origins.clone(),
         min_client_version: cfg
@@ -1582,6 +1597,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // Where the lease routes keep their count (`links.github.leaseRateLimit`): connected here, so that a Redis that cannot
     // be reached stops the process naming the key, and not at the first agent's call.
     let lease_limiter = lease_limiter(&cfg, &store).await?;
+    let public_limit_store = public_limit_store(&cfg, &store);
     let agent_routes = agent_routes(&cfg, &app, &lease_limiter).await?;
     let grace = Some(cfg.shutdown_grace);
     let host = Host::new(cfg.role)
@@ -1592,7 +1608,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // (see below), through this token.
     let probes_stop = CancellationToken::new();
     let host = if cfg.role.runs_control_plane() {
-        let router = control_plane_router(&cfg, &app, bound, &lease_limiter)?;
+        let router = control_plane_router(&cfg, &app, bound, &lease_limiter, public_limit_store)?;
         let mark = MarkStopping(Arc::clone(&app));
         host.control_plane("the HTTP server", move |stop| async move {
             let _mark = mark;

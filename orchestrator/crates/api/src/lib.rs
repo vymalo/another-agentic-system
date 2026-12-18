@@ -99,7 +99,10 @@ pub use export::{
 };
 pub use extract::{ApiJson, ApiQuery};
 pub use host::is_host_authority;
-pub use limiter::{FAILURE_EXTRA, Limited, LinkKey, PublicAccess, PublicLimits, StreamPermit};
+pub use limiter::{
+    FAILURE_EXTRA, Limited, LinkKey, PublicAccess, PublicLimitStore, PublicLimits, Refusal,
+    StreamPermit,
+};
 pub use oauth::{
     CALLBACK_PATH as OAUTH_CALLBACK_PATH, ClientMetadata, ClientMetadataError,
     RESERVED_PATHS as CLIENT_METADATA_RESERVED_PATHS,
@@ -131,6 +134,10 @@ pub struct ApiConfig {
     /// and [`ApiConfig::check`] refuses a `sharing.mode: public` that has none, so the order the
     /// owner asked for (the limit before `public`) is enforced by the code.
     pub public_limits: Option<PublicLimits>,
+    /// Where the buckets of [`public_limits`](Self::public_limits) are kept (sys#1084): `None` (the default) is the
+    /// memory of this process, each replica counting for itself; `Some` is a store the replicas share (the
+    /// `RateLimiter` port). A store that cannot answer makes the public routes `503`, never open.
+    pub public_limit_store: Option<PublicLimitStore>,
     /// What a browser signs in with, served at `GET /api/public/auth` (ADR 0054, decision 7):
     /// `Some` when `auth.browser` is configured, and the route is a 404 otherwise.
     pub browser_auth: Option<BrowserAuth>,
@@ -188,6 +195,7 @@ impl Default for ApiConfig {
             sse_lifetime: Duration::from_secs(60),
             request_timeout: Duration::from_secs(30),
             public_limits: Some(PublicLimits::default()),
+            public_limit_store: None,
             browser_auth: None,
             cors_allowed_origins: Vec::new(),
             authorize_limits: AuthorizeLimits::default(),
@@ -879,7 +887,9 @@ pub fn router_with_surfaces<P: Ports>(
     // The public routes of a shared thread (ADR 0040): outside the identity layer, so no identity can
     // ride along, behind the rate limit and the headers. Always mounted, so that a link that does not
     // work (a deployment whose cap is `disabled` or `internal` included) is the one 404 and not a 401.
-    let limiter = cfg.public_limits.map(PublicLimiter::new);
+    let limiter = cfg
+        .public_limits
+        .map(|limits| PublicLimiter::with_store(limits, cfg.public_limit_store.clone()));
     let oauth_limiter = limiter.clone();
     let catalog_limiter = limiter.clone();
     let browser_auth = cfg.browser_auth.map(Arc::new);

@@ -22,11 +22,11 @@ type ScheduleCredential {
 /// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
 /// `schedules/v1`; its `nextDue` and `lastFired` are the agent's own, read when the schedule is).
 /// `nextDue` is absent once the schedule is spent, `threadId` until its first firing.
-/// `state` is `active` (the schedule fires when it is due; a spent `at` schedule is `active` with no `nextDue`) or
-/// `stopped` (it ended for a reason of authority and never fires again; it stays listed until the person deletes it).
+/// `state` is `active` (the schedule fires when it is due; an `at` schedule that fired is `active` with no `nextDue`) or
+/// `stopped` (it ended for a reason of authority, or it is an `at` schedule that could not fire, and it never fires again; it stays listed until the person deletes it).
 /// `stoppedReason` and `stoppedAt` are set exactly when `stopped`: `key_gone` (the API key was revoked), `key_expired`,
 /// `permission_lost` (the credential no longer holds `thread.write` or `agent.invoke` over the agent) or
-/// `person_erased`. `lastRefusal` and `lastRefusalAt` say why the last firing did not happen for a reason of the
+/// `person_erased` or `missed` (an `at` schedule that was held more than a day, or whose time fell in a block: nothing was sent). `lastRefusal` and `lastRefusalAt` say why the last firing did not happen for a reason of the
 /// moment, which never stops a schedule: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`.
 /// `pausedByBlock` is `true` while the kill switch holds the person: the schedule is `active` and does not send until the
 /// block is lifted; a time that comes due in the block is not sent late. Absent otherwise.

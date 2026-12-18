@@ -306,7 +306,8 @@ fn the_closed_words_of_a_stop_and_a_refusal_read_back_and_are_the_documented_one
             "key_gone",
             "key_expired",
             "permission_lost",
-            "person_erased"
+            "person_erased",
+            "missed"
         ]
     );
     let held: Vec<&str> = FiringRefusal::ALL.iter().map(|r| r.as_str()).collect();

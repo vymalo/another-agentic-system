@@ -1408,7 +1408,11 @@ fn load_file(
         ));
     }
     let (file_args, mut resolved) = project(&valid, &tree, args.hostname.clone())?;
-    (resolved.sharing, resolved.public_limits) = sharing_of(&valid)?;
+    (
+        resolved.sharing,
+        resolved.public_limits,
+        resolved.public_limit_backend,
+    ) = sharing_of(&valid)?;
     resolved.person = super::person::PersonSettings::from_file(&valid)?;
     let merged = serde_norway::to_string(&valid.config.effective())
         .map_err(|_| document("the configuration cannot be written as YAML (a bug)"))?;
@@ -1435,7 +1439,14 @@ fn load_file(
 /// errors here are not paths a valid file takes: they are refused, never ignored.
 fn sharing_of(
     valid: &Validated,
-) -> Result<(orch_app::SharingSettings, orch_api::PublicLimits), ConfigError> {
+) -> Result<
+    (
+        orch_app::SharingSettings,
+        orch_api::PublicLimits,
+        orch_config::SharingRateLimitBackend,
+    ),
+    ConfigError,
+> {
     use orch_app::{PublicView, ShareKeys, SharingMode, SharingSettings};
     use secrecy::SecretString;
 
@@ -1481,6 +1492,7 @@ fn sharing_of(
             streams_per_link: narrow(limits.streams_per_link),
             streams_total: narrow(limits.streams_total),
         },
+        limits.backend,
     ))
 }
 
@@ -1727,6 +1739,7 @@ fn project(
         sharing: orch_app::SharingSettings::default(),
         person: None,
         public_limits: orch_api::PublicLimits::default(),
+        public_limit_backend: orch_config::SharingRateLimitBackend::default(),
         history: orch_app::HistorySettings {
             max_turns: c.server.history.max_turns as usize,
             max_page_bytes: usize::try_from(c.server.history.max_page_bytes).unwrap_or(usize::MAX),
@@ -3722,6 +3735,35 @@ tasks:
             lines(load_file_only(&base(), &bad)),
             ["sharing.secret: required unless sharing.mode is disabled (a link is made with it)"]
         );
+    }
+
+    /// sys#1084: the buckets of the public routes are in the memory of each process unless the file
+    /// says `postgres`, and a store the file does not know is a refusal of the file.
+    #[test]
+    fn the_public_limit_backend_is_memory_unless_the_file_says_postgres() {
+        use orch_config::SharingRateLimitBackend;
+        let mut pairs = base();
+        pairs.push(("SHARING_SECRET", SHARING_SECRET));
+        let with = |limit: &str| {
+            format!(
+                "{FILE}sharing:\n  mode: public\n  secret: {{ env: SHARING_SECRET }}\n  rateLimit: {limit}\n"
+            )
+            .replace(
+                "listen: 0.0.0.0:9000",
+                "listen: 0.0.0.0:9000\n  publicUrl: https://chat.example.com/",
+            )
+        };
+        let loaded = load_file_only(&pairs, &with("{ perLinkPerSecond: 3 }")).unwrap();
+        assert_eq!(
+            loaded.config.public_limit_backend,
+            SharingRateLimitBackend::Memory
+        );
+        let loaded = load_file_only(&pairs, &with("{ backend: postgres }")).unwrap();
+        assert_eq!(
+            loaded.config.public_limit_backend,
+            SharingRateLimitBackend::Postgres
+        );
+        assert!(load_file_only(&pairs, &with("{ backend: redis }")).is_err());
     }
 
     const PERSON_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----";
