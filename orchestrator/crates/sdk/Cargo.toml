@@ -8,6 +8,12 @@ license.workspace = true
 description = "The Rust client of the orchestrator's chat API, generated from the CrateStack schemas in orchestrator/schema (ADR 0125): one module per schema, no hand-written call."
 readme = "README.md"
 
+[features]
+default = ["cbor-field-paths"]
+# Field names in CBOR decode error details (CrateStack's `cbor-field-paths`, on by default there). A consumer that never shows them,
+# the browser build, uses `default-features = false` to drop the path-tracking code from its wasm.
+cbor-field-paths = ["cratestack/cbor-field-paths"]
+
 [dependencies]
 cratestack.workspace = true
 # The generated types derive `serde::Serialize` and `serde::Deserialize` by the bare `serde::` path,
