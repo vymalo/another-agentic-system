@@ -3,11 +3,11 @@
 # other, added by its card URL, and this scenario proves what works, records what does not, and says what each costs. Two kagent lines, one script:
 #
 #   KAGENT_VERSION=1.x   (the default) kagent 1.0.0-alpha8, which runs every agent on Agent Substrate: a heavy cluster, weekly and on demand
-#       dev/kagent/up.sh                                    # kind + Agent Substrate + kagent 1.0.0-alpha8 + one agent, `kagent/hello` (minutes)
+#       cargo xtask cluster kagent-up                                    # kind + Agent Substrate + kagent 1.0.0-alpha8 + one agent, `kagent/hello` (minutes)
 #       docker compose -f compose.yaml -f dev/compose.kagent.yaml --profile app up -d --build --wait postgres mock-oidc orchestrator
 #       dev/kagent-e2e.sh
 #   KAGENT_VERSION=0.10  kagent v0.10.3, which runs an agent as a plain Deployment: a light cluster, on every pull request that touches the A2A client
-#       dev/kagent/up-0.10.sh                               # kind + kagent 0.10.3 + one agent, `kagent/hello` (a few minutes)
+#       cargo xtask cluster kagent-up 0.10                               # kind + kagent 0.10.3 + one agent, `kagent/hello` (a few minutes)
 #       KAGENT_AGENTS_FILE=./dev/kagent/agents-0.10.yaml docker compose -f compose.yaml -f dev/compose.kagent.yaml --profile app up -d --build --wait postgres mock-oidc orchestrator
 #       KAGENT_VERSION=0.10 dev/kagent-e2e.sh
 #
@@ -61,14 +61,14 @@ case $variant in
     a2a_path=/agents
     default_kagent=http://127.0.0.1:18083
     default_model=http://127.0.0.1:18080
-    up_script=dev/kagent/up.sh
+    up_script='cargo xtask cluster kagent-up'
     agents_file=
     ;;
   0.10)
     a2a_path=/api/a2a
     default_kagent=http://127.0.0.1:18093
     default_model=http://127.0.0.1:18090
-    up_script=dev/kagent/up-0.10.sh
+    up_script='cargo xtask cluster kagent-up 0.10'
     agents_file="KAGENT_AGENTS_FILE=./dev/kagent/agents-0.10.yaml "
     ;;
   *) echo "KAGENT_VERSION is 1.x or 0.10, not '$variant'" >&2; exit 2 ;;

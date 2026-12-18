@@ -7,6 +7,7 @@
 mod chart;
 mod check;
 mod ci;
+mod cluster;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -29,6 +30,11 @@ enum Group {
         #[command(subcommand)]
         job: chart::Cmd,
     },
+    /// Jobs that drive a kind cluster: kagent, the Agent Router spike, the injector bridge
+    Cluster {
+        #[command(subcommand)]
+        job: cluster::Cmd,
+    },
     /// The helpers the workflows call
     Ci {
         #[command(subcommand)]
@@ -46,6 +52,7 @@ fn main() {
     let result = match cli.group {
         Group::Chart { job } => chart::run(job),
         Group::Check { job } => check::run(job),
+        Group::Cluster { job } => cluster::run(job),
         Group::Ci { job } => ci::run(job),
     };
     if let Err(err) = result {

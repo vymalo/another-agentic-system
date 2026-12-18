@@ -29,11 +29,11 @@ turn the flag on with the injector.
 
 ## A client's own headers are replaced
 
-Envoy Gateway applies the `ok_response` headers to the upstream request, and a header of the same name a client already
-sent is **replaced**: exactly one of each arrives at the model endpoint. The spike's first case sends its own
-`Authorization` and its own `x-account-id` and reads WireMock's request journal: it finds one `Authorization`, the leased
-one, and one `x-account-id`, the lease's account — never the client's values. A fourth case sends its own
-`x-budget-remaining` and is refused with `402` anyway (*verified 2026-11-24/25*, `dev/agent-router-spike/spike.sh`).
+Envoy Gateway applies the `ok_response` headers to the upstream request. Each one **replaces** a header of the same name
+that a client already sent, so exactly one of each arrives at the model endpoint. The spike's first case sends its own
+`Authorization` and its own `x-account-id`, then reads WireMock's request journal. The journal holds one `Authorization`,
+the leased one, and one `x-account-id`, the lease's account: never the client's values. A fourth case sends its own
+`x-budget-remaining`, and the gateway still answers `402` (*verified 2026-11-24/25*, `cargo xtask cluster spike`).
 
 ## The orchestrator's own calls: titles and descriptions
 

@@ -334,7 +334,7 @@
 # The split roles (dev/split-e2e.sh) need another shape of the stack and are not part of this list; neither
 # is dev/browser-auth-e2e.sh (the web's own sign-in, ADR 0054), which needs the stack WITH -f dev/compose.browser-auth.yaml (dev/README.md, "Tokens in the browser"),
 # nor dev/chat-browser-e2e.sh (the chat's browser sub-agent, ADR 0057), which needs the stack WITH -f dev/compose.chat-browser.yaml (dev/README.md, "The browser agent").
-# Nor is dev/kagent-e2e.sh: it needs a kind cluster with kagent and Agent Substrate (dev/kagent/up.sh) and the stack WITH -f dev/compose.kagent.yaml
+# Nor is dev/kagent-e2e.sh: it needs a kind cluster with kagent and Agent Substrate (cargo xtask cluster kagent-up) and the stack WITH -f dev/compose.kagent.yaml
 # (dev/README.md, "kagent"; CI runs it in .github/workflows/kagent-e2e.yml).
 #
 # Each script's output goes to a file, and only the tail of a failing one is printed; the file is kept in

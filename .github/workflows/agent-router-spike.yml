@@ -11,6 +11,8 @@ on:
   pull_request:
     paths:
       - "dev/agent-router-spike/**"
+      - "tools/xtask/src/cluster/**"
+      - "tools/xtask/src/cluster.rs"
       - ".github/workflows/agent-router-spike.yml"
   workflow_dispatch:
 
@@ -27,6 +29,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Free disk space
         run: |
           df -h /
@@ -60,10 +63,10 @@ jobs:
           cp "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
           chmod +x "$RUNNER_TEMP/bin/"*
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: The cluster, Envoy Gateway, Agent Router and the spike's objects (dev/agent-router-spike/up.sh)
-        run: sh dev/agent-router-spike/up.sh
-      - name: The proof (dev/agent-router-spike/spike.sh)
-        run: sh dev/agent-router-spike/spike.sh
+      - name: The cluster, Envoy Gateway, Agent Router and the spike's objects (cargo xtask cluster spike-up)
+        run: cargo xtask cluster spike-up
+      - name: The proof (cargo xtask cluster spike)
+        run: cargo xtask cluster spike
       - name: Diagnostics
         if: failure()
         run: |
@@ -78,4 +81,4 @@ jobs:
           kubectl --context kind-agent-router-spike -n default get envoyextensionpolicy spike-balance -o yaml || true
       - name: Delete the cluster
         if: always()
-        run: sh dev/agent-router-spike/down.sh || true
+        run: cargo xtask cluster spike-down || true

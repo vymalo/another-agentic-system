@@ -14,7 +14,7 @@ networking:
 nodes:
   - role: control-plane
     extraPortMappings:
-      - containerPort: 30083 # kagent-controller (nodePort patched by dev/kagent/up-0.10.sh)
+      - containerPort: 30083 # kagent-controller (nodePort patched by cargo xtask cluster kagent-up 0.10)
         hostPort: 18093
         listenAddress: "127.0.0.1"
         protocol: TCP
