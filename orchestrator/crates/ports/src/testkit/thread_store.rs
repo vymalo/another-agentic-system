@@ -2534,6 +2534,7 @@ pub async fn ask_events_roundtrip<S: ThreadStore>(store: S) {
             text: "find the data".to_owned(),
             step_id: orch_core::ask_step_id(1),
             parent_step_id: Some("task-1/tool:c1".to_owned()),
+            can_write: true,
         }),
         idempotency_key: Some("ask:1".to_owned()),
     };

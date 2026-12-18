@@ -1897,6 +1897,7 @@ fn an_error_before_an_ask_event_still_explains_the_thread_state_that_follows() {
             text: "find the data".to_owned(),
             step_id: "ask-1".to_owned(),
             parent_step_id: None,
+            can_write: true,
         }),
     );
     let finished = ev(
@@ -2007,4 +2008,56 @@ fn a_user_message_with_parts_shows_them_in_its_start_metadata() {
 
     let start = start_of(&user(1, "plain words"));
     assert!(start["metadata"].get("vymalo.parts").is_none(), "{start}");
+}
+
+#[test]
+fn the_files_a_run_changed_and_the_sources_of_an_answer_are_typed_artifacts() {
+    let events = vec![
+        user(1, "hi"),
+        status(2, AgentStatus::Working, None),
+        named_artifact(
+            3,
+            "files_changed",
+            None,
+            Some(
+                r#"{"files":[{"path":"src/main.rs","status":"modified","added":12,"removed":3},{"path":"b.rs","status":"renamed","from":"a.rs"}],"more":4}"#,
+            ),
+        ),
+        named_artifact(
+            4,
+            "sources",
+            None,
+            Some(
+                r#"{"messageId":"msg-1","sources":[{"url":"https://example.com/a","title":"A","snippet":"s"},{"url":"https://example.org/b"}]}"#,
+            ),
+        ),
+        // not usable: an ordinary file, its text kept as sent
+        named_artifact(5, "files_changed", None, Some(r#"{"files":[]}"#)),
+        named_artifact(
+            6,
+            "sources",
+            None,
+            Some(r#"{"sources":[{"url":"https://example.com/a"}]}"#),
+        ),
+    ];
+    let frames = support::flatten(&project(&events));
+    let strip = |mut v: serde_json::Value| {
+        v.as_object_mut().unwrap().remove("at");
+        v.as_object_mut().unwrap().remove("text");
+        v
+    };
+    assert_eq!(
+        strip(content_of(&frames, "evt-3")),
+        serde_json::json!({"kind": "files_changed", "name": "files_changed", "more": 4, "files": [
+            {"path": "src/main.rs", "status": "modified", "added": 12, "removed": 3},
+            {"path": "b.rs", "status": "renamed", "from": "a.rs"}]})
+    );
+    assert_eq!(
+        strip(content_of(&frames, "evt-4")),
+        serde_json::json!({"kind": "sources", "name": "sources", "messageId": "msg-1", "sources": [
+            {"url": "https://example.com/a", "title": "A", "snippet": "s"},
+            {"url": "https://example.org/b"}]})
+    );
+    assert_eq!(content_of(&frames, "evt-5")["kind"], "file");
+    assert_eq!(content_of(&frames, "evt-6")["kind"], "file");
 }

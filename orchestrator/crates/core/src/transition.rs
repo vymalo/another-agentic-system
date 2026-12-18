@@ -3790,7 +3790,10 @@ fn note_artifact(job: &mut Job, name: &str, uri: Option<&str>, text: Option<&str
             Vec::new()
         }
         // The gate has no opinion on a pull request (the checks decide, not the agent opening one).
-        Recognised::PullRequest(_) | Recognised::Other => Vec::new(),
+        Recognised::PullRequest(_)
+        | Recognised::FilesChanged(_)
+        | Recognised::Sources(_)
+        | Recognised::Other => Vec::new(),
     }
 }
 
