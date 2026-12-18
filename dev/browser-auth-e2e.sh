@@ -69,7 +69,7 @@ command -v curl >/dev/null 2>&1 || { echo "curl is required and was not found" >
 if cargo xtask check dev-config browser-auth >/dev/null 2>&1; then
   ok "dev/orchestrator.browser-auth.yaml is dev/orchestrator.yaml plus its marked blocks"
 else
-  bad "dev/orchestrator.browser-auth.yaml and dev/orchestrator.yaml disagree (`cargo xtask check dev-config browser-auth` says where)"
+  bad "dev/orchestrator.browser-auth.yaml and dev/orchestrator.yaml disagree (cargo xtask check dev-config browser-auth says where)"
 fi
 
 # --- is the stack there, with the override? --------------------------------------------------------------------
