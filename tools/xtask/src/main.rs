@@ -4,7 +4,9 @@
 //! variant in that group's file (and its own file under the group's folder when it is long), and
 //! nothing here. See `.agents/docs/reference/working-rules.md`.
 
+mod chart;
 mod check;
+mod ci;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -22,6 +24,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Group {
+    /// Edits of the Helm chart's values file
+    Chart {
+        #[command(subcommand)]
+        job: chart::Cmd,
+    },
+    /// The helpers the workflows call
+    Ci {
+        #[command(subcommand)]
+        job: ci::Cmd,
+    },
     /// Small checks that guard one rule
     Check {
         #[command(subcommand)]
@@ -32,11 +44,14 @@ enum Group {
 fn main() {
     let cli = Cli::parse();
     let result = match cli.group {
+        Group::Chart { job } => chart::run(job),
         Group::Check { job } => check::run(job),
+        Group::Ci { job } => ci::run(job),
     };
     if let Err(err) = result {
         eprintln!("error: {err:#}");
-        std::process::exit(1);
+        let refused = err.downcast_ref::<util::Refused>().is_some();
+        std::process::exit(if refused { 2 } else { 1 });
     }
 }
 

@@ -76,6 +76,9 @@ jobs:
         run: node tools/agents/sync.mjs --check
       - name: Check that no tracked file names a private repository
         run: cargo xtask check private-names
+      - name: The xtask crate's own tests
+        # The ignored ones need helm 4.3.2 and run in deploy.yml.
+        run: cargo test --locked --manifest-path tools/xtask/Cargo.toml
       - name: mise.toml pins the tool versions CI uses
         # `mise install` gives a developer the toolchain of the checks; a pin that drifted from CI's would pass or fail
         # there and not here. Each pin is read from the file CI reads. shellcheck has no such file (the runner image's).
@@ -116,7 +119,7 @@ jobs:
       - name: The agent guide is within budget and the touched paragraphs are plain (ADR 0116)
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: sh tools/ci/docs-prose.sh
+        run: cargo xtask ci docs-prose
 
   # Gated on `agui`: it reads docs/api/examples/agui/*.agui.json through @ag-ui/client, with tools/agui-conformance.
   agui-goldens:

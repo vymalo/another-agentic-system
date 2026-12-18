@@ -612,7 +612,7 @@ jobs:
   # `check` (40) had finished. On a pull request the image is built only when the Rust side changed: the build context is
   # orchestrator/ and orchestrator/Dockerfile is inside it. On main it is built for EVERY commit this workflow's
   # `on.push.paths` names, whatever the areas say, because release.yml copies the `sha-<7>` image of the newest such commit
-  # (tools/release-source.sh): a commit that produced no image would leave a release with nothing to copy.
+  # (`cargo xtask ci release-source`): a commit that produced no image would leave a release with nothing to copy.
   image:
     needs: changes
     if: github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true'
@@ -776,6 +776,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - uses: ./.github/actions/xtask
       - name: Set orchestrator.image.tag and push
         env:
           SHA: ${{ github.sha }}
@@ -789,13 +790,13 @@ jobs:
             git reset --hard origin/main
             # A newer commit that changes what this workflow builds makes its own image and bumps for itself; do not put the tag
             # back to this older one (image jobs can finish out of order). Commits elsewhere (the chart, the web image) do not count.
-            # The paths are read from this workflow's own on.push.paths (tools/release-source.sh), so the list cannot drift.
-            newest="$(sh tools/release-source.sh .github/workflows/orchestrator.yml origin/main)"
+            # The paths are read from this workflow's own on.push.paths (`cargo xtask ci release-source`), so the list cannot drift.
+            newest="$(cargo xtask ci release-source .github/workflows/orchestrator.yml origin/main)"
             if [ "$newest" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$newest"; then
               echo "main has moved on since $SHA; the newer build will bump"
               exit 0
             fi
-            result="$(sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator "$tag")"
+            result="$(cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator "$tag")"
             echo "$result"
             case "$result" in
               unchanged*) exit 0 ;;

@@ -99,12 +99,12 @@ health endpoint"); the tools are `list_agents`, `start_job`, `get_job`, `wait_fo
 
 ### One project per checkout
 
-`compose.yaml` pins no project `name:`, so Compose names the project after the checkout's directory:
-the main clone (`another-agentic-system`) gets `another-agentic-system`, a worktree at `/tmp/wt-a` gets `wt-a`.
+`compose.yaml` pins no project `name:`, so Compose names the project after the checkout's directory.
+The main clone (`another-agentic-system`) gets `another-agentic-system`, and a worktree at `/tmp/wt-a` gets `wt-a`.
 Containers, networks and volumes are prefixed with it, so `docker compose up` in one worktree never
 recreates another's stack, and `docker compose down -v` removes only that project's volumes.
 Host ports are not per project: two stacks side by side need different `*_PORT` values (`POSTGRES_PORT=15432`, ...).
-`sh tools/check-compose-project.sh` checks that two checkouts give two names (also in CI).
+`cargo xtask ci compose-project` checks that two checkouts give two names (also in CI).
 
 **Two stacks side by side, in two checkouts** — the recipe, with a worktree `../wt-fix`. The first stack holds the
 defaults of every port it publishes, so the second moves all of them, not three: `--suggest` prints exactly the

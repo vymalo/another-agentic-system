@@ -109,7 +109,7 @@ commit that added it, or the pod exits `78` and, with `Recreate`, takes the orch
 is a key the pinned image does not know, **bump the tag first** and turn the option on in the sync after:
 
 ```sh [terminal]
-sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator sha-abc1234
+cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator sha-abc1234
 ```
 
 **Where to read more.** [Values](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#values) for every key, its default and

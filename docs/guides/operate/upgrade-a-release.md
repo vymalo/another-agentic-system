@@ -10,8 +10,8 @@ when it does not come back. It assumes the deployment of [Deploy to Kubernetes](
 installs from a clone. Every value, its default and what the chart refuses are in the
 [chart's README](../../../deploy/chart/README.md).
 
-**How far this page is proven (2026-11-28).** `deploy/chart/bump-tag.sh` was run against a copy of
-`deploy/chart/values.yaml`: it moved `orchestrator.image.tag`, said `unchanged` on a second run, and
+**How far this page is proven (2026-12-17).** `cargo xtask chart bump-tag` was run against a copy of
+`deploy/chart/values.yaml`. It moved `orchestrator.image.tag` and said `unchanged` on a second run. It
 refused `1.4.0` and a component it does not know, both with exit `2`. Everything that needs a
 cluster, Argo CD, a registry, a release tag or a database is ***unverified*: there was none where the
 page was written.** The migrations, their refusals and the exit codes are read in the sources named in
@@ -126,13 +126,13 @@ it as a failed upgrade.
 ## 3. Bump an image tag, on the development path
 
 On `main`, the two image workflows build `sha-<7>` after their checks pass, and a bump job writes that
-tag into `deploy/chart/values.yaml` with [`bump-tag.sh`](../../../deploy/chart/bump-tag.sh). The script
+tag into `deploy/chart/values.yaml` with `cargo xtask chart bump-tag`. The job
 does one thing, and it is the only writer of those tags in git:
 
 ```sh [terminal]
-sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator sha-abc1234
+cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator sha-abc1234
 # changed: orchestrator.image.tag sha-1ed5335 -> sha-abc1234
-sh deploy/chart/bump-tag.sh deploy/chart/values.yaml orchestrator sha-abc1234
+cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator sha-abc1234
 # unchanged: orchestrator.image.tag is already sha-abc1234
 ```
 
@@ -142,15 +142,15 @@ alone.)
 It refuses what it is not for, each with exit `2` (ran):
 
 ```sh [terminal]
-sh deploy/chart/bump-tag.sh my-values.yaml orchestrator 1.4.0
-# refusing tag '1.4.0': expected sha-<7 hex digits>
-sh deploy/chart/bump-tag.sh my-values.yaml chat sha-abc1234
-# refusing component 'chat': expected orchestrator, web or webSearch
+cargo xtask chart bump-tag my-values.yaml orchestrator 1.4.0
+# error: refusing tag '1.4.0': expected sha-<7 hex digits>
+cargo xtask chart bump-tag my-values.yaml chat sha-abc1234
+# error: refusing component 'chat': expected orchestrator, web or webSearch
 ```
 
 Two consequences. **A release tag is not written this way**: `X.Y.Z` comes from the packaged chart, and
-the script refuses it. And only `tag:` inside `<component>:` / `image:` is touched, every other line is
-preserved byte for byte, so the bump is safe to review as a one-line diff.
+the job refuses it. The job touches only `tag:` inside `<component>:` / `image:`. It keeps every other line
+byte for byte, so the bump is safe to review as a one-line diff.
 
 ## 4. Let the rollout happen
 

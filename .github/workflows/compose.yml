@@ -21,7 +21,7 @@ on:
   pull_request:
     paths:
       - "compose.yaml"
-      - "tools/check-compose-project.sh"
+      - "tools/xtask/**"
       - "compose.live.yaml"
       - ".env.example"
       - "dev/**"
@@ -35,7 +35,7 @@ on:
     branches: [main]
     paths:
       - "compose.yaml"
-      - "tools/check-compose-project.sh"
+      - "tools/xtask/**"
       - "compose.live.yaml"
       - ".env.example"
       - "dev/**"
@@ -85,8 +85,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "orchestrator -> target"
+      - uses: ./.github/actions/xtask
       - name: Two checkouts get two project names
-        run: sh tools/check-compose-project.sh
+        run: cargo xtask ci compose-project
       - name: Every profile parses
         run: |
           docker compose config -q

@@ -605,7 +605,7 @@ refused "a first-party image tag that is latest" --set orchestrator.image.tag=la
 refused "a first-party image tag that is not a commit" --set web.image.tag=v1.2.3
 refused "a third-party image without a digest" --set edge.image.digest=
 refused "a third-party image with a short digest" --set oauth2Proxy.image.digest=sha256:abc
-# A release (ADR 0106): the packaged chart names X.Y.Z and its digest (release-pin.sh); a version without a digest, or a moving X.Y, is refused.
+# A release (ADR 0106): the packaged chart names X.Y.Z and its digest (`cargo xtask chart release-pin`); a version without a digest, or a moving X.Y, is refused.
 rel_digest=sha256:3333333333333333333333333333333333333333333333333333333333333333
 refused "a first-party release version without its digest" --set orchestrator.image.tag=1.2.3
 refused "a first-party release version with a short digest" --set web.image.tag=1.2.3 --set web.image.digest=sha256:abc

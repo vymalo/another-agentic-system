@@ -49,6 +49,12 @@ cargo xtask check commit-lint --message "<subject>"   # the local hook and the C
 cargo xtask check sqlx-out                # (also in CI) no sqlx package in orchestrator/Cargo.lock
 cargo xtask check projection-digests origin/main   # (also in CI) a pinned digest line changes only with the projection's version
 cargo xtask check release-version [X.Y.Z] # (also in CI) every release-please version file is listed and marked, and is X.Y.Z when given
+cargo xtask ci docs-prose [BASE]          # (also in CI) the agent guide is in budget and the Markdown a change touched is plain, read against BASE (default origin/main)
+cargo xtask ci compose-project            # (also in CI, compose.yml; needs docker) two checkouts get two compose project names
+cargo xtask ci release-source WORKFLOW COMMIT   # (also in CI, release.yml and the bump jobs) the full SHA of the newest commit at or before COMMIT that changed the workflow's on.push.paths
+cargo xtask ci wait-for-image WORKFLOW IMAGE COMMIT [SECONDS]   # (also in CI, release.yml; needs docker buildx, gh, GITHUB_REPOSITORY) waits for IMAGE:sha-<7> and prints its digest
+cargo xtask chart bump-tag FILE COMPONENT sha-<7>   # (also in CI, the bump jobs) set COMPONENT.image.tag (orchestrator, web or webSearch) in a values file; exit 2 for input it refuses
+cargo xtask chart release-pin FILE X.Y.Z ORCH_DIGEST WEB_DIGEST   # (also in CI, release.yml) pin the two images of a COPY of the chart by version and digest; refuses the file git tracks
 cargo test --manifest-path tools/xtask/Cargo.toml   # the xtask crate's own tests
 npm --prefix tools/docs-check ci          # once per clone
 node tools/docs-check/check-docs.mjs      # every diagram parses, every relative link and image resolves, no conflict marker

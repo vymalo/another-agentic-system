@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Volumes are namespaced by compose project: `docker compose down -v` in one project leaves another project's volume
 # and its data, and a project name shared by two checkouts makes one `down -v` destroy both. The rule that a checkout
-# gets its own name from its directory is `tools/check-compose-project.sh`; this proves what the name buys.
+# gets its own name from its directory is `cargo xtask ci compose-project`; this proves what the name buys.
 #
 #   dev/stack-isolation-e2e.sh
 #

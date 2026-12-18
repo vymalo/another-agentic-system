@@ -153,6 +153,7 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+      - uses: ./.github/actions/xtask
       - name: Set webSearch.image.tag and push
         env:
           SHA: ${{ github.sha }}
@@ -171,7 +172,7 @@ jobs:
               echo "main has moved on since $SHA; the newer build will bump"
               exit 0
             fi
-            result="$(sh deploy/chart/bump-tag.sh deploy/chart/values.yaml webSearch "$tag")"
+            result="$(cargo xtask chart bump-tag deploy/chart/values.yaml webSearch "$tag")"
             echo "$result"
             case "$result" in
               unchanged*) exit 0 ;;

@@ -7,6 +7,27 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
+/// An error for input a job refuses (a bad argument, a file it will not touch): `main` exits 2 for
+/// it, as the shell scripts did, and 1 for any other error.
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Returns early with a [`Refused`] error (exit code 2).
+macro_rules! refuse {
+    ($($arg:tt)*) => {
+        return Err($crate::util::Refused(format!($($arg)*)).into())
+    };
+}
+pub(crate) use refuse;
+
 /// The repository root: `tools/xtask/../..`, fixed when xtask is built.
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -112,6 +133,45 @@ impl Cmd {
         ))
     }
 
+    /// Runs it with every stream on the terminal and returns its exit code. Only a command that
+    /// cannot start is an error. Echoes the command line first.
+    pub fn status(&self) -> Result<i32> {
+        eprintln!("{}", self.line());
+        let status = self
+            .command()
+            .status()
+            .with_context(|| format!("start {}", self.prog))?;
+        Ok(status.code().unwrap_or(-1))
+    }
+
+    /// Like [`Cmd::output_code`], but its standard error is thrown away: for a probe whose failure
+    /// is an answer, not a problem (`git rev-parse --verify` on a name that is no commit).
+    pub fn probe(&self) -> Result<(i32, String)> {
+        let out = self
+            .command()
+            .stderr(Stdio::null())
+            .output()
+            .with_context(|| format!("start {}", self.prog))?;
+        Ok((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        ))
+    }
+
+    /// Runs it and returns its exit code with its standard output and its standard error, both
+    /// captured: for a caller that shows the error later, in a message of its own.
+    pub fn capture(&self) -> Result<(i32, String, String)> {
+        let out = self
+            .command()
+            .output()
+            .with_context(|| format!("start {}", self.prog))?;
+        Ok((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
     /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
     /// code other than 0 is an error, and so is a command that cannot start.
     pub fn output(&self) -> Result<String> {
@@ -124,6 +184,15 @@ impl Cmd {
         }
         Ok(out)
     }
+}
+
+/// A fresh empty directory for a test, under `$TMPDIR`, named after the test.
+#[cfg(test)]
+pub fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("xtask-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create the scratch directory");
+    dir
 }
 
 #[cfg(test)]
