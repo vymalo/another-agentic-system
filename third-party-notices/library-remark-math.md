@@ -1,6 +1,6 @@
 # Library: rehype-katex and remark-math
 
-Part of the [third-party notices](../third-party-notices.md). Bundled in the web's build output for code and math, pinned exactly in `web/package.json`. *Verified 2026-11-14* in the installed packages' `package.json` and licence files, and, for licence texts the npm tarballs do not carry, in the upstream repository's licence file (fetched that day).
+Part of the [third-party notices](../third-party-notices.md). Bundled in the web's build output for code and math, pinned exactly in `web/package.json`. *Verified 2026-11-14* in the installed packages' `package.json` and licence files. Where the npm tarballs carry no licence text, the upstream repository's licence file (fetched that day) was read.
 
 - **Package:** [`rehype-katex`](https://github.com/remarkjs/remark-math/tree/main/packages/rehype-katex) and [`remark-math`](https://github.com/remarkjs/remark-math/tree/main/packages/remark-math)
 - **Version:** 7.0.1 and 6.0.0

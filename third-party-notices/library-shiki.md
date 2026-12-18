@@ -1,6 +1,6 @@
 # Library: shiki
 
-Part of the [third-party notices](../third-party-notices.md). Bundled in the web's build output for code and math, pinned exactly in `web/package.json`. *Verified 2026-11-14* in the installed packages' `package.json` and licence files, and, for licence texts the npm tarballs do not carry, in the upstream repository's licence file (fetched that day).
+Part of the [third-party notices](../third-party-notices.md). Bundled in the web's build output for code and math, pinned exactly in `web/package.json`. *Verified 2026-11-14* in the installed packages' `package.json` and licence files. Where the npm tarballs carry no licence text, the upstream repository's licence file (fetched that day) was read.
 
 - **Package:** [`shiki`](https://github.com/shikijs/shiki) (with `@shikijs/core`, `@shikijs/engine-javascript`, `@shikijs/langs` and `@shikijs/themes`, installed with it)
 - **Version:** 4.6.0

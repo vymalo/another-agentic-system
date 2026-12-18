@@ -6,7 +6,7 @@ sidebarTitle: "The orchestrator will not start"
 
 Part of [Troubleshoot](../troubleshoot.md). A pod in `CrashLoopBackOff` shows one of two things. Exit **`78`** with two PostgreSQL versions means the server is below the floor. Exit **`1`** with a log saying the applied migrations do not match this build means a downgrade or an edited migration.
 
-It migrates **at start**, under a session advisory lock, and refuses a row that did not succeed (`Dirty`), a version the history has and this build lacks (`VersionMissing`), and a differing checksum (`VersionMismatch`). **PostgreSQL 18 is the floor**, checked before any DDL ([`orch-pg-migrate`](../../../../orchestrator/crates/pg-migrate/README.md)).
+It migrates **at start**, under a session advisory lock. It refuses a row that did not succeed (`Dirty`), a version the history has and this build lacks (`VersionMissing`), and a differing checksum (`VersionMismatch`). **PostgreSQL 18 is the floor**, checked before any DDL ([`orch-pg-migrate`](../../../../orchestrator/crates/pg-migrate/README.md)).
 
 | Cause | Fix |
 |---|---|
