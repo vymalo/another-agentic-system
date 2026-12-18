@@ -4,15 +4,13 @@ The owner adds this once. It is **read only**: the orchestrator cannot write, li
 
 ```hcl
 # policy: orchestrator-github-webhooks
-path "secret/data/github-apps/*" {
+path "secret/data/github-apps/+/webhook" {
   capabilities = ["read"]
 }
 ```
 
 `secret` is the KV v2 mount (`webhooks.githubApps.openbao.mount`) and `github-apps` is `webhooks.githubApps.secretsPath`. The Kubernetes auth role the pod logs in as (`webhooks.githubApps.openbao.authRole`) carries this policy, is bound to the orchestrator's namespace and service account, and carries no other policy.
 
-## What the grant also reaches
+## Why only the webhook path
 
-The platform writes the three secrets of an App as three fields of **one** KV v2 secret at `github-apps/<app id>`: `private_key`, `webhook_secret` and `client_secret`. A policy cannot grant one field of a secret, so this read also reaches the App's private key, which ADR 0136 meant only the agent's ExternalSecret to read (`github-apps/{hook}/pem` and `github-apps/{hook}/webhook` as two paths). The orchestrator reads the `webhook_secret` field and drops the rest in the same call; it never keeps, logs or forwards another field. The exposure is the policy's, not the code's.
-
-To close it, the platform writes the webhook secret at its own path (for example `github-apps/<app id>/webhook`) and records that path as the App's `secretPath`; the policy then reads `github-apps/*/webhook` only. The orchestrator takes the path from the platform's record and holds it under `secretsPath`, so it needs no change.
+The platform writes the webhook secret alone at `github-apps/<app id>/webhook` and the App's private key and client secret at `github-apps/<app id>/key` (ADR 0136; the platform records the webhook path as the App's `secretPath`). This policy grants the first path and not the second, so the orchestrator cannot read a private key. The registry holds the same line in code: it accepts a recorded path only if it is `<secretsPath>/<app>/webhook`, and refuses the key path and every other path before any secret is read.

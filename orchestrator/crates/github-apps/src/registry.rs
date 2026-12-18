@@ -25,7 +25,7 @@ pub trait WebhookSecretSource: Send + Sync {
 /// What the registry is asked to do.
 #[derive(Debug, Clone)]
 pub struct RegistryConfig {
-    /// The prefix every secret path must be under (`webhooks.githubApps.secretsPath`, `github-apps`): a record
+    /// The prefix every secret path must be under, as `<prefix>/<app>/webhook` (`webhooks.githubApps.secretsPath`, `github-apps`): a record
     /// that names another path is refused, so the platform's registry cannot point the orchestrator elsewhere.
     pub secrets_path: String,
     /// How long an App, and its secrets, are kept before they are read again. A rotation shows within this
@@ -84,16 +84,14 @@ impl PlatformGithubApps {
         }
     }
 
+    /// Only `<secretsPath>/<app>/webhook` passes: one segment for the App, then the webhook secret. The
+    /// App's private key sits beside it (`<app>/key`) and is never read from here.
     fn path_allowed(&self, path: &str) -> bool {
         let prefix = self.cfg.secrets_path.trim_matches('/');
         path.strip_prefix(prefix)
             .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|rest| {
-                !rest.is_empty()
-                    && rest
-                        .split('/')
-                        .all(|s| !s.is_empty() && s != "." && s != "..")
-            })
+            .and_then(|rest| rest.strip_suffix("/webhook"))
+            .is_some_and(|app| !app.is_empty() && app != "." && app != ".." && !app.contains('/'))
     }
 
     async fn load(&self, hook: &str) -> Result<Option<GithubAppEntry>, GithubAppsError> {
@@ -117,7 +115,7 @@ impl PlatformGithubApps {
         }
         if !self.path_allowed(&record.secret_path) {
             return Err(GithubAppsError(
-                "the App's secret path is not under the configured secrets path".to_owned(),
+                "the App's secret path is not `<secretsPath>/<app>/webhook`".to_owned(),
             ));
         }
         let secrets = self.secrets.webhook_secrets(&record.secret_path).await?;
