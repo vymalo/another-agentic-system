@@ -7,7 +7,7 @@
   web's slice; the adam-rs side (an agent that reports its tool calls and its sub-agent's as steps) is that
   repository's slice; see [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
   **Revised 2026-10-02 (additive, still v1): a step may carry `input` and `output`**
-  ([section 3](steps-v1/3-the-report.md#3-the-report), [ADR 0030](../architecture/09-architecture-decisions.md)).
+  ([section 3](steps-v1/3-the-report.md), [ADR 0030](../architecture/09-architecture-decisions.md)).
   An orchestrator that ignores them reads the step as before, and an agent that sends none still works.
 - **Decided in:** [ADR 0025](../architecture/09-architecture-decisions.md) and its status note;
   the optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
@@ -26,14 +26,14 @@ An agent that does not list the extension is one level, as before: its status te
 page is for agents that do, and for the orchestrator and the screens that serve them.
 
 Facts about A2A are marked *verified* (with a date and a source) or *unverified*; see
-[Verified and unverified](steps-v1/3-the-report.md#verified-and-unverified-2026-10-01).
+[Verified and unverified](steps-v1/checked-against.md).
 
 ## Who does what
 
 | Part | Does |
 |---|---|
 | **Agent** | Lists the extension in its card. Reports a step as a `working` status update whose message carries the step in its metadata (a plain text label too, for anyone who ignores the extension). Sends the start of a step, an update now and then, and its end. |
-| **Orchestrator** | Reads the card on every send and activates the extension only for an agent that lists it. Turns each valid report into an `agent_step` event with the **path** of the step (the chain of step ids it runs under), keeps the log bounded ([coalescing](steps-v1/3-the-report.md#4-what-the-orchestrator-logs)), and projects the tree to AG-UI. Reports steps of its own (a tool call it relays, an agent it asked) through the same event. |
+| **Orchestrator** | Reads the card on every send and activates the extension only for an agent that lists it. Turns each valid report into an `agent_step` event with the **path** of the step (the chain of step ids it runs under), keeps the log bounded ([coalescing](steps-v1/4-what-the-orchestrator-logs.md)), and projects the tree to AG-UI. Reports steps of its own (a tool call it relays, an agent it asked) through the same event. |
 | **Screen** | Draws the tree: one line per level, a spinner while it works, the failures always visible. |
 
 ## The flow
@@ -113,8 +113,13 @@ resubscribe and a poll map to the same events.
 
 These sections are on pages of their own:
 
-- [3. The report](steps-v1/3-the-report.md#3-the-report)
-- [4. What the orchestrator logs](steps-v1/3-the-report.md#4-what-the-orchestrator-logs)
-- [5. In AG-UI](steps-v1/3-the-report.md#5-in-ag-ui)
-- [6. Steps the orchestrator reports itself](steps-v1/3-the-report.md#6-steps-the-orchestrator-reports-itself)
-- [Verified and unverified (2026-10-01)](steps-v1/3-the-report.md#verified-and-unverified-2026-10-01)
+- [3. The report](steps-v1/3-the-report.md)
+- [Icons](steps-v1/icons.md)
+- [How reports behave](steps-v1/report-semantics.md)
+- [Agent steps and orchestrator steps](steps-v1/agent-or-orchestrator.md)
+- [Input and output](steps-v1/input-and-output.md)
+- [The bounds and the redaction](steps-v1/io-bounds.md)
+- [4. What the orchestrator logs](steps-v1/4-what-the-orchestrator-logs.md)
+- [The ledger that bounds the log](steps-v1/step-ledger.md)
+- [5. In AG-UI, and 6. Steps the orchestrator reports](steps-v1/5-in-ag-ui.md)
+- [Checked against](steps-v1/checked-against.md)
