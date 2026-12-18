@@ -659,7 +659,10 @@ fn the_routes_page_lists_the_four_routes() {
         "GET /internal/runs/{run}/lease",
         "GET /internal/runs/{run}/account",
     ] {
-        assert!(readme.contains(route), "the routes page does not list {route}");
+        assert!(
+            readme.contains(route),
+            "the routes page does not list {route}"
+        );
     }
 }
 
