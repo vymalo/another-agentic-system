@@ -97,6 +97,7 @@ async fn thread<S: ThreadStore>(store: &S, owner: &UserId) -> ThreadId {
                 child_of: None,
                 now: at(0),
                 temporary: false,
+                main: false,
             },
             first,
         )

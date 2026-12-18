@@ -858,6 +858,7 @@ fn fork_record(forked_from: Option<ForkedFrom>) -> ThreadRecord {
         created_at: at(0),
         updated_at: at(0),
         temporary: false,
+        main: false,
     }
 }
 

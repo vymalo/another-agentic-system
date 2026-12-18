@@ -174,6 +174,7 @@ async fn the_log_holds_the_ten_team_kinds_and_a_replay_of_it_is_the_ledger() {
                 child_of: None,
                 now,
                 temporary: false,
+                main: false,
             },
             commit,
         )

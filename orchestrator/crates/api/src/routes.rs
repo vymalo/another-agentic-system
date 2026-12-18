@@ -5,7 +5,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_authz::{Permission, Scope};
 use orch_core::{
-    AgentInfo, AgentTarget, ShareLevel, ThreadId, ThreadRecord, Timestamp, Visibility,
+    AgentId, AgentInfo, AgentTarget, ShareLevel, ThreadId, ThreadRecord, Timestamp, Visibility,
     check_description, check_title, report,
 };
 use orch_ports::{
@@ -244,6 +244,26 @@ pub(crate) async fn get_thread<P: Ports>(
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
     Ok(response)
+}
+
+/// `POST /api/agents/{agentId}/main-thread` (`openMainThread`): the caller's main thread with the agent
+/// (the app's ADR 0025), made now when they have none. 201 with the thread it made, 200 with the one they
+/// had; the same thread for a repeat or a racing twin. It holds no event until the first message. The caller's
+/// own thread only: no other person's is ever named. 404 for an agent the caller may not see, 403 for one
+/// they may not invoke; nothing is written then.
+pub(crate) async fn open_main_thread<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(agent): Path<String>,
+) -> ApiResult<Response> {
+    let agent = AgentId::new(agent);
+    let (thread, made) = state.app.open_main_thread(&principal, &agent).await?;
+    let status = if made {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(thread_json(&state, &thread, true))).into_response())
 }
 
 /// What the owner is told of a share: `PUT`, `POST …/rotate`.

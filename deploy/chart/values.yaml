@@ -673,7 +673,7 @@ orchestrator:
   # A key left `null` is not written, so the orchestrator's own default stands (webUrl https://github.com, apiUrl https://api.github.com,
   # leaseTtlSecs 600, leaseRenewMaxSecs 14400, leaseRatePerMinute 30). Each `redirectUris` entry (1 to 8) is https, or http on 127.0.0.1 or [::1]
   # with a port. `leaseRateLimit.backend` empty: `postgres` with `replicas` above 1, else `memory`; `redis` needs `redis.urlProperty` (README.md,
-  # "The GitHub link"). The agents' `leaseKey` (the `person` section) is not rendered by this chart.
+  # "The GitHub link"). The agents' `leaseKey` is `orchestrator.person.agents.<id>.leaseKeyProperty`.
   links:
     github:
       enabled: false
@@ -691,6 +691,23 @@ orchestrator:
           urlProperty: ""
           cluster: false
           prefix: null
+          # A ConfigMap key with the PEM CA of a `rediss://` server's certificate (`redis.caFile`), beside the default roots. Empty `name`: none.
+          caConfigMap:
+            name: ""
+            key: ca.pem
+  # Who a person is for the agents (`person` of the configuration, ADR 0064; docs/api/config/people/person.md). OFF by default: no `person` key
+  # and no property asked of the AWS secret. Every key is an AWS property, mounted as a file and read as `{ file }`, never a value here.
+  # `issuer` empty: the thread-tools URL. `signing.keys` is 1 to 8 `{ id, property }` (an Ed25519 PKCS#8 PEM each); `signing.current` is one `id`.
+  # `agents.<id>.claims` is a list (`github`); `agents.<id>.leaseKeyProperty` needs `links.github` (links-github.md).
+  person:
+    enabled: false
+    issuer: ""
+    subjectKeyProperty: ""
+    assertionTtlSecs: null
+    signing:
+      current: ""
+      keys: []
+    agents: {}
   # Seconds the pod may take to stop (the process drains for `server.shutdownGraceSecs`, 15).
   terminationGracePeriodSeconds: 30
   # Calls from a page of another origin (`server.cors`, ADR 0047): the desktop app (`tauri://localhost` on macOS and Linux,
