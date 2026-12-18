@@ -18,19 +18,19 @@ of a call, the error table: `RelayTools`, behind the binary's feature `tool-rela
   `bearer` (a **secret reference**), `headers` (header name to a **secret reference**; `Authorization`, `Accept`,
   `Content-Type`, `Host`, `Mcp-Session-Id`, `Mcp-Protocol-Version` and `Last-Event-ID` are refused), `tools` (an allow-list
   of upstream tool names, default all), `agents` (the agent ids it may be attached for, default every agent), `defaultFor`
-  (the agent ids whose new threads start with it attached, default none) and `timeoutSecs` (1 to 600, default 120). The keys are in [`config.md`](../config/toolservers.md#toolservers) and its schema; the
-  loader refuses a bad list at startup (exit 78). A person cannot enter a URL here: this list is the deployment's. (With `userToolServers.enabled` a person who holds `tools.user.add` adds servers of their own on top, [ADR 0046](../../architecture/09-architecture-decisions.md), [`config.md`](../config/usertoolservers.md#usertoolservers); they are attached and relayed [below](a-person-s-own-servers.md#a-persons-own-servers).)
+  (the agent ids whose new threads start with it attached, default none) and `timeoutSecs` (1 to 600, default 120). The keys are in [`config.md`](../config/toolservers/every-key-continued.md#toolservers) and its schema; the
+  loader refuses a bad list at startup (exit 78). A person cannot enter a URL here: this list is the deployment's. (With `userToolServers.enabled` a person who holds `tools.user.add` adds servers of their own on top, [ADR 0046](../../architecture/09-architecture-decisions.md), [`config.md`](../config/usertoolservers/every-key-continued.md#usertoolservers); they are attached and relayed [below](a-person-s-own-servers.md#a-persons-own-servers).)
 - **Who may attach:** anyone with `thread.write` on the thread, for the servers whose `agents` list includes the thread's
   agent. There is no per-role filter yet. The set is at most 16 servers; the thread records `tools_attached` and
   `tools_detached` ([ADR 0004](../../architecture/09-architecture-decisions.md)) and carries the set from job to job.
   An unknown server, one not allowed for the agent, or more than 16 is a **422**. *Built (2026-10-02):* a person attaches
-  when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions.md#attaching-mcp-servers)) and afterwards
+  when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions/suggestions-3.md#attaching-mcp-servers)) and afterwards
   with [`PUT /api/threads/{threadId}/tools`](../../../orchestrator/schema/chat.cstack) (`putThreadTools`).
   *Built (2026-12-08):* a new thread whose agent a server's `defaultFor` names starts with that server attached too.
   It is in the same commit as the person's own choice and as their `tools_attached`. The person detaches it like any other. A fork
   keeps the set it copied and adds no default. `defaultFor: ["*"]` names every agent (those a registry adds later too), within the server's `agents`. The picker reads
   [`GET /api/tool-servers`](../../../orchestrator/schema/chat.cstack) (`listToolServers`): id, name, description, icon and the agents it is for, never
-  a URL or a credential. A person's own server also has `status`, `reason` and `authKind` ([`userToolServers`](../config/usertoolservers.md#usertoolservers)). A thread that is not the caller's is a 404, whatever their roles
+  a URL or a credential. A person's own server also has `status`, `reason` and `authKind` ([`userToolServers`](../config/usertoolservers/every-key-continued.md#usertoolservers)). A thread that is not the caller's is a 404, whatever their roles
   ([ADR 0039](../../architecture/09-architecture-decisions.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have
   it, is not told to the agent and can be detached.
 - **Icons are `data:` URIs from the configuration only.** The relay never fetches an icon from a URL and drops the icons an

@@ -6,7 +6,7 @@
 - **Status:** ➖ retired · **contract accepted (2026-10-01, on the owner's delegation); the orchestrator's side was built (MVP
   slice 3: the run member, the `ui_catalog` event and its ledger, `thread.uiCatalog`, the A2A adapter, and the refetch,
   the [thread tools](thread-tools-v1.md) with `get_ui_catalog`, section 6).** The web's catalog, Choices, Cards and
-  Mermaid, Image, the questions of Choices with a title, typed answers and pictures (versions 1 to 5), the components of version 6, the five more kinds of question of [version 7](ui-catalog-v1/version-7-more-kinds-of-question.md#version-7-more-kinds-of-question), and the questions that show what they ask about and the checklist that carries a plan of [version 8](ui-catalog-v1/version-8-a-question-that-shows-what-it-asks.md#version-8-a-question-that-shows-what-it-asks-about-and-a-plan) were built (the web's side of MVP slices 3 and 4, and of slices 9 and 10 of [ADR 0067](../architecture/09-architecture-decisions.md)); the adam-rs side (an agent that turns the
+  Mermaid, Image, the questions of Choices with a title, typed answers and pictures (versions 1 to 5), the components of version 6, the five more kinds of question of [version 7](ui-catalog-v1/version-7-more-kinds-of-question/1-the-catalog-continued.md#version-7-more-kinds-of-question), and the questions that show what they ask about and the checklist that carries a plan of [version 8](ui-catalog-v1/version-8-a-question-that-shows-what-it-asks/1-the-catalog-continued.md#version-8-a-question-that-shows-what-it-asks-about-and-a-plan) were built (the web's side of MVP slices 3 and 4, and of slices 9 and 10 of [ADR 0067](../architecture/09-architecture-decisions.md)); the adam-rs side (an agent that turns the
   catalog into model tools and refetches) is that repository's slice; see
   [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
 - **Retired by the A2UI v1.0 cutover** ([ADR 0075](../architecture/09-architecture-decisions.md), accepted 2026-11-19, built
@@ -34,13 +34,13 @@ catalog and nothing else. The rest of this page is for agents that do, and for t
 them.
 
 Facts about A2UI and MCP are marked *verified* (with a date and a source) or *unverified*; see
-[Verified and unverified](ui-catalog-v1/verified-and-unverified-2026-10-01.md#verified-and-unverified-2026-10-01).
+[Verified and unverified](ui-catalog-v1/verified-and-unverified-2026-10-01/verified-and-unverified-2026-10-01.md#verified-and-unverified-2026-10-01).
 
 ## Who does what
 
 | Part | Does |
 |---|---|
-| **Web** | Owns the catalog (`catalog.json`, its `version` and digest), sends it to the orchestrator at conversation start and when a newer one exists, validates every surface against it and refuses visibly what it cannot draw ([the web's rules](ui-catalog-v1/4-in-the-log.md#8-what-the-web-does-with-a-surface)). |
+| **Web** | Owns the catalog (`catalog.json`, its `version` and digest), sends it to the orchestrator at conversation start and when a newer one exists, validates every surface against it and refuses visibly what it cannot draw ([the web's rules](ui-catalog-v1/4-in-the-log/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface)). |
 | **Orchestrator** | Checks the catalog as a document (it does not interpret it), records it once per digest as a `ui_catalog` event, tells the agent about the thread's current catalog on each message, and serves the refetch (`get_ui_catalog` on [the thread tools](thread-tools-v1.md)). |
 | **Agent** | Lists the extension in its card, reads the catalog, turns it into something its model can call (one tool per component, or one `show` tool whose schema is the catalog), emits A2UI surfaces that name our `catalogId`, and refetches when its copy may be stale. |
 
@@ -95,7 +95,7 @@ stateDiagram-v2
 
 These sections are on pages of their own:
 
-- [1. The catalog](ui-catalog-v1/1-the-catalog.md#1-the-catalog)
+- [1. The catalog](ui-catalog-v1/1-the-catalog/1-the-catalog.md#1-the-catalog)
 - [Version 6: code and files](ui-catalog-v1/version-6-code-and-files.md)
 - [Version 6: data](ui-catalog-v1/version-6-data.md)
 - [Version 7: more kinds of question](ui-catalog-v1/version-7-more-kinds-of-question.md)
@@ -106,11 +106,11 @@ These sections are on pages of their own:
 - [The checklist](ui-catalog-v1/the-checklist.md)
 - [A surface sent again](ui-catalog-v1/a-surface-sent-again.md)
 - [The plan](ui-catalog-v1/the-plan.md)
-- [2. Digest, version and the lock](ui-catalog-v1/the-plan.md#2-digest-version-and-the-lock)
-- [3. From the web to the orchestrator](ui-catalog-v1/the-plan.md#3-from-the-web-to-the-orchestrator)
-- [4. In the log](ui-catalog-v1/4-in-the-log.md#4-in-the-log)
-- [5. To the agent: the extension](ui-catalog-v1/4-in-the-log.md#5-to-the-agent-the-extension)
-- [6. The refetch](ui-catalog-v1/4-in-the-log.md#6-the-refetch)
-- [7. In AG-UI](ui-catalog-v1/4-in-the-log.md#7-in-ag-ui)
-- [8. What the web does with a surface](ui-catalog-v1/4-in-the-log.md#8-what-the-web-does-with-a-surface)
-- [Verified and unverified (2026-10-01)](ui-catalog-v1/verified-and-unverified-2026-10-01.md#verified-and-unverified-2026-10-01)
+- [2. Digest, version and the lock](ui-catalog-v1/the-plan/2-digest-version-and-the-lock.md#2-digest-version-and-the-lock)
+- [3. From the web to the orchestrator](ui-catalog-v1/the-plan/2-digest-version-and-the-lock-2.md#3-from-the-web-to-the-orchestrator)
+- [4. In the log](ui-catalog-v1/4-in-the-log/4-in-the-log.md#4-in-the-log)
+- [5. To the agent: the extension](ui-catalog-v1/4-in-the-log/5-to-the-agent-the-extension.md#5-to-the-agent-the-extension)
+- [6. The refetch](ui-catalog-v1/4-in-the-log/6-the-refetch.md#6-the-refetch)
+- [7. In AG-UI](ui-catalog-v1/4-in-the-log/6-the-refetch.md#7-in-ag-ui)
+- [8. What the web does with a surface](ui-catalog-v1/4-in-the-log/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface)
+- [Verified and unverified (2026-10-01)](ui-catalog-v1/verified-and-unverified-2026-10-01/verified-and-unverified-2026-10-01.md#verified-and-unverified-2026-10-01)

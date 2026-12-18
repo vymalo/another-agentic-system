@@ -94,7 +94,7 @@ A total replaces the task's counts and its `sandbox` whole, by the rule of secti
 A call adds only while the task has no total.
 
 A person reads their month at `GET /api/me/usage?month=YYYY-MM` ([`getMyUsage`](../../../orchestrator/schema/chat.cstack)), **priced with
-the table of the deployment** (`usage.prices`, [`config.md`](../config/sharing.md#usage)). The answer holds the tokens per provider and model.
+the table of the deployment** (`usage.prices`, [`config.md`](../config/sharing/usage.md#usage)). The answer holds the tokens per provider and model.
 It holds the sandbox time per shape, with the price of each line. It ends with a total that says whether it is complete. A `sandbox` that was
 **not measured** (section 5: `local`, `devcontainer`) is never priced and makes the total incomplete: not measured is not zero. Prices are
 not in the ledger and not in this contract. They are the deployment's, applied when the month is read.

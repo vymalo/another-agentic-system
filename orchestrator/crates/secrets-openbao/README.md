@@ -11,6 +11,6 @@
 
 Versions are KV's own and never reset (the adapter never deletes a path's metadata), so a version is not given twice across a `delete`. A path is named `sha256(owner, server)`; the same hash is stored in the secret and checked on read. Errors hold a status code at most: no URL, path, token, owner or material.
 
-`OpenBaoConfig` has `address`, `mount`, `prefix`, `token`, `timeout` and `ca_pem`. `ca_pem` adds PEM certificates to the system roots; a non-PEM bundle is `Unavailable` with no text of it. The binary builds it from `secrets.store: openbao` ([config](../../../docs/api/config/every-key-continued-2.md#secrets)), the prefix fixed to `orchestrator` and the timeout to 10 s.
+`OpenBaoConfig` has `address`, `mount`, `prefix`, `token`, `timeout` and `ca_pem`. `ca_pem` adds PEM certificates to the system roots; a non-PEM bundle is `Unavailable` with no text of it. The binary builds it from `secrets.store: openbao` ([config](../../../docs/api/config/every-key-continued-2/every-key-continued-11.md#secrets)), the prefix fixed to `orchestrator` and the timeout to 10 s.
 
 - [Tests and status](docs/tests.md)

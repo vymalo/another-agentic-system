@@ -21,7 +21,7 @@ metadata, A2UI's own capabilities and one MCP tool. What changes is the A2UI ver
 no second dialect. This page is written so that a second client (a Flutter app, say) can implement it.
 
 Facts about A2UI are marked *verified* (with a date and a source) or *unverified*; see
-[Verified and unverified](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#verified-and-unverified-2026-11-19).
+[Verified and unverified](ui-catalog-v2/8-what-the-web-does-with-a-surface/verified-and-unverified-2026-11-19.md#verified-and-unverified-2026-11-19).
 
 ## What changed from v1
 
@@ -34,20 +34,20 @@ forms catalog of an ask, and the web's rules on a surface.
 | The document | `{catalogId, components}` | `{catalogId, protocolVersion, components}`, `protocolVersion` exactly `"1.0"` |
 | `catalogId` | `https://agents.vymalo.com/a2ui/catalogs/chat` | the same (owner, 2026-11-19) |
 | Catalog `version` | 1 to 8 | **9** onwards (owner, 2026-11-19) |
-| Digest | over the v1 document | over the v2 document, so every digest changes; [a new vector](ui-catalog-v2/2-digest-version-and-the-lock.md#2-digest-version-and-the-lock) |
+| Digest | over the v1 document | over the v2 document, so every digest changes; [a new vector](ui-catalog-v2/2-digest-version-and-the-lock/2-digest-version-and-the-lock.md#2-digest-version-and-the-lock) |
 | The A2UI entry of the card | `https://a2ui.org/a2a-extension/a2ui/v0.9.1` | `https://a2ui.org/a2a-extension/a2ui/v1.0` |
 | A2UI capabilities on a message | `a2uiClientCapabilities` keyed `"v0.9.1"` | `a2uiRendererCapabilities` keyed `"1.0"` |
 | `version` of every A2UI message | `"v0.9.1"` | `"1.0"` |
 | The basic catalog id | `…/v0_9_1/catalogs/basic/catalog.json` | `https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json` |
-| A turn without capabilities | (no rule) | the agent draws nothing ([No capabilities, no surface](ui-catalog-v2/2-digest-version-and-the-lock.md#no-capabilities-no-surface)) |
-| An action | `{version, action: {five members}}` | the same five members, `"version": "1.0"`, and nothing else ([Actions](ui-catalog-v2/2-digest-version-and-the-lock.md#actions)) |
-| A surface of an earlier version | (none) | shown as made by an earlier version, its actions refused ([section 9](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#9-surfaces-from-before-the-cutover)) |
+| A turn without capabilities | (no rule) | the agent draws nothing ([No capabilities, no surface](ui-catalog-v2/2-digest-version-and-the-lock/5-to-the-agent-the-extension-4.md#no-capabilities-no-surface)) |
+| An action | `{version, action: {five members}}` | the same five members, `"version": "1.0"`, and nothing else ([Actions](ui-catalog-v2/2-digest-version-and-the-lock/no-capabilities-no-surface-2.md#actions)) |
+| A surface of an earlier version | (none) | shown as made by an earlier version, its actions refused ([section 9](ui-catalog-v2/8-what-the-web-does-with-a-surface/9-surfaces-from-before-the-cutover.md#9-surfaces-from-before-the-cutover)) |
 
 ## Who does what
 
 | Part | Does |
 |---|---|
-| **Web** | Owns the catalog (`catalog.json`, its `version` and digest), sends it to the orchestrator at conversation start and when a newer one exists, validates every surface against it and refuses visibly what it cannot draw ([section 8](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface)). |
+| **Web** | Owns the catalog (`catalog.json`, its `version` and digest), sends it to the orchestrator at conversation start and when a newer one exists, validates every surface against it and refuses visibly what it cannot draw ([section 8](ui-catalog-v2/8-what-the-web-does-with-a-surface/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface)). |
 | **Orchestrator** | Checks the catalog as a document (it does not interpret it), records it once per digest as a `ui_catalog` event, tells the agent about the thread's current catalog on each message, and serves the refetch (`get_ui_catalog` on [the thread tools](thread-tools-v1.md)). |
 | **Agent** | Lists this extension and A2UI v1.0 in its card, reads the catalog, turns it into something its model can call, emits A2UI v1.0 surfaces that name our `catalogId` only in a turn that offers them, and refetches when its copy may be stale. |
 
@@ -127,7 +127,7 @@ The rules of the document. The first three are new in v2; the rest are v1's.
   `weight` (a number, A2UI's layout hint): it is in `Text`, `Column`, `Choices`, `Cards`, `Mermaid`, `Image` and `Stack` and in no other component,
   so a `Checklist`, a `Timeline`, a `Table`... refuse it as they refuse any member nobody has.
 - A length is counted in **Unicode code points**, not in UTF-16 units or bytes. The sizes of a surface are those of
-  [section 8](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface).
+  [section 8](ui-catalog-v2/8-what-the-web-does-with-a-surface/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface).
 
 ### What each component means
 
@@ -137,15 +137,15 @@ the rules JSON Schema cannot say, the answers of a form, the plan and the checkl
 
 | Components | Their meaning |
 |---|---|
-| `Text`, `Column` | [Version 1](ui-catalog-v1/1-the-catalog.md#version-1-text-and-column) |
-| `Choices` (a form) | [Version 2](ui-catalog-v1/1-the-catalog.md#version-2-slice-3-version-1-plus-choices), [version 5](ui-catalog-v1/1-the-catalog.md#version-5-questions-with-a-title-a-description-and-typed-options), [version 7](ui-catalog-v1/version-7-more-kinds-of-question.md#version-7-more-kinds-of-question) (with [receiving an answer](ui-catalog-v1/receiving-an-answer.md#receiving-an-answer)) and [what a question shows](ui-catalog-v1/version-8-a-question-that-shows-what-it-asks.md#a-question-shows) |
-| `Cards`, `Mermaid` | [Version 3](ui-catalog-v1/1-the-catalog.md#version-3-slice-4-version-2-plus-cards-and-mermaid) |
-| `Image` | [Version 4](ui-catalog-v1/1-the-catalog.md#version-4-adr-0032-version-3-plus-image) |
-| `Code`, `Diff`, `FileCard`, `Terminal`, `PullRequest` | [Version 6: code and files](ui-catalog-v1/version-6-code-and-files.md#version-6-code-and-files) |
-| `Stack`, `Tabs`, `Accordion`, `Callout`, `Checklist`, `Timeline` | [Version 6: structure and status](ui-catalog-v1/version-6-code-and-files.md#version-6-structure-and-status), and [the checklist](ui-catalog-v1/the-checklist.md#the-checklist) of version 8 |
-| `Table`, `KeyValue`, `Stats`, `Chart` | [Version 6: data](ui-catalog-v1/version-6-data.md#version-6-data) |
-| `Gallery`, `LinkPreview`, `Video`, `Audio` | [Version 6: media](ui-catalog-v1/version-6-data.md#version-6-media) |
-| A plan, a surface sent again | [The plan](ui-catalog-v1/the-plan.md#the-plan), [a surface sent again](ui-catalog-v1/a-surface-sent-again.md#a-surface-sent-again) |
+| `Text`, `Column` | [Version 1](ui-catalog-v1/1-the-catalog/version-1-text-and-column.md#version-1-text-and-column) |
+| `Choices` (a form) | [Version 2](ui-catalog-v1/1-the-catalog/version-2-slice-3-version-1-plus-choices.md#version-2-slice-3-version-1-plus-choices), [version 5](ui-catalog-v1/1-the-catalog/version-5-questions-with-a-title-a-descripti.md#version-5-questions-with-a-title-a-description-and-typed-options), [version 7](ui-catalog-v1/version-7-more-kinds-of-question/1-the-catalog-continued.md#version-7-more-kinds-of-question) (with [receiving an answer](ui-catalog-v1/receiving-an-answer/1-the-catalog-continued.md#receiving-an-answer)) and [what a question shows](ui-catalog-v1/version-8-a-question-that-shows-what-it-asks/version-8-a-question-that-shows-what-it-asks.md#a-question-shows) |
+| `Cards`, `Mermaid` | [Version 3](ui-catalog-v1/1-the-catalog/version-3-slice-4-version-2-plus-cards-and-m.md#version-3-slice-4-version-2-plus-cards-and-mermaid) |
+| `Image` | [Version 4](ui-catalog-v1/1-the-catalog/version-3-slice-4-version-2-plus-cards-and-m-2.md#version-4-adr-0032-version-3-plus-image) |
+| `Code`, `Diff`, `FileCard`, `Terminal`, `PullRequest` | [Version 6: code and files](ui-catalog-v1/version-6-code-and-files/1-the-catalog-continued.md#version-6-code-and-files) |
+| `Stack`, `Tabs`, `Accordion`, `Callout`, `Checklist`, `Timeline` | [Version 6: structure and status](ui-catalog-v1/version-6-code-and-files/version-6-code-and-files-4.md#version-6-structure-and-status), and [the checklist](ui-catalog-v1/the-checklist/1-the-catalog-continued.md#the-checklist) of version 8 |
+| `Table`, `KeyValue`, `Stats`, `Chart` | [Version 6: data](ui-catalog-v1/version-6-data/1-the-catalog-continued.md#version-6-data) |
+| `Gallery`, `LinkPreview`, `Video`, `Audio` | [Version 6: media](ui-catalog-v1/version-6-data/version-6-media.md#version-6-media) |
+| A plan, a surface sent again | [The plan](ui-catalog-v1/the-plan/1-the-catalog-continued.md#the-plan), [a surface sent again](ui-catalog-v1/a-surface-sent-again/1-the-catalog-continued.md#a-surface-sent-again) |
 
 The operations in v1's examples and vectors say `"version": "v0.9.1"` and name the v0.9.1 basic catalog. Read them under
 v2 with `"version": "1.0"` and the basic catalog id `https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json`;
@@ -162,7 +162,7 @@ ADR 0056, decision 6).
 The block `catalog-9` is a file of its own, because it is too long for a page: [`examples/ui-catalog/catalog-9.json`](examples/ui-catalog/catalog-9.json).
 
 It validates against A2UI's `catalog_definition.json` at the pinned commit with no error (*verified 2026-11-19*, Python
-`jsonschema` 4.26.0, Draft 2020-12, the schemas of [Verified and unverified](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#verified-and-unverified-2026-11-19)).
+`jsonschema` 4.26.0, Draft 2020-12, the schemas of [Verified and unverified](ui-catalog-v2/8-what-the-web-does-with-a-surface/verified-and-unverified-2026-11-19.md#verified-and-unverified-2026-11-19)).
 
 ### The numbers of catalog 9
 
@@ -171,7 +171,7 @@ with the constant or the schema the code uses (`page-ties.test.ts`, pointed at t
 change in one place only.
 
 A question's `show` member is a list of **1 to 4** ids, each a string of 1 to 256 characters, of components of the same
-surface ([v1's rules](ui-catalog-v1/version-8-a-question-that-shows-what-it-asks.md#rules-for-what-a-question-shows)):
+surface ([v1's rules](ui-catalog-v1/version-8-a-question-that-shows-what-it-asks/rules-for-what-a-question-shows.md#rules-for-what-a-question-shows)):
 
 | Member | Meaning |
 |---|---|
@@ -191,23 +191,23 @@ None takes an answer, and none holds other components.
 
 A surface the web draws is at most **64 KiB** of the operations written as JSON, 65,536 bytes of UTF-8, and **400 components** of the
 surface once applied, counting only the operations from its last `createSurface`
-([a surface sent again](ui-catalog-v1/a-surface-sent-again.md#a-surface-sent-again)).
+([a surface sent again](ui-catalog-v1/a-surface-sent-again/1-the-catalog-continued.md#a-surface-sent-again)).
 
 A plan is announced, politely, after it has changed and has been **quiet for 0.8 s** and at the latest **5 s** after the burst
 began. A plan that changes within **1 s** of the client first drawing it is still arriving, and nothing is said
-([the plan](ui-catalog-v1/the-plan.md#the-plan)).
+([the plan](ui-catalog-v1/the-plan/1-the-catalog-continued.md#the-plan)).
 
 ## More of this page
 
 These sections are on pages of their own:
 
-- [2. Digest, version and the lock](ui-catalog-v2/2-digest-version-and-the-lock.md#2-digest-version-and-the-lock)
-- [3. From the web to the orchestrator](ui-catalog-v2/2-digest-version-and-the-lock.md#3-from-the-web-to-the-orchestrator)
-- [4. In the log](ui-catalog-v2/2-digest-version-and-the-lock.md#4-in-the-log)
-- [5. To the agent: the extension](ui-catalog-v2/2-digest-version-and-the-lock.md#5-to-the-agent-the-extension)
-- [6. The refetch](ui-catalog-v2/2-digest-version-and-the-lock.md#6-the-refetch)
-- [7. In AG-UI](ui-catalog-v2/2-digest-version-and-the-lock.md#7-in-ag-ui)
-- [8. What the web does with a surface](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface)
-- [9. Surfaces from before the cutover](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#9-surfaces-from-before-the-cutover)
-- [Out of scope](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#out-of-scope)
-- [Verified and unverified (2026-11-19)](ui-catalog-v2/8-what-the-web-does-with-a-surface.md#verified-and-unverified-2026-11-19)
+- [2. Digest, version and the lock](ui-catalog-v2/2-digest-version-and-the-lock/2-digest-version-and-the-lock.md#2-digest-version-and-the-lock)
+- [3. From the web to the orchestrator](ui-catalog-v2/2-digest-version-and-the-lock/3-from-the-web-to-the-orchestrator.md#3-from-the-web-to-the-orchestrator)
+- [4. In the log](ui-catalog-v2/2-digest-version-and-the-lock/3-from-the-web-to-the-orchestrator-4.md#4-in-the-log)
+- [5. To the agent: the extension](ui-catalog-v2/2-digest-version-and-the-lock/5-to-the-agent-the-extension.md#5-to-the-agent-the-extension)
+- [6. The refetch](ui-catalog-v2/2-digest-version-and-the-lock/the-forms-catalog-of-an-ask.md#6-the-refetch)
+- [7. In AG-UI](ui-catalog-v2/2-digest-version-and-the-lock/7-in-ag-ui.md#7-in-ag-ui)
+- [8. What the web does with a surface](ui-catalog-v2/8-what-the-web-does-with-a-surface/8-what-the-web-does-with-a-surface.md#8-what-the-web-does-with-a-surface)
+- [9. Surfaces from before the cutover](ui-catalog-v2/8-what-the-web-does-with-a-surface/9-surfaces-from-before-the-cutover.md#9-surfaces-from-before-the-cutover)
+- [Out of scope](ui-catalog-v2/8-what-the-web-does-with-a-surface/out-of-scope.md#out-of-scope)
+- [Verified and unverified (2026-11-19)](ui-catalog-v2/8-what-the-web-does-with-a-surface/verified-and-unverified-2026-11-19.md#verified-and-unverified-2026-11-19)

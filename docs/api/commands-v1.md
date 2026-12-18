@@ -117,7 +117,7 @@ extension is used when the URI is listed exactly (no other version, no trailing 
 well-formed as above. A card with bad `params` — no `commands`, an empty array, an entry that is not an object, a missing or
 empty `name` or `description`, a name with whitespace or a leading `/`, an `argumentHint` that is not a string — is a card that
 does not list it. The capabilities document then carries no key at all
-([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document)), so the web draws no menu; it never guesses.
+([`agui.md`](agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)), so the web draws no menu; it never guesses.
 
 ## 2. Activation
 
