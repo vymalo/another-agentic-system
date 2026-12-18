@@ -335,6 +335,7 @@ impl ThreadSearch for PgStore {
                       ELSE 0 END AS hit_rank \
                FROM threads t, q \
                WHERE t.owner = $1 AND ($3 OR t.fork_kind IS DISTINCT FROM 'edit') \
+                 AND NOT t.temporary \
                  AND (($4 = 'include') OR (($4 = 'only') = (t.archived_at IS NOT NULL))) \
                  AND t.search_fold = $8 \
                  AND (title_terms @@ q.q OR description_terms @@ q.q OR t.id IN ( \

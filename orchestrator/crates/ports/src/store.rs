@@ -158,6 +158,10 @@ pub struct ThreadListing {
     pub order: ListOrder,
     /// What of the archived to list.
     pub archived: ArchivedFilter,
+    /// Also list the temporary chats. `false` for every listing a client sees: a temporary chat
+    /// has no list row (`temporary-chat-v1`) and is reached only by its id. `true` is for the
+    /// erase of an account, which must name every thread of the owner.
+    pub include_temporary: bool,
 }
 
 impl ThreadListing {
@@ -170,7 +174,15 @@ impl ThreadListing {
             include_edits,
             order: ListOrder::Recent,
             archived: ArchivedFilter::Exclude,
+            include_temporary: false,
         }
+    }
+
+    /// The same listing, with the temporary chats too.
+    #[must_use]
+    pub fn with_temporary(mut self) -> Self {
+        self.include_temporary = true;
+        self
     }
 
     /// The same listing in the owner's own order.

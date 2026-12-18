@@ -6278,6 +6278,58 @@ pub async fn file_age_sweep_marks_idle_threads_and_only_while_they_stand<S: Thre
     assert!(!store.files_erased(thread_id(1)).await.unwrap());
 }
 
+/// A temporary chat has no list row (`temporary-chat-v1`): no listing names it, in either order, with
+/// any archived filter, and it stays reachable by its id. A listing that asks for them names them
+/// (the erase of an account).
+pub async fn a_temporary_chat_is_in_no_listing<S: ThreadStore>(store: S) {
+    for (n, temporary) in [(1, false), (2, true), (3, false), (4, true)] {
+        let mut new = new_thread(&alice(), n);
+        new.temporary = temporary;
+        store
+            .create_thread(new, commit(ThreadState::Queued, vec![], vec![]))
+            .await
+            .unwrap();
+    }
+    let archive_4 = store
+        .arrange_thread(&alice(), thread_id(4), archive(true), at(50))
+        .await;
+    assert!(archive_4.is_ok());
+    for archived in [
+        crate::ArchivedFilter::Exclude,
+        crate::ArchivedFilter::Include,
+        crate::ArchivedFilter::Only,
+    ] {
+        let recent = crate::ThreadListing::recent(None, 50, true).archived(archived);
+        let mut both = listed(&store, &alice(), recent).await;
+        both.sort_unstable();
+        let mut rail_both = listed(&store, &alice(), recent.in_rail_order()).await;
+        rail_both.sort_unstable();
+        let expected: Vec<u128> = if archived == crate::ArchivedFilter::Only {
+            vec![]
+        } else {
+            vec![1, 3]
+        };
+        assert_eq!(both, expected, "recent, {archived:?}");
+        assert_eq!(rail_both, expected, "rail, {archived:?}");
+    }
+    // the rail does not list a temporary thread as a unit, so it is no cursor
+    let after = crate::ThreadListing::recent(Some(thread_id(2)), 50, true).in_rail_order();
+    assert!(listed(&store, &alice(), after).await.is_empty());
+    // reachable by its id, and named when the listing asks for it
+    let found = store
+        .get_thread(Some(&alice()), thread_id(2))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(found.temporary);
+    let all = crate::ThreadListing::recent(None, 50, true)
+        .archived(crate::ArchivedFilter::Include)
+        .with_temporary();
+    let mut all = listed(&store, &alice(), all).await;
+    all.sort_unstable();
+    assert_eq!(all, vec![1, 2, 3, 4]);
+}
+
 /// A temporary chat (issue #335): the flag is kept as given, read back on the thread, and the sweep's
 /// read offers only the idle, top-level temporary threads, oldest first after a cursor, never one
 /// that works. The retention read offers them with the rest, and a deleted one is offered no more.
