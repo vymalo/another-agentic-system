@@ -327,6 +327,9 @@ async fn accept<P: Ports>(
                 url: c.url.clone(),
                 owner: a.app.owner.clone(),
                 untrusted: c.untrusted.clone(),
+                head_sha: c.head_sha.clone(),
+                label: c.label.clone(),
+                kombi: a.app.kombi.clone(),
             }),
             correlation: Some(c.key.clone()),
         })

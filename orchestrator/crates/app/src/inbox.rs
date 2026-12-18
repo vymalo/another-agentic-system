@@ -334,20 +334,27 @@ impl<P: Ports> InboxWorker<P> {
         self.apply(thread, input, lease).await
     }
 
-    /// An App delivery that is not a CI result (ADR 0135). Routing it to the Kombi or the team's lead that owns
-    /// the thread is not built yet: the worker records what it would have done, and finishes the row, so the
-    /// inbox does not hold it for ever. The decision is the ledger's, limits applied.
+    /// An App delivery that is not a CI result (ADR 0135): routed to the Kombi, or the team's lead, of the App's
+    /// owner ([`App::route_github_event`]), then the row is finished. The message carries the delivery's own
+    /// idempotency key, so a worker that dies between the write and the finish repeats nothing. A refusal that
+    /// retrying cannot change (the owner's allowance, an agent they may not use) gives the row up, as for any row.
     async fn finish_github_event(
         &self,
         event: &orch_ports::GithubEvent,
         lease: &InboxLease,
     ) -> Result<(), Failure> {
+        let routed = self
+            .app
+            .route_github_event(event)
+            .await
+            .map_err(|e| Failure::of(&e))?;
         tracing::info!(
             hook = %event.hook,
             event = %event.event,
             decision = event.decision.as_str(),
             key = %event.key,
-            "an App event reached the inbox worker; routing to a thread is not built, so it is finished unrouted"
+            routed = ?routed,
+            "an App event was routed"
         );
         match self
             .store()

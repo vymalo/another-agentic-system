@@ -40,6 +40,7 @@ async fn start_with(cfg: GithubAppsConfig) -> Rig {
                 SecretString::from(SECRET.to_owned()),
                 SecretString::from(OLD_SECRET.to_owned()),
             ],
+            kombi: None,
         });
         let ledger = MemoryGithubLedger::new(app.ports().store.clone());
         github_apps::routes(app, Arc::new(apps), Arc::new(ledger), cfg)

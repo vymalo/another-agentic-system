@@ -23,6 +23,10 @@ pub(crate) struct Classified {
     pub(crate) untrusted: Option<UntrustedText>,
     /// The payload's own date, for the age limit.
     pub(crate) dated: Option<String>,
+    /// The pull request's head commit, where the payload has one.
+    pub(crate) head_sha: Option<String>,
+    /// The label that was added, where the event is a labelling.
+    pub(crate) label: Option<String>,
 }
 
 /// The result of reading a delivery.
@@ -142,6 +146,10 @@ pub(crate) fn classify(event: &str, v: &Value, ctx: &Ctx<'_>) -> Class {
             action: action.map(str::to_owned),
             untrusted,
             dated: dated.map(str::to_owned),
+            head_sha: s(v, "/pull_request/head/sha").map(str::to_owned),
+            label: (event == "issues" && action == Some("labeled"))
+                .then(|| s(v, "/label/name").map(str::to_owned))
+                .flatten(),
         }))
     };
 

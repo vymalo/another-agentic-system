@@ -24,6 +24,8 @@ use jiff::Timestamp;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 
+use orch_core::{AgentId, TeamPresetId};
+
 use crate::NewInbox;
 
 /// The `source` of the inbox rows an App delivery makes.
@@ -51,6 +53,53 @@ pub struct GithubAppEntry {
     pub bot_login: String,
     /// The webhook secrets: the current one, and the previous one during a rotation.
     pub secrets: Vec<SecretString>,
+    /// The Kombi the App is for (`scope: kombi` on the platform): its name. `None` for the App of a person,
+    /// which every Kombi of theirs acts as.
+    pub kombi: Option<String>,
+}
+
+/// An App as the platform's registry records it: ids and a path, never a secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubAppRecord {
+    /// The App's `{hook}` id.
+    pub hook: String,
+    /// The App's id.
+    pub app_id: u64,
+    /// The person the App belongs to (their `sub`).
+    pub person: String,
+    /// The Kombi the App is for; `None` for a person's App.
+    pub kombi: Option<String>,
+    /// The App's slug: its bot is `<slug>[bot]`.
+    pub slug: String,
+    /// Where the platform wrote the App's secrets in the secret store (`github-apps/<app id>`).
+    pub secret_path: String,
+}
+
+/// The platform's registry of Apps, read by hook.
+pub trait GithubAppDirectory: Send + Sync {
+    /// The App whose hook is `hook`, or `None` for a hook that is not one.
+    fn find_by_hook<'a>(
+        &'a self,
+        hook: &'a str,
+    ) -> BoxFuture<'a, Result<Option<GithubAppRecord>, GithubAppsError>>;
+}
+
+/// The Kombi, or the team, a GitHub event is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GithubTarget {
+    /// The agent a thread started for the event is aimed at.
+    pub agent: AgentId,
+    /// The team preset the thread starts as, whose lead the event then goes to (ADR 0074).
+    pub team: Option<TeamPresetId>,
+}
+
+/// Which Kombi, or which team's lead, an event of an App's owner goes to (ADR 0135, `routing.md`).
+pub trait GithubTargets: Send + Sync + std::fmt::Debug {
+    /// The target of `event` for its owner, or `None` when the owner has none for it (nothing is started).
+    fn target<'a>(
+        &'a self,
+        event: &'a GithubEvent,
+    ) -> BoxFuture<'a, Result<Option<GithubTarget>, GithubAppsError>>;
 }
 
 /// The hook to the App.
@@ -137,6 +186,15 @@ pub struct GithubEvent {
     pub owner: String,
     /// What a person wrote, as data.
     pub untrusted: Option<UntrustedText>,
+    /// The head commit of the pull request, when the payload has one: how a review finds the run that pushed it.
+    #[serde(default)]
+    pub head_sha: Option<String>,
+    /// The label that was added (`issues.labeled`): `kombi`, or `kombi:<name>` to pick one of the person's Kombis.
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The Kombi the App is for; `None` for a person's App.
+    #[serde(default)]
+    pub kombi: Option<String>,
 }
 
 /// The limits per App, counted over the last hour.

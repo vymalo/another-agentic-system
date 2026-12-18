@@ -177,7 +177,8 @@ pub use egress::{
 };
 pub use entitlement::{Entitlement, EntitlementError, EntitlementSource};
 pub use github_apps::{
-    Counts, Decision, GITHUB_APP_SOURCE, GithubAppEntry, GithubAppRegistry, GithubAppsError,
+    Counts, Decision, GITHUB_APP_SOURCE, GithubAppDirectory, GithubAppEntry, GithubAppRecord,
+    GithubAppRegistry, GithubAppsError, GithubTarget, GithubTargets,
     GithubDeliveryLedger, GithubEvent, GithubLimits, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery,
     RowFor, UntrustedText, effective,
 };
