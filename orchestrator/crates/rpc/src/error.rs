@@ -4,7 +4,7 @@
 //! message as `<code>: <detail>`, so a client still switches on `thread_active` or
 //! `prompt_signature_invalid` (the text before the first `: `, when it is made of lower-case
 //! letters, digits and `_`). The other members of a Problem (`offered`, `at`, `offset`, `question`,
-//! `rule`, `limit`, ...) are the `details` of the error, on every transport (CrateStack 0.23.1:
+//! `rule`, `limit`, ...) are the `details` of the error, on every transport (CrateStack 0.25.0:
 //! `CratestackError::with_details`). A refusal of 401 or 403 also keeps the code in `details`.
 
 use cratestack::CratestackError;
