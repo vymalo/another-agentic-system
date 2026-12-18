@@ -1,0 +1,9 @@
+# API at a glance
+
+| Item | What |
+|---|---|
+| `OpenAiChat::new(impl IntoIterator<Item = (String, OpenAiConfig)>) -> Result<_, BuildError>` | implements `ChatModel` over the endpoints given, by name; installs the `rustls` crypto provider if none. A request names its endpoint (`ChatRequest.endpoint`); a name not held is `ModelError::NotConfigured` and nothing is sent (the configuration checks every task names an endpoint, so that is a bug). `endpoint_names()` lists them. Cheap to clone |
+| `OpenAiConfig::new(base_url)`, `.with_timeout`, `.with_reasoning_effort(Option<&'static str>)` | `base_url` is up to, not including, `/responses` (`http://127.0.0.1:8090/openai/v1`; a trailing slash is fine). `timeout` covers connecting and answering together (20 s). `use_system_proxy` is off. `reasoning_effort` is `None`: the body then has no `reasoning` member |
+| `BuildError` | `BadBaseUrl` (not `http(s)://`), `Http` (the TLS backend did not start); each names the endpoint, never a URL |
+
+The request: [request and usage](request.md).

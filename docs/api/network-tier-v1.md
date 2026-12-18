@@ -122,7 +122,7 @@ What is outside a tier, the agent does **not** reach by another route: no mirror
 ([duty 3](#5-the-agents-duties)).
 
 The tier is independent of the access tier: a person may pick `edits` and `offline`, or `plan` and `open`. Neither widens the other. The network tier never grants what the deployment's own network
-policy withheld ([section 9](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#9-security)).
+policy withheld ([section 9](network-tier-v1/9-security.md)).
 
 ## 4. The message
 
@@ -172,11 +172,11 @@ orchestrator remembers nothing. It rides with whatever the other extensions put 
 
 These sections are on pages of their own:
 
-- [6. Sub-agents: nothing is passed down](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#6-sub-agents-nothing-is-passed-down)
-- [7. The orchestrator](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#7-the-orchestrator)
-- [8. Roles and the web](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#8-roles-and-the-web)
-- [9. Security](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#9-security)
-- [Adam's way: a sketch](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#adams-way-a-sketch)
-- [What the build changes](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#what-the-build-changes)
-- [Conformance](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#conformance)
-- [Verified and unverified (2026-10-11)](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#verified-and-unverified-2026-10-11)
+- [6. Sub-agents: nothing is passed down](network-tier-v1/6-sub-agents-nothing-is-passed-down.md)
+- [7. The orchestrator](network-tier-v1/7-the-orchestrator.md)
+- [8. Roles and the web](network-tier-v1/8-roles-and-the-web.md)
+- [9. Security](network-tier-v1/9-security.md)
+- [Adam's way: a sketch](network-tier-v1/adams-way.md)
+- [What the build changes](network-tier-v1/what-the-build-changes.md)
+- [Conformance](network-tier-v1/conformance.md)
+- [Checked against](network-tier-v1/checked-against.md)
