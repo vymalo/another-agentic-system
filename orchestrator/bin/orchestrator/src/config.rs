@@ -43,7 +43,7 @@ pub use agents::LocalAgentKind;
 pub use args::Args;
 pub use error::ConfigError;
 pub use models::{EndpointSettings, ModelsSettings};
-pub use person::LeaseRateLimitSettings;
+pub use person::{RateLimitRedisSettings, RateLimitStoreSettings};
 pub use registry::RunBindingSettings;
 pub use root::Config;
 pub use settings::{AgentTlsFiles, AgentVerifySettings, InternalSettings, LogFormat};

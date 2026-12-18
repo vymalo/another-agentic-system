@@ -37,7 +37,7 @@ use super::gate::{GateVars, NO_CI_SURFACE, parse_gate};
 use super::hosts::{parse_allowed_hosts, parse_allowed_origins, parse_public_url};
 use super::mcp::{mcp_user_rule, parse_mcp_tokens};
 use super::models::{ModelsSettings, model_settings};
-use super::person::PersonSettings;
+use super::person::{PersonSettings, RateLimitStoreSettings};
 #[cfg(not(feature = "registry-platform"))]
 use super::registry::refuse_registry;
 #[cfg(feature = "registry-platform")]
@@ -250,7 +250,7 @@ pub struct Config {
     /// routes (a deployment that is not `public` never reaches them, but they stand guard).
     pub public_limits: orch_api::PublicLimits,
     /// `sharing.rateLimit.backend`: where the request buckets of the public routes are kept.
-    pub public_limit_backend: orch_config::SharingRateLimitBackend,
+    pub public_limit_backend: RateLimitStoreSettings,
     /// `server.cors.allowedOrigins` (ADR 0047): the origins whose pages may call this API. Empty:
     /// no CORS header at all.
     pub cors_allowed_origins: Vec<String>,

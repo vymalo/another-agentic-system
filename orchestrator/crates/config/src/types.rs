@@ -3479,11 +3479,14 @@ pub struct SharingRateLimit {
     #[schemars(range(min = 1, max = 1000))]
     pub streams_total: u64,
     /// Where the request buckets are kept (default `memory`: each replica counts for itself).
-    /// `postgres` shares one count between replicas, in the orchestrator's own database. Open
-    /// streams are always counted per process. A store that cannot answer makes the public
-    /// routes answer `503`.
+    /// `postgres` shares one count between replicas, in the orchestrator's own database; `redis`
+    /// does it in the Redis of `redis`. Open streams are always counted per process. A store that
+    /// cannot answer makes the public routes answer `503`.
     #[serde(default)]
     pub backend: SharingRateLimitBackend,
+    /// The Redis the buckets are kept in. Needed with `backend: redis`, refused with another backend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redis: Option<SharingRateLimitRedis>,
 }
 
 /// The store `sharing.rateLimit.backend` names.
@@ -3495,6 +3498,31 @@ pub enum SharingRateLimitBackend {
     Memory,
     /// The orchestrator's own PostgreSQL (table `rate_buckets`).
     Postgres,
+    /// A Redis.
+    Redis,
+}
+
+/// `sharing.rateLimit.redis`: the Redis of the buckets, in the shape of `links.github.leaseRateLimit.redis`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SharingRateLimitRedis {
+    /// The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value.
+    pub url: SecretRef,
+    /// The URL is a seed node of a Redis cluster (default false).
+    #[serde(default)]
+    pub cluster: bool,
+    /// The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default
+    /// roots. Absent: the default roots.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ca_file: Option<String>,
+    /// The prefix of the keys (default `orchestrator:share:`), no space. Give the Redis user of this process write
+    /// access to it.
+    #[serde(default = "default_sharing_rate_limit_prefix")]
+    pub prefix: String,
+}
+
+fn default_sharing_rate_limit_prefix() -> String {
+    "orchestrator:share:".to_owned()
 }
 
 fn default_per_link() -> u64 {
@@ -3521,6 +3549,7 @@ impl Default for SharingRateLimit {
             streams_per_link: default_streams_per_link(),
             streams_total: default_streams_total(),
             backend: SharingRateLimitBackend::default(),
+            redis: None,
         }
     }
 }
