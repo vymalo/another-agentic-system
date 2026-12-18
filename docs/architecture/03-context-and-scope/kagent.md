@@ -15,4 +15,4 @@ It is plain A2A with no extension of ours, so:
 - kagent's default authentication reads no credential;
 - a paused task reaches the person as its question only (kagent's HITL extension is not activated).
 
-**A first message names no contextId** (ADR 0055). kagent assigns it and refuses one it did not assign (from its source), so the thread's binding adopts the one it answers with and sends every later message in it.
+**A first message names no contextId** (ADR 0055). kagent assigns it and refuses one it did not assign (from its source). So the thread's binding adopts the one it answers with and sends every later message in it.

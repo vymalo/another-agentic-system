@@ -4,7 +4,7 @@ Part of [Scale the database](../scale-the-database.md).
 
 ## Cost
 
-With `instances: 3` and a two-pod pooler: **five pods instead of one, 1.7 CPU and 3.25Gi requested, a 6.5Gi memory limit and 30Gi of volumes** at the default `storage.size` (3 × 500m + 2 × 100m CPU; 3 × 1Gi + 2 × 128Mi memory; 3 × 10Gi). These are a starting point, not a measurement. The CloudNativePG operator is not the chart's.
+With `instances: 3` and a two-pod pooler you get **five pods instead of one**. They request 1.7 CPU and 3.25Gi, with a 6.5Gi memory limit and 30Gi of volumes at the default `storage.size`. The sums: 3 × 500m + 2 × 100m CPU; 3 × 1Gi + 2 × 128Mi memory; 3 × 10Gi. These are a starting point, not a measurement. The CloudNativePG operator is not the chart's.
 
 ## Order
 

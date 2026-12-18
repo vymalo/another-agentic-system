@@ -4,7 +4,7 @@ Back to [Verifying and rework](verifying.md).
 
 ## Only pushed work is verified
 
-(ADR 0018, 2026-10-04; completed 2026-10-07 by a status note.) An agent that finishes an attempt with no `branch` artifact gave an answer: a question, a demo, an investigation. The thread is `Done` with no rework and no `check_result`, in any job. Still failing: a `branch` artifact the gate cannot use, and a rework of a pushed commit. A check that also fails on the base commit (the agent marks it `preexisting`) does not fail the work.
+(ADR 0018, 2026-10-04; completed 2026-10-07 by a status note.) An agent that finishes an attempt with no `branch` artifact gave an answer. It may be a question, a demo or an investigation. The thread is `Done` with no rework and no `check_result`, in any job. Still failing: a `branch` artifact the gate cannot use, and a rework of a pushed commit. A check that also fails on the base commit (the agent marks it `preexisting`) does not fail the work.
 
 ## Sources and attempts
 

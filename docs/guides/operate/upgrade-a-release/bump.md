@@ -1,6 +1,6 @@
 # Bump an image tag
 
-Part of [Upgrade a release](../upgrade-a-release.md). On `main`, the two image workflows build `sha-<7>` after their checks, and a bump job writes it into `deploy/chart/values.yaml` with `cargo xtask chart bump-tag`, the only writer of those tags in git. Ran, against a copy:
+Part of [Upgrade a release](../upgrade-a-release.md). On `main`, the two image workflows build `sha-<7>` after their checks. A bump job writes it into `deploy/chart/values.yaml` with `cargo xtask chart bump-tag`, the only writer of those tags in git. Ran, against a copy:
 
 ```sh [terminal]
 cargo xtask chart bump-tag deploy/chart/values.yaml orchestrator sha-abc1234

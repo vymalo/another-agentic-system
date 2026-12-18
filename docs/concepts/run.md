@@ -4,7 +4,7 @@ Back to [Concepts](../concepts.md). ADR numbers are in the [ADR index](../archit
 
 ## Run
 
-One stretch of a thread as an AG-UI client sees it, from `RUN_STARTED` to the event that ends it. A job and a run need not match: when the agent asks a question the run ends, and the answer opens the next run of the same job.
+One stretch of a thread as an AG-UI client sees it, from `RUN_STARTED` to the event that ends it. A job and a run need not match. When the agent asks a question the run ends, and the answer opens the next run of the same job.
 
 ::: in-depth When a run is open
 A run is open exactly while the thread is `queued`, `working` or `verifying`. An event that arrives when none is open gets a run of its own, closed at once. [AG-UI binding](../api/agui/ids.md#outbound-log-event--ag-ui), ADR 0012.

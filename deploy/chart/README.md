@@ -1,10 +1,10 @@
 # another-agentic-system chart
 
-The orchestration layer for a real deployment, on the `netcup-k8s` cluster: the orchestrator, the chat web, oauth2-proxy, a Caddy edge behind a Traefik `Ingress`, one CloudNativePG cluster and the `chat` agent, with every secret read from AWS Secrets Manager by External Secrets (ADR 0041). Argo CD tracks `HEAD` at `deploy/chart`; the values are the Application's `helm.valuesObject` ([example](examples/netcup.values.yaml)). The coder is **not** here: adam-rs's chart (`deploy/coder`) deploys it, named in `agents` by card URL.
+The orchestration layer for a real deployment, on the `netcup-k8s` cluster. It holds the orchestrator, the chat web, oauth2-proxy, a Caddy edge behind a Traefik `Ingress`, one CloudNativePG cluster and the `chat` agent. External Secrets reads every secret from AWS Secrets Manager (ADR 0041). Argo CD tracks `HEAD` at `deploy/chart`; the values are the Application's `helm.valuesObject` ([example](examples/netcup.values.yaml)). The coder is **not** here: adam-rs's chart (`deploy/coder`) deploys it, named in `agents` by card URL.
 
 First install on your own cluster: [Deploy to Kubernetes](../../docs/guides/deploy.md). This is the reference.
 
-![A browser reaches Traefik and the Caddy edge, which signs in through oauth2-proxy and Keycloak, serves the web and sends /api and /agui to the orchestrator. The orchestrator uses the CNPG cluster and delegates over A2A to the coder and the chat agent.](readme/shape.svg)
+![A browser reaches Traefik and the Caddy edge. The edge signs in through oauth2-proxy and Keycloak, serves the web and sends /api and /agui to the orchestrator. The orchestrator uses the CNPG cluster and delegates over A2A to the coder and the chat agent.](readme/shape.svg)
 
 ## Objects
 

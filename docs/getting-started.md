@@ -1,6 +1,6 @@
 # Run it locally
 
-The first success: one command brings up the chat, the orchestrator, a Postgres and adam-coder, with stand-ins for its model, GitHub, a git remote and CI. A real oauth2-proxy signs you in against a mock issuer. You need no account and no key. Once the images are built nothing leaves the machine: every credential is a dummy and every port listens on `127.0.0.1`.
+The first success: one command brings up the chat, the orchestrator, a Postgres and adam-coder. Stand-ins replace its model, GitHub, a git remote and CI. A real oauth2-proxy signs you in against a mock issuer. You need no account and no key. Once the images are built, nothing leaves the machine. Every credential is a dummy and every port listens on `127.0.0.1`.
 
 ![Docker Compose starts the stack with the app profile; you open 127.0.0.1:8080, are signed in as dev@example.com, say hi, and give the coder a task.](getting-started/steps.svg)
 

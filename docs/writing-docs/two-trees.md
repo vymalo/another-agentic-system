@@ -14,4 +14,4 @@ Part of [Writing docs](../writing-docs.md). A person wants the answer first. An 
 - **A pair shares its relative path.** The two halves link each other: the page for people points at the evidence, the agents' page opens with a link back.
 - **A file with no page for people** (the scenarios' assertions, the invariants) sits at the top of `.agents/docs/`. The check names it as agents' only, so adding one is a decision.
 - **ADRs and a dated vendor review keep their evidence as written.**
-- **`tools/docs-check` holds the rule:** it fails on a line number in a page for people, on a pair that links one way, and on a page named as still mixed that no longer is, so that list only shrinks.
+- **`tools/docs-check` holds the rule:** it fails on a line number in a page for people, and on a pair that links one way. It also fails on a page named as still mixed that no longer is, so that list only shrinks.

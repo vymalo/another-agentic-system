@@ -1,6 +1,6 @@
 # The web behind an external edge
 
-Part of the [chart](../README.md). A deployment can serve this chart's web on its own host and put the API behind an edge of its own, which checks the person's token and stamps the request. Set:
+Part of the [chart](../README.md). A deployment can serve this chart's web on its own host. It then puts the API behind an edge of its own, which checks the person's token and stamps the request. Set:
 
 - `edge.enabled: false`, `ingress.enabled: false`, `web.enabled: true`;
 - `web.apiOrigin`: that edge's origin, such as `https://api.example.com`;

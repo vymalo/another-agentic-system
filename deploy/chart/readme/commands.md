@@ -1,6 +1,6 @@
 # Commands
 
-Part of the [chart](../README.md). Needs Helm 4.3.2 (CI's version, the only major supported since ADR 0105) and Kubernetes 1.37 or later (`kubeVersion`); the chart refuses to render without a host and an issuer.
+Part of the [chart](../README.md). Needs Helm 4.3.2 (CI's version, the only major supported since ADR 0105) and Kubernetes 1.37 or later (`kubeVersion`). The chart refuses to render without a host and an issuer.
 
 ```sh
 helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml

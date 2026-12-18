@@ -14,7 +14,7 @@ Part of [the structure](../STRUCTURE.md).
 
 **Guides** has **Deploy**, **Operate**, **Use** and **Extend**. A guide is a how-to for a task. Nothing under Get started or Guides is a plan, a check or a draft: those go to Overview, in **Plans and checks**.
 
-**Reference** has **API** (the chat API's procedures and the contracts a client calls), **Extensions**, **Configuration** (the file, the variables, what a deployment must honour) and **Errors**. A repository adds **CRDs**, **CLI** and **Rust API** when it has them.
+**Reference** has four groups. **API** holds the chat API's procedures and the contracts a client calls. **Extensions** and **Errors** are what they say. **Configuration** holds the file, the variables and what a deployment must honour. A repository adds **CRDs**, **CLI** and **Rust API** when it has them.
 
 A group with no page is not drawn; it appears with its first page, under the same name.
 

@@ -18,4 +18,4 @@ If a step fails, a property may be missing or a value refused: fix it in the sto
 4. [The values](deploy/values.md), then [check them](deploy/check-values.md)
 5. [Install and check](deploy/install.md)
 6. [If it stops](deploy/if-it-stops.md)
-7. [Next](deploy/next.md)
+7. [Next](deploy/next.md), and [the edge's stamp](deploy/edge-stamp.md)

@@ -8,9 +8,9 @@ Three agents work in one chat on your machine. You save a team, start a chat wit
 
 `dev/team-e2e.sh` runs the same steps and checks each. `dev/team-lead-e2e.sh` shows a [lead that reads its thread](run-a-team-chat-locally/lead.md).
 
-![You start a chat with the preset. The planner plans and hands off to the writer, you approve, the writer drafts and hands off to the reviewer, you approve, the reviewer asks for a checkpoint, and you continue.](run-a-team-chat-locally/flow.svg)
+![You start a chat with the preset. The planner plans and hands off to the writer, and you approve. The writer drafts and hands off to the reviewer, and you approve. The reviewer asks for a checkpoint, and you continue.](run-a-team-chat-locally/flow.svg)
 
-**Before you start:** the stack of [Run it locally](../getting-started.md) is up (`docker compose --profile app up -d --build --wait`; rebuild once so the mock agent and the user `team@example.com` exist), and `curl` and `jq` are installed.
+**Before you start:** the stack of [Run it locally](../getting-started.md) is up (`docker compose --profile app up -d --build --wait`). Rebuild once so the mock agent and the user `team@example.com` exist. `curl` and `jq` must be installed.
 
 1. [The team, and the script](run-a-team-chat-locally/team.md)
 2. [Save the preset](run-a-team-chat-locally/preset.md)

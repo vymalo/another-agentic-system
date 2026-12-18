@@ -12,7 +12,7 @@ orchestrator:
 - **Unset or empty:** `info,rmcp=off`.
 - **Set:** `rmcp=off` is **added**, unless your filter names `rmcp` (target `rmcp` or `rmcp::…`); then it is yours whole ([`orch-log-filter`](../../../../orchestrator/crates/log-filter/src/lib.rs)).
 
-`rmcp` is the MCP library. It logs what servers say: at `info` their `instructions`, at `warn` and `error` the **URL** of a failed request (which can carry a secret in its path), at `debug` and `trace` every message. **Naming `rmcp` where people add servers puts a stranger's words and URLs in your logs.** The trade is yours.
+`rmcp` is the MCP library. It logs what servers say. At `info` that is their `instructions`. At `warn` and `error` it is the **URL** of a failed request, which can carry a secret in its path. At `debug` and `trace` it is every message. **Naming `rmcp` where people add servers puts a stranger's words and URLs in your logs.** The trade is yours.
 
 Raise one pod (*unverified*; restarts that pod):
 

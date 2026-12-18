@@ -1,6 +1,6 @@
 # Going back: there is no downgrade
 
-Part of [Upgrade a release](../upgrade-a-release.md). Once a release's migrations have run, the previous build cannot start: its migrator returns `VersionMissing` for a migration it does not know. A replica of the older build that is already running keeps running, but a `helm rollback` or a reverted tag becomes a CrashLoopBackOff on the first new pod.
+Part of [Upgrade a release](../upgrade-a-release.md). Once a release's migrations have run, the previous build cannot start: its migrator returns `VersionMissing` for a migration it does not know. A replica of the older build that is already running keeps running. But a `helm rollback` or a reverted tag becomes a CrashLoopBackOff on the first new pod.
 
 The way back is one of two, and neither is a rollback:
 

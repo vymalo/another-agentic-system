@@ -4,7 +4,7 @@ The terms of who does the work. Back to [Concepts](../concepts.md).
 
 ## Agent
 
-Something the orchestrator hands work to: a remote agent, reached by an A2A agent-card URL, or one hosted in-process behind the off-by-default feature `agent-local` (ADR 0015). The orchestrator has no code path of its own for any one agent.
+Something the orchestrator hands work to. It is a remote agent, reached by an A2A agent-card URL, or one hosted in-process behind the off-by-default feature `agent-local` (ADR 0015). The orchestrator has no code path of its own for any one agent.
 
 ### Agent card
 

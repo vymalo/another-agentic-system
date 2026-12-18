@@ -17,7 +17,7 @@ Request once from a machine whose public address you know. **`ClientAddr`** is t
 ## 2. Choose the depth
 
 - **`sourceDepth: 0`** when `ClientAddr` is the client.
-- **`sourceDepth: N`** when N trusted proxies stand in front and the N-th entry **from the right** is the client: a load balancer that appends the client is `1`; a CDN plus a load balancer is `2`. Never more than the proxies you trust: an entry further left is written by the client.
+- **`sourceDepth: N`** when N trusted proxies stand in front and the N-th entry **from the right** is the client. A load balancer that appends the client is `1`. A CDN plus a load balancer is `2`. Never more than the proxies you trust: an entry further left is written by the client.
 - For depth above 0, Traefik must trust the proxy: the entrypoints' `forwardedHeaders.trustedIPs` (`ports.websecure.forwardedHeaders.trustedIPs` in Traefik's chart) must hold its addresses.
 
 Next: [check Traefik itself](traefik.md).

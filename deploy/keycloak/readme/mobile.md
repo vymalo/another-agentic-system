@@ -6,6 +6,6 @@ Part of the [Keycloak README](../README.md). Import `another-agentic-android` an
 https://agentic.servers.segning.pro/mobile/auth/callback
 ```
 
-Android's only Web Origin is `http://tauri.localhost`, iOS's `tauri://localhost`: they let each webview call the token and revocation endpoints with its `DPoP` header. The chart requires the identical pair in `orchestrator.cors.allowedOrigins` whenever it serves the association documents, so an app cannot sign in and then be refused by CORS.
+Android's only Web Origin is `http://tauri.localhost`, and iOS's is `tauri://localhost`. They let each webview call the token and revocation endpoints with its `DPoP` header. The chart requires the identical pair in `orchestrator.cors.allowedOrigins` whenever it serves the association documents. An app then cannot sign in and be refused by CORS.
 
 The clients alone do not claim the link. Before deployment set the real `mobileAppLinks.android.sha256CertFingerprints` and `mobileAppLinks.ios.appId` in home-os; the chart then serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association` on the same host. It refuses to render without the Android fingerprint(s), the Apple Team ID plus bundle ID, browser DPoP mode and both CORS origins. The test identities in the chart are non-deployable: never copy them into home-os.

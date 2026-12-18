@@ -1,6 +1,6 @@
 # Sign in and say hello
 
-Part of [Run it locally](../getting-started.md). Open <http://127.0.0.1:8080>. You land in the chat already signed in as `dev@example.com`: the edge hands the browser to a mock issuer that approves and returns it. The coder is preselected.
+Part of [Run it locally](../getting-started.md). Open <http://127.0.0.1:8080>. You land in the chat already signed in as `dev@example.com`. The edge hands the browser to a mock issuer that approves and returns it. The coder is preselected.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-sign-in.png">
@@ -17,7 +17,7 @@ Then give it work in the same thread:
 In http://git-server:8080/local/sandbox.git (base branch main), add hello.txt containing hello.
 ```
 
-The scripted model always does the same job: it clones the repository, writes the file, pushes a branch and opens a pull request on the mock GitHub. The side panel shows its steps.
+The scripted model always does the same job. It clones the repository, writes the file, pushes a branch and opens a pull request on the mock GitHub. The side panel shows its steps.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../web/e2e/__screens__/desktop-dark-done-answer.png">

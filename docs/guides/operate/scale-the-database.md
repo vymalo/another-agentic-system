@@ -4,7 +4,7 @@ sidebarTitle: Scale the database
 
 # Scale the database, and pool its connections
 
-Give the one Postgres cluster more instances, so it survives a lost node, and put a pooler in front of it when several orchestrator processes share it. Values: `database.instances`, `database.resources`, `database.pooler.*`; all keys and refusals are in the [chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290).
+Give the one Postgres cluster more instances. So it survives a lost node, and put a pooler in front of it when several orchestrator processes share it. Values: `database.instances`, `database.resources`, `database.pooler.*`; all keys and refusals are in the [chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#scaling-the-database-issue-290).
 
 **Proof (2026-11-28).** Read from `templates/cnpg-pooler.yaml`, `values.yaml`, `_validate.tpl` and the [orchestrator's side](../../api/config/the-internal-listener-the-run-routes.md#database-behind-a-pooler). **No cluster command or `helm template` ran for this page.** `pooler-e2e` on kind passed on `main` on 2026-11-27 (run 45838381839); [CI scope](scale-the-database/ci.md). **Unverified:** production, a failover, real load, and the resource numbers (a starting point).
 

@@ -6,7 +6,7 @@ Part of [Troubleshoot](../troubleshoot.md). One cause, seen at two layers:
 - the orchestrator in `ContainerCreating`, `FailedMount` saying a Secret is not found;
 - `chat` or `oauth2-proxy` in `CreateContainerConfigError`; `describe pod` names the Secret.
 
-**Meaning.** The chart holds no secret: each `ExternalSecret` reads properties of one JSON entry of your store, and **one missing property stops the whole Secret syncing**. The orchestrator mounts its Secret as files (fails at the mount); chat and oauth2-proxy read theirs as environment variables (fail at container creation) ([which reads which](../../deploy/secrets.md)).
+**Meaning.** The chart holds no secret: each `ExternalSecret` reads properties of one JSON entry of your store, and **one missing property stops the whole Secret syncing**. The orchestrator mounts its Secret as files (fails at the mount). Chat and oauth2-proxy read theirs as environment variables (fail at container creation) ([which reads which](../../deploy/secrets.md)).
 
 **Fix.** Find the wanted property, add it, hurry the sync, restart: **pods read secrets once, at start.** (*Unverified*; `force-sync` is the chart README's, the restart is this page's.)
 

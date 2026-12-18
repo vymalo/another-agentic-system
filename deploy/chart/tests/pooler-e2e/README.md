@@ -10,7 +10,7 @@ sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh          # from the repository ro
 
 CI is [`pooler-e2e.yml`](../../../../.github/workflows/pooler-e2e.yml): on changes to the database or orchestrator templates, the mocks, this directory or `orchestrator/crates/pooler-e2e`; weekly; on demand.
 
-The cluster run is the job's own proof; the machine that wrote the script had no kind. Locally passed: `shellcheck`, `dash -n`, `helm template` and the render mode, the client against an instance (`cargo test -p orch-e2e --test pooler_client`), and the orchestrator against the rendered configuration with mocks and Postgres.
+The cluster run is the job's own proof; the machine that wrote the script had no kind. Locally passed: `shellcheck`, `dash -n`, `helm template` and the render mode. Also passed: the client against an instance (`cargo test -p orch-e2e --test pooler_client`), and the orchestrator against the rendered configuration with mocks and Postgres.
 
 - [The scenario](scenario.md) and [what the assertions rest on](asserts.md)
 - [What it does not prove](limits.md)

@@ -96,7 +96,7 @@ const sidebar = [
   { text: "Get started", items: [tree("getting-started", ["prerequisites", "start", "hello", "problems"], "Run it locally")] },
   // Guides: one task per page. A group with no page is not drawn.
   section("Guides", [
-    group("Deploy", [tree("guides/deploy", ["needs", "check-cluster", "keycloak", "secrets", "values", "check-values", "install", "if-it-stops", "next"])]),
+    group("Deploy", [tree("guides/deploy", ["needs", "check-cluster", "keycloak", "secrets", "values", "check-values", "install", "if-it-stops", "next", "edge-stamp"])]),
     group("Operate", [
       tree("guides/operate/backup-and-restore", ["needs", "bucket", "turn-on", "look", "retention", "keep", "ci", "if-it-stops"]),
       tree("guides/operate/restore-the-database", ["try", "file-notes", "replace", "replace-2", "hand-back", "finish"]),

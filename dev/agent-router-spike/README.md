@@ -1,6 +1,6 @@
 # The S9 scenario: does an external authorization's header reach the model, and is the balance checked?
 
-sys#334 S9 puts **Agent Router** (the former Envoy AI Gateway) in front of the model endpoint. **Authorino**, through Envoy Gateway's external authorization, adds the run's `Authorization` and `x-account-id` to the upstream request and refuses a run whose person has nothing left to spend. The chart's injector (`values.yaml` `injector`) is that deployment. This directory proves it with the **real Authorino** over gRPC and a **WireMock gateway**:
+sys#334 S9 puts **Agent Router** (the former Envoy AI Gateway) in front of the model endpoint. **Authorino**, through Envoy Gateway's external authorization, adds the run's `Authorization` and `x-account-id` to the upstream request. It refuses a run whose person has nothing left to spend. The chart's injector (`values.yaml` `injector`) is that deployment. This directory proves it with the **real Authorino** over gRPC and a **WireMock gateway**:
 
 - **the gateway saw the credential and the account, and the agent's own `Authorization` is replaced, not appended;**
 - **the balance is the ledger's** (ANR-669): credit reaches the gateway; zero and unknown accounts get **`402`** and the journal does not move.

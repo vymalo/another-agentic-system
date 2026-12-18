@@ -4,7 +4,7 @@ sidebarTitle: Limit one client's rate
 
 # Limit how fast one client address may call the host
 
-The chart can render a Traefik `RateLimit` middleware on its own `Ingress`, so one client address cannot call the host faster than a token bucket allows. It is **off by default**: with the wrong address it throttles everybody together. Values and refusals: the [chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge).
+The chart can render a Traefik `RateLimit` middleware on its own `Ingress`. A token bucket then limits how fast one client address can call the host. It is **off by default**: with the wrong address it throttles everybody together. Values and refusals: the [chart's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge).
 
 **Proof (2026-11-28).** Read from `templates/ingress-ratelimit.yaml`, `ingress.yaml`, `_validate.tpl`, `values.yaml` and the README; **nothing was run for this page**. `ratelimit-e2e` on kind passed on `main` on 2026-11-27 (run 45639270193). **Unverified:** the production Traefik (version, `safeNaming`, `forwardedHeaders.trustedIPs`), the address it sees behind the provider's load balancer, and the starting numbers under real traffic. Hosts with `example.com` or `my-` are placeholders.
 

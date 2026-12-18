@@ -4,7 +4,7 @@
 
 ## For the invitation (a sentence to adapt)
 
-> Your conversations are stored in a database that only the people who run the system can reach, and only you can read yours in the app (unless you share a link). If you delete a conversation it is erased from the app at once. The database is also backed up, and a backup keeps what the database held for up to about 30 days: a deleted conversation can still be in a backup until it expires. Backups are used only to restore the system, by the person who runs it. For sooner erasure, ask them; they can erase it from the live database, not from a backup.
+> Your conversations are stored in a database that only the people who run the system can reach. Only you can read yours in the app (unless you share a link). If you delete a conversation it is erased from the app at once. The database is also backed up. A backup keeps what the database held for up to about 30 days. A deleted conversation can still be in a backup until it expires. Backups are used only to restore the system, by the person who runs it. For sooner erasure, ask them; they can erase it from the live database, not from a backup.
 
 ## Parts
 

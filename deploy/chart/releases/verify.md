@@ -1,6 +1,6 @@
 # Signed and attested
 
-Part of [Releases](../releases.md). Each image digest and the chart get a cosign keyless signature from the workflow; each image an SPDX SBOM and a provenance attestation (of the publishing run). Check before you pin:
+Part of [Releases](../releases.md). Each image digest and the chart get a cosign keyless signature from the workflow. Each image an SPDX SBOM and a provenance attestation (of the publishing run). Check before you pin:
 
 ```sh
 cosign verify ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z \

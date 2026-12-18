@@ -2,7 +2,7 @@
 
 Part of [Scale the database](../scale-the-database.md), after [the check](check.md).
 
-[`pooler-e2e`](../../../../.github/workflows/pooler-e2e.yml) applies the chart's objects to a throwaway kind cluster: CloudNativePG, three instances with the starting resources, a two-pod pooler, the pinned orchestrator image, a mock issuer and a mock agent. Two configuration lines differ from the chart's (`server.environment` and the issuer, as a kind cluster has no CA for https) and the script asserts those are the whole difference.
+[`pooler-e2e`](../../../../.github/workflows/pooler-e2e.yml) applies the chart's objects to a throwaway kind cluster. It runs CloudNativePG, three instances with the starting resources and a two-pod pooler. It adds the pinned orchestrator image, a mock issuer and a mock agent. Two configuration lines differ from the chart's: `server.environment` and the issuer, as a kind cluster has no CA for https. The script asserts those are the whole difference.
 
 Once a request is served it checks who connected:
 
@@ -12,4 +12,4 @@ Once a request is served it checks who connected:
 
 It runs when the database or orchestrator templates, helpers, validation, `values.yaml`, mocks or scenario change; weekly; on demand.
 
-**Not proven:** production, a failover (the primary is never killed), load, connection counts under load, the agents' databases, the production issuer check, PgBouncer versions other than the operator's default, and a migration as more than evidence when the sampler misses it.
+**Not proven:** production, a failover (the primary is never killed), load, connection counts under load, and the agents' databases. Also the production issuer check, PgBouncer versions other than the operator's default, and a migration as more than evidence when the sampler misses it.

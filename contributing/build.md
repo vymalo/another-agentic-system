@@ -1,6 +1,6 @@
 # Set up, build and test
 
-Part of [Contributing](../CONTRIBUTING.md). You need Rust (the orchestrator pins its toolchain in `orchestrator/rust-toolchain.toml`), Node 26 with pnpm for the web, and Docker with Compose v2 for the local stack. A Postgres 16 is optional: database tests skip without one.
+Part of [Contributing](../CONTRIBUTING.md). You need Rust (the orchestrator pins its toolchain in `orchestrator/rust-toolchain.toml`). You need Node 26 with pnpm for the web. You need Docker with Compose v2 for the local stack. A Postgres 16 is optional: database tests skip without one.
 
 ```sh
 git config core.hooksPath .githooks       # once per clone: Conventional Commits hook

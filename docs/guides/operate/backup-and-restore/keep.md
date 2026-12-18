@@ -1,6 +1,6 @@
 # 5. What the backups keep
 
-Part of [Back up and restore](../backup-and-restore.md). Two things a restore does **not** bring back: the **key of the stored secrets**, which lives in the secret entry, not the database (keep that entry's history as you keep the backups, or every sealed credential is lost), and the **files agents hand over**, in the artifact store, which has no backup.
+Part of [Back up and restore](../backup-and-restore.md). Two things a restore does **not** bring back. One is the **key of the stored secrets**, which lives in the secret entry, not the database. Keep that entry's history as you keep the backups, or every sealed credential is lost. The other is the **files agents hand over**, in the artifact store, which has no backup.
 
 | Kept | Not kept |
 |---|---|

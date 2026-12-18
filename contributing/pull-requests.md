@@ -4,7 +4,7 @@ Part of [Contributing](../CONTRIBUTING.md).
 
 1. Branch, and open a pull request against `main`, one concern each.
 2. Give it a Conventional Commit title.
-3. Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), the AI-governance template: Summary (linking the source of truth, such as the issue), Intent, Scope, Verification (the commands you ran and their results), Screenshots or evidence, Risk, AI Usage Declaration, Reviewer Focus. The `AI Governance` check fails if the body is missing them.
+3. Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), the AI-governance template. Its sections are Summary (linking the source of truth, such as the issue), Intent, Scope and Verification. The rest are Screenshots or evidence, Risk, AI Usage Declaration and Reviewer Focus. Verification holds the commands you ran and their results. The `AI Governance` check fails if the body is missing them.
 4. `AI Governance`, `Commit Lint`, `Docs` and the workflows for the paths you changed must pass.
 5. A maintainer merges when CI is green.
 

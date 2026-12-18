@@ -1,6 +1,6 @@
 # Turn it on, check it, take it off
 
-Part of [Limit one client's rate](../rate-limit.md). *Unverified*: no cluster. The numbers are the chart's defaults, a first guess: a page load asks for the shell, a few dozen static files, the thread list and a stream, and the burst is meant to hold one.
+Part of [Limit one client's rate](../rate-limit.md). *Unverified*: no cluster. The numbers are the chart's defaults, a first guess. A page load asks for the shell, a few dozen static files, the thread list and a stream. The burst is meant to hold one.
 
 ```yaml [my-values.yaml]
 ingress:
