@@ -247,6 +247,12 @@ pub mod chat_table {
         unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
         unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
+        unary create_comment = "createComment" Post "/api/threads/{threadId}/comments" query [] headers [] body true;
+        unary list_comments = "listComments" Get "/api/threads/{threadId}/comments" query ["cursor", "state"] headers [] body false;
+        unary resolve_comment = "resolveComment" Post "/api/threads/{threadId}/comments/{commentId}/resolve" query [] headers [] body true;
+        unary delete_comment = "deleteComment" Delete "/api/threads/{threadId}/comments/{commentId}" query [] headers [] body false;
+        unary pin_message = "pinMessage" Post "/api/threads/{threadId}/pins/{messageId}" query [] headers [] body true;
+        unary list_pins = "listPins" Get "/api/threads/{threadId}/pins" query [] headers [] body false;
         unary add_team_member = "addTeamMember" Post "/api/threads/{threadId}/members" query [] headers [] body true;
         unary remove_team_member = "removeTeamMember" Delete "/api/threads/{threadId}/members/{name}" query [] headers [] body false;
         unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;

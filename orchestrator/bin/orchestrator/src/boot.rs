@@ -354,6 +354,9 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     // the surface and offered only to the one running member of a team thread's agent, so a thread
     // that is no team's never sees it.
     let config = config.with_provider(orch_surface_thread_tools::TeamTools::new(Arc::clone(app)));
+    let config = config.with_provider(orch_surface_thread_tools::CommentTools::new(Arc::clone(
+        app,
+    )));
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
     // it, a page at a time. Offered only to the thread's addressed agent on a team thread, and read
     // only: it writes nothing and gives no access.

@@ -255,8 +255,9 @@ pub(crate) async fn pin<P: Ports>(
     let body: PinBody = json_body(request).await?;
     let kind = match body.kind.as_deref() {
         None => PinKind::Message,
-        Some(word) => PinKind::parse(word)
-            .ok_or_else(|| bad_request("kind is `message` or `comment`"))?,
+        Some(word) => {
+            PinKind::parse(word).ok_or_else(|| bad_request("kind is `message` or `comment`"))?
+        }
     };
     let done = state
         .app

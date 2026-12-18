@@ -134,7 +134,10 @@ fn the_same_card_says_each_later_change_and_who_made_it() {
         .iter()
         .map(|c| c["content"]["change"].as_str().unwrap())
         .collect();
-    assert_eq!(words, ["created", "created", "resolved", "reopened", "deleted"]);
+    assert_eq!(
+        words,
+        ["created", "created", "resolved", "reopened", "deleted"]
+    );
     assert!(said.iter().all(|c| c["id"] == "comment-r1"));
     assert_eq!(said[2]["content"]["resolved"], true);
     let by = said[1]["by"].to_string();

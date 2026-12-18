@@ -20,9 +20,9 @@ use orch_core::{
 use uuid::Uuid;
 
 use crate::{
-    COMMENT_LIMIT, COMMENT_PARENT_IS_REPLY, COMMENT_PARENT_MISSING, Comment, CommentState,
-    Commit, NewEvent, NewThreadRecord, PIN_LIMIT, PIN_TARGET_MISSING, PinKind,
-    Pinned, StoreError, ThreadStore,
+    COMMENT_LIMIT, COMMENT_PARENT_IS_REPLY, COMMENT_PARENT_MISSING, Comment, CommentState, Commit,
+    NewEvent, NewThreadRecord, PIN_LIMIT, PIN_TARGET_MISSING, PinKind, Pinned, StoreError,
+    ThreadStore,
 };
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -148,7 +148,13 @@ pub async fn a_comment_is_kept_and_read_back_whole<S: ThreadStore>(store: S) {
         assert_eq!(read.author, Commenter::Agent("reviewer".to_owned()));
         assert_eq!(read.text, "check the edge case");
         assert_eq!(read.at, at(1));
-        assert!(store.get_comment(t, Uuid::now_v7()).await.unwrap().is_none());
+        assert!(
+            store
+                .get_comment(t, Uuid::now_v7())
+                .await
+                .unwrap()
+                .is_none()
+        );
     })
     .await;
 }
@@ -183,7 +189,10 @@ pub async fn comments_are_listed_oldest_first_in_pages<S: ThreadStore>(store: S)
 pub async fn a_reply_names_a_root_and_nothing_deeper<S: ThreadStore>(store: S) {
     within(async {
         let t = thread(&store, &owner()).await;
-        let root = store.add_comment(&comment(t, None, "root", 1)).await.unwrap();
+        let root = store
+            .add_comment(&comment(t, None, "root", 1))
+            .await
+            .unwrap();
         let reply = store
             .add_comment(&comment(t, Some(&root), "reply", 2))
             .await
@@ -192,7 +201,9 @@ pub async fn a_reply_names_a_root_and_nothing_deeper<S: ThreadStore>(store: S) {
         assert_eq!(reply.root(), root.id);
         // a reply to a reply, and a reply to nothing
         refused(
-            &store.add_comment(&comment(t, Some(&reply), "deeper", 3)).await,
+            &store
+                .add_comment(&comment(t, Some(&reply), "deeper", 3))
+                .await,
             COMMENT_PARENT_IS_REPLY,
         );
         let mut orphan = comment(t, None, "orphan", 3);
@@ -200,7 +211,10 @@ pub async fn a_reply_names_a_root_and_nothing_deeper<S: ThreadStore>(store: S) {
         refused(&store.add_comment(&orphan).await, COMMENT_PARENT_MISSING);
         // another thread's comment is no parent
         let other = thread(&store, &owner()).await;
-        let foreign = store.add_comment(&comment(other, None, "x", 1)).await.unwrap();
+        let foreign = store
+            .add_comment(&comment(other, None, "x", 1))
+            .await
+            .unwrap();
         let mut stray = comment(t, None, "stray", 4);
         stray.parent_id = Some(foreign.id);
         refused(&store.add_comment(&stray).await, COMMENT_PARENT_MISSING);
@@ -217,12 +231,18 @@ pub async fn resolving_closes_the_whole_thread_of_comments_and_a_reply_opens_it_
 ) {
     within(async {
         let t = thread(&store, &owner()).await;
-        let root = store.add_comment(&comment(t, None, "root", 1)).await.unwrap();
+        let root = store
+            .add_comment(&comment(t, None, "root", 1))
+            .await
+            .unwrap();
         let reply = store
             .add_comment(&comment(t, Some(&root), "reply", 2))
             .await
             .unwrap();
-        let alone = store.add_comment(&comment(t, None, "alone", 3)).await.unwrap();
+        let alone = store
+            .add_comment(&comment(t, None, "alone", 3))
+            .await
+            .unwrap();
         // naming the reply closes the thread of comments it is in
         let closed = store
             .set_comments_resolved(t, reply.id, true, at(10))
@@ -239,7 +259,10 @@ pub async fn resolving_closes_the_whole_thread_of_comments_and_a_reply_opens_it_
             .list_comments(t, 0, Some(CommentState::Open), 10)
             .await
             .unwrap();
-        assert_eq!(only_open.iter().map(|c| c.id).collect::<Vec<_>>(), [alone.id]);
+        assert_eq!(
+            only_open.iter().map(|c| c.id).collect::<Vec<_>>(),
+            [alone.id]
+        );
         let only_closed = store
             .list_comments(t, 0, Some(CommentState::Resolved), 10)
             .await
@@ -251,10 +274,16 @@ pub async fn resolving_closes_the_whole_thread_of_comments_and_a_reply_opens_it_
             .await
             .unwrap();
         assert!(!late.resolved);
-        let all = store.list_comments(t, 0, Some(CommentState::Open), 10).await.unwrap();
+        let all = store
+            .list_comments(t, 0, Some(CommentState::Open), 10)
+            .await
+            .unwrap();
         assert_eq!(all.len(), 4, "the whole thread of comments is open again");
         // reopening by hand, and a comment that is not there
-        store.set_comments_resolved(t, root.id, true, at(12)).await.unwrap();
+        store
+            .set_comments_resolved(t, root.id, true, at(12))
+            .await
+            .unwrap();
         let reopened = store
             .set_comments_resolved(t, root.id, false, at(13))
             .await
@@ -275,12 +304,18 @@ pub async fn resolving_closes_the_whole_thread_of_comments_and_a_reply_opens_it_
 pub async fn deleting_a_root_deletes_its_replies_and_their_pins<S: ThreadStore>(store: S) {
     within(async {
         let t = thread(&store, &owner()).await;
-        let root = store.add_comment(&comment(t, None, "root", 1)).await.unwrap();
+        let root = store
+            .add_comment(&comment(t, None, "root", 1))
+            .await
+            .unwrap();
         let reply = store
             .add_comment(&comment(t, Some(&root), "reply", 2))
             .await
             .unwrap();
-        let kept = store.add_comment(&comment(t, None, "kept", 3)).await.unwrap();
+        let kept = store
+            .add_comment(&comment(t, None, "kept", 3))
+            .await
+            .unwrap();
         for c in [&reply, &kept] {
             store
                 .pin(t, PinKind::Comment, &c.id.to_string(), at(4))
@@ -306,7 +341,9 @@ pub async fn deleting_a_root_deletes_its_replies_and_their_pins<S: ThreadStore>(
         assert!(store.get_comment(t, again.id).await.unwrap().is_none());
         let pins = store.list_pins(t).await.unwrap();
         assert_eq!(
-            pins.iter().map(|p| (p.kind, p.target.clone())).collect::<Vec<_>>(),
+            pins.iter()
+                .map(|p| (p.kind, p.target.clone()))
+                .collect::<Vec<_>>(),
             [
                 (PinKind::Comment, kept.id.to_string()),
                 (PinKind::Message, "m-1".to_owned())
@@ -331,7 +368,10 @@ pub async fn a_thread_holds_at_most_twenty_pins_and_pinning_twice_is_one<S: Thre
             assert_eq!(pinned, Pinned::New);
         }
         // the 21st
-        refused(&store.pin(t, PinKind::Message, "m-over", at(2)).await, PIN_LIMIT);
+        refused(
+            &store.pin(t, PinKind::Message, "m-over", at(2)).await,
+            PIN_LIMIT,
+        );
         // what is pinned already is no new place
         assert_eq!(
             store.pin(t, PinKind::Message, "m-3", at(3)).await.unwrap(),
@@ -342,13 +382,19 @@ pub async fn a_thread_holds_at_most_twenty_pins_and_pinning_twice_is_one<S: Thre
         assert!(store.unpin(t, PinKind::Message, "m-3").await.unwrap());
         assert!(!store.unpin(t, PinKind::Message, "m-3").await.unwrap());
         assert_eq!(
-            store.pin(t, PinKind::Message, "m-over", at(4)).await.unwrap(),
+            store
+                .pin(t, PinKind::Message, "m-over", at(4))
+                .await
+                .unwrap(),
             Pinned::New
         );
         // the limit is the thread's: another thread has its own
         let other = thread(&store, &owner()).await;
         assert_eq!(
-            store.pin(other, PinKind::Message, "m-0", at(5)).await.unwrap(),
+            store
+                .pin(other, PinKind::Message, "m-0", at(5))
+                .await
+                .unwrap(),
             Pinned::New
         );
     })
@@ -373,7 +419,10 @@ pub async fn pins_are_listed_in_the_order_they_were_made<S: ThreadStore>(store: 
         assert_eq!(pins[1].kind, PinKind::Comment);
         assert_eq!(pins[0].at, at(1));
         // a message and a comment of one name are two pins
-        store.pin(t, PinKind::Message, &c.id.to_string(), at(4)).await.unwrap();
+        store
+            .pin(t, PinKind::Message, &c.id.to_string(), at(4))
+            .await
+            .unwrap();
         assert_eq!(store.list_pins(t).await.unwrap().len(), 4);
     })
     .await;
@@ -383,13 +432,20 @@ pub async fn a_pin_on_a_comment_the_thread_does_not_hold_is_refused<S: ThreadSto
     within(async {
         let t = thread(&store, &owner()).await;
         let other = thread(&store, &owner()).await;
-        let theirs = store.add_comment(&comment(other, None, "x", 1)).await.unwrap();
+        let theirs = store
+            .add_comment(&comment(other, None, "x", 1))
+            .await
+            .unwrap();
         refused(
-            &store.pin(t, PinKind::Comment, &Uuid::now_v7().to_string(), at(1)).await,
+            &store
+                .pin(t, PinKind::Comment, &Uuid::now_v7().to_string(), at(1))
+                .await,
             PIN_TARGET_MISSING,
         );
         refused(
-            &store.pin(t, PinKind::Comment, &theirs.id.to_string(), at(1)).await,
+            &store
+                .pin(t, PinKind::Comment, &theirs.id.to_string(), at(1))
+                .await,
             PIN_TARGET_MISSING,
         );
         assert!(store.list_pins(t).await.unwrap().is_empty());
@@ -404,7 +460,13 @@ pub async fn the_comments_of_one_thread_are_not_the_comments_of_another<S: Threa
         let b = thread(&store, &person).await;
         let in_a = store.add_comment(&comment(a, None, "a", 1)).await.unwrap();
         assert!(store.get_comment(b, in_a.id).await.unwrap().is_none());
-        assert!(store.list_comments(b, 0, None, 10).await.unwrap().is_empty());
+        assert!(
+            store
+                .list_comments(b, 0, None, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(store.delete_comment(b, in_a.id).await.unwrap(), 0);
         assert!(
             store
@@ -430,7 +492,13 @@ pub async fn a_thread_that_does_not_exist_takes_no_comment_or_pin<S: ThreadStore
         assert!(matches!(result, Err(StoreError::NotFound)), "{result:?}");
         let result = store.pin(nowhere, PinKind::Message, "m-1", at(1)).await;
         assert!(matches!(result, Err(StoreError::NotFound)), "{result:?}");
-        assert!(store.list_comments(nowhere, 0, None, 10).await.unwrap().is_empty());
+        assert!(
+            store
+                .list_comments(nowhere, 0, None, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert!(store.list_pins(nowhere).await.unwrap().is_empty());
     })
     .await;
@@ -442,7 +510,10 @@ pub async fn erasing_a_thread_erases_its_comments_and_pins<S: ThreadStore>(store
         let gone = thread(&store, &person).await;
         let kept = thread(&store, &person).await;
         for t in [gone, kept] {
-            let c = store.add_comment(&comment(t, None, "note", 1)).await.unwrap();
+            let c = store
+                .add_comment(&comment(t, None, "note", 1))
+                .await
+                .unwrap();
             store
                 .pin(t, PinKind::Comment, &c.id.to_string(), at(2))
                 .await
@@ -458,9 +529,18 @@ pub async fn erasing_a_thread_erases_its_comments_and_pins<S: ThreadStore>(store
             .delete_threads(&person, &[(gone, version)], at(3))
             .await
             .unwrap();
-        assert!(store.list_comments(gone, 0, None, 10).await.unwrap().is_empty());
+        assert!(
+            store
+                .list_comments(gone, 0, None, 10)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert!(store.list_pins(gone).await.unwrap().is_empty());
-        assert_eq!(store.list_comments(kept, 0, None, 10).await.unwrap().len(), 1);
+        assert_eq!(
+            store.list_comments(kept, 0, None, 10).await.unwrap().len(),
+            1
+        );
         assert_eq!(store.list_pins(kept).await.unwrap().len(), 1);
     })
     .await;
@@ -475,11 +555,17 @@ pub async fn a_thread_holds_at_most_a_thousand_comments<S: ThreadStore>(store: S
                 .await
                 .unwrap();
         }
-        refused(&store.add_comment(&comment(t, None, "over", 9_999)).await, COMMENT_LIMIT);
+        refused(
+            &store.add_comment(&comment(t, None, "over", 9_999)).await,
+            COMMENT_LIMIT,
+        );
         // deleting one makes room
         let first = store.list_comments(t, 0, None, 1).await.unwrap();
         store.delete_comment(t, first[0].id).await.unwrap();
-        store.add_comment(&comment(t, None, "fits", 10_000)).await.unwrap();
+        store
+            .add_comment(&comment(t, None, "fits", 10_000))
+            .await
+            .unwrap();
     })
     .await;
 }
@@ -492,7 +578,9 @@ pub async fn concurrent_pins_never_pass_the_last_place<S: ThreadStore>(store: S)
         for i in 0..(MAX_PINS + 8) {
             let store = Arc::clone(&store);
             tasks.push(tokio::spawn(async move {
-                store.pin(t, PinKind::Message, &format!("m-{i}"), at(1)).await
+                store
+                    .pin(t, PinKind::Message, &format!("m-{i}"), at(1))
+                    .await
             }));
         }
         let mut pinned = 0;

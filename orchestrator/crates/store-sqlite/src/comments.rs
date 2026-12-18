@@ -83,9 +83,11 @@ fn read(
 
 fn thread_exists(tx: &rusqlite::Connection, thread: &str) -> Result<bool, StoreError> {
     Ok(tx
-        .query_row("SELECT 1 FROM threads WHERE id = ?1", params![thread], |r| {
-            r.get::<_, i64>(0)
-        })
+        .query_row(
+            "SELECT 1 FROM threads WHERE id = ?1",
+            params![thread],
+            |r| r.get::<_, i64>(0),
+        )
         .optional()
         .map_err(store_err)?
         .is_some())

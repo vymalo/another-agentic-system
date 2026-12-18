@@ -21,6 +21,7 @@ sidebarTitle: "Contracts: service and operation"
 | [signup-hook](signup-hook.md) | The sign-up verification hook | ✅ built |
 | [kill-switch](kill-switch.md) | Stop one person from starting new work | ✅ built |
 | [answer-reports](answer-reports.md) | A bad answer reported; kept 90 days | ✅ built |
+| [comments](comments.md) | Comments and pins on a thread; the `vymalo.comment` activity | ✅ built, with the agent's `comment.*` tools |
 | [client-version](client-version.md) | The minimum application version | **Built**; off by default |
 | [config](config.md) | The YAML configuration file (ADR 0034, 0035) | Built |
 | [`examples/`](examples/README.md) | Golden transcripts that tests pin | Built |

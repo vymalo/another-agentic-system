@@ -319,8 +319,14 @@ mod tests {
         let bot = Commenter::Agent("coder".to_owned());
         assert!(may_delete(&scope, &bot, &bot));
         assert!(may_delete(&scope, &alice, &alice));
-        assert!(may_delete(&scope, &alice, &bot), "the owner may delete an agent's");
-        assert!(!may_delete(&scope, &bot, &alice), "an agent may not delete the owner's");
+        assert!(
+            may_delete(&scope, &alice, &bot),
+            "the owner may delete an agent's"
+        );
+        assert!(
+            !may_delete(&scope, &bot, &alice),
+            "an agent may not delete the owner's"
+        );
         let bob = Commenter::Person(UserId::new("bob@example.com"));
         assert!(!may_delete(&scope, &bob, &bob), "a stranger has no say");
     }
@@ -340,6 +346,9 @@ mod tests {
             json,
             serde_json::json!({"root": "r", "comment": "c", "change": "created", "messageId": "m", "replies": 2, "resolved": false})
         );
-        assert_eq!(serde_json::from_value::<CommentChangedData>(json).unwrap(), data);
+        assert_eq!(
+            serde_json::from_value::<CommentChangedData>(json).unwrap(),
+            data
+        );
     }
 }

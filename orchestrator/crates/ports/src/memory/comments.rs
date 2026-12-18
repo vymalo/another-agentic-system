@@ -126,8 +126,7 @@ impl CommentStore for MemoryStore {
                 .collect();
             rows.comments.retain(|c| !gone.contains(&c.id));
             rows.pins.retain(|p| {
-                !(p.kind == PinKind::Comment
-                    && gone.iter().any(|g| g.to_string() == p.target))
+                !(p.kind == PinKind::Comment && gone.iter().any(|g| g.to_string() == p.target))
             });
             u32::try_from(gone.len()).unwrap_or(u32::MAX)
         }))
@@ -142,12 +141,15 @@ impl CommentStore for MemoryStore {
     ) -> Result<Pinned, StoreError> {
         self.with_comments(thread, |rows| {
             let rows = rows.ok_or(StoreError::NotFound)?;
-            if kind == PinKind::Comment
-                && !rows.comments.iter().any(|c| c.id.to_string() == target)
+            if kind == PinKind::Comment && !rows.comments.iter().any(|c| c.id.to_string() == target)
             {
                 return Err(StoreError::Refused(PIN_TARGET_MISSING));
             }
-            if rows.pins.iter().any(|p| p.kind == kind && p.target == target) {
+            if rows
+                .pins
+                .iter()
+                .any(|p| p.kind == kind && p.target == target)
+            {
                 return Ok(Pinned::Already);
             }
             if rows.pins.len() >= MAX_PINS {
@@ -179,6 +181,8 @@ impl CommentStore for MemoryStore {
     }
 
     async fn list_pins(&self, thread: ThreadId) -> Result<Vec<Pin>, StoreError> {
-        Ok(self.with_comments(thread, |rows| rows.map_or_else(Vec::new, |r| r.pins.clone())))
+        Ok(self.with_comments(thread, |rows| {
+            rows.map_or_else(Vec::new, |r| r.pins.clone())
+        }))
     }
 }

@@ -14,8 +14,8 @@ mod build;
 mod child_sessions;
 pub mod client_version;
 pub mod cloud_agent;
-mod comment;
 mod commands;
+mod comment;
 mod delete;
 mod description;
 mod edge_client;
@@ -106,6 +106,11 @@ pub use cloud_agent::{
     SkillSummary, Tier, TierLimits, ZeroLimit, check_form, check_skill,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
+pub use comment::{
+    COMMENT_PAGE, CommentAnchor, CommentChange, CommentChangedData, CommentRefusal, CommentScope,
+    Commenter, MAX_COMMENT_BYTES, MAX_COMMENTS, MAX_ID_CHARS, MAX_PINS, MAX_PLACE_BYTES,
+    check_text, may_comment, may_delete,
+};
 pub use delete::{NotDeletable, deletable};
 pub use description::{
     DEFAULT_DESCRIPTION_CHARS, DEFAULT_MIN_NEW_MESSAGES, DescribedBy, DescriptionError,
@@ -200,11 +205,6 @@ pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
 pub use retention::RetentionClass;
-pub use comment::{
-    COMMENT_PAGE, CommentAnchor, CommentChange, CommentChangedData, CommentRefusal, CommentScope,
-    Commenter, MAX_COMMENT_BYTES, MAX_COMMENTS, MAX_ID_CHARS, MAX_PINS, MAX_PLACE_BYTES, check_text,
-    may_comment, may_delete,
-};
 pub use run_limit::{
     Deferral, RunLimitAction, RunLimitedData, RunTerms, StopFacts, TokenCap,
     message as run_limit_message,

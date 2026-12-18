@@ -52,12 +52,12 @@ use orch_core::{
     AskStartedData, Caller, CheckResult, CheckSource, CheckStatus, CheckpointDecision,
     ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
     ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
-    ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
-    HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole, JobStartedData,
-    JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview,
-    QuestionsSet, Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy,
-    SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp,
-    TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
+    ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody,
+    ForkedFrom, GatePolicy, HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole,
+    JobStartedData, JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData,
+    ModelUsageTotalData, Preview, QuestionsSet, Recognised, ReworkData, RunLimitAction,
+    RunLimitedData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
+    SurfaceOp, TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
     ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked,
     ToolsData, TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId,
     UserMessageData, recognise_artifact, serialized_len, text_set,
@@ -70,15 +70,16 @@ use crate::translate::{KnownThread, SurfaceDialect, ThreadView};
 use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
-    ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK,
-    ACTIVITY_COMMENT, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK, ACTIVITY_SESSION,
-    ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM,
-    ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
-    CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
-    CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SESSION_FAILED, CODE_STEP_FAILED,
-    CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
-    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata,
-    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
+    ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_COMMENT, ACTIVITY_ERROR,
+    ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK,
+    ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS,
+    ACTIVITY_TEAM, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
+    CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
+    CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SESSION_FAILED,
+    CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
+    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata,
+    message_metadata, problem_metadata, questions_metadata, response_schema, status_content,
+    user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -2334,7 +2335,12 @@ impl Projector {
 
     /// A comment changed: the `vymalo.comment` card of its thread of comments again, `replace: true` under
     /// `comment-<root>`. No text: the log holds ids and counts only, so a deleted comment is gone for good.
-    fn on_comment_changed(&mut self, ev: &Event, d: &CommentChangedData, out: &mut Vec<agui::Event>) {
+    fn on_comment_changed(
+        &mut self,
+        ev: &Event,
+        d: &CommentChangedData,
+        out: &mut Vec<agui::Event>,
+    ) {
         let opened = self.ensure_run(ev, out);
         let id = format!("comment-{}", d.root);
         self.message_ids.insert(id.clone());

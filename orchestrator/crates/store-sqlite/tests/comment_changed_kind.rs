@@ -53,8 +53,14 @@ async fn the_kind_comment_changed_is_logged_and_the_tables_follow_their_thread()
     };
     comment("c1", Some("o"), None, Some(2)).unwrap();
     assert!(comment("c2", None, None, Some(2)).is_err(), "an author");
-    assert!(comment("c3", Some("o"), Some("a"), Some(2)).is_err(), "one author");
-    assert!(comment("c4", Some("o"), None, None).is_err(), "a whole span");
+    assert!(
+        comment("c3", Some("o"), Some("a"), Some(2)).is_err(),
+        "one author"
+    );
+    assert!(
+        comment("c4", Some("o"), None, None).is_err(),
+        "a whole span"
+    );
     conn.execute(
         "INSERT INTO pins (thread_id, kind, target, pinned_at) VALUES ('t', 'message', 'm', 1)",
         [],
@@ -68,7 +74,8 @@ async fn the_kind_comment_changed_is_logged_and_the_tables_follow_their_thread()
         .is_err(),
         "a pin once"
     );
-    conn.execute("DELETE FROM threads WHERE id = 't'", []).unwrap();
+    conn.execute("DELETE FROM threads WHERE id = 't'", [])
+        .unwrap();
     let left: i64 = conn
         .query_row(
             "SELECT (SELECT count(*) FROM comments) + (SELECT count(*) FROM pins)",

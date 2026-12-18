@@ -2975,7 +2975,10 @@ fn decide(
         // application then settles it (`App::settle_team`) once the ledger says nothing runs.
         Input::CommentChanged { actor, data } => Ok((
             state,
-            vec![append(actor.clone(), EventBody::CommentChanged(data.clone()))],
+            vec![append(
+                actor.clone(),
+                EventBody::CommentChanged(data.clone()),
+            )],
         )),
         Input::TeamDecided { user, events } => {
             let mut cmds: Vec<Command> = Vec::new();

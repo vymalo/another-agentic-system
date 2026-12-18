@@ -67,8 +67,9 @@ async fn in_thread<T, F>(store: &PgStore, thread: ThreadId, body: F) -> Result<T
 where
     F: for<'t> FnOnce(
         &'t mut Tx,
-    )
-        -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<T, StoreError>> + Send + 't>>,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<T, StoreError>> + Send + 't>,
+    >,
 {
     let mut tx = store.pool().begin().await.map_err(store_err)?;
     let locked = query("SELECT 1 FROM threads WHERE id = $1 FOR UPDATE")
@@ -126,14 +127,13 @@ impl CommentStore for PgStore {
                     return Err(StoreError::Refused(COMMENT_LIMIT));
                 }
                 if let Some(parent) = c.parent_id {
-                    let root = query(
-                        "SELECT parent_id FROM comments WHERE thread_id = $1 AND id = $2",
-                    )
-                    .bind(c.thread_id.0)
-                    .bind(parent)
-                    .fetch_optional(&mut **tx)
-                    .await
-                    .map_err(store_err)?;
+                    let root =
+                        query("SELECT parent_id FROM comments WHERE thread_id = $1 AND id = $2")
+                            .bind(c.thread_id.0)
+                            .bind(parent)
+                            .fetch_optional(&mut **tx)
+                            .await
+                            .map_err(store_err)?;
                     match root {
                         None => return Err(StoreError::Refused(COMMENT_PARENT_MISSING)),
                         Some(row) => {
@@ -338,15 +338,14 @@ impl CommentStore for PgStore {
                         return Err(StoreError::Refused(PIN_TARGET_MISSING));
                     }
                 }
-                let pinned = query(
-                    "SELECT 1 FROM pins WHERE thread_id = $1 AND kind = $2 AND target = $3",
-                )
-                .bind(thread.0)
-                .bind(kind.as_str())
-                .bind(target.as_str())
-                .fetch_optional(&mut **tx)
-                .await
-                .map_err(store_err)?;
+                let pinned =
+                    query("SELECT 1 FROM pins WHERE thread_id = $1 AND kind = $2 AND target = $3")
+                        .bind(thread.0)
+                        .bind(kind.as_str())
+                        .bind(target.as_str())
+                        .fetch_optional(&mut **tx)
+                        .await
+                        .map_err(store_err)?;
                 if pinned.is_some() {
                     return Ok(Pinned::Already);
                 }
@@ -381,14 +380,13 @@ impl CommentStore for PgStore {
         kind: PinKind,
         target: &str,
     ) -> Result<bool, StoreError> {
-        let done =
-            query("DELETE FROM pins WHERE thread_id = $1 AND kind = $2 AND target = $3")
-                .bind(thread.0)
-                .bind(kind.as_str())
-                .bind(target)
-                .execute(self.pool())
-                .await
-                .map_err(store_err)?;
+        let done = query("DELETE FROM pins WHERE thread_id = $1 AND kind = $2 AND target = $3")
+            .bind(thread.0)
+            .bind(kind.as_str())
+            .bind(target)
+            .execute(self.pool())
+            .await
+            .map_err(store_err)?;
         Ok(done.rows_affected() > 0)
     }
 

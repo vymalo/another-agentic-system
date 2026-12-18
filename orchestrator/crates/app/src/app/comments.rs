@@ -67,6 +67,15 @@ pub struct CommentPage {
     pub next_cursor: Option<String>,
 }
 
+/// What a change says on the stream: the thread of comments, the comment, and how many replies it has.
+struct Said<'a> {
+    change: CommentChange,
+    root: &'a Comment,
+    comment: Uuid,
+    replies: u32,
+    seq: i64,
+}
+
 /// What a pin write did.
 #[derive(Debug, Clone)]
 pub struct PinChange {
@@ -135,7 +144,9 @@ impl<P: Ports> App<P> {
         author: Option<&Commenter>,
     ) -> Result<bool, AppError> {
         let (agent, team) = self.comment_scope(thread).await?;
-        let members: Option<Vec<&str>> = team.as_ref().map(|t| t.iter().map(String::as_str).collect());
+        let members: Option<Vec<&str>> = team
+            .as_ref()
+            .map(|t| t.iter().map(String::as_str).collect());
         let scope = CommentScope {
             owner: &thread.owner,
             target_agent: &agent,
@@ -174,7 +185,11 @@ impl<P: Ports> App<P> {
     }
 
     /// Whether the thread's log holds a message the stream calls `id`, or a file named `sha`.
-    async fn holds_anchor(&self, thread: ThreadId, anchor: &CommentAnchor) -> Result<bool, AppError> {
+    async fn holds_anchor(
+        &self,
+        thread: ThreadId,
+        anchor: &CommentAnchor,
+    ) -> Result<bool, AppError> {
         let store = self.ports.store();
         let id = anchor.message_id.as_str();
         let mut found_message = false;
@@ -249,16 +264,14 @@ impl<P: Ports> App<P> {
 
     /// Writes the event that says a comment changed. A failure here is the caller's to report: the rows
     /// are written already, and the stream missing one card heals with the next change.
-    async fn say_comment_changed(
-        &self,
-        thread: ThreadId,
-        who: &Commenter,
-        change: CommentChange,
-        root: &Comment,
-        comment: Uuid,
-        replies: u32,
-        seq: i64,
-    ) {
+    async fn say_comment_changed(&self, thread: ThreadId, who: &Commenter, said: Said<'_>) {
+        let Said {
+            change,
+            root,
+            comment,
+            replies,
+            seq,
+        } = said;
         let actor = match who {
             Commenter::Person(user) => Actor::user(user),
             Commenter::Agent(name) => Actor::agent(&AgentId::new(name), None),
@@ -342,6 +355,86 @@ impl<P: Ports> App<P> {
             .await
     }
 
+    /// The name an agent comments under on `thread`: the member it runs on a team thread (one only; two
+    /// members of one agent cannot be told apart), and its id on any other thread.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] for a thread that is not there, [`AppError::Blocked`] `member_ambiguous`
+    /// for an agent that runs several members, [`AppError::Blocked`] `not_a_member` for one that runs none.
+    pub async fn comment_author_of(
+        &self,
+        thread: ThreadId,
+        agent: &AgentId,
+    ) -> Result<String, AppError> {
+        match self.team_roster(thread).await? {
+            None => Ok(agent.as_str().to_owned()),
+            Some(roster) => {
+                let mut mine = roster.members.iter().filter(|m| &m.agent == agent);
+                match (mine.next(), mine.next()) {
+                    (Some(only), None) => Ok(only.name.as_str().to_owned()),
+                    (Some(_), Some(_)) => Err(AppError::blocked(
+                        "member_ambiguous",
+                        "the agent runs more than one member of the team",
+                    )),
+                    (None, _) => Err(AppError::blocked(
+                        "not_a_member",
+                        "the agent runs no member of the team",
+                    )),
+                }
+            }
+        }
+    }
+
+    /// An agent the thread runs answers the thread of comments that `parent` is in, on the same anchor.
+    ///
+    /// # Errors
+    /// As [`agent_create_comment`](Self::agent_create_comment); [`AppError::NotFound`] for a comment the
+    /// thread does not hold.
+    pub async fn agent_reply_comment(
+        &self,
+        thread: ThreadId,
+        agent: &str,
+        parent: Uuid,
+        text: String,
+    ) -> Result<Comment, AppError> {
+        let record = self
+            .ports
+            .store()
+            .get_thread(None, thread)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let author = Commenter::Agent(agent.to_owned());
+        if !self.may(&record, &author, None).await? {
+            return Err(AppError::NotFound);
+        }
+        let found = self
+            .ports
+            .store()
+            .get_comment(thread, parent)
+            .await?
+            .ok_or(AppError::NotFound)?;
+        let root = found.root();
+        let anchor = match found.parent_id {
+            Some(_) => self
+                .ports
+                .store()
+                .get_comment(thread, root)
+                .await?
+                .map_or(found.anchor.clone(), |r| r.anchor),
+            None => found.anchor.clone(),
+        };
+        self.write_comment(
+            &record,
+            author,
+            NewComment {
+                anchor,
+                text,
+                parent_id: Some(root),
+            },
+        )
+        .await
+    }
+
     async fn write_comment(
         &self,
         record: &ThreadRecord,
@@ -384,16 +477,14 @@ impl<P: Ports> App<P> {
             None => stored.clone(),
         };
         let replies = self.replies_of(record.id, root.id).await?;
-        self.say_comment_changed(
-            record.id,
-            &author,
-            CommentChange::Created,
-            &root,
-            stored.id,
+        let said = Said {
+            change: CommentChange::Created,
+            root: &root,
+            comment: stored.id,
             replies,
-            stored.seq,
-        )
-        .await;
+            seq: stored.seq,
+        };
+        self.say_comment_changed(record.id, &author, said).await;
         tracing::info!(thread = %record.id, "a comment was written");
         Ok(stored)
     }
@@ -430,7 +521,10 @@ impl<P: Ports> App<P> {
             .get_thread(None, thread)
             .await?
             .ok_or(AppError::NotFound)?;
-        if !self.may(&record, &Commenter::Agent(agent.to_owned()), None).await? {
+        if !self
+            .may(&record, &Commenter::Agent(agent.to_owned()), None)
+            .await?
+        {
             return Err(AppError::NotFound);
         }
         self.read_comments(&record, cursor, state).await
@@ -442,14 +536,13 @@ impl<P: Ports> App<P> {
         cursor: Option<&str>,
         state: Option<CommentState>,
     ) -> Result<CommentPage, AppError> {
-        let after: i64 = match cursor {
-            None => 0,
-            Some(c) => c
-                .parse::<i64>()
-                .ok()
-                .filter(|n| *n >= 0)
-                .ok_or_else(|| AppError::Invalid("the cursor is one this API gave".to_owned()))?,
-        };
+        let after: i64 =
+            match cursor {
+                None => 0,
+                Some(c) => c.parse::<i64>().ok().filter(|n| *n >= 0).ok_or_else(|| {
+                    AppError::Invalid("the cursor is one this API gave".to_owned())
+                })?,
+            };
         let limit = orch_core::COMMENT_PAGE;
         let mut items = self
             .ports
@@ -458,7 +551,9 @@ impl<P: Ports> App<P> {
             .await?;
         let more = items.len() > limit as usize;
         items.truncate(limit as usize);
-        let next_cursor = more.then(|| items.last().map(|c| c.seq.to_string())).flatten();
+        let next_cursor = more
+            .then(|| items.last().map(|c| c.seq.to_string()))
+            .flatten();
         Ok(CommentPage { items, next_cursor })
     }
 
@@ -523,8 +618,14 @@ impl<P: Ports> App<P> {
             CommentChange::Reopened
         };
         let stamp = now.as_microsecond();
-        self.say_comment_changed(record.id, &by, change, &root, id, replies, stamp)
-            .await;
+        let said = Said {
+            change,
+            root: &root,
+            comment: id,
+            replies,
+            seq: stamp,
+        };
+        self.say_comment_changed(record.id, &by, said).await;
         Ok(root)
     }
 
@@ -576,8 +677,14 @@ impl<P: Ports> App<P> {
             None => (found.clone(), 0),
         };
         let stamp = self.ports().clock().now().as_microsecond();
-        self.say_comment_changed(record.id, &by, CommentChange::Deleted, &card, id, replies, stamp)
-            .await;
+        let said = Said {
+            change: CommentChange::Deleted,
+            root: &card,
+            comment: id,
+            replies,
+            seq: stamp,
+        };
+        self.say_comment_changed(record.id, &by, said).await;
         Ok(())
     }
 
