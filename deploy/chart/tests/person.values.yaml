@@ -1,0 +1,17 @@
+# Layered over examples/netcup.values.yaml and tests/links-github.values.yaml by render-check.sh: the `person` section on (ADR 0064). Placeholders only.
+orchestrator:
+  person:
+    enabled: true
+    subjectKeyProperty: person_subject_key
+    signing:
+      current: k1
+      keys:
+        - id: k1
+          property: person_signing_k1
+        - id: k0
+          property: person_signing_k0
+    agents:
+      coder:
+        claims: [github]
+        leaseKeyProperty: person_lease_coder
+      chat: {}

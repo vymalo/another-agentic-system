@@ -503,6 +503,23 @@ appendonly no
 {{- if $b -}}{{- $b -}}{{- else if gt (int .Values.orchestrator.replicas) 1 -}}postgres{{- else -}}memory{{- end -}}
 {{- end -}}
 
+{{/* "true" or nothing: whether the lease Redis has a CA file to mount (`leaseRateLimit.redis.caConfigMap.name`, with the redis backend). */}}
+{{- define "agentic.links.leaseRedisCA" -}}{{- if and (include "agentic.links.github" .) (eq (include "agentic.links.backend" .) "redis") .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the configuration has a `person` section (`orchestrator.person.enabled`, ADR 0064). */}}
+{{- define "agentic.person" -}}{{- if .Values.orchestrator.person.enabled -}}true{{- end -}}{{- end -}}
+{{/* The Secret key and file of a person key: `person-<kind>-<id>`. */}}
+{{- define "agentic.person.file" -}}{{- printf "person-%s" . -}}{{- end -}}
+{{/* The address the agents are given for the thread tools: what `threadTools.url` renders, and the default `person.issuer`; call with the orchestrator's `$root` dict. */}}
+{{- define "agentic.threadToolsUrl" -}}
+{{- $r := .root -}}
+{{- $self := include "agentic.svcHost" . -}}
+{{- if include "agentic.agentListener" $r -}}
+{{- printf "%s://%s:%d" (ternary "https" "http" (not (empty (include "agentic.agentListener.tlsSecret" $r)))) $self (int $r.Values.orchestrator.agentListener.port) -}}
+{{- else -}}
+{{- printf "http://%s:8080%s" $self (trimSuffix "/" ($r.Values.orchestrator.basePath | default "/")) -}}
+{{- end -}}
+{{- end -}}
+
 {{/* "true" or nothing: whether the provisioner (a person's own agents on the platform) is on, i.e. `orchestrator.provisioner.url` is set. The pod then
      runs as its own service account and mounts one projected token for OpenBao's Kubernetes auth (ANR-810); with it off none of that is rendered. */}}
 {{- define "agentic.provisioner" -}}{{- if .Values.orchestrator.provisioner.url -}}true{{- end -}}{{- end -}}
