@@ -198,6 +198,17 @@ pub(crate) fn archived_name(filter: ArchivedFilter) -> &'static str {
 /// listed.
 const LISTED: &str = "t.owner = ?1 AND (?2 OR t.fork_kind IS NOT 'edit')";
 
+/// The condition that keeps a temporary chat out of a listing (`temporary-chat-v1`: no list row),
+/// for a table aliased `alias`; a static text, so it is no parameter. Only the erase of an
+/// account lists them ([`ThreadListing::include_temporary`]).
+pub(crate) fn not_temporary(alias: &str, include_temporary: bool) -> String {
+    if include_temporary {
+        "1".to_owned()
+    } else {
+        format!("{alias}temporary = 0")
+    }
+}
+
 /// The three sections in order (pinned, the rest, archived); the `sec` of a row.
 const SECTION: &str = "CASE WHEN t.archived_at IS NOT NULL THEN 2 \
      WHEN t.pinned_at IS NOT NULL THEN 0 ELSE 1 END";
@@ -233,7 +244,7 @@ fn unit_filter(archived: ArchivedFilter) -> &'static str {
 
 /// The top-level units of a [`ListOrder::Rail`] listing under a filter, after the cursor or from the
 /// start, in the owner's order.
-fn units_sql(archived: ArchivedFilter, after_cursor: bool) -> String {
+fn units_sql(archived: ArchivedFilter, after_cursor: bool, include_temporary: bool) -> String {
     let cursor = if after_cursor {
         AFTER_CURSOR
     } else {
@@ -241,20 +252,22 @@ fn units_sql(archived: ArchivedFilter, after_cursor: bool) -> String {
     };
     format!(
         "SELECT {THREAD_COLS} FROM (SELECT t.*, {SECTION} AS sec FROM threads t \
-         WHERE {LISTED} AND {}) u WHERE u.owner = ?1 {cursor} \
+         WHERE {LISTED} AND {} AND {}) u WHERE u.owner = ?1 {cursor} \
          ORDER BY u.sec, CASE WHEN u.sec < 2 THEN u.rail_rank END, \
          u.archived_at DESC NULLS LAST, u.id DESC LIMIT ?3",
-        unit_filter(archived)
+        unit_filter(archived),
+        not_temporary("t.", include_temporary),
     )
 }
 
 /// The cursor's own position, for a filter: it is none when the filter does not list the cursor as a
 /// unit.
-fn cursor_position_sql(archived: ArchivedFilter) -> String {
+fn cursor_position_sql(archived: ArchivedFilter, include_temporary: bool) -> String {
     format!(
         "SELECT {SECTION} AS sec, t.rail_rank, t.archived_at, t.id FROM threads t \
-         WHERE {LISTED} AND {} AND t.id = ?3",
-        unit_filter(archived)
+         WHERE {LISTED} AND {} AND {} AND t.id = ?3",
+        unit_filter(archived),
+        not_temporary("t.", include_temporary)
     )
 }
 
@@ -281,7 +294,9 @@ fn list_recent(
             "SELECT {THREAD_COLS} FROM threads \
              WHERE owner = ?1 AND (?2 IS NULL OR id < ?2) AND (?4 OR fork_kind IS NOT 'edit') \
                AND ((?5 = 'include') OR ((?5 = 'only') = (archived_at IS NOT NULL))) \
-             ORDER BY id DESC LIMIT ?3"
+               AND {} \
+             ORDER BY id DESC LIMIT ?3",
+            not_temporary("", listing.include_temporary)
         ),
         &[
             &owner,
@@ -308,7 +323,7 @@ fn list_rail(
         Some(id) => {
             let found = row_opt(
                 conn,
-                &cursor_position_sql(listing.archived),
+                &cursor_position_sql(listing.archived, listing.include_temporary),
                 &[&owner, &listing.include_edits, &id.0.to_string()],
                 |row| {
                     Ok((
@@ -341,7 +356,11 @@ fn list_rail(
     }
     let units: Vec<ThreadRecord> = dynamic_rows(
         conn,
-        &units_sql(listing.archived, cursor.is_some()),
+        &units_sql(
+            listing.archived,
+            cursor.is_some(),
+            listing.include_temporary,
+        ),
         values,
         thread_from_row,
     )?;
@@ -362,7 +381,9 @@ fn list_rail(
             "SELECT {THREAD_COLS} FROM threads \
              WHERE owner = ?1 AND rail_parent IN ({list}) \
                AND (?2 OR fork_kind IS NOT 'edit') AND (?3 OR archived_at IS NULL) \
-             ORDER BY id DESC"
+               AND {} \
+             ORDER BY id DESC",
+            not_temporary("", listing.include_temporary)
         ),
         values,
         thread_from_row,

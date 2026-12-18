@@ -1150,6 +1150,7 @@ fn list_recent(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Th
         .values()
         .map(|e| &e.record)
         .filter(|r| &r.owner == owner)
+        .filter(|r| listing.include_temporary || !r.temporary)
         .filter(|r| listing.include_edits || !is_edit(r))
         .filter(|r| match listing.archived {
             ArchivedFilter::Exclude => r.archived_at.is_none(),
@@ -1189,6 +1190,7 @@ fn list_rail(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Thre
         .values()
         .map(|e| &e.record)
         .filter(|r| &r.owner == owner)
+        .filter(|r| listing.include_temporary || !r.temporary)
         .filter(|r| listing.include_edits || !is_edit(r))
         .collect();
     let archived_root = |id: ThreadId| {
@@ -2800,6 +2802,7 @@ impl ThreadSearch for MemoryStore {
                     if &r.owner != owner
                         || entry.search_fold != search::FOLD_VERSION
                         || (entry.search_through == 0 && r.last_seq > 0)
+                        || r.temporary
                         || (is_edit(r) && !request.include_edits)
                         || match request.archived {
                             ArchivedFilter::Exclude => r.archived_at.is_some(),

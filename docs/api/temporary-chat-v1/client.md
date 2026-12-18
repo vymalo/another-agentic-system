@@ -8,7 +8,7 @@
 
 ## A private chat, from a client
 
-A client that wants a chat that ends when the person says so (the app's Private chat) needs no new call. It creates the thread with `vymalo.temporary` set, shows no list row for it, and calls `deleteThread` when the person starts a new chat. The delete erases the thread and its files at once ([ADR 0043](../../architecture/09-architecture-decisions.md)); the day-long sweep is only the backstop if the client never gets to call it. Files uploaded in the chat go with the thread. The server does not hide a temporary thread from `listThreads`: a client that must not list it filters on `temporary`.
+A client that wants a chat that ends when the person says so (the app's Private chat) needs no new call. It creates the thread with `vymalo.temporary` set, shows no list row for it (the server lists none either), and calls `deleteThread` when the person starts a new chat. The delete erases the thread and its files at once ([ADR 0043](../../architecture/09-architecture-decisions.md)); the day-long sweep is only the backstop if the client never gets to call it. Files uploaded in the chat go with the thread. The server hides a temporary thread from every listing, so a client has nothing to filter.
 
 ## Not promised
 
@@ -17,7 +17,7 @@ A client that wants a chat that ends when the person says so (the app's Private 
 
 ## Checks
 
-- The store conformance suites (memory, SQLite, Postgres) read the flag back and offer only idle temporary threads, oldest first after a cursor.
+- The store conformance suites (memory, SQLite, Postgres) read the flag back and offer only idle temporary threads, oldest first after a cursor. They also check that no listing and no search names a temporary thread, and that an account erase lists it.
 - `orchestrator/crates/app/tests/temporary_chat.rs` runs the sweep. A thread past its day goes with its edits and child sessions. A younger one, a working one and an ordinary one stay. The month's usage is unchanged.
 - `orchestrator/crates/surface-agui/tests/temporary.rs` runs the member: set, `false`, `null`, absent, malformed, and on a continuing run.
 - The web's mock serves the same flag, and its tests read it into the list and header.
