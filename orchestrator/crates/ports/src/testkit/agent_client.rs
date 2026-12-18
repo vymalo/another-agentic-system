@@ -225,6 +225,7 @@ fn state_of(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::Usage(_)
             | AgentUpdate::UsageRejected(_)
             | AgentUpdate::TierRejected
+            | AgentUpdate::ModelBusy { .. }
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)
             | AgentUpdate::TrustedRequest(_)

@@ -104,6 +104,15 @@ pub enum AgentUpdate {
         /// status after it changed. Logged on the `agent_status`, never compared with the ask.
         tier: Option<AccessTier>,
     },
+    /// The model answered busy and the agent waits for it (HTTP 429, a wait asked for): the run
+    /// goes on by itself once the wait is over. It is logged as a `run_limited` event with the action
+    /// `waiting` and moves nothing else. The agent says it on its working status, and says it once
+    /// for each turn here, whatever the number of attempts.
+    ModelBusy {
+        /// The wait the model asked for, in whole seconds, when the agent reported one (at most a
+        /// day).
+        retry_after_secs: Option<u32>,
+    },
     /// A produced artifact (a branch, a PR URL, a patch, …).
     Artifact {
         /// Artifact name.

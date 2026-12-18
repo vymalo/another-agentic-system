@@ -4526,6 +4526,7 @@ pub async fn run_limited_roundtrip<S: ThreadStore>(store: S) {
             in_use: 150,
             max: 100,
             until: Some(until),
+            retry_after_secs: None,
         }),
         idempotency_key: Some("limit".to_owned()),
     };
