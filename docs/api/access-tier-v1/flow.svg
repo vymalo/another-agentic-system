@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 428" width="820" height="428" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="820" height="428" rx="6" fill="#f6f8fa"/>
+<line x1="110" y1="44" x2="110" y2="422" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="184" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="110" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Person</text>
+<line x1="310" y1="44" x2="310" y2="422" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="218" y="8" width="184" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="310" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Web</text>
+<line x1="510" y1="44" x2="510" y2="422" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="418" y="8" width="184" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="510" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="710" y1="44" x2="710" y2="422" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="618" y="8" width="184" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="710" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<line x1="310" y1="78" x2="508" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="410.0" y="73" text-anchor="middle" fill="#1f2328">capabilities, GET /api/me</text>
+<line x1="510" y1="112" x2="708" y2="112" stroke="#444" marker-end="url(#a)"/>
+<text x="610.0" y="107" text-anchor="middle" fill="#1f2328">read the card (live)</text>
+<line x1="510" y1="146" x2="312" y2="146" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="410.0" y="141" text-anchor="middle" fill="#1f2328">tiers, default, maxTier</text>
+<line x1="110" y1="180" x2="308" y2="180" stroke="#444" marker-end="url(#a)"/>
+<text x="210.0" y="175" text-anchor="middle" fill="#1f2328">picks plan, writes a message</text>
+<line x1="310" y1="214" x2="508" y2="214" stroke="#444" marker-end="url(#a)"/>
+<text x="410.0" y="209" text-anchor="middle" fill="#1f2328">run, vymalo.tier = plan</text>
+<path d="M510,240 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="544" y="252" fill="#1f2328">shape 400, cap 422, card 422/503</text>
+<path d="M510,274 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="544" y="286" fill="#1f2328">log user_message {tier}</text>
+<line x1="510" y1="316" x2="708" y2="316" stroke="#444" marker-end="url(#a)"/>
+<text x="610.0" y="311" text-anchor="middle" fill="#1f2328">send + A2A-Extensions, metadata {tier}</text>
+<line x1="710" y1="350" x2="512" y2="350" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="610.0" y="345" text-anchor="middle" fill="#1f2328">Task working, metadata {tier}</text>
+<line x1="710" y1="384" x2="512" y2="384" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="610.0" y="379" text-anchor="middle" fill="#1f2328">done: a plan, &quot;delete needs bypass&quot;</text>
+</svg>
