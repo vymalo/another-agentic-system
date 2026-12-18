@@ -10,7 +10,7 @@ The skills catalogue: skills a person browses in the app and adds to their own K
 
 A skill folder is in the Agent Skills format. `SKILL.md` opens with a frontmatter block that holds `name` and `description` on one line each, and the rest is the skill's text. Optional `references/` and `assets/` folders hold UTF-8 text files. Bake the folders into the image or mount them.
 
-The orchestrator reads every folder once, at start, and checks each skill with the rules of a skill in a Kombi's form ([skills in a form](cloud-agent-skills.md)), with the sizes of `cloudAgents.skills` or their defaults. A folder that breaks a rule stops the start, naming its entry. Change a skill by changing its folder and restarting.
+The orchestrator reads every folder once, at start. It checks each skill with the rules of a skill in a Kombi's form ([skills in a form](cloud-agent-skills.md)). The sizes are those of `cloudAgents.skills`, or their defaults. A folder that breaks a rule stops the start, naming its entry. Change a skill by changing its folder and restarting.
 
 ```yaml
 marketplace:
