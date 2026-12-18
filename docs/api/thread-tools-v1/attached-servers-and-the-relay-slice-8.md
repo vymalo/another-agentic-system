@@ -18,19 +18,19 @@ of a call, the error table: `RelayTools`, behind the binary's feature `tool-rela
   `bearer` (a **secret reference**), `headers` (header name to a **secret reference**; `Authorization`, `Accept`,
   `Content-Type`, `Host`, `Mcp-Session-Id`, `Mcp-Protocol-Version` and `Last-Event-ID` are refused), `tools` (an allow-list
   of upstream tool names, default all), `agents` (the agent ids it may be attached for, default every agent), `defaultFor`
-  (the agent ids whose new threads start with it attached, default none) and `timeoutSecs` (1 to 600, default 120). The keys are in [`config.md`](../config/toolservers.md#toolservers) and its schema; the
-  loader refuses a bad list at startup (exit 78). A person cannot enter a URL here: this list is the deployment's. (With `userToolServers.enabled` a person who holds `tools.user.add` adds servers of their own on top, [ADR 0046](../../architecture/09-architecture-decisions.md), [`config.md`](../config/usertoolservers.md#usertoolservers); they are attached and relayed [below](a-person-s-own-servers.md#a-persons-own-servers).)
+  (the agent ids whose new threads start with it attached, default none) and `timeoutSecs` (1 to 600, default 120). The keys are in [`config.md`](../config/toolservers/every-key-continued.md#toolservers) and its schema; the
+  loader refuses a bad list at startup (exit 78). A person cannot enter a URL here: this list is the deployment's. (With `userToolServers.enabled` a person who holds `tools.user.add` adds servers of their own on top, [ADR 0046](../../architecture/09-architecture-decisions.md), [`config.md`](../config/usertoolservers/every-key-continued.md#usertoolservers); they are attached and relayed [below](a-person-s-own-servers.md#a-persons-own-servers).)
 - **Who may attach:** anyone with `thread.write` on the thread, for the servers whose `agents` list includes the thread's
   agent. There is no per-role filter yet. The set is at most 16 servers; the thread records `tools_attached` and
   `tools_detached` ([ADR 0004](../../architecture/09-architecture-decisions.md)) and carries the set from job to job.
   An unknown server, one not allowed for the agent, or more than 16 is a **422**. *Built (2026-10-02):* a person attaches
-  when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions.md#attaching-mcp-servers)) and afterwards
+  when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions/suggestions-3.md#attaching-mcp-servers)) and afterwards
   with [`PUT /api/threads/{threadId}/tools`](../../../orchestrator/schema/chat.cstack) (`putThreadTools`).
   *Built (2026-12-08):* a new thread whose agent a server's `defaultFor` names starts with that server attached too.
   It is in the same commit as the person's own choice and as their `tools_attached`. The person detaches it like any other. A fork
   keeps the set it copied and adds no default. `defaultFor: ["*"]` names every agent (those a registry adds later too), within the server's `agents`. The picker reads
   [`GET /api/tool-servers`](../../../orchestrator/schema/chat.cstack) (`listToolServers`): id, name, description, icon and the agents it is for, never
-  a URL or a credential. A person's own server also has `status`, `reason` and `authKind` ([`userToolServers`](../config/usertoolservers.md#usertoolservers)). A thread that is not the caller's is a 404, whatever their roles
+  a URL or a credential. A person's own server also has `status`, `reason` and `authKind` ([`userToolServers`](../config/usertoolservers/every-key-continued.md#usertoolservers)). A thread that is not the caller's is a 404, whatever their roles
   ([ADR 0039](../../architecture/09-architecture-decisions.md)); a role without `thread.write` gets a 403 `forbidden`. A server a deployment stops listing stays attached to the threads that have
   it, is not told to the agent and can be detached.
 - **Icons are `data:` URIs from the configuration only.** The relay never fetches an icon from a URL and drops the icons an
@@ -59,7 +59,7 @@ servers allowed for that caller's agent.
 
   | Member | Meaning |
   |---|---|
-  | `reportsStep` | `true`: **the orchestrator reports each call of this tool as a step**, with the server's icon ([`steps-v1.md`](../steps-v1/3-the-report.md#6-steps-the-orchestrator-reports-itself)). The agent SHOULD NOT report a step of its own for the call: it would be drawn twice. Absent or `false`: the orchestrator reports nothing for this tool, and the agent reports as it likes. Every relayed tool and `ask_agent` say `true`; `get_ui_catalog` and `turn_output` say nothing |
+  | `reportsStep` | `true`: **the orchestrator reports each call of this tool as a step**, with the server's icon ([`steps-v1.md`](../steps-v1/5-in-ag-ui.md)). The agent SHOULD NOT report a step of its own for the call: it would be drawn twice. Absent or `false`: the orchestrator reports nothing for this tool, and the agent reports as it likes. Every relayed tool and `ask_agent` say `true`; `get_ui_catalog` and `turn_output` say nothing |
   | `timeoutSecs` | The longest the orchestrator lets a call of this tool run: the server's `timeoutSecs` plus 5 for a relayed tool, the ask's timeout plus 30 for `ask_agent`. The agent SHOULD use it as the time it waits for the call, in place of a fixed default, **capped by its own limit** (adam-rs: `THREAD_TOOLS_MAX_CALL_SECS`, default 3600; 60 seconds today for every call). Absent: the agent's default |
   | `loading` | `"eager"`: **the agent keeps this tool in every model request**, even when it starts lean and loads the other attached tools on demand. The orchestrator says it on every tool of a server the deployment attaches to the calling agent's new threads by default ([`toolServers[].defaultFor`](../config/toolservers.md)), and on no other tool: not on a person's own server, and not on the same server when another agent calls. Absent: the agent's own default; adam-rs puts the tool behind one searchable loader, `load__group__mine`, for an agent whose `tools_loading` is `lazy` (the default) or `searchable` (adam-rs ADR 0066, slice S2). The value changes when the agent's model sees the tool, never whether the agent may call it. An agent that does not read it offers the tool as before. *Built 2026-12-08* |
 
@@ -80,7 +80,7 @@ servers allowed for that caller's agent.
 ### The step of a call
 
 For a tool that says `reportsStep`, the orchestrator records a step for each call through the same input an agent's step
-takes (`Input::Step`, [steps-v1 section 6](../steps-v1/3-the-report.md#6-steps-the-orchestrator-reports-itself)), attributed to the calling
+takes (`Input::Step`, [steps-v1 section 6](../steps-v1/5-in-ag-ui.md)), attributed to the calling
 agent: `kind: tool`, `label` `"<server name> · <tool>"`, `icon: "mcp-server:<id>"` (an agent cannot claim that icon),
 `state: running` when the call starts, and the same id again with `completed`, `failed` or `canceled` when it ends, with
 `detail` the public error (at most 200 characters) when it failed. **The step carries its `input` and `output`**
@@ -90,7 +90,7 @@ result's text, under the same bounds and redaction, and **no credential is ever 
 **whole** result (up to 256 KiB); the step keeps its 8 KiB. A step that cannot be committed (a busy store) is logged and does
 not fail the call. Exactly one step is reported per call.
 
-This is what makes the existing rule of [`steps-v1.md`](../steps-v1/3-the-report.md#3-the-report) enforceable: an agent that sees
+This is what makes the existing rule of [`steps-v1.md`](../steps-v1/3-the-report.md) enforceable: an agent that sees
 `reportsStep: true` knows the orchestrator reports the call, and one that sees nothing knows it does not. The orchestrator
 does not merge or drop a step an agent reports (steps are data from the agent, steps-v1 section 3): an agent that reports
 one anyway has two lines on screen.

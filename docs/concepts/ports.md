@@ -15,7 +15,7 @@ Implementations are chosen at build time, not loaded as plugins, and each port s
 The list of agents a platform provisions. The orchestrator reads it live, beside the deployment's agents file, when a registry URL is set. If it cannot be read, none of its agents is listed.
 
 ::: in-depth In the code, and what is proven
-The port is `AgentRegistry`; the platform's reader is the crate `orch-registry-platform`. The dev stack uses a mock registry; a run against a real platform is *unverified*. [Who may use a platform agent](../api/config/roles-and-permissions.md#who-may-use-a-platform-agent), ADR 0022, ADR 0045
+The port is `AgentRegistry`; the platform's reader is the crate `orch-registry-platform`. The dev stack uses a mock registry; a run against a real platform is *unverified*. [Who may use a platform agent](../api/config/roles-and-permissions/roles-and-permissions-15.md#who-may-use-a-platform-agent), ADR 0022, ADR 0045
 :::
 
 ## Artifact

@@ -1,0 +1,162 @@
+{
+  "Gallery": {
+    "type": "object",
+    "description": "Pictures of files of this thread, by their sha256, in a grid; each opens larger.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Gallery"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "images": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "properties": {
+            "artifact": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "alt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "caption": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "artifact",
+            "alt"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "images"
+    ],
+    "additionalProperties": false
+  },
+  "LinkPreview": {
+    "type": "object",
+    "description": "A link with its title, description and site, as the agent gave them: nothing is fetched.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "LinkPreview"
+      },
+      "url": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^https?://"
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 1000
+      },
+      "site": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "url",
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "Video": {
+    "type": "object",
+    "description": "A video of a file of this thread, by its sha256: played in the page, with its title.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Video"
+      },
+      "artifact": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "caption": {
+        "type": "string",
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "artifact",
+      "title"
+    ],
+    "additionalProperties": false
+  },
+  "Audio": {
+    "type": "object",
+    "description": "A sound recording of a file of this thread, by its sha256: played in the page, with its title.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Audio"
+      },
+      "artifact": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "caption": {
+        "type": "string",
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "artifact",
+      "title"
+    ],
+    "additionalProperties": false
+  }
+}

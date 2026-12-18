@@ -37,7 +37,7 @@ unchanged.
 | **question** | One step of the set: a prompt, a kind, and what the answer may be. |
 | **option** | A proposed answer of a `single` or `multiple` question. |
 | **Other** | The free-form answer beside the options. It is always offered. |
-| **explore** | A helper attached to an option, which previews it, digs into it, or runs after it is chosen ([part 2](questions-v1/2-answers-and-helpers.md#9-explore-a-helper-on-an-option)). |
+| **explore** | A helper attached to an option, which previews it, digs into it, or runs after it is chosen ([part 2](questions-v1/9-explore.md)). |
 | **description** | An optional explanation, under one name everywhere: on a question (why it is asked), on an option (what it means), and on an answer entry (the person's note on why they answered so). |
 | **skip** | A question left unanswered. Only a question that is not required can be skipped. |
 | **Not now** | The person skips the whole set. The run goes on without the answers. |
@@ -104,7 +104,7 @@ An agent that asks question sets lists the extension in its card. It has no `par
 ```
 
 The orchestrator reads the live card for every message and caches nothing ([ADR 0008](../architecture/09-architecture-decisions.md)).
-An option's `explore` needs `child-sessions/v1` too ([part 2](questions-v1/2-answers-and-helpers.md#9-explore-a-helper-on-an-option)).
+An option's `explore` needs `child-sessions/v1` too ([part 2](questions-v1/9-explore.md)).
 
 ## 2. Activation
 
@@ -199,7 +199,7 @@ The agent pauses with the task state `input-required`. Its status message holds 
 | `description` | Optional. Plain text, at most 300 characters. |
 | `recommended` | Optional, `false` by default. At most one option of a `single` question is recommended. A client SHOULD choose it at first and mark it. |
 | `attachments` | Optional. 1 to 4 file references; a set holds at most 16. |
-| `explore` | Optional. A helper on the option: [part 2](questions-v1/2-answers-and-helpers.md#9-explore-a-helper-on-an-option). |
+| `explore` | Optional. A helper on the option: [part 2](questions-v1/9-explore.md). |
 
 An **attachment** is a file reference of [`file-refs/v1`](file-refs-v1.md): `{fileId, mediaType, size, filename?}`.
 `fileId` is `file-<thread>-<sha256>` and MUST name a file of the same thread. A client draws a picture (PNG, JPEG, GIF

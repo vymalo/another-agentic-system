@@ -1,0 +1,5 @@
+# Fake agent options and tests
+
+**Fake agent options:** `FakeAgentOptions::input_modes` sets the card's `defaultInputModes` (default `["text/plain"]`). The binary takes `file-refs` in `FAKE_AGENT_EXTENSIONS`. `FakeAgentOptions::schedules` (`FakeSchedules`) makes it play `schedules/v1` when its card lists it. Each schedule can fire once after a delay as a task in `schedule/<id>@<due>` (the binary takes `schedules` in `FAKE_AGENT_EXTENSIONS` and `FAKE_AGENT_SCHEDULE_FIRE_SECS`). `FakeSchedules::pause` adds `pause: true` to the card's entry and plays the draft `pause` and `resume`. A paused schedule is listed `paused: true` and does not fire.
+
+**Tests:** every crate that uses it exercises it. Its own tests: `tests/fake_stop.rs` shows a stopped `FakeAgent` does not answer on a keep-alive connection opened before the stop. `tests/dispatcher_leases.rs` shows `fast_dispatcher()` has a lease no machine stall outlasts, and `crashing_dispatcher()` differs from it in the lease alone. The end-to-end use is in [`orch-e2e`](../../e2e/README.md).

@@ -19,24 +19,27 @@ fn minimal_env() -> Fake {
     Fake::default().env("DATABASE_URL", "postgres://u:pw@db/orch")
 }
 
-/// `docs/api/{name}.md` and its parts (the folder `docs/api/{name}/`), in the order the page links
-/// them: the contract as one text, as it was before the page was cut in parts of 2,400 words.
+/// `docs/api/{name}.md` and every page of its folder `docs/api/{name}/`, in the order of their paths:
+/// the contract as one text, as it was before the page was cut in short parts.
 fn contract(name: &str) -> String {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
-    let page = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
-    let link = format!("]({name}/");
-    let mut parts: Vec<&str> = Vec::new();
-    for (at, _) in page.match_indices(&link) {
-        let rest = &page[at + link.len()..];
-        let file = &rest[..rest.find(['#', ')']).unwrap_or(rest.len())];
-        if !parts.contains(&file) {
-            parts.push(file);
+    let mut text = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
+    let mut files = Vec::new();
+    let mut stack = vec![dir.join(name)];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "md") {
+                files.push(path);
+            }
         }
     }
-    let mut text = page.clone();
-    for part in parts {
+    files.sort();
+    for file in files {
         text.push('\n');
-        text.push_str(&std::fs::read_to_string(dir.join(name).join(part)).unwrap());
+        text.push_str(&std::fs::read_to_string(file).unwrap());
     }
     text
 }

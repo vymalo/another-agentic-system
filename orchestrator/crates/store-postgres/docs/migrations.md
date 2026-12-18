@@ -1,0 +1,16 @@
+# Migrations
+
+Event kinds are checked on `events.kind`; a new kind widens the check.
+
+| Migration | Adds |
+|---|---|
+| `0047`, `0077`, `0078`, `0079`, `0048` | schedules: [see schedules](schedules.md) |
+| `0049_questions`, `0050_tool_approvals` | kinds `questions_asked`, `questions_answered`; `tool_approval_asked`, `tool_approval_answered` (ADR 0135) |
+| `0051_pending_link_target` | widens the check on `user_tool_oauth_pending.server` to `link:github` (ADR 0064); MCP servers stay `u-` and ten characters; no row rewritten |
+| `0052`, `0059`, `0063` | [notifications](notifications.md) |
+| `0053_team_log`, `0065_team_summary` | the ten team kinds (ADR 0074), `team_summary`; `team_member_bindings` (one row per `(thread_id, member)`, foreign key to `threads`; a unique index keeps a context to one member). `PgStore` implements `TeamBindingStore` (`src/team_bindings.rs`) |
+| `0054_usage_day_and_kind`, `0058_usage_kept` | [usage](usage.md) |
+| `0055_inbox_finished`, `0056_thread_files_erased` | [sweeps](sweeps.md) |
+| `0057`, `0061`, `0067`, `0074`, `0075`, `0062`, `0073`, `0060`, `0064`, `0066`, `0069` | [stores](stores.md), [more](stores-more.md) |
+| `0068_thread_import` | kind `thread_imported` (`thread-import/v1`) |
+| `0072_run_limited` | kind `run_limited` ([limits](../../../../docs/api/limits.md)); the deferral is the ledger's `deferred_until` and the delegation row's `next_attempt_at`, no column |

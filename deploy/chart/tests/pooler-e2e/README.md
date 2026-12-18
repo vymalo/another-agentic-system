@@ -1,6 +1,6 @@
 # The database scaled out and behind a pooler, on kind
 
-Does what the chart renders for `database.instances: 3` and `database.pooler.enabled` run, with the orchestrator migrating and listening direct and sending requests through the pooler? This directory answers on a throwaway [kind](https://kind.sigs.k8s.io/) cluster. Values and URLs: [Scale the database](../../../../docs/guides/operate/scale-the-database.md); the orchestrator's side: [`config`](../../../../docs/api/config/the-internal-listener-the-run-routes.md#database-behind-a-pooler).
+Does what the chart renders for `database.instances: 3` and `database.pooler.enabled` run, with the orchestrator migrating and listening direct and sending requests through the pooler? This directory answers on a throwaway [kind](https://kind.sigs.k8s.io/) cluster. Values and URLs: [Scale the database](../../../../docs/guides/operate/scale-the-database.md); the orchestrator's side: [`config`](../../../../docs/api/config/the-internal-listener-the-run-routes/database-behind-a-pooler.md#database-behind-a-pooler).
 
 ```sh
 sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh render   # helm only: the objects it would apply, checked
