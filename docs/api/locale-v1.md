@@ -36,7 +36,7 @@ asking for German.
 
 | Part | Does |
 |---|---|
-| **Client** | Knows the interface's language, as a BCP 47 tag, and sends it with every message: `forwardedProps["vymalo.locale"]` on a run. Never sends one it invented — **the web sends the tag the page is drawn in** (`document.documentElement.lang`), and only when it is a tag the orchestrator accepts (a language, an optional script and an optional region: the deployment's four tags and the wider world's alike); a page whose `lang` is anything else sends nothing rather than risk a **400** that would hold the person's words back. Draws the agent's answer as text and Markdown, and keeps **every high-risk string its own** ([section 7](locale-v1/6-the-orchestrator.md#7-security)). |
+| **Client** | Knows the interface's language, as a BCP 47 tag, and sends it with every message: `forwardedProps["vymalo.locale"]` on a run. Never sends one it invented — **the web sends the tag the page is drawn in** (`document.documentElement.lang`), and only when it is a tag the orchestrator accepts (a language, an optional script and an optional region: the deployment's four tags and the wider world's alike); a page whose `lang` is anything else sends nothing rather than risk a **400** that would hold the person's words back. Draws the agent's answer as text and Markdown, and keeps **every high-risk string its own** ([section 7](locale-v1/7-security.md)). |
 | **Orchestrator** | Reads the tag on the run and checks that it is a tag (**400**). Carries it on the message the person's words become, and records it on the `user_message` — the log is the state, so the hint is replayable — while projecting nothing of it. Activates the extension and puts the tag in the metadata only to an agent whose live card, read for that very call, lists it well formed. |
 | **Agent** | Lists the extension in its card, with the language it writes in by itself when it says one. Answers in the language the hint names when it can, in the person's language, else its own default. Says which one it used when it matters. |
 
@@ -182,7 +182,7 @@ setting of the thread, no new route. It rides with whatever the other extensions
 1. **Answer in the language the person reads.** The hint first, the person's own words over it, the agent's default last.
 2. **Keep the interface's own strings out of it.** Every string the agent's model writes is *text the person reads*. No string
    the agent writes ever becomes a **high-risk string** of the client: the label of a trusted component, the words of a payment,
-   the text of a consent. Those are the client's own, reviewed, static ([section 7](locale-v1/6-the-orchestrator.md#7-security)).
+   the text of a consent. Those are the client's own, reviewed, static ([section 7](locale-v1/7-security.md)).
 3. **Say what you used, when it matters.** When the answer is not in the language the person wrote or the interface named, the
    answer says which one it is in, in words. There is no metadata member for it: a locale is a hint, and the orchestrator
    records no echo.
@@ -191,8 +191,10 @@ setting of the thread, no new route. It rides with whatever the other extensions
 
 These sections are on pages of their own:
 
-- [6. The orchestrator](locale-v1/6-the-orchestrator.md#6-the-orchestrator)
-- [7. Security](locale-v1/6-the-orchestrator.md#7-security)
-- [What the build changes](locale-v1/6-the-orchestrator.md#what-the-build-changes)
-- [Conformance](locale-v1/6-the-orchestrator.md#conformance)
-- [Verified and unverified (2026-11-22)](locale-v1/6-the-orchestrator.md#verified-and-unverified-2026-11-22)
+- [6. The orchestrator](locale-v1/6-the-orchestrator.md)
+- [Which message carries which tag](locale-v1/which-message.md)
+- [The log and the send](locale-v1/log-and-send.md)
+- [7. Security](locale-v1/7-security.md)
+- [What the build changes](locale-v1/what-the-build-changes.md)
+- [Conformance](locale-v1/conformance.md)
+- [Checked against](locale-v1/checked-against.md)
