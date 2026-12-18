@@ -45,7 +45,7 @@
 //! The counters `schedules_stopped_total{reason}` and `schedules_held_total{reason}` count them.
 //!
 //! A held (`blocked`, `roles_stale`) `at` schedule fires late, but at most 24 hours after its time
-//! ([`orch_core::schedule::AT_MAX_LATENESS`]); later than that it is spent without firing, and `lastRefusal` keeps the
+//! ([`orch_core::schedule::AT_MAX_LATENESS`]); later than that it stops as `missed` without firing, and `lastRefusal` keeps the
 //! reason it was held. The next firing that succeeds clears `lastRefusal`.
 //!
 //! # Firing

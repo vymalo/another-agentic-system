@@ -599,7 +599,7 @@ pub fn due(timetable: &Timetable, armed: Timestamp, now: Timestamp) -> Due {
 }
 
 /// How late a held `at` schedule may still fire: a person who is blocked, or not seen lately, finds it fired once, late,
-/// up to this long after its time. Later than that it is spent without firing.
+/// up to this long after its time. Later than that it stops as `missed` without firing.
 pub const AT_MAX_LATENESS: SignedDuration = SignedDuration::from_hours(24);
 
 /// Whether a held schedule that was armed for `armed` is too late to fire at `now`. Only a one-instant (`at`) timetable
