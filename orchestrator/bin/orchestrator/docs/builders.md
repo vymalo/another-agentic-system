@@ -1,0 +1,7 @@
+# Builders
+
+- **`links.rs`** builds the flow that links a person's GitHub account ([`orch-link-github`](../../../crates/link-github/README.md), `LinkFlow`). It runs only when `links.github` is set, seals tokens in the store `secrets` names, and keeps link rows and pending authorizations in the thread store's Postgres. Only `all` and `control-plane` build it. Every role reads the link rows.
+- **`push.rs`** builds the sealed vault of push devices (`orch_app::DeviceSettings`), derives the VAPID public key and builds the Web Push sender (`Delivering` over `WebPushSender`). It runs only when `push` is set and needs the Cargo feature `push-webpush` (default on; without it the section is refused, exit 78). `all`, `control-plane` and `worker` build it.
+- **Person's files** (ADR 0128, amended): `ConfiguredFiles` builds `PersonFiles` over the artifacts directory or bucket, same credentials and prefix, in a `files/` folder. It has no setting. With no `artifacts` section every call is refused.
+- **`person`** (ADR 0064): `config/person.rs` builds the `IdentityIssuer` and refuses a key that is not Ed25519, naming it. The issuer goes to the A2A adapter, the policy to `AppConfig.identity`, the public keys to the thread-tools surface. `Debug` shows key ids, never a key.
+- **`cloud_agents.rs`** reads `cloudAgents` (ADR 0131) into an offer: models, tool servers and labels, an optional limit by tier. It builds the service over `PgCloudAgents`, `StampTier` and `PlatformProvisioner`. Only `all` and `control-plane` build it.

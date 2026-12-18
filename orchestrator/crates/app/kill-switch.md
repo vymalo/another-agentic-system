@@ -1,13 +1,12 @@
 # The kill switch in the application
 
-This page is part of the [`orch-app` README](README.md).
+Part of the [`orch-app` README](README.md). Contract: [kill-switch](../../../docs/api/kill-switch.md). See also [limits](limits.md), which share the three places the check runs.
 
-## What it does
+`AppConfig.kill_switch` (`KillSwitchSettings`, `src/app/blocks.rs`) is `None` by default: no store is read and no answer changes. When set, `check_block` runs first, next to `check_signup` and `check_allowance`, where a thread is created, a message sent or a fork made.
 
-`AppConfig.kill_switch` (`KillSwitchSettings`, `src/app/blocks.rs`) is `None` by default: no store is read and no answer changes. Set, `check_block` runs first, next to `check_signup` and `check_allowance`, where a thread is created, a message is sent or a fork is made. A person with a standing block gets 403 `person_blocked`, unless their roles hold `admin`. A store that cannot answer is 503 (fail closed). `block_person`, `unblock_person` and `list_blocks` need `admin`. `tests/blocks.rs` covers the stop of jobs, the schedules, the erasure and the admin exemption.
+- A person with a standing block gets 403 `person_blocked`, unless their roles hold `admin`. A store that cannot answer is 503 (fail closed). `block_person`, `unblock_person` and `list_blocks` need `admin`.
+- A fork is refused whether or not it starts an agent, because it makes a thread. Cancelling a run is not refused.
+- `erase_account` runs `check_block` after the account and confirmation checks, before it revokes anything: 403 `person_blocked`. `erase_blocks_of` runs in the erasure that follows a lift.
+- `block_person` also stops what runs: `stop_jobs_of` sends `Input::Cancel` through `apply` for each queued, working or verifying thread of the person (archived and child threads count), as their own Stop does. It runs on the `already_blocked` repeat too, so a half-done sweep can finish.
 
-A fork is refused whether or not it starts an agent, because it makes a thread. Cancelling a run is not refused.
-
-`block_person` also stops what runs. `stop_jobs_of` sends `Input::Cancel` through `apply` for each queued, working or verifying thread of the person, as their own Stop does. Archived and child threads count. It also runs on the repeat that answers `already_blocked`, so a half-done sweep can finish. `fire_due_schedules` holds a blocked owner before it claims a schedule (`firing_standing`), so the schedule stays armed and `lastRefusal` is `blocked`. It then asks `slot_was_blocked`, which reads the person's blocks (`blocks_of`, `Block::covers`). A slot that came due while the owner was blocked is **not fired late**: `skip_schedule` arms the next slot after now and leaves `last_fired`. `block_person` and `unblock_person` call `reconcile_pauses_of`. `import_agent_firings` calls `reconcile_pauses` first on every pass. For an agent whose live card declares `pause` (`AgentCardInfo::schedules_pause`), the agent's `list` says which of the caller's schedules are paused. The orchestrator pauses those of a blocked owner and resumes the rest, so a failed call is repeated. `import_agent_firings` records nothing for a blocked owner, and no firing whose due time fell inside a block. That covers an agent without `pause` too. The roles the schedule has now decide whether the owner is an `admin`. For a person-made schedule these are the ceiling kept with it, cut to the roles the person was last seen with (`firing_standing`). For a key they are the key's roles. `erase_account` runs `check_block` after the account and confirmation checks, before it revokes anything. A blocked person gets 403 `person_blocked`. `erase_blocks_of` runs in the erasure that follows a lift. [The contract](../../../docs/api/kill-switch.md) has the rest.
-
-See also [limits](limits.md), which share the three places this check runs.
+Tests: `tests/blocks.rs` (the stop of jobs, schedules, erasure, the admin exemption). Schedules: [kill switch and schedules](kill-switch-schedules.md).
