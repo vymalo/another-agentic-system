@@ -110,7 +110,7 @@ A message to the **parent context**, with no `taskId`, activated, whose `metadat
   syntax, applied after `tools`). The numbers are JSON **integers**; `tools` and `denyTools` are lists of strings. `null` is
   the same as absent, and an object of no members is the same as no `config`. A whole double such as `20.0` is **refused**
   here, unlike `maxOpen`'s reader: send an integer. A later slice adds `instructions`, `reportSchema`, `models` and `skills`
-  ([section 1](../child-sessions-v1.md#1-the-card) names them); the card lists one only where the front takes it.
+  ([section 1](card.md#1-the-card) names them); the card lists one only where the front takes it.
   A value is admitted against the helper's limits, which its folder, the deployment and the root's own limits set: **an unknown
   member**, a value that is not an integer, a value **outside** its bounds (each is at least `1`; `maxOutputTokens` at least
   `256`; `contextWindow` at least `20 000` + the effective `maxOutputTokens` + `8 000`), a `config` that is not an object, and any
@@ -118,7 +118,7 @@ A message to the **parent context**, with no `taskId`, activated, whose `metadat
   `InvalidParams`, and nothing starts. The message names the member (`start.config.<member>`), or `start.config` alone for the
   last case. A **remote** helper takes only `timeLimit` and `maxRounds`: any of the other eight is refused the same way. A start
   without a `config` is unchanged.
-  **The card says which options that helper takes** ([section 1](../child-sessions-v1.md#1-the-card)): a client sends a member only to a helper whose
+  **The card says which options that helper takes** ([section 1](card.md#1-the-card)): a client sends a member only to a helper whose
   entry lists it, and draws its form from that entry's bounds. An agent older than adam-rs #464 ignores the member (an unknown
   member of `start` is ignored) and starts the session at its own limits, so a client that sends nothing the card does not list
   is never surprised; the card's signal is what closed [question 93](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/open-questions.md#closed).
