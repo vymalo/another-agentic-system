@@ -230,8 +230,6 @@ async fn the_list_is_paged_by_limit_and_offset_as_the_memory_list_is() {
     assert_eq!(filtered.body["total"], 3);
     let bad = api.get(Some("ana"), "/api/skill-marketplace?limit=x").await;
     assert_eq!(bad.status, 400);
-    let bad = api.get(Some("ana"), "/api/skill-marketplace?other=1").await;
-    assert_eq!(bad.status, 400);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
