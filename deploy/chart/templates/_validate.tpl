@@ -931,6 +931,62 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "auth.defaultRole: %q holds admin: the default role is every person's whose credential names no role (with an edge mode, every person the edge verified, ADR 0119), and admin is never given by default" $defaultRole) -}}
 {{- end -}}
 {{- end -}}
+{{- /* The GitHub link (ADR 0064, `links.github`): the rules of the orchestrator's own configuration check, so a bad value is found at render and not as an exit 78 at start. */ -}}
+{{- $lg := .Values.orchestrator.links.github -}}
+{{- if not (kindIs "bool" $lg.enabled) -}}
+{{- fail (printf "orchestrator.links.github.enabled must be true or false, got %v" $lg.enabled) -}}
+{{- end -}}
+{{- if $lg.enabled -}}
+{{- if not (or (include "agentic.userSecrets" .) (include "agentic.secrets.openbao" .)) -}}
+{{- fail "orchestrator.links.github needs the secrets section (orchestrator.userSecrets.enabled, or orchestrator.secrets.store: openbao): the tokens of a linked account are kept sealed there" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $lg.clientId) (regexMatch "^[^[:space:][:cntrl:]]{1,128}$" $lg.clientId)) -}}
+{{- fail "orchestrator.links.github.clientId must be 1 to 128 characters, none a space or a control character" -}}
+{{- end -}}
+{{- if and .Values.externalSecrets.enabled (not $lg.clientSecretProperty) -}}
+{{- fail "orchestrator.links.github needs clientSecretProperty: the property of the AWS secret that holds the GitHub App's client secret" -}}
+{{- end -}}
+{{- range $k := list "webUrl" "apiUrl" -}}
+{{- $u := index $lg $k -}}
+{{- if not (kindIs "invalid" $u) -}}
+{{- if not (and (kindIs "string" $u) (regexMatch "^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*[^/?#[:space:]])?$" $u)) -}}
+{{- fail (printf "orchestrator.links.github.%s must be an http:// or https:// URL with a host, without credentials, query, fragment or trailing slash, got %v" $k $u) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if or (not (kindIs "slice" $lg.redirectUris)) (lt (len $lg.redirectUris) 1) (gt (len $lg.redirectUris) 8) -}}
+{{- fail "orchestrator.links.github.redirectUris must be a list of 1 to 8 addresses" -}}
+{{- end -}}
+{{- range $i, $uri := $lg.redirectUris -}}
+{{- if not (and (kindIs "string" $uri) (le (len $uri) 2048) (or (regexMatch "^https://[^/?#@[:space:]]+(/[^#[:space:]]*)?$" $uri) (regexMatch "^http://(127\\.0\\.0\\.1|\\[::1\\]):[1-9][0-9]*(/[^#[:space:]]*)?$" $uri))) -}}
+{{- fail (printf "orchestrator.links.github.redirectUris[%d] must be an https URL, or an http URL on 127.0.0.1 or [::1] with a port, with no credentials or fragment, got %v" $i $uri) -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (len ($lg.redirectUris | uniq)) (len $lg.redirectUris) -}}
+{{- fail "orchestrator.links.github.redirectUris lists an address twice" -}}
+{{- end -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.links.github.leaseTtlSecs" "value" (ternary 600 $lg.leaseTtlSecs (kindIs "invalid" $lg.leaseTtlSecs)) "min" 60 "max" 3600) -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.links.github.leaseRenewMaxSecs" "value" (ternary 14400 $lg.leaseRenewMaxSecs (kindIs "invalid" $lg.leaseRenewMaxSecs)) "min" 0 "max" 86400) -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.links.github.leaseRatePerMinute" "value" (ternary 30 $lg.leaseRatePerMinute (kindIs "invalid" $lg.leaseRatePerMinute)) "min" 1 "max" 600) -}}
+{{- $lrl := $lg.leaseRateLimit -}}
+{{- $be := include "agentic.links.backend" . -}}
+{{- if not (has $be (list "memory" "postgres" "redis")) -}}
+{{- fail (printf "orchestrator.links.github.leaseRateLimit.backend must be memory, postgres or redis (or empty: postgres with several replicas, else memory), got %q" $be) -}}
+{{- end -}}
+{{- if eq $be "redis" -}}
+{{- if and .Values.externalSecrets.enabled (not $lrl.redis.urlProperty) -}}
+{{- fail "orchestrator.links.github.leaseRateLimit.backend redis needs redis.urlProperty: the property of the AWS secret that holds the Redis URL" -}}
+{{- end -}}
+{{- if not (kindIs "bool" $lrl.redis.cluster) -}}
+{{- fail (printf "orchestrator.links.github.leaseRateLimit.redis.cluster must be true or false, got %v" $lrl.redis.cluster) -}}
+{{- end -}}
+{{- if and (not (kindIs "invalid" $lrl.redis.prefix)) (not (and (kindIs "string" $lrl.redis.prefix) (regexMatch "^[^[:space:][:cntrl:]{}]{1,100}$" $lrl.redis.prefix))) -}}
+{{- fail "orchestrator.links.github.leaseRateLimit.redis.prefix must be 1 to 100 characters with no space, control character or brace" -}}
+{{- end -}}
+{{- else if or $lrl.redis.urlProperty $lrl.redis.cluster (not (kindIs "invalid" $lrl.redis.prefix)) -}}
+{{- fail "orchestrator.links.github.leaseRateLimit.redis only goes with backend redis: take it out, or set the backend (the orchestrator refuses it)" -}}
+{{- end -}}
+{{- end -}}
 {{- /* Sharing: a closed set of modes, the roles it names exist, and a key that would do nothing is refused (as the orchestrator does). */ -}}
 {{- if not (has (toString .Values.sharing.mode) (list "disabled" "internal" "public")) -}}
 {{- fail (printf "sharing.mode must be disabled, internal or public, got %q" (toString .Values.sharing.mode)) -}}

@@ -19,5 +19,5 @@ First install on your own cluster: [Deploy to Kubernetes](../../docs/guides/depl
 - [The BFF-only shape](readme/bff-only.md), [its token and refusals](readme/bff-only-auth.md), [the agents' port](readme/agent-listener.md).
 - [The web behind an external edge](readme/external-edge.md), [its effects](readme/external-edge-effects.md).
 - [Signed prompts and the client floor](readme/signed-prompts.md); [follow roles](readme/follow-roles.md).
-- [The service account](leaf.md) and [leaf](leaf-token.md); [a person's own coder on dac-plane](dac-plane.md); [releases](releases.md).
+- [The service account](leaf.md) and [leaf](leaf-token.md); [a person's own coder on dac-plane](dac-plane.md); [the GitHub link](links-github.md); [releases](releases.md).
 - [Sections not on these pages](readme/not-here.md).
