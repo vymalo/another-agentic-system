@@ -158,7 +158,7 @@ sequenceDiagram
 
 These sections are on pages of their own:
 
-- [Why the 402 is an Envoy filter and not an Authorino rule](model-injector/why-the-402-is-an-envoy-filter-and-not-an.md#why-the-402-is-an-envoy-filter-and-not-an-authorino-rule)
-- [A client's own headers are replaced](model-injector/why-the-402-is-an-envoy-filter-and-not-an.md#a-clients-own-headers-are-replaced)
-- [The orchestrator's own calls: titles and descriptions (now signed, not leased)](model-injector/why-the-402-is-an-envoy-filter-and-not-an.md#the-orchestrators-own-calls-titles-and-descriptions)
-- [What this establishes, and what it does not](model-injector/why-the-402-is-an-envoy-filter-and-not-an.md#what-this-establishes-and-what-it-does-not)
+- [Why the 402 is an Envoy filter and not an Authorino rule](model-injector/why-the-402-is-an-envoy-filter-and-not-an.md)
+- [A client's own headers are replaced](model-injector/client-headers-are-replaced.md)
+- [The orchestrator's own calls: titles and descriptions (now signed, not leased)](model-injector/the-orchestrator-s-own-calls.md)
+- [What this establishes, and what it does not](model-injector/what-this-establishes.md)

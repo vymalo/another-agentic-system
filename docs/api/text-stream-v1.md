@@ -6,7 +6,7 @@
   web's (the words growing on screen, [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#live-text)).** The adam-rs side (an agent
   that streams the model's answer) is that repository's slice; see [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
   **Amended (2026-10-05, [ADR 0044](../architecture/09-architecture-decisions.md)):** a chunk
-  may say `"kind": "reasoning"` and then carries what the model *thought*, not what it said; see [section 6](text-stream-v1/6-reasoning.md#6-reasoning).
+  may say `"kind": "reasoning"` and then carries what the model *thought*, not what it said; see [section 6](text-stream-v1/6-reasoning.md).
   Additive: a chunk with no `kind` is a reply, as before. **Roll the orchestrator out before the agents** (section 6).
 - **Decided in:** [ADR 0027](../architecture/09-architecture-decisions.md); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md). It is the fifth extension of the orchestrator's
@@ -25,7 +25,7 @@ An agent that does not list the extension is unchanged: its reply arrives whole,
 agents that do, and for the orchestrator and the screens that serve them.
 
 Facts about A2A are marked *verified* (with a date and a source) or *unverified*; see
-[Verified and unverified](text-stream-v1/6-reasoning.md#verified-and-unverified-2026-10-01).
+[Verified and unverified](text-stream-v1/checked-against.md).
 
 ## Who does what
 
@@ -121,7 +121,7 @@ A chunk is a `TaskArtifactUpdateEvent` whose **artifact** says it belongs to a s
 | `artifact.parts` | yes | **Exactly one** text part: the piece. It may be empty on the last chunk. |
 | `artifact.extensions` | no | The URI, as A2A has artifacts say which extensions contribute to them. Not required for reading. |
 | `artifact.metadata[URI].offset` | yes | The **UTF-8 byte offset** of the piece in the whole text of the stream: 0 for the first, then the sum of the lengths of the pieces before it. A non-negative whole number, written as an integer (an A2A SDK may hand it on as `10.0`: a whole number is read either way). |
-| `artifact.metadata[URI].kind` | no | **`"reasoning"`** when the stream is the model's reasoning ([section 6](text-stream-v1/6-reasoning.md#6-reasoning)); absent for a reply. Any other value is a kind this reader does not know: the chunk is ignored (neither a reply nor a plain artifact). Added 2026-10-05. |
+| `artifact.metadata[URI].kind` | no | **`"reasoning"`** when the stream is the model's reasoning ([section 6](text-stream-v1/6-reasoning.md)); absent for a reply. Any other value is a kind this reader does not know: the chunk is ignored (neither a reply nor a plain artifact). Added 2026-10-05. |
 | `artifact.metadata[URI].abandoned` | no | `true` on the last chunk when the generation failed: the stream ends and **no whole text follows**. |
 | `append` | A2A's own | `false` on the first chunk, `true` after. |
 | `lastChunk` | A2A's own | `true` on the last chunk. |
@@ -198,5 +198,6 @@ message id with the log's final message: see [Live text](agui/the-agent-s-words.
 
 These sections are on pages of their own:
 
-- [6. Reasoning](text-stream-v1/6-reasoning.md#6-reasoning)
-- [Verified and unverified (2026-10-01)](text-stream-v1/6-reasoning.md#verified-and-unverified-2026-10-01)
+- [6. Reasoning](text-stream-v1/6-reasoning.md)
+- [Reasoning in the orchestrator](text-stream-v1/reasoning-in-the-orchestrator.md)
+- [Verified and unverified (2026-10-01)](text-stream-v1/checked-against.md)

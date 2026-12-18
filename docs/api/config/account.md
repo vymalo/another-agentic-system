@@ -48,7 +48,7 @@ The account is erased by a [CrateStack procedure](../chat-rpc.md), not by REST (
 
 Then the erase goes in this order. Each step is the path of its own record, and each can be repeated.
 
-0. Every schedule of the person is **stopped** first (`stoppedReason: "person_erased"`), before anything is revoked or erased. A firing that read its schedule earlier loses its claim and makes no thread. If the store cannot stop them, the erase stops with nothing erased. See [stopping](../schedules-v1/stopping.md#the-erase-of-an-account).
+0. Every schedule of the person is **stopped** first (`stoppedReason: "person_erased"`), before anything is revoked or erased. A firing that read its schedule earlier loses its claim and makes no thread. If the store cannot stop them, the erase stops with nothing erased. See [stopping](../schedules-v1/erase-and-reaper.md).
 1. The link to GitHub is revoked at GitHub and removed.
 2. Each of the person's own tool servers is revoked at the credential broker and deleted.
 3. Each schedule is deleted at the agent that keeps it, and then here.
