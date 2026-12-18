@@ -15,4 +15,4 @@
 - `profiles.rs`: `ProfileAssignments` keeps the profile an operator gave a person; `MemoryProfileAssignments`.
 - Testkits: `profiles_conformance!`, `meters_conformance!` (run in memory by `tests/profiles_conformance.rs`, `tests/meters_conformance.rs`).
 
-**`RateLimiter::charge` (sys#1084, breaking for implementers).** `charge(key, BucketSpec, Charge, now)` takes several tokens, owes a debt bounded by minus the capacity, or refunds. `take` is provided. See `src/rate_limit.rs`.
+**`RateLimiter::charge` (sys#1084, breaking for implementers).** `charge(key, BucketSpec, Charge, now)` takes several tokens, owes a debt bounded by minus the capacity, or refunds. `take` calls it. See `src/rate_limit.rs`.
