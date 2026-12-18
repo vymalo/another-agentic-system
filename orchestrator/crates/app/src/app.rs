@@ -49,6 +49,8 @@ pub use load::{LoadStats, PoolProbe, PoolReading, SubscriberGuard};
 mod checkpoints;
 pub use checkpoints::{CheckpointAnswered, CheckpointAsked};
 mod handoffs;
+mod team_members;
+pub use team_members::TeamRosterView;
 mod read_thread;
 pub use handoffs::HandoffAnswered;
 pub use read_thread::{ThreadRead, ThreadSummary};

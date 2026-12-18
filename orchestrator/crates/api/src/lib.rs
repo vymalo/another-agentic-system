@@ -62,6 +62,7 @@ mod search;
 mod shared;
 mod signup;
 pub mod sse;
+mod team_members;
 mod teams;
 pub mod trace;
 mod usage;
@@ -568,6 +569,14 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/handoffs/{proposal}",
             post(handoffs::decide::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/members",
+            post(team_members::add::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/members/{name}",
+            delete(team_members::remove::<P>),
         )
         .route(
             "/api/threads/{thread_id}/approvals/{call_id}",

@@ -139,6 +139,11 @@ pub struct HandoffProposedData {
     /// ([`Timer::HandoffExpiry`](crate::Timer::HandoffExpiry), `teams.approvalExpiry`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_after: Option<u32>,
+    /// The hand-offs counted against the person's last message once this one was taken: the
+    /// ledger's own [`TeamLedger::count`], so a card can say "uses 1 of 6". Absent (0) in a log
+    /// written before it; the card then says nothing of it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub used: u32,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -243,6 +248,7 @@ impl TeamEvent {
                     note: None,
                     auto_after: None,
                     expires_after: None,
+                    used: 0,
                 })
             }
             TeamEvent::HandoffDecided { decision } => {
@@ -393,6 +399,7 @@ impl TeamLedger {
                 HandoffApproval::Ask | HandoffApproval::After { .. }
             )
             .then_some(self.expiry_seconds),
+            used: self.count(),
         }))
     }
 
@@ -583,7 +590,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             body.data_value(),
-            serde_json::json!({"from": "lead", "to": ["a"], "proposal": 1, "note": "review the diff", "expiresAfter": 1800})
+            serde_json::json!({"from": "lead", "to": ["a"], "proposal": 1, "note": "review the diff", "expiresAfter": 1800, "used": 1})
         );
         // The ledger folds it as it folded the proposal: the number and the note are the log's.
         assert_eq!(
@@ -599,7 +606,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             bare.data_value(),
-            serde_json::json!({"from": "lead", "to": ["a"], "proposal": 1, "expiresAfter": 1800})
+            serde_json::json!({"from": "lead", "to": ["a"], "proposal": 1, "expiresAfter": 1800, "used": 1})
         );
         let big = "x".repeat(super::super::MAX_NOTE_BYTES + 1);
         assert!(
