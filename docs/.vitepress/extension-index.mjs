@@ -13,6 +13,9 @@ export const EXTENSION_INDEX_PAGES = [
   "extensions-files.md",
   "extensions-identity.md",
   "more-extensions.md",
+  "extensions-models.md",
+  "extensions-signing.md",
+  "extensions-trust.md",
 ];
 export const CONTRACT_TABLE_PAGES = ["contracts-service.md", "contracts-threads.md", "contracts-agents.md", "contracts-trust.md", "contracts-person.md"];
 
