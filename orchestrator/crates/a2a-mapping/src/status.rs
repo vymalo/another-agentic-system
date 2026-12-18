@@ -100,6 +100,23 @@ pub(super) fn status_envelopes(
             live: None,
         });
     }
+    // A wait on a busy model (adam's `adam.wait: "model_busy"` on the `working` status message,
+    // with the wait it was asked for): the run goes on by itself, and the person is told why it
+    // is slow. One for each turn: the key is the turn's, so the next attempt of the same wait, a
+    // replay and a poll collapse into it. Before the status, whose words say it too.
+    if state == Some(AgentTaskState::Working)
+        && let Some(retry_after_secs) = message.and_then(busy_wait)
+    {
+        out.push(AgentEnvelope {
+            task_id: task_id.to_owned(),
+            context_id: context_id.to_owned(),
+            task_state: None,
+            revision: revision.clone(),
+            key: IdemKey::Turn(format!("{task_id}:model-busy")),
+            update: Some(AgentUpdate::ModelBusy { retry_after_secs }),
+            live: None,
+        });
+    }
     // A step is a `working` status whose message says so; anything else is a plain status.
     let step = message
         .filter(|_| state == Some(AgentTaskState::Working))
@@ -143,6 +160,30 @@ pub(super) fn status_envelopes(
         }
     }
     out
+}
+
+/// The key of a status message's metadata that says what the task waits on, and its value for a
+/// busy model (adam's A2A server, `adam.wait`).
+const WAIT_KEY: &str = "adam.wait";
+const WAIT_MODEL_BUSY: &str = "model_busy";
+/// The key that holds the wait the model asked for, in whole seconds.
+const RETRY_AFTER_KEY: &str = "adam.retry_after_secs";
+/// The longest wait read, in seconds: a day. A longer one is cut to it.
+const MAX_WAIT_SECS: u64 = 86_400;
+
+/// Whether `message` says its task waits on a busy model, and for how long: `Some(None)` is busy
+/// with no usable wait (absent, not a whole non-negative number), `Some(Some(secs))` busy with one
+/// (cut at [`MAX_WAIT_SECS`]), `None` is not a wait. Read as data, whatever the agent's extensions.
+fn busy_wait(message: &Message) -> Option<Option<u32>> {
+    let metadata = message.metadata.as_ref()?;
+    if metadata.get(WAIT_KEY)?.as_str()? != WAIT_MODEL_BUSY {
+        return None;
+    }
+    let secs = metadata
+        .get(RETRY_AFTER_KEY)
+        .and_then(Value::as_u64)
+        .map(|s| u32::try_from(s.min(MAX_WAIT_SECS)).unwrap_or(u32::MAX));
+    Some(secs)
 }
 
 /// The question set a status message carries (`questions/v1`): its data part of
