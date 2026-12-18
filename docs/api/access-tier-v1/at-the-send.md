@@ -16,4 +16,4 @@ The dispatcher reads the card again (`App::tier_for_send`) for a delegation, ste
 
 **Two reads, one decision.** The adapter reads the card again for the call. A message sent plain under a cap carries the cap in the request (`SendRequest.tier_cap`). If the adapter's read now lists the extension, it sends nothing and answers a retryable error, and the dispatcher decides again. Otherwise the agent would run above the cap. The cap itself is never sent to the agent.
 
-**The echo.** The orchestrator records the task's `tier` metadata on `agent_status` (`data.tier`), so the log holds what was asked and what the agent said. It compares nothing: an agent that works above its tier has a defect, as in [`steer/v1`](../steer-v1.md#4-refusals).
+**The echo.** The orchestrator records the task's `tier` metadata on `agent_status` (`data.tier`), so the log holds what was asked and what the agent said. It compares nothing: an agent that works above its tier has a defect, as in [`steer/v1`](../steer-v1/refusals.md).
