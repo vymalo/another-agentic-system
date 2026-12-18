@@ -34,7 +34,7 @@
     {
       "intent": {
         "class": "needs_you",
-        "kind": "needs_you",
+        "kind": "idle",
         "cause": 1,
         "count": 1,
         "expires": "2026-12-17T00:00:00Z"

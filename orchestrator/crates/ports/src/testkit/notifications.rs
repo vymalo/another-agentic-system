@@ -516,6 +516,20 @@ pub async fn a_notification_reads_back_for_its_owner_only<S: NotificationStore>(
             (got.at, got.expires, got.superseded),
             (at(10), Some(at(1_000)), false)
         );
+        // the `idle` kind (Q186) is kept and read back as it is, and is of the class of the waits
+        let idle_id = notification_id();
+        let idle = intent(thread(), 8, NotifyKind::Idle);
+        assert_eq!(idle.class, NotifyClass::NeedsYou);
+        store
+            .record_notification(&a, idle_id, &idle, at(12))
+            .await
+            .expect("record idle");
+        let got_idle = store
+            .get_notification(&a, idle_id, at(13))
+            .await
+            .expect("get idle")
+            .expect("some idle");
+        assert_eq!(got_idle.kind, NotifyKind::Idle);
         assert_eq!(
             store.get_notification(&b, id, at(11)).await.expect("get"),
             None

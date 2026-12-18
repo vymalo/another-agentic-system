@@ -497,6 +497,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 // a limit's hold and stop belong to the finished job; the allowance belongs to the person
                 deferred_until: Some("2026-12-31T00:00:00Z".parse().unwrap()),
                 limit_stopped: true,
+                rests_idle: true,
                 token_cap: Some(orch_core::TokenCap {
                     max: 100,
                     code: "over_limit".into(),

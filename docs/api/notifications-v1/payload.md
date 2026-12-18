@@ -18,7 +18,7 @@ Never in a push: a message, a thread's title or description, a tool's input or o
 |---|---|
 | `Content-Encoding` | `aes128gcm` |
 | `TTL` | The push's lifetime in seconds |
-| `Urgency` | `high` for `needs_you`, else `normal` (RFC 8030) |
+| `Urgency` | `high` for `needs_you` and `idle`, else `normal` (RFC 8030) |
 | `Topic` | 32 characters, a keyed hash of thread and class: the same pair collapses on the device |
 | `Authorization` | `vapid t=<token>, k=<public key>`: an ES256 token for the endpoint's origin, valid 12 hours (RFC 8292) |
 

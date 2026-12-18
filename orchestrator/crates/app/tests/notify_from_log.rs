@@ -135,6 +135,15 @@ async fn team_idles(f: &Fixture, thread: ThreadId) {
         .unwrap();
 }
 
+/// The pushes of an idle team that reached `path`.
+fn idles_at(f: &Fixture, path: &str) -> Vec<orch_ports::Push> {
+    f.sender
+        .delivered(&address(path))
+        .into_iter()
+        .filter(|push| push.kind == PushKind::Idle)
+        .collect()
+}
+
 /// The pushes of waits that reached `path`: the thread is worked by the dispatcher here, and its end is a push of
 /// its own.
 fn waits_at(f: &Fixture, path: &str) -> Vec<orch_ports::Push> {
@@ -355,18 +364,18 @@ async fn the_levels_still_decide_and_a_deployment_with_no_push_writes_nothing() 
 }
 
 #[tokio::test]
-async fn an_idle_team_is_one_needs_you_push_per_device() {
+async fn an_idle_team_is_one_idle_push_per_device() {
     let f = fixture(true, true);
     let thread = create(&f.app, &alice(), "plain", WORDS).await;
     device(&f, "laptop").await;
     team_idles(&f, thread.id).await;
     let made = told(&f, thread.id).await;
     assert_eq!(made.len(), 1, "{made:?}");
-    assert_eq!(made[0].kind, NotifyKind::NeedsYou);
+    assert_eq!(made[0].kind, NotifyKind::Idle);
     let run = spawn_dispatcher(&f.app, fast(), "d1");
     rows_end(&f, thread.id).await;
     run.shutdown().await;
-    assert_eq!(waits_at(&f, "laptop").len(), 1);
+    assert_eq!(idles_at(&f, "laptop").len(), 1);
 }
 
 #[tokio::test]
@@ -384,6 +393,6 @@ async fn an_idle_team_pushes_nothing_where_the_person_is_present() {
     let run = spawn_dispatcher(&f.app, fast(), "d1");
     rows_end(&f, thread.id).await;
     run.shutdown().await;
-    assert!(waits_at(&f, "open").is_empty());
-    assert_eq!(waits_at(&f, "closed").len(), 1);
+    assert!(idles_at(&f, "open").is_empty());
+    assert_eq!(idles_at(&f, "closed").len(), 1);
 }

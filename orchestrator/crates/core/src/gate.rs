@@ -562,6 +562,12 @@ pub struct Job {
     /// Belongs to the job: [`Job::next`] forgets it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub limit_stopped: bool,
+    /// Whether the gate of this job ends at `idle` when it passes, and not at `done` (the owner's
+    /// decision of 2026-12-18, Q186): set when an idle team pushed work and the gate started, cleared
+    /// by an agent's own completion. Belongs to the job: [`Job::next`] forgets it. A ledger stored
+    /// before the field existed has it off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rests_idle: bool,
 }
 
 /// The most bytes of text a stopping job holds for the next one ([`Job::after_stop`]): the
@@ -623,6 +629,7 @@ impl Default for Job {
             deferred_until: None,
             token_cap: None,
             limit_stopped: false,
+            rests_idle: false,
         }
     }
 }

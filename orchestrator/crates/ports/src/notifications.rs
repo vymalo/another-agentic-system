@@ -656,6 +656,7 @@ pub const fn notify_kind_word(kind: NotifyKind) -> &'static str {
         NotifyKind::Done => "done",
         NotifyKind::Failed => "failed",
         NotifyKind::PullRequest => "pull_request",
+        NotifyKind::Idle => "idle",
     }
 }
 
@@ -666,6 +667,7 @@ pub fn parse_notify_kind(word: &str) -> Option<NotifyKind> {
         NotifyKind::Done,
         NotifyKind::Failed,
         NotifyKind::PullRequest,
+        NotifyKind::Idle,
     ]
     .into_iter()
     .find(|kind| notify_kind_word(*kind) == word)
@@ -855,6 +857,8 @@ pub enum PushKind {
     Failed,
     /// The job produced a pull request.
     PullRequest,
+    /// The team is idle and waits for the person's next message.
+    Idle,
     /// `POST /api/me/devices/{id}/test`.
     Test,
 }
@@ -866,6 +870,7 @@ impl From<NotifyKind> for PushKind {
             NotifyKind::Done => PushKind::Done,
             NotifyKind::Failed => PushKind::Failed,
             NotifyKind::PullRequest => PushKind::PullRequest,
+            NotifyKind::Idle => PushKind::Idle,
         }
     }
 }

@@ -24,7 +24,8 @@ fn render(n: &Notify) -> Value {
             "class": match i.class { NotifyClass::NeedsYou => "needs_you", NotifyClass::Done => "done" },
             "kind": match i.kind {
                 NotifyKind::NeedsYou => "needs_you", NotifyKind::Done => "done",
-                NotifyKind::Failed => "failed", NotifyKind::PullRequest => "pull_request" },
+                NotifyKind::Failed => "failed", NotifyKind::PullRequest => "pull_request",
+                NotifyKind::Idle => "idle" },
             "cause": i.cause, "count": i.count,
             "expires": i.expires.map(|t| t.to_string()),
         }}),

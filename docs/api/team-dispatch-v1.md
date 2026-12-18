@@ -31,11 +31,11 @@ The thread-tools endpoint accepts a `main` token for the thread's addressed agen
 
 The floor goes back to the person when the team is idle: no turn runs, no fan-out waits and nothing waits for an answer. Then the thread's job ends, and how it ends depends on why:
 
-- **`idle`** after a `stop`, an `expired` hand-off, a hand-off over the cap or a checkpoint's `continue`. The job is over and the work is not finished. The thread waits for the person, and the status carries a plain note of what happened. Owner decision of 2026-12-15 (question Q117.1). The person gets one push for it (below). When the job pushed work and the gate is active, the thread does not rest as `idle`. The gate runs as it does for an agent's completion: `verifying`, then `done`, `queued` for a rework, `failed` or `blocked`. Owner decision of 2026-12-16 (question Q172).
+- **`idle`** after a `stop`, an `expired` hand-off, a hand-off over the cap or a checkpoint's `continue`. The job is over and the work is not finished. The thread waits for the person, and the status carries a plain note of what happened. Owner decision of 2026-12-15 (question Q117.1). The person gets one push for it (below). When the job pushed work and the gate is active, the thread does not rest as `idle`. The gate runs as it does for an agent's completion: `verifying`, then `idle` when it passes, `queued` for a rework, `failed` or `blocked`. Owner decisions of 2026-12-16 (Q172) and 2026-12-18 (Q186: back to `idle`, not `done`). An agent's own completion after a rework still ends as `done`.
 - **`done`** when the last turn ended and nothing is routed, proposed or paused. It ends as an agent's own completion does, so the gate and the notification of a finished job apply.
 - **`failed`** when the last turn failed and nothing else runs.
 
-`idle` is not a finished state. `isTerminal` is true for it, so no tool call, ask or upload is taken for the job. A client MUST NOT show it as finished: the web says "Idle". A message from the person starts the next job, as it does on a `done` thread, and is the lead's turn. Each of the four `idle` causes sends one push, kind `needs_you` ([notifications](notifications-v1/kinds.md)), unless the person is present on the thread. Their next message withdraws it.
+`idle` is not a finished state. `isTerminal` is true for it, so no tool call, ask or upload is taken for the job. A client MUST NOT show it as finished: the web says "Idle". A message from the person starts the next job, as it does on a `done` thread, and is the lead's turn. Each of the four `idle` causes sends one push, kind `idle` ([notifications](notifications-v1/kinds.md)), unless the person is present on the thread. Their next message withdraws it.
 
 The write that settles the thread is its own commit, after the decision. When it fails, the thread stays as it was (`blocked` after a decision, `working` after a turn). The orchestrator logs the failure, and the person's next message starts the next job.
 
@@ -73,8 +73,8 @@ sequenceDiagram
     O-->>P: 200 decision
     O->>O: the ledger says the team is idle
     alt the settling write succeeds
-      O->>L: agent_status with the note, thread_state idle (verifying when pushed work meets a gate)
-      O-->>P: one needs_you push, unless the person is present
+      O->>L: agent_status with the note, thread_state idle (verifying first when pushed work meets a gate)
+      O-->>P: one idle push, unless the person is present
     else the settling write fails
       O->>O: logged, the thread stays blocked
     end
