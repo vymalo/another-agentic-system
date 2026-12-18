@@ -13,4 +13,4 @@ Expect `condition met` everywhere, one ReplicaSet per Deployment with every pod 
 
 Then sign in and send one message: that proves the model endpoint, the agents and the new schema agree ([the install check](../../deploy/install.md)).
 
-Read more: [Releases](../../../../deploy/chart/releases.md) (tags, signatures, verification), ADR 0106, [the pinned image](../../../../deploy/chart/README.md#the-pinned-orchestrator-image).
+Read more: [Releases](../../../../deploy/chart/releases.md) (tags, signatures, verification), ADR 0106, [the pinned image](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-pinned-orchestrator-image).

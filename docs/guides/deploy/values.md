@@ -30,6 +30,6 @@ externalSecrets:
   key: my/secret/path
 ```
 
-`host` has no `https://`; `auth.issuer` no trailing slash. For another ingress class set `ingress.className`. [All keys](../../../deploy/chart/README.md#values); [adding the coder](../../../deploy/chart/README.md#the-coder).
+`host` has no `https://`; `auth.issuer` no trailing slash. For another ingress class set `ingress.className`. [All keys](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#values); [adding the coder](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-coder).
 
 Next: [check the file](check-values.md).

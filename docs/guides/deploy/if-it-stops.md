@@ -11,4 +11,4 @@ Part of [Deploy to a cluster](../deploy.md).
 | The orchestrator never becomes ready | `/readyz` answers 503 until it has the issuer's keys: can the pod reach `auth.issuer`? |
 | Keycloak refuses the redirect | the redirect URI must be `https://` + `host` + `/oauth2/callback` ([step 2](keycloak.md)) |
 | Sign-in works, access is refused | the user needs the client role `user` and **Email verified** |
-| A new secret value has no effect | pods read secrets once, at start: [restart them](../../../deploy/chart/README.md#the-aws-secret) |
+| A new secret value has no effect | pods read secrets once, at start: [restart them](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-aws-secret) |

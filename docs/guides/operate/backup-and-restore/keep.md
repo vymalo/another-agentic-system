@@ -8,4 +8,4 @@ Part of [Back up and restore](../backup-and-restore.md). Two things a restore do
 | Stored credentials, as **sealed envelopes** (ADR 0046) | **The key that opens them** (in the secret entry) |
 | Everything up to the **last archived WAL segment** | The minutes between it and the loss |
 | A deleted thread, for the retention | Anything beyond the recovery window |
-| | The **artifacts** (ADR 0032): a release's RustFS has no backup ([its section](../../../../deploy/chart/README.md#artifacts-in-s3-and-rustfs)) |
+| | The **artifacts** (ADR 0032): a release's RustFS has no backup ([its section](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#artifacts-in-s3-and-rustfs)) |

@@ -12,4 +12,4 @@ kubectl -n my-namespace logs deployment/another-agentic-orchestrator | grep -i '
 
 Expect the cluster `Ready` with three instances, a `Pooler` with two pods, and the log line `database.directUrl is set`. The ConfigMap's `url` and `directUrl` are `{ env: … }` references, and no rendered object carries a password.
 
-Next: [what CI proves](ci.md). Related: [Rate limit](../rate-limit.md), [One database cluster](../../../../deploy/chart/README.md#one-database-cluster).
+Next: [what CI proves](ci.md). Related: [Rate limit](../rate-limit.md), [One database cluster](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster).

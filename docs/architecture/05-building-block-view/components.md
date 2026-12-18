@@ -14,5 +14,4 @@ Back to [Building block view](../05-building-block-view.md).
 - Opens a thread from the newest turns of its history (`getThreadHistory`, older turns on scroll, ADR 0059) and follows its connect stream.
 - Starts runs with `POST /agui/agents/{agentId}` and answers interrupts by `resume` (ADR 0012, ADR 0006, [binding](../../api/agui.md)).
 - Generative UI is A2UI (ADR 0013), behind the web's own validator.
-- Lists and Cancel use the resource API.
 - No server-side code: Caddy serves the export (`web/Caddyfile`, ADR 0047), and the browser reaches the orchestrator through the edge.

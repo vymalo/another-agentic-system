@@ -1,0 +1,5 @@
+# Result: the balance and the 402
+
+Part of [the S9 scenario](../README.md), after [the result](result.md).
+
+**ANR-669, 2026-11-25: the balance and the 402.** Authorino reads the ledger's budget (`GET /budget/v1/remaining?account_id=<lease accountId>`, `manifests/16-ledger.yaml`) in a priority group after the lease, caches it per account for 10 s, and denies a balance it could not read. A balance that is read is judged by `manifests/32-budget-policy.yaml`, an `EnvoyExtensionPolicy` Lua filter on the generated route: zero or negative is `402 {"error":"model_locked"}`, and the balance header is removed. It is not an Authorino rule because Authorino v0.26.4's denial status is **one code per phase**: **Envoy can produce a 402; Authorino alone only for every denial at once** (`response.unauthorized.code: 402` made a missing run id and a `410` lease both `402`, observed 2026-11-25). Envoy Gateway v1.10 ships Lua policies disabled, so `envoy-gateway-lua.yaml` sets `extensionApis.enableLua: true` (a deployment's own `EnvoyGateway` needs it; `deploy/chart/README.md` says so).

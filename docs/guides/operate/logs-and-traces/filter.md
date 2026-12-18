@@ -2,7 +2,7 @@
 
 Part of [Logs and traces](../logs-and-traces.md), after [lines](lines.md).
 
-Verbosity is not a configuration key: it is `RUST_LOG`, a process override ([variables](../../api/config/every-key-continued-3.md#variables-that-are-not-keys)). The chart renders one value into it:
+Verbosity is not a configuration key: it is `RUST_LOG`, a process override ([variables](../../../api/config/every-key-continued-3.md#variables-that-are-not-keys)). The chart renders one value into it:
 
 ```yaml [my-values.yaml]
 orchestrator:

@@ -1,3 +1,7 @@
+---
+sidebarTitle: "Two trees: people and agents"
+---
+
 # Two trees: docs for people and docs for agents
 
 Part of [Writing docs](../writing-docs.md). A person wants the answer first. An agent that will change the code wants the procedure, the invariants and the evidence (file and line, test, commit). Two trees keep them apart (ADR 0113, after adam-rs ADR 0079):

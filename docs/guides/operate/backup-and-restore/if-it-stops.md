@@ -13,4 +13,4 @@ Part of [Back up and restore](../backup-and-restore.md).
 | The orchestrator cannot reach the restored cluster | its app Secret has a new password: restart it |
 | Old backups never disappear after a cutover | the sweep is per server name: delete the old folder yourself |
 
-The restore steps are on [Restore the database](../restore-the-database.md). What the chart refuses: [its README](../../../../deploy/chart/README.md#unverified). Decisions: ADR 0041, ADR 0043.
+The restore steps are on [Restore the database](../restore-the-database.md). What the chart refuses: [its README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#unverified). Decisions: ADR 0041, ADR 0043.

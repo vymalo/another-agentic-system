@@ -17,4 +17,4 @@ kubectl -n another-agentic-system annotate externalsecret another-agentic-orches
 kubectl -n another-agentic-system rollout restart deploy/another-agentic-orchestrator
 ```
 
-Every property's name, length and format: [the AWS secret](../../../../deploy/chart/README.md#the-aws-secret).
+Every property's name, length and format: [the AWS secret](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-aws-secret).

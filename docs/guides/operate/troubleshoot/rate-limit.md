@@ -1,6 +1,6 @@
 # A 429 from the rate limit
 
-Part of [Troubleshoot](../troubleshoot.md). A `429` with `Retry-After`, in a loop or after a burst from one address, is **Traefik's** answer: a token bucket per client address, off by default ([a limit per client](../../../../deploy/chart/README.md#a-limit-per-client-at-the-edge)).
+Part of [Troubleshoot](../troubleshoot.md). A `429` with `Retry-After`, in a loop or after a burst from one address, is **Traefik's** answer: a token bucket per client address, off by default ([a limit per client](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#a-limit-per-client-at-the-edge)).
 
 Two things make it bite: `sourceDepth: 0` counts the peer, so behind another proxy every client looks like one address; and buckets live per Traefik pod, so two replicas give a client twice the rate.
 

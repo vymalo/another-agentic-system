@@ -1,3 +1,7 @@
+---
+sidebarTitle: "Try a restore beside the cluster"
+---
+
 # Try a restore, beside the running cluster
 
 Part of [Restore the database](../restore-the-database.md). [`examples/restore-cluster.yaml`](../../../../deploy/chart/examples/restore-cluster.yaml) makes `another-agentic-db-restore` from the newest base backup and the WAL archive, and does not touch the running cluster. It has **no `plugins` entry**, so the restored cluster does not archive into the bucket beside the source.

@@ -17,4 +17,4 @@ The gate is `tools/docs-check`: diagrams parse, relative links and images resolv
 
 - [Run the site](writing-docs/run-the-site.md)
 - [Two trees: docs for people and for agents](writing-docs/two-trees.md)
-- Sections, groups, sidebar labels and links: [STRUCTURE.md](.vitepress/STRUCTURE.md).
+- Sections, groups, sidebar labels and links: [STRUCTURE.md](../docs/.vitepress/STRUCTURE.md).

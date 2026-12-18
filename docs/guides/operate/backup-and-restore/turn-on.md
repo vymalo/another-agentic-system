@@ -16,6 +16,6 @@ backup:
   # schedule: { cron: "0 17 3 * * *", immediate: true }   # six fields, seconds first
 ```
 
-`bucket` and `region` are required ([all keys](../../../../deploy/chart/README.md#the-values)). Sync, and **expect the database pod to roll once**: the Cluster gains a sidecar. With `database.instances: 1` that is a short outage (*unverified*).
+`bucket` and `region` are required ([all keys](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-values)). Sync, and **expect the database pod to roll once**: the Cluster gains a sidecar. With `database.instances: 1` that is a short outage (*unverified*).
 
 Next: [look at it](look.md).

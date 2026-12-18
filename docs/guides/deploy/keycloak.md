@@ -18,4 +18,4 @@ Then in the realm's admin console. **Unverified**: no realm, and the labels are 
 3. Open the client, tab *Credentials*, and keep the client secret.
 4. Create a user with an e-mail address, turn **Email verified** on, add them to `agentic-testers`. The orchestrator keys threads by that address and refuses an unverified one.
 
-What each setting is for: [Keycloak README](../../../deploy/keycloak/README.md#what-each-setting-is-for). Next: [the secrets](secrets.md).
+What each setting is for: [Keycloak README](../../../deploy/keycloak/readme/settings.md). Next: [the secrets](secrets.md).
