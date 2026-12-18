@@ -122,6 +122,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0082_notification_idle.sql",
         "0083_github_deliveries.sql",
         "0084_main_thread.sql",
+        "0085_comments.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

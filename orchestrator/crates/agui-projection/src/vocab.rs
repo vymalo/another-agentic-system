@@ -120,6 +120,14 @@ pub const ACTIVITY_TEAM: &str = "vymalo.team";
 /// answer is the procedure `decideHandoff`, not a `resume`.
 pub const ACTIVITY_HANDOFF: &str = "vymalo.handoff";
 
+/// Activity type of a thread of comments (`vymalo.comment`, `docs/api/comments.md`). Its id is `comment-<root>`
+/// for the thread of comments the comment `<root>` opened, and it `replace`s: the latest word on it. The content is
+/// `{rootId, commentId, change, messageId, replies, resolved, at}`; `change` is `created`, `resolved`, `reopened`
+/// or `deleted`, and a deletion of the root says `replies: 0`. **It carries no text**: a client reads the comments
+/// again (`listComments`), so a comment deleted for good is not kept in the log. The actor of the frame is who
+/// changed it (a person, or an agent the thread runs).
+pub const ACTIVITY_COMMENT: &str = "vymalo.comment";
+
 /// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
 /// member names only and never the note.

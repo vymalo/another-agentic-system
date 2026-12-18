@@ -1,0 +1,112 @@
+part of "../chat.cstack"
+
+// Comments and pins on a thread. A comment is a person's note on one message, or on one place of a file the thread
+// holds; an agent the thread runs answers in the same thread of comments. The rows belong to the thread: erasing it
+// erases them, and deleting a comment deletes its text for good (the log keeps ids and counts only).
+//
+// Who may: the thread's owner, and the agents the thread runs (on a team thread each member by name, on any other
+// thread the agent it targets). Anyone else, a shared reader included, gets the answer for a thread that is not
+// there. A change also says itself on the thread's stream as a `vymalo.comment` activity (`replace: true`, one id
+// `comment-<root>` per thread of comments) with ids and counts and no text: read the comments again.
+
+enum CommentState {
+  open
+  resolved
+}
+
+enum PinKind {
+  message
+  comment
+}
+
+/// `messageId` is the id the thread's stream gives the message. `start` and `end` are given together and count
+/// characters of the message. `file` is a sha-256 of a file the thread holds, and `place` is the tab's own anchor
+/// in it (a cell, a page and a rectangle, a selector) as a small JSON object the orchestrator does not read; a
+/// `place` needs a `file`.
+type CommentAnchor {
+  messageId String
+  start Int?
+  end Int?
+  file String?
+  place Json?
+}
+
+/// A new comment has no `parentId`. A reply names the comment that opened the thread of comments, and a reply to a
+/// reply is refused. `text` is at most 16 KiB.
+type CommentInput {
+  anchor CommentAnchor
+  text String
+  parentId String?
+}
+
+/// `author` is the person's key, or the agent's name (`authorKind` says which: `person` or `agent`). `resolved`
+/// is true for every comment of a thread of comments that is closed.
+type Comment {
+  id String
+  parentId String?
+  anchor CommentAnchor
+  author String
+  authorKind String
+  text String
+  at String
+  resolved Boolean
+  resolvedAt String?
+}
+
+/// Oldest first. `nextCursor` is given back as `cursor` for the next page.
+type CommentPage {
+  items Comment[]
+  nextCursor String?
+}
+
+type ResolveCommentRequest {
+  resolved Boolean
+}
+
+/// `kind` is `message` when absent. For `message`, the id is a message of the thread; for `comment`, a comment's id.
+type PinRequest {
+  pinned Boolean
+  kind PinKind?
+}
+
+type PinnedMessage {
+  kind PinKind
+  target String
+  pinned Boolean
+}
+
+type Pin {
+  kind PinKind
+  target String
+  at String
+}
+
+// POST /api/threads/{threadId}/comments (201). 404 for a thread that is not the caller's and for a message or file
+// the thread does not hold; 422 for a blank or oversized text and `bad_anchor` for an anchor the rules refuse or a
+// reply to nothing or to a reply; 409 `comment_limit` at 1,000 comments.
+mutation procedure createComment(threadId: String, body: CommentInput): Comment
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}/comments. Open and resolved, oldest first, 100 a page.
+procedure listComments(threadId: String, cursor: String?, state: CommentState?): CommentPage
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/comments/{commentId}/resolve. Closes or opens again the whole thread of comments
+// that `commentId` is in, and answers the comment that opened it. A reply to a closed thread opens it again.
+mutation procedure resolveComment(threadId: String, commentId: String, body: ResolveCommentRequest): Comment
+  @allow(auth() != null)
+
+// DELETE /api/threads/{threadId}/comments/{commentId} (204). The author's own, and the owner may delete any. A
+// root takes its replies and the pins on them.
+mutation procedure deleteComment(threadId: String, commentId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/threads/{threadId}/pins/{messageId}. Pins or unpins a message of the thread, or with `kind: comment` a
+// comment (then the id is the comment's). At most 20 a thread: 409 `pin_limit`. Pinning what is pinned changes
+// nothing.
+mutation procedure pinMessage(threadId: String, messageId: String, body: PinRequest): PinnedMessage
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}/pins. In the order they were made.
+procedure listPins(threadId: String): Pin[]
+  @allow(auth() != null)

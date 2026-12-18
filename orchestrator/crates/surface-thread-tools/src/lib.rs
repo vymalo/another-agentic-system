@@ -42,6 +42,7 @@
 //! token or the route.
 
 mod ask;
+mod comments;
 mod guard;
 mod jwks;
 mod lease;
@@ -73,6 +74,10 @@ use crate::provider::DynProvider;
 pub use ask::{
     AskTools, HEARTBEAT as ASK_HEARTBEAT, MAX_MESSAGE_CHARS as ASK_MAX_MESSAGE_CHARS,
     TOOL_NAME as ASK_TOOL_NAME, WAIT_MARGIN as ASK_WAIT_MARGIN,
+};
+pub use comments::{
+    CommentTools, LIST_TOOL as COMMENT_LIST_TOOL, REPLY_TOOL as COMMENT_REPLY_TOOL,
+    RESOLVE_TOOL as COMMENT_RESOLVE_TOOL,
 };
 pub use guard::ROUTE;
 pub use jwks::{CACHE_CONTROL as JWKS_CACHE_CONTROL, JWKS_PATH, MEDIA_TYPE as JWKS_MEDIA_TYPE};

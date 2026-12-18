@@ -6,6 +6,7 @@
 //! [`UserToolServerStore`](crate::UserToolServerStore),
 //! [`PendingAuthorizations`](crate::PendingAuthorizations), [`AccountLinks`](crate::AccountLinks),
 //! [`TeamPresetStore`](crate::TeamPresetStore), [`TeamBindingStore`](crate::TeamBindingStore),
+//! [`CommentStore`](crate::CommentStore),
 //! [`MemoryNoteStore`](crate::MemoryNoteStore),
 //! [`CredentialBroker`](crate::CredentialBroker), [`AgentProvisioner`](crate::AgentProvisioner) and
 //! [`EntitlementSource`](crate::EntitlementSource) and
@@ -28,6 +29,7 @@ pub mod blocks;
 pub mod chat_model;
 pub mod cloud_agent_store;
 pub mod cloud_agents;
+pub mod comments;
 pub mod credential_broker;
 pub mod entitlement;
 pub mod key_prover;
@@ -918,6 +920,42 @@ macro_rules! team_binding_store_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::team_bindings::$case(store).await,
                     None => eprintln!("skipped: no team binding store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `CommentStore` conformance case: what the comment procedures rely on
+/// from any store of a thread's comments and pins. `$make` is an `async fn() -> Option<S>` returning a fresh
+/// store that is also a `ThreadStore` (`None` skips the suite). Each case makes threads of its own and gives
+/// up after 60 s. The calling crate needs `tokio` (with `macros` and `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! comment_store_conformance {
+    ($make:path) => {
+        $crate::comment_store_conformance!(@cases $make;
+            a_comment_is_kept_and_read_back_whole
+            comments_are_listed_oldest_first_in_pages
+            a_reply_names_a_root_and_nothing_deeper
+            resolving_closes_the_whole_thread_of_comments_and_a_reply_opens_it_again
+            deleting_a_root_deletes_its_replies_and_their_pins
+            a_thread_holds_at_most_twenty_pins_and_pinning_twice_is_one
+            pins_are_listed_in_the_order_they_were_made
+            a_pin_on_a_comment_the_thread_does_not_hold_is_refused
+            the_comments_of_one_thread_are_not_the_comments_of_another
+            a_thread_that_does_not_exist_takes_no_comment_or_pin
+            erasing_a_thread_erases_its_comments_and_pins
+            a_thread_holds_at_most_a_thousand_comments
+            concurrent_pins_never_pass_the_last_place
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::comments::$case(store).await,
+                    None => eprintln!("skipped: no comment store available"),
                 }
             }
         )*
