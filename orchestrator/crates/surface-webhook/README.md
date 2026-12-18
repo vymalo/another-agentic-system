@@ -4,6 +4,8 @@ The webhook surfaces let CI systems report the result of a check on a pushed com
 
 Built: `POST /webhooks/ci` (`ORCH_SURFACES` name `webhook-generic`) and `POST /webhooks/github` (`webhook-github`).
 
+Also built, but not mounted by the binary yet: `POST /github/apps/{hook}/webhook` (`github_apps`, ADR 0135), a GitHub App's own webhooks. A [registry and a ledger](../ports/README.md) stand behind it. See [the page](../../../docs/api/webhooks/github-apps.md).
+
 An adapter over [`orch-app`](../app/README.md)'s `App`, like every inbound surface ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). It depends on `App`, [`orch-core`](../core/README.md), `orch-ports` and the shared HTTP pieces of [`orch-api`](../api/README.md) (`Problem`, `SurfaceRoutes`). It decides nothing about a job: it authenticates a delivery, normalises it to a `CiReport` and calls `App::receive`. A Cargo feature of the binary (`surface-webhook`, default on), mounted by `ORCH_SURFACES`.
 
 **Security.** Nothing is written before the signature is good (`orch-e2e` and the crate's tests ask the store for any row after refused deliveries). The route never reads `X-Auth-Request-Email`. The timestamp is plain digits, so `"<timestamp>.<body>"` is unambiguous. Only `http` and `https` links are kept; the summary is cut to 16 KiB; both are untrusted text downstream.

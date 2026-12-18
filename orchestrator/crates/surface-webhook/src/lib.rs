@@ -36,10 +36,12 @@
 
 pub mod generic;
 pub mod github;
+pub mod github_apps;
 mod secrets;
 pub mod signature;
 mod wire;
 
 pub use generic::GenericConfig;
 pub use github::GithubConfig;
+pub use github_apps::GithubAppsConfig;
 pub use secrets::{MAX_SECRETS, MIN_SECRET_BYTES, Secrets, SecretsError};

@@ -14,3 +14,4 @@ Event kinds are checked on `events.kind`; a new kind widens the check.
 | `0057`, `0061`, `0067`, `0074`, `0075`, `0062`, `0073`, `0060`, `0064`, `0066`, `0069` | [stores](stores.md), [more](stores-more.md) |
 | `0068_thread_import` | kind `thread_imported` (`thread-import/v1`) |
 | `0072_run_limited` | kind `run_limited` ([limits](../../../../docs/api/limits.md)); the deferral is the ledger's `deferred_until` and the delegation row's `next_attempt_at`, no column |
+| `0083_github_deliveries` | `github_deliveries` (the dedupe keys and the rows the hourly limits count, per App hook) and the inbox kind `github_event` (ADR 0135). `PgStore` implements `GithubDeliveryLedger` (`src/github_apps.rs`): one transaction under the App's advisory lock |
