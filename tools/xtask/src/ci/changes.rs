@@ -117,7 +117,9 @@ fn classify(path: &str) -> Effect {
     if starts("docs/api/examples/") {
         return Effect::Areas(&[AGUI, RUST, WEB]);
     }
-    if matches!(path, "docs/api/config.md" | "docs/api/config.schema.json") || starts("docs/api/config/") {
+    if matches!(path, "docs/api/config.md" | "docs/api/config.schema.json")
+        || starts("docs/api/config/")
+    {
         return Effect::Areas(&[RUST, WEB]);
     }
     if starts("orchestrator/crates/agui-proto/schema/") {
