@@ -175,16 +175,17 @@ is not read as `/name`; a metadata command beside it is `invalid params`. So a v
 an invocation by accident.
 
 The two forms expand the same template. **The metadata member wins**: a message that carries it is that command, whatever its
-text begins with. A client uses one form; the orchestrator uses the text form only ([section 5](commands-v1/4-the-expansion.md#5-the-orchestrator)).
+text begins with. A client uses one form; the orchestrator uses the text form only ([section 5](commands-v1/5-the-orchestrator.md)).
 
 ## More of this page
 
 These sections are on pages of their own:
 
-- [4. The expansion](commands-v1/4-the-expansion.md#4-the-expansion)
-- [5. The orchestrator](commands-v1/4-the-expansion.md#5-the-orchestrator)
-- [6. The web](commands-v1/4-the-expansion.md#6-the-web)
-- [7. Security](commands-v1/4-the-expansion.md#7-security)
-- [What this does not do](commands-v1/4-the-expansion.md#what-this-does-not-do)
-- [Conformance](commands-v1/4-the-expansion.md#conformance)
-- [Verified and unverified (2026-11-19)](commands-v1/4-the-expansion.md#verified-and-unverified-2026-11-19)
+- [4. The expansion](commands-v1/4-the-expansion.md)
+- [Where the expansion happens](commands-v1/where-it-happens.md)
+- [5. The orchestrator](commands-v1/5-the-orchestrator.md)
+- [What this does not do](commands-v1/what-this-does-not-do.md)
+- [6. The web](commands-v1/6-the-web.md)
+- [7. Security](commands-v1/7-security.md)
+- [Conformance](commands-v1/conformance.md)
+- [Checked against](commands-v1/checked-against.md)
