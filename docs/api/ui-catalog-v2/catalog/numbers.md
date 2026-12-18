@@ -1,6 +1,6 @@
 # The numbers of catalog 9
 
-The limits of version 8 stand. The web's tests (`page-ties.test.ts`) read these numbers and compare each with the code's constant or schema, so one cannot change alone.
+The limits of version 8 stand. The web's tests (`page-ties.test.ts`) read these numbers and compare each with the code's constant or schema.
 
 A question's `show` member ([v1's rules](../../ui-catalog-v1/version-8/show-rules.md)):
 

@@ -8,7 +8,7 @@
 | Pictures in `images` | 2 to 16 |
 | Options in `text` or `longText` | none |
 
-Rules JSON Schema cannot say. The web's validator and the agent (before it asks) check them. A breach refuses the whole surface, rule `schema`, the reason naming the question:
+Rules JSON Schema cannot say. The web's validator and the agent (before it asks) check them. A breach refuses the whole surface (rule `schema`):
 
 - question ids are unique in a Choices; option values are unique within a question;
 - the option counts above; a picture on every option of an `images` question and on no other;

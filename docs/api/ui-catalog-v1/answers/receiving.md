@@ -1,6 +1,6 @@
 # Receiving an answer
 
-The orchestrator relays an answer unread ([actions](../../agui/actions.md)). The asking **agent must validate every answer again**, whatever the client claims. The first failing rule is the reason. **Rules are tried in table order**, the whole answer first and then each question. A rank `["a", "a", "d"]` with no option `d` fails `not_offered`, not `not_a_permutation`.
+The orchestrator relays an answer unread ([actions](../../agui/actions.md)). The asking **agent must validate every answer again**, whatever the client claims. The first failing rule is the reason, **tried in table order** (the whole answer, then each question). A rank `["a", "a", "d"]` with no option `d` fails `not_offered`, not `not_a_permutation`.
 
 | Rule | A receiver refuses when |
 |---|---|
