@@ -17,7 +17,7 @@ Part of [A2A extension: access tier (v1)](../access-tier-v1.md).
 
 `required` stays `false`: a client that does not know the extension must still reach the agent.
 
-The orchestrator reads the card on every send, never cached, and fails closed. It uses the extension only when the URI matches exactly and `params` are well formed; a card with bad `params` does not list it. The AG-UI capabilities carry `custom[<uri>] = {tiers, default}` so the web can draw the chip ([capabilities](../agui/reading-a-shared-thread.md#capabilities-document)).
+The orchestrator reads the card on every send, never cached, and fails closed. It uses the extension only when the URI matches exactly and `params` are well formed; a card with bad `params` does not list it. The AG-UI capabilities carry `custom[<uri>] = {tiers, default}` so the web can draw the chip ([capabilities](../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)).
 
 ## 2. Activation
 

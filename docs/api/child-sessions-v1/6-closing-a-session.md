@@ -61,7 +61,7 @@ the agent's, untrusted.
 [ADR 0072](../../architecture/09-architecture-decisions.md) in full; in short:
 
 - It activates the extension on every message to an agent whose live card lists it well formed, and the capabilities document says
-  so: `custom[<URI>] = {agents: [{name, description, config?}], maxOpen}` ([`agui.md`](../agui/reading-a-shared-thread.md#capabilities-document)). It reads
+  so: `custom[<URI>] = {agents: [{name, description, config?}], maxOpen}` ([`agui.md`](../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)). It reads
   each helper's `config` into its offer, a malformed one being no config for that helper, and nothing shows it to the person
   yet: the web draws the start form from the name and description alone.
 - On `opened`, on a session it finds in a sessions object, or on the answer to a person's `start`, it makes a **child thread** under the parent, bound to the child

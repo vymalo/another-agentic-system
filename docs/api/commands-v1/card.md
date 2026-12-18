@@ -22,4 +22,4 @@ Part of [A2A extension: commands (v1)](../commands-v1.md).
 
 `required` stays `false`. The list should be sorted by name, each once; if not, a client sorts and keeps the **first** entry of a name. Unknown members are ignored.
 
-The card is read on every capabilities request, never cached, and fails closed. The extension is used when the URI matches exactly and `params` are well formed. Bad `params` (an empty list, a bad entry, a name with whitespace or a leading `/`) mean the card does not list it. Then the [capabilities document](../agui/reading-a-shared-thread.md#capabilities-document) has no key and the web draws no menu.
+The card is read on every capabilities request, never cached, and fails closed. The extension is used when the URI matches exactly and `params` are well formed. Bad `params` (an empty list, a bad entry, a name with whitespace or a leading `/`) mean the card does not list it. Then the [capabilities document](../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document) has no key and the web draws no menu.

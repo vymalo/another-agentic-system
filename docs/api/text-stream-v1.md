@@ -6,7 +6,7 @@
   web's (the words growing on screen, [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#live-text)).** The adam-rs side (an agent
   that streams the model's answer) is that repository's slice; see [`mvp.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/docs/mvp.md#the-new-build-order). The owner may revisit anything here.
   **Amended (2026-10-05, [ADR 0044](../architecture/09-architecture-decisions.md)):** a chunk
-  may say `"kind": "reasoning"` and then carries what the model *thought*, not what it said; see [section 6](text-stream-v1/6-reasoning.md#6-reasoning).
+  may say `"kind": "reasoning"` and then carries what the model *thought*, not what it said; see [section 6](text-stream-v1/6-reasoning.md).
   Additive: a chunk with no `kind` is a reply, as before. **Roll the orchestrator out before the agents** (section 6).
 - **Decided in:** [ADR 0027](../architecture/09-architecture-decisions.md); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md). It is the fifth extension of the orchestrator's
@@ -25,7 +25,7 @@ An agent that does not list the extension is unchanged: its reply arrives whole,
 agents that do, and for the orchestrator and the screens that serve them.
 
 Facts about A2A are marked *verified* (with a date and a source) or *unverified*; see
-[Verified and unverified](text-stream-v1/6-reasoning.md#verified-and-unverified-2026-10-01).
+[Verified and unverified](text-stream-v1/checked-against.md).
 
 ## Who does what
 
@@ -33,7 +33,7 @@ Facts about A2A are marked *verified* (with a date and a source) or *unverified*
 |---|---|
 | **Agent** | Lists the extension in its card. Sends the reply as **chunks** (artifact updates, transient) and states the **whole text once** in a status message (durable). |
 | **Orchestrator** | Reads the card on every send and activates the extension only for an agent that lists it. **Relays** the chunks to every process that serves a viewer, never stores them, and logs the whole text once, as an `agent_message` under the stream's id. |
-| **Screen** | Shows the words as they come and replaces them by the final message when the log has it ([`agui.md`](agui/the-agent-s-words.md#live-text)). |
+| **Screen** | Shows the words as they come and replaces them by the final message when the log has it ([`agui.md`](agui/the-agent-s-words/the-agents-words-6.md#live-text)). |
 
 ## The flow
 
@@ -121,7 +121,7 @@ A chunk is a `TaskArtifactUpdateEvent` whose **artifact** says it belongs to a s
 | `artifact.parts` | yes | **Exactly one** text part: the piece. It may be empty on the last chunk. |
 | `artifact.extensions` | no | The URI, as A2A has artifacts say which extensions contribute to them. Not required for reading. |
 | `artifact.metadata[URI].offset` | yes | The **UTF-8 byte offset** of the piece in the whole text of the stream: 0 for the first, then the sum of the lengths of the pieces before it. A non-negative whole number, written as an integer (an A2A SDK may hand it on as `10.0`: a whole number is read either way). |
-| `artifact.metadata[URI].kind` | no | **`"reasoning"`** when the stream is the model's reasoning ([section 6](text-stream-v1/6-reasoning.md#6-reasoning)); absent for a reply. Any other value is a kind this reader does not know: the chunk is ignored (neither a reply nor a plain artifact). Added 2026-10-05. |
+| `artifact.metadata[URI].kind` | no | **`"reasoning"`** when the stream is the model's reasoning ([section 6](text-stream-v1/6-reasoning.md)); absent for a reply. Any other value is a kind this reader does not know: the chunk is ignored (neither a reply nor a plain artifact). Added 2026-10-05. |
 | `artifact.metadata[URI].abandoned` | no | `true` on the last chunk when the generation failed: the stream ends and **no whole text follows**. |
 | `append` | A2A's own | `false` on the first chunk, `true` after. |
 | `lastChunk` | A2A's own | `true` on the last chunk. |
@@ -161,7 +161,7 @@ text that is not blank:
    status **keeps its `detail`** (an interrupt and the verifier's summary read it; the projection says words that equal the
    invocation's last final message only once).
 
-A status that carries a step ([`steps-v1.md`](steps-v1/3-the-report.md#3-the-report)) is a step and its text is its label: the marker is
+A status that carries a step ([`steps-v1.md`](steps-v1/3-the-report.md)) is a step and its text is its label: the marker is
 ignored. A marker that does not validate is ignored and the status is read as plain A2A.
 
 **What the words are for** ([ADR 0031](../architecture/09-architecture-decisions.md)). The status the text is
@@ -170,7 +170,7 @@ stated on is what says it, so the agent sends nothing more: the orchestrator mar
 `auth_required`. The words of any other status (a `failed` one) are not marked, and neither is a plain A2A `Message`.
 An agent therefore chooses the status each stream is stated on with some care: the words before a tool call on a
 `working` status, the reply that ends the turn on the status that ends it. A screen shows the answer in the
-conversation and the working text with the steps ([`agui.md`](agui/the-agent-s-words.md#the-agents-words)).
+conversation and the working text with the steps ([`agui.md`](agui/the-agent-s-words/outbound-log-event--ag-ui-continued.md#the-agents-words)).
 
 An agent that lists `thread-tools/v1` can also announce its answer with the [`turn_output`](thread-tools-v1/the-tools.md#turn_output)
 tool. From then on the orchestrator writes **everything else the agent says in that turn as `working`**, whatever status
@@ -192,11 +192,12 @@ refreshed: the orchestrator does not hold its beginning. The whole text, when th
 A stream the agent abandons (`abandoned: true`) ends visibly on the screen and logs nothing.
 
 In AG-UI the pieces are `TEXT_MESSAGE_*` frames with `metadata["vymalo.live"]` that are never resume points, merged by
-message id with the log's final message: see [Live text](agui/the-agent-s-words.md#live-text).
+message id with the log's final message: see [Live text](agui/the-agent-s-words/the-agents-words-6.md#live-text).
 
 ## More of this page
 
 These sections are on pages of their own:
 
-- [6. Reasoning](text-stream-v1/6-reasoning.md#6-reasoning)
-- [Verified and unverified (2026-10-01)](text-stream-v1/6-reasoning.md#verified-and-unverified-2026-10-01)
+- [6. Reasoning](text-stream-v1/6-reasoning.md)
+- [Reasoning in the orchestrator](text-stream-v1/reasoning-in-the-orchestrator.md)
+- [Verified and unverified (2026-10-01)](text-stream-v1/checked-against.md)

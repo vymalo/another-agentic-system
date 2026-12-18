@@ -1,0 +1,212 @@
+{
+  "Code": {
+    "type": "object",
+    "description": "Source code, drawn as text in a monospace block with a copy button. Never highlighted, never linked.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Code"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "filename": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "language": {
+        "type": "string",
+        "maxLength": 40
+      },
+      "code": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20000
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "code"
+    ],
+    "additionalProperties": false
+  },
+  "Diff": {
+    "type": "object",
+    "description": "A unified diff: its added and removed lines and its file headers, drawn as text.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Diff"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "diff": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20000
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "diff"
+    ],
+    "additionalProperties": false
+  },
+  "FileCard": {
+    "type": "object",
+    "description": "A file the thread holds, by its sha256: its name, size, type and a download.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "FileCard"
+      },
+      "artifact": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "artifact"
+    ],
+    "additionalProperties": false
+  },
+  "Terminal": {
+    "type": "object",
+    "description": "A command and its output, with its exit code; a long output folds.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Terminal"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "command": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+      },
+      "output": {
+        "type": "string",
+        "maxLength": 20000
+      },
+      "exitCode": {
+        "type": "integer",
+        "minimum": -255,
+        "maximum": 255
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "command"
+    ],
+    "additionalProperties": false
+  },
+  "PullRequest": {
+    "type": "object",
+    "description": "A pull request: repository, number, title, state, branch, checks and link.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "PullRequest"
+      },
+      "repo": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "number": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "state": {
+        "enum": [
+          "open",
+          "merged",
+          "closed",
+          "draft"
+        ]
+      },
+      "branch": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "checks": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "pending": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "passed",
+          "failed",
+          "pending"
+        ],
+        "additionalProperties": false
+      },
+      "url": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^https?://"
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "repo",
+      "number",
+      "title",
+      "state"
+    ],
+    "additionalProperties": false
+  }
+}

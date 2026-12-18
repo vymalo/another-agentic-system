@@ -18,4 +18,4 @@ Part of [A2A extension: commands (v1)](../commands-v1.md). Only when the request
 
 **A name the agent does not serve is refused** with an A2A `invalid params` error before anything is written, when the metadata member names it. A `/word` in plain text is not a refusal.
 
-Both forms expand the same template. **The metadata member wins**: a message that carries it is that command, whatever its text begins with. A client uses one form. The orchestrator uses the text form only ([section 5](4-the-expansion.md#5-the-orchestrator)).
+Both forms expand the same template. **The metadata member wins**: a message that carries it is that command, whatever its text begins with. A client uses one form. The orchestrator uses the text form only ([section 5](where-it-happens.md)).

@@ -4,9 +4,7 @@ sidebarTitle: "Architecture"
 
 # Architecture
 
-This page is the index of the architecture of another-agentic-system.
-It follows arc42: one page per section, each in one mode.
-The sections with nothing true to say yet have no page.
+The architecture of another-agentic-system, in arc42: one page per section, each in one mode. A section with nothing true to say has no page.
 
 | arc42 section | Page | What it holds |
 |---|---|---|
@@ -18,5 +16,4 @@ The sections with nothing true to say yet have no page.
 | 9 Architecture decisions | [09-architecture-decisions.md](architecture/09-architecture-decisions.md) | The ADRs by number and title |
 | 12 Glossary | [Concepts](concepts.md) | The words the documentation uses |
 
-The text of these pages moved from the earlier architecture and orchestrator pages on 2026-12-03.
-Nobody has checked most of it against the code since. The crate pages and the rows marked *verified 2026-12-09* were checked at commit 303d1e7e. The full earlier pages are kept in the owner's private context repository.
+Most of the text moved from the earlier pages on 2026-12-03 and has not been checked against the code since. The crate pages and rows marked *verified 2026-12-09* were checked at commit 303d1e7e.

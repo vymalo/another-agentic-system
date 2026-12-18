@@ -15,7 +15,7 @@ A **reference** is an object with exactly these members:
 
 ## Offsets are UTF-16 code units
 
-`text[start:end]` in UTF-16 code units is the label. That is what a JavaScript string indexes, and the web composer is the only producer. Code points would need a conversion where a mistake is silent (an emoji before a mention shifts every later offset). Rust reads it with `str::encode_utf16`. It is also the Language Server Protocol's default ([verified](4-what-the-agent-receives.md#verified-and-unverified-2026-10-02)).
+`text[start:end]` in UTF-16 code units is the label. That is what a JavaScript string indexes, and the web composer is the only producer. Code points would need a conversion where a mistake is silent (an emoji before a mention shifts every later offset). Rust reads it with `str::encode_utf16`. It is also the Language Server Protocol's default ([verified](what-the-agent-should-do.md)).
 
 - An offset must not fall inside a surrogate pair: refused (422).
 - `text-stream/v1` counts UTF-8 bytes because its producers are Rust agents: a different contract for different producers.
