@@ -12,8 +12,8 @@ Listed exactly (no other version, trailing slash or case), no `params`. The card
 
 The orchestrator names the URI in the `A2A-Extensions` header and `message.extensions` of a `SendStreamingMessage` only when all hold:
 
-- the live card, read for this message, lists `uploads/v1` and `thread-tools/v1`;
-- the request belongs to a thread and carries the thread-tools grant for the addressed agent (`caller: main`);
+- the live card, read for this message, lists `uploads/v1` and `thread-tools/v1`.
+- the request belongs to a thread and carries the thread-tools grant for the addressed agent (`caller: main`).
 - the store can presign (`artifacts.store: s3` with `artifacts.s3.publicEndpoint`) and `artifacts.upload.maxBytes` is set.
 
 The grant is minted for the addressed agent only, by the delegation and by a steer. An `ask_agent` agent gets the thread's grant without the offer, is never told the limits, and its card is not read.

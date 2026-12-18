@@ -17,7 +17,7 @@ An ordinary A2A user message, with the tier in its metadata under the URI:
 
 `tier` is required once the extension is activated: `plan`, `edits`, `auto` or `bypass`, lower case. Unknown members are ignored.
 
-It rides on the message because A2A puts a client's extension data there, and because the person chooses again for each message. No thread setting, no new route. The orchestrator remembers only the tier of the person's newest message of the job (`Job.tier`), so messages it sends on the thread's behalf can continue it. The `A2A-Extensions` header says the extension is on. The tier is the message's own.
+It rides on the message because A2A puts a client's extension data there, and because the person chooses again for each message. There is no thread setting and no new route. The orchestrator remembers only the tier of the person's newest message of the job (`Job.tier`). Messages it sends on the thread's behalf continue it. The `A2A-Extensions` header says the extension is on. The tier is the message's own.
 
 It travels with the data of the other extensions on the same message ([`thread-tools/v1`](../thread-tools-v1.md), [`mentions/v1`](../mentions-v1.md)) and on a message sent while the agent works ([`steer/v1`](../steer-v1.md)).
 

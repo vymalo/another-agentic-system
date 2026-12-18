@@ -4,11 +4,18 @@ Part of [uploads (v1)](../uploads-v1.md).
 
 A build is tested for (the fake agent plays the agent; the adam-rs pull request tests the real one):
 
-- a card without the URI or `thread-tools/v1`, or a store that cannot presign: no activation, today's message, `request_upload` answers `not_activated` or `unsupported`;
-- `request_upload` refuses each case of the error table and writes nothing;
-- a `PUT` with the signed headers succeeds on a real S3-compatible server; other bytes, another type or another key are refused;
-- an artifact with a wrong or expired `uploadId` is not committed. An object not as declared, over a limit or late is not committed and is deleted, unless the thread already keeps a file with that hash;
-- the log, export and every frame hold no URL, signature or `uploadId` (the URL is a secret for minutes);
+- a card without the URI or `thread-tools/v1`, or a store that cannot presign: no activation, today's message, `request_upload` answers `not_activated` or `unsupported`.
+- `request_upload` refuses each case of the error table and writes nothing.
+- a `PUT` with the signed headers succeeds on a real S3-compatible server; other bytes, another type or another key are refused.
+- an artifact with a wrong or expired `uploadId` is not committed.
+- an object not as declared, over a limit or late is not committed. It is deleted, unless the thread already keeps a file with that hash.
+- the log, export and every frame hold no URL, signature or `uploadId` (the URL is a secret for minutes).
 - `dev/artifact-e2e.sh` passes unchanged for `raw`.
 
-Tested in `crates/e2e/tests/uploads.rs` (real dispatcher and A2A adapter, thread-tools endpoint, S3 adapter over an in-process stub, the fake agent's `upload` script), `crates/app/tests/uploads.rs`, `crates/surface-thread-tools/tests/uploads.rs`, `crates/artifacts-s3` (also over a real server with `ORCH_TEST_S3_URL`) and `crates/thread-token/tests/upload.rs`. There is no `dev/upload-e2e.sh`. A WireMock agent can neither call the tool nor `PUT`, and the id is bound to the job.
+Tested in:
+
+- `crates/e2e/tests/uploads.rs`: real dispatcher and A2A adapter, thread-tools endpoint, S3 adapter over an in-process stub, the fake agent's `upload` script.
+- `crates/app/tests/uploads.rs`, `crates/surface-thread-tools/tests/uploads.rs` and `crates/thread-token/tests/upload.rs`.
+- `crates/artifacts-s3`, also over a real server with `ORCH_TEST_S3_URL`.
+
+There is no `dev/upload-e2e.sh`. A WireMock agent can neither call the tool nor `PUT`, and the id is bound to the job.

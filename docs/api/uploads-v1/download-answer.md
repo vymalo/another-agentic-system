@@ -2,9 +2,9 @@
 
 Part of [downloads](downloads.md).
 
-**The answer:** `302` with `Location` the presigned `GET`, `Cache-Control: private, no-store` (the two link routes set `no-store` on everything) and `Referrer-Policy: no-referrer` (verified in the specifications, unverified in a browser). No body, and none of a file's headers: those are the bucket's.
+**The answer:** `302` with `Location` the presigned `GET`. `Cache-Control` is `private, no-store` (the two link routes set `no-store` on everything). `Referrer-Policy` is `no-referrer`: verified in the specifications, unverified in a browser. There is no body and none of a file's headers, because those are the bucket's.
 
-**The URL** lives `artifacts.s3.presignTtlSecs` (300; 30 to 3600), and at most 60 seconds on the two link routes: a revoked link stops within a minute, and an issued URL cannot be recalled. It signs `host` and three query members:
+**The URL** lives `artifacts.s3.presignTtlSecs` (300; 30 to 3600). On the two link routes it lives at most 60 seconds. A revoked link then stops within a minute, since an issued URL cannot be recalled. It signs `host` and three query members:
 
 | Member | Value |
 |---|---|

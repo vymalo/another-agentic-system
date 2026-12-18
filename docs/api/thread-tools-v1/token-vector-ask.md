@@ -2,7 +2,7 @@
 
 Part of [token vectors](token-vectors.md).
 
-**Vector 2: an asked agent**, key 2 (a replica holding key 2 as current or previous verifies it; one holding neither refuses it), valid for 60 seconds. A test vector, not a credential.
+**Vector 2: an asked agent**, key 2. A replica holding key 2 as current or previous verifies it. One holding neither refuses it. It is valid for 60 seconds. A test vector, not a credential.
 
 ```text
 key 2   ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100

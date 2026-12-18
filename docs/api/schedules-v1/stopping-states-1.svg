@@ -7,7 +7,7 @@
 <path d="M233,72 c-6,-24 36,-24 24,0" fill="none" stroke="#444" marker-end="url(#a)"/>
 <circle cx="269" cy="54" r="8" fill="#fff" stroke="#58a"/><text x="269" y="58" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
 <path d="M226,72 c-6,-40 50,-40 38,0" fill="none" stroke="#444" marker-end="url(#a)"/>
-<circle cx="276" cy="42" r="8" fill="#fff" stroke="#58a"/><text x="276" y="46" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<circle cx="276" cy="78" r="8" fill="#fff" stroke="#58a"/><text x="276" y="82" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
 <line x1="275" y1="85" x2="403" y2="85" stroke="#444" marker-end="url(#a)"/>
 <circle cx="339" cy="85" r="8" fill="#fff" stroke="#58a"/><text x="339" y="89" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
 <line x1="245" y1="98" x2="245" y2="125" stroke="#444" marker-end="url(#a)"/>

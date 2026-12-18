@@ -4,7 +4,14 @@ Part of [the fields](fields.md).
 
 ## Clean-up
 
-`cleanup` is `{staleDays, mode}`. A worktree is stale when its pull request is merged or closed, or its chat was idle for `staleDays` days (`STALE_DAYS` 7, owner's row 20; the pull-request half is unverified as a rule of any agent). `mode` is `ask` (default: ask first, owner's row 20) or `auto` (clean automatically when clean; off by default is proposed). `staleDays` is an integer from `MIN_STALE_DAYS` to `MAX_STALE_DAYS` (a whole `7.0` is accepted, as in [`prompts-v1.md`](../prompts-v1/variables.md)). A worktree with uncommitted or unpushed work is never removed silently. This is policy only: routes to list and clean worktrees are not in v1 ([limits](limits.md)).
+`cleanup` is `{staleDays, mode}`.
+
+- A worktree is stale when its pull request is merged or closed, or its chat was idle for `staleDays` days. `STALE_DAYS` is 7 (owner's row 20). The pull-request half is unverified as a rule of any agent.
+- `mode` is `ask` (default: ask first, owner's row 20) or `auto` (clean automatically when clean). Off by default is proposed.
+- `staleDays` is an integer from `MIN_STALE_DAYS` to `MAX_STALE_DAYS`. A whole `7.0` is accepted, as in [`prompts-v1.md`](../prompts-v1/variables.md).
+- A worktree with uncommitted or unpushed work is never removed silently.
+
+This is policy only. Routes to list and clean worktrees are not in v1 ([limits](limits.md)).
 
 ## Home
 

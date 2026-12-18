@@ -2,7 +2,7 @@
 
 Part of [access tier (v1)](../access-tier-v1.md).
 
-Some messages continue the person's work without the person writing them. Each goes out under the job's last chosen tier, the tier of the person's newest message of the job, so the agent does not run it at its own wider `default`. A rework of an `edits` job is sent at `edits`.
+Some messages continue the person's work without the person writing them. Each goes out under the job's last chosen tier: the tier of the person's newest message of the job. So the agent does not run it at its own wider `default`. A rework of an `edits` job is sent at `edits`.
 
 | The message | Its tier |
 |---|---|

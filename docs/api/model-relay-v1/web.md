@@ -13,4 +13,8 @@ The web sends the pick on the run that carries the message: `forwardedProps["vym
 
 A pick is never silently dropped. It is stored as sent in `user_message.model` and projected as `TEXT_MESSAGE_START.metadata["vymalo.model"]`. At the send the dispatcher reads the card again and, if it no longer lists the extension, the job fails and nothing is sent. A change applies from the next message's token.
 
-**The web** draws a model chip in the composer only when the agent's capabilities document has `custom[<uri>] = {models: [{id, label, contextWindow?}], default}`, already cut to the person's roles. Otherwise nothing. It shows the default until a pick, then sends it with every message of the thread, kept in the browser (the orchestrator stores it only on messages), and forgets a pick no longer offered. Read-only threads have no chip. A message shows its model.
+**The web** draws a model chip in the composer only when the agent's capabilities document has `custom[<uri>] = {models: [{id, label, contextWindow?}], default}`, already cut to the person's roles. Otherwise nothing.
+
+- It shows the default until a pick, then sends the pick with every message of the thread.
+- The pick is kept in the browser. The orchestrator stores it only on messages.
+- A pick no longer offered is forgotten. Read-only threads have no chip, and a message shows its model.

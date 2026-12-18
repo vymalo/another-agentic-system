@@ -6,7 +6,7 @@ The bucket cannot hold an agent to its declared size (`content-length` cannot be
 
 An object is kept in two cases:
 
-- A file of the thread already uses the key. This delegation kept the content, or the log holds an artifact with that hash (inline earlier, or by an earlier slot), and that reference must keep working. A log of 2000 or more artifacts is not read whole and counts as holding it.
+- A file of the thread already uses the key. Either this delegation kept the content, or the log holds an artifact with that hash (inline earlier, or by an earlier slot). That reference must keep working. A log of 2000 or more artifacts is not read whole and counts as holding it.
 - The log cannot be read.
 
 Keys are per thread (`threads/<thread>/<hash>`), so nothing outside the thread is touched. An id that opens nothing, a missing object and a store failing during the read delete nothing.

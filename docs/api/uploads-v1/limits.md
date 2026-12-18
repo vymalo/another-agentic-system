@@ -9,4 +9,10 @@ Part of [uploads (v1)](../uploads-v1.md).
 | `artifacts.maxPerJobBytes`, the file count | `100 MiB`, 50 | Uploaded files count. A deployment wanting a gigabyte raises the first (up to 4 GiB) |
 | `artifacts.s3.publicEndpoint` | none | Host of every presigned URL: `https`, or `http` when `server.environment` is not `production`. Without it nothing is presigned |
 
-`artifacts.upload` is refused (exit 78, naming the key) unless the store is `s3` with a `publicEndpoint`, `threadTools.url` and `threadTools.secret` are set and the thread-tools surface is mounted. The keys are in [`config.md`](../config.md) and the schema.
+`artifacts.upload` is refused (exit 78, naming the key) unless all of these hold:
+
+- the store is `s3` with a `publicEndpoint`.
+- `threadTools.url` and `threadTools.secret` are set.
+- the thread-tools surface is mounted.
+
+The keys are in [`config.md`](../config.md) and the schema.

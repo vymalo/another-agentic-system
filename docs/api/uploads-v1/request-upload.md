@@ -4,7 +4,12 @@ Part of [uploads (v1)](../uploads-v1.md).
 
 On the [thread-tools](../thread-tools-v1.md) endpoint, authenticated by the thread's token. The caller must be `main`: the orchestrator keeps no file of an [asked agent](../thread-tools-v1/ask-agent.md).
 
-**Input** (all required): `filename` (cleaned as for any file, 255 bytes), `mediaType` (declared; sniffed again), `size` (1 to `maxBytes`), `sha256` (64 lower-case hex; the key is `threads/<thread>/<sha256>`).
+**Input** (all required):
+
+- `filename`: cleaned as for any file, 255 bytes.
+- `mediaType`: declared, and sniffed again.
+- `size`: 1 to `maxBytes`.
+- `sha256`: 64 lower-case hex characters. The key is `threads/<thread>/<sha256>`.
 
 **Result** (`structuredContent`, and the same JSON as text):
 

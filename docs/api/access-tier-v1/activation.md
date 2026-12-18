@@ -4,7 +4,7 @@ Part of [access tier (v1)](../access-tier-v1.md).
 
 The orchestrator names the URI in the `A2A-Extensions` header and in `message.extensions` of a `SendStreamingMessage` only when both hold:
 
-- the message is sent under a tier, named by the person or decided by the orchestrator ([section 6](orchestrator-messages.md), [section 7](no-tier-named.md));
+- the message is sent under a tier, named by the person or decided by the orchestrator ([section 6](orchestrator-messages.md), [section 7](no-tier-named.md)).
 - the live card lists the URI and its `tiers` contain that tier.
 
 A message under no tier does not activate the extension. It is the plain A2A message. An agent MUST NOT read a tier from a message that did not activate it.

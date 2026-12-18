@@ -2,7 +2,7 @@
 
 Part of [4. The endpoint](endpoint.md).
 
-The answer is the upstream's status and body byte for byte (streamed chunk by chunk, no buffering beyond a chunk; `Content-Type: text/event-stream`, `Cache-Control: no-store`, `X-Accel-Buffering: no`), with only `Content-Type`, `Retry-After` and one `X-Request-Id` the relay makes. `data: [DONE]` passes.
+The answer is the upstream's status and body byte for byte. A streamed answer goes chunk by chunk, with no buffering beyond a chunk. The headers are `Content-Type: text/event-stream`, `Cache-Control: no-store` and `X-Accel-Buffering: no`. Of the upstream's headers only `Content-Type` and `Retry-After` pass, and the relay adds one `X-Request-Id`. `data: [DONE]` passes.
 
 | Upstream or relay | The agent gets |
 |---|---|

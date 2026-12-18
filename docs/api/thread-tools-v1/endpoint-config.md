@@ -12,6 +12,6 @@ Part of [the endpoint](endpoint.md).
 
 Exit 78 when the surface is mounted without a key; when the URL is set without a key or the reverse. When the previous key is set without a current one, equals it or is too short; and for a bad URL, lifetime or host.
 
-The A2A adapter mints whenever the key and URL are set, so every role gets the same variables: workers mint, the control plane serves. Naming the surface therefore needs the key and URL in every role, and a process that does not name it still reads them when set (another replica serves).
+The A2A adapter mints whenever the key and URL are set, so every role gets the same variables: workers mint and the control plane serves. Naming the surface therefore needs the key and URL in every role. A process that does not name it still reads them when set, because another replica serves.
 
 [Trying it](fake-agent.md).

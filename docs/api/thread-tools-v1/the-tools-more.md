@@ -2,7 +2,7 @@
 
 Part of [the tools](the-tools.md).
 
-`request_upload` is described in [uploads](../uploads-v1/request-upload.md). Each other tool here is `main` only (an asked agent is offered none, and a call by name is `not_main_caller` before arguments are read), and a refusal is a tool error whose text starts with a code.
+`request_upload` is described in [uploads](../uploads-v1/request-upload.md). Each other tool here is `main` only: an asked agent is offered none, and a call by name is `not_main_caller` before arguments are read. A refusal is a tool error whose text starts with a code.
 
 | Tool | Does | Provider and contract |
 |---|---|---|

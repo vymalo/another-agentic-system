@@ -11,4 +11,7 @@ Part of [child sessions (v1)](../child-sessions-v1.md).
 
 **Run by hand:** `dev/agents-e2e.sh` on the pinned adam. A kept-open `planner` reported into the chat's turn; one child thread, not one per round; the person sent a second round and closed it. The parent's log held one `child_session_opened`, both reports and one `child_session_closed`. Recorded on [#653](https://github.com/vymalo/another-agentic-system/pull/653) and again on the current pin on [#663](https://github.com/vymalo/another-agentic-system/pull/663). No green CI run exists.
 
-**Unverified:** the person's start, steer and stop against the real agent; the web's cards; `close.delete` and the card's `agents[].config`, which no agent serves yet (adam-rs ADR 0054 slice 10).
+**Unverified:**
+
+- The person's start, steer and stop against the real agent, and the web's cards.
+- `close.delete` and the card's `agents[].config`. No agent serves them yet (adam-rs ADR 0054 slice 10).

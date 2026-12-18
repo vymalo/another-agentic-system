@@ -6,4 +6,8 @@ Part of [access tier (v1)](../access-tier-v1.md).
 
 **Verified here:** adam-rs at `8847c28` ([ADR 0014](../../architecture/09-architecture-decisions.md)) has `merge_pull_request`, `rename_repository` and `delete_repository` under its gates (`bin/adam-coder/src/tools/admin.rs`). Its card lists the extension, `create_repository` asks unless the tier is `bypass`, and the vendored GitHub tools stay read-only.
 
-**Unverified:** which A2A error an agent answers for an unhonoured tier; whether kagent rejects an unknown metadata key (nothing is sent to a card without the URI); the scenario against the real coder, `dev/tier-real-e2e.sh`, whose first run is CI's `Coder E2E`.
+**Unverified:**
+
+- Which A2A error an agent answers for an unhonoured tier.
+- Whether kagent rejects an unknown metadata key. Nothing is sent to a card without the URI.
+- The scenario against the real coder, `dev/tier-real-e2e.sh`. Its first run is CI's `Coder E2E`.

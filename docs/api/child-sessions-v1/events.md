@@ -21,7 +21,7 @@ While a parent task runs, each change of a session is a `TaskStatusUpdateEvent` 
 | `reported` | A round ended | `round`, `report`: `done`, `failed`, `canceled` or `blocked` (`input-required`) |
 | `closed` | Closed by end of round, a close or the idle limit | `deleted: true` if [deleted](closing.md) |
 
-Every event carries `session`, `contextId`, `agent`, `description`, `keepOpen`, `by` (`agent` or `person`) and `config` when set. The object its latest round runs with, clamped to the limits of that time.
+Every event carries `session`, `contextId`, `agent`, `description`, `keepOpen`, `by` (`agent` or `person`) and `config` when set. `config` is the object its latest round runs with, clamped to the limits of that time.
 
 `round.state` is the A2A state as the JSON spells it, `null` when unreadable; the orchestrator also reads the plain word. An event carries no report text: read it in the round's task. Events of one session come in order; sessions interleave.
 

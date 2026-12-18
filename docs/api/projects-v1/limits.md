@@ -13,4 +13,8 @@ Part of [Projects (v1)](../projects-v1.md).
 - What a workspace is, who administers it, or how an address joins it: it is an identifier here.
 - Unicode beyond the code points named ([`prompts-v1.md`](../prompts-v1/routes.md)).
 
-**API gaps found.** None is fixed by this page. The gaps of [`chat.cstack`](../../../orchestrator/schema/chat.cstack) the contract needs are in [ADR 0093, Consequences](../../architecture/09-architecture-decisions.md): the five routes, the `projects` key of `getConfig`, `vymalo.project`, `projectId`, the `project` filter of the chat list, the codes above and a per-chat pick of a model server.
+**API gaps found.** None is fixed by this page. The gaps of [`chat.cstack`](../../../orchestrator/schema/chat.cstack) the contract needs are in [ADR 0093, Consequences](../../architecture/09-architecture-decisions.md):
+
+- the five routes, the `projects` key of `getConfig`, `vymalo.project` and `projectId`.
+- the `project` filter of the chat list and the codes above.
+- a per-chat pick of a model server.

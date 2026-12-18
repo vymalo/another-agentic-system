@@ -1,6 +1,6 @@
 # A2A extension: model relay (v1)
 
-- **URI:** `https://agents.vymalo.com/a2a/extensions/model-relay/v1`
+- **URI:** `https://agents.vymalo.com/a2a/extensions/model-relay/v1`.
 - **Status:** 🚧 planned · nothing built. The owner kept it on 2026-11-26 ("the relay stays for agents that are not adam and do not sign their calls"); every name, code and default is proposed. Its proof (ANR-912) is not built.
 - **Decided in:** [ADR 0063](../architecture/09-architecture-decisions.md), [ADR 0008](../architecture/09-architecture-decisions.md) ; follows [`thread-tools/v1`](thread-tools-v1.md), [`usage/v1`](usage-v1.md) and [`model-pick/v1`](model-pick-v1.md).
 

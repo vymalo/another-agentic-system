@@ -1,6 +1,6 @@
 # A2A extension: thread tools (v1)
 
-- **URI:** `https://agents.vymalo.com/a2a/extensions/thread-tools/v1`
+- **URI:** `https://agents.vymalo.com/a2a/extensions/thread-tools/v1`.
 - **Status:** ✅ built · ([tools](thread-tools-v1/the-tools.md)). The `dev/` scenarios `tools-e2e.sh`, `mentions-e2e.sh`, `user-tools-relay-e2e.sh` passed on the real agent image, not rechecked on the current pin; none runs `request_upload`.
 - **Decided in** [ADR 0023](../architecture/09-architecture-decisions.md) (token, endpoint), [0024](../architecture/09-architecture-decisions.md) (relay), [0026](../architecture/09-architecture-decisions.md) (`ask_agent`), [0008](../architecture/09-architecture-decisions.md).
 

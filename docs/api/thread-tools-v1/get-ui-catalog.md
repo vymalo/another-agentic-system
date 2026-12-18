@@ -2,7 +2,7 @@
 
 Part of [the tools](the-tools.md).
 
-Returns the thread's current UI catalog ([`ui-catalog-v2.md`](../ui-catalog-v2.md)): the newest version recorded, as the v2 document the screen sent. The agent calls it when its copy may be stale (a message with a digest it does not hold, a restart) and when it was told `inline: false`. Its input and output do not change with `ui-catalog/v2`, so the extension stays v1.
+Returns the thread's current UI catalog ([`ui-catalog-v2.md`](../ui-catalog-v2.md)): the newest version recorded, as the v2 document the screen sent. The agent calls it when its copy may be stale, because a message has a digest it does not hold or it restarted. It also calls it when told `inline: false`. Its input and output do not change with `ui-catalog/v2`, so the extension stays v1.
 
 Input: `{"knownDigest": "sha256:<64 hex>"}`, optional, no other member.
 

@@ -1,8 +1,8 @@
 # Projects (v1)
 
 - **Status:** proposed ([ADR 0093](../architecture/09-architecture-decisions.md)). Nothing is built: no `projects` route in [`chat.cstack`](../../orchestrator/schema/chat.cstack), no `projectId` on a thread, no `projects` key in `getConfig`. Names, constants and codes are proposed unless a row says it is the owner's (answers of 2026-11-21, cited by row in the ADR).
-- **Covers:** what a **project** is (repositories, instructions, members, tier defaults, default agent and model servers a chat starts from), its five routes and the shared rules. It writes no event. MUST, SHOULD and MAY are as in RFC 2119.
-- **Vectors:** [`examples/projects/`](examples/projects/): `projects.json`, `resolution.json`, `requests.json`. Nothing reads them yet.
+- **Covers:** what a **project** is, its five routes and the shared rules. A project holds repositories, instructions, members, tier defaults, a default agent and model servers that a chat starts from. It writes no event. MUST, SHOULD and MAY are as in RFC 2119.
+- **Vectors:** [`examples/projects/`](examples/projects/). Nothing reads them yet.
 
 A project is its owner's. Members read it and start chats in it; nobody else sees it exists. Only the owner changes it, and the server enforces that. Its **home** (`cloud` or `local`) and **workspace** are fixed when it is made.
 

@@ -10,4 +10,8 @@ Part of [thread tools (v1)](../thread-tools-v1.md).
 - MCP streamable HTTP: a server "MAY assign a session ID", so a stateless server is allowed, and servers "MUST validate the Origin header" (MCP specification 2025-11-25, transports). `THREAD_TOOLS_ALLOWED_HOSTS` is the orchestrator's reading of that rule for agent-to-server calls.
 - MCP tools: `structuredContent` should come with the same JSON as text; an unknown tool is protocol error `-32602`. A tool's own failure is a result with `isError: true` (specification 2025-11-25, tools).
 
-**Verified by this repository's tests** (`crates/surface-thread-tools/tests/`, rmcp 3.5.0): the MCP server library serves a stateless service on the parametrised path `/thread-tools/{threadId}/mcp` (the guard reads the thread from it); its Host check refuses an unlisted host with `403`; with the allowed-origins list empty, a request with an `Origin` header is `403`; no `Authorization` header, a bad token and a good token for another thread give the two `401` answers above, through the library's middleware order (the guard first).
+**Verified by this repository's tests** (`crates/surface-thread-tools/tests/`, rmcp 3.5.0):
+
+- the MCP server library serves a stateless service on the parametrised path `/thread-tools/{threadId}/mcp`, and the guard reads the thread from it.
+- with the allowed-origins list empty, a request with an `Origin` header is `403`.
+- no `Authorization` header, a bad token, and a good token for another thread give the two `401` answers above. They come through the library's middleware order, with the guard first.

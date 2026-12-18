@@ -1,6 +1,6 @@
 # A2A extension: uploads (v1)
 
-- **URI:** `https://agents.vymalo.com/a2a/extensions/uploads/v1`
+- **URI:** `https://agents.vymalo.com/a2a/extensions/uploads/v1`.
 - **Status:** ⚠️ partial · The orchestrator's side is built and proven on mocks and a local RustFS. Not built: the rollout, the web's upload surface (owner: backend only), the orphan sweep (open question 46), adam-rs's client side. It needs the S3 store with a public files host ([ADR 0032](../architecture/09-architecture-decisions.md)).
 - **Decided in:** [ADR 0058](../architecture/09-architecture-decisions.md), [ADR 0008](../architecture/09-architecture-decisions.md). See [`extensions.md`](extensions.md).
 - **Defined by** the orchestrator. **Used by** agents that make files larger than a message carries (`raw`, base64, at most `artifacts.maxFileBytes`, 10 MiB).
