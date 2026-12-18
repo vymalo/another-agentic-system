@@ -170,7 +170,7 @@ A person reports a bad answer. The question and the answer text are kept 90 days
 
 ## Cloud agents
 
-A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/cloud-agents.md) says the rules. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
+A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/platform/cloud-agents.md) says the rules. Schema: [`chat/cloud_agents.cstack`](../../orchestrator/schema/chat/cloud_agents.cstack).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

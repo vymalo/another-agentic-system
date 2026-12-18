@@ -1,6 +1,6 @@
 # Configuration
 
-`OpenBaoPkiConfig::new(address, auth_role, pki_mount, pki_role, spiffe_id)` and its public fields; the binary reads them from `provisioner.credentials` ([config](../../../../docs/api/config/provisioner.md#provisioner)).
+`OpenBaoPkiConfig::new(address, auth_role, pki_mount, pki_role, spiffe_id)` and its public fields; the binary reads them from `provisioner.credentials` ([config](../../../../docs/api/config/platform/provisioner.md)).
 
 | Setting | Default | |
 |---|---|---|

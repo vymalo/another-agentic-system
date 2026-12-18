@@ -13,10 +13,10 @@
   calls a tool server on an agent's behalf, and the tool servers that choose to verify it.
 - **Decided in:** [ADR 0080](../architecture/09-architecture-decisions.md); it extends the relay of
   [ADR 0024](../architecture/09-architecture-decisions.md) and replaces, for a server that is configured for it, the
-  static bearer of [`config.md`](config/toolservers/every-key-continued.md#toolservers).
+  static bearer of [`config.md`](config/tools/tool-servers.md).
 - **Not in this page:** the token the orchestrator gives an *agent* to call the orchestrator
   ([`thread-tools-v1.md`](thread-tools-v1/trying-it.md#the-token)), and the MCP revision the connection speaks
-  ([`config.md`](config/toolservers/every-key-continued.md#toolservers), `toolServers[].protocol`).
+  ([`config.md`](config/tools/tool-servers.md), `toolServers[].protocol`).
 
 Facts about third parties are marked *verified* (with a date and a source) or *unverified*; see
 [Verified and unverified](signed-tool-requests-v1/verified-and-unverified-2026-11-02.md#verified-and-unverified-2026-11-02).

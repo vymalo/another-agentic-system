@@ -1,0 +1,7 @@
+# Permissions a deployment grants
+
+| Permission | What it lets the person do |
+|---|---|
+| `admin` | **Operational and content-free** ([ADR 0039](../../../architecture/09-architecture-decisions.md)): gates nothing today beyond `user`, and never reaches a person's thread, file or listing; `GET /api/me` lists it. **With a `signup` section** it lets an operator issue, list and revoke invitations ([sign-up gate](../../signup.md)) and passes the gate. **With a `killSwitch` section** it lets an operator block and unblock a person ([kill switch](../../kill-switch.md)) and passes that check; the list shows the e-mail addresses the operator named, no one else's data |
+| `tools.user.add` | Add, edit, authorize and re-key an MCP server **of one's own** ([`userToolServers`](../tools/user-tool-servers.md)). No scope. Listing, attaching and removing are not gated, so a person whose permission is taken away can still remove what they added. It gates `POST` and `PATCH` of `/api/user-tool-servers` and `POST …/{id}/authorize` (checked when the flow begins), not the OAuth callback, which the browser reaches with no roles |
+| `prompts.share` | Share a prompt **of one's own** with roles ([ADR 0070](../../../architecture/09-architecture-decisions.md), [prompts](../../prompts-v1.md)): any write with a non-empty `audience`. No scope. Saving, reading, rendering, unsharing and deleting one's own are not gated; a prompt shared before stays shared and frozen until withdrawn. The library has no switch: it is always on |

@@ -1,0 +1,12 @@
+# sharing: rate limits and notes
+
+| Key | Type, default |
+|---|---|
+| `sharing.rateLimit.perLinkPerSecond` | 1 to 1000, `10`; requests a second to one link's public routes. Only with `mode: public` |
+| `sharing.rateLimit.totalPerSecond` | 1 to 10000, `100`; requests a second to all links. An answer of 404 costs five tokens instead of one, so guessing tokens is throttled |
+| `sharing.rateLimit.streamsPerLink` | 1 to 100, `5`; open public streams of one link |
+| `sharing.rateLimit.streamsTotal` | 1 to 1000, `50`; open public streams in all |
+
+The limits are per process and the numbers are the ADR's starting points, *unverified* under load. **`mode: public` always has the limiter**; the keys only tune it. The public routes are mounted behind it in every composition this binary makes. A composition of `orch-api` that builds none (`ApiConfig::public_limits: None`) serves them as the one 404. `ApiConfig::check` refuses it when the cap is `public` (exit 78). The limit comes before `public`, as the owner asked.
+
+`sharing.secret` and `sharing.previousSecret` are two of the **fourteen** secrets of the contract. `server.publicUrl` is the address a link is shown under (`<publicUrl>/s/<token>`); without it a link is the path `/s/<token>`. The cap is **not** in [`GET /api/config`](../file/get-api-config.md): the web learns it per person from `GET /api/me` (`sharing`: the cap when the person's roles hold `thread.share`, else `disabled`).

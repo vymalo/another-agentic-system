@@ -1,0 +1,6 @@
+# Every key: CORS and history
+
+| Key | Type, default | Meaning |
+|---|---|---|
+| `server.cors.allowedOrigins` | list of at least one exact origin `scheme://host[:port]` (no path, query, fragment, credentials or trailing slash; any scheme such as `tauri://localhost`; an `http(s)` one as a browser sends it, lower case, no default port, ASCII host); never `*` or `null`; none (no CORS header) | [ADR 0047](../../../architecture/09-architecture-decisions.md). Pages of these origins may call every route (the desktop and mobile apps). A preflight is answered before identity, but only a listed origin gets `Access-Control-Allow-Origin`. Allowed request headers: `Authorization`, `DPoP`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Web-Revision`, `X-Client-Version`, `X-Vymalo-Device`. Exposed: `WWW-Authenticate`, `Date`, `Content-Disposition`. **Credentials never are.** `production` refuses `http://` except `localhost`, loopback and `.localhost` names |
+| `server.history.maxTurns`, `.maxPageBytes` | `maxTurns` 1 to 1000, `100`; `maxPageBytes` 65 536 to 67 108 864, `4194304` | The largest `limit` of a history page and how far a `since` read goes back; the page's frames as JSON (the newest chain is returned whole whatever its size). [ADR 0059](../../../architecture/09-architecture-decisions.md), [history](../../history.md) |

@@ -4,7 +4,7 @@
 
 An adapter of the `AgentProvisioner` port in [`orch-ports`](../ports/README.md) ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md), [ADR 0022](../../../docs/architecture/09-architecture-decisions.md)). The contract is the platform's OpenAPI document, `docs/api/platform-api-v1.openapi.json` in another-agentic-platform; nothing of that repository is a dependency ([ADR 0007](../../../docs/architecture/09-architecture-decisions.md)). The shared `chat` agent is never provisioned per person.
 
-The binary builds it from the `provisioner:` section ([config](../../../docs/api/config/provisioner/every-key-continued.md#provisioner); feature `provisioner-platform`, default on). Before a message to the agent called `coder`, `ensure_ready` makes or resumes the person's agent and waits ([`Provisioning`](../app/README.md)). The dispatcher then sends to the agent found in the registry under the name `ensure_ready` returns. The bound the application reports is `readyTimeoutSecs`.
+The binary builds it from the `provisioner:` section ([config](../../../docs/api/config/platform/provisioner.md); feature `provisioner-platform`, default on). Before a message to the agent called `coder`, `ensure_ready` makes or resumes the person's agent and waits ([`Provisioning`](../app/README.md)). The dispatcher then sends to the agent found in the registry under the name `ensure_ready` returns. The bound the application reports is `readyTimeoutSecs`.
 
 - [Making an agent ready](docs/ensure-ready.md), with its states.
 - [What it does](docs/behaviour.md): names, form, account, waiting.

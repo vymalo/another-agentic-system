@@ -54,7 +54,7 @@ keeps the value out of the logs and out of rmcp.
 ## Keys and rotation
 
 - The orchestrator holds **one Ed25519 private key per tool server entry**, in its configuration **by reference** (`{ env }` or
-  `{ file }`, a PKCS#8 PEM; [`config.md`](../config/toolservers/every-key-continued.md#toolservers)), never in the file. A key is for **one** server: the
+  `{ file }`, a PKCS#8 PEM; [`config.md`](../config/tools/tool-servers.md)), never in the file. A key is for **one** server: the
   server that pins its public half is the only one that can be told apart from another by it.
 - The tool server pins **up to two** public keys at a time, so a key can change without a moment in which requests fail:
 

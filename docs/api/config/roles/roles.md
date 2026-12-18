@@ -1,0 +1,5 @@
+# Roles and permissions
+
+([ADR 0033](../../../architecture/09-architecture-decisions.md).) The roles of a request are the ones its credential carries: the token's `auth.jwt.rolesClaim`, or the `role` of an MCP token's entry. The proxy header carries none. `auth.roles` says what each role grants; a role it does not name grants nothing (names compare exactly: `Admin` is not `admin`). A person none of whose roles is named gets `auth.defaultRole`; a person with nothing is refused (403) by every operation but [`GET /api/me`](../../../../orchestrator/schema/chat.cstack), which says why. A request made with a person's own credential also records the roles it carried (needs `auth.jwt.rolesClaim`; see `auth.followRoles.maxAgeHours`).
+
+The first block is what an absent `auth.roles` means. The built-in `admin` is a `user` that also holds `admin`, which is operational and gives no access to what people wrote. Since [ADR 0039](../../../architecture/09-architecture-decisions.md) **no role reads or acts on another person's thread**. A deployment that lets Keycloak groups decide, and nobody else in, writes the second.

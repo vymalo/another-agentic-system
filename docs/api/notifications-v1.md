@@ -4,7 +4,7 @@
   (accepted, the owner's decision: in R1, self-hosted delivery). **Built so far:** the intents of the log (slice N1), and the ports with their in-memory stores and
   testkits (slice N2). The stores are built (slice N3a): `NotificationStore` is a supertrait of `ThreadStore`, with Postgres and SQLite implementations. So is the Web Push sender
   (slice N4, `orch-push-webpush`, feature `push-webpush`). **The devices of a person** are built too (slice N3b). They are the procedures `listMyDevices`, `registerDevice` and `deleteDevice`, the
-  [`push`](config/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **The push path is proved end to end** on the local stack (slice N8, [the push path](notifications-v1/push-path.md)). **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
+  [`push`](config/people/push.md) configuration and `notifications` in `getConfig`. **The dispatcher that sends is built too** (slice N3c). It has the `notify` outbox row, the presence of a stream, the retries and the expiry. It also drops a device that a push service calls gone. **The settings and the test push are built** (slice N3d): `getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications` and `sendTestPush`. **The web client is built** (slice N9, below). **The notifications of the log are built:** the commit of a thread's log tells what the fold says, and `GET /api/me/notifications/{id}` (`getNotification`) reads one back. **The push path is proved end to end** on the local stack (slice N8, [the push path](notifications-v1/push-path.md)). **Not built:** ntfy and APNs, the rotation of `push.addressKey` and `PATCH` of a device. The connect stream reads `X-Vymalo-Device`, and the procedure `connectThread` carries it as the optional argument `deviceId`. The names, limits and timings
   below are the ADR's proposals; this page follows what is built. Epic: [#384](https://github.com/vymalo/another-agentic-system/issues/384).
 
 A push tells a person's device that a thread of theirs waits for them or ended. It never carries what the thread
@@ -52,7 +52,7 @@ Never in a push: a message, a thread's title or description, a tool's input or o
 
 The routes are served as [CrateStack procedures](chat-rpc.md), not as REST ([ADR 0133](../architecture/09-architecture-decisions.md)): the paths below are the handlers behind them.
 **Built:** `GET /api/me/devices` (`listMyDevices`), `POST /api/me/devices` (`registerDevice`), `DELETE /api/me/devices/{id}` (`deleteDevice`), the test push (`sendTestPush`) and the settings
-(`getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications`). `GET /api/me/notifications/{id}` (`getNotification`) is built too. The `PATCH` route is not built. `GET /api/config` is the procedure `getConfig`, whose answer gains `notifications` ([the configuration](config/push.md)).
+(`getNotificationSettings`, `putNotificationSettings`, `getThreadNotifications`, `putThreadNotifications`). `GET /api/me/notifications/{id}` (`getNotification`) is built too. The `PATCH` route is not built. `GET /api/config` is the procedure `getConfig`, whose answer gains `notifications` ([the configuration](config/people/push.md)).
 
 Every route needs a signed-in person and `thread.read`. A device, a setting or a notification of another person is
 `404`, whoever asks. A deployment with no channel configured answers every route below `404 notifications_disabled`.
@@ -71,7 +71,7 @@ Every route needs a signed-in person and `thread.read`. A device, a setting or a
 
 An endpoint must be `https` and pass the egress guard of
 [ADR 0046](../architecture/09-architecture-decisions.md) (no private address),
-else `422 invalid_endpoint`. Only a development or test stack may allow one named host through (the keys `testOnly` and `testOnlyEgressAllow` of [`push`](config/push.md)). Endpoints, keys, tokens and topics are sealed and never returned.
+else `422 invalid_endpoint`. Only a development or test stack may allow one named host through (the keys `testOnly` and `testOnlyEgressAllow` of [`push`](config/people/push.md)). Endpoints, keys, tokens and topics are sealed and never returned.
 
 **Where an address lives (the owner's decision of 2026-12-12).** The application seals the address in the secret store, under the key `device:<id>`.
 The notification store keeps only a keyed digest of `(person, channel, address)`. It uses the digest to tell that an address is registered already. The notification store never sees an

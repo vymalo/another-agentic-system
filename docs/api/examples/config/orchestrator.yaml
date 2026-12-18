@@ -1,0 +1,113 @@
+version: 1
+server:
+  listen: 0.0.0.0:8080
+  surfaces: [agui, mcp, thread-tools, webhook-generic, webhook-github]
+  publicUrl: https://chat.example.com
+database:
+  url: { env: DATABASE_URL }
+agents:
+  file: agents.yaml
+  registry:
+    url: https://platform.example.com/registry/v1/agents
+    agentToken: { file: /run/secrets/registry-agent-token }
+gate:
+  require: [agent-checks, ci]
+  ci: { required: [build] }
+steps:
+  recordToolIo: true
+asks:
+  maxDepth: 2
+  maxPerJob: 16
+  maxRunning: 4
+  timeoutSecs: 1800
+teams:
+  approvalExpiry: 1800                # seconds a hand-off waits for the person, 60 to 86400
+models:
+  endpoints:
+    default:
+      baseUrl: https://gateway.example.com/openai/v1   # the model gateway; each call is signed with the leaf; no key (ADR 0123, ADR 0126)
+    small:
+      baseUrl: https://small.example.com/v1
+      timeoutSecs: 10
+tasks:
+  title: { endpoint: small, model: small-model }
+  description:
+    endpoint: default
+    model: small-model
+    system: { inline: "Say in one or two sentences what the person wants and where it stands." }
+    maxTokens: 160
+    recompute: { minNewMessages: 4 }
+  suggestions:
+    endpoint: small
+    model: small-model
+    maxTokens: 200
+ui:
+  showDescriptions: true
+  languages: [en-GB, fr-FR, gsw-CH, fur-IT]
+  history: { initialTurns: 12, pageTurns: 20, windowed: true }
+artifacts:
+  store: fs
+  fs: { root: /var/lib/orchestrator/artifacts }
+secrets:                      # where a person's own credentials are kept (see "secrets"); absent: none are kept
+  store: pg                   # or openbao, with `openbao: { address, mount, token, caFile }` instead of `pg`
+  pg:
+    keys: [{ id: k1, key: { file: /run/secrets/user-secrets-key } }]
+    current: k1
+threadTools:
+  url: http://orchestrator:8080
+  secret: { file: /run/secrets/thread-tools }
+person:                       # who the person is, as an agent is told it (see "person"); absent: no assertion is sent
+  issuer: http://orchestrator:8080
+  subjectKey: { file: /run/secrets/person-subject }
+  signing:
+    current: k1
+    keys: [{ id: k1, key: { file: /run/secrets/person-signing-k1 } }]
+sharing:                      # a thread shared by a revocable link (see "sharing"); absent: nothing is shared
+  mode: internal
+  secret: { file: /run/secrets/sharing }
+retention:                    # how long data is kept (see "retention"); absent: 90 days for every class
+  threads: { days: 90 }
+  inboxDays: 90               # a number of days, or forever; not below 7 while a webhook is mounted
+  agentJournalDays: 90
+  filesDays: 90
+  files: orchestrator         # or bucket: the bucket's lifecycle rule ages files out (needs artifacts.store: s3)
+  orphanFilesDays: 90
+  sweepIntervalSecs: 600
+usage:                        # the usage ledger of the people (see "usage"); absent: 24 months kept, nothing priced
+  retentionMonths: 24
+  prices:
+    currency: EUR
+    models:
+      - provider: openai
+        model: glm-5.3
+        input: "0.40"         # per million tokens, a decimal string, never a YAML number
+        cachedInput: "0.10"
+        output: "1.60"
+    sandbox:
+      cpuCoreHour: "0.04"
+      gibHour: "0.005"
+mcp:
+  tokensFile: mcp-tokens.yaml
+  allowedHosts: [chat.example.com]
+auth:
+  mode: jwt
+  jwt:
+    issuer: https://idp.example/realms/main
+    audiences: [oauth2-proxy-client-id]
+    rolesClaim: realm_access.roles
+  defaultRole: user           # the built-in user and admin (see "Roles and permissions")
+webhooks:
+  generic:
+    secrets: [{ env: WEBHOOK_GENERIC_SECRET }]
+  github:
+    secrets: [{ env: WEBHOOK_GITHUB_SECRET }]
+toolServers:                  # what a person may attach to a conversation (see "toolServers")
+  - id: websearch
+    name: Web search
+    description: Search the web.
+    url: https://search.example.com/mcp
+    icon: data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=
+    bearer: { env: WEBSEARCH_TOKEN }
+    tools: [search]
+    agents: [chat, researcher]
+    defaultFor: [chat]        # every new chat thread starts with it attached; ["*"]: every agent's new threads

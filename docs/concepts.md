@@ -179,7 +179,7 @@ file, when a registry URL is configured. If it cannot be read, none of its agent
 ::: in-depth In the code, and what is proven
 The port is `AgentRegistry`, which also covers the agents file; the platform's reader is the crate
 `orch-registry-platform`. The dev stack uses a mock registry, and a run against a real platform is *unverified*.
-[Who may use a platform agent](api/config/roles-and-permissions/roles-and-permissions-15.md#who-may-use-a-platform-agent),
+[Who may use a platform agent](api/config/roles/agent-audience.md),
 [ADR 0022](architecture/09-architecture-decisions.md),
 [ADR 0045](architecture/09-architecture-decisions.md)
 :::

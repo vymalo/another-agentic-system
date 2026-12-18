@@ -1,0 +1,6 @@
+# Every key: userToolServers callback and metadata URL
+
+| Key | Type, default |
+|---|---|
+| `userToolServers.oauth.callbackUrl` | an `https` URL with a host, at most 2 KiB, no user name, password, query or fragment; outside production also `http` on loopback `127.0.0.1` or `[::1]` (not `localhost`). The address **the person's browser comes back to** after authorizing. Default `server.publicUrl` plus the path. **The path must be exactly `/api/user-tool-servers/oauth/callback`** (no trailing slash, case folding or decoded `%2F`); the key moves the origin only, another path is exit 78 naming the served one. **Required while credentials are kept** (`enabled` and `secrets`): the file must give this key or `server.publicUrl`, one OAuth takes (`http://localhost:3000` is not: the error names `server.publicUrl`), else exit 78. **The edge must let `GET` of the path through with no sign-in** |
+| `userToolServers.oauth.clientMetadataUrl` | an `https` URL with a host and a path (not just `/`), at most 2 KiB, no user name, password or fragment; none. The URL of this orchestrator's **Client ID Metadata Document**: an authorization server that supports such documents is given it as `client_id` and registers nothing; without it that step is skipped (a pre-registered client and dynamic registration remain) |
