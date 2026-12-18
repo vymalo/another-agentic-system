@@ -2,7 +2,7 @@
 
 Part of [a person's schedules (v1)](../schedules-v1.md).
 
-A schedule is `active` or `stopped`. It stops when its authority ends, never for a reason of the moment. A stopped schedule stays listed with its reason and time until the person deletes it. It has no `nextDue` and never restarts: a new schedule is a new id.
+A schedule is `active` or `stopped`. It stops when its authority ends, or when a one-time schedule misses its only time. It never stops for a reason of the moment. A stopped schedule stays listed with its reason and time until the person deletes it. It has no `nextDue` and never restarts: a new schedule is a new id.
 
 | `stoppedReason` | When |
 |---|---|
@@ -10,6 +10,7 @@ A schedule is `active` or `stopped`. It stops when its authority ends, never for
 | `key_expired` | A firing finds the key past its expiry. |
 | `permission_lost` | The firing's message is refused as forbidden: no `thread.write`, or no `agent.invoke` over the agent. |
 | `person_erased` | The person erased their account ([the erase](erase-and-reaper.md)). |
+| `missed` | An `at` schedule could not fire: it was held over 24 hours, or its time fell in a block. Nothing was sent. |
 
 ```mermaid
 stateDiagram-v2
@@ -18,6 +19,7 @@ stateDiagram-v2
   Active --> Active: fired, next time armed
   Active --> Active: held or refused, no stop
   Active --> Stopped: key_gone, key_expired, permission_lost, person_erased
+  Active --> Stopped: missed, an at schedule could not fire
   Active --> [*]: deleteSchedule
   Stopped --> [*]: deleteSchedule
 ```

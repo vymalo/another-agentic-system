@@ -213,15 +213,31 @@ pub trait ScheduleStore {
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
-    /// System access: spends an `active` schedule armed for `armed` **without firing it**: `next_due` is cleared
-    /// and `last_fired` is left as it is. For a held `at` schedule that is too late to fire. `true` when this call
-    /// spent it; `false` when it moved, stopped or went meanwhile.
+    /// System access: marks a firing in flight for a schedule that has **no claim**: the firing of a schedule the
+    /// agent keeps, whose message the orchestrator is about to write. The mark is the one
+    /// [`claim_schedule`](Self::claim_schedule) sets (set in `now` plus [`FIRING_LEASE`], ended by
+    /// [`end_firing`](Self::end_firing)), and the schedule's time is not touched. `true` when the schedule is `active`
+    /// and now marked; `false` when it is gone or stopped: do not write.
+    fn begin_firing(
+        &self,
+        id: &ScheduleId,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, now);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: ends an `active` one-time schedule armed for `armed` **without firing it**: it becomes
+    /// `stopped` for [`StoppedReason::Missed`] at `at`, `next_due` is cleared and `last_fired` is left as it is. For
+    /// a held `at` schedule that is too late to fire. `true` when this call stopped it; `false` when it moved,
+    /// stopped or went meanwhile.
     fn spend_unfired(
         &self,
         id: &ScheduleId,
         armed: Timestamp,
+        at: Timestamp,
     ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
-        let _ = (id, armed);
+        let _ = (id, armed, at);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
@@ -278,15 +294,17 @@ pub trait ScheduleStore {
 
     /// System access: lets the slot `armed` go by without a firing (the kill switch: the slot came due
     /// while the owner was stopped). Only if the schedule is still armed for `armed`: then `next_due`
-    /// becomes `next` (`None` spends it) and `last_fired` stays as it was, and the schedule as it now is
-    /// comes back. `None` is a lost race or a schedule that was deleted meanwhile.
+    /// becomes `next` and `last_fired` stays as it was, and the schedule as it now is comes back. With `next` of
+    /// `None` (a one-time schedule: no slot is left) the schedule is `stopped` for [`StoppedReason::Missed`] at `at`,
+    /// as [`spend_unfired`](Self::spend_unfired) does. `None` is a lost race or a schedule that was deleted meanwhile.
     fn skip_schedule(
         &self,
         id: &ScheduleId,
         armed: Timestamp,
         next: Option<Timestamp>,
+        at: Timestamp,
     ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
-        let _ = (id, armed, next);
+        let _ = (id, armed, next, at);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 

@@ -281,17 +281,35 @@ impl ScheduleStore for PgStore {
         Ok(u64::try_from(held).unwrap_or(0))
     }
 
+    async fn begin_firing(
+        &self,
+        id: &ScheduleId,
+        now: Timestamp,
+    ) -> Result<bool, ScheduleStoreError> {
+        let done =
+            query("UPDATE schedules SET firing_until = $2 WHERE id = $1 AND state = 'active'")
+                .bind(id.as_str())
+                .bind(to_db(now.checked_add(FIRING_LEASE).unwrap_or(now)))
+                .execute(self.pool())
+                .await
+                .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
     async fn spend_unfired(
         &self,
         id: &ScheduleId,
         armed: Timestamp,
+        at: Timestamp,
     ) -> Result<bool, ScheduleStoreError> {
         let done = query(
-            "UPDATE schedules SET next_due = NULL \
+            "UPDATE schedules SET next_due = NULL, state = 'stopped', stopped_reason = $3, stopped_at = $4 \
              WHERE id = $1 AND next_due = $2 AND state = 'active'",
         )
         .bind(id.as_str())
         .bind(to_db(armed))
+        .bind(StoppedReason::Missed.as_str())
+        .bind(to_db(at))
         .execute(self.pool())
         .await
         .map_err(db_err)?;
@@ -412,14 +430,21 @@ impl ScheduleStore for PgStore {
         id: &ScheduleId,
         armed: Timestamp,
         next: Option<Timestamp>,
+        at: Timestamp,
     ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        // no slot left (a one-time schedule): it is stopped as missed, in the same statement
         let row: Option<ScheduleRow> = query_as(format!(
-            "UPDATE schedules SET next_due = $3 \
-             WHERE id = $1 AND next_due = $2 RETURNING {COLUMNS}"
+            "UPDATE schedules SET next_due = $3, \
+             state = CASE WHEN $3::timestamptz IS NULL THEN 'stopped' ELSE state END, \
+             stopped_reason = CASE WHEN $3::timestamptz IS NULL THEN $4 ELSE stopped_reason END, \
+             stopped_at = CASE WHEN $3::timestamptz IS NULL THEN $5 ELSE stopped_at END \
+             WHERE id = $1 AND next_due = $2 AND state = 'active' RETURNING {COLUMNS}"
         ))
         .bind(id.as_str())
         .bind(to_db(armed))
         .bind(next.map(to_db))
+        .bind(StoppedReason::Missed.as_str())
+        .bind(to_db(at))
         .fetch_optional(self.pool())
         .await
         .map_err(db_err)?;

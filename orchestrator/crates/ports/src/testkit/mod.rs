@@ -1016,7 +1016,8 @@ macro_rules! schedule_store_conformance {
             a_stopped_agent_schedule_is_listed_for_the_reaper_until_its_copy_is_deleted
             a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it
             a_claimed_firing_is_in_flight_until_it_ends
-            a_schedule_spent_unfired_keeps_its_last_firing
+            a_schedule_spent_unfired_is_stopped_as_missed
+            a_firing_with_no_claim_is_in_flight_until_it_ends
         );
     };
     (@cases $make:path; $($case:ident)*) => {
