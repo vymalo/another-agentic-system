@@ -6,9 +6,9 @@ sidebarTitle: "Attachments (v1)"
 
 - **Status:** **the server half of the upload is built** (2026-11-24): the route, its checks and its tests. **The
   message side is not**: no message names an uploaded file. Its decisions and contract are written under
-  [*The message side*](attachments/the-message-side-planned.md#the-message-side-planned) (2026-11-28). Of them only the **transport** to an agent is built
-  ([*What of it is built*](attachments/the-message-side-planned.md#what-of-it-is-built)), and nothing switches it on. The web has no control
-  (see [*What is not built*](attachments/the-message-side-planned.md#what-is-not-built)).
+  [*The message side*](attachments/the-message-side-planned.md) (2026-11-28). Of them only the **transport** to an agent is built
+  ([*What of it is built*](attachments/what-is-built.md)), and nothing switches it on. The web has no control
+  (see [*What is not built*](attachments/what-is-not-built.md)).
 - **The decision is not taken.** Question 9 of
   [ADR 0067](../architecture/09-architecture-decisions.md) — "may a browser send
   files to the orchestrator?" — is **open**. This page is that question's **recommendation**: yes, same origin, at
@@ -19,7 +19,7 @@ sidebarTitle: "Attachments (v1)"
   [`uploads-v1.md`](uploads-v1.md) (a presigned `PUT` minted for the agent) and the agent ingest. A person's browser
   never receives a presigned URL, and never holds a store credential.
 - **Decided in:** no ADR. The decisions of the message side are recorded
-  [on this page](attachments/the-message-side-planned.md#five-decisions); they do not answer question 9. The store is
+  [on this page](attachments/decisions.md); they do not answer question 9. The store is
   [ADR 0032](../architecture/09-architecture-decisions.md); the plan and the recipe rule are
   [ADR 0067](../architecture/09-architecture-decisions.md).
 
@@ -183,5 +183,5 @@ with the deployment's own cap.
 
 These sections are on pages of their own:
 
-- [The message side (planned)](attachments/the-message-side-planned.md#the-message-side-planned)
-- [What is not built](attachments/the-message-side-planned.md#what-is-not-built)
+- [The message side (planned)](attachments/the-message-side-planned.md)
+- [What is not built](attachments/what-is-not-built.md)
