@@ -1,0 +1,5 @@
+# The orchestrator's configuration file: The internal listener (the run routes) (18 of 19)
+
+[All parts](../the-internal-listener-the-run-routes.md)
+
+*Verified 2026-11-28* against `deadpool` 0.13.1 and `deadpool-postgres` 0.14.2 (their sources): the pool has a size and the three timeouts above, and nothing for a minimum, an idle timeout or a lifetime. `Pool::retain` takes a predicate over each **idle** connection and its `Metrics` (`age()` since creation, `last_used()` since it last came back), so the task, every quarter of the shorter of the two timeouts (100 ms to 30 s; 30 s with a minimum alone), closes the idle connections past their lifetime, closes those idle for longer than `idleTimeoutMs` only while the pool keeps `minConnections`, and then opens connections up to the minimum. A connection that is checked out is never cut: it goes at the first pass after it has come back. The task ends at its next pass after the pool is closed. What it cannot do: close a connection that is in use, and make an idle timeout exact (it is the pass's grain); the minimum is opened in the background, so a pool is not warm before the first pass.

@@ -66,7 +66,7 @@ const contractPages = [...new Set(EXTENSION_INDEX_PAGES.flatMap((p) => readExten
 const extensionPages = [
   ...[...EXTENSION_INDEX_PAGES.map((p) => p.replace(/\.md$/, "")), ...contractPages].map((f) => page(`api/${f}`)),
   page(`api/${AGUI}`, "AG-UI binding"),
-  { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui#a2ui-generative-ui` },
+  { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui/a2ui-generative-ui#a2ui-generative-ui` },
 ];
 // Reference > Configuration: what an operator sets or a deployment must honour.
 const configurationPages = ["config", "client-version", "model-injector", "signup", "signup-hook", "kill-switch", "answer-reports", "limits", "api-keys", "metrics"].map((f) => page(`api/${f}`));

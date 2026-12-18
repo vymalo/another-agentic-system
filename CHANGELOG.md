@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.46.1](https://github.com/vymalo/another-agentic-system/compare/v0.46.0...v0.46.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **dev:** sign the summary run of the team-lead e2e ([#1122](https://github.com/vymalo/another-agentic-system/issues/1122)) ([8bf77b1](https://github.com/vymalo/another-agentic-system/commit/8bf77b14ee3e35b5352d144c23a729eeb0fb9766))
+
+
+### Refactoring
+
+* **tools:** add xtask and port the repository-rule checks ([#1119](https://github.com/vymalo/another-agentic-system/issues/1119)) ([8b36705](https://github.com/vymalo/another-agentic-system/commit/8b3670508943f905e023672e04eb3b55df1e5a6a))
+* **tools:** port the CI helper scripts to cargo xtask (group 1) ([#1121](https://github.com/vymalo/another-agentic-system/issues/1121)) ([bbcc520](https://github.com/vymalo/another-agentic-system/commit/bbcc52049d75468c2ba87aa0e84ced8b8ffb678f))
+* **tools:** port the CI plumbing scripts to cargo xtask (group 2) ([#1123](https://github.com/vymalo/another-agentic-system/issues/1123)) ([63cf4ee](https://github.com/vymalo/another-agentic-system/commit/63cf4ee7c8e92208b024d023f212b46766416a29))
+* **tools:** port the config and chart checks to cargo xtask (group 3) ([#1124](https://github.com/vymalo/another-agentic-system/issues/1124)) ([6f68cd1](https://github.com/vymalo/another-agentic-system/commit/6f68cd1ea2b70ba2478bd0e8e7ec92d71eeb6211))
+* **tools:** port the kagent and spike cluster scripts to cargo xtask (group 4) ([#1125](https://github.com/vymalo/another-agentic-system/issues/1125)) ([96026d7](https://github.com/vymalo/another-agentic-system/commit/96026d706a37deffb514673e975b98576ba7bfc8))
+
+
+### Documentation
+
+* **api:** cut the top-level API pages to 400 tokens or fewer ([#1127](https://github.com/vymalo/another-agentic-system/issues/1127)) ([eef6e27](https://github.com/vymalo/another-agentic-system/commit/eef6e2741bbb6e010ab6c907c1848ec72e6e7fd3))
+* datasheet cards for the README and the docs home page ([#1126](https://github.com/vymalo/another-agentic-system/issues/1126)) ([4feb5a9](https://github.com/vymalo/another-agentic-system/commit/4feb5a9d922481dfbe55b9db665009f237e24e06))
+* **roadmap:** a preview of a large thread file ([#1117](https://github.com/vymalo/another-agentic-system/issues/1117)) ([735580d](https://github.com/vymalo/another-agentic-system/commit/735580dfa8303eed5db289e1bc99482e5a3814c2))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-63cf4ee ([c0d3470](https://github.com/vymalo/another-agentic-system/commit/c0d34702863cb24d9f43d2a2c2c29b920d27dbea))
+* **deploy:** bump orchestrator to sha-6f68cd1 ([0964bfb](https://github.com/vymalo/another-agentic-system/commit/0964bfbe573648c5d85a145c29b4c4eb0ee79f66))
+* **deploy:** bump orchestrator to sha-8b36705 ([f9992bd](https://github.com/vymalo/another-agentic-system/commit/f9992bd97c9b97e79f4a63aa82e0f0be2c701133))
+* **deploy:** bump orchestrator to sha-96026d7 ([e686fca](https://github.com/vymalo/another-agentic-system/commit/e686fcaaf9e9ba0ab610407660785d3e88e7e122))
+* **deploy:** bump searxng-mcp to sha-63cf4ee ([b79f17e](https://github.com/vymalo/another-agentic-system/commit/b79f17e85934c587caa6c553ad105098c4fee8ea))
+* **deploy:** bump searxng-mcp to sha-bbcc520 ([4d283e2](https://github.com/vymalo/another-agentic-system/commit/4d283e22e32216fcdb17f05f5a1ca1bc1ff84904))
+* **deploy:** bump web to sha-39d523e ([f6221e5](https://github.com/vymalo/another-agentic-system/commit/f6221e5333c1e0a0b154d6cc2511a3a4e02806ef))
+* **deploy:** bump web to sha-63cf4ee ([348ac42](https://github.com/vymalo/another-agentic-system/commit/348ac428bf46ee1d6663b1bf98d4bb5ab878c217))
+* **deploy:** bump web to sha-6f68cd1 ([895b360](https://github.com/vymalo/another-agentic-system/commit/895b3607c6ab39267162ce4037e14ee2e0978e57))
+* **deploy:** bump web to sha-bbcc520 ([3ec0186](https://github.com/vymalo/another-agentic-system/commit/3ec01861e8927223c9a97cfa0302ae6ff23115a4))
+
 ## [0.46.0](https://github.com/vymalo/another-agentic-system/compare/v0.45.0...v0.46.0) (2026-12-16)
 
 

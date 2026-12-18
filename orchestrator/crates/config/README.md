@@ -81,7 +81,7 @@ closed shape.
 ## The `catalog` section
 
 `Catalog`, `CatalogApi` and `CatalogLink` are the optional `catalog` section ([ADR 0117](../../../docs/architecture/09-architecture-decisions.md),
-[`config.md`](../../../docs/api/config/agents.md#catalog)): the origin, the APIs, other catalogues and the cache age of
+[`config.md`](../../../docs/api/config/agents/steps-asks-models-tasks-ui-8.md#catalog)): the origin, the APIs, other catalogues and the cache age of
 `/.well-known/api-catalog`. This crate holds the shape. The rules that read a link (an operator path, credentials, a
 fragment) are `orch-api`'s, which the binary runs at start.
 

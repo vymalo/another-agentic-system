@@ -16,7 +16,7 @@ Start with [extensions](extensions.md), [`chat.cstack`](../../orchestrator/schem
 
 The list is in [extensions](extensions.md). Each is optional ([ADR 0008](../architecture/09-architecture-decisions.md)): an agent lists it in its card (read on every send) or gets plain A2A. URIs are `https://agents.vymalo.com/a2a/extensions/<name>/v1`.
 
-AG-UI [capabilities](agui/reading-a-shared-thread.md#capabilities-document) list each extension of a live card under `custom`.
+AG-UI [capabilities](agui/reading-a-shared-thread/capabilities-document.md#capabilities-document) list each extension of a live card under `custom`.
 
 ## Status icons
 

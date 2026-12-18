@@ -108,7 +108,7 @@ token's useful life. A new message carries a new token.
 The orchestrator reads the card on **every send**, never caches it, and fails closed: an unreadable card or a card
 without the URI gives the agent no grant. The extensions a live card lists are read into one closed set (thread
 tools, UI catalog, steps, mentions), and the AG-UI capabilities document lists each under `custom`, so the web can
-flag an agent before the person sends ([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document)).
+flag an agent before the person sends ([`agui.md`](agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)).
 
 ## More of this page
 
