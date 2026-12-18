@@ -50,7 +50,7 @@ agent. Base64url is the strict unpadded alphabet. An assertion is read from 30 s
 
 * `tests/vectors.rs` holds the **known-answer vectors**. A fixed seed, key, claims and time give an exact assertion and
   JWKS. Python (`cryptography` and `hmac`, 2026-12-10) computed them with no code shared with this crate. They are
-  written in [`docs/api/person-v1.md`](../../../docs/api/person-v1.md#known-answer-vectors).
+  written in [`docs/api/person-v1.md`](../../../docs/api/person-v1/vectors.md).
   The file also pins the pseudonym and refuses every header a forger could write. That covers `none`, `HS256`,
   another `typ`, extra members, a missing `kid` and a key outside the set.
   It checks the boundaries of the lifetime. It refuses claims that disagree or carry another member, even when signed.

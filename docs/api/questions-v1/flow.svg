@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" width="920" height="360" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="920" height="360" rx="6" fill="#f6f8fa"/>
+<line x1="160" y1="44" x2="160" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="284" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="160" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Client</text>
+<line x1="460" y1="44" x2="460" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="318" y="8" width="284" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="460" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="760" y1="44" x2="760" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="618" y="8" width="284" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="760" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent (lists questions/v1)</text>
+<line x1="460" y1="78" x2="758" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="610.0" y="73" text-anchor="middle" fill="#1f2328">SendStreamingMessage, A2A-Extensions: questions/v1</text>
+<line x1="760" y1="112" x2="462" y2="112" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="610.0" y="107" text-anchor="middle" fill="#1f2328">input-required: a text part and a data part (the set)</text>
+<path d="M460,138 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="494" y="150" fill="#1f2328">check the set, record questions_asked</text>
+<line x1="460" y1="180" x2="162" y2="180" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="310.0" y="175" text-anchor="middle" fill="#1f2328">RUN_FINISHED, interrupt with the set and its responseSchema</text>
+<path d="M160,206 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="194" y="218" fill="#1f2328">the person answers step by step, then Send</text>
+<line x1="160" y1="248" x2="458" y2="248" stroke="#444" marker-end="url(#a)"/>
+<text x="310.0" y="243" text-anchor="middle" fill="#1f2328">run with resume {answers}</text>
+<line x1="460" y1="282" x2="162" y2="282" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="310.0" y="277" text-anchor="middle" fill="#1f2328">422 {code} if a rule breaks: nothing written</text>
+<line x1="460" y1="316" x2="758" y2="316" stroke="#444" marker-end="url(#a)"/>
+<text x="610.0" y="311" text-anchor="middle" fill="#1f2328">record questions_answered; the answer data part and a text summary</text>
+</svg>

@@ -63,7 +63,7 @@ sequenceDiagram
 - `steer`: a message for the agent's running task;
 - `ask`: a request to an agent the person mentioned, for the job's agent.
 
-A `cancel`, a `verify`, an `ask`, a `title`, a `description` and a `suggestions` row are claimable whatever the thread's older delegations. A ninth, unordered kind, `notify`, is one push of one notification to one device ([ADR 0077](architecture/09-architecture-decisions.md), [the dispatcher](api/notifications-v1.md#the-dispatcher)). Its payload is two ids. Rows have the statuses below (`outbox.status`, `OutboxStatus`
+A `cancel`, a `verify`, an `ask`, a `title`, a `description` and a `suggestions` row are claimable whatever the thread's older delegations. A ninth, unordered kind, `notify`, is one push of one notification to one device ([ADR 0077](architecture/09-architecture-decisions.md), [the dispatcher](api/notifications-v1/dispatcher.md)). Its payload is two ids. Rows have the statuses below (`outbox.status`, `OutboxStatus`
 in `orch-ports`):
 
 ```mermaid

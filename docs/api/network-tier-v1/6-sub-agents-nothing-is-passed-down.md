@@ -43,7 +43,7 @@ shows the tier it was sent under. No screenshot yet: the web's own screens (`pnp
 - **A listed tier is a boundary of the agent's deployment, not a promise — and still not something the orchestrator can check.** The card lists only tiers the agent enforces (the owner's amendment of 2026-11-26), so a tier it cannot keep is never offered; what the orchestrator cannot see is an agent that lists the extension and works above its tier. What makes it a boundary is where the agent runs: [adam's way](#adams-way-a-sketch) puts the network between the agent's code
   and the world. A deployment that needs a boundary gives the agent's pods no route.
 - **A tier only narrows.** It never grants what the deployment's network policy, the credentials or the forge's own rules withheld. The metadata address and private ranges are refused at every tier.
-- **Only the person's message sets it** ([section 4](../network-tier-v1.md#4-the-message), rule 4). The MCP surface, webhooks and timers send none.
+- **Only the person's message sets it** ([section 4](../network-tier-v1/message.md#4-the-message), rule 4). The MCP surface, webhooks and timers send none.
 - **The servers a person attached to the thread are not governed.** They are called by the orchestrator, by the person's explicit choice ([ADR 0024](../../architecture/09-architecture-decisions.md)),
   not by the agent's code. Open question 78 asks whether `offline` should hide them.
 - **The echo is read as one of three words.** Anything else is dropped and counted, and never fails a task.

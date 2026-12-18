@@ -16,7 +16,7 @@ A variable is a **question of the `Choices` schema of the UI catalog, version 8*
 - every variable's `id` is unique among the variables (the catalog's rule) and is the name of its reference;
 - **every text a person reads is text a prompt may have**: `question`, `help`, an option's `label` and `description`, `yesLabel`, `noLabel`, `unit`,
   `fromLabel` and `toLabel` have **no control character at all** (a line break and a tab included) and no bidirectional control or separator
-  ([above](../prompts-v1.md#text-a-person-reads)); a `default` of a `text` or `longText` question has no bidirectional control or separator either. (A database that keeps
+  ([above](../prompts-v1/text.md)); a `default` of a `text` or `longText` question has no bidirectional control or separator either. (A database that keeps
   a variable as JSON cannot hold U+0000, so a store that accepted it would answer a retryable-looking 503 for what no retry can save.)
 
 `bad_variable` carries `at`: `variables.<i>` and, when a member is to blame, `.<member>` (an option: `variables.<i>.options.<j>` and `.<member>`). The
