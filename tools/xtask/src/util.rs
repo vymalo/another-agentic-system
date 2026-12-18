@@ -28,6 +28,99 @@ macro_rules! refuse {
 }
 pub(crate) use refuse;
 
+/// A child's exit code that the job passes on as its own (`--check` exits 78, a skipped check 77).
+/// `main` exits with it and prints nothing.
+#[derive(Debug)]
+pub struct Exit(pub i32);
+
+impl std::fmt::Display for Exit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "exit {}", self.0)
+    }
+}
+
+impl std::error::Error for Exit {}
+
+/// Passes a child's exit code on: `Ok` for 0, an [`Exit`] error for any other.
+pub fn pass_on(code: i32) -> Result<()> {
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(Exit(code).into())
+    }
+}
+
+/// The path of `prog` on `$PATH`, as `command -v` finds it.
+pub fn which(prog: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|d| d.join(prog))
+        .find(|p| is_executable(p))
+}
+
+/// A regular file with an execute bit (`[ -x file ]`).
+pub fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata()
+        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// A fresh temporary directory (`mktemp -d`) that is removed, read-only files and all, when it
+/// is dropped.
+pub struct TempDir(PathBuf);
+
+impl TempDir {
+    pub fn new(label: &str) -> Result<Self> {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "xtask-{label}-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+        Ok(Self(dir))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        chmod_tree(&self.0, 0o700, false);
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `chmod -R`: adds `bits` to the mode of everything under `dir`, and `dir` itself; `a+rX` is
+/// `chmod_tree(dir, 0o444, true)`, where the execute bits are added only to a directory or a
+/// file that has one already. Best effort.
+pub fn chmod_tree(dir: &Path, bits: u32, exec_if_x: bool) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return;
+    };
+    if meta.file_type().is_symlink() {
+        return;
+    }
+    let mode = meta.permissions().mode();
+    let mut add = bits;
+    if exec_if_x && (meta.is_dir() || mode & 0o111 != 0) {
+        add |= 0o111;
+    }
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode | add));
+    if meta.is_dir()
+        && let Ok(entries) = std::fs::read_dir(dir)
+    {
+        for e in entries.flatten() {
+            chmod_tree(&e.path(), bits, exec_if_x);
+        }
+    }
+}
+
 /// The repository root: `tools/xtask/../..`, fixed when xtask is built.
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

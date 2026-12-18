@@ -2,7 +2,7 @@ name: Update screens
 
 # Re-baselines the committed screenshots (web/e2e/__screens__) from the image that draws them, on demand.
 #
-# The set is only ever written by the `screens` target of web/Dockerfile (web/README.md, "screens-docker.sh"), and the
+# The set is only ever written by the `screens` target of web/Dockerfile (web/README.md, "cargo xtask ci screens"), and the
 # `screens` job of Web fails when the committed set differs from what that image draws by more than the bound (at most 0.05 % of a
 # still's pixels beyond 8/255, web/README.md). When the difference is a
 # deliberate visual change, or a new base image (a Chromium, a font), this workflow draws the set in the same image and
@@ -28,6 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Draw the screens in the image and select what changed
         # `update` draws the set in the image (its own Chromium and fonts), compares it with the committed one by the bound
         # (scripts/screens-compare.sh --list-failing, in the same image) and changes the committed tree by only the stills
@@ -36,7 +37,7 @@ jobs:
         env:
           SCREENS_REPORT: ${{ runner.temp }}/screens-report.txt
           SCREENS_KEEP: ${{ runner.temp }}/screens-drawn
-        run: sh web/scripts/screens-docker.sh update
+        run: cargo xtask ci screens update
       - name: Open a pull request with the set, when it changed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -91,7 +92,7 @@ jobs:
 
           It solves:
 
-          - Source of truth: https://github.com/vymalo/another-agentic-system/blob/main/web/README.md ("screens-docker.sh": the committed set is generated in the image and nowhere else)
+          - Source of truth: https://github.com/vymalo/another-agentic-system/blob/main/web/README.md ("cargo xtask ci screens": the committed set is generated in the image and nowhere else)
 
           ---
 
@@ -124,7 +125,7 @@ jobs:
           Commands run:
 
           \`\`\`bash
-          sh web/scripts/screens-docker.sh update   # in this workflow, in the image
+          cargo xtask ci screens update   # in this workflow, in the image
           \`\`\`
 
           Results:

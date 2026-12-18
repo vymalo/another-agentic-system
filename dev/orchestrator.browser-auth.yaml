@@ -1,12 +1,12 @@
 # browser-auth:begin
 # The configuration of the browser-auth stack (ADR 0054): dev/orchestrator.yaml, character for character, plus the two blocks between the
-# `browser-auth:begin` and `browser-auth:end` markers (dev/check-browser-auth-config.sh asserts that nothing else differs). dev/compose.browser-auth.yaml
+# `browser-auth:begin` and `browser-auth:end` markers (`cargo xtask check dev-config browser-auth` asserts that nothing else differs). dev/compose.browser-auth.yaml
 # mounts it in place of dev/orchestrator.yaml, so `docker compose --profile app up` is what it was until you ask for the override.
 #
 # Why a file of its own: `auth.dpop` and `auth.browser` are keys of an orchestrator that has ADR 0054 (the web is a public client of the issuer
 # and the orchestrator verifies DPoP proofs itself), and an orchestrator that has not refuses a key it does not know (exit 78). When the
 # orchestrator with them is the one every branch builds, move the two blocks below into dev/orchestrator.yaml, delete this file,
-# dev/check-browser-auth-config.sh and the `orchestrator` entry of dev/compose.browser-auth.yaml.
+# `cargo xtask check dev-config browser-auth` and the `orchestrator` entry of dev/compose.browser-auth.yaml.
 # browser-auth:end
 # The configuration of the compose `orchestrator` service and of the `split` profile's workers (ADR 0034,
 # docs/api/config.md; the schema is docs/api/config.schema.json). compose.yaml mounts it read-only at

@@ -112,16 +112,17 @@ jobs:
 
   # The committed screenshots (web/e2e/__screens__) are generated in the `screens` target of web/Dockerfile, never on a host: this
   # regenerates them there and fails when a still differs by more than the bound: at most 0.05 % of its pixels beyond 8/255, or a
-  # missing still or other dimensions (web/README.md "screens-docker.sh").
+  # missing still or other dimensions (web/README.md "cargo xtask ci screens").
   screens:
     needs: check
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Generate the screens in the image and compare
         env:
           SCREENS_KEEP: ${{ runner.temp }}/screens-generated
-        run: sh web/scripts/screens-docker.sh check
+        run: cargo xtask ci screens check
       # what the image drew, kept when the comparison fails, so the set is committed from the image and never by hand
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -138,11 +139,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - uses: docker/setup-buildx-action@v4
       - id: tag
         run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       # The static export served by Caddy (ADR 0047), tried as the chart runs it before anything is pushed: read-only, unprivileged,
-      # the shells of /threads/* and /s/*, the headers and the content security policy's two halves (web/tests/image-smoke.sh).
+      # the shells of /threads/* and /s/*, the headers and the content security policy's two halves (`cargo xtask ci web-image-smoke`).
       - name: Build the image to try it
         uses: docker/build-push-action@v7
         with:
@@ -160,9 +162,8 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=web
       - name: The image serves the export
-        run: sh web/tests/image-smoke.sh web:smoke
+        run: cargo xtask ci web-image-smoke web:smoke
       # A fixable HIGH or CRITICAL vulnerability fails this job (`cargo xtask ci scan-image`), and `image-push` needs it, so nothing is pushed.
-      - uses: ./.github/actions/xtask
       - name: Scan the image with Trivy
         timeout-minutes: 15
         run: |

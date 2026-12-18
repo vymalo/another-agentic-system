@@ -12,7 +12,7 @@
 #   * mock-platform   a WireMock stand-in for the platform's owner routes (`/v1/owners/{owner}/agents/{name}`, the contract of
 #                     another-agentic-platform's `docs/api/platform-api-v1.openapi.json`). It starts with no stub: dev/provisioner-e2e.sh adds
 #                     the ones of each person through WireMock's admin API (a state machine per person: absent, saving, ready, suspended, stuck).
-#   * orchestrator    dev/orchestrator.provisioner.yaml in place of dev/orchestrator.yaml (dev/check-provisioner-config.sh asserts that it is the
+#   * orchestrator    dev/orchestrator.provisioner.yaml in place of dev/orchestrator.yaml (`cargo xtask check dev-config provisioner` asserts that it is the
 #                     same file plus the marked `provisioner` blocks: the section itself and `auth.jwt.userClaim: sub`, so that a person is the
 #                     issuer's `sub`, the account their agent is charged to), dev/mcp-tokens.provisioner.yaml in place of
 #                     dev/mcp-tokens.yaml (the same token, its user named by `sub`), PROVISIONER_CLIENT_SECRET (the secret `provisioner.credentials.clientSecret`

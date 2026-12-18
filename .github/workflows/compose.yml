@@ -102,10 +102,10 @@ jobs:
           docker compose -f compose.yaml -f dev/compose.browser-auth.yaml --profile '*' config -q
           # the chat with the browser agent as a remote sub-agent (dev/compose.chat-browser.yaml; the Coder E2E workflow runs it)
           docker compose -f compose.yaml -f dev/compose.chat-browser.yaml --profile '*' config -q
-          sh dev/check-browser-auth-config.sh
+          cargo xtask check dev-config browser-auth
           # a person's own agent on the message path: a platform stand-in and an orchestrator with a `provisioner` section (dev/compose.provisioner.yaml; the Coder E2E workflow runs it)
           docker compose -f compose.yaml -f dev/compose.provisioner.yaml --profile '*' config -q
-          sh dev/check-provisioner-config.sh
+          cargo xtask check dev-config provisioner
           # the orchestrator beside a kagent 1.x agent on a kind cluster (dev/compose.kagent.yaml; the Kagent E2E workflow runs it)
           docker compose -f compose.yaml -f dev/compose.kagent.yaml --profile '*' config -q
       - name: The edge's Caddyfile parses without the browser-auth routes, and with them

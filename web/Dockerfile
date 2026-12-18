@@ -33,7 +33,7 @@ ARG NEXT_PUBLIC_SIGN_IN_PATH=""
 ARG NEXT_PUBLIC_BUILD_REVISION=""
 RUN pnpm build
 
-# The screenshots' generator (`web/scripts/screens-docker.sh`): the same base and the same locked dependencies as the build, plus the
+# The screenshots' generator (`cargo xtask ci screens`): the same base and the same locked dependencies as the build, plus the
 # Playwright browser and the fonts it installs, so the images of e2e/__screens__/ come from one environment and not from a host.
 # Not part of the runtime image: nothing below `runtime` copies from it.
 FROM base AS screens

@@ -10,7 +10,7 @@
 #
 # What it changes, and nothing else:
 #   * orchestrator   dev/orchestrator.browser-auth.yaml in place of dev/orchestrator.yaml: the same file plus `auth.dpop` and `auth.browser`
-#                    (dev/check-browser-auth-config.sh asserts that);
+#                    (`cargo xtask check dev-config browser-auth` asserts that);
 #   * edge           dev/browser-auth/edge.caddy, which dev/Caddyfile `import`s: the routes of the chart's edge with `auth.browser.enabled`;
 #   * mock-oidc      the CORS origins and redirect URIs of its public client `dev-web`, and dev/browser-auth mounted at /browser-auth, where
 #                    dev/browser-auth-e2e.sh runs the flow (the image has node; nothing is installed).

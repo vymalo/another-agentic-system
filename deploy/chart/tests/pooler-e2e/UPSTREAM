@@ -9,7 +9,7 @@
 #
 # NOTHING OF THE CLUSTER HALF HAS RUN where this was written (no kind, no container daemon): the first run of the job `pooler-e2e` is the proof or the disproof.
 # What was run is `shellcheck`, `dash -n`, `helm template` of every object the script applies, and the orchestrator binary built at the commit that has
-# `database.directUrl` (c777d29), whose `--print-config` read the rendered ConfigMap with the two `{ env }` references (deploy/chart/tests/print-config.sh).
+# `database.directUrl` (c777d29), whose `--print-config` read the rendered ConfigMap with the two `{ env }` references (`cargo xtask chart print-config`).
 #
 # VERIFIED 2026-10-28, from the sources named (anonymous requests through the sandbox's proxy; the module sources READ, not run):
 #
