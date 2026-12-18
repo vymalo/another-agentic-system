@@ -1,7 +1,0 @@
-# Locale, model pick and commands
-
-**Locale** ([ADR 0085](../../../architecture/09-architecture-decisions.md), [`locale-v1.md`](../../locale-v1.md); built on both sides). The web sends the page's own tag in `forwardedProps["vymalo.locale"]`. It is a BCP 47 tag checked before anything is written (**400**) and sent to an agent whose live card lists `locale/v1`. It is a hint: not on `TEXT_MESSAGE_START`, no activity, but the log records it on the `user_message`, so an export shows it ([locale](../locale/locale.md#locale)).
-
-**Model pick** ([ADR 0086](../../../architecture/09-architecture-decisions.md), [`model-pick-v1.md`](../../model-pick-v1.md); the orchestrator's side built). adam lists `model-pick/v1` when the deployment's profiles (`MODEL_ALIASES_FILE`) name models (*verified 2026-11-27*). `forwardedProps["vymalo.model"]` and `["vymalo.reasoningEffort"]` are checked against the agent's live card before anything is written: **422** `model_not_offered` or `reasoning_not_offered` with `offered`, not a hint ([model pick](../locale/locale-3.md#model-pick)).
-
-**Commands** ([ADR 0079](../../../architecture/09-architecture-decisions.md), [`commands-v1.md`](../../commands-v1.md)): the capabilities document's `custom[<commands/v1 URI>] = {commands: [{name, description, argumentHint?}]}` while the live card lists the extension well formed. There is no inbound member: a command is the message's **text** (`/name <arguments>`), which the orchestrator logs and sends as it stands ([commands](../locale/commands.md#commands)).

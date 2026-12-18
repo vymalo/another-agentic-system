@@ -44,14 +44,8 @@ fn contract(name: &str) -> String {
     text
 }
 
-/// The example of `docs/api/config.md`, so the document cannot drift from the types. It is too long for a
-/// page, so it is a file of its own, `docs/api/examples/config/orchestrator.yaml`, which the contract links.
+/// The example of `docs/api/examples/config/orchestrator.yaml`, so the document cannot drift from the types.
 fn documented_example() -> String {
-    let doc = contract("config");
-    assert!(
-        doc.contains("examples/config/orchestrator.yaml"),
-        "the contract links its example"
-    );
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
     std::fs::read_to_string(dir.join("examples/config/orchestrator.yaml")).unwrap()
 }

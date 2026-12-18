@@ -1,4 +1,0 @@
-# What is built
-
-- **The wire types** (`orch-agui-proto`) and **both directions of the mapping** as pure code (`orch-agui-projection`), tested against the vendored schema and the reference client.
-- **Three routes** (`orch-surface-agui`): the **run route** `POST /agui/agents/{agentId}` ([run binding](../run-binding/run-binding.md#run-binding)), the **connect stream** `GET /agui/threads/{threadId}/connect` ([connect binding](../connect-binding/connect-binding.md#connect-binding)) and the **capabilities document** `GET /agui/agents/{agentId}/capabilities` ([capabilities](../reading-a-shared-thread/capabilities-document.md#capabilities-document)). All are tested end to end; the connect stream also with a replica killed under it. They are operations of [`chat.cstack`](../../../../orchestrator/schema/chat.cstack) ([the contract](contract.md)).

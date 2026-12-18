@@ -1,7 +1,0 @@
-# The parts by feature
-
-- Verification: [Verification (the gate)](../verification-the-gate/verification-the-gate.md#verification-the-gate), [Nested steps](../the-agent-s-checks-artifact/the-verifier-as-a-subagent-5.md#nested-steps)
-- Subagents: [Asked agents as subagents](../asked-agents-as-subagents/asked-agents-as-subagents.md#asked-agents-as-subagents), [Child sessions as subagents](../asked-agents-as-subagents/child-sessions-as-subagents.md#child-sessions-as-subagents)
-- Sessions: [A person starts, sends and closes a session](../a-person-starts-sends-and-closes-a-session/a-person-starts-sends-and-closes-a-session.md#a-person-starts-sends-and-closes-a-session), [Token usage](../a-person-starts-sends-and-closes-a-session/token-usage.md#token-usage), [Titles](../a-person-starts-sends-and-closes-a-session/titles.md#titles), [Descriptions](../a-person-starts-sends-and-closes-a-session/descriptions.md#descriptions), [Suggestions](../suggestions/suggestions.md#suggestions)
-- Thread features: [Attaching MCP servers](../suggestions/suggestions-3.md#attaching-mcp-servers), [Forks](../forks/forks.md#forks), [Mentions](../forks/mentions.md#mentions), [Access tier](../forks/mentions-3.md#access-tier)
-- Extensions: [Locale](../locale/locale.md#locale), [Model pick](../locale/locale-3.md#model-pick), [Commands](../locale/commands.md#commands), [The UI catalog](../locale/commands-3.md#the-ui-catalog), [Chat contract of an application client](../locale/chat-contract-of-an-application-client.md#chat-contract-of-an-application-client)
