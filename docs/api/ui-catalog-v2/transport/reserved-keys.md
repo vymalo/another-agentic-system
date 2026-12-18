@@ -1,0 +1,3 @@
+# Why the orchestrator refuses the reserved keys
+
+The rules on `@` keys, top-level `anyOf` or `oneOf`, `allowedParents` or `allowedChildren` and a `Surface` component are enforced in `orchestrator/crates/core/src/ui_catalog.rs` (`check_envelope`, `check_reserved_keys`). A top-level `anyOf`, `oneOf` or a `Surface` component fails A2UI's `catalog_definition.json`; an `@` key takes a name A2UI v1.0 reserves. A2UI v1.0 allows the composition rules; [ADR 0075](../../../architecture/09-architecture-decisions.md), decision 5, refuses them here because the web applies none. The `@` rule reads any object key under a component, at any depth, as `$ref` is.

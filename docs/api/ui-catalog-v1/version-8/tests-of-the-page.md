@@ -1,0 +1,3 @@
+# Tests of the page
+
+A test reads this page and ties its numbers to the code: 4 ids to a question, 8 to a form, 200 characters of a note, the seven components, the 0.8 s and 5 s of the announcer, and which components write `weight`. The web's tests run these vectors through the validator (`prepareSurface`) and its checklist reading, the `copies` through the functions that place and pin a plan, compare the page's schemas with `catalog.json`, and **take version 8's additions from the catalog and recompute version 7's digest** (`sha256:6df9a37d0ae6fa53b8d22145dc1b5674b6d3f228d1c1b83b2ec640d7b3093d49`), so the page cannot say what the code does not, nor the code add what the page does not say.

@@ -27,7 +27,7 @@ This page is part of [A2A extension: thread tools (v1)](../thread-tools-v1.md).
   `error` that says why; the dispatcher cancels their tasks and the task the form parked, once the ask is recorded. A question in words, with no interface, is the asking agent's to answer as
   before. **The ask is sent a forms catalog derived from the job's** (*2026-10-17, third note of ADR 0026*: the `Choices` of
   the thread's current catalog alone, under `<catalog id>/forms`, with the thread's version and a digest of its own,
-  [`ui-catalog-v1.md`](../ui-catalog-v1/4-in-the-log/the-forms-catalog-of-an-ask.md#the-forms-catalog-of-an-ask); derived at every send, never recorded; only to an agent
+  [`ui-catalog-v1.md`](../ui-catalog-v1/transport/forms-catalog.md); derived at every send, never recorded; only to an agent
   whose card lists `ui-catalog/v1`, and inline only to one that accepts inline catalogs, any other getting a reference it cannot
   resolve; none when the thread has no catalog or its catalog has no `Choices`), so an asked agent that asks the person
   something **with choices** (adam-coder's consent is one) draws a form and the ask ends with `form`, and can draw nothing

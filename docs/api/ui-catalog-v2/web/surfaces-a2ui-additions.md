@@ -1,0 +1,3 @@
+# 8. What A2UI v1.0 adds to the web's checks
+
+What A2UI v1.0 adds (ADR 0075, decision 6): every message's `version` is `"1.0"`; bindings are `{"@path": …}` and calls `{"@call": …}`, with a plain `path` in ChildList templates; `@accessibility`, `@checks`, `@catalogId` and `@metadata` only at a component's root, a single-`@` key refused elsewhere; a `TextField` without `value` refused; `theme` on `createSurface` refused; `components` and `dataModel` inline in `createSurface` read; a second `createSurface` for a live `surfaceId` refused; an `updateDataModel` without `value` refused, `null` deleting; `callRendererFunction` and `agentFunctionResponse` refused as unknown operations. The limits and ADR 0013's rules 1 to 7 stand.

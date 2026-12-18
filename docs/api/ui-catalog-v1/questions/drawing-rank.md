@@ -1,0 +1,7 @@
+# Drawing rank, and accessibility of every control
+
+| Kind | Control | Must |
+|---|---|---|
+| `rank` | an ordered list; each item has **Move up** and **Move down** buttons named with the item ("Move Beta up") | work fully by keyboard without drag and drop (drag may be extra); say the new place after each move ("Beta, 1 of 3"); a button that cannot move says so in the polite status line ("Cost is already first"), keeps the focus, and a repeated message differs so it is announced again; the focus stays on the used button; a required rank is not answered until the person moved an item or pressed **Keep this order**, **with or without a `default` and on a second ask too**; when optional, **Clear answer** |
+
+Every control has an accessible name (the question's words, "(optional)" when not required; for a group, its legend); `help` is its description; **a required question without an answer says what it needs, in words linked to the control** ("Choose yes or no", "Enter a number", "Move an item, or keep the order, to answer"); a button that holds the form back stays keyboard-reachable and says why (`aria-disabled`); a list is `role="list"`; an error is words, never colour alone; a target is at least 44 CSS pixels. The chat shows the answer as the person's own with the labels they saw (`Delete it`, `250.5 EUR`, `7`, the day in the viewer's locale, a rank as a numbered list); a skipped question says "No answer".
