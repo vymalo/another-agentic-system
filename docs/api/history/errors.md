@@ -12,6 +12,6 @@ Part of [thread history pages](../history.md).
 | 429 | public route: too many requests for the link or for all links (`Retry-After`), or the link's stream permits are taken (`code: too_many_streams`) |
 | 503 | the store is unavailable (`Retry-After`) |
 
-The public route holds one of the link's stream permits while it folds, as an open connect does (5 per link, 50 in all by default). A request there costs one limiter token and a full fold, and the permit bounds how many folds run at once. A 404 costs the shared bucket more, as for every public route.
+The public route holds one of the link's stream permits while it folds, as an open connect does. The default is 5 per link and 50 in all. A request there costs one limiter token and a full fold, and the permit bounds how many folds run at once. A 404 costs the shared bucket more, as for every public route.
 
 [Configuration](configuration.md).

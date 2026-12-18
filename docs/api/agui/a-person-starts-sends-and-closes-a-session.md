@@ -90,7 +90,7 @@ stateDiagram-v2
   sub-agent step's `sub-step-<seq>` or an ask's `sub-ask-<n>`. Otherwise it goes under the agent's invocation, else the run. Labels and
   numbers only.
 - **`vymalo.usage_total`.** One per `model_usage_total`, the same way: `value` is `{job, agent, task, path?, totals, sandbox?, by, at}`.
-  `sandbox` is the time the run's commands used in the environment they ran in ([`usage-v1.md`](../usage-v1/5-the-sandbox.md#5-the-sandbox)): present only when
+  `sandbox` is the time the run's commands used in the environment they ran in ([`usage-v1.md`](../usage-v1/5-the-sandbox.md)): present only when
   the agent sent a valid one, `{environment}` alone when nothing was measured (not a zero), and **never part of the run's `usage`**: AG-UI's
   `TokenUsage` has no member for it, so `RUN_FINISHED.usage` is the tokens alone. A client that does not know it loses nothing.
   An asked agent's totals are said under its `sub-ask-<n>`: **an ask's sub-run carries its own usage**, as AG-UI says of an agent
