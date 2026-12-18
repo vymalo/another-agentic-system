@@ -898,6 +898,7 @@ mod tests {
             created_at: Timestamp::from_second(1_790_000_000).unwrap(),
             updated_at: Timestamp::from_second(1_790_000_100).unwrap(),
             temporary: false,
+            main: false,
         };
         let view =
             serde_json::to_value(reader_thread(&record, Visibility::Public, false, None)).unwrap();
@@ -946,6 +947,7 @@ mod tests {
             created_at: at,
             updated_at: at,
             temporary: false,
+            main: false,
         };
         let plain =
             serde_json::to_value(reader_thread(&record, Visibility::Public, false, None)).unwrap();
@@ -995,6 +997,7 @@ mod tests {
             created_at: at,
             updated_at: at,
             temporary: false,
+            main: false,
         };
         let arranged = ThreadRecord {
             pinned_at: Some(at),

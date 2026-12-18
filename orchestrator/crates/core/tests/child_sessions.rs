@@ -1070,6 +1070,7 @@ fn a_child_thread_says_its_parent_its_session_and_what_the_helper_is() {
         created_at: "2026-11-18T10:00:00Z".parse().unwrap(),
         updated_at: "2026-11-18T10:00:00Z".parse().unwrap(),
         temporary: false,
+        main: false,
     };
     let wire = serde_json::to_value(&record).unwrap();
     assert_eq!(
