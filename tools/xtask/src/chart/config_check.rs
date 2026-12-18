@@ -10,7 +10,7 @@
 //!     ORCH_BIN=./orchestrator/target/debug/orchestrator cargo xtask chart config-check
 //!
 //! The default render is checked first, then one render per feature in `CASES` that the default
-//! leaves off (the GitHub link on each lease backend); every render must pass.
+//! leaves off (the GitHub link on each lease backend, the lease Redis CA, and `person`); every render must pass.
 //!
 //! Needs helm and the binary (`cargo build -p orchestrator`); it exits 77 without either, so a
 //! workflow without a Rust toolchain skips it rather than fails.
@@ -25,7 +25,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 8] = [
+const SECRETS: [(&str, &str); 13] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -58,6 +58,26 @@ const SECRETS: [(&str, &str); 8] = [
         "orchestrator/links-github-lease-redis-url",
         "redis://check:check@redis.example.invalid:6379/0\n",
     ),
+    (
+        "orchestrator/person-subject-key",
+        "check-person-subject-key-0123456789abcdef\n",
+    ),
+    (
+        "orchestrator/person-signing-k1",
+        "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
+    ),
+    (
+        "orchestrator/person-signing-k0",
+        "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEICAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/\n-----END PRIVATE KEY-----\n",
+    ),
+    (
+        "orchestrator/person-lease-coder",
+        "check-person-lease-coder-0123456789abcdef\n",
+    ),
+    (
+        "lease-redis-ca/ca.pem",
+        "-----BEGIN CERTIFICATE-----\nY2hlY2stZHVtbXktY2E=\n-----END CERTIFICATE-----\n",
+    ),
 ];
 
 /// One render of the chart: the default one, then one per feature that the default leaves off.
@@ -69,7 +89,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 4] = [
+const CASES: [Case; 6] = [
     Case {
         name: "default",
         values: &[],
@@ -92,6 +112,21 @@ const CASES: [Case; 4] = [
             "orchestrator.links.github.leaseRateLimit.backend=redis",
             "orchestrator.links.github.leaseRateLimit.redis.urlProperty=lease_redis_url",
             "orchestrator.links.github.leaseRateLimit.redis.prefix=lease:",
+        ],
+    },
+    Case {
+        name: "links.github and person on",
+        values: &["links-github.values.yaml", "person.values.yaml"],
+        sets: &[],
+    },
+    Case {
+        name: "links.github on, redis backend with a CA ConfigMap",
+        values: &["links-github.values.yaml"],
+        sets: &[
+            "orchestrator.links.github.leaseRateLimit.backend=redis",
+            "orchestrator.links.github.leaseRateLimit.redis.urlProperty=lease_redis_url",
+            "orchestrator.links.github.leaseRateLimit.redis.prefix=lease:",
+            "orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name=lease-redis-ca",
         ],
     },
 ];
@@ -174,7 +209,8 @@ fn check_case(bin: &str, chart: &Path, dir: &Path, case: &Case) -> Result<()> {
     let config = localize(&config, &secrets);
     // A path the rewrite did not know is a key this check must learn: fail loudly rather than let
     // `--check` fail on a missing file the chart would mount.
-    let left = foreign_file_refs(&config, &dir.to_string_lossy());
+    let mut left = foreign_file_refs(&config, &dir.to_string_lossy());
+    left.extend(foreign_ca_files(&config, &dir.to_string_lossy()));
     if !left.is_empty() {
         println!("FAIL the rendered configuration names a file this check does not provide:");
         println!("{}", left.join("\n"));
@@ -220,6 +256,11 @@ fn localize(config: &str, secrets: &Path) -> String {
             &format!("{{ file: /run/secrets/{rel} }}"),
             &format!("{{ file: {} }}", secrets.join(rel).display()),
         );
+        // A mounted CA is a `caFile: "<path>"`, not a `{ file }` reference.
+        out = out.replace(
+            &format!("caFile: \"/run/secrets/{rel}\""),
+            &format!("caFile: \"{}\"", secrets.join(rel).display()),
+        );
     }
     out
 }
@@ -240,6 +281,16 @@ fn foreign_file_refs(config: &str, tmp: &str) -> Vec<String> {
         }
     }
     found
+}
+
+/// The `caFile: "..."` lines whose path is not under `tmp`: a mounted CA this check does not provide.
+fn foreign_ca_files(config: &str, tmp: &str) -> Vec<String> {
+    config
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("caFile:") && !l.contains(tmp))
+        .map(str::to_string)
+        .collect()
 }
 
 #[cfg(test)]
@@ -268,6 +319,18 @@ mod tests {
     fn the_feature_secret_files_are_moved_too() {
         let config = "a: { file: /run/secrets/orchestrator/links-github-client-secret }\nb: { file: /run/secrets/orchestrator/links-github-lease-redis-url }\n";
         assert!(foreign_file_refs(&localize(config, Path::new("/t/s")), "/t").is_empty());
+    }
+
+    #[test]
+    fn a_mounted_ca_and_the_person_keys_are_moved_too() {
+        let config = "caFile: \"/run/secrets/lease-redis-ca/ca.pem\"\nk: { file: /run/secrets/orchestrator/person-subject-key }\ns: { file: /run/secrets/orchestrator/person-signing-k1 }\nl: { file: /run/secrets/orchestrator/person-lease-coder }\n";
+        let got = localize(config, Path::new("/t/s"));
+        assert!(foreign_file_refs(&got, "/t").is_empty());
+        assert!(foreign_ca_files(&got, "/t").is_empty());
+        assert_eq!(
+            foreign_ca_files(config, "/t"),
+            ["caFile: \"/run/secrets/lease-redis-ca/ca.pem\""]
+        );
     }
 
     #[test]
