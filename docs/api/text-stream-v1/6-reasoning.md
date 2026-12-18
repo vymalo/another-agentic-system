@@ -2,7 +2,7 @@
 
 Part of [text stream (v1)](../text-stream-v1.md).
 
-A model in thinking mode writes its reasoning before its answer ([ADR 0044](../../architecture/09-architecture-decisions.md), agent side adam-rs ADR 0020). An agent that lists this extension can send it as chunks of its own stream. The shape is that of [section 3](../text-stream-v1.md#3-chunks), with one more metadata member:
+A model in thinking mode writes its reasoning before its answer ([ADR 0044](../../architecture/09-architecture-decisions.md), agent side adam-rs ADR 0020). An agent that lists this extension can send it as chunks of its own stream. The shape is that of [section 3](chunks.md), with one more metadata member:
 
 ```json
 {"taskId": "task-1", "contextId": "ctx-1",

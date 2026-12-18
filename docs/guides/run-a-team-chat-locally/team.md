@@ -8,7 +8,7 @@ Part of [Run a team chat locally](../run-a-team-chat-locally.md). Three agents, 
 | `writer` | a draft | `@reviewer Check the draft for tone and accuracy.` |
 | `reviewer` | a review | `[checkpoint: The notes are ready to publish. Please confirm.]` |
 
-The mock does not hand off or pause; it only writes those lines and the orchestrator does the rest. A last line `@name` is [a hand-off](../../api/team-handoffs-v1.md#writing-a-hand-off); `[checkpoint: ...]` is [a checkpoint](../../api/team-checkpoints-v1.md#asking-for-a-checkpoint).
+The mock does not hand off or pause; it only writes those lines and the orchestrator does the rest. A last line `@name` is [a hand-off](../../api/team-handoffs-v1.md#writing-a-hand-off); `[checkpoint: ...]` is [a checkpoint](../../api/team-checkpoints-v1/asking.md).
 
 ## Run the script
 
