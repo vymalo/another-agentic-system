@@ -6,7 +6,7 @@ name. It is a thin layer over the public `adam-leaf` and `adam-cose-stream` crat
 
 | Item | What |
 |---|---|
-| `LeafConfig` | where the leaf comes from: `None` (the default), `Issuer { url, audience, token_path }` or `Files { chain, key }`. Built by the binary from `leaf` of the configuration file ([reference](../../../docs/api/config/agents.md#leaf)) |
+| `LeafConfig` | where the leaf comes from: `None` (the default), `Issuer { url, audience, token_path }` or `Files { chain, key }`. Built by the binary from `leaf` of the configuration file ([reference](../../../docs/api/config/agents/leaf.md#leaf)) |
 | `Signing::start(&LeafConfig)` | the holder, started: it asks the source at once, then at two thirds of each leaf's life with a new key and a backoff after a failure, for as long as the runtime lives. `None` for `LeafConfig::None`. Must run inside a tokio runtime |
 | `Signing::ready()` | true while a leaf is held and has not ended. The binary's `/readyz` follows it (`App::set_leaf_probe`) |
 | `Signing::signer()` | a `CallSigner` over the current leaf, or `LeafError::NoLeaf` before the first leaf and `LeafError::Expired` after the last one ended |

@@ -35,7 +35,7 @@ chunks of **its own stream**, in the shape of [section 3](../text-stream-v1.md#3
   **32 KiB**; a longer reasoning is cut at a character and `truncated: true` says so, and so does one whose piece was lost or whose
   agent gave up. A stream whose first chunk (offset 0) the orchestrator did not see (a resubscribe after a drop) is relayed and
   **not** logged, and so is one that says nothing but blanks. In AG-UI it is the five `REASONING_*` events of
-  [Reasoning](../agui/reasoning.md#reasoning), not `TEXT_MESSAGE_*`.
+  [Reasoning](../agui/reasoning/outbound-log-event--ag-ui-continued.md#reasoning), not `TEXT_MESSAGE_*`.
 - **Version skew.** A reader that does not know `kind` (the orchestrator before ADR 0044, or another client of this extension)
   reads a reasoning chunk as a chunk of a reply that nobody ever states, and may show it as the reply being written. **Deploy the
   orchestrator that reads `kind` first, the agents that send it after.** A reader that knows `kind` but gets a kind it does not

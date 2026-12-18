@@ -83,7 +83,7 @@ The agent lists the extension in `capabilities.extensions`:
 
 The orchestrator reads the card on **every send** (never cached) and fails closed: the extension is used when the URI is
 listed exactly (no other version, no trailing slash, no other case). It carries no `params`. The AG-UI capabilities
-document lists the URI under `custom`, so the composer can warn before sending ([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document)).
+document lists the URI under `custom`, so the composer can warn before sending ([`agui.md`](agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)).
 
 ## 2. A mention
 
@@ -115,7 +115,7 @@ the Language Server Protocol, for the same reason ([verified](mentions-v1/4-what
 ## 3. Where a mention enters, and what is checked
 
 The web sends, on the run that carries the user message (AG-UI,
-[`agui.md`](agui/reasoning.md#inbound-ag-ui--core-input), [Mentions](agui/forks.md#mentions)):
+[`agui.md`](agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input), [Mentions](agui/forks/mentions.md#mentions)):
 `forwardedProps["vymalo.mentions"] = [reference, …]`. Before **anything** is written the orchestrator checks:
 
 | Check | Refused as |

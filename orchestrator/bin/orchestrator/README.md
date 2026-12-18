@@ -53,7 +53,7 @@ with its own leaf (`leaf`, ADR 0126). With no leaf source it makes no call and s
 
 ## The orchestrator's own leaf
 
-`leaf.source` is `none` (the default), `issuer` or `files` ([the reference](../../../docs/api/config/agents.md#leaf)). `main` first
+`leaf.source` is `none` (the default), `issuer` or `files` ([the reference](../../../docs/api/config/agents/leaf.md#leaf)). `main` first
 makes the process undumpable (`PR_SET_DUMPABLE` 0 on Linux). Then `orch-leaf` asks the source for a leaf of kind `orchestrator`. It
 renews the leaf at two thirds of its life, with a new key. The key stays in memory. With a source, `/readyz` is 503 until the first
 leaf arrives and after the last one ended.
@@ -61,7 +61,7 @@ leaf arrives and after the last one ended.
 ## The agents' listener
 
 With `server.agentListener` the process binds a second port that serves the thread tools and nothing else
-([ADR 0122](../../../docs/architecture/09-architecture-decisions.md), [the reference](../../../docs/api/config/the-internal-listener-the-run-routes.md#the-agents-listener)),
+([ADR 0122](../../../docs/architecture/09-architecture-decisions.md), [the reference](../../../docs/api/config/the-internal-listener-the-run-routes/the-internal-listener-the-run-routes-6.md#the-agents-listener)),
 and `server.listen` stops serving them. Only a process that serves routes binds it, and it drains with the control plane.
 The log line `the agents' listener serves the thread tools` carries its `addr`. `tests/agent_listener.rs` holds it. A file
 in an edge mode with the thread tools and no such listener exits 78. So does a file with `auth.edge`. Against a database,

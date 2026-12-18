@@ -168,7 +168,7 @@ message, and nothing here stops an agent from quoting a link in its reply.
 ### The request
 
 The run that carries the message names the files in `forwardedProps`, as the other members of a message do
-([`agui.md`](../agui/reasoning.md#inbound-ag-ui--core-input)):
+([`agui.md`](../agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input)):
 
 ```json
 {"vymalo.attachments": [{"sha256": "<64 lower-case hex digits>"}]}
