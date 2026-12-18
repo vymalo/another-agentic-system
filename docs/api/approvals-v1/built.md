@@ -13,4 +13,4 @@ Part of [A2A extension: approvals (v1)](../approvals-v1.md).
 | Readers, forks, titles | A shared-thread reader sees both kinds inert (the owner's alone). A fork copies neither; no title is made from them. |
 | A2A, the run API, the web card | Not built. An answer sent to an A2A agent is refused (`Unsupported`). |
 
-**Not decided here:** how a cloud agent (A2A) lists and answers approvals, the run API, the web card, an answer by a permission mode, and a helper's ask shown by the helper's name.
+**Not decided here:** how a cloud agent (A2A) lists and answers approvals, the run API and the web card. Also an answer by a permission mode, and a helper's ask shown by the helper's name.

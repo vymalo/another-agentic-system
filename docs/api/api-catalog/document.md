@@ -22,4 +22,4 @@ Every relation is an array, even for one target (RFC 9264 section 4.2.2). A targ
 
 **Authentication.** Not in the catalogue: a caller reads it from the API's documentation and the `401`. The catalogue is public: links, never data.
 
-**What it lists.** Only APIs a caller reaches at this origin. The load check refuses a link with a path segment `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator`, a link with credentials or a fragment, and an anchor with a query.
+**What it lists.** Only APIs a caller reaches at this origin. The load check refuses a link with a path segment `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator`. It also refuses a link with credentials or a fragment, and an anchor with a query.

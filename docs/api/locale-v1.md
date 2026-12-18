@@ -1,7 +1,7 @@
 # A2A extension: locale (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/locale/v1`
-- **Status:** ✅ built · built on every side: the orchestrator, the web (it sends the tag the page is drawn in) and adam (it lists the extension whenever `DEFAULT_LOCALE` is set). The owner's rule: the agent answers in the interface's language by default, then the person's.
+- **Status:** ✅ built · built on every side. The orchestrator checks the tag. The web sends the tag the page is drawn in. adam lists the extension whenever `DEFAULT_LOCALE` is set. The owner's rule: the agent answers in the interface's language by default, then the person's.
 - **Decided in:** [ADR 0085](../architecture/09-architecture-decisions.md), [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that write in more than one language.
 

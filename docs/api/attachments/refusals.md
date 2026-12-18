@@ -14,4 +14,4 @@ Part of [Attachments (v1)](../attachments.md). Each message leads with the `code
 | 503 | `attachments_unavailable` | No artifact store (`artifacts.store` unset). |
 | 503 | none | The store failed, with `Retry-After`: send the bytes again. |
 
-**Nothing is stored before every check passes.** The size is held in order: a `Content-Length` over the cap is refused before the body is read; a body without a length is read up to the cap, and the chunk that would pass it is refused (a body that lies is cut, never buffered whole); then the application checks the bytes again before calling the store.
+**Nothing is stored before every check passes.** The size is held in order. A `Content-Length` over the cap is refused before the body is read. A body without a length is read up to the cap. The chunk that would pass it is refused, so a body that lies is cut, never buffered whole. Then the application checks the bytes again before calling the store.

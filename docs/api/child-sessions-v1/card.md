@@ -25,4 +25,4 @@ Part of [A2A extension: child sessions (v1)](../child-sessions-v1.md).
 
 The card is read on every send, never cached. The extension is used only when the URI matches exactly and `params` are well formed (a `maxOpen` above 256 is not). Unknown members are ignored.
 
-The agent has two limits it keeps off the card: rounds **working** at once in one parent context (adam-rs: 4, at most `maxOpen`) and rounds of one session (adam-rs: 20). A round that only closes counts toward neither. Clients learn them from [the refusals](6-closing-a-session.md#7-refusals).
+The agent keeps two limits off the card. One is rounds **working** at once in one parent context (adam-rs: 4, at most `maxOpen`). The other is rounds of one session (adam-rs: 20). A round that only closes counts toward neither. Clients learn them from [the refusals](6-closing-a-session.md#7-refusals).

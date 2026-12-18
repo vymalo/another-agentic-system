@@ -17,6 +17,6 @@ The web sends `forwardedProps["vymalo.mentions"]` on the run that carries the me
 | No reference names the thread's own agent | **422** "an agent cannot be mentioned in its own thread" |
 | The registry cannot answer | **503**, retryable; nothing is written |
 
-Checks run in table order, except that **roles are asked before the registry**: a role limited to some agents is told "you may not use" for any id outside them and learns nothing of what the registry lists. An id that cannot be an agent's (`^[a-z0-9][a-z0-9-]{0,62}$`) is unknown unasked. A run with **no message** checks the shape (400) and ignores the references. `agent.invoke` is checked again at `ask_agent`.
+Checks run in table order, except that **roles are asked before the registry**. A role limited to some agents is told "you may not use" for any id outside them, and learns nothing of what the registry lists. An id that cannot be an agent's (`^[a-z0-9][a-z0-9-]{0,62}$`) is unknown unasked. A run with **no message** checks the shape (400) and ignores the references. `agent.invoke` is checked again at `ask_agent`.
 
 [The mentioned set](mentioned-set.md).

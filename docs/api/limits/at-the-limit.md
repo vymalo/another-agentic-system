@@ -12,6 +12,6 @@ Part of [Limits](../limits.md). Every check runs before anything is written and 
 
 A 429 `over_limit` carries `limit`, `inUse` and `max`. The `limit` names: `runs_at_once`, `messages_per_minute`, `_hour`, `_day`, `tokens_per_month`, `threads`, `file_storage_bytes`. A job with no room never fails: nothing was written, and the message works once a slot frees.
 
-`pause` defers only a message that starts a run. A message to a run already queued or working, a Stop & send, a click on a card and a fork cannot wait: `pause` refuses them as `refuse` does.
+`pause` defers only a message that starts a run. Some messages cannot wait, so `pause` refuses them as `refuse` does. They are a message to a run already queued or working, a Stop & send, a click on a card and a fork.
 
 A store that cannot answer refuses the person (503 `limits_unavailable`, `Retry-After: 5`). It never lets someone through unchecked.

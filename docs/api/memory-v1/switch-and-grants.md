@@ -9,6 +9,6 @@ An agent gets a memory tool only when two things hold:
 
 ![Who can call a memory tool](switch.svg)
 
-The tools are listed in `tools/list` **only** to a thread's **main caller**, only while the thread's switch is `on`, and only for an agent holding the grant for that tool: `memory_read` needs `read`; `memory_save` and `memory_forget` need `write`. A tool that is not listed is `unknown tool`, like any unlisted name.
+A tool is listed in `tools/list` **only** when all three hold. The caller is the thread's **main caller**. The thread's switch is `on`. The agent holds the grant for that tool: `memory_read` needs `read`; `memory_save` and `memory_forget` need `write`. A tool that is not listed is `unknown tool`, like any unlisted name.
 
-**No tool is listed to a child session** or an asked agent (`ask:<n>`): a helper does not write into the memory of the thread that spawned it ([ADR 0072](../../architecture/09-architecture-decisions.md)).
+**No tool is listed to a child session** or an asked agent (`ask:<n>`). A helper never writes into the memory of the thread that spawned it ([ADR 0072](../../architecture/09-architecture-decisions.md)).

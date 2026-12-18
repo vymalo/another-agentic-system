@@ -2,8 +2,8 @@
 
 Part of [the card](card.md). Each member of `agents[].config` is one option, by the camelCase name that `start.config` and `edit` use, with its bound in one of two forms.
 
-- **A range of whole numbers**: `{"min": 1, "max": 50}`. Both are whole numbers from 0 to 2^53 (`50.0` counts), `max` is at least `min`, and `max` is absent when the helper has no upper bound or the deployment does not know it. A range in characters (`instructions`) or bytes (`reportSchema`) says so in the option's description.
-- **A set of names**: `["read_output", "github__*"]`, for `tools`, `denyTools`, `models` and `skills`: 1 to 256 names, each 1 to 200 characters, not blank, in the folder's syntax where it has one.
+- **A range of whole numbers**: `{"min": 1, "max": 50}`. Both are whole numbers from 0 to 2^53 (`50.0` counts) and `max` is at least `min`. `max` is absent when the helper has no upper bound or the deployment does not know it. A range in characters (`instructions`) or bytes (`reportSchema`) says so in the option's description.
+- **A set of names**: `["read_output", "github__*"]`, for `tools`, `denyTools`, `models` and `skills`. It has 1 to 256 names, each 1 to 200 characters, not blank, in the folder's syntax where it has one.
 
 ## The options
 
@@ -13,4 +13,4 @@ A card lists what **that** helper takes: a remote helper lists only `timeLimit` 
 
 ## A malformed `config`
 
-Any member that breaks the rules above, or more than 32 options, is **no config** for that helper: the helper is still offered, the client draws no form (fail closed, [ADR 0008](../../architecture/09-architecture-decisions.md)).
+Any member that breaks the rules above, or more than 32 options, is **no config** for that helper. The helper is still offered and the client draws no form (fail closed, [ADR 0008](../../architecture/09-architecture-decisions.md)).

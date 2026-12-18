@@ -20,7 +20,7 @@ POST /rpc/procedure.uploadFile        Content-Type: application/cbor
 The client's type never decides.
 
 - An image is the image its first bytes say. A PDF starts with `%PDF-`.
-- Text is UTF-8 with no NUL byte: `text/plain`, or `text/markdown` or `text/csv` when the client or the name says so, or `application/json` when it parses as JSON and one of them said so.
+- Text is UTF-8 with no NUL byte. It is `text/plain`, or `text/markdown` or `text/csv` when the client or the name says so. It is `application/json` when it parses as JSON and one of them said so.
 - Anything else is `application/octet-stream`, whatever was declared.
 
 A script sent as `application/pdf` is plain text; a binary sent as `image/png` is `application/octet-stream`.

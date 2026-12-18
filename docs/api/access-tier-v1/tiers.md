@@ -15,4 +15,4 @@ A closed list, ordered by how much the agent does alone: `plan` < `edits` < `aut
 
 What is outside a tier, the agent does not do alone. It asks the person, or declines and names the tier the act needs. It never does the act because its model decided so. `bypass` skips questions asked only for permission, not questions for information.
 
-A tier says what the agent may do, not what it can do: its tools, credentials and the deployment's limits apply under every tier ([section 9](7-the-orchestrator.md#9-security)).
+A tier says what the agent may do, not what it can do. Its tools, credentials and the deployment's limits apply under every tier ([section 9](7-the-orchestrator.md#9-security)).

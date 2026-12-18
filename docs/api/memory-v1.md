@@ -1,6 +1,6 @@
 # A person's memory (v1)
 
-A person's memory is short notes about them, such as *"I deploy with Helm"*, written by the person or by an agent they enabled, and read by an agent only when it asks. It is **off until the person turns it on**, **one switch per agent**, and a note saved while it is on is **stored at once**, with no approval step ([ADR 0091](../architecture/09-architecture-decisions.md)).
+A person's memory is short notes about them, such as *"I deploy with Helm"*. The person, or an agent they enabled, writes them. An agent reads them only when it asks. Memory is **off until the person turns it on**, **one switch per agent**. A note saved while it is on is **stored at once**, with no approval step ([ADR 0091](../architecture/09-architecture-decisions.md)).
 
 Memory is **tools, not context**: no note goes into a prompt. An agent reaches one through three tools of [`thread-tools/v1`](thread-tools-v1.md), each call a step of the thread.
 

@@ -12,7 +12,7 @@ The four routes are the procedures `uploadFile`, `readFile`, `deleteFile` and `d
 
 ## The rule
 
-The orchestrator enforces every rule here. A file belongs to an **account** and a **thread**, kept under `files/<hex(sha256(account))>/<thread>/<sha256 of the content>`. The id a client uses is `file-<thread>-<sha256>` and holds no account: every route builds the key from the caller's own account, so another person's id names nothing and answers `404`, as an id that never existed does.
+The orchestrator enforces every rule here. A file belongs to an **account** and a **thread**, kept under `files/<hex(sha256(account))>/<thread>/<sha256 of the content>`. The id a client uses is `file-<thread>-<sha256>` and holds no account. Every route builds the key from the caller's own account. So another person's id names nothing and answers `404`, as an id that never existed does.
 
 An answer never holds a URL. A client reads a file by thread and hash.
 
