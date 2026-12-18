@@ -37,7 +37,7 @@ use std::time::Duration;
 
 use orch_core::{BoxError, TokenCounts};
 use orch_leaf::{CALL_TTL, STREAM_HEADER, SignError, Signing, sign_call};
-use orch_ports::{ChatAnswer, ChatModel, ChatRequest, ModelError};
+use orch_ports::{ChatAnswer, ChatModel, ChatRequest, ModelError, TranscribeRequest};
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use serde::{Deserialize, Serialize};
@@ -144,6 +144,8 @@ pub struct OpenAiChat {
 struct Endpoint {
     http: reqwest::Client,
     url: String,
+    /// `{base}/audio/transcriptions`.
+    transcription_url: String,
     reasoning_effort: Option<&'static str>,
 }
 
@@ -213,6 +215,7 @@ impl Endpoint {
         Ok(Endpoint {
             http,
             url: format!("{base}/responses"),
+            transcription_url: format!("{base}/audio/transcriptions"),
             reasoning_effort: cfg.reasoning_effort,
         })
     }
@@ -400,6 +403,87 @@ impl ChatModel for OpenAiChat {
         };
         endpoint.answer(request, self.signing.as_ref()).await
     }
+
+    async fn transcribe(&self, request: &TranscribeRequest) -> Result<String, ModelError> {
+        let Some(endpoint) = self.endpoints.get(&request.endpoint) else {
+            return Err(ModelError::NotConfigured);
+        };
+        endpoint.transcribe(request, self.signing.as_ref()).await
+    }
+}
+
+/// The answer of the transcription endpoint: `{"text": "..."}` (the OpenAI shape).
+#[derive(Deserialize)]
+struct WireTranscript {
+    text: Option<String>,
+}
+
+/// The body of a `multipart/form-data` upload of one WAV file and the text fields `model` and
+/// `response_format`, and its boundary. The boundary is chosen so that it is nowhere in the bytes.
+fn transcription_form(model: &str, wav: &[u8]) -> (String, Vec<u8>) {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let mut salt = u64::try_from(nanos & u128::from(u64::MAX)).unwrap_or(0);
+    let boundary = loop {
+        let candidate = format!("orch-transcription-{salt:016x}");
+        let found = wav
+            .windows(candidate.len())
+            .any(|w| w == candidate.as_bytes())
+            || model.contains(&candidate);
+        if !found {
+            break candidate;
+        }
+        salt = salt.wrapping_add(1);
+    };
+    let mut body = Vec::with_capacity(wav.len() + 512);
+    for (name, value) in [("model", model), ("response_format", "json")] {
+        body.extend_from_slice(
+            format!(
+                "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice-note.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(wav);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    (boundary, body)
+}
+
+/// What a refusing status means, as a [`ModelError`]; `Ok` for a success.
+fn check_status(
+    status: StatusCode,
+    bytes: &[u8],
+    wait: Option<Duration>,
+) -> Result<(), ModelError> {
+    match status {
+        s if s.is_success() => Ok(()),
+        StatusCode::TOO_MANY_REQUESTS => Err(ModelError::RateLimited { retry_after: wait }),
+        StatusCode::FORBIDDEN => Err(match error_code(bytes).as_deref() {
+            Some(CODE_PROMPT_EXPIRED) => ModelError::PromptExpired,
+            Some(CODE_PROMPT_INVALID) => ModelError::PromptInvalid,
+            _ => ModelError::Unauthenticated,
+        }),
+        StatusCode::UNAUTHORIZED => Err(ModelError::Unauthenticated),
+        StatusCode::REQUEST_TIMEOUT => {
+            Err(ModelError::unreachable("the model timed out the request"))
+        }
+        s if s.is_server_error() => Err(ModelError::unreachable(format!(
+            "the model answered {}",
+            s.as_u16()
+        ))),
+        s if s.is_redirection() => Err(ModelError::Rejected(format!(
+            "the model endpoint redirected ({}): configure its final URL",
+            s.as_u16()
+        ))),
+        s => Err(ModelError::Rejected(refusal(s, bytes))),
+    }
 }
 
 impl Endpoint {
@@ -467,38 +551,7 @@ impl Endpoint {
         let status = response.status();
         let wait = retry_after(response.headers());
         let bytes = read_body(response).await?;
-        match status {
-            s if s.is_success() => {}
-            StatusCode::TOO_MANY_REQUESTS => {
-                return Err(ModelError::RateLimited { retry_after: wait });
-            }
-            StatusCode::FORBIDDEN => {
-                return Err(match error_code(&bytes).as_deref() {
-                    Some(CODE_PROMPT_EXPIRED) => ModelError::PromptExpired,
-                    Some(CODE_PROMPT_INVALID) => ModelError::PromptInvalid,
-                    _ => ModelError::Unauthenticated,
-                });
-            }
-            StatusCode::UNAUTHORIZED => {
-                return Err(ModelError::Unauthenticated);
-            }
-            StatusCode::REQUEST_TIMEOUT => {
-                return Err(ModelError::unreachable("the model timed out the request"));
-            }
-            s if s.is_server_error() => {
-                return Err(ModelError::unreachable(format!(
-                    "the model answered {}",
-                    s.as_u16()
-                )));
-            }
-            s if s.is_redirection() => {
-                return Err(ModelError::Rejected(format!(
-                    "the model endpoint redirected ({}): configure its final URL",
-                    s.as_u16()
-                )));
-            }
-            s => return Err(ModelError::Rejected(refusal(s, &bytes))),
-        }
+        check_status(status, &bytes, wait)?;
         let parsed: WireResponse = serde_json::from_slice(&bytes)
             .map_err(|_| ModelError::protocol("the model's answer is not a Responses answer"))?;
         let tokens = parsed.usage.and_then(WireUsage::counts);
@@ -514,5 +567,67 @@ impl Endpoint {
             return Err(ModelError::protocol("the model's answer has no text"));
         }
         Ok(ChatAnswer { text, tokens })
+    }
+
+    /// One signed `POST {base}/audio/transcriptions` of `request.wav`, as [`Self::answer`] signs and
+    /// maps its call.
+    async fn transcribe(
+        &self,
+        request: &TranscribeRequest,
+        signing: Option<&Signing>,
+    ) -> Result<String, ModelError> {
+        let Some(signed) = request.signed_prompt.as_ref() else {
+            return Err(ModelError::Rejected(
+                "the call carries no signed prompt".to_owned(),
+            ));
+        };
+        let Some(binding) = signed.binding.as_ref() else {
+            return Err(ModelError::Rejected(
+                "the signed prompt has no binding".to_owned(),
+            ));
+        };
+        let user_signature = sensitive(signed.envelope.as_str())?;
+        let binding = sensitive(binding.as_str())?;
+        let (boundary, form) = transcription_form(&request.model, &request.wav);
+        let content_type = format!("multipart/form-data; boundary={boundary}");
+        let Some(signing) = signing else {
+            return Err(ModelError::unreachable(
+                "the process holds no leaf: the call is not sent unsigned",
+            ));
+        };
+        let call = sign_call(
+            signing,
+            CALL_TTL,
+            "POST",
+            &self.transcription_url,
+            &content_type,
+            &form,
+        )
+        .await
+        .map_err(|e| match e {
+            SignError::NoLeaf(_) => ModelError::unreachable(
+                "the process holds no valid leaf: the call is not sent unsigned",
+            ),
+            other => ModelError::Rejected(other.to_string()),
+        })?;
+        let mut post = self
+            .http
+            .post(&self.transcription_url)
+            .header(CONTENT_TYPE, call.media_type)
+            .header(PROMPT_USER_SIGNATURE, user_signature)
+            .header(PROMPT_BINDING, binding);
+        if let Some(head) = call.stream_header {
+            post = post.header(STREAM_HEADER, head);
+        }
+        let response = post.body(call.body).send().await.map_err(transport)?;
+        let status = response.status();
+        let wait = retry_after(response.headers());
+        let bytes = read_body(response).await?;
+        check_status(status, &bytes, wait)?;
+        let parsed: WireTranscript = serde_json::from_slice(&bytes)
+            .map_err(|_| ModelError::protocol("the model's answer is not a transcript"))?;
+        parsed
+            .text
+            .ok_or_else(|| ModelError::protocol("the model's answer has no text"))
     }
 }

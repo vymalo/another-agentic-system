@@ -203,7 +203,7 @@ pub use meter::{
     Enforcement, FileStorageMeter, MessagesMeter, Meter, RunsMeter, ThreadsMeter, TokensMeter,
     Usage,
 };
-pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel};
+pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{
     AddressDigest, BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel,

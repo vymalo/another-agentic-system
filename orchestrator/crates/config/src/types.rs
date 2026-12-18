@@ -1995,6 +1995,77 @@ pub struct Tasks {
     /// The suggestions offered under a job's finished answer. Absent: none are offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestions: Option<SuggestionsTask>,
+    /// The voice note task: when a person sends a message that carries a voice note (an Ogg Opus
+    /// or Vorbis file, `audio/ogg`), the orchestrator decodes it to WAV, asks the model gateway's
+    /// transcription for the words and tells the agent them, marked as the person's dictated
+    /// words, beside the file, which stays attached. **On by default**, and each call is billed: it
+    /// runs for the endpoint `default` with the model `whisper-1` when this key is absent. A
+    /// failure to transcribe never fails the run: the agent gets the file alone, with a note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcription: Option<TranscriptionTask>,
+}
+
+/// The voice note task (see [`Tasks::transcription`]). Every key has a default, so `transcription: {}`
+/// is the task as it is when the key is absent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptionTask {
+    /// The switch: `false` sends a voice note to the agent as the file alone, and no call is made
+    /// or billed (default `true`).
+    #[serde(default = "default_transcription_enabled")]
+    pub enabled: bool,
+    /// The name of an endpoint in `models.endpoints` whose gateway has `POST
+    /// {baseUrl}/audio/transcriptions` (default `default`). That endpoint's `timeoutSecs` bounds the
+    /// call, upload included.
+    #[serde(default = "default_transcription_endpoint")]
+    #[schemars(length(min = 1))]
+    pub endpoint: String,
+    /// The speech model's name at the endpoint (default `whisper-1`).
+    #[serde(default = "default_transcription_model")]
+    #[schemars(length(min = 1))]
+    pub model: String,
+    /// The largest voice note that is transcribed, in bytes, 1 to 10485760 (10 MiB, the largest
+    /// file the app sends; default 10485760). A larger one is sent as the file alone.
+    #[serde(default = "default_transcription_max_bytes")]
+    #[schemars(range(min = 1, max = 10_485_760))]
+    pub max_bytes: u64,
+    /// The longest voice note that is transcribed, in seconds, 1 to 600 (default 120). A longer one is
+    /// sent as the file alone; the check is made while it is decoded.
+    #[serde(default = "default_transcription_max_seconds")]
+    #[schemars(range(min = 1, max = 600))]
+    pub max_seconds: u32,
+}
+
+fn default_transcription_enabled() -> bool {
+    true
+}
+
+fn default_transcription_endpoint() -> String {
+    "default".to_owned()
+}
+
+fn default_transcription_model() -> String {
+    "whisper-1".to_owned()
+}
+
+fn default_transcription_max_bytes() -> u64 {
+    10 * 1024 * 1024
+}
+
+fn default_transcription_max_seconds() -> u32 {
+    120
+}
+
+impl Default for TranscriptionTask {
+    fn default() -> Self {
+        TranscriptionTask {
+            enabled: default_transcription_enabled(),
+            endpoint: default_transcription_endpoint(),
+            model: default_transcription_model(),
+            max_bytes: default_transcription_max_bytes(),
+            max_seconds: default_transcription_max_seconds(),
+        }
+    }
 }
 
 /// The title task: after the agent's first reply, the model is asked for a 3 to 6 word title.
