@@ -48,6 +48,7 @@ pub mod schedule;
 pub mod search;
 mod share;
 mod step;
+mod step_artifacts;
 mod suggestions;
 mod task;
 mod team;
@@ -217,6 +218,11 @@ pub use step::{
     MCP_SERVER_ICON_PREFIX, STEP_ICONS, STEP_INPUT_MAX_BYTES, STEP_INPUT_STRING_MAX_CHARS,
     STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput, StepPhase, StepReport, StepSource,
     StepState, record_step,
+};
+pub use step_artifacts::{
+    ChangedFile, FileStatus, FilesChanged, MAX_CHANGED_FILES, MAX_CHANGED_PATH_BYTES,
+    MAX_SOURCE_MESSAGE_ID_BYTES, MAX_SOURCE_SNIPPET_BYTES, MAX_SOURCE_TITLE_BYTES, MAX_SOURCES,
+    MessageSources, SourceRef, recognise_files_changed, recognise_sources,
 };
 pub use suggestions::{
     MAX_SUGGESTION_CHARS, MAX_SUGGESTIONS, SuggestionsError, SuggestionsLedger,

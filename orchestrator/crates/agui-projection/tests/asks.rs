@@ -80,6 +80,7 @@ fn asked(seq: i64, n: u32, by: Caller, to: &str, text: &str, parent_step: Option
             text: text.to_owned(),
             step_id: format!("ask-{n}"),
             parent_step_id: parent_step.map(str::to_owned),
+            can_write: true,
         }),
     )
 }
@@ -600,4 +601,32 @@ fn the_asked_agents_own_words_are_untrusted_text_the_projection_only_carries() {
     assert_eq!(content["text"], text);
     assert_eq!(content["answer"], text);
     let _ = json!(null);
+}
+
+#[test]
+fn an_ask_that_cannot_write_says_so_on_its_activity_and_one_that_can_says_nothing() {
+    let mut read_only = asked(3, 1, Caller::Main, "coder", "look, do not touch", None);
+    let EventBody::AskStarted(d) = &mut read_only.body else {
+        panic!("ask_started");
+    };
+    d.can_write = false;
+    let events = vec![
+        user(1, "go @coder"),
+        status(2, AgentStatus::Working, None),
+        read_only,
+    ];
+    let frames = support::flatten(&project(&events));
+    assert_eq!(activity(&frames, "ask-1")["content"]["canWrite"], false);
+    // the end of the ask says it again
+    let mut more = events.clone();
+    more.push(answered(4, "coder", data(1, AskOutcome::Completed)));
+    let frames = support::flatten(&project(&more));
+    assert_eq!(activity(&frames, "ask-1")["content"]["canWrite"], false);
+    // an ask that can write has no member: absent is true
+    let frames = support::flatten(&project(&asking()));
+    assert!(
+        activity(&frames, "ask-1")["content"]
+            .get("canWrite")
+            .is_none()
+    );
 }

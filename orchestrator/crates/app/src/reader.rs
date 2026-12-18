@@ -492,6 +492,7 @@ mod tests {
                     text: "find it".into(),
                     step_id: "ask-1".into(),
                     parent_step_id: None,
+                    can_write: true,
                 }),
             ),
             ev(
