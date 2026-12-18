@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 804 306" width="804" height="306" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>A file in an answer goes by key, and the client asks for a presigned URL</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="804" height="306" rx="6" fill="#f6f8fa"/>
+<line x1="48.0" y1="50" x2="48.0" y2="298" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="56.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="48.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<line x1="327.6" y1="50" x2="327.6" y2="298" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="277.20000000000005" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="327.6" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="543.2" y1="50" x2="543.2" y2="298" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="492.80000000000007" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="543.2" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Object store</text>
+<line x1="724.6" y1="50" x2="724.6" y2="298" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="664.6" y="8" width="120.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="724.6" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">First-party app</text>
+<text x="187.8" y="76" text-anchor="middle" fill="#1f2328">a file part, or an uploads/v1 reference</text>
+<line x1="48.0" y1="86" x2="325.6" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="435.40000000000003" y="104" text-anchor="middle" fill="#1f2328">PUT threads/&lt;thread&gt;/&lt;sha256&gt;</text>
+<line x1="327.6" y1="114" x2="541.2" y2="114" stroke="#444" marker-end="url(#a)"/>
+<text x="526.1" y="132" text-anchor="middle" fill="#1f2328">an event with the key, media type, size and hash</text>
+<line x1="327.6" y1="142" x2="722.6" y2="142" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="526.1" y="160" text-anchor="middle" fill="#1f2328">a procedure that asks for a presigned URL of the key</text>
+<line x1="724.6" y1="170" x2="329.6" y2="170" stroke="#444" marker-end="url(#a)"/>
+<text x="526.1" y="188" text-anchor="middle" fill="#1f2328">404, the key is not the caller's thread</text>
+<line x1="327.6" y1="198" x2="722.6" y2="198" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="526.1" y="216" text-anchor="middle" fill="#1f2328">the download route, when the store cannot presign</text>
+<line x1="327.6" y1="226" x2="722.6" y2="226" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="526.1" y="244" text-anchor="middle" fill="#1f2328">url and expiresAt, a short presigned GET</text>
+<line x1="327.6" y1="254" x2="722.6" y2="254" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="633.9000000000001" y="272" text-anchor="middle" fill="#1f2328">GET the presigned URL</text>
+<line x1="724.6" y1="282" x2="545.2" y2="282" stroke="#444" marker-end="url(#a)"/>
+</svg>

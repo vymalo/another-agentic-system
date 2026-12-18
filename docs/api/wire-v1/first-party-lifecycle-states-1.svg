@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1036 726" width="1036" height="726" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>The lifecycle of a first-party request, from received to answered or refused</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1036" height="726" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="240" x2="213" y2="240" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="240" r="8" fill="#fff" stroke="#58a"/><text x="148" y="244" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<line x1="286" y1="234" x2="412" y2="215" stroke="#444" marker-end="url(#a)"/>
+<circle cx="349" cy="225" r="8" fill="#fff" stroke="#58a"/><text x="349" y="229" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<line x1="286" y1="246" x2="415" y2="265" stroke="#444" marker-end="url(#a)"/>
+<circle cx="351" cy="256" r="8" fill="#fff" stroke="#58a"/><text x="351" y="260" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="474" y1="196" x2="639" y2="98" stroke="#444" marker-end="url(#a)"/>
+<circle cx="556" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="556" y="151" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="492" y1="197" x2="618" y2="160" stroke="#444" marker-end="url(#a)"/>
+<circle cx="555" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="555" y="182" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="492" y1="209" x2="627" y2="209" stroke="#444" marker-end="url(#a)"/>
+<circle cx="560" cy="209" r="8" fill="#fff" stroke="#58a"/><text x="560" y="213" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<path d="M452,196 Q452,192 452,258" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="452" cy="210" r="8" fill="#fff" stroke="#58a"/><text x="452" y="214" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<line x1="489" y1="271" x2="618" y2="271" stroke="#444" marker-end="url(#a)"/>
+<circle cx="553" cy="271" r="8" fill="#fff" stroke="#58a"/><text x="553" y="275" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<line x1="489" y1="282" x2="618" y2="320" stroke="#444" marker-end="url(#a)"/>
+<circle cx="553" cy="301" r="8" fill="#fff" stroke="#58a"/><text x="553" y="305" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<line x1="474" y1="284" x2="639" y2="382" stroke="#444" marker-end="url(#a)"/>
+<circle cx="556" cy="333" r="8" fill="#fff" stroke="#58a"/><text x="556" y="337" text-anchor="middle" font-size="10" fill="#1f2328">10</text>
+<line x1="678" y1="382" x2="849" y2="253" stroke="#444" marker-end="url(#a)"/>
+<circle cx="764" cy="318" r="8" fill="#fff" stroke="#58a"/><text x="764" y="322" text-anchor="middle" font-size="10" fill="#1f2328">11</text>
+<line x1="866" y1="253" x2="866" y2="280" stroke="#444" marker-end="url(#a)"/>
+<circle cx="866" cy="286" r="5" fill="#444"/>
+<circle cx="878" cy="270" r="8" fill="#fff" stroke="#58a"/><text x="878" y="274" text-anchor="middle" font-size="10" fill="#1f2328">12</text>
+<circle cx="55" cy="240" r="7" fill="#444"/>
+<rect x="213" y="227" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="250" y="244" text-anchor="middle" fill="#1f2328" font-weight="600">Received</text>
+<rect x="412" y="196" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="452" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">Verifying</text>
+<rect x="415" y="258" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="452" y="275" text-anchor="middle" fill="#1f2328" font-weight="600">Decoding</text>
+<rect x="618" y="72" width="86" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="661" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Refused401</text>
+<rect x="618" y="134" width="86" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="661" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Refused413</text>
+<rect x="627" y="196" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="661" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">Busy503</text>
+<rect x="618" y="258" width="86" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="661" y="275" text-anchor="middle" fill="#1f2328" font-weight="600">Refused400</text>
+<rect x="618" y="320" width="86" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="661" y="337" text-anchor="middle" fill="#1f2328" font-weight="600">Refused415</text>
+<rect x="627" y="382" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="661" y="399" text-anchor="middle" fill="#1f2328" font-weight="600">Handled</text>
+<rect x="830" y="227" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="866" y="244" text-anchor="middle" fill="#1f2328" font-weight="600">Answered</text>
+<text x="14" y="470" fill="#1f2328">1. start to Received</text>
+<text x="14" y="490" fill="#1f2328">2. Received to Verifying: compact signed wire</text>
+<text x="14" y="510" fill="#1f2328">3. Received to Decoding: plain CBOR, or JSON from a third party</text>
+<text x="14" y="530" fill="#1f2328">4. Verifying to Refused401: bad signature, unknown key, replay</text>
+<text x="14" y="550" fill="#1f2328">5. Verifying to Refused413: over the route's limit</text>
+<text x="14" y="570" fill="#1f2328">6. Verifying to Busy503: the replica's body budget is full</text>
+<text x="14" y="590" fill="#1f2328">7. Verifying to Decoding: every chunk verified</text>
+<text x="14" y="610" fill="#1f2328">8. Decoding to Refused400: malformed CBOR, too deep, trailing item</text>
+<text x="14" y="630" fill="#1f2328">9. Decoding to Refused415: JSON on a first-party credential, from phase 7</text>
+<text x="14" y="650" fill="#1f2328">10. Decoding to Handled</text>
+<text x="14" y="670" fill="#1f2328">11. Handled to Answered: CBOR, a CBOR sequence or the answer form, as Accept asks</text>
+<text x="14" y="690" fill="#1f2328">12. Answered to end</text>
+</svg>
