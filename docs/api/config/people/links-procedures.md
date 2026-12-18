@@ -11,8 +11,10 @@ links:
     clientId: Iv1.0123456789abcdef
     clientSecret: { file: /run/secrets/github-client-secret }
     redirectUris:
-      - https://chat.example.com/settings/connections/github
+      - https://chat.example.com/links
 ```
+
+The web's page `/links` finishes the flow, so list `<origin>/links` as a redirect address.
 
 The links are served as [CrateStack procedures](../../chat-rpc.md), not REST (the owner, 2026-12-12); the REST paths are the handlers behind them.
 

@@ -4295,6 +4295,7 @@ pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 35] = [
     "/prompts",
     "/schedules",
     "/keys",
+    "/links",
     "/teams",
     "/_next",
     "/_not-found",
