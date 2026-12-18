@@ -31,7 +31,7 @@ in the composition root, not through runtime plugins. Depends on
 
 **`ArtifactStore::has_lifecycle_rule` (ADR 0094, `retention.files: bucket`).** An optional call: whether the bucket has an enabled lifecycle rule, `Ok(false)` for none. The default answers `ArtifactError::Unsupported` (a directory has no bucket), `NoArtifacts` answers `NotConfigured`, and `MemoryArtifacts::with_lifecycle_rule` plays a bucket in tests. The orchestrator refuses to start in the bucket mode on anything but `Ok(true)`.
 
-**`RateLimiter::charge`** (breaking): see `src/rate_limit.rs`.
+**`RateLimiter::charge`**: `rate_limit.rs`.
 
 **`ScheduleStore` (issue #414, breaking for implementers).** The port that keeps a person's schedules. The owner predicate is in the store for `insert_schedule`, `get_schedule`, `list_schedules` and `delete_schedule`. The worker uses `due_schedules`, `claim_schedule` (a compare and swap on `next_due`, so one worker fires) and `bind_schedule_thread`. `stop_schedule`, `stop_by_credential`, `stop_all_of` (the erase of an account) and `record_refusal` keep the state of a schedule. `stopped_agent_schedules` and `mark_agent_copy_deleted` feed the reaper of the schedules an agent keeps (each has a default that answers `Unsupported`, as the others do). `claim_schedule` wins only while it is `active`. It also marks the firing in flight (`end_firing`, `firings_in_flight`; the erase of an account reads them), and `spend_unfired` spends a late held `at` schedule. It is a supertrait of `ThreadStore`, so every implementer must add `impl ScheduleStore for X {}`: every method has a default that answers `Unsupported`. `schedule_store_conformance!` is its testkit. `MemoryStore` and `PgStore` implement it, SQLite does not.
 
