@@ -1,5 +1,5 @@
 //! The connect stream as a pure fold: which frames a client that attaches to a thread gets, and
-//! when its stream ends (`docs/api/agui.md`, "Connect binding").
+//! when its stream ends (`docs/api/agui/connect.md`).
 //!
 //! [`Connect`] sits on top of [`Projector`] and knows about the client's *cursor* (the last log
 //! sequence number it holds, 0 for none) and about how long the stream should last. The surface

@@ -35,6 +35,7 @@ mod downloads;
 pub use downloads::{DownloadMode, DownloadModeError, ReadableFile};
 mod echo;
 pub use echo::TierStats;
+mod github_events;
 mod history;
 mod import;
 mod load;
@@ -59,6 +60,8 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod approvals;
+pub use approvals::PendingApproval;
 mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;
@@ -133,6 +136,7 @@ use child_sessions::ChildSessionCounters;
 use clients::ClientCounters;
 use delete::DeleteCounters;
 use echo::EchoCounters;
+pub use github_events::{GithubRouted, github_message};
 use history::HistoryCounters;
 use orch_user_tools::{AuthorizeLocks, ToolServerInfo};
 use usage::UsageCounters;
@@ -325,6 +329,9 @@ pub struct AppConfig {
     /// the deployment's configured agent. An `@mention` or `ask_agent` does not provision. `None`
     /// (the default) provisions nothing.
     pub provisioning: Option<Provisioning>,
+    /// Which Kombi, or which team's lead, an App delivery goes to (ADR 0136). `None`: App deliveries are
+    /// finished unrouted.
+    pub github_targets: Option<std::sync::Arc<dyn orch_ports::GithubTargets>>,
     /// The owner-scoped backend, when the deployment configures one.
     pub private_provisioning: Option<PrivateProvisioning>,
 }
@@ -407,6 +414,7 @@ impl Default for AppConfig {
             thread_retention_days: DEFAULT_THREAD_RETENTION_DAYS,
             retention: RetentionSettings::default(),
             provisioning: None,
+            github_targets: None,
             private_provisioning: None,
         }
     }

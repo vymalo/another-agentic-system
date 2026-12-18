@@ -1,4 +1,4 @@
-//! Where the log ends (`docs/api/agui.md`, "Resume points"): events that have no frame
+//! Where the log ends (`docs/api/agui/connect/resume.md`): events that have no frame
 //! (`thread_shared`, `thread_unshared`, `ui_catalog`, and what a reader's projection makes inert)
 //! carry no `id:`, so a stream that replays a log which ends in them would never reach the head the
 //! thread's `lastSeq` names. `Connect::head_marker` says, once the replay has caught up, the `seq`

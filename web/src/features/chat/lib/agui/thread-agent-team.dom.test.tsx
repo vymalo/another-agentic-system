@@ -8,7 +8,7 @@ configure({ asyncUtilTimeout: 10_000 });
 afterEach(cleanup);
 
 /*
- * A team's hand-off and checkpoint cards (ADR 0074, docs/api/agui/outbound-log-event-ag-ui-continued-2.md): the answer says
+ * A team's hand-off and checkpoint cards (ADR 0074, docs/api/agui/outbound/frames-teams.md): the answer says
  * the same card again (`replace`) in a run of its own. The agent keeps the newest content of each card, marks the run that
  * first said it as its home (the only one that draws it) and offers the run of the answer as no turn of its own.
  */

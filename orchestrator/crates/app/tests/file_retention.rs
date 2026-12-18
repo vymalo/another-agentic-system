@@ -183,6 +183,7 @@ async fn thread_with_file(w: &World, state: ThreadState, age_days: i64) -> (Thre
                 child_of: None,
                 now: at,
                 temporary: false,
+                main: false,
             },
             Commit {
                 new_state: state,

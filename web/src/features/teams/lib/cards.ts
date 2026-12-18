@@ -1,7 +1,7 @@
 import type { ApiActor } from "@/lib/api/types";
 
 /*
- * The two cards of a team thread (ADR 0074, docs/api/agui/outbound-log-event-ag-ui-continued-2.md), read from what the stream
+ * The two cards of a team thread (ADR 0074, docs/api/agui/outbound/frames-teams.md), read from what the stream
  * carries:
  *
  * - `vymalo.handoff`, one card for the hand-off numbered `n` (`handoff-<n>`), said again at every change of its state;

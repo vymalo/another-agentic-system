@@ -2,7 +2,7 @@
 
 Part of [access tier (v1)](../access-tier-v1.md).
 
-The web sends the choice on the run that carries the message: `forwardedProps["vymalo.tier"] = "plan"` ([`agui.md`](../agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input)). `null` or absent: nothing written or activated. Before anything is written the orchestrator checks, in this order, reading the card once:
+The web sends the choice on the run that carries the message: `forwardedProps["vymalo.tier"] = "plan"` ([`agui.md`](../agui/props/signature.md)). `null` or absent: nothing written or activated. Before anything is written the orchestrator checks, in this order, reading the card once:
 
 | Check | Refused as |
 |---|---|

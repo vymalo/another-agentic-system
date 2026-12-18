@@ -526,6 +526,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             AgentUpdate::Status { .. }
             | AgentUpdate::Ui { .. }
             | AgentUpdate::UiRejected { .. }
+            // a member's wait on a busy model is not the thread's: the member's turn goes on
+            | AgentUpdate::ModelBusy { .. }
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)
             | AgentUpdate::TrustedRequest(_)

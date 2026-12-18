@@ -129,6 +129,45 @@ async fn a_file_is_kept_under_the_callers_account_and_read_back() {
 }
 
 #[tokio::test]
+async fn a_voice_note_is_kept_as_audio_by_its_bytes_and_read_back() {
+    let w = World::new();
+    let files = MemoryPersonFiles::new();
+    let app = app_over(&w, files.clone());
+    let alice = person("alice@example.com");
+    let t = app.create_thread(&alice, new_thread()).await.unwrap();
+    let mut note = b"OggS\0\x02".to_vec();
+    note.extend_from_slice(&[0; 20]);
+    note.extend_from_slice(&[1, 19]);
+    note.extend_from_slice(b"OpusHead\x01\x01");
+    note.extend_from_slice(&[0; 40]);
+
+    let kept = app
+        .store_person_file(&alice, t.id, Some("note.ogg"), Some("audio/ogg"), &note)
+        .await
+        .unwrap();
+    assert_eq!(kept.media_type, "audio/ogg");
+    let (meta, bytes) = app
+        .read_person_file(&alice, t.id, &kept.sha256)
+        .await
+        .unwrap();
+    assert_eq!(&bytes[..], &note[..]);
+    assert_eq!(meta.media_type, "audio/ogg");
+
+    // the same name over other bytes is not audio
+    let fake = app
+        .store_person_file(
+            &alice,
+            t.id,
+            Some("note.ogg"),
+            Some("audio/ogg"),
+            &[0xff, 0xfe, 0x00],
+        )
+        .await
+        .unwrap();
+    assert_eq!(fake.media_type, "application/octet-stream");
+}
+
+#[tokio::test]
 async fn the_same_bytes_are_one_file_with_one_id() {
     let w = World::new();
     let files = MemoryPersonFiles::new();

@@ -134,7 +134,7 @@ export const parseOrigin = (value: unknown): MessageOrigin | undefined =>
 
 /**
  * `forwardedProps["vymalo.mentions"]` of a run that carries a message (ADR 0026,
- * docs/api/agui.md "Mentions"): the agents the message mentions, `[{agentId, label, start, end,
+ * docs/api/agui/props/mentions.md): the agents the message mentions, `[{agentId, label, start, end,
  * cardUrl?}]`, offsets in UTF-16 code units. Checked by the orchestrator before anything is written
  * (400, 422, 503); `features/mentions` builds it.
  */
@@ -202,7 +202,7 @@ export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 export type FilePreview = "image" | "text";
 
 /**
- * An artifact as the projection typed it (docs/api/agui.md, "Typed artifacts"): `kind` and the
+ * An artifact as the projection typed it (docs/api/agui/steps/typed-artifacts.md): `kind` and the
  * fields its card needs. An artifact of an older orchestrator, or of a kind this UI does not know,
  * is a `file`. Every string comes from the agent: untrusted text; `url` is kept only when it is an
  * absolute `https` link.
@@ -344,7 +344,7 @@ export function serverOfIcon(icon: string | undefined): string | undefined {
 }
 
 /**
- * A step of the agent's work as it stands (`vymalo.step`, docs/api/agui.md "Nested steps"). `id` is
+ * A step of the agent's work as it stands (`vymalo.step`, docs/api/agui/steps/nested-steps.md). `id` is
  * unique in the thread and `path` the ids of the steps it runs under, outermost first. `label` and
  * `detail` come from an agent: untrusted text, drawn as text. `at` is the time of this event and
  * `startedAt` the time of the step's first.
@@ -409,7 +409,7 @@ export type AskState = (typeof ASK_STATES)[number];
 export type AskArtifact = { name: string; uri?: string; mimeType?: string };
 
 /**
- * `vymalo.ask` (docs/api/agui.md, "Asked agents as subagents"): what was asked of which agent, who
+ * `vymalo.ask` (docs/api/agui/steps/asks.md): what was asked of which agent, who
  * asked, and how it stands. `agent` is an agent id (the name is the agent list's); `by` is `main`
  * (the thread's agent) or `ask:<n>`; `text`, `answer`, `question` and `error` are agents' words:
  * untrusted text, drawn as text.
@@ -524,7 +524,7 @@ export const parseActorMember = (v: unknown): string | undefined =>
   isRecord(v) ? parseMember(v.member) : undefined;
 
 /**
- * `vymalo.tools` (docs/api/agui.md, "Attaching MCP servers"): the ids that came, or the ids that
+ * `vymalo.tools` (docs/api/agui/thread/mcp-servers.md): the ids that came, or the ids that
  * went, never both and never a name or a URL. A payload with neither is nothing.
  */
 export type ToolsContent = WithActor<{ attached?: string[]; detached?: string[] }>;
@@ -557,7 +557,7 @@ export function parseTools(v: unknown): ToolsContent | null {
   };
 }
 
-/** `vymalo.fork` (docs/api/agui.md, "Forks"): what the thread was made from, and how. */
+/** `vymalo.fork` (docs/api/agui/thread/fork.md): what the thread was made from, and how. */
 export type ForkContent = WithActor<{
   from: { threadId: string; seq: number };
   kind: "fork" | "edit";

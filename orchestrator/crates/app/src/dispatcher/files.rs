@@ -467,6 +467,9 @@ pub fn person_file_type(declared: Option<&str>, filename: Option<&str>, bytes: &
     if bytes.starts_with(b"%PDF-") {
         return "application/pdf".to_owned();
     }
+    if is_ogg_audio(bytes) {
+        return "audio/ogg".to_owned();
+    }
     if bytes.contains(&0) || std::str::from_utf8(bytes).is_err() {
         return OCTET.to_owned();
     }
@@ -488,6 +491,17 @@ pub fn person_file_type(declared: Option<&str>, filename: Option<&str>, bytes: &
             .unwrap_or_else(|| "application/json".to_owned());
     }
     "text/plain".to_owned()
+}
+
+/// The first page of an Ogg stream that holds Opus or Vorbis (a voice note): the capture pattern
+/// `OggS`, version 0, the start-of-stream flag, and the codec's own header after the page header,
+/// inside the first 64 bytes. Another codec in the container is not audio this type promises.
+fn is_ogg_audio(bytes: &[u8]) -> bool {
+    if bytes.len() < 36 || !bytes.starts_with(b"OggS") || bytes[4] != 0 || bytes[5] & 0x02 == 0 {
+        return false;
+    }
+    let page = &bytes[28..bytes.len().min(64)];
+    page.starts_with(b"OpusHead") || page.starts_with(b"\x01vorbis")
 }
 
 /// `type/subtype` in lower case without parameters, when it is one.
@@ -604,6 +618,15 @@ mod tests {
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    /// The first Ogg page of a stream: header of 27 bytes, one segment, then the codec's header.
+    fn ogg(codec: &[u8]) -> Vec<u8> {
+        let mut page = b"OggS\0\x02".to_vec();
+        page.extend_from_slice(&[0; 20]);
+        page.extend_from_slice(&[1, 19]);
+        page.extend_from_slice(codec);
+        page.extend_from_slice(&[0; 20]);
+        page
+    }
 
     #[test]
     fn a_person_file_has_the_type_of_its_bytes_and_not_the_one_declared() {
@@ -647,6 +670,21 @@ mod tests {
         );
         assert_eq!(t(None, Some("a.json"), b"{\"a\":1}"), "application/json");
         assert_eq!(t(Some("application/json"), None, b"{nope"), "text/plain");
+        // a voice note: the Ogg container of Opus or Vorbis, by its first page
+        assert_eq!(t(None, None, &ogg(b"OpusHead")), "audio/ogg");
+        assert_eq!(
+            t(Some("audio/ogg"), Some("note.ogg"), &ogg(b"OpusHead")),
+            "audio/ogg"
+        );
+        assert_eq!(t(Some("audio/mpeg"), None, &ogg(b"OpusHead")), "audio/ogg");
+        assert_eq!(t(None, None, &ogg(b"\x01vorbis")), "audio/ogg");
+        // declared audio over other bytes is not audio; an Ogg page of another codec is not either
+        assert_eq!(t(Some("audio/ogg"), None, b"hello"), "text/plain");
+        assert_eq!(
+            t(Some("audio/ogg"), None, b"OggS\x00\x02\x00\xff"),
+            "application/octet-stream"
+        );
+        assert_eq!(t(None, None, &ogg(b"\x7fFLAC")), "application/octet-stream");
         // an archive is binary
         assert_eq!(
             t(

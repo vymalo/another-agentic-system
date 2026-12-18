@@ -1265,6 +1265,7 @@ fn the_child_says_what_the_composer_reads() {
         created_at: "2026-11-19T10:00:00Z".parse().unwrap(),
         updated_at: "2026-11-19T10:00:00Z".parse().unwrap(),
         temporary: false,
+        main: false,
     };
     let wire = serde_json::to_value(&record).unwrap();
     assert_eq!(

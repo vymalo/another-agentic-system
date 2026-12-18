@@ -2,7 +2,7 @@
 
 The Rust client of the orchestrator's chat API, generated, not written. A CrateStack schema in [`orchestrator/schema`](../../schema) says what an operation takes and answers. `include_client_schema!` turns it into types and a typed client at compile time ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md), proposed). No call is hand-written. `publish = false`.
 
-It is a leaf. `cratestack-client` 0.23.1 is its only dependency: the client half of CrateStack, with no server framework. Nothing depends on it yet.
+It is a leaf. `cratestack-client` 0.25.0 is its only dependency: the client half of CrateStack, with no server framework. Nothing depends on it yet.
 
 | Module | Schema | Holds |
 |---|---|---|

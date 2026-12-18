@@ -319,6 +319,12 @@ pub async fn racing_charges_lose_nothing(limiter: impl RateLimiter) {
     });
     let results = join_all(charges).await;
     assert!(results.iter().all(Result::is_ok), "{results:?}");
-    // 4 debts of one and 20 takes of one against ten tokens: 6 takes are allowed
-    assert_eq!(results.iter().filter(|r| allowed(r)).count(), 4 + 6);
+    // The charges race, so a take may run before or after a debt: a debt is always allowed, and the takes that win are
+    // those that find a token. Debts first leave 6 tokens; takes first use up to 10 and the debts then owe. Either
+    // way the takes allowed are 6 to 10, and the bucket is then empty or in debt, so nothing is lost.
+    let debts = results[..4].iter().filter(|r| allowed(r)).count();
+    let takes = results[4..].iter().filter(|r| allowed(r)).count();
+    assert_eq!(debts, 4);
+    assert!((6..=10).contains(&takes), "{takes} takes were allowed");
+    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
 }

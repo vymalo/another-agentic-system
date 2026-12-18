@@ -1,6 +1,6 @@
 /*
  * The checks the orchestrator makes of `forwardedProps["vymalo.mentions"]` before it writes a message
- * (ADR 0026, docs/api/mentions-v1.md section 3, docs/api/agui.md "Mentions"), as the mock plays them. Offsets
+ * (ADR 0026, docs/api/mentions-v1.md section 3, docs/api/agui/props/mentions.md), as the mock plays them. Offsets
  * count UTF-16 code units, which is what a JavaScript string indexes, so `slice` is the whole check.
  * It is an independent reading of the contract, not the web's own code: the web's tests then run
  * against it, and a mistake in one is not hidden by the same mistake in the other.

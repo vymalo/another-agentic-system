@@ -129,7 +129,7 @@ import {
  *   `forwardedProps["vymalo.locale"]`, read when the run goes out and only when it is a tag this
  *   build sends (`features/locale`). An action, a cancel or an answer to an interrupt carries none,
  *   and a page whose `lang` is not a tag sends none rather than risk a 400.
- * - Live text (ADR 0027, docs/api/agui.md "Live text"): a frame marked `metadata["vymalo.live"]`
+ * - Live text (ADR 0027, docs/api/agui/words/live-text.md): a frame marked `metadata["vymalo.live"]`
  *   that is not the log's own is a piece of a reply still being written. It has no `id:` (never a
  *   resume point), so it is read when it arrives, not held in a group, and it never reaches the
  *   runtime, whose transcript is the log: it is a **draft** (`getDrafts()`, see
@@ -447,7 +447,7 @@ export type ThreadAgentOptions = {
 };
 
 /**
- * The orchestrator's keepalive (`docs/api/agui.md`, "The connect stream" §3: a `: keepalive` comment at
+ * The orchestrator's keepalive (`docs/api/agui/connect/stream.md` §3: a `: keepalive` comment at
  * least every 15 s) and how many of them a client may miss before it takes the stream as dead (ADR 0082,
  * C3). Two missed heartbeats is a stream a proxy, a phone radio or a dead NAT entry holds open while
  * saying nothing: the socket is not closed, so only the silence can tell.
@@ -1640,7 +1640,7 @@ export class ThreadAgent extends AbstractAgent {
    * The next `run()` carries this action instead of a message or a `resume`. The runtime refuses
    * `sendA2uiAction` while an interrupt is open, so the app answers the interrupt through the
    * runtime (which starts the run) and stages the action here; the interrupt is answered by the
-   * action on the server side (docs/api/agui.md, "Actions"). `clearStagedAction` is for when the
+   * action on the server side (docs/api/agui/a2ui/actions.md). `clearStagedAction` is for when the
    * run never started.
    */
   stageA2uiAction(action: Record<string, unknown>) {
@@ -1652,7 +1652,7 @@ export class ThreadAgent extends AbstractAgent {
   }
 
   /**
-   * Sends a message while a run is open (ADR 0036, docs/api/agui.md "Sending while an agent works"):
+   * Sends a message while a run is open (ADR 0036, docs/api/agui/run/send-while-working.md):
    * `steer` (Send) or `interrupt` (Stop and send), as `forwardedProps["vymalo.send"]`. It resolves
    * once the orchestrator has accepted the message (`RUN_STARTED` of the run it opens) and rejects
    * with a `SendError` when it did not (nothing of it reached the log).
@@ -1693,7 +1693,7 @@ export class ThreadAgent extends AbstractAgent {
   /**
    * `{"vymalo.uiCatalog": …}` when this run should tell the thread about this build's catalog:
    * the thread has none (a new thread, or one nobody told yet), or ours is newer (ADR 0023,
-   * docs/api/agui.md "Inbound"). An older build sends nothing, so it cannot move a thread back.
+   * docs/api/agui/props.md). An older build sends nothing, so it cannot move a thread back.
    * The orchestrator records a digest once, so a run that sends it needlessly costs bytes only.
    */
   private catalogProps(): Record<string, unknown> {
@@ -1711,7 +1711,7 @@ export class ThreadAgent extends AbstractAgent {
     if (!agentId) throw new SendError("Choose an agent first.", undefined, !!action);
     const resume = input.resume?.length ? input.resume : undefined;
     // The orchestrator owns the history: it wants the one new user message, or the `resume`
-    // answering an interrupt, and refuses both together (docs/api/agui.md, "Inbound"). An action
+    // answering an interrupt, and refuses both together (docs/api/agui/props.md). An action
     // comes with neither.
     const last = input.messages.at(-1);
     const message = !action && !resume && last?.role === "user" ? last : undefined;

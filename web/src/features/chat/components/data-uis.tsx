@@ -20,8 +20,7 @@ import { LimitNote } from "./parts/limit-note";
 import { SurfaceActivity } from "./surface/surface-activity";
 
 /*
- * The renderers of the activities that stand on their own in a turn (docs/api/agui.md, "vymalo.*
- * schemas"). `@assistant-ui/react-ag-ui` turns an `ACTIVITY_SNAPSHOT` of `activityType` into the
+ * The renderers of the activities that stand on their own in a turn (docs/api/agui/schemas.md). `@assistant-ui/react-ag-ui` turns an `ACTIVITY_SNAPSHOT` of `activityType` into the
  * data part `agui-activity/<activityType>`; assistant-ui hands the part's `{ name, data }` to
  * `render`, and the thread renders it through `part.dataRendererUI`.
  *

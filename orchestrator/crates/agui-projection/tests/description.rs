@@ -1,4 +1,4 @@
-//! A description (`thread_described`, `docs/api/agui.md`, "Descriptions"), row by row, on
+//! A description (`thread_described`, `docs/api/agui/thread/descriptions.md`), row by row, on
 //! hand-written logs: the description is part of every `STATE_SNAPSHOT` that has one, so a change
 //! is said as one, inside a run or, when nothing is going on, as a run of its own that holds only
 //! that snapshot, exactly as a rename is.

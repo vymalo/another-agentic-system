@@ -1,4 +1,4 @@
-//! The inbound table of `docs/api/agui.md`: `RunAgentInput` → core inputs.
+//! The inbound table of `docs/api/agui/run/input-messages.md`: `RunAgentInput` → core inputs.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;

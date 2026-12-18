@@ -1,4 +1,4 @@
-//! Token usage in the projection (ADR 0056, `docs/api/agui.md` "Token usage").
+//! Token usage in the projection (ADR 0056, `docs/api/agui/steps/usage.md`).
 //!
 //! The fold of the `model_usage` and `model_usage_total` events that AG-UI's run accounting needs:
 //! per A2A task, what is **known** of it (its latest totals, plus the calls reported after them; the

@@ -1,4 +1,4 @@
-//! The fold from the event log to AG-UI frames (`docs/api/agui.md`, "Outbound").
+//! The fold from the event log to AG-UI frames (`docs/api/agui/outbound.md`).
 //!
 //! # The model
 //!
@@ -1891,6 +1891,18 @@ impl Projector {
         if let Some(until) = d.until {
             content.insert("until".to_owned(), Value::from(until.to_string()));
         }
+        // a wait on a busy model: the seconds the agent said, and the moment they end, from the
+        // event's own time (the log has no other clock)
+        if let Some(secs) = d.retry_after_secs {
+            content.insert("retryAfterSecs".to_owned(), Value::from(secs));
+            if d.action == RunLimitAction::Waiting
+                && let Ok(end) = orch_core::Timestamp::from_second(
+                    ev.at.as_second().saturating_add(i64::from(secs)),
+                )
+            {
+                content.insert("until".to_owned(), Value::from(end.to_string()));
+            }
+        }
         content.insert(
             "message".to_owned(),
             Value::from(orch_core::run_limit_message(d)),
@@ -1903,6 +1915,8 @@ impl Projector {
             false,
         ));
         match d.action {
+            // nothing is held and nothing stops: the card is all there is to say
+            RunLimitAction::Waiting => {}
             RunLimitAction::Deferred => {
                 self.deferred_until = d.until;
                 // the screen reads the start time from the snapshot of the thread

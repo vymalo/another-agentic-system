@@ -175,6 +175,10 @@ pub struct ThreadRecord {
     /// erases it 24 hours after its last change, whatever `retention.threads.days` says, and the
     /// memory feature reads the flag to keep itself off in it. Its usage is kept.
     pub temporary: bool,
+    /// Whether the thread is the owner's main thread with its agent: the one long chat of a Kombi,
+    /// at most one for each owner and agent (the store's rule), made by
+    /// `ThreadStore::open_main_thread` and never changed. Serialised as `main`, only when true.
+    pub main: bool,
     /// Sequence number of the last event, 0 when empty.
     pub last_seq: i64,
     /// Creation time.
@@ -213,6 +217,8 @@ impl Serialize for ThreadRecord {
             client_kind: Option<ClientKind>,
             #[serde(skip_serializing_if = "is_false")]
             temporary: bool,
+            #[serde(skip_serializing_if = "is_false")]
+            main: bool,
             last_seq: i64,
             created_at: Timestamp,
             updated_at: Timestamp,
@@ -261,6 +267,7 @@ impl Serialize for ThreadRecord {
             // the kind only: the device is personal data and stays in the ledger
             client_kind: self.job.thread_edge_client.as_ref().and_then(|c| c.kind),
             temporary: self.temporary,
+            main: self.main,
             last_seq: self.last_seq,
             created_at: self.created_at,
             updated_at: self.updated_at,

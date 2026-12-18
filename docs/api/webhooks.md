@@ -10,6 +10,7 @@ How a CI system reports a check run on a pushed commit to the orchestrator ([ADR
 |---|---|---|---|---|
 | `webhook-github` | `POST /webhooks/github` | GitHub | `X-Hub-Signature-256` over the raw body | 5 MiB |
 | `webhook-generic` | `POST /webhooks/ci` | any CI | `X-Vymalo-Signature-256` over `"<ts>.<body>"` | 256 KiB |
+| `webhook-github-apps` | `POST /github/apps/{hook}/webhook` | a person's GitHub App | `X-Hub-Signature-256` under the App's own secret | 5 MiB |
 
 Both are machine routes: no user identity; `X-Auth-Request-Email` is never read.
 
@@ -22,3 +23,4 @@ The signature is checked on the raw bytes **before anything is stored**. A repor
 - [Secrets](webhooks/secrets.md)
 - [Which reports count, and reading a request](webhooks/gate.md)
 - [GitHub adapter (`POST /webhooks/github`)](webhooks/github-adapter-post-webhooks-github.md)
+- [A GitHub App's webhooks (`POST /github/apps/{hook}/webhook`)](webhooks/github-apps.md)

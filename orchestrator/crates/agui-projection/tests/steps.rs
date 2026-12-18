@@ -1,4 +1,4 @@
-//! Nested steps (ADR 0025, `docs/api/agui.md`, "Nested steps"), row by row, on hand-written logs:
+//! Nested steps (ADR 0025, `docs/api/agui/steps/nested-steps.md`), row by row, on hand-written logs:
 //! a sub-agent step is a subagent of the run nested under the one it runs in, every step is a
 //! `vymalo.step` activity attributed to its enclosing subagent, and what is open closes with the
 //! invocation that holds it.

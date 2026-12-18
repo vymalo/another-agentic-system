@@ -27,6 +27,7 @@
 mod account;
 mod answer_reports;
 mod api_keys;
+mod approvals;
 mod artifacts;
 mod attachments;
 mod auth;
@@ -532,6 +533,10 @@ pub fn router_with_surfaces<P: Ports>(
         .route("/api/registry", get(routes::registry_status::<P>))
         .route("/api/config", get(routes::public_config::<P>))
         .route("/api/tool-servers", get(routes::list_tool_servers::<P>))
+        .route(
+            "/api/agents/{agent_id}/main-thread",
+            post(routes::open_main_thread::<P>),
+        )
         .route("/api/threads", get(routes::list_threads::<P>))
         .route("/api/search/threads", post(search::search_threads::<P>))
         .route(
@@ -563,6 +568,14 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/handoffs/{proposal}",
             post(handoffs::decide::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/approvals/{call_id}",
+            post(approvals::answer::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/approvals",
+            get(approvals::pending::<P>),
         )
         .route(
             "/api/threads/{thread_id}/checkpoints/{checkpoint}",

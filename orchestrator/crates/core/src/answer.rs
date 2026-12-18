@@ -17,7 +17,7 @@
 //! `via: turn_output`. The log is append-only (ADR 0001), so the earlier one is not rewritten:
 //! the rule is that **the answer of a turn is the last message marked `answer` in it**, and an
 //! earlier one is working text, whatever its own mark says. A reader applies the rule where it
-//! draws the text (`docs/api/agui.md`, "The agent's words").
+//! draws the text (`docs/api/agui/words/answer.md`).
 
 use std::fmt::Write as _;
 

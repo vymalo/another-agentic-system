@@ -2,7 +2,7 @@
 
 Part of [the network tier extension (v1)](../network-tier-v1.md).
 
-The web sends the choice on the run that carries the message: `forwardedProps["vymalo.networkTier"] = "offline"` ([inbound AG-UI](../agui/reasoning.md)). `null` or no member means no choice.
+The web sends the choice on the run that carries the message: `forwardedProps["vymalo.networkTier"] = "offline"` ([inbound AG-UI](../agui/words/reasoning.md)). `null` or no member means no choice.
 
 Before it writes anything, the orchestrator checks:
 

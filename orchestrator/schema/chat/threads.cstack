@@ -81,7 +81,8 @@ type ForkedFrom {
 }
 
 /// `tools` is a list of tool server ids, absent when there are none. `pinned` and `archived` are
-/// present only when true, and so is `temporary` (a temporary chat, erased 24 hours after its last activity).
+/// present only when true, and so is `temporary` (a temporary chat, erased 24 hours after its last activity)
+/// and so is `main` (the person's one long chat with this agent; see `openMainThread`).
 /// Timestamps are RFC 3339 text. `model` and `reasoningEffort` are the thread's
 /// default pick (ADR 0086), in the words the request used; only the answer of a `patchThread` that
 /// names one carries them, as the REST answer did.
@@ -103,6 +104,7 @@ type Thread {
   nestedUnder String?
   clientKind ClientKind?
   temporary Boolean?
+  main Boolean?
   childOf ChildOf?
   forkedFrom ForkedFrom?
   model String?
@@ -234,6 +236,14 @@ type ThreadSearchPage {
 
 // GET /api/threads (a JSON array on the REST side: a list answer here)
 procedure listThreads(limit: Int?, before: String?, branches: BranchesFilter?, order: ListOrder?, archived: ArchivedFilter?): Thread[]
+  @allow(auth() != null)
+
+// POST /api/agents/{agentId}/main-thread (the handler says 201 for the thread it made and 200 for the one the person had; the procedure transport answers 200 in both). The person's
+// one long chat with a Kombi, the app's ADR 0025: it is the thread flagged `main`, one for each person and agent, each
+// person's own whoever owns the agent. It holds no message until the person's first; it is `done` until then. A fork
+// and a helper session of it are ordinary threads nested under it. The whole log is kept; summarising old turns is
+// the engine's and is not built yet.
+mutation procedure openMainThread(agentId: String): Thread
   @allow(auth() != null)
 
 // GET /api/threads/{threadId}

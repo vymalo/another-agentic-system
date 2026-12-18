@@ -107,6 +107,9 @@ pub struct Config {
     /// if the route is to be mounted). Redacted in `Debug` like the generic one.
     #[cfg(feature = "surface-webhook")]
     pub webhook_github: Option<GithubConfig>,
+    /// `webhooks.githubApps` (ADR 0136): the App webhook route and the Kombi an event is for. `None` without the
+    /// section (it has no variable).
+    pub github_apps: Option<crate::github_apps::GithubAppsSettings>,
     /// `AUTH_DEV_USER`: an identity for requests without `X-Auth-Request-Email`. Dev only, and only
     /// with `auth.mode: proxy_header`.
     pub auth_dev_user: Option<UserId>,
@@ -382,7 +385,8 @@ impl fmt::Debug for Config {
             .field("memory", &self.memory)
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
-            .field("provisioner", &self.provisioner);
+            .field("provisioner", &self.provisioner)
+            .field("github_apps", &self.github_apps);
         #[cfg(feature = "agent-local")]
         debug.field("agent_local_concurrency", &self.agent_local_concurrency);
         #[cfg(feature = "registry-platform")]
@@ -557,9 +561,12 @@ impl Config {
         // job could only wait for one until its deadline: `ci` is refused, in every layer and per
         // thread. A worker serves no routes and cannot tell (the control plane decides).
         let ci_refusal = (role.runs_control_plane()
-            && !surfaces
-                .iter()
-                .any(|s| matches!(s, Surface::WebhookGeneric | Surface::WebhookGithub)))
+            && !surfaces.iter().any(|s| {
+                matches!(
+                    s,
+                    Surface::WebhookGeneric | Surface::WebhookGithub | Surface::WebhookGithubApps
+                )
+            }))
         .then_some(NO_CI_SURFACE);
         let (gate, gate_rules) = parse_gate(
             GateVars {
@@ -910,6 +917,7 @@ impl Config {
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
             provisioner: resolved.provisioner,
+            github_apps: resolved.github_apps,
             #[cfg(feature = "provisioner-dac-plane")]
             dac_plane_provisioner: resolved.dac_plane_provisioner,
             usage: resolved.usage,

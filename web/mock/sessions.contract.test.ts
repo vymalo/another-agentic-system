@@ -15,7 +15,7 @@ import { calls, type Mock, newId, newRequest, run, startMock } from "./sessions-
  * `startChildSession` and `closeChildSession`, of a run on a child thread, of a fork or a share of one,
  * and of a thread that is one, every event it writes, and every frame of its streams, against the
  * schemas; and the mock answers every kind of status the handlers of the two new procedures name.
- * The cards have no schema in the contract, so their schemas are written here from docs/api/agui.md.
+ * The cards have no schema in the contract, so their schemas are written here from docs/api/agui/outbound/frames-cards.md and docs/api/agui/steps/sessions.md.
  */
 
 const interop = <T>(m: T): T => (m as unknown as { default?: T }).default ?? m;
