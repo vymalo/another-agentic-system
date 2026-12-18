@@ -2,7 +2,7 @@
 
 Part of [push notifications (v1)](../notifications-v1.md).
 
-The egress guard refuses a host that resolves to a private address. A local stack's push service is a container on the stack's network, so its name does. The two keys of [`push.webPush`](../config/push.md) let that one host through:
+The egress guard refuses a host that resolves to a private address. A local stack's push service is a container on the stack's network, so its name does. The two keys of [`push.webPush`](../config/people/push.md) let that one host through:
 
 - `testOnly: true` says this is a development or test stack. The file is refused when `server.environment` is `production`.
 - `testOnlyEgressAllow` lists exact host names. It is refused unless `testOnly` is `true`, and in production. The orchestrator logs a warning at startup while it is set.

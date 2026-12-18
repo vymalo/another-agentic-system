@@ -10,6 +10,6 @@ Part of [`ask_agent`](ask-agent.md).
 | Timeout of an ask | 1800 s | 10 to 7200 | `asks.timeoutSecs` |
 | `message` | 16,000 characters | fixed | |
 
-With the default depth the addressed agent asks A (depth 1), A may ask B (depth 2), B cannot ask. The keys are in the `asks` section ([`config.md`](../config/agents/steps-asks-models-tasks-ui.md#steps-asks-models-tasks-ui)), with `ORCH_ASK_MAX_DEPTH`, `ORCH_ASK_MAX_PER_JOB`, `ORCH_ASK_MAX_RUNNING`, `ORCH_ASK_TIMEOUT_SECS`, each range-checked at startup (exit 78). The core reads no configuration: limits are passed in the input that records the ask ([ADR 0004](../../architecture/09-architecture-decisions.md)).
+With the default depth the addressed agent asks A (depth 1), A may ask B (depth 2), B cannot ask. The keys are in the `asks` section ([`config.md`](../config/agents/steps-and-asks.md)), with `ORCH_ASK_MAX_DEPTH`, `ORCH_ASK_MAX_PER_JOB`, `ORCH_ASK_MAX_RUNNING`, `ORCH_ASK_TIMEOUT_SECS`, each range-checked at startup (exit 78). The core reads no configuration: limits are passed in the input that records the ask ([ADR 0004](../../architecture/09-architecture-decisions.md)).
 
 More: [dedupe by call key](ask-agent-dedupe.md).

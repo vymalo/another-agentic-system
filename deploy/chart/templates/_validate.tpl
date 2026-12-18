@@ -461,7 +461,7 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask" -}}
 {{- end -}}
 {{- end -}}
-{{- /* A person's own `coder` on dac-plane (ADR 0124, docs/api/config/dac-plane-provisioner.md). On with `surfaceUrl`; the binary must be built with the Cargo
+{{- /* A person's own `coder` on dac-plane (ADR 0124, docs/api/config/platform/dac-plane.md). On with `surfaceUrl`; the binary must be built with the Cargo
        feature `provisioner-dac-plane` (ORCH_FEATURES), or it exits 78 on the key, which a render cannot see. Every required key is named here, the bearer
        is a file from a Secret (never a value), and the account is the verified `sub`, so the auth is jwt with `sub`. */ -}}
 {{- $dac := .Values.orchestrator.dacPlaneProvisioner -}}

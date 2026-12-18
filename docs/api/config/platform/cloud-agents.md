@@ -1,0 +1,7 @@
+# Every key: cloudAgents
+
+A person's own cloud agents ([ADR 0131](../../../architecture/09-architecture-decisions.md)): agents a person makes, lists and deletes from the app. **Absent is off**; `--print-config` prints nothing of it. The section needs a `provisioner` section (an agent is made on the platform through its URL and credentials). **No limit by default**: without `limit` the platform's own setting applies. Each mistake is exit 78 naming its key.
+
+| Key | Meaning |
+|---|---|
+| `forms` | the platform's agent form of each kind a person may make. Only `folder` is accepted today . The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, the model's `endpoint` and `model` and the folder's `instructions.md`; a form may not hold them. A form may hold a `model` mapping with other platform settings, such as `auth: injector` (the platform refuses a keyless endpoint without it); the orchestrator merges the person's `endpoint` and `model` into it and keeps every other key. `agent.kind` must be the key's kind. **Leave `audience` out**: the orchestrator never sends one, so the platform lists a person's agent to administrators alone and its owner reaches it through the orchestrator's procedures. **Every form carries `idleTimeout`** ([ADR 0132](../../../architecture/09-architecture-decisions.md)): digits and `s`, `m` or `h` (`10m`), `1m` to `24h`, the platform's bounds for `spec.scaling.idleTimeout`; a form without it, or with another value, stops the process at start. A person's input never sets or removes it |

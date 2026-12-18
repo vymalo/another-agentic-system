@@ -162,7 +162,7 @@ const GROUPS = {
   "chat/answer_reports.cstack": ["Answer reports", "A person reports a bad answer. The question and the answer text are kept 90 days for the support staff, and for nothing else; see [answer reports](answer-reports.md)."],
   "chat/memory.cstack": ["Memory", "A person's own notes and which agents may read and write them. Off unless the deployment sets `memory`; see [a person's memory](memory-v1.md)."],
   "chat/devices.cstack": ["Push devices", "A person's own push devices. No address is in an answer."],
-  "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/cloud-agents.md) says the rules."],
+  "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/platform/cloud-agents.md) says the rules."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/teams.cstack": ["Teams", "A person's saved teams, and the answers to a team's hand-off and checkpoint."],
   "chat/prompts.cstack": ["Prompts", "A person's prompt library."],

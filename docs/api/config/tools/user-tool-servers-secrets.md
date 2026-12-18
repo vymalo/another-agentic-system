@@ -1,0 +1,5 @@
+# userToolServers with and without secrets
+
+**With and without `secrets`:** with a section, the definitions are in Postgres and the broker keeps credentials sealed (OAuth discovery, PKCE `S256`, refresh, short leases). **Absent:** definitions are still in Postgres, but nowhere keeps a credential. So only `none` servers can be added and the broker refuses every call (fail closed). The process starts with one warning. When servers already hold a credential (the section was removed: a lost key, a response to a compromise), it says how many. They stay unavailable until the section is back with its keys. **Their owners can still delete them.**
+
+A person attaches a server of their own, once `ready`, to a thread of theirs (`putThreadTools`). The relay then calls it for the agent with a **fresh credential for every list and call**. It judges the URL and every connection by the same rules ([thread tools](../../thread-tools-v1/a-person-s-own-servers.md)). That needs the Cargo feature `tool-relay` (on by default) and a process that serves routes. Without the feature servers can be attached and give an agent no tools, and the process says so at startup.

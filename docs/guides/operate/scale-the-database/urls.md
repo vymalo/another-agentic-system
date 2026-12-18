@@ -1,6 +1,6 @@
 # What never goes through the pooler
 
-Part of [Scale the database](../scale-the-database.md). The orchestrator takes **two** URLs, because a transaction-mode pooler cannot carry some connections ([observations](../../../api/config/the-internal-listener-the-run-routes/database-behind-a-pooler.md#database-behind-a-pooler)):
+Part of [Scale the database](../scale-the-database.md). The orchestrator takes **two** URLs, because a transaction-mode pooler cannot carry some connections ([observations](../../../api/config/database/database-pooler.md)):
 
 | Connection | URL | Why |
 |---|---|---|

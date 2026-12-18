@@ -231,6 +231,7 @@ async fn handle(
                     "done" => PushKind::Done,
                     "failed" => PushKind::Failed,
                     "pull_request" => PushKind::PullRequest,
+                    "idle" => PushKind::Idle,
                     "test" => PushKind::Test,
                     _ => return Err("kind".into()),
                 };

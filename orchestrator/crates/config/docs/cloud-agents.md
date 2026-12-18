@@ -1,6 +1,6 @@
 # The `cloudAgents` section (ADR 0131)
 
-Off when absent. It needs `provisioner`. [Reference](../../../../docs/api/config/cloud-agents.md).
+Off when absent. It needs `provisioner`. [Reference](../../../../docs/api/config/platform/cloud-agents.md).
 
 - **`limit`** (optional) sets a limit by the tier the edge stamps and needs an edge `auth.mode`. With `limit` absent there is no limit.
 - **`skills`:** `maxSkillBytes` (256 KiB default) and `maxTotalBytes` (8 MiB), amendment 14.

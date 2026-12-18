@@ -3355,8 +3355,13 @@ fn an_idle_team_with_pushed_work_is_verified_like_a_completion() {
         start.state = from;
         let (snap, _) = feed(start, &[branch(S1), checks(true, S1, &[])]);
         let (snap, cmds) = feed(snap, &[team_idle()]);
-        assert_eq!(snap.state, Done, "{from:?}: a passing gate ends the job");
-        assert!(!announced(&cmds, ThreadState::Idle));
+        assert_eq!(
+            snap.state,
+            ThreadState::Idle,
+            "{from:?}: a passing gate returns the team to idle (Q186)"
+        );
+        assert!(announced(&cmds, ThreadState::Idle));
+        assert!(!announced(&cmds, Done));
         assert_eq!(check_results(&cmds).len(), 1);
     }
     let (snap, cmds) = feed(
@@ -3365,6 +3370,47 @@ fn an_idle_team_with_pushed_work_is_verified_like_a_completion() {
     );
     assert_eq!(snap.state, Verifying, "CI is awaited");
     assert!(!announced(&cmds, ThreadState::Idle));
+}
+
+// Q186: the gate of an idle team ends at `idle`, whichever source answers last.
+#[test]
+fn an_idle_team_whose_ci_passes_later_returns_to_idle() {
+    let (snap, _) = feed(
+        gated(&[CheckSource::Ci]),
+        &[status(AgentTaskState::Working), branch(S1), team_idle()],
+    );
+    let (snap, cmds) = feed(snap, &[ci("build", S1, CiConclusion::Success)]);
+    assert_eq!(snap.state, ThreadState::Idle);
+    assert!(announced(&cmds, ThreadState::Idle));
+    assert!(!announced(&cmds, Done));
+}
+
+#[test]
+fn a_failing_gate_of_an_idle_team_still_reworks() {
+    let (snap, _) = feed(
+        gated(&[CheckSource::Ci]),
+        &[status(AgentTaskState::Working), branch(S1), team_idle()],
+    );
+    let (snap, cmds) = feed(snap, &[ci("build", S1, CiConclusion::Failure)]);
+    assert_eq!(snap.state, Queued, "a red gate sends the team back to work");
+    assert!(!announced(&cmds, ThreadState::Idle));
+}
+
+#[test]
+fn a_completion_after_an_idle_gate_ends_the_job_as_done() {
+    // The team idled, the gate failed, the rework ran and the agent completed: that is a
+    // completion, not the floor going back to the person.
+    let (snap, _) = feed(
+        gated(&[CheckSource::Ci]),
+        &[status(AgentTaskState::Working), branch(S1), team_idle()],
+    );
+    let (snap, _) = feed(snap, &[ci("build", S1, CiConclusion::Failure)]);
+    let (snap, _) = feed(
+        snap,
+        &[status(AgentTaskState::Working), branch(S2), completed()],
+    );
+    let (snap, _) = feed(snap, &[ci("build", S2, CiConclusion::Success)]);
+    assert_eq!(snap.state, Done);
 }
 
 #[test]

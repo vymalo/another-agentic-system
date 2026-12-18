@@ -1,0 +1,6 @@
+# retention: files, orphans and the inbox floor
+
+| Key | Type, default |
+|---|---|
+| `retention.filesDays` | 1 to 36500 or `forever`, `90`. Days after the last activity of a thread before its files go. The age counts from the thread, never the upload, so a used conversation keeps its files. The thread and its log stay, and the log still names each file. A removed file is answered `410` `file_erased` by the route that reads it. The sweep runs in `all` and `worker` when an artifact store is configured, reads 100 threads at a time oldest first, logs one line with two counts (no person, thread or file), and retries a failed removal (a warning) at the next pass |
+| `retention.orphanFilesDays` | 7 to 36500 or `forever`, `90`. Days an object that no artifact names is kept. Below 7 is refused, because a presigned upload URL can live seven days. The age is the store's own time of the object (last written, uploaded or copied); a younger object is never touched. An object counts as named when an `artifact` event or a message part of its thread's log carries its hash (the log decides, never the store). Objects of a thread that does not exist go; those of a thread with a running job stay. Lists 500 objects at a time; a store that cannot list, or a failure, is a warning |

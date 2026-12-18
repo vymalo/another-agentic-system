@@ -12,4 +12,4 @@ Part of [prompts (v1)](../prompts-v1.md).
 
 **Tightening a save rule later** changes what a stored row may hold: it needs a migration, or a reader that reads leniently. A store reads a row back through the same rules ([ADR 0070](../../architecture/09-architecture-decisions.md), *what the build settled*).
 
-**API gaps.** None new. This page closes one gap of [ADR 0067](../../architecture/09-architecture-decisions.md): `deletePrompt` takes an optional `revision`, as does `deleteUserToolServer` ([`userToolServers`](../config/usertoolservers/every-key-continued.md#usertoolservers)).
+**API gaps.** None new. This page closes one gap of [ADR 0067](../../architecture/09-architecture-decisions.md): `deletePrompt` takes an optional `revision`, as does `deleteUserToolServer` ([`userToolServers`](../config/tools/user-tool-servers.md)).

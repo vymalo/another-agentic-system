@@ -13,5 +13,5 @@ Goldens: `suggestions.events.json` (a job's `done`, then the model's `thread_sug
 *Built 2026-10-02 ([ADR 0024](../../../architecture/09-architecture-decisions.md), slice 8; the relay of the attached
 servers' tools is built too, [`thread-tools-v1.md`](../../thread-tools-v1/attached-servers-and-the-relay-slice-8.md), and its calls are
 [tool steps](attaching-mcp-servers-4.md#a-relayed-call-is-a-step) below).* A person attaches servers from the
-deployment's list (`toolServers` of [`config.md`](../../config/toolservers/every-key-continued.md#toolservers), read with `GET /api/tool-servers`) to a conversation and
+deployment's list (`toolServers` of [`config.md`](../../config/tools/tool-servers.md), read with `GET /api/tool-servers`) to a conversation and
 detaches them again. Two doors, one event each way:

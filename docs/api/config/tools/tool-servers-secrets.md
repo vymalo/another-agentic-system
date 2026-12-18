@@ -1,0 +1,5 @@
+# toolServers: secrets and what is public
+
+A server's `signing.key`, `bearer` and each `headers` value are secrets of the contract by the same rules. Each is a reference resolved at startup. Errors name the key and the variable or path, never a value. `--print-config` prints the reference. `the_secrets_are_the_thirty_the_contract_names` keeps the list and is the authority. The `bearer` and `headers` are two of the **fourteen** of ADR 0032, with `sharing`'s two. Later additions are the run routes' `server.internal.token` and `.agents` (ADR 0084), `secrets.openbao.token`, `server.internal.meter` (ADR 0108) and `server.internal.injector` (ADR 0084, amended 2026-11-30).
+
+The part of each server that reaches the application is public: `id`, `name`, `description`, `icon`, `tools`, `agents`, `defaultFor` and the timeout. `GET /api/tool-servers` shows the first four and `agents`, never the URL, a header or a credential. A server the deployment stops listing stays attached to the threads that have it. Their agents are no longer told of it and a person can detach it.

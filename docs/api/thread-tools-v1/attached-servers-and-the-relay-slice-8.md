@@ -4,7 +4,7 @@ Part of [thread tools (v1)](../thread-tools-v1.md).
 
 Built 2026-10-02; it amends [ADR 0024](../../architecture/09-architecture-decisions.md).
 
-**The deployment lists the servers a person may attach**, in `toolServers` of the orchestrator's YAML ([`config.md`](../config.md), [ADR 0034](../../architecture/09-architecture-decisions.md), keys in [`config.md`](../config/toolservers/every-key-continued.md#toolservers)). Each has:
+**The deployment lists the servers a person may attach**, in `toolServers` of the orchestrator's YAML ([`config.md`](../config.md), [ADR 0034](../../architecture/09-architecture-decisions.md), keys in [`config.md`](../config/tools/tool-servers.md)). Each has:
 
 - `id`, `name`, `description` and `url` (`http(s)`, no credentials).
 - `icon` (a `data:` URI up to 8 KiB) and `bearer` (a secret reference).

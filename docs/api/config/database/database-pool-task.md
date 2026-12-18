@@ -1,0 +1,5 @@
+# How the pool's minimum, idle timeout and lifetime work
+
+*Verified 2026-11-28* against `deadpool` 0.13.1 and `deadpool-postgres` 0.14.2. The task uses `Pool::retain` over **idle** connections and their `Metrics`. Every quarter of the shorter of the two timeouts (100 ms to 30 s; 30 s with a minimum alone) it runs a pass. The pass closes idle connections past their lifetime. It closes those idle longer than `idleTimeoutMs` only while the pool keeps `minConnections`. Then it opens connections up to the minimum. A connection that is checked out is never cut. It goes at the first pass after it returns. The task ends at its next pass after the pool is closed. It cannot close a connection in use or make an idle timeout exact (the pass's grain). The minimum opens in the background, so a pool is not warm before the first pass.
+
+The in-process agents' pool (`transport: local`, feature `agent-local`) is its own, sized from `agents.localConcurrency`. It takes the wait, idle timeout and lifetime from `database.pool`, not the size or minimum. The `directUrl` connections are not pooled by these settings.

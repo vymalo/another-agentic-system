@@ -76,6 +76,7 @@ fn class_words(class: NotifyClass) -> Vec<&'static str> {
         NotifyKind::Done,
         NotifyKind::Failed,
         NotifyKind::PullRequest,
+        NotifyKind::Idle,
     ]
     .into_iter()
     .filter(|kind| kind.class() == class)

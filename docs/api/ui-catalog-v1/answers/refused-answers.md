@@ -1,0 +1,5 @@
+# What a receiver does with a refused answer
+
+These rules cover the five kinds. The older types (`single`, `multiple`, `select`, `images`, typed) have only their answer shape. An agent checks them against the question's own limits (`required`, option values, `min`, `max`, the lengths of `other` and `text`) as it sees fit.
+
+An answer that fails any rule is **not acted on**. The receiver tells the person in words, in a message of the same task. It names the question (`id` and words) and the rule. For example: `The answer to "budget" was not used (above_max): 1500 is above the most, 1000 EUR.` It then **asks again** with the same form as **a new surface with a new `surfaceId`**. The earlier one stays, answered. Each valid question carries the person's answer as its `default`, or the receiver asks only the failed ones. It never repairs an answer: no clamping, rounding, sorting or default. A conforming client does not send such an answer, so a refusal means a stale form, another client or a hand-made action.

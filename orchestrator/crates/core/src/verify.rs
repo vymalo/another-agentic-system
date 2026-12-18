@@ -390,8 +390,15 @@ pub(crate) fn conclude(
         return (ThreadState::Failed, cmds);
     }
     if evals.iter().all(|e| e.status == CheckStatus::Passed) {
-        cmds.push(entered(ThreadState::Done));
-        return (ThreadState::Done, cmds);
+        // An idle team the gate verified goes back to `idle`, still resumable (Q186); any other
+        // job is over.
+        let end = if job.rests_idle {
+            ThreadState::Idle
+        } else {
+            ThreadState::Done
+        };
+        cmds.push(entered(end));
+        return (end, cmds);
     }
     if entering {
         for e in evals.iter().filter(|e| e.status == CheckStatus::Pending) {

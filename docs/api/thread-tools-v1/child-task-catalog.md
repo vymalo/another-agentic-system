@@ -4,7 +4,7 @@ Part of [continuing an ask](child-task-forms.md).
 
 **The ask is sent a forms catalog derived from the job's** (ADR 0026, third note, 2026-10-17).
 
-- It is the `Choices` of the thread's current catalog alone, under `<catalog id>/forms`, with the thread's version and its own digest ([`ui-catalog-v1.md`](../ui-catalog-v1/4-in-the-log/the-forms-catalog-of-an-ask.md#the-forms-catalog-of-an-ask)).
+- It is the `Choices` of the thread's current catalog alone, under `<catalog id>/forms`, with the thread's version and its own digest ([`ui-catalog-v1.md`](../ui-catalog-v1/transport/forms-catalog.md)).
 - It is derived at each send and never recorded.
 - It goes only to an agent whose card lists `ui-catalog/v1`, and inline only to one that accepts inline catalogs. Any other gets a reference it cannot resolve.
 - There is none when the thread has no catalog or it has no `Choices`.

@@ -1,8 +1,8 @@
 # Prompts: the variables
 
-Part of [prompts (v1)](../prompts-v1.md). Vectors: [`prompts.json`](../examples/prompts/prompts.json) and the catalog's [`invalid-questions`](../ui-catalog-v1/receiving-an-answer/1-the-catalog-continued.md#receiving-an-answer).
+Part of [prompts (v1)](../prompts-v1.md). Vectors: [`prompts.json`](../examples/prompts/prompts.json) and the catalog's [`invalid-questions`](../ui-catalog-v1/answers/vectors.md).
 
-A variable is a question of the `Choices` schema of the UI catalog, version 8 ([schema](../ui-catalog-v1/the-choices-schema-as-the-catalog-holds-it/1-the-catalog-continued.md#the-choices-schema-as-the-catalog-holds-it)), with these differences, each a `bad_variable`:
+A variable is a question of the `Choices` schema of the UI catalog, version 8 ([schema](../ui-catalog-v1/answers/schema.md)), with these differences, each a `bad_variable`:
 
 - `images`, `show` and an option's `image` are refused (no surface or thread files), and so are `min` and `max` on a one-choice question.
 - Every text a person reads has no control character at all, tab and line break included. It also has no bidirectional control or separator ([text rules](text-rules.md#text-a-person-reads)). The texts are `question`, `help`, an option's `label` and `description`, `yesLabel`, `noLabel`, `unit`, `fromLabel` and `toLabel`. A text `default` has no bidirectional control or separator.

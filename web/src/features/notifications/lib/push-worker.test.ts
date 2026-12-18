@@ -89,6 +89,14 @@ describe("the notification of a payload", () => {
     expect(c[1].tag).toBe(`${THREAD}:done`);
   });
 
+  it("shows an idle team with its own text, under the tag of the waits", () => {
+    const [title, options] = notificationOf(
+      readPayload(text({ v: 1, kind: "idle", thread: THREAD })),
+    );
+    expect(title).toBe("A team is idle");
+    expect(options.tag).toBe(`${THREAD}:needs_you`);
+  });
+
   it("opens the thread, or the app when it names none", () => {
     expect(
       notificationOf(readPayload(text({ v: 1, kind: "done", thread: THREAD })))[1].data.url,

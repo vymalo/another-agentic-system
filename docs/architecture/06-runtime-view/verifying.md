@@ -14,4 +14,6 @@ It differs from the target in three ways:
 
 ![States: Queued, Working, Verifying, Done, Failed, Blocked and Idle, with the edges the gate adds.](verify-states.svg)
 
+A team that went idle and pushed work is verified too, and returns to `Idle` when the gate passes (Q186).
+
 More: [the gate](the-gate.md).

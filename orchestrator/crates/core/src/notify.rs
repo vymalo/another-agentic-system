@@ -43,13 +43,16 @@ pub enum NotifyKind {
     Failed,
     /// The job produced a pull request.
     PullRequest,
+    /// The team is idle and waits for the person's next message (the owner's decision of
+    /// 2026-12-18, Q186). It collapses with the waits, so that message withdraws it.
+    Idle,
 }
 
 impl NotifyKind {
     /// The class the kind collapses under.
     pub fn class(self) -> NotifyClass {
         match self {
-            NotifyKind::NeedsYou => NotifyClass::NeedsYou,
+            NotifyKind::NeedsYou | NotifyKind::Idle => NotifyClass::NeedsYou,
             NotifyKind::Done | NotifyKind::Failed | NotifyKind::PullRequest => NotifyClass::Done,
         }
     }
@@ -199,12 +202,12 @@ pub fn fold(
                 ThreadState::Failed if role == ThreadRole::Top => {
                     intent(NotifyKind::Failed, 1, ttl.done);
                 }
-                // An idle team waits for the person (the owner's decision of 2026-12-16): the
-                // push is a `needs_you`, the person's next message withdraws it, and no new
-                // kind is needed. A child thread's end makes none, as for `done`.
+                // An idle team waits for the person (the owner's decisions of 2026-12-16 and
+                // 2026-12-18): the push is an `idle`, in the class of the waits, so the person's
+                // next message withdraws it. A child thread's end makes none, as for `done`.
                 ThreadState::Idle if role == ThreadRole::Top => {
                     waiting = waiting.saturating_add(1);
-                    intent(NotifyKind::NeedsYou, waiting, ttl.needs_you);
+                    intent(NotifyKind::Idle, waiting, ttl.needs_you);
                 }
                 // A cancel is the person's own act: no push to them for it.
                 ThreadState::Cancelled
