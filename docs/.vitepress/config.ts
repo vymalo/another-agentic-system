@@ -42,6 +42,12 @@ function page(path: string, text?: string) {
   return { text: label(join(root, `${path}.md`), path, text), link: `/${path}` };
 }
 
+
+// A page split into parts: the page, then its parts in the order given (files of the folder beside it).
+function tree(path: string, parts: string[], text?: string) {
+  return { ...page(path, text), collapsed: true, items: parts.map((f) => page(`${path}/${f}`)) };
+}
+
 // A group of pages, shown only when it holds one: an empty group is not drawn.
 type SidebarItem = { text: string; link?: string; collapsed?: boolean; items?: SidebarItem[] };
 function group(text: string, items: SidebarItem[], collapsed = true) {
@@ -64,7 +70,7 @@ const apiPages: { text: string; link: string }[] = [
 const AGUI = "agui";
 const contractPages = [...new Set(EXTENSION_INDEX_PAGES.flatMap((p) => readExtensionIndex(readFileSync(join(root, "api", p), "utf8"))).flatMap((r) => (r.page ? [r.page.file.replace(/\.md$/, "")] : [])))].filter((f) => f !== AGUI && !f.startsWith(`${AGUI}/`));
 const extensionPages = [
-  ...["extensions", "more-extensions", ...contractPages].map((f) => page(`api/${f}`)),
+  ...["extensions", ...EXTENSION_INDEX_PAGES.map((f) => f.replace(/\.md$/, "")).filter((f) => f !== "extensions"), ...contractPages].map((f) => page(`api/${f}`)),
   page(`api/${AGUI}`, "AG-UI binding"),
   { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui/a2ui-generative-ui#a2ui-generative-ui` },
 ];
@@ -84,22 +90,23 @@ const configurationPages = ["config", "client-version", "model-injector", "signu
 // Guides and Reference hold fixed groups; a group with no page is left out until it has one.
 const withPages = (g: { items: unknown[] }) => g.items.length > 0;
 const section = (text: string, groups: ReturnType<typeof group>[], collapsed = true) => ({ text, collapsed, items: groups.filter(withPages) });
+const ADRS = ["0001-0022", "0023-0042", "0043-0059", "0060-0073", "0074-0088", "0089-0101", "0102-0118", "0119-0131", "0132-0135"];
 const sidebar = [
   // The overview pages (vision, status, MVP, lessons, open questions, plans) are kept outside this repository.
-  { text: "Get started", items: [page("getting-started", "Run it locally")] },
+  { text: "Get started", items: [tree("getting-started", ["prerequisites", "start", "hello", "problems"], "Run it locally")] },
   // Guides: one task per page. A group with no page is not drawn.
   section("Guides", [
-    group("Deploy", [page("guides/deploy")]),
+    group("Deploy", [tree("guides/deploy", ["needs", "check-cluster", "keycloak", "secrets", "values", "check-values", "install", "if-it-stops", "next", "edge-stamp"])]),
     group("Operate", [
-      page("guides/operate/backup-and-restore"),
-      page("guides/operate/restore-the-database"),
-      page("guides/operate/scale-the-database"),
-      page("guides/operate/rate-limit"),
-      page("guides/operate/upgrade-a-release"),
-      page("guides/operate/logs-and-traces"),
-      page("guides/operate/troubleshoot"),
+      tree("guides/operate/backup-and-restore", ["needs", "bucket", "turn-on", "look", "retention", "keep", "ci", "if-it-stops"]),
+      tree("guides/operate/restore-the-database", ["try", "file-notes", "replace", "replace-2", "hand-back", "finish"]),
+      tree("guides/operate/scale-the-database", ["levers", "pooler", "urls", "env", "turn-on", "check", "ci"]),
+      tree("guides/operate/rate-limit", ["what", "why-off", "find", "traefik", "enable", "ci"]),
+      tree("guides/operate/upgrade-a-release", ["release", "pick", "bump", "rollout", "migrations", "back", "check"]),
+      tree("guides/operate/logs-and-traces", ["lines", "filter", "probes", "traces", "other"]),
+      tree("guides/operate/troubleshoot", ["secrets", "refused", "migrations", "auth", "rate-limit"]),
     ]),
-    group("Use", [page("guides/run-a-team-chat-locally")]),
+    group("Use", [tree("guides/run-a-team-chat-locally", ["team", "preset", "chat", "checkpoint", "log", "lead"])]),
     group("Extend", []),
   ]),
   section("Reference", [
@@ -111,21 +118,21 @@ const sidebar = [
   {
     text: "Architecture",
     items: [
-      page("concepts", "Concepts"),
+      tree("concepts", ["work", "run", "agents", "ports", "plumbing"], "Concepts"),
       page("architecture", "Architecture (arc42)"),
       page("architecture/01-introduction-and-goals"),
-      page("architecture/03-context-and-scope"),
-      page("architecture/05-building-block-view"),
-      page("architecture/05-orchestrator-crates"),
-      page("architecture/05-orchestrator-adapters"),
-      page("architecture/06-runtime-view"),
+      tree("architecture/03-context-and-scope", ["protocols", "webhooks-and-timers", "surfaces", "agent-hosts", "kagent"]),
+      tree("architecture/05-building-block-view", ["components", "external"]),
+      tree("architecture/05-orchestrator-crates", ["core", "app", "surfaces", "projection"]),
+      tree("architecture/05-orchestrator-adapters", ["stores", "agents", "secrets", "platform", "tooling"]),
+      tree("architecture/06-runtime-view", ["job-flow", "job-lifecycle", "verifying", "the-gate"]),
       page("architecture/07-deployment-view"),
-      page("orchestrator", "Orchestrator"),
+      tree("orchestrator", ["event-flow", "outbox-lifecycle", "process-roles", "client-of-a-request", "retention-sweeps"], "Orchestrator"),
     ],
   },
   // The ADRs are kept outside this repository; arc42 section 9 lists their numbers and titles.
-  { text: "Decisions", items: [page("architecture/09-architecture-decisions", "ADR index")] },
-  { text: "Contributing", items: [page("contributing", "How to contribute"), page("writing-docs", "Writing docs"), page("security", "Security policy"), page("roadmap", "Roadmap")] },
+  { text: "Decisions", items: [tree("architecture/09-architecture-decisions", ADRS, "ADR index")] },
+  { text: "Contributing", items: [page("contributing", "How to contribute"), tree("writing-docs", ["run-the-site", "two-trees"], "Writing docs"), page("security", "Security policy"), page("roadmap", "Roadmap")] },
 ].filter((s) => s.items.length > 0);
 
 // No label of a page is longer than LABEL_MAX: a longer one wraps in the sidebar. Give the page a `sidebarTitle`.
@@ -205,7 +212,7 @@ export default defineMd3Config({
   cleanUrls: true,
   rewrites: { "api/README.md": "api/index.md" },
   // tester-note.md is a draft for the owner: it stays in the repository and is not on the site.
-  srcExclude: ["**/node_modules/**", "**/examples/**", "tester-note.md"],
+  srcExclude: ["**/node_modules/**", "**/examples/**", "tester-note.md", "tester-note/**"],
   themeConfig: {
     md3: { style: "expressive", seed: "#c6f21a" },
     nav: [
@@ -228,7 +235,7 @@ export default defineMd3Config({
         title: "another-agentic-system",
         description: "A protocol-agnostic orchestration layer for multi-agent work: a chat surface and a stateless orchestrator over one Postgres event log.",
         details: "The chat API is CrateStack RPC; its procedures are listed in api/reference and its schemas are in orchestrator/schema.",
-        ignoreFiles: ["tester-note.md"],
+        ignoreFiles: ["tester-note.md", "tester-note/**"],
         injectLLMHint: false,
         sidebar: (s) => llmsSidebar(s as never) as never,
       }),

@@ -556,8 +556,12 @@ async fn an_empty_body_and_a_type_that_cannot_be_read_are_refused() {
 #[test]
 fn the_contract_page_exists_and_is_indexed() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/api");
-    let page = std::fs::read_to_string(format!("{root}/attachments.md"))
+    let mut page = std::fs::read_to_string(format!("{root}/attachments.md"))
         .expect("docs/api/attachments.md is the contract of this route");
+    // The page is a short index. Its parts, the pages of `docs/api/attachments/`, hold the rest of the contract.
+    for part in std::fs::read_dir(format!("{root}/attachments")).unwrap() {
+        page.push_str(&std::fs::read_to_string(part.unwrap().path()).unwrap());
+    }
     for member in [
         "uploadAttachment",
         "10 MiB",
@@ -572,7 +576,7 @@ fn the_contract_page_exists_and_is_indexed() {
     }
     let index = std::fs::read_to_string(format!("{root}/contracts-person.md")).unwrap();
     assert!(
-        index.contains("[`attachments.md`](attachments.md)"),
+        index.contains("](attachments.md)"),
         "the contract page is not in the docs/api index"
     );
 }

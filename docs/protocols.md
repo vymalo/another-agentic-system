@@ -4,4 +4,4 @@
 
 AG-UI chat is built both ways. A2A is built as a client and planned as a server. MCP, signed webhooks and timers are built as inputs. Outgoing webhooks are not built.
 
-Status of each cell: [context and scope](architecture/03-context-and-scope.md#it-is-symmetric).
+Status of each cell: [context and scope](architecture/03-context-and-scope/protocols.md).

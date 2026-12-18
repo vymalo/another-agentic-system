@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1070 414" width="1070" height="414" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1070" height="414" rx="6" fill="#f6f8fa"/>
+<line x1="85" y1="44" x2="85" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="85" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent pod</text>
+<line x1="235" y1="44" x2="235" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="168" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="235" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Gateway</text>
+<line x1="385" y1="44" x2="385" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="318" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="385" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Authorino</text>
+<line x1="535" y1="44" x2="535" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="468" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="535" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Broker</text>
+<line x1="685" y1="44" x2="685" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="618" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="685" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Ledger</text>
+<line x1="835" y1="44" x2="835" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="768" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="835" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Lua filter</text>
+<line x1="985" y1="44" x2="985" y2="408" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="918" y="8" width="134" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="985" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Model</text>
+<line x1="85" y1="74" x2="233" y2="74" stroke="#444" marker-end="url(#a)"/>
+<text x="160.0" y="69" text-anchor="middle" fill="#1f2328">POST /v1/chat/completions, SA token, X-Run-Id</text>
+<line x1="235" y1="104" x2="383" y2="104" stroke="#444" marker-end="url(#a)"/>
+<text x="310.0" y="99" text-anchor="middle" fill="#1f2328">ext_authz, all request headers</text>
+<path d="M385,126 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="419" y="138" fill="#1f2328">TokenReview of the bearer (401 if refused)</text>
+<line x1="385" y1="164" x2="533" y2="164" stroke="#444" marker-end="url(#a)"/>
+<text x="460.0" y="159" text-anchor="middle" fill="#1f2328">GET /internal/runs/{run}/lease</text>
+<line x1="535" y1="194" x2="387" y2="194" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="460.0" y="189" text-anchor="middle" fill="#1f2328">{token, accountId} or 401/404/410 (403)</text>
+<line x1="385" y1="224" x2="683" y2="224" stroke="#444" marker-end="url(#a)"/>
+<text x="535.0" y="219" text-anchor="middle" fill="#1f2328">GET /budget/v1/remaining?account_id=</text>
+<line x1="685" y1="254" x2="387" y2="254" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="535.0" y="249" text-anchor="middle" fill="#1f2328">{remaining_micros} or error (403)</text>
+<line x1="385" y1="284" x2="237" y2="284" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="310.0" y="279" text-anchor="middle" fill="#1f2328">ok: Authorization, x-account-id, x-budget-remaining</text>
+<line x1="235" y1="314" x2="833" y2="314" stroke="#444" marker-end="url(#a)"/>
+<text x="535.0" y="309" text-anchor="middle" fill="#1f2328">the request</text>
+<line x1="835" y1="344" x2="237" y2="344" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="535.0" y="339" text-anchor="middle" fill="#1f2328">402 model_locked if remaining &lt;= 0</text>
+<line x1="835" y1="374" x2="983" y2="374" stroke="#444" marker-end="url(#a)"/>
+<text x="910.0" y="369" text-anchor="middle" fill="#1f2328">the request, without x-budget-remaining</text>
+</svg>

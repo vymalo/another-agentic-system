@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 875 292" width="875" height="292" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="875" height="292" rx="6" fill="#f6f8fa"/>
+<line x1="152" y1="44" x2="152" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="269" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="152" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Web or client</text>
+<line x1="437" y1="44" x2="437" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="303" y="8" width="269" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="437" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="722" y1="44" x2="722" y2="286" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="588" y="8" width="269" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="722" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<line x1="152" y1="78" x2="435" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="294.5" y="73" text-anchor="middle" fill="#1f2328">a message, with what the extension needs</text>
+<line x1="437" y1="112" x2="720" y2="112" stroke="#444" marker-end="url(#a)"/>
+<text x="579.5" y="107" text-anchor="middle" fill="#1f2328">read the card live, every send</text>
+<line x1="722" y1="146" x2="439" y2="146" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="579.5" y="141" text-anchor="middle" fill="#1f2328">capabilities.extensions: URIs and params</text>
+<path d="M437,172 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="471" y="184" fill="#1f2328">exact URI, params well formed, roles allow?</text>
+<line x1="437" y1="214" x2="720" y2="214" stroke="#444" marker-end="url(#a)"/>
+<text x="579.5" y="209" text-anchor="middle" fill="#1f2328">URI in A2A-Extensions + message.extensions; data in metadata</text>
+<line x1="722" y1="248" x2="439" y2="248" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="579.5" y="243" text-anchor="middle" fill="#1f2328">the task, extension data in its metadata</text>
+</svg>

@@ -10,4 +10,4 @@ as sent by the agent, all the operations of one surface so far, and the snapshot
 
 ### `vymalo.limit`
 
-A limit held the run: deferred to the turn of its window, or stopped mid-run ([Limits](../../limits.md#a-run-a-limit-holds)). The message id is `limit-<seq>`, and the activity does not `replace`.
+A limit held the run: deferred to the turn of its window, or stopped mid-run ([Limits](parts-2.md)). The message id is `limit-<seq>`, and the activity does not `replace`.
