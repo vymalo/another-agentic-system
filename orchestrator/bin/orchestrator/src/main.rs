@@ -26,6 +26,7 @@ mod push;
 mod run_bindings;
 mod search;
 mod secrets;
+mod skill_marketplace;
 mod tls;
 mod usage;
 mod user_tools;

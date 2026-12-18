@@ -49,6 +49,8 @@ pub use load::{LoadStats, PoolProbe, PoolReading, SubscriberGuard};
 mod checkpoints;
 pub use checkpoints::{CheckpointAnswered, CheckpointAsked};
 mod handoffs;
+mod team_members;
+pub use team_members::TeamRosterView;
 mod read_thread;
 pub use handoffs::HandoffAnswered;
 pub use read_thread::{ThreadRead, ThreadSummary};
@@ -305,6 +307,10 @@ pub struct AppConfig {
     /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
     /// answer `cloud_agents_off`.
     pub cloud_agents: Option<crate::CloudAgentService>,
+    /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
+    /// configuration). `None` (the default) has none; both procedures then answer
+    /// `skill_marketplace_off`.
+    pub skill_marketplace: Option<crate::SkillMarketplace>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -411,6 +417,7 @@ impl Default for AppConfig {
             limits: None,
             account_erase: None,
             cloud_agents: None,
+            skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),

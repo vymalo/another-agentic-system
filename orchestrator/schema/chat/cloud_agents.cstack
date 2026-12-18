@@ -107,6 +107,24 @@ type CloudAgentOffer {
   skills CloudAgentOfferSkills
 }
 
+/// One line of the skills catalogue: what a person reads before they open a skill. `id` is the catalogue's own
+/// (1 to 64 of a-z, 0-9 and `-`). `size` is the bytes the skill weighs in a form (its description, text and
+/// files together, the unit of `maxSkillBytes`), so the app can say so before it adds the skill.
+type SkillMarketplaceItem {
+  id String
+  name String
+  description String
+  size Int
+}
+
+/// A page of the skills catalogue, ordered by id. `total` is how many skills match the query, whatever the page;
+/// `nextOffset` is absent on the last page.
+type SkillMarketplaceList {
+  items SkillMarketplaceItem[]
+  total Int
+  nextOffset Int?
+}
+
 // GET /api/cloud-agents
 procedure listMyCloudAgents(): CloudAgent[]
   @allow(auth() != null)
@@ -127,4 +145,19 @@ mutation procedure updateCloudAgent(id: String, body: CloudAgentForm): CloudAgen
 
 // DELETE /api/cloud-agents/{id} (204). Another person's id is 404 `cloud_agent_not_found`.
 mutation procedure deleteCloudAgent(id: String): NoContent
+  @allow(auth() != null)
+
+// The skills catalogue (read only): the skills a deployment offers to add to a person's own Kombi. It is the
+// deployment's `marketplace.skills`; with none, both procedures answer 404 `skill_marketplace_off`. Any signed-in
+// person may read; the catalogue is the same for everyone.
+//
+// GET /api/skill-marketplace. `query` keeps the skills whose id, name or description holds it (case ignored; blank:
+// all). `limit` is 1 to 100 (default 50) and `offset` from 0, as `listMyMemories` pages. 400 for another member or a
+// number that is not one.
+procedure listSkillMarketplace(query: String?, limit: Int?, offset: Int?): SkillMarketplaceList
+  @allow(auth() != null)
+
+// GET /api/skill-marketplace/{id}. The skill as a Kombi holds it: send it as one entry of a form's `skills`. 404
+// `skill_marketplace_item_not_found` for an id the catalogue does not hold.
+procedure getSkillMarketplaceItem(id: String): CloudAgentSkill
   @allow(auth() != null)

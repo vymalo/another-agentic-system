@@ -62,6 +62,7 @@ mod search;
 mod shared;
 mod signup;
 pub mod sse;
+mod team_members;
 mod teams;
 pub mod trace;
 mod usage;
@@ -570,6 +571,14 @@ pub fn router_with_surfaces<P: Ports>(
             post(handoffs::decide::<P>),
         )
         .route(
+            "/api/threads/{thread_id}/members",
+            post(team_members::add::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/members/{name}",
+            delete(team_members::remove::<P>),
+        )
+        .route(
             "/api/threads/{thread_id}/approvals/{call_id}",
             post(approvals::answer::<P>),
         )
@@ -641,6 +650,14 @@ pub fn router_with_surfaces<P: Ports>(
                     get(cloud_agents::list::<P>).post(cloud_agents::create::<P>),
                 )
                 .route("/api/cloud-agents/offer", get(cloud_agents::offer::<P>))
+                .route(
+                    "/api/skill-marketplace",
+                    get(cloud_agents::marketplace_list::<P>),
+                )
+                .route(
+                    "/api/skill-marketplace/{id}",
+                    get(cloud_agents::marketplace_item::<P>),
+                )
                 .route(
                     "/api/cloud-agents/{id}",
                     put(cloud_agents::update::<P>).delete(cloud_agents::delete::<P>),

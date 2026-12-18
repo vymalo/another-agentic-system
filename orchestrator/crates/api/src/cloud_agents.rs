@@ -10,6 +10,8 @@
 //! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
 //! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
 //! | `DELETE /api/cloud-agents/{id}` | `deleteCloudAgent` | 204 |
+//! | `GET /api/skill-marketplace` | `listSkillMarketplace` | 200 `{items: [{id, name, description, size}], total, nextOffset?}`; query `query`, `limit`, `offset` |
+//! | `GET /api/skill-marketplace/{id}` | `getSkillMarketplaceItem` | 200 the skill `{name, description, text, files?}` |
 //!
 //! Any signed-in person may call them; no role is needed. The refusals and their codes are in
 //! [`crate::problem`]. **Nothing of a form is logged**: a body that does not parse is answered in fixed
@@ -24,7 +26,7 @@
 use std::sync::Arc;
 
 use axum::Extension;
-use axum::extract::{Path, Request, State};
+use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -239,4 +241,106 @@ pub(crate) async fn delete<P: Ports>(
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
+}
+
+/// `query`, `limit` and `offset`, each optional: `query` is text, the others whole numbers. Any other
+/// member, a repeat or a number that is not one is a 400 in fixed words.
+fn marketplace_page_of(query: Option<String>) -> ApiResult<(Option<String>, Option<usize>, usize)> {
+    let (mut text, mut limit, mut offset) = (None, None, None);
+    for pair in query.as_deref().unwrap_or_default().split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let taken = match name {
+            "query" => text.is_some(),
+            "limit" => limit.is_some(),
+            "offset" => offset.is_some(),
+            _ => {
+                return Err(bad_request(
+                    "the query has a member this request does not take",
+                ));
+            }
+        };
+        if taken {
+            return Err(bad_request("a query member is given twice"));
+        }
+        if name == "query" {
+            let spaced = value.replace('+', " ");
+            let decoded = percent_encoding::percent_decode_str(&spaced)
+                .decode_utf8()
+                .map_err(|_| bad_request("`query` is not text"))?;
+            text = Some(decoded.into_owned());
+            continue;
+        }
+        let number = value
+            .parse::<usize>()
+            .map_err(|_| bad_request("`limit` and `offset` are whole numbers"))?;
+        if name == "limit" {
+            limit = Some(number);
+        } else {
+            offset = Some(number);
+        }
+    }
+    Ok((text, limit, offset.unwrap_or(0)))
+}
+
+/// Contract `SkillMarketplaceList`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MarketplaceListView<'a> {
+    items: Vec<MarketplaceItemView<'a>>,
+    total: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_offset: Option<usize>,
+}
+
+/// Contract `SkillMarketplaceItem`.
+#[derive(Serialize)]
+struct MarketplaceItemView<'a> {
+    id: &'a str,
+    name: &'a str,
+    description: &'a str,
+    size: usize,
+}
+
+/// `GET /api/skill-marketplace` (`listSkillMarketplace`): the catalogue's skills that match `query`, paged
+/// by `limit` and `offset`. Any signed-in person. 404 `skill_marketplace_off`.
+pub(crate) async fn marketplace_list<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(_principal): Extension<Principal>,
+    RawQuery(raw): RawQuery,
+) -> ApiResult<Response> {
+    let (text, limit, offset) = marketplace_page_of(raw)?;
+    let page = state
+        .app
+        .list_skill_marketplace(text.as_deref(), limit, offset)?;
+    Ok(no_store(
+        StatusCode::OK,
+        MarketplaceListView {
+            items: page
+                .items
+                .iter()
+                .map(|i| MarketplaceItemView {
+                    id: &i.id,
+                    name: &i.name,
+                    description: &i.description,
+                    size: i.size,
+                })
+                .collect(),
+            total: page.total,
+            next_offset: page.next_offset,
+        },
+    ))
+}
+
+/// `GET /api/skill-marketplace/{id}` (`getSkillMarketplaceItem`): the skill, as a Kombi holds it.
+/// 404 `skill_marketplace_off` or `skill_marketplace_item_not_found`.
+pub(crate) async fn marketplace_item<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(_principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let skill = state.app.get_skill_marketplace_item(&id)?;
+    Ok(no_store(StatusCode::OK, skill))
 }

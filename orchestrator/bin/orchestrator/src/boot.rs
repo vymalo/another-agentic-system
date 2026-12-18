@@ -880,6 +880,15 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         cfg.provisioner.as_ref(),
         &store,
     )?;
+    // The skills catalogue (`marketplace`): read once from its folders, with the size limits of a Kombi's
+    // skills; a folder that breaks a rule refuses the start.
+    app_config.skill_marketplace = crate::skill_marketplace::load(
+        cfg.marketplace.as_ref(),
+        &cfg.cloud_agents
+            .as_ref()
+            .map_or_else(orch_core::SkillLimits::default, |c| c.offer.skills),
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
     #[cfg(feature = "provisioner-platform")]
     if let Some(settings) = &cfg.provisioner {
         app_config.provisioning = Some(crate::provisioner::provisioning(settings)?);

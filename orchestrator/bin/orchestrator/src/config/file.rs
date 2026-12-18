@@ -1702,6 +1702,7 @@ fn project(
         limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
+        marketplace: valid.config.marketplace.clone(),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]
         github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),
@@ -3194,7 +3195,7 @@ auth:
             "secret: { file: /run/secrets/key }",
         );
         // The file's secret is a file; the variable overrides it, with a warning.
-        let other = "another-key-0123456789abcdef0123456789abcdef";
+        let other = "another-test-secret-not-a-real-value";
         let mut pairs = base();
         pairs.push(("THREAD_TOOLS_SECRET", other));
         let loaded = load_file_only(&pairs, &file).unwrap();
