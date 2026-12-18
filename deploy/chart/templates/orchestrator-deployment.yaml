@@ -206,6 +206,11 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
+            {{- if include "agentic.links.leaseRedisCA" . }}
+            - name: lease-redis-ca
+              mountPath: /run/secrets/lease-redis-ca
+              readOnly: true
+            {{- end }}
             {{- if not (include "agentic.artifactsS3" .) }}
             - name: artifacts
               mountPath: /var/lib/orchestrator/artifacts
@@ -238,6 +243,21 @@ spec:
               {{- if eq (include "agentic.links.backend" .) "redis" }}
               - key: links-github-lease-redis-url
                 path: links-github-lease-redis-url
+              {{- end }}
+              {{- end }}
+              {{- if include "agentic.person" . }}
+              {{- $p := .Values.orchestrator.person }}
+              - key: person-subject-key
+                path: person-subject-key
+              {{- range $p.signing.keys }}
+              - key: {{ include "agentic.person.file" (printf "signing-%s" (toString .id)) }}
+                path: {{ include "agentic.person.file" (printf "signing-%s" (toString .id)) }}
+              {{- end }}
+              {{- range $id, $a := $p.agents }}
+              {{- if $a.leaseKeyProperty }}
+              - key: {{ include "agentic.person.file" (printf "lease-%s" $id) }}
+                path: {{ include "agentic.person.file" (printf "lease-%s" $id) }}
+              {{- end }}
               {{- end }}
               {{- end }}
               {{- if include "agentic.sharing" . }}
@@ -322,6 +342,14 @@ spec:
               - key: {{ $v.caConfigMap.key | quote }}
                 path: {{ $v.caConfigMap.key | quote }}
         {{- end }}
+        {{- end }}
+        {{- if include "agentic.links.leaseRedisCA" . }}
+        - name: lease-redis-ca
+          configMap:
+            name: {{ .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name | quote }}
+            items:
+              - key: {{ .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.key | quote }}
+                path: {{ .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.key | quote }}
         {{- end }}
         {{- if include "agentic.agentListener.tlsSecret" . }}
         - name: agent-tls

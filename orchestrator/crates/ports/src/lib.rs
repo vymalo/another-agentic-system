@@ -84,6 +84,7 @@ mod cloud_agents;
 mod credentials;
 mod egress;
 mod entitlement;
+mod github_apps;
 mod inbox;
 mod key_provider;
 mod limits;
@@ -175,6 +176,11 @@ pub use egress::{
     HostPatternError, MAX_URL_BYTES, classify_address, is_public_address,
 };
 pub use entitlement::{Entitlement, EntitlementError, EntitlementSource};
+pub use github_apps::{
+    Counts, Decision, GITHUB_APP_SOURCE, GithubAppEntry, GithubAppRegistry, GithubAppsError,
+    GithubDeliveryLedger, GithubEvent, GithubLimits, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery,
+    RowFor, UntrustedText, effective,
+};
 pub use inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, InboxPayload, InboxStatus, NewInbox, NewTimer,
     Parking, Received, TIMER_SOURCE, UndecodablePayload,

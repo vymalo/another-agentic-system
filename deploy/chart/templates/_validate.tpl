@@ -983,8 +983,76 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and (not (kindIs "invalid" $lrl.redis.prefix)) (not (and (kindIs "string" $lrl.redis.prefix) (regexMatch "^[^[:space:][:cntrl:]{}]{1,100}$" $lrl.redis.prefix))) -}}
 {{- fail "orchestrator.links.github.leaseRateLimit.redis.prefix must be 1 to 100 characters with no space, control character or brace" -}}
 {{- end -}}
-{{- else if or $lrl.redis.urlProperty $lrl.redis.cluster (not (kindIs "invalid" $lrl.redis.prefix)) -}}
+{{- if $lrl.redis.caConfigMap.name -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" (toString $lrl.redis.caConfigMap.name)) -}}
+{{- fail "orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name must be a ConfigMap name" -}}
+{{- end -}}
+{{- if not (regexMatch "^[-._a-zA-Z0-9]{1,253}$" (toString $lrl.redis.caConfigMap.key)) -}}
+{{- fail "orchestrator.links.github.leaseRateLimit.redis.caConfigMap.key must be a ConfigMap key (letters, digits, -, _ and .)" -}}
+{{- end -}}
+{{- end -}}
+{{- else if or $lrl.redis.urlProperty $lrl.redis.cluster (not (kindIs "invalid" $lrl.redis.prefix)) $lrl.redis.caConfigMap.name -}}
 {{- fail "orchestrator.links.github.leaseRateLimit.redis only goes with backend redis: take it out, or set the backend (the orchestrator refuses it)" -}}
+{{- end -}}
+{{- if and (eq $be "memory") (kindIs "string" $lrl.backend) $lrl.backend (gt (int .Values.orchestrator.replicas) 1) -}}
+{{- fail "orchestrator.links.github.leaseRateLimit.backend memory needs orchestrator.replicas 1: each replica would count for itself, so the limit would be the rate times the replicas. Use postgres or redis, or leave the backend empty" -}}
+{{- end -}}
+{{- end -}}
+{{- /* `person` (ADR 0064): the rules of the orchestrator's own check. Every key is a property of the AWS secret, never a value. */ -}}
+{{- $pe := .Values.orchestrator.person -}}
+{{- if not (kindIs "bool" $pe.enabled) -}}
+{{- fail (printf "orchestrator.person.enabled must be true or false, got %v" $pe.enabled) -}}
+{{- end -}}
+{{- if $pe.enabled -}}
+{{- if not .Values.externalSecrets.enabled -}}
+{{- fail "orchestrator.person needs externalSecrets.enabled: its keys are properties of the AWS secret, mounted as files" -}}
+{{- end -}}
+{{- if not $pe.subjectKeyProperty -}}
+{{- fail "orchestrator.person needs subjectKeyProperty: the property of the AWS secret that holds the key the pseudonym is derived with" -}}
+{{- end -}}
+{{- $pi := default "https://x.invalid" $pe.issuer -}}
+{{- if not (regexMatch "^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*[^/?#[:space:]])?$" (toString $pi)) -}}
+{{- fail (printf "orchestrator.person.issuer must be an http:// or https:// URL with a host, without credentials, query, fragment or trailing slash, got %v" $pi) -}}
+{{- end -}}
+{{- if not (kindIs "invalid" $pe.assertionTtlSecs) -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.person.assertionTtlSecs" "value" $pe.assertionTtlSecs "min" 60 "max" 3600) -}}
+{{- end -}}
+{{- $pks := default list $pe.signing.keys -}}
+{{- if or (not (kindIs "slice" $pks)) (lt (len $pks) 1) (gt (len $pks) 8) -}}
+{{- fail "orchestrator.person.signing.keys must be a list of 1 to 8 { id, property }" -}}
+{{- end -}}
+{{- $pids := list -}}
+{{- range $i, $k := $pks -}}
+{{- if not (and (kindIs "map" $k) (kindIs "string" $k.id) (regexMatch "^[A-Za-z0-9._-]{1,64}$" $k.id) $k.property) -}}
+{{- fail (printf "orchestrator.person.signing.keys[%d] needs an id of 1 to 64 characters of A-Z, a-z, 0-9, . _ and -, and a property" $i) -}}
+{{- end -}}
+{{- $pids = append $pids $k.id -}}
+{{- end -}}
+{{- if ne (len ($pids | uniq)) (len $pids) -}}
+{{- fail "orchestrator.person.signing.keys lists an id twice" -}}
+{{- end -}}
+{{- if not (has $pe.signing.current $pids) -}}
+{{- fail "orchestrator.person.signing.current must name the id of one of signing.keys" -}}
+{{- end -}}
+{{- range $id, $a := $pe.agents -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]{1,64}$" (toString $id)) -}}
+{{- fail (printf "orchestrator.person.agents: the id %q must be 1 to 64 characters of A-Z, a-z, 0-9, . _ and -" (toString $id)) -}}
+{{- end -}}
+{{- $cl := default list $a.claims -}}
+{{- if not (kindIs "slice" $cl) -}}
+{{- fail (printf "orchestrator.person.agents.%s.claims must be a list" (toString $id)) -}}
+{{- end -}}
+{{- range $cl -}}
+{{- if ne (toString .) "github" -}}
+{{- fail (printf "orchestrator.person.agents.%s.claims: %q is not a claim (today only github)" (toString $id) (toString .)) -}}
+{{- end -}}
+{{- end -}}
+{{- if ne (len ($cl | uniq)) (len $cl) -}}
+{{- fail (printf "orchestrator.person.agents.%s.claims lists a claim twice" (toString $id)) -}}
+{{- end -}}
+{{- if and $a.leaseKeyProperty (not $lg.enabled) -}}
+{{- fail (printf "orchestrator.person.agents.%s.leaseKeyProperty needs orchestrator.links.github.enabled: a lease is of the token a person linked there" (toString $id)) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* Sharing: a closed set of modes, the roles it names exist, and a key that would do nothing is refused (as the orchestrator does). */ -}}
