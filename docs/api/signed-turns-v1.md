@@ -148,9 +148,14 @@ From adam's ADR 0068 (decisions 2 and 3), **verified 2026-11-27** against adam-r
 
 These sections are on pages of their own:
 
-- [What the orchestrator checks](signed-turns-v1/what-the-orchestrator-checks.md#what-the-orchestrator-checks)
-- [Stored, and what travels](signed-turns-v1/what-the-orchestrator-checks.md#stored-and-what-travels)
-- [Security notes](signed-turns-v1/what-the-orchestrator-checks.md#security-notes)
-- [What the build changes](signed-turns-v1/what-the-orchestrator-checks.md#what-the-build-changes)
-- [Conformance](signed-turns-v1/what-the-orchestrator-checks.md#conformance)
-- [Verified and unverified](signed-turns-v1/what-the-orchestrator-checks.md#verified-and-unverified)
+- [What the orchestrator checks](signed-turns-v1/what-the-orchestrator-checks.md)
+- [The checks, continued](signed-turns-v1/what-the-orchestrator-checks-2.md)
+- [Refusals](signed-turns-v1/refusal-and-mark.md)
+- [The mark](signed-turns-v1/the-mark.md)
+- [What is stored and what travels](signed-turns-v1/stored-and-travels.md)
+- [A fork](signed-turns-v1/fork.md)
+- [Security notes](signed-turns-v1/security-notes.md)
+- [What the build changes](signed-turns-v1/what-the-build-changes.md)
+- [Conformance](signed-turns-v1/conformance.md)
+- [Mock-agent checks](signed-turns-v1/checked-against.md)
+- [Checked in adam-rs](signed-turns-v1/checked-in-adam.md)

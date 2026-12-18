@@ -8,7 +8,7 @@
  "required": false}
 ```
 
-The orchestrator reads the card on **every send** (never cached) and fails closed: the URI must be listed exactly. There are no `params`. The AG-UI capabilities document lists the URI under `custom` ([`agui.md`](../agui/reading-a-shared-thread.md#capabilities-document)), so the web can say "reads it at its next step" or "after this turn" before the person sends.
+The orchestrator reads the card on **every send** (never cached) and fails closed: the URI must be listed exactly. There are no `params`. The AG-UI capabilities document lists the URI under `custom` ([`agui.md`](../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)), so the web can say "reads it at its next step" or "after this turn" before the person sends.
 
 ## Activation
 

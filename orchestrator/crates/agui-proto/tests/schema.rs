@@ -1,4 +1,4 @@
-//! The vendored schema is the file the README says it is.
+//! The vendored schema is the file `docs/schema.md` says it is.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use orch_agui_proto::SCHEMA_1_0;
@@ -9,13 +9,13 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 #[test]
-fn readme_records_the_sha256_of_the_vendored_schema() {
-    let readme =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/README.md")).unwrap();
+fn docs_record_the_sha256_of_the_vendored_schema() {
+    let page =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/schema.md")).unwrap();
     let sha = hex(&Sha256::digest(SCHEMA_1_0.as_bytes()));
     assert!(
-        readme.contains(&sha),
-        "README.md must record the sha256 of schema/ag-ui-1.0.schema.json ({sha}); \
+        page.contains(&sha),
+        "docs/schema.md must record the sha256 of schema/ag-ui-1.0.schema.json ({sha}); \
          update it together with the file, never one without the other"
     );
 }

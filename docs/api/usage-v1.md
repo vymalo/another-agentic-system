@@ -2,7 +2,7 @@
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/usage/v1`
 - **Status:** ✅ built · on both sides: the orchestrator and web ([ADR 0056](../architecture/09-architecture-decisions.md)) and the agent (adam-rs ADR 0032, pinned by [ADR 0014](../architecture/09-architecture-decisions.md)).
-- **Extended** with `sandbox` ([section 5](usage-v1/5-the-sandbox.md#5-the-sandbox)) and the ids of [the call report](usage-v1/call-ids.md). *Unverified* against a released agent: `billingId`, `responseId`, and `sandbox` in a real run pod.
+- **Extended** with `sandbox` ([section 5](usage-v1/5-the-sandbox.md)) and the ids of [the call report](usage-v1/call-ids.md). *Unverified* against a released agent: `billingId`, `responseId`, and `sandbox` in a real run pod.
 - **Defined by:** the orchestrator. **Used by:** adam agents (the coder, the folder agents). The pattern is [ADR 0008](../architecture/09-architecture-decisions.md); step ids are [steps/v1](steps-v1.md)'s.
 
 ## Purpose

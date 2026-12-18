@@ -13,4 +13,4 @@ For a valid marker (`streamId` of 1 to 128 printable bytes) and non-blank text, 
 1. one `agent_message` `{messageId: S, text, final: true, purpose}` under the key `a2a:msg:S`, so a replay, resubscribe and poll collapse into one;
 2. then the status itself. A `working` status has **no `detail`**. A turn-ending status **keeps its `detail`**.
 
-A status that carries a [step](../steps-v1/3-the-report.md#3-the-report) is a step: the marker is ignored, as is one that does not validate.
+A status that carries a [step](../steps-v1/3-the-report.md) is a step: the marker is ignored, as is one that does not validate.

@@ -116,7 +116,7 @@ The agent lists the extension in `capabilities.extensions`:
 The orchestrator reads the card on **every send** (never cached) and fails closed: the extension is used when the URI is listed
 exactly (no other version, no trailing slash, no other case) **and** `params` are well-formed. A card with bad `params` is a card
 that does not list it. The AG-UI capabilities document carries `custom[<uri>] = {tiers, default}`, so the web can draw the chip
-before anything is sent ([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document), updated by the pull request that builds this).
+before anything is sent ([`agui.md`](agui/reading-a-shared-thread/capabilities-document.md#capabilities-document), updated by the pull request that builds this).
 
 ## 2. Activation
 

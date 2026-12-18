@@ -2,7 +2,7 @@
 
 The limits of version 8 stand. `page-ties.test.ts` holds each to the code.
 
-A question's `show` ids are strings of 1 to 256 characters ([v1's rules](../ui-catalog-v1/version-8-a-question-that-shows-what-it-asks.md#rules-for-what-a-question-shows)):
+A question's `show` ids are strings of 1 to 256 characters ([v1's rules](../ui-catalog-v1/version-8-a-question-that-shows-what-it-asks/rules-for-what-a-question-shows.md)):
 
 | Member | Meaning |
 |---|---|
@@ -19,6 +19,6 @@ A question's `show` ids are strings of 1 to 256 characters ([v1's rules](../ui-c
 |---|---|
 | item `note` | up to 200 characters (Unicode code points), plain text under the label |
 
-A surface the web draws is at most **64 KiB** of the operations written as JSON, 65,536 bytes of UTF-8, and **400 components** of the surface once applied, counting only the operations from its last `createSurface` ([a surface sent again](../ui-catalog-v1/a-surface-sent-again.md#a-surface-sent-again)).
+A surface the web draws is at most **64 KiB** of the operations written as JSON, 65,536 bytes of UTF-8, and **400 components** of the surface once applied, counting only the operations from its last `createSurface` ([a surface sent again](../ui-catalog-v1/a-surface-sent-again.md)).
 
-A plan is announced, politely, once it has been **quiet for 0.8 s** and at the latest **5 s** after the burst began. A plan that changes within **1 s** of the client first drawing it is still arriving: nothing is said ([the plan](../ui-catalog-v1/the-plan.md#the-plan)).
+A plan is announced, politely, once it has been **quiet for 0.8 s** and at the latest **5 s** after the burst began. A plan that changes within **1 s** of the client first drawing it is still arriving: nothing is said ([the plan](../ui-catalog-v1/the-plan.md)).

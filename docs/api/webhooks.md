@@ -2,7 +2,7 @@
 
 How a CI system reports a check run on a pushed commit to the orchestrator ([ADR 0017](../architecture/09-architecture-decisions.md)). Two routes, one meaning: a signed report that a named check finished with a conclusion for a commit. The gate decides ([ADR 0018](../architecture/09-architecture-decisions.md)).
 
-**Status:** built (`orch-surface-webhook`). The GitHub adapter was built on **synthetic** payloads ([verified and unverified](webhooks/github-adapter-post-webhooks-github.md#verified-and-unverified-2026-09-30)).
+**Status:** built (`orch-surface-webhook`). The GitHub adapter was built on **synthetic** payloads ([verified and unverified](webhooks/github-adapter-post-webhooks-github.md)).
 
 ## Routes
 
@@ -21,4 +21,4 @@ The signature is checked on the raw bytes **before anything is stored**. A repor
 - [A worked example](webhooks/example.md) and [known-answer vectors](webhooks/vectors.md)
 - [Secrets](webhooks/secrets.md)
 - [Which reports count, and reading a request](webhooks/gate.md)
-- [GitHub adapter (`POST /webhooks/github`)](webhooks/github-adapter-post-webhooks-github.md#github-adapter-post-webhooksgithub)
+- [GitHub adapter (`POST /webhooks/github`)](webhooks/github-adapter-post-webhooks-github.md)

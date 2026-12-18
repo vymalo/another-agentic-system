@@ -11,7 +11,7 @@ Part of [file refs](../file-refs-v1.md). The extension needs no activation. A me
 | Part | The card MUST list |
 |---|---|
 | a data part | its media type in `defaultInputModes` |
-| a question set's answer (`application/vnd.vymalo.questions-answer+json`) | `questions/v1`, whatever its input modes ([section 6](../questions-v1/2-answers-and-helpers.md#6-the-answer)) |
+| a question set's answer (`application/vnd.vymalo.questions-answer+json`) | `questions/v1`, whatever its input modes ([section 6](../questions-v1/6-the-answer.md)) |
 | a file | its media type in `defaultInputModes` **and** `file-refs/v1` |
 
 `defaultInputModes` lists a type when it holds the type, `type/*` or `*/*`. Case and `;` parameters do not count.

@@ -11,4 +11,4 @@ A person searches **their own threads and nobody else's** ([ADR 0039](../archite
 - [Constants](thread-search-v1/constants.md)
 - [Words and keys](thread-search-v1/words.md), [what is searched](thread-search-v1/searched.md)
 - [The query and when a document matches](thread-search-v1/query.md)
-- [The result, snippet, limits](thread-search-v1/the-result.md#the-result), [client recipe](thread-search-v1/client-recipe.md#client-recipe)
+- [The result, snippet, limits](thread-search-v1/the-result.md), [client recipe](thread-search-v1/client-recipe.md)
