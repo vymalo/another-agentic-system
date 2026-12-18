@@ -61,7 +61,7 @@ above the cap. The cap is not the tier: it is never sent to the agent.
 
 The orchestrator reads the echo (`tier` in the task's metadata under the URI) and records it on the job's `agent_status` event
 (`data.tier`, settled 2026-10-11), so the log holds what was asked and what the agent said. It compares nothing. An agent that lists the
-extension and works above its tier has a defect, as in [`steer/v1`](../steer-v1.md#4-refusals): the orchestrator cannot see inside a task.
+extension and works above its tier has a defect, as in [`steer/v1`](../steer-v1/refusals.md): the orchestrator cannot see inside a task.
 
 ## 8. Roles and the web
 

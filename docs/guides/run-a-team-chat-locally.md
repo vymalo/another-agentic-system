@@ -23,7 +23,7 @@ Three agents, `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer`, 
 | `writer` | a draft | `@reviewer Check the draft for tone and accuracy.` |
 | `reviewer` | a review | `[checkpoint: The notes are ready to publish. Please confirm.]` |
 
-The mock does not hand off or pause. It only writes those last lines. The orchestrator reads them and does the rest. A last line that starts with `@name` is [a hand-off](../api/team-handoffs-v1.md#writing-a-hand-off). A last line `[checkpoint: ...]` is [a checkpoint](../api/team-checkpoints-v1.md#asking-for-a-checkpoint).
+The mock does not hand off or pause. It only writes those last lines. The orchestrator reads them and does the rest. A last line that starts with `@name` is [a hand-off](../api/team-handoffs-v1.md#writing-a-hand-off). A last line `[checkpoint: ...]` is [a checkpoint](../api/team-checkpoints-v1/asking.md).
 
 ## Run the script
 
@@ -90,7 +90,7 @@ rpc decideHandoff threadId="$THREAD" proposal:=1 body:='{"decision":"approve"}'
 
 The card changes to approved. The writer's turn runs, and a second hand-off card appears: `@writer hands off to @reviewer`. Approve it too, with `proposal:=2`.
 
-Try **Edit** to change the note the next member gets. Try **Redirect** to send it to another member. Try **Stop** to end the chain and take the floor back. [Answering a hand-off](../api/teams-v1.md#answering-a-hand-off) lists every answer.
+Try **Edit** to change the note the next member gets. Try **Redirect** to send it to another member. Try **Stop** to end the chain and take the floor back. [Answering a hand-off](../api/teams-v1/answering.md) lists every answer.
 
 ### 4. Continue the checkpoint
 
@@ -102,7 +102,7 @@ Press **Continue**, or:
 rpc decideCheckpoint threadId="$THREAD" checkpoint:=1 body:='{"decision":"continue"}'
 ```
 
-The chat is `idle` and the floor is yours again. The web says "Idle": the job is over and the work is not finished ([Running a team's turns](../api/team-dispatch-v1.md#settling-the-thread)). Continue starts no turn.
+The chat is `idle` and the floor is yours again. The web says "Idle": the job is over and the work is not finished ([Running a team's turns](../api/team-dispatch-v1/settling.md)). Continue starts no turn.
 
 ## Read the log
 
@@ -143,7 +143,7 @@ dev/team-lead-e2e.sh
 It saves the preset `lead-reads`, with the lead `lead` (agent `team-lead`) and the member `helper`, and starts a chat with it. Two messages follow:
 
 1. A message with `[mock:team-read]`. The lead reads the steps of the thread 30 times with `read_thread` (`include: "steps"`), one call a turn. Each call is a tool step, which is two `agent_step` events, so the log passes 60 events. The lead says how many times it read, and the thread ends `done`.
-2. A message with `[mock:team-summary]`. The lead calls `read_thread` with `include: "summary"`. The log has 50 events or more. So the orchestrator asks its `description` model. The model answers "Mock thread description." The orchestrator writes a `team_summary` event for the range from event 1 to the last multiple of 50. The lead's words repeat the text ([Reading a team's thread](../api/team-reading-v1.md#the-summary)).
+2. A message with `[mock:team-summary]`. The lead calls `read_thread` with `include: "summary"`. The log has 50 events or more. So the orchestrator asks its `description` model. The model answers "Mock thread description." The orchestrator writes a `team_summary` event for the range from event 1 to the last multiple of 50. The lead's words repeat the text ([Reading a team's thread](../api/team-reading-v1/summary.md)).
 
 The script reads the model's journal to check that each result went back to the lead: a page of `pieces`, then the summary. Read the same events by hand:
 

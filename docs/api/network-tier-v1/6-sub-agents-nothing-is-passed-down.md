@@ -106,7 +106,7 @@ What a build is tested for (the orchestrator's fake agent plays the agent side):
 
 *Verified 2026-10-01* against the A2A specification, as recorded in [`steps-v1.md`](../steps-v1/3-the-report.md#verified-and-unverified-2026-10-01) and not re-read: extensions are objects of the card's
 `AgentCapabilities` with `uri`, `description`, `required` and `params`; a client activates one with the `A2A-Extensions` header; extension data goes in `metadata`; a `SendStreamingMessage` stream that returns a task
-begins with it ([`steer-v1.md`](../steer-v1.md#verified-and-unverified-2026-10-02)).
+begins with it ([`steer-v1.md`](../steer-v1/security.md#verified-against-the-a2a-specification)).
 
 *Verified 2026-10-11:* adam-rs's run-pod NetworkPolicy at the pin (above).
 

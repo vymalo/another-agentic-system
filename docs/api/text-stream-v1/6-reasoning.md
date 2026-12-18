@@ -6,7 +6,7 @@ This page is part of [A2A extension: text stream (v1)](../text-stream-v1.md).
 
 *Added 2026-10-05, [ADR 0044](../../architecture/09-architecture-decisions.md); the agent side is adam-rs
 ADR 0020.* A model in thinking mode writes its reasoning before its answer. An agent that lists this extension can send it as
-chunks of **its own stream**, in the shape of [section 3](../text-stream-v1.md#3-chunks) with one more member in the metadata entry:
+chunks of **its own stream**, in the shape of [section 3](../text-stream-v1/chunks.md) with one more member in the metadata entry:
 
 ```json
 {"taskId": "task-1", "contextId": "ctx-1",
