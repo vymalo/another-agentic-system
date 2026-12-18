@@ -667,6 +667,30 @@ orchestrator:
       mount: secret
       tokenProperty: ""
       caSecret: ""
+  # The GitHub account a person may link (`links.github` of the configuration, ADR 0064; docs/api/config/links.md). OFF by default: no `links` key,
+  # no property asked of the AWS secret. On, it needs the `secrets` section (`userSecrets` or an OpenBao store above), which seals the tokens, and
+  # an image that has `links`. `clientSecretProperty` is the AWS property of the GitHub App's client secret, mounted as a file, never a value here.
+  # A key left `null` is not written, so the orchestrator's own default stands (webUrl https://github.com, apiUrl https://api.github.com,
+  # leaseTtlSecs 600, leaseRenewMaxSecs 14400, leaseRatePerMinute 30). Each `redirectUris` entry (1 to 8) is https, or http on 127.0.0.1 or [::1]
+  # with a port. `leaseRateLimit.backend` empty: `postgres` with `replicas` above 1, else `memory`; `redis` needs `redis.urlProperty` (README.md,
+  # "The GitHub link"). The agents' `leaseKey` (the `person` section) is not rendered by this chart.
+  links:
+    github:
+      enabled: false
+      clientId: ""
+      clientSecretProperty: ""
+      webUrl: null
+      apiUrl: null
+      redirectUris: []
+      leaseTtlSecs: null
+      leaseRenewMaxSecs: null
+      leaseRatePerMinute: null
+      leaseRateLimit:
+        backend: ""
+        redis:
+          urlProperty: ""
+          cluster: false
+          prefix: null
   # Seconds the pod may take to stop (the process drains for `server.shutdownGraceSecs`, 15).
   terminationGracePeriodSeconds: 30
   # Calls from a page of another origin (`server.cors`, ADR 0047): the desktop app (`tauri://localhost` on macOS and Linux,

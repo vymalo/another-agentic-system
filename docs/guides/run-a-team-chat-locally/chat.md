@@ -16,6 +16,6 @@ From a script, send a run with `forwardedProps` `{"vymalo.team": "<the preset id
 rpc decideHandoff threadId="$THREAD" proposal:=1 body:='{"decision":"approve"}'
 ```
 
-The writer's turn runs and a second card appears, `@writer hands off to @reviewer`; approve with `proposal:=2`. **Edit** changes the next member's note, **Redirect** sends it to another member, **Stop** ends the chain and gives you the floor ([every answer](../../api/teams-v1.md#answering-a-hand-off)).
+The writer's turn runs and a second card appears, `@writer hands off to @reviewer`; approve with `proposal:=2`. **Edit** changes the next member's note, **Redirect** sends it to another member, **Stop** ends the chain and gives you the floor ([every answer](../../api/teams-v1/answering.md)).
 
 Next: [the checkpoint](checkpoint.md).

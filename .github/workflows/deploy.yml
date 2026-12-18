@@ -246,6 +246,12 @@ jobs:
             -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/user-secrets.values.yaml > /dev/null
           helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/user-secrets.values.yaml \
             -f deploy/chart/tests/user-secrets-rotation.values.yaml
+      # The GitHub link (deploy/chart/tests/links-github.values.yaml, ADR 0064): off by default (no `links` key, no property asked of the AWS secret).
+      - name: helm lint and template with the GitHub link on
+        run: |
+          helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/links-github.values.yaml
+          helm template another-agentic-system deploy/chart --namespace another-agentic-system \
+            -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/links-github.values.yaml > /dev/null
       # The Job that moves the directory store's files into the bucket (ADR 0058 A5.4): off by default (nothing of it is rendered). Two orders, and the first is
       # the one to use: migrate-before.values.yaml is the sync that turns the Job and the S3 target on while the orchestrator is still on `store: fs` (the Job has a
       # configuration of its own that says `s3`, and is scheduled beside the orchestrator's pod); migrate.values.yaml is the sync after the switch, where the Job

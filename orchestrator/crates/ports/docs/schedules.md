@@ -7,7 +7,7 @@ Keeps a person's schedules. A supertrait of `ThreadStore`, so every implementer 
 | Owner-scoped | `insert_schedule`, `get_schedule`, `list_schedules`, `delete_schedule` |
 | Worker | `due_schedules`, `claim_schedule`, `bind_schedule_thread` |
 | State | `stop_schedule`, `stop_by_credential`, `stop_all_of` (account erase), `record_refusal` |
-| Firings | `end_firing`, `firings_in_flight` (the erase reads them), `spend_unfired` (a late held `at` schedule) |
+| Firings | `end_firing`, `firings_in_flight` (the erase reads them), `begin_firing` (a firing with no claim), `spend_unfired` (stops a late `at` as `missed`) |
 | Agent-kept | `agent_schedules` (rows of `ScheduleSource::Agent`), `stopped_agent_schedules`, `mark_agent_copy_deleted` (feed the reaper) |
 
 - `claim_schedule` is a compare and swap on `next_due`, so one worker fires. It wins only while the schedule is `active`, and marks the firing in flight.

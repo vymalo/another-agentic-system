@@ -1,147 +1,16 @@
 # A person's team presets (v1)
 
-- **Status:** contract written 2026-11-24 for [ADR 0074](../architecture/09-architecture-decisions.md) (decision 13), slice T3c. It describes what the
-  orchestrator does. *Verified 2026-11-24*: the Rust API tests `teams.rs` (every answer is validated against [`chat.cstack`](../../orchestrator/schema/chat.cstack)) pass on the
-  in-memory stack. *Unverified*: a client other than those tests, and the Postgres store behind the API in a deployed stack.
-- **What it covers:** the five routes `listTeams`, `createTeam`, `getTeam`, `replaceTeam` and `deleteTeam` (`/api/teams`) and `teams` in `getConfig`. A
-  team that a preset starts, and the thread's own members routes, are not here (slice T3d).
-- **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
+- **Status:** contract for [ADR 0074](../architecture/09-architecture-decisions.md) (decision 13), slice T3c. *Verified*: the Rust API tests `teams.rs`, against [`chat.cstack`](../../orchestrator/schema/chat.cstack).
+- **Covers:** the routes `listTeams`, `createTeam`, `getTeam`, `replaceTeam` and `deleteTeam` (`/api/teams`) and `teams` in `getConfig`.
 
-A preset is a saved team. It is **its owner's alone**: nobody lists, reads, replaces or deletes another person's, and `admin` has no way in. A preset
-that is not the caller's is a 404, the answer for an id that never existed. No event of a thread's log records a preset: a thread that a preset started
-keeps a copy, never a reference, so deleting a preset changes no conversation.
+A preset is a saved team, **its owner's alone**: nobody lists, reads, replaces or deletes another person's, and `admin` has no way in. A preset that is not the caller's is a 404. A thread a preset started keeps a copy, never a reference, so deleting a preset changes no conversation.
 
-## Constants
+## More
 
-Also served as `teams` in `getConfig`; a client reads them there and offers no preset when `teams` is absent.
-
-| Name | Value | Meaning |
-|---|---|---|
-| `limit` | 50 | the most presets one person holds |
-| `minMembers`, `maxMembers` | 2, 8 | the members of a team |
-| `maxCharterBytes` | 4096 | the longest `charter`, in UTF-8 bytes |
-| `minMaxHandoffs`, `maxMaxHandoffs` | 6, 20 | the range of `maxHandoffs`; `defaultMaxHandoffs` is what a client sends when the person picks none |
-| `minPushTokens`, `maxPushTokens` | 4000, 100000 | the range of `pushTokens`; `defaultPushTokens` likewise |
-
-The page size of `listTeams` is its own `limit` (50).
-
-## A preset
-
-`TeamInput` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)) has these members. `name` (`^[a-z0-9][a-z0-9-]{0,31}$`, unique for the caller). `title` (1 to 120 characters, no controls or
-edge spaces). `lead` (the **name** of a member: two members may be the same agent, so an agent id would not say who leads). Then `members`, `charter`,
-`maxHandoffs`, `handoffApproval` (`"ask"`, `"auto"` or `{"after": {"seconds": 5..600}}`, default `"ask"`). Then `checkpoints` (`after`: member names;
-`beforePullRequest`), `pushTokens` and `summary`. **Zero is not "the default"**: `maxHandoffs: 0` is `bad_max_handoffs`. A member is `name` (as a team's
-member name), `target` (`agentId`, optional `release`), `role` (at most 280 characters) and `history` (`agent-keeps`, the default, or
-`orchestrator-sends`). A preset read back is the input, `id` (`t-` and 12 of `a-z0-9`), `revision` and `updatedAt`.
-
-## The agents
-
-**Every member's agent MUST be one the caller may use**: the caller's roles grant `agent.invoke` over it and its audience
-([ADR 0045](../architecture/09-architecture-decisions.md)) leaves them in. Otherwise the save is **422 `member_agent_refused`** with `at: members.<i>.agentId`.
-The answer is the same for an agent the audience shuts out and for one nobody lists, and it never names the agent. The check runs on every save,
-a replace included.
-
-## The routes
-
-| Route | Answer |
-|---|---|
-| `GET /api/teams?cursor=` | 200 `{limit, held, items, nextCursor?}`; items are summaries (`id`, `name`, `title`, `lead`, `memberCount`, `revision`, `updatedAt`), ordered by `id` |
-| `POST /api/teams` | 201 with the preset |
-| `GET /api/teams/{id}` | 200 |
-| `PUT /api/teams/{id}` | 200: the body is `TeamInput` and `revision`; **the whole preset is replaced**; a body that changes nothing writes nothing and keeps the revision |
-| `DELETE /api/teams/{id}?revision=` | 204; with `revision`, only if the preset is still at it |
-
-Every answer, the problems included, is `Cache-Control: no-store`.
-
-## The order of the checks
-
-401, 403 `no_access` (the caller's roles grant nothing), 415 (the body is `application/json`), the shape (400 `bad_request`, in fixed words that quote
-nothing), then for a replace 404 and 409 `stale_revision`, then the values (400 with a `code` and `at`), the agents (422), and last the store (409
-`name_taken`, then `too_many_teams`). A bad id or cursor is 400 (`bad_request`, `bad_cursor`).
-
-## The rules a save is refused by
-
-400, with `code` and `at` (`name`, `title`, `charter`, `members`, `lead`, `maxHandoffs`, `handoffApproval`, `checkpoints`, `pushTokens`; for a member
-`members.<i>` or `members.<i>.<field>`): `bad_name`, `bad_title`, `bad_charter`, `bad_members` (the count, or a name twice), `bad_member_name`,
-`bad_member_role`, `bad_member_agent`, `bad_member_release`, `bad_lead`, `bad_max_handoffs`, `bad_handoff_approval`, `bad_checkpoint` and
-`bad_push_tokens`. They are `orch_core::TeamPreset::new` (`orchestrator/crates/core/src/team/presets.rs`); a problem never holds a word of the preset.
-
-## Writes and revisions
-
-A `revision` is a number of one sequence, **never given twice**, a delete included. A write that names a revision the preset is no longer at is **409
-`stale_revision`**: read it again. A deleted preset stays deleted. Creating is `POST` only.
-
-## The log and the bindings of a team thread
-
-A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag. `team_formed` holds the lead and the members, a copy of the preset's, and may hold `maxHandoffs`, `handoffApproval` and the checkpoint rules `checkpoints`. Without them a replay uses the default cap, `ask` and no rule. `handoff_proposed` also holds the hand-off's `proposal` number and the member's `note`, and `handoff_decided` is what a person's answer writes ([Answering a hand-off](#answering-a-hand-off)). A fanned-out member's `turn_finished` may also hold its `result` (at most 16 KiB, ending in `…` when cut) and the `handoff` it asked for, `{to, note}`. `team_checkpoint` is a checkpoint (`member`, `reason`, `checkpoint`) or, with a `decision`, the person's answer to one ([Checkpoints](team-checkpoints-v1.md)). An eleventh kind, `team_summary` (`thread`, `from`, `to`, `text`), keeps a model's summary of a range of events for `read_thread` ([Reading a team's thread](team-reading-v1.md#the-summary)). It is no team event, and a replay of the team ignores it. Every kind is the owner's alone: a reader of a shared thread sees them inert.
-
-The store keeps one A2A binding per member of a thread. It names the agent, the context, the task and the task state. The context is the one the agent assigned, adopted once. Two members of a thread never hold one context.
-
-## Answering a hand-off
-
-A member's hand-off waits for the person unless the preset says `after` or `auto`. **Only the thread's owner answers it.** Anyone else, an administrator and the reader of a shared thread included, gets the 404 of a thread that is not theirs.
-
-The procedure is `decideHandoff(threadId, proposal, body)`. `proposal` is the number of the hand-off, from 1, which the `vymalo.handoff` card and the `handoff_proposed` event carry. The body is `{decision, note?, to?}`:
-
-| `decision` | Also | The hand-off |
-|---|---|---|
-| `approve` | nothing | goes to the members it named, with the member's note |
-| `edit` | `note`, not blank, at most 8 KiB | goes with the person's note in place of the member's |
-| `redirect` | `to`, member names, each once, not the proposer | goes to these members instead |
-| `stop` | nothing | does not go, and the floor is the person's |
-
-The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the members that get the hand-off now, and none for `stop`. `capped` is true when a redirect to more members went over `maxHandoffs`: nothing is routed, and the core writes `team_capped` after the decision. Nothing in a body can name an access tier. A hand-off never raises the tier of the message that started the chain.
-
-| Status and `code` | Meaning |
-|---|---|
-| 400 | An answer a person cannot give (`auto`, `expired`), a note with `approve` or `stop`, members with anything but `redirect`, a blank or over-long note, or a number that is not a number. The problem quotes none of the words sent |
-| 404 | The thread is not the caller's, or does not exist |
-| 422 `not_team_thread` | The thread has no team |
-| 422 `bad_redirect` | `to` is empty, names a member twice, a stranger, or the proposer |
-| 409 `no_pending_handoff` | No hand-off waits: it was answered, it expired, or a message of the person ended it |
-| 409 `stale_handoff` | `proposal` is not the hand-off that waits, or an answer or a timer won the race. Read the thread again |
-
-**What is written.** One `handoff_decided{decision}` event by the caller, as one commit with the idempotency key `handoff-decided:<n>`. Whoever decides hand-off `n` first, the person or a timer, wins, and the other gets `stale_handoff`. A refusal (`stop`) is logged like an approval. A person's note is data in the log, never in a metric or a log line.
-
-**What a client sees.** The `vymalo.handoff` card and the interrupt with reason `handoff` ([the AG-UI binding](agui/outbound-log-event-ag-ui-continued-2.md)). **The note is the member's text.** A client shows it as plain text, never as markup, a link or something to run, and the buttons are its own. The interrupt's words hold member names only. A hand-off that no longer waits stays a card that says how it ended.
-
-A decision that sends the hand-off on also starts the members' turns ([Routing](team-handoffs-v1.md#routing-an-approved-hand-off)).
-
-The web draws this card with four buttons: [The web of a team](team-web-v1.md#the-hand-off-card).
-
-**Who spoke.** The `vymalo.team` card and `vymalo.member` let a client label a message and offer the members in a redirect. See [the members of a team thread](team-frame-v1.md).
-
-## Writing, timing and routing a hand-off
-
-Writing, timing and routing a hand-off have their own page: [Hand-offs of a team](team-handoffs-v1.md).
-
-## Running the turns
-
-Forming a team and the rows that run a member's turn have their own page. So do a member's tools, settling the thread and `teams.approvalExpiry`: [Running a team's turns](team-dispatch-v1.md).
-
-## Checkpoints
-
-A member, or the preset's rule "pause after", can stop the team for the person. The `checkpoint` tool, the procedure `decideCheckpoint(threadId, checkpoint, body)` and the order of the checks have their own page: [Checkpoints of a team](team-checkpoints-v1.md).
-
-## Reading the thread
-
-A member reads what the thread has said with the `read_thread` tool, a page at a time, labelled by author. Who may read what, what a step is and the pages have their own page: [Reading a team's thread](team-reading-v1.md).
-
-## The push
-
-At the start of a turn the orchestrator tells a member what it missed (`orch_core::build_team_push`, pure). This is a rule of the core, not a route: a client sees it only as the text a member receives.
-
-- **What.** Final messages, hand-off notes, fan-in results and checkpoint reasons, and changes of the brief. Nothing else.
-- **Order and cursor.** Entries come oldest first, after the member's `delivered_through` cursor, never twice and never the member's own. The brief is whole on the first turn; later turns carry only its changes. A member with `history: orchestrator-sends` is told the history on every turn instead.
-- **Labels.** Each entry starts with its author: `person`, `team` or `@member`, then `[note]`, `[result]`, `[checkpoint]` or `[brief]` for anything but a plain message. The core writes the label, never the text. Every line of a text after its first gets two spaces of indent. Every other way of ending a line becomes a newline first. So no line of a text reads as a label or closes the fence.
-- **Budget.** The push never costs more than `pushTokens`, under the deployment's ceiling. A token is estimated as a quarter of a byte, rounded up. Over it, no model is asked. Notes and results stay whole (16 KiB at most), so do the 8 newest entries. Each older entry becomes one line of at most 400 characters, and a pointer names `read_thread`. If that is still over, the oldest lines go first, then the oldest whole entries, and the last note is cut.
-- **Live state.** The push ends with one line of at most 1 KiB: who runs, the hand-offs spent and what waits.
-- **Retry.** When an agent refuses a turn for its context length, the orchestrator tries once more at half the budget.
-
-## Try it locally
-
-A team of mock agents runs end to end on the local stack: [Run a team chat locally](../guides/run-a-team-chat-locally.md).
-
-## The web
-
-The web's pages, cards and picker, and what its mock does, have their own page: [The web of a team](team-web-v1.md).
+- [Constants](teams-v1/constants.md) and [routes](teams-v1/routes.md)
+- [A preset](teams-v1/preset.md), [its checks and revisions](teams-v1/checks.md)
+- [The log and bindings of a team thread](teams-v1/log.md)
+- [Answering a hand-off](teams-v1/answering.md), [and after it](teams-v1/after-answer.md)
+- [What a member is told (the push)](teams-v1/push.md)
+- Writing, timing and routing: [Hand-offs](team-handoffs-v1.md). Running turns: [dispatch](team-dispatch-v1.md). Pausing: [checkpoints](team-checkpoints-v1.md). Reading: [read_thread](team-reading-v1.md). Members in a client: [team frame](team-frame-v1.md). The web: [the web of a team](team-web-v1.md).
+- Locally: [run a team chat](../guides/run-a-team-chat-locally.md).

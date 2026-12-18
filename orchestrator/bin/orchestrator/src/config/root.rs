@@ -249,6 +249,8 @@ pub struct Config {
     /// `sharing.rateLimit`: the limits of the public routes, built whenever the process serves
     /// routes (a deployment that is not `public` never reaches them, but they stand guard).
     pub public_limits: orch_api::PublicLimits,
+    /// `sharing.rateLimit.backend`: where the request buckets of the public routes are kept.
+    pub public_limit_backend: orch_config::SharingRateLimitBackend,
     /// `server.cors.allowedOrigins` (ADR 0047): the origins whose pages may call this API. Empty:
     /// no CORS header at all.
     pub cors_allowed_origins: Vec<String>,
@@ -342,6 +344,7 @@ impl fmt::Debug for Config {
             .field("sharing", &self.sharing)
             .field("person", &self.person)
             .field("public_limits", &self.public_limits)
+            .field("public_limit_backend", &self.public_limit_backend)
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
             .field("public_origin", &self.public_origin)
@@ -915,6 +918,7 @@ impl Config {
             sharing: resolved.sharing,
             person: resolved.person,
             public_limits: resolved.public_limits,
+            public_limit_backend: resolved.public_limit_backend,
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
             public_origin: resolved.public_origin,

@@ -233,8 +233,8 @@ pub use provisioner::{
     MAX_OWNER_CHARS, ProvisionError, ProvisionedAgent, ProvisionedRoute,
 };
 pub use rate_limit::{
-    MAX_RATE_KEY_BYTES, MemoryRateLimiter, RateDecision, RateLimitError, RateLimiter,
-    check_rate_key, retry_after_secs,
+    BucketSpec, Charge, MAX_RATE_KEY_BYTES, MemoryRateLimiter, RateDecision, RateLimitError,
+    RateLimiter, check_charge, check_rate_key, retry_after_for, retry_after_secs,
 };
 pub use registry::{
     AUDIENCE_EVERYONE, AgentAudience, AgentListing, AgentRegistry, AudienceRoles,

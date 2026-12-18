@@ -177,6 +177,7 @@ const STOPPED_REASONS: Readonly<Record<string, string>> = {
   key_expired: "the API key that made it expired.",
   permission_lost: "it no longer has the right to send to this agent.",
   person_erased: "the account was erased.",
+  missed: "its one time passed and it could not send, so it never ran.",
 };
 
 const stoppedReason = (s: ApiSchedule): string =>
@@ -231,7 +232,9 @@ export function noticeOf(s: ApiSchedule): Notice | null {
       advice:
         s.stoppedReason === "person_erased"
           ? "It will never send again."
-          : "It will never send again. Delete it, and make a new schedule if you still want one.",
+          : s.stoppedReason === "missed"
+            ? "It did not send. Delete it, and make a new schedule if you still want one."
+            : "It will never send again. Delete it, and make a new schedule if you still want one.",
       ...(s.stoppedAt ? { at: s.stoppedAt } : {}),
     };
   }
