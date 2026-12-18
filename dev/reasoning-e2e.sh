@@ -14,7 +14,7 @@
 # The pinned image must be at an adam-rs revision that has ADR 0020 (dev/coder/UPSTREAM): an older agent sends no reasoning, and the script says so
 # in its first failing check rather than failing on something later.
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md, "Reasoning"): one runAgent chat with a message that carries `[mock:think]`.
+# The script speaks AG-UI, as the web does (docs/api/agui/words/reasoning.md): one runAgent chat with a message that carries `[mock:think]`.
 # It prints one ok or FAIL line per check and exits 1 if any failed:
 #   * the capabilities of `chat` list text-stream/v1 (the orchestrator reads reasoning only from an agent that lists it, ADR 0008);
 #   * the run ends with RUN_FINISHED success and the thread `done`;

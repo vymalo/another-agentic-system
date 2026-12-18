@@ -124,7 +124,7 @@ describe("reading an activity's content", () => {
     ).not.toHaveProperty("href");
   });
 
-  it("typed artifacts (docs/api/agui.md, Typed artifacts): the kind and the fields of its card", () => {
+  it("typed artifacts (docs/api/agui/steps/typed-artifacts.md): the kind and the fields of its card", () => {
     expect(
       parseArtifact({
         kind: "pull_request",

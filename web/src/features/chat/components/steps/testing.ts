@@ -123,7 +123,7 @@ export function openCodeTurn(
   return assistant(parts, running ? { type: "running" } : { type: "complete" }, id);
 }
 
-/** One report of an ask, as `vymalo.ask` says it (docs/api/agui.md "Asked agents as subagents"). */
+/** One report of an ask, as `vymalo.ask` says it (docs/api/agui/steps/asks.md). */
 export const askPart = (
   n: number,
   agent: string,

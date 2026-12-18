@@ -8,7 +8,7 @@ configure({ asyncUtilTimeout: 10_000 });
 afterEach(cleanup);
 
 /*
- * Child sessions in the parent (docs/api/agui.md, "Child sessions as subagents"): every late event of a
+ * Child sessions in the parent (docs/api/agui/steps/sessions.md): every late event of a
  * session is a run of its own and says the card again. The agent collects the cards, marks each card's
  * home run (the one that is drawn), and does not offer a run that is only cards, subagent frames and
  * state as a turn.

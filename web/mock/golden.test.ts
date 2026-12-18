@@ -515,7 +515,7 @@ function untimed(list: Frame[]): Frame[] {
 
 /**
  * A replay says the title the thread has when the viewer connects, in every snapshot before a
- * rename (docs/api/agui.md, "Titles"); the golden's projection starts from the first message's
+ * rename (docs/api/agui/thread/titles.md); the golden's projection starts from the first message's
  * words, which is what the thread was created with. Until the first rename's own frame the
  * golden's title is put back.
  */

@@ -115,6 +115,7 @@ async fn create(store: &PgStore) -> ThreadId {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             },
             Commit {
                 new_state: ThreadState::Queued,

@@ -3,12 +3,12 @@
 
 use orch_core::{
     Actor, AgentId, Command, DescriptionSource, EventBody, EventDraft, GatePolicy, Input, Job,
-    ModelPick, ThreadId, ThreadRecord, TitleSource, check_description, check_title, start_thread,
-    transition,
+    ModelPick, ThreadId, ThreadRecord, ThreadState, TitleSource, check_description, check_title,
+    start_thread, transition,
 };
 use orch_ports::{
-    Admission, Arrangement, Clock, CommitOutcome, IdGen, NewThreadRecord, Ports, StoreError,
-    ThreadListing, ThreadStore, Topic,
+    Admission, Arrangement, Clock, CommitOutcome, IdGen, MainThread, NewThreadRecord, Ports,
+    StoreError, ThreadListing, ThreadStore, Topic,
 };
 use tokio::time::Instant;
 
@@ -229,6 +229,7 @@ impl<P: Ports> App<P> {
             rail_parent: None,
             child_of: None,
             temporary: inbound.temporary,
+            main: false,
             now,
         };
         // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the
@@ -289,6 +290,81 @@ impl<P: Ports> App<P> {
                     Ok(None) | Err(_) => Err(e.into()),
                 }
             }
+        }
+    }
+
+    /// The person's main thread with `agent` (the app's ADR 0025: one long chat for each Kombi): the one
+    /// they have, or a new one, made now, and `true` when it was made. Each person has their own, whoever
+    /// owns the agent: the first call of a person for an agent makes theirs, a shared or marketplace Kombi
+    /// included. A second call, a racing twin's too, answers the first.
+    ///
+    /// The thread is made as a thread of the person's like any other, under the agent's gate and on the
+    /// person's own agent, and holds no event: it is `done`, and the person's first message is the next
+    /// job, as on a thread an imported firing made. Its title is the agent's id;
+    /// a person may rename it. A fork and a helper session of it nest under it and are not main.
+    ///
+    /// The person needs `thread.write`, and for a new thread `agent.invoke` for the agent, and room under
+    /// a `threads` rule ([`AppError::Forbidden`], [`AppError::NotFound`] for an agent they may not see).
+    /// An existing main thread is returned without those: it is theirs.
+    pub async fn open_main_thread(
+        &self,
+        who: &impl Requester,
+        agent: &AgentId,
+    ) -> Result<(ThreadRecord, bool), AppError> {
+        let user = who.user();
+        let access = self.access(who);
+        access
+            .check(Permission::ThreadWrite, &Resource::Anything)
+            .map_err(|_| AppError::missing_permission(Permission::ThreadWrite))?;
+        // the canonical id, whatever name the caller used for the agent (ADR 0049)
+        let agent = self.agents.canonical(agent);
+        if let Some(found) = self.ports.store().main_thread(user, &agent).await? {
+            return Ok((found, false));
+        }
+        let target = orch_core::AgentTarget {
+            agent_id: agent.clone(),
+            release: None,
+        };
+        self.validate_target(&access, &target).await?;
+        self.check_block(&access, who).await?;
+        self.check_signup(&access, who).await?;
+        self.check_thread_limit(&access, user).await?;
+        let route = self.ensure_own_agent(user, &agent).await?;
+        let now = self.ports.clock().now();
+        let mut job = Job::with_gate(self.resolve_gate(&agent, None)?);
+        job.route = route;
+        job.thread_edge_client = who.edge_client().cloned();
+        let commit = self.build_commit(
+            &target,
+            ThreadState::Done,
+            Some(job),
+            Vec::new(),
+            None,
+            None,
+            now,
+        );
+        let id = ThreadId(self.ports.ids().new_id());
+        let new = NewThreadRecord {
+            id,
+            owner: user.clone(),
+            title: agent.as_str().to_owned(),
+            description: None,
+            target,
+            // the agent assigns the thread's context with its first answer (ADR 0055)
+            context_id: None,
+            rail_parent: None,
+            child_of: None,
+            temporary: false,
+            main: true,
+            now,
+        };
+        match self.ports.store().open_main_thread(new, commit).await? {
+            MainThread::Created { thread, events } => {
+                self.count_clients(Some(who.edge_client().and_then(|c| c.kind)), &events);
+                self.notify(Topic::Thread(id)).await;
+                Ok((thread, true))
+            }
+            MainThread::Existing(thread) => Ok((thread, false)),
         }
     }
 

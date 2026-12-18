@@ -16,4 +16,5 @@ This extension lets an agent say **which step** each progress report is about an
 - [Who does what](steps-v1/roles.md)
 - [The card and activation](steps-v1/card.md)
 - [The lifecycle of a step](steps-v1/lifecycle.md)
+- [The files a run changed, the sources of an answer, `canWrite`](steps-v1/artifacts.md)
 - [The report, what is logged, AG-UI, the orchestrator's own steps, verification](steps-v1/3-the-report.md)

@@ -88,6 +88,8 @@ pub(super) struct Resolved {
     pub(super) cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
     pub(super) provisioner: Option<ProvisionerSettings>,
+    /// `webhooks.githubApps` (ADR 0136), read as the file said it (it has no variable).
+    pub(super) github_apps: Option<crate::github_apps::GithubAppsSettings>,
     #[cfg(feature = "provisioner-dac-plane")]
     pub(super) dac_plane_provisioner: Option<crate::provisioner_dac_plane::Settings>,
     /// `auth.mode` and `auth.jwt`: keys that have no variable, so no string to go through.

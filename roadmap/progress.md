@@ -1,6 +1,6 @@
 # Progress
 
-Part of the [roadmap](../ROADMAP.md). *Measured 2026-11-21.* "Done" means built and proven on mocks, scripted models, kind or CI; nothing runs live. A share is merged items against a plan's items, not effort; *estimate* is the maintainers' judgement.
+Part of the [roadmap](../ROADMAP.md). *Measured 2026-11-21; the counts below are not re-measured, the merged slices since are in [incomplete](incomplete.md).* "Done" means built and proven on mocks, scripted models, kind or CI; nothing runs live. A share is merged items against a plan's items, not effort; *estimate* is the maintainers' judgement.
 
 | Goal or step | Progress | Basis |
 |---|---|---|

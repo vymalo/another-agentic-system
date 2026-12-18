@@ -656,7 +656,9 @@ impl Role {
 /// `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint
 /// (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST
 /// /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`:
-/// `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`).
+/// `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`). `webhook-github-apps`: `POST
+/// /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (needs `webhooks.githubApps` and
+/// `provisioner`, ADR 0136).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Surface {
@@ -670,6 +672,9 @@ pub enum Surface {
     WebhookGeneric,
     /// `POST /webhooks/github`, GitHub's own deliveries. Needs `webhooks.github`.
     WebhookGithub,
+    /// `POST /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (ADR 0136). Needs
+    /// `webhooks.githubApps` and `provisioner`.
+    WebhookGithubApps,
 }
 
 impl Surface {
@@ -681,6 +686,7 @@ impl Surface {
             Surface::ThreadTools => "thread-tools",
             Surface::WebhookGeneric => "webhook-generic",
             Surface::WebhookGithub => "webhook-github",
+            Surface::WebhookGithubApps => "webhook-github-apps",
         }
     }
 }
@@ -3626,6 +3632,186 @@ pub struct Webhooks {
     /// that serves routes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<WebhookGithub>,
+    /// `POST /github/apps/{hook}/webhook`, the webhooks of each person's GitHub App (ADR 0136). Required when
+    /// the surface `webhook-github-apps` is mounted by a role that serves routes; it also needs `provisioner`
+    /// (the platform's registry finds the App of a hook).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_apps: Option<WebhookGithubApps>,
+}
+
+/// Who may start work from GitHub: the `author_association` of the payload (ADR 0136, `safety.md`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum GithubAssociation {
+    /// The owner of the repository.
+    Owner,
+    /// A member of the organization that owns it.
+    Member,
+    /// A person invited to collaborate.
+    Collaborator,
+    /// Someone who has a commit in the repository. Widening to it is the person's choice.
+    Contributor,
+}
+
+impl GithubAssociation {
+    /// The value GitHub sends.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            GithubAssociation::Owner => "OWNER",
+            GithubAssociation::Member => "MEMBER",
+            GithubAssociation::Collaborator => "COLLABORATOR",
+            GithubAssociation::Contributor => "CONTRIBUTOR",
+        }
+    }
+}
+
+/// The webhooks of the GitHub Apps of the people (ADR 0136). Every default is the most conservative choice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebhookGithubApps {
+    /// Where the platform wrote each App's secrets in OpenBao's KV v2 (default `github-apps`): a path the
+    /// registry names that is not under it is refused. The orchestrator **reads** here and never writes.
+    #[serde(default = "default_github_apps_secrets_path")]
+    #[schemars(length(min = 1, max = 128))]
+    pub secrets_path: String,
+    /// OpenBao, where the App's webhook secret is read.
+    pub openbao: GithubAppsOpenBao,
+    /// The most bytes of a delivery, 1 KiB to 25 MiB (default 5242880, GitHub's own limit).
+    #[serde(default = "default_github_apps_body_limit")]
+    #[schemars(range(min = 1024, max = 26_214_400))]
+    pub body_limit_bytes: u64,
+    /// Seconds a delivery may take to arrive and be answered, 1 to 60 (default 10, GitHub's own limit).
+    #[serde(default = "default_github_apps_read_timeout")]
+    #[schemars(range(min = 1, max = 60))]
+    pub read_timeout_secs: u64,
+    /// Seconds old the event's own date may be, 60 to 2592000 (default 259200, three days: GitHub's
+    /// redelivery window).
+    #[serde(default = "default_github_apps_max_age")]
+    #[schemars(range(min = 60, max = 2_592_000))]
+    pub max_age_secs: u64,
+    /// Who may start work, by the `author_association` of the payload, at least one (default `OWNER`,
+    /// `MEMBER`, `COLLABORATOR`).
+    #[serde(default = "default_github_apps_triggers")]
+    #[schemars(length(min = 1, max = 4))]
+    pub triggers: Vec<GithubAssociation>,
+    /// The label that starts a run, and the prefix of `<label>:<name>`, which picks one of the person's
+    /// Kombis (default `kombi`). Lower-case letters, digits and `-`.
+    #[serde(default = "default_github_apps_label")]
+    #[schemars(length(min = 1, max = 40))]
+    pub label: String,
+    /// Whether a mention of the App's bot starts a run (default true).
+    #[serde(default = "default_true")]
+    pub mention: bool,
+    /// Where an event goes when the App is the person's and no label names a Kombi: an agent id (default
+    /// `coder`, the agent the deployment provisions).
+    #[serde(default = "default_github_apps_agent")]
+    #[schemars(length(min = 1, max = 64))]
+    pub default_agent: String,
+    /// The hourly limits.
+    #[serde(default)]
+    pub limits: GithubAppsLimits,
+}
+
+fn default_github_apps_secrets_path() -> String {
+    "github-apps".to_owned()
+}
+const fn default_github_apps_body_limit() -> u64 {
+    5 * 1024 * 1024
+}
+const fn default_github_apps_read_timeout() -> u64 {
+    10
+}
+const fn default_github_apps_max_age() -> u64 {
+    3 * 86_400
+}
+fn default_github_apps_triggers() -> Vec<GithubAssociation> {
+    vec![
+        GithubAssociation::Owner,
+        GithubAssociation::Member,
+        GithubAssociation::Collaborator,
+    ]
+}
+fn default_github_apps_label() -> String {
+    "kombi".to_owned()
+}
+fn default_github_apps_agent() -> String {
+    "coder".to_owned()
+}
+
+/// The hourly limits of one App (ADR 0136, `safety.md`), counted from stored rows when a delivery arrives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAppsLimits {
+    /// Runs one App starts in an hour, at least 1 (default 10).
+    #[serde(default = "default_github_starts")]
+    #[schemars(range(min = 1))]
+    pub starts_per_hour: u32,
+    /// Runs one sender starts on one App in an hour, at least 1 (default 3).
+    #[serde(default = "default_github_sender_starts")]
+    #[schemars(range(min = 1))]
+    pub starts_per_sender_per_hour: u32,
+    /// Deliveries one App acts on in an hour, at least 1 (default 600); past it work is kept as a
+    /// notification only.
+    #[serde(default = "default_github_deliveries")]
+    #[schemars(range(min = 1))]
+    pub deliveries_per_hour: u32,
+}
+
+impl Default for GithubAppsLimits {
+    fn default() -> Self {
+        Self {
+            starts_per_hour: default_github_starts(),
+            starts_per_sender_per_hour: default_github_sender_starts(),
+            deliveries_per_hour: default_github_deliveries(),
+        }
+    }
+}
+
+const fn default_github_starts() -> u32 {
+    10
+}
+const fn default_github_sender_starts() -> u32 {
+    3
+}
+const fn default_github_deliveries() -> u32 {
+    600
+}
+
+/// OpenBao, as the App webhook reader sees it: a login over the pod's service account, and a read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GithubAppsOpenBao {
+    /// OpenBao's address: an `http` or `https` URL with a host and no user name, password, query or fragment.
+    #[schemars(length(min = 1, max = 2048))]
+    pub address: String,
+    /// A file of PEM certificates OpenBao's certificate is checked against, besides the system's roots.
+    /// Relative to the configuration file's directory, read at startup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 1024))]
+    pub ca_file: Option<String>,
+    /// The KV v2 mount (default `secret`).
+    #[serde(default = "default_github_apps_kv_mount")]
+    #[schemars(length(min = 1, max = 128))]
+    pub mount: String,
+    /// The Kubernetes auth method's mount (default `kubernetes`).
+    #[serde(default = "default_pki_kubernetes_mount")]
+    #[schemars(length(min = 1, max = 128))]
+    pub kubernetes_mount: String,
+    /// The role the pod logs in as. It carries the read-only policy of
+    /// `crates/github-apps/docs/openbao-policy.md` and no other.
+    #[schemars(length(min = 1, max = 128))]
+    pub auth_role: String,
+    /// The file the pod's service-account token is read from, at each login (default
+    /// `/var/run/secrets/kubernetes.io/serviceaccount/token`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 1024))]
+    pub service_account_token_file: Option<String>,
+}
+
+fn default_github_apps_kv_mount() -> String {
+    "secret".to_owned()
 }
 
 /// The generic signed CI report.

@@ -89,8 +89,8 @@ dependencies = [
 
 [[package]]
 name = "adam-a2a"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "a2a-client-lf",
  "a2a-lf",
@@ -128,8 +128,8 @@ dependencies = [
 
 [[package]]
 name = "adam-a2a-runtime"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "a2a-lf",
  "adam-a2a",
@@ -155,8 +155,8 @@ dependencies = [
 
 [[package]]
 name = "adam-agent-fs"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-budget",
  "adam-error",
@@ -171,8 +171,8 @@ dependencies = [
 
 [[package]]
 name = "adam-assembly"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-a2a",
  "adam-a2a-runtime",
@@ -197,9 +197,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "adam-beneath-root"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
+dependencies = [
+ "thiserror",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "adam-budget"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-device-state",
@@ -211,16 +220,16 @@ dependencies = [
 
 [[package]]
 name = "adam-cell"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "adam-code-tools"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-budget",
  "adam-cell",
@@ -242,8 +251,8 @@ dependencies = [
 
 [[package]]
 name = "adam-core"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-error",
@@ -274,16 +283,16 @@ dependencies = [
 
 [[package]]
 name = "adam-device-state"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
 ]
 
 [[package]]
 name = "adam-engine"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "a2a-lf",
  "adam-a2a",
@@ -315,16 +324,19 @@ dependencies = [
 
 [[package]]
 name = "adam-error"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 
 [[package]]
 name = "adam-git-sandbox"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
+ "adam-beneath-root",
  "adam-error",
  "adam-otel",
+ "adam-owner-pipe",
+ "adam-process-job",
  "base64 0.22.1",
  "rustix",
  "serde",
@@ -338,8 +350,8 @@ dependencies = [
 
 [[package]]
 name = "adam-host"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-error",
@@ -370,8 +382,8 @@ dependencies = [
 
 [[package]]
 name = "adam-llm-agent"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-budget",
  "adam-cell",
@@ -401,8 +413,8 @@ dependencies = [
 
 [[package]]
 name = "adam-macros"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -411,8 +423,8 @@ dependencies = [
 
 [[package]]
 name = "adam-mcp"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-agent-fs",
  "adam-core",
@@ -437,8 +449,8 @@ dependencies = [
 
 [[package]]
 name = "adam-memory"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -453,8 +465,8 @@ dependencies = [
 
 [[package]]
 name = "adam-model"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -471,8 +483,8 @@ dependencies = [
 
 [[package]]
 name = "adam-notify-postgres"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -493,24 +505,36 @@ dependencies = [
 
 [[package]]
 name = "adam-otel"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-error",
  "thiserror",
 ]
 
 [[package]]
-name = "adam-person"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+name = "adam-owner-pipe"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
+ "thiserror",
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "adam-person"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
+dependencies = [
+ "adam-cell",
  "adam-core",
  "adam-error",
  "async-trait",
  "base64 0.22.1",
  "ed25519-dalek",
  "jiff 0.2.37",
+ "secrecy",
  "serde",
  "serde_json",
  "thiserror",
@@ -520,8 +544,8 @@ dependencies = [
 
 [[package]]
 name = "adam-plugin"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-error",
@@ -533,8 +557,8 @@ dependencies = [
 
 [[package]]
 name = "adam-postgres"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-core",
  "adam-error",
@@ -551,9 +575,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "adam-process-job"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
+dependencies = [
+ "tokio",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "adam-questions"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-error",
  "serde",
@@ -581,8 +614,8 @@ dependencies = [
 
 [[package]]
 name = "adam-runtime"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -608,8 +641,8 @@ dependencies = [
 
 [[package]]
 name = "adam-schedule"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-agent-fs",
  "adam-core",
@@ -631,8 +664,8 @@ dependencies = [
 
 [[package]]
 name = "adam-session-link"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -649,8 +682,8 @@ dependencies = [
 
 [[package]]
 name = "adam-store-postgres"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -667,8 +700,8 @@ dependencies = [
 
 [[package]]
 name = "adam-store-sqlite"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -684,8 +717,8 @@ dependencies = [
 
 [[package]]
 name = "adam-ui"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
  "a2a-lf",
  "adam-a2a",
@@ -709,13 +742,15 @@ dependencies = [
 
 [[package]]
 name = "adam-workspace"
-version = "0.33.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=94589229dba00490a7dba527ee939b12ec8e657c#94589229dba00490a7dba527ee939b12ec8e657c"
+version = "0.39.4"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=e110865f755e544195edc6b89b8fd7cb1a01c128#e110865f755e544195edc6b89b8fd7cb1a01c128"
 dependencies = [
+ "adam-beneath-root",
  "adam-budget",
  "adam-cell",
  "adam-error",
  "adam-git-sandbox",
+ "adam-owner-pipe",
  "async-trait",
  "base64 0.22.1",
  "jsonc-parser",
@@ -1317,11 +1352,11 @@ dependencies = [
 
 [[package]]
 name = "chumsky"
-version = "0.13.0"
+version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0d2bfadce76f963d776feff99db6dc33783829539258314776383b33e2a00f8"
+checksum = "6313a87def838ae23848f344d38799e6370342efd0ec0229b15469d3b6459923"
 dependencies = [
- "hashbrown 0.15.5",
+ "hashbrown 0.16.1",
  "regex-automata",
  "serde",
  "stacker",
@@ -1521,14 +1556,14 @@ dependencies = [
 
 [[package]]
 name = "cratestack-api"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe2eab27019211b081b89013aa4320ae7ebc0293c890f1e8d16b5a0371e0323a"
+checksum = "c7d087894ed9ec6eced9fe152777a229a9422d0ac0a0b4be704c2ebfa0b75bec"
 dependencies = [
  "async-stream",
  "cratestack-axum",
  "cratestack-client-rust",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-macros",
  "cratestack-mcp",
  "cratestack-parser",
@@ -1545,23 +1580,26 @@ dependencies = [
 
 [[package]]
 name = "cratestack-axum"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8e84ca54030e06c49d277f94487340d1ae96952368b394d2cb9d2c8067810f68"
+checksum = "c6cccecc123a6ee824c9ec02c61c256c7d0d274b34787924739c45d73085d1cd"
 dependencies = [
  "async-trait",
  "axum",
  "bytes",
  "cratestack-codec-cbor",
  "cratestack-codec-json",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-exec",
  "cratestack-sql",
  "erased-serde",
  "futures-util",
  "http",
+ "http-body",
+ "http-body-util",
  "ipnet",
  "minicbor",
+ "minicbor-serde",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -1574,12 +1612,12 @@ dependencies = [
 
 [[package]]
 name = "cratestack-client"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "933440b83f0c04e7e7247fc2bc307e04b8e175f5b7f7f120d364d1a6736c5160"
+checksum = "b4554917f14c1acba00505a10edd82ca8ae78af07950c5df23e9ecbbe01182cc"
 dependencies = [
  "cratestack-client-rust",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-macros",
  "cratestack-sql",
  "serde",
@@ -1589,15 +1627,15 @@ dependencies = [
 
 [[package]]
 name = "cratestack-client-rust"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e912e0434100e6a11ac2d535019e6567c2e714daa6e41d5d89198ad3f80e689"
+checksum = "777afc79db908993195a7014441bf49780edc77e10f93f49d47509933a7c9555"
 dependencies = [
  "async-trait",
  "bytes",
  "cratestack-codec-cbor",
  "cratestack-codec-json",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-webtransport",
  "futures-util",
  "http",
@@ -1617,11 +1655,11 @@ dependencies = [
 
 [[package]]
 name = "cratestack-codec-cbor"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e249f6e3e6f32b4846747fa6a91472de3e5a89468baf871ba5d516ec513fe143"
+checksum = "40233a4b40436cf499129380f30a35af1616bbac9f28cd67e59c9c9350c998cf"
 dependencies = [
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "minicbor",
  "minicbor-serde",
  "serde",
@@ -1630,11 +1668,11 @@ dependencies = [
 
 [[package]]
 name = "cratestack-codec-json"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56165d04974a337a7e11cba63f392a0a47c8b2e5224927ce9533991c2ce077fc"
+checksum = "219f167ba9daacfdcc1e7144b169b4b403880f67ccae0f386c103350f5e34c2a"
 dependencies = [
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -1664,9 +1702,9 @@ dependencies = [
 
 [[package]]
 name = "cratestack-core"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "880fda025747729597deb72418d9e4b49fd8c78fe3bee895b507d330f67d583b"
+checksum = "5999895f07bc931dbcb95c68cfcaf802e009710e28a675d7cff2f98ea42384ad"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -1713,21 +1751,21 @@ dependencies = [
 
 [[package]]
 name = "cratestack-exec"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "200e65d9983fed8ded27bd8fa27ef792da5790057bedc3ee09035d200d649c7d"
+checksum = "dada2cb495ee3ff08474e097fdc1b737740b159004f85ccd0d956968f871947e"
 dependencies = [
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "uuid",
 ]
 
 [[package]]
 name = "cratestack-macros"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ec05e77e94c411806659c8047dc39b6cf59f6ffa162adf13e9224277759790c"
+checksum = "a95747070bf3c039b43d049d742c7d7aa0eb6e7156225dcd540f50717a3f0858"
 dependencies = [
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-parser",
  "cratestack-policy",
  "proc-macro2",
@@ -1738,13 +1776,13 @@ dependencies = [
 
 [[package]]
 name = "cratestack-mcp"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5fce59e2bb79f17ad31e19472d9f47966658bbec4b92c1990278a57a5ba88b6"
+checksum = "e866a7ab2b87d965736d04942d7b58f24e5dc749843fc43b5f2938fcf8c16f7c"
 dependencies = [
  "axum",
  "bytes",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-exec",
  "http",
  "http-body",
@@ -1762,34 +1800,34 @@ dependencies = [
 
 [[package]]
 name = "cratestack-parser"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "070057897cdd8bd0a3586b88a61a30b80debb026a66063c5569b623e35c5dd9e"
+checksum = "e6a3fc37a4ca629eb3f3e73792dbad271517b883dab6879269f739f4538bdcdb"
 dependencies = [
  "ariadne",
  "chumsky",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "regex",
  "thiserror",
 ]
 
 [[package]]
 name = "cratestack-policy"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e53f66a4e0560ff49eebf37024b224bdc0d9348cbe3c9658efb91909709d5e2c"
+checksum = "70e5b3e8fd4abb7be9c7e888c8e5eab917628bf05c75b07d111dcc8f0bb7ae9a"
 dependencies = [
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "serde",
 ]
 
 [[package]]
 name = "cratestack-sql"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0480f5f316bf842e8d819d8a941e9172c732df01dd356e2a68c3a285ccefa795"
+checksum = "2d6d6be3faf2063f855685253d26753c62222bc6d18bf4d5a086ca3d607d6a4e"
 dependencies = [
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "cratestack-policy",
  "rust_decimal",
  "serde",
@@ -1799,14 +1837,14 @@ dependencies = [
 
 [[package]]
 name = "cratestack-websocket"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a38d2346cb366b5e875cb8ff968718f7e7c713141b6a175f66212e0913751862"
+checksum = "14f64741ac20ba739e215b240df2f411a0aace7a0b6f53b60d552bd96d1fe656"
 dependencies = [
  "axum",
  "cratestack-codec-cbor",
  "cratestack-codec-json",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "futures-util",
  "http",
  "serde",
@@ -1817,13 +1855,13 @@ dependencies = [
 
 [[package]]
 name = "cratestack-webtransport"
-version = "0.23.1"
+version = "0.25.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea015f1ef627b3306bf1e50d5d52169120510ca536215e5fef95deff4746fd97"
+checksum = "b3a8e5f6535687165efead628a737f9aee23674c27f71c99a43af0557f744b52"
 dependencies = [
  "cratestack-codec-cbor",
  "cratestack-codec-json",
- "cratestack-core 0.23.1",
+ "cratestack-core 0.25.0",
  "futures-util",
  "http",
  "rustls-native-certs",
@@ -2660,9 +2698,18 @@ version = "0.15.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 dependencies = [
+ "foldhash 0.1.5",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+dependencies = [
  "allocator-api2",
  "equivalent",
- "foldhash 0.1.5",
+ "foldhash 0.2.0",
 ]
 
 [[package]]
@@ -4159,6 +4206,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-github-apps"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures",
+ "orch-core",
+ "orch-ports",
+ "reqwest",
+ "rustls",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "orch-identity"
 version = "0.1.0"
 dependencies = [
@@ -4325,6 +4391,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "proptest",
+ "secrecy",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4375,6 +4442,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "futures",
  "jiff 0.2.37",
  "orch-cell",
  "orch-core",
@@ -4901,6 +4969,7 @@ dependencies = [
  "orch-config",
  "orch-core",
  "orch-credential-broker",
+ "orch-github-apps",
  "orch-identity",
  "orch-leaf",
  "orch-link-github",

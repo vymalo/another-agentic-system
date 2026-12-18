@@ -201,7 +201,7 @@ fn agui_goldens_match_docs_api_examples() {
     );
 }
 
-/// The worked example of `docs/api/agui.md`, frame by frame.
+/// The worked example of `docs/api/agui/schemas/worked-example.md`, frame by frame.
 #[test]
 fn ask_is_the_worked_example_of_the_binding() {
     let got = lines(&project("ask"));

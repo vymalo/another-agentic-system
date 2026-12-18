@@ -47,6 +47,7 @@ mod blocks;
 mod cloud_agents;
 mod codec;
 mod error;
+mod github_apps;
 mod memory_notes;
 mod notifications;
 mod notify;

@@ -1,4 +1,4 @@
-//! `RunAgentInput` → core inputs (`docs/api/agui.md`, "Inbound").
+//! `RunAgentInput` → core inputs (`docs/api/agui/props.md`).
 //!
 //! The consumer sends the transcript it holds and what it wants done; the orchestrator owns the
 //! history. [`translate`] reconciles the two by message id, works out what is new, and says what

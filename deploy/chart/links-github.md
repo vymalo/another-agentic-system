@@ -9,8 +9,8 @@ Off by default: no `links` key and no property asked of the AWS secret. On, it n
 | `clientId`, `redirectUris` | the same keys | Required. 1 to 8 redirect addresses |
 | `clientSecretProperty` | `clientSecret` | The AWS property, mounted as a file. Never a value |
 | `webUrl`, `apiUrl`, `leaseTtlSecs`, `leaseRenewMaxSecs`, `leaseRatePerMinute` | the same keys | `null` is not written: the orchestrator's default stands |
-| `leaseRateLimit.backend` | `leaseRateLimit.backend` | Empty: `postgres` with `orchestrator.replicas` above 1, else `memory` |
+| `leaseRateLimit.backend` | `leaseRateLimit.backend` | Empty: `postgres` with `orchestrator.replicas` above 1, else `memory`. An explicit `memory` with several replicas is refused |
 | `leaseRateLimit.redis.urlProperty`, `cluster`, `prefix` | `leaseRateLimit.redis` | Only with `backend: redis` |
+| `leaseRateLimit.redis.caConfigMap` (`name`, `key`) | `redis.caFile` | A ConfigMap key with the PEM CA of a `rediss://` server. Mounted at `/run/secrets/lease-redis-ca` |
 
-The render refuses what the orchestrator refuses. The agents' `leaseKey` (the `person` section) is not rendered.
-`render-check.sh` asserts the render and each refusal. Layer `tests/links-github.values.yaml` to try it.
+The render refuses what the orchestrator refuses. `render-check.sh` asserts the render and each refusal. Layer `tests/links-github.values.yaml` to try it. The agents' keys are in [the person section](person.md).

@@ -18,4 +18,4 @@ The answer is 200 with `{checkpoint, decision}`. It starts no turn. A thread the
 
 ## What a client sees
 
-The `vymalo.checkpoint` card and the interrupt with reason `checkpoint` ([AG-UI binding](../agui/outbound-log-event-ag-ui-continued-2.md)). The interrupt's words hold a member name only. The web draws one button: [the checkpoint card](../team-web-v1/cards.md#the-checkpoint-card).
+The `vymalo.checkpoint` card and the interrupt with reason `checkpoint` ([AG-UI binding](../agui/outbound.md)). The interrupt's words hold a member name only. The web draws one button: [the checkpoint card](../team-web-v1/cards.md#the-checkpoint-card).

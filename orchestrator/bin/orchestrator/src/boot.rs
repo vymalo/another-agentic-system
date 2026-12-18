@@ -100,6 +100,7 @@ fn surface_routes<P: orch_ports::Ports>(
     sse_lifetime: Duration,
     cfg: &Config,
     lease_limiter: &LeaseLimiter,
+    github_ledger: &Option<Arc<dyn orch_ports::GithubDeliveryLedger>>,
 ) -> Result<SurfaceRoutes, ConfigError> {
     match surface {
         #[cfg(feature = "surface-agui")]
@@ -162,6 +163,41 @@ fn surface_routes<P: orch_ports::Ports>(
         #[cfg(not(feature = "surface-webhook"))]
         Surface::WebhookGeneric | Surface::WebhookGithub => {
             let _ = (cfg, app, sse_keepalive, sse_lifetime);
+            Err(ConfigError::SurfaceNotCompiled {
+                surface: surface.name(),
+                feature: surface.feature(),
+            })
+        }
+        #[cfg(feature = "surface-webhook-github-apps")]
+        Surface::WebhookGithubApps => {
+            let _ = (sse_keepalive, sse_lifetime);
+            // The configuration refuses the surface without its section and without `provisioner`, so the
+            // errors below are a second line of defence.
+            let settings = cfg
+                .github_apps
+                .as_ref()
+                .ok_or(ConfigError::MissingForSurface {
+                    var: "webhooks.githubApps",
+                    surface: surface.name(),
+                })?;
+            let provisioner = cfg
+                .provisioner
+                .as_ref()
+                .ok_or(ConfigError::MissingForSurface {
+                    var: "provisioner",
+                    surface: surface.name(),
+                })?;
+            let ledger = github_ledger
+                .clone()
+                .ok_or(ConfigError::MissingForSurface {
+                    var: "the orchestrator's Postgres",
+                    surface: surface.name(),
+                })?;
+            crate::github_apps::routes(app, settings, provisioner, ledger)
+        }
+        #[cfg(not(feature = "surface-webhook-github-apps"))]
+        Surface::WebhookGithubApps => {
+            let _ = (cfg, app, sse_keepalive, sse_lifetime, github_ledger);
             Err(ConfigError::SurfaceNotCompiled {
                 surface: surface.name(),
                 feature: surface.feature(),
@@ -852,6 +888,11 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     if let Some(settings) = &cfg.dac_plane_provisioner {
         app_config.private_provisioning = Some(settings.build()?);
     }
+    // Which Kombi an App's GitHub event is for (ADR 0136): the inbox worker's, so built wherever the section is.
+    #[cfg(feature = "surface-webhook-github-apps")]
+    if let Some(settings) = &cfg.github_apps {
+        app_config.github_targets = Some(crate::github_apps::targets(settings));
+    }
     let app: Arc<App<Stack>> = Arc::new(
         App::new(
             PortSet {
@@ -1081,6 +1122,7 @@ async fn agent_routes(
         api.sse_lifetime,
         cfg,
         lease_limiter,
+        &None,
     )?;
     // The certificate is read before the port is bound: a file that cannot be used stops the
     // process here, naming the key, and not at the first agent's call.
@@ -1396,6 +1438,10 @@ fn control_plane_router(
     }
     // With the agents' listener the thread tools are served there and not here (ADR 0122): an agent
     // never needs this port, so a deployment admits only the edge to it.
+    // The ledger of the App webhook route (ADR 0136): the orchestrator's own Postgres, the same store that holds the
+    // inbox the rows go to, so a delivery and its row are one transaction.
+    let github_ledger: Option<Arc<dyn orch_ports::GithubDeliveryLedger>> =
+        Some(Arc::new(app.ports().store.clone()));
     let surfaces = cfg
         .surfaces
         .iter()
@@ -1408,6 +1454,7 @@ fn control_plane_router(
                 api.sse_lifetime,
                 cfg,
                 lease_limiter,
+                &github_ledger,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;

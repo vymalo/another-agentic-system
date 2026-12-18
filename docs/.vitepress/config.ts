@@ -72,7 +72,7 @@ const contractPages = [...new Set(EXTENSION_INDEX_PAGES.flatMap((p) => readExten
 const extensionPages = [
   ...["extensions", ...EXTENSION_INDEX_PAGES.map((f) => f.replace(/\.md$/, "")).filter((f) => f !== "extensions"), ...contractPages].map((f) => page(`api/${f}`)),
   page(`api/${AGUI}`, "AG-UI binding"),
-  { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui/a2ui-generative-ui#a2ui-generative-ui` },
+  { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui#a2ui-generative-ui` },
 ];
 // Reference > Configuration: what an operator sets or a deployment must honour.
 const configurationPages = ["config", "client-version", "model-injector", "signup", "signup-hook", "kill-switch", "answer-reports", "limits", "api-keys", "metrics"].map((f) => page(`api/${f}`));
@@ -90,7 +90,7 @@ const configurationPages = ["config", "client-version", "model-injector", "signu
 // Guides and Reference hold fixed groups; a group with no page is left out until it has one.
 const withPages = (g: { items: unknown[] }) => g.items.length > 0;
 const section = (text: string, groups: ReturnType<typeof group>[], collapsed = true) => ({ text, collapsed, items: groups.filter(withPages) });
-const ADRS = ["0001-0022", "0023-0042", "0043-0059", "0060-0073", "0074-0088", "0089-0101", "0102-0118", "0119-0131", "0132-0135"];
+const ADRS = ["0001-0022", "0023-0042", "0043-0059", "0060-0073", "0074-0088", "0089-0101", "0102-0118", "0119-0131", "0132-0136"];
 const sidebar = [
   // The overview pages (vision, status, MVP, lessons, open questions, plans) are kept outside this repository.
   { text: "Get started", items: [tree("getting-started", ["prerequisites", "start", "hello", "problems"], "Run it locally")] },

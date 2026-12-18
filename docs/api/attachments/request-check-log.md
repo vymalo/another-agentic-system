@@ -4,7 +4,7 @@ Part of [attachments (v1)](../attachments.md).
 
 ## The request
 
-The run that carries the message names the files in `forwardedProps`, as other message members do ([`agui.md`](../agui/reasoning.md)):
+The run that carries the message names the files in `forwardedProps`, as other message members do ([`agui.md`](../agui/words/reasoning.md)):
 
 ```json
 {"vymalo.attachments": [{"sha256": "<64 lower-case hex digits>"}]}

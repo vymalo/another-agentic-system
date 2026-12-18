@@ -278,3 +278,97 @@ fn the_event_round_trips_and_is_worded_for_the_person() {
     assert!(run_limit_message(&data).contains("2027-01-01T00:00:00Z"));
     assert!(run_limit_message(&facts().event()).contains("120 of 100"));
 }
+
+// ---- a busy model: the run waits in the model's queue (`waiting`) ----
+
+fn busy(secs: Option<u32>) -> Input {
+    Input::Agent {
+        agent: AgentId::new("coder"),
+        revision: None,
+        update: AgentUpdate::ModelBusy {
+            retry_after_secs: secs,
+        },
+    }
+}
+
+#[test]
+fn a_busy_model_is_logged_as_a_wait_and_changes_nothing_else() {
+    for state in [ThreadState::Queued, ThreadState::Working] {
+        let before = Snapshot {
+            state,
+            job: Job::default(),
+        };
+        let (next, cmds) = transition(&before, &busy(Some(30))).unwrap();
+        assert_eq!(next, before, "the wait moves neither the state nor the job");
+        let held = limited(&cmds);
+        assert_eq!(held.len(), 1, "{cmds:?}");
+        assert_eq!(held[0].action, RunLimitAction::Waiting);
+        assert_eq!(
+            (held[0].code.as_str(), held[0].limit.as_str()),
+            ("model_busy", "model_busy")
+        );
+        assert_eq!((held[0].in_use, held[0].max, held[0].until), (0, 0, None));
+        assert_eq!(held[0].retry_after_secs, Some(30));
+        assert_eq!(cmds.len(), 1, "nothing else is asked: {cmds:?}");
+    }
+}
+
+#[test]
+fn a_busy_model_of_a_job_that_is_not_running_says_nothing() {
+    for state in [
+        ThreadState::Blocked,
+        ThreadState::Verifying,
+        ThreadState::Idle,
+        ThreadState::Done,
+        ThreadState::Failed,
+        ThreadState::Cancelled,
+    ] {
+        // a thread that is over takes no update of an agent (an error), and one that waits for the
+        // person takes it and says nothing: either way no wait is logged
+        match transition(&Snapshot::new(state), &busy(Some(30))) {
+            Ok((next, cmds)) => {
+                assert_eq!(next.state, state);
+                assert!(limited(&cmds).is_empty(), "{state:?}: {cmds:?}");
+            }
+            Err(TransitionError::InvalidInState { .. }) => {}
+            Err(other) => panic!("{state:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn the_wait_round_trips_and_is_worded_for_the_person() {
+    let waiting = |secs| RunLimitedData {
+        action: RunLimitAction::Waiting,
+        code: "model_busy".into(),
+        limit: "model_busy".into(),
+        in_use: 0,
+        max: 0,
+        until: None,
+        retry_after_secs: secs,
+    };
+    let body = EventBody::RunLimited(waiting(Some(30)));
+    let json = body.data_value();
+    assert_eq!(json["action"], "waiting");
+    assert_eq!(json["retryAfterSecs"], 30);
+    assert!(json.get("until").is_none());
+    assert_eq!(
+        EventBody::from_parts(EventKind::RunLimited, json).unwrap(),
+        body
+    );
+    // an event written before the field is read as it was
+    let old = serde_json::json!({"action":"deferred","code":"over_limit","limit":"tokens_per_month","inUse":1,"max":2});
+    let EventBody::RunLimited(old) = EventBody::from_parts(EventKind::RunLimited, old).unwrap()
+    else {
+        panic!("not a limit");
+    };
+    assert_eq!(old.retry_after_secs, None);
+    assert_eq!(
+        run_limit_message(&waiting(Some(30))),
+        "Busy, you're in the queue: the model answers again in about 30 seconds."
+    );
+    assert_eq!(
+        run_limit_message(&waiting(None)),
+        "Busy, you're in the queue."
+    );
+}

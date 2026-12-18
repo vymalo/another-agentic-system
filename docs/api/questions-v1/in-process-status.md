@@ -14,5 +14,5 @@ Part of [questions (v1)](../questions-v1.md).
 
 ## Open points
 
-- **A spike while the thread waits.** A new user message on a waiting thread is the answer ([inbound table](../agui/inbound-ag-ui-core-input-continued.md)). Not checked: that a child-session `start` sent then is not taken as the answer. [Section 8](8-the-orchestrator.md) requires it, and the orchestrator's slice proves it with a test first.
+- **A spike while the thread waits.** A new user message on a waiting thread is the answer ([inbound table](../agui/run/input-messages.md)). Not checked: that a child-session `start` sent then is not taken as the answer. [Section 8](8-the-orchestrator.md) requires it, and the orchestrator's slice proves it with a test first.
 - **Files an agent made.** An attachment names a file id of the thread. Not checked: whether the files an agent stores get ids in the same space as a person's uploads. Until then, an agent attaches only files that have an id.

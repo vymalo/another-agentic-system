@@ -250,6 +250,8 @@ pub mod chat_table {
         unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
         unary report_answer = "reportAnswer" Post "/api/answer-reports" query [] headers [] body true;
+        unary answer_approval = "answerApproval" Post "/api/threads/{threadId}/approvals/{callId}" query [] headers [] body true;
+        unary list_pending_approvals = "listPendingApprovals" Get "/api/threads/{threadId}/approvals" query [] headers [] body false;
         unary list_my_cloud_agents = "listMyCloudAgents" Get "/api/cloud-agents" query [] headers [] body false;
         unary get_cloud_agent_offer = "getCloudAgentOffer" Get "/api/cloud-agents/offer" query [] headers [] body false;
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
@@ -294,6 +296,7 @@ pub mod chat_table {
         unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query ["revision"] headers [] body false;
         unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
         unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
+        unary open_main_thread = "openMainThread" Post "/api/agents/{agentId}/main-thread" query [] headers [] body false;
         unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;
         unary patch_thread = "patchThread" Patch "/api/threads/{threadId}" query [] headers [] body true;
         unary delete_thread = "deleteThread" Delete "/api/threads/{threadId}" query [] headers [] body false;

@@ -36,8 +36,7 @@ function frameText({ id, event }) {
 
 /**
  * Frames as an SSE body; `keepalives` puts a comment block after every terminal event. `heads`
- * adds what a connect stream says when the log ends in events that have no frame (docs/api/agui.md,
- * "Resume points"): an `id:` and nothing else, written after the frames of the event it names. The
+ * adds what a connect stream says when the log ends in events that have no frame (docs/api/agui/connect/resume.md): an `id:` and nothing else, written after the frames of the event it names. The
  * server writes one after any frame that carries an `id:` (a hidden event follows it) and one after
  * each frameless event at the end, so here there is one after EVERY frame that has an `id:`, and
  * two in a row at the very end. The reference client must read the stream as it reads it without

@@ -290,6 +290,7 @@ async fn thread(
                 child_of: None,
                 now: at(NOW),
                 temporary: false,
+                main: false,
             },
             Commit {
                 new_state: state,

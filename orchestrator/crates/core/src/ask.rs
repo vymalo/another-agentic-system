@@ -273,6 +273,20 @@ pub struct AskStartedData {
     /// caller named one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_step_id: Option<String>,
+    /// Whether the person's role lets the asked agent change anything: `false` when the cap the
+    /// role pins on the agent is `plan` (ADR 0061), the one tier that writes nothing. It is the
+    /// permission, not what the agent did: an agent with no cap may still only read. Written only
+    /// when `false`, and read as `true` when absent, so a log from before the field reads the same.
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub can_write: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// An artifact an asked agent handed back, as `ask_finished` lists it.
@@ -599,6 +613,7 @@ pub(crate) fn request(
                 text: ask.text.to_owned(),
                 step_id: ask_step_id(n),
                 parent_step_id: ask.parent_step.map(str::to_owned),
+                can_write: job.mentioned_caps.get(ask.agent) != Some(&crate::AccessTier::Plan),
             }),
         ),
         Command::Ask {

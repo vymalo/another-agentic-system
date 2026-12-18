@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
-    EditLink, Event, EventBody, EventKind, ForkKind, ForkNode, ForkedFrom, Job, NONCE_LEN,
+    AgentId, EditLink, Event, EventBody, EventKind, ForkKind, ForkNode, ForkedFrom, Job, NONCE_LEN,
     RankError, ThreadId, ThreadRecord, ThreadShare, ThreadState, UsageBreakdown, UsageBy,
     UsageChange, UsageMonth, UsageMonthTotals, UsageRow, UsageTaskKey, UserId, between, search,
     spread, usage_change, usage_counted_through,
@@ -14,10 +14,11 @@ use orch_core::{
 use crate::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    InboxStatus, Lease, ListOrder, NewInbox, NewOutbox, NewThreadRecord, OutboxFinal, OutboxId,
-    OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, Received, SearchBackfill,
-    SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows, SharingChange, StoreError,
-    TIMER_SOURCE, ThreadListing, ThreadSearch, ThreadStore, UsageBackfill, UsageLedger,
+    InboxStatus, Lease, ListOrder, MainThread, NewInbox, NewOutbox, NewThreadRecord, OutboxFinal,
+    OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, Received,
+    SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows,
+    SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadSearch, ThreadStore,
+    UsageBackfill, UsageLedger,
 };
 
 struct StoredEvent {
@@ -636,10 +637,15 @@ fn insert_thread(
     fork: Option<ForkOrigin>,
     first: Commit,
     child: bool,
+    main_ok: bool,
 ) -> Result<(ThreadRecord, Vec<Event>), StoreError> {
     // only `open_child_thread` makes a child
     if new.child_of.is_some() && !child {
         return Err(StoreError::Refused("child_of"));
+    }
+    // only `open_main_thread` makes a main thread, and it calls `insert_main`
+    if new.main && !main_ok {
+        return Err(StoreError::Refused("main"));
     }
     // A thread that does not exist yet has no inbox row to be applied.
     let first = Commit {
@@ -719,6 +725,7 @@ fn insert_thread(
         child_of: new.child_of.clone(),
         rail_rank,
         temporary: new.temporary,
+        main: new.main,
         last_seq: fork.map_or(0, |o| o.cut),
         created_at: new.now,
         updated_at: new.now,
@@ -756,6 +763,31 @@ fn insert_thread(
     Ok((record, events))
 }
 
+/// [`ThreadStore::open_main_thread`] on the data.
+fn open_main(
+    inner: &mut Inner,
+    new: NewThreadRecord,
+    first: Commit,
+) -> Result<MainThread, StoreError> {
+    if !new.main || new.child_of.is_some() || new.rail_parent.is_some() {
+        return Err(StoreError::Refused("main"));
+    }
+    if let Some(found) = main_of(inner, &new.owner, &new.target.agent_id) {
+        return Ok(MainThread::Existing(found.clone()));
+    }
+    let (thread, events) = insert_thread(inner, new, None, first, false, true)?;
+    Ok(MainThread::Created { thread, events })
+}
+
+/// The owner's main thread with `agent`.
+fn main_of<'a>(inner: &'a Inner, owner: &UserId, agent: &AgentId) -> Option<&'a ThreadRecord> {
+    inner
+        .threads
+        .values()
+        .map(|e| &e.record)
+        .find(|r| r.main && &r.owner == owner && &r.target.agent_id == agent)
+}
+
 /// [`ThreadStore::open_child_thread`] on the data.
 fn open_child(
     inner: &mut Inner,
@@ -785,7 +817,7 @@ fn open_child(
     {
         return Ok(ChildThread::Existing(found.record.clone()));
     }
-    let (thread, events) = insert_thread(inner, new, None, first, true)?;
+    let (thread, events) = insert_thread(inner, new, None, first, true, false)?;
     Ok(ChildThread::Created { thread, events })
 }
 
@@ -1283,7 +1315,7 @@ impl ThreadStore for MemoryStore {
             if let Some(fault) = inner.create_faults.pop_front() {
                 return Err(fault);
             }
-            insert_thread(inner, new, None, first, false)
+            insert_thread(inner, new, None, first, false, false)
         })
     }
 
@@ -1297,7 +1329,7 @@ impl ThreadStore for MemoryStore {
             if let Some(fault) = inner.create_faults.pop_front() {
                 return Err(fault);
             }
-            insert_thread(inner, new, Some(origin), first, false)
+            insert_thread(inner, new, Some(origin), first, false, false)
         })
     }
 
@@ -1312,6 +1344,28 @@ impl ThreadStore for MemoryStore {
             }
             open_child(inner, new, first)
         })
+    }
+
+    async fn open_main_thread(
+        &self,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> Result<MainThread, StoreError> {
+        self.inner.with(|inner| {
+            if let Some(fault) = inner.create_faults.pop_front() {
+                return Err(fault);
+            }
+            open_main(inner, new, first)
+        })
+    }
+
+    async fn main_thread(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Result<Option<ThreadRecord>, StoreError> {
+        self.inner
+            .with(|inner| Ok(main_of(inner, owner, agent).cloned()))
     }
 
     async fn child_threads(

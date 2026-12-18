@@ -261,6 +261,8 @@ impl Answer {
                 // a refused echo is counted where the stream is read (`ask_stream`, `poll_ask`) and
                 // changes nothing here
                 | AgentUpdate::TierRejected
+                // an asked agent's wait on a busy model is its own: the ask runs on
+                | AgentUpdate::ModelBusy { .. }
                 // an asked agent's sessions are not followed (ADR 0072)
                 | AgentUpdate::ChildSessions(_)
                 | AgentUpdate::ChildSessionsRejected(_)

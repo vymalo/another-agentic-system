@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 300" width="820" height="300" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="820" height="300" rx="6" fill="#f6f8fa"/>
+<rect x="300" y="60" width="140" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="370.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="370.0" dy="0">Live</tspan></text>
+<rect x="40" y="190" width="140" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="110.0" y="211.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="110.0" dy="0">Capped</tspan></text>
+<rect x="600" y="190" width="140" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="670.0" y="211.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="670.0" dy="0">Deleted</tspan></text>
+<circle cx="250" cy="40" r="5" fill="#444"/>
+<path d="M255,42 L300,66" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="20" y="24" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">first operation for a surfaceId (its message id is a2ui-&lt;seq&gt;)</tspan></text>
+<path d="M340,94 L110,190" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="205" y="135" text-anchor="end" fill="#1f2328"><tspan x="205" dy="0">over 256 KiB of</tspan><tspan x="205" dy="14">alive operations</tspan></text>
+<path d="M40,207 L15,207 L15,77 L300,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="160" y="70" text-anchor="middle" fill="#1f2328"><tspan x="160" dy="0">createSurface, and the new copy fits</tspan></text>
+<path d="M400,94 L630,190" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="540" y="130" text-anchor="start" fill="#1f2328"><tspan x="540" dy="0">deleteSurface</tspan></text>
+<path d="M180,207 L600,207" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="390" y="199" text-anchor="middle" fill="#1f2328"><tspan x="390" dy="0">deleteSurface</tspan></text>
+<path d="M740,207 L790,207 L790,77 L440,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="620" y="69" text-anchor="middle" fill="#1f2328"><tspan x="620" dy="0">a later operation: a new surface, a new message id</tspan></text>
+<text x="20" y="255" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">In Live, each operation says the whole surface again; createSurface starts it over (earlier operations dropped).</tspan></text>
+<text x="20" y="273" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">In Capped, later operations are not shown.</tspan></text>
+</svg>

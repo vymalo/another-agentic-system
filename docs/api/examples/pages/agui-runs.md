@@ -2,7 +2,7 @@
 
 Part of [AG-UI streams](ag-ui-streams.md).
 
-[`agui/run-<name>.agui.json`](../agui/) is what the run route (`POST /agui/agents/{agentId}`, [`agui.md`](../../agui/run-binding/run-binding.md#run-binding)) answered over real HTTP, in the same frame format. It is the requester's projection, so the user messages the request carried are not sent back.
+[`agui/run-<name>.agui.json`](../agui/) is what the run route (`POST /agui/agents/{agentId}`, [`agui.md`](../../agui/run/request.md)) answered over real HTTP, in the same frame format. It is the requester's projection, so the user messages the request carried are not sent back.
 
 - A scenario with two POSTs (`run-ask`) is the responses in order, one run each.
 - The consumer's thread id is `<thread-id>`. Its message and run ids (`msg-1`, `run-1`, `run-2`) are as it sent them.

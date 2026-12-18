@@ -28,6 +28,7 @@ orch-a2a-mapping = { path = "crates/a2a-mapping" }
 orch-agent-a2a = { path = "crates/agent-a2a" }
 orch-agent-adam = { path = "crates/agent-adam" }
 orch-provisioner-dac-plane = { path = "crates/provisioner-dac-plane" }
+orch-github-apps = { path = "crates/github-apps" }
 orch-provisioner-platform = { path = "crates/provisioner-platform" }
 orch-platform-credentials-openbao = { path = "crates/platform-credentials-openbao" }
 orch-registry-platform = { path = "crates/registry-platform" }
@@ -82,20 +83,20 @@ orch-agent-verify = { path = "crates/agent-verify" }
 # rustls on aws-lc-rs, the one TLS backend of this process. `orch-agent-adam` builds their pools with
 # `orch-pg-connect`; `adam-postgres` is named for the one thing that needs it, the `PgConfig` the
 # notifier's listener connects with (`PgNotify::new` takes nothing else).
-adam-host = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c", default-features = false, features = ["supervisor"] }
-adam-core = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
-adam-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
+adam-host = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128", default-features = false, features = ["supervisor"] }
+adam-core = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
+adam-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
 # No default features: the A2A server (axum, Swagger UI) is for `orch-agent-adam`, which asks for it; `orch-agent-a2a` takes the
 # generated client and its signing transport (feature `client`, ADR 0126).
-adam-a2a = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c", default-features = false }
-adam-a2a-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
-adam-store-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
-adam-notify-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
-adam-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
-adam-engine = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
-adam-store-sqlite = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
+adam-a2a = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128", default-features = false }
+adam-a2a-runtime = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
+adam-store-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
+adam-notify-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
+adam-postgres = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
+adam-engine = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
+adam-store-sqlite = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
 # The question set and its answer (`questions/v1`, adam-rs 0.24.0): pure types and checks, no I/O, so `orch-core` may name it.
-adam-questions = { git = "https://github.com/vymalo/another-adam-rs", rev = "94589229dba00490a7dba527ee939b12ec8e657c" }
+adam-questions = { git = "https://github.com/vymalo/another-adam-rs", rev = "e110865f755e544195edc6b89b8fd7cb1a01c128" }
 # The public stream repository (adam-rs ADR 0109, ADR 0126): the workload's own signing leaf (`adam-leaf`) and the compact
 # signed wire it signs on (`adam-cose-stream`), with the check of a signed request (`adam-request-verify`, the tests of
 # the signed calls only). One revision for all three, and the SAME revision adam-rs pins for `adam-a2a`'s signed client: a
@@ -196,7 +197,9 @@ base64 = "0.22"
 cratestack-cose = "0.17.2"
 # The client facade of CrateStack: `include_client_schema!` and the generated client runtime, with no server framework
 # (ADR 0125). Pinned exactly: the generated client and the schema language move together.
-cratestack = { package = "cratestack-client", version = "=0.23.1" }
+# `default-features = false` plus the two defaults the SDK needs: `orch-sdk` forwards `cbor-field-paths` (field names in decode error
+# details) as its own default-on feature, so a browser build can leave it out to shrink its wasm.
+cratestack = { package = "cratestack-client", version = "=0.25.0", default-features = false, features = ["decimal-rust-decimal", "codec-json"] }
 # Ed25519 for the signed requests to a tool server (`orch-signed-request`, ADR 0080): already in the tree as rustls'
 # crypto provider, so the crate adds no new library.
 aws-lc-rs = "1.18"
