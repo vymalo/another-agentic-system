@@ -12,6 +12,9 @@ hero:
       text: Architecture
       link: /architecture
     - theme: alt
+      text: More pages
+      link: /more
+    - theme: alt
       text: GitHub
       link: https://github.com/vymalo/another-agentic-system
 features:
@@ -20,6 +23,7 @@ features:
     link: /getting-started
   - title: Protocols only
     details: An agent is an A2A agent-card URL; tools are MCP; models are OpenAI-compatible endpoints.
+    link: /protocols
   - title: One event log
     details: Stateless processes over a single Postgres log. The core is pure and every infrastructure boundary is a trait.
   - title: Decided in the open
