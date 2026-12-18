@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 814 250" width="814" height="250" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: adam's way, a sketch</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="814" height="250" rx="6" fill="#f6f8fa"/>
+<line x1="48.0" y1="50" x2="48.0" y2="242" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="56.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="48.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Coder</text>
+<line x1="207.0" y1="50" x2="207.0" y2="242" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="172.6" y="8" width="68.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="207.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Run pod</text>
+<line x1="480.20000000000005" y1="50" x2="480.20000000000005" y2="242" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="429.80000000000007" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="480.20000000000005" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Egress proxy</text>
+<line x1="747.0" y1="50" x2="747.0" y2="242" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="699.8" y="8" width="94.4" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="747.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">The network</text>
+<text x="264.1" y="76" text-anchor="middle" fill="#1f2328">PUT /runs/RUN {tier: allow-list} (admin port)</text>
+<line x1="48.0" y1="86" x2="478.20000000000005" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="343.6" y="104" text-anchor="middle" fill="#1f2328">CONNECT crates.io:443 (run credential)</text>
+<line x1="207.0" y1="114" x2="478.20000000000005" y2="114" stroke="#444" marker-end="url(#a)"/>
+<text x="613.6" y="132" text-anchor="middle" fill="#1f2328">connect (the proxy resolves the name)</text>
+<line x1="480.20000000000005" y1="142" x2="745.0" y2="142" stroke="#444" marker-end="url(#a)"/>
+<text x="343.6" y="160" text-anchor="middle" fill="#1f2328">200, a tunnel</text>
+<line x1="480.20000000000005" y1="170" x2="209.0" y2="170" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="343.6" y="188" text-anchor="middle" fill="#1f2328">CONNECT example.org:443</text>
+<line x1="207.0" y1="198" x2="478.20000000000005" y2="198" stroke="#444" marker-end="url(#a)"/>
+<text x="343.6" y="216" text-anchor="middle" fill="#1f2328">403, not on the list</text>
+<line x1="480.20000000000005" y1="226" x2="209.0" y2="226" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

@@ -6,7 +6,7 @@
 
 **The announced answer** ([ADR 0031](../../../architecture/09-architecture-decisions.md), amendment of 2026-10-02).
 An agent that lists `thread-tools/v1` can say "this is my answer" before it is done, with the
-[`turn_output`](../../thread-tools-v1/the-tools.md#turn_output) tool. The log gets an `agent_message` with `purpose: "answer"` and
+[`turn_output`](../../thread-tools-v1/turn-output.md) tool. The log gets an `agent_message` with `purpose: "answer"` and
 `via: "turn_output"`, and the message's `START` says both (`vymalo.purpose: "answer"`, `vymalo.via: "turn_output"`). The
 rules a screen applies where it draws the turn:
 

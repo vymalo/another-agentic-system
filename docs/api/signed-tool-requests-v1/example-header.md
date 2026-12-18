@@ -1,0 +1,9 @@
+# Signed requests: the example's header value
+
+Part of [the worked example](example.md).
+
+The header value (the 379 bytes as base64url without padding, 506 characters, one line):
+
+```text
+0oRYdqQBMgRINLhK6vSwhUMPpAN4GWh0dHBzOi8vdG9vbHMuZXhhbXBsZS9tY3AEGmqxO54GGmqxO4AHUAECAwQFBgcICQoLDA0ODxAQeCphcHBsaWNhdGlvbi92bmQudnltYWxvLnRvb2wtcmVxdWVzdC52MStjd3SgWLx7Im1ldGhvZCI6IlBPU1QiLCJwYXRoIjoiL21jcCIsImJvZHlfc2hhMjU2IjoiMTdiMGU0ZmU4ODk4ZDBmN2I2NjhkZDE0MzdkMzA3ODI2NmU4ZDE3MGJjNDkwZWJiYjAxMmUyYmJiY2Q3YjkxMyIsInRocmVhZCI6IjAxOTRhNmMyLTZiMWUtN2MzYS05ZjQwLTVkMmU4YjdhMWMzMyIsIm93bmVyIjoiYW1pbmFAZXhhbXBsZS5jb20ifVhAUsv5aXl2_UJRBiQOmkO4TW8CNKuy_APqDUglUPRosJwn8-hzgc9d3ec19A-Jxn1oW2doLuFe-5m3TTzEb_xbAA
+```

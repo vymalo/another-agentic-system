@@ -6,7 +6,7 @@
 
 **Built** (2026-10-03, [ADR 0026](../../../architecture/09-architecture-decisions.md), MVP slice 10, PR-21). The agent a
 thread is addressed to may ask an agent the person mentioned to do part of the work, with the thread tool
-[`ask_agent`](../../thread-tools-v1/ask-agent.md#ask_agent). The consumer sees the asked agent as a **subagent** of the one that asked, named
+[`ask_agent`](../../thread-tools-v1/ask-agent.md). The consumer sees the asked agent as a **subagent** of the one that asked, named
 after it, for as long as the ask runs, and a `vymalo.ask` activity that says what was asked and how it ended.
 
 ```mermaid
