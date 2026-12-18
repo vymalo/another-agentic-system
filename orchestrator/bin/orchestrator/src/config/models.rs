@@ -117,11 +117,9 @@ pub(super) fn model_settings(
             TaskKind::Title,
             TaskSettings::new(TaskKind::Title, LEGACY_ENDPOINT, title_model).with_timeout(timeout),
         )]),
-        // the legacy variables make the endpoint `default`, which the voice note task asks
-        transcription: orch_app::TranscriptionSettings {
-            timeout,
-            ..orch_app::TranscriptionSettings::default()
-        },
+        // the legacy variables make the endpoint `default`, which the voice note task asks; the task has
+        // its own timeout, so the variable's does not reach it
+        transcription: orch_app::TranscriptionSettings::default(),
     })
 }
 

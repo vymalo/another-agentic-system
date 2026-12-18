@@ -3033,7 +3033,7 @@
         },
         "endpoint": {
           "default": "default",
-          "description": "The name of an endpoint in `models.endpoints` whose gateway has `POST {baseUrl}/audio/transcriptions` (default `default`). That endpoint's `timeoutSecs` bounds the call, upload included.",
+          "description": "The name of an endpoint in `models.endpoints` whose gateway has `POST {baseUrl}/audio/transcriptions` (default `default`). The call's own `timeoutSecs`, not the endpoint's, bounds it.",
           "minLength": 1,
           "type": "string"
         },
@@ -3058,6 +3058,14 @@
           "description": "The speech model's name at the endpoint (default `whisper-1`).",
           "minLength": 1,
           "type": "string"
+        },
+        "timeoutSecs": {
+          "default": 90,
+          "description": "Seconds the call may take, upload included, 1 to 600 (default 90). It is the call's own bound, apart from the endpoint's `timeoutSecs`, which a chat call keeps: a long note takes longer than a title.",
+          "format": "uint64",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
         }
       },
       "type": "object"

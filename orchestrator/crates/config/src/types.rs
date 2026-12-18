@@ -2015,8 +2015,8 @@ pub struct TranscriptionTask {
     #[serde(default = "default_transcription_enabled")]
     pub enabled: bool,
     /// The name of an endpoint in `models.endpoints` whose gateway has `POST
-    /// {baseUrl}/audio/transcriptions` (default `default`). That endpoint's `timeoutSecs` bounds the
-    /// call, upload included.
+    /// {baseUrl}/audio/transcriptions` (default `default`). The call's own `timeoutSecs`, not the
+    /// endpoint's, bounds it.
     #[serde(default = "default_transcription_endpoint")]
     #[schemars(length(min = 1))]
     pub endpoint: String,
@@ -2034,6 +2034,16 @@ pub struct TranscriptionTask {
     #[serde(default = "default_transcription_max_seconds")]
     #[schemars(range(min = 1, max = 600))]
     pub max_seconds: u32,
+    /// Seconds the call may take, upload included, 1 to 600 (default 90). It is the call's own bound,
+    /// apart from the endpoint's `timeoutSecs`, which a chat call keeps: a long note takes longer
+    /// than a title.
+    #[serde(default = "default_transcription_timeout_secs")]
+    #[schemars(range(min = 1, max = 600))]
+    pub timeout_secs: u64,
+}
+
+fn default_transcription_timeout_secs() -> u64 {
+    90
 }
 
 fn default_transcription_enabled() -> bool {
@@ -2064,6 +2074,7 @@ impl Default for TranscriptionTask {
             model: default_transcription_model(),
             max_bytes: default_transcription_max_bytes(),
             max_seconds: default_transcription_max_seconds(),
+            timeout_secs: default_transcription_timeout_secs(),
         }
     }
 }
