@@ -1,0 +1,7 @@
+# Invocations, partials, activities and errors
+
+- **Invocations.** A run closes its open invocation first: `SUBAGENT_FINISHED{}` on success, `{result:{status:"canceled"}}` on cancel, `suspended` on an interrupt, `SUBAGENT_ERROR` on an error. The invocation's `subagentRunId` is `sub-<seq>` of its first agent event (a rework's: `sub-<seq of the rework>`). A suspended invocation reappears under the same id on continue; after an error the next is new. What the invocation has open ends before it ([steps](../steps/nested-steps-ends.md)).
+- **Partial agent messages** (**legacy**: no longer logged, still read). A text that does not extend what was said closes the open message and starts a new one, `messageId` `<id>~<seq>`. The same final message twice is said once.
+- **Why activities, not `CUSTOM`.** Activities are part of the message sequence and of `MESSAGES_SNAPSHOT`, so they survive history restore; the spec forbids standard semantics in `CUSTOM`. `STEP_*` events are not used. Token usage is the one `CUSTOM` use (`vymalo.usage`, `vymalo.usage_total`): outside the transcript, so a client that does not know it loses nothing.
+- **Thread state** travels as `STATE_SNAPSHOT` under `thread`; it is producer-owned (an echoed `RunAgentInput.state` is ignored). Run `usage`: [usage](../steps/usage-totals.md).
+- **Errors in stream.** `RUN_ERROR.code` is one of `agent_failed`, `agent_rejected`, `delivery_failed`, `checks_failed`, `unavailable`, `internal`. `metadata["vymalo.problem"]` carries `{type, title, detail?}`.

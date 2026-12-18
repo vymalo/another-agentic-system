@@ -1,7 +1,7 @@
 //! The capabilities document of an agent (`GET /agui/agents/{agentId}/capabilities`), as a pure
 //! function of what the live A2A card says.
 //!
-//! `docs/api/agui.md`, "Capabilities document". The spec fixes the shape (`AgentCapabilities`);
+//! `docs/api/agui/share/capabilities.md`. The spec fixes the shape (`AgentCapabilities`);
 //! how a consumer retrieves it is ours. Everything in the card-derived members is optional: a
 //! card that could not be read gives an honest, smaller document (ADR 0008: fail closed, read
 //! live, never cached), and the transport members describe this orchestrator, not the agent.

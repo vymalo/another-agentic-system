@@ -1,4 +1,4 @@
-//! Live text on an AG-UI stream (ADR 0027, `docs/api/agui.md` "Live text").
+//! Live text on an AG-UI stream (ADR 0027, `docs/api/agui/words/live-text.md`).
 //!
 //! The log holds an agent's reply once, when it is final. While the agent is still writing it,
 //! the words travel as [`LiveText`] pieces (relayed between processes, never stored), and a

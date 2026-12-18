@@ -1,6 +1,6 @@
 /**
  * The cards a child session is told by, read from what the stream carries
- * (docs/api/agui.md "Child sessions as subagents" and "A person starts, sends and closes a session"):
+ * (docs/api/agui/steps/sessions.md and "A person starts, sends and closes a session"):
  *
  * - `vymalo.session` in the **parent**, one card for each session (`session-<seq>`), said again at
  *   every event of it;

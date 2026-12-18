@@ -10,7 +10,7 @@ A model gateway wants to know, for every model call, **which person** it is for 
 
 | Side | Does |
 |---|---|
-| Person's device | Signs the prompt: a `COSE_Sign1` envelope whose payload is `p` ([the prompt signature](../agui/inbound-ag-ui-core-input-continued.md)) |
+| Person's device | Signs the prompt: a `COSE_Sign1` envelope whose payload is `p` ([the prompt signature](../agui/run/input-messages.md)) |
 | Orchestrator | Checks the envelope at intake **without cryptography** (shape, `iat`, `p` against the request as received), keeps it with the message, writes `metadata[URI]` when the live card lists the URI. Signs nothing |
 | Agent | Forwards envelope and binding on every model call (adam: `Prompt-User-Signature` and `Prompt-Binding`) |
 | Gateway verifier | Checks `SHA-256(binding) == p`, `iat`, the device certificate and the signature |

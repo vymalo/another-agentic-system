@@ -1,5 +1,5 @@
 /**
- * The limits and names of the A2UI validator (ADR 0013, docs/api/agui.md "A2UI (generative UI)",
+ * The limits and names of the A2UI validator (ADR 0013, docs/api/agui/a2ui.md,
  * web/README.md "A2UI surfaces"). The orchestrator refuses a payload over `MAX_BYTES` before it is
  * stored; the renderer checks the rest, because only a renderer knows the vocabulary and the data.
  */

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 360" width="1100" height="360" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1100" height="360" rx="6" fill="#f6f8fa"/>
+<line x1="190" y1="44" x2="190" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="344" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="190" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Event log</text>
+<line x1="550" y1="44" x2="550" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="378" y="8" width="344" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="550" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Projection</text>
+<line x1="910" y1="44" x2="910" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="738" y="8" width="344" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="910" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Consumer</text>
+<line x1="190" y1="78" x2="548" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="370.0" y="73" text-anchor="middle" fill="#1f2328">agent_step start OpenCode (subagent), path []</text>
+<line x1="550" y1="112" x2="908" y2="112" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="730.0" y="107" text-anchor="middle" fill="#1f2328">SUBAGENT_STARTED sub-step-3 (in sub-2), step-3 (@sub-2)</text>
+<line x1="190" y1="146" x2="548" y2="146" stroke="#444" marker-end="url(#a)"/>
+<text x="370.0" y="141" text-anchor="middle" fill="#1f2328">agent_step start npm test (command), path [OpenCode]</text>
+<line x1="550" y1="180" x2="908" y2="180" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="730.0" y="175" text-anchor="middle" fill="#1f2328">vymalo.step step-4 (@sub-step-3)</text>
+<line x1="190" y1="214" x2="548" y2="214" stroke="#444" marker-end="url(#a)"/>
+<text x="370.0" y="209" text-anchor="middle" fill="#1f2328">agent_step end npm test: failed, 1 failed</text>
+<line x1="550" y1="248" x2="908" y2="248" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="730.0" y="243" text-anchor="middle" fill="#1f2328">step-4 (failed): the run goes on</text>
+<line x1="190" y1="282" x2="548" y2="282" stroke="#444" marker-end="url(#a)"/>
+<text x="370.0" y="277" text-anchor="middle" fill="#1f2328">agent_step end OpenCode: completed</text>
+<line x1="550" y1="316" x2="908" y2="316" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="730.0" y="311" text-anchor="middle" fill="#1f2328">step-3 (completed), SUBAGENT_FINISHED sub-step-3</text>
+</svg>

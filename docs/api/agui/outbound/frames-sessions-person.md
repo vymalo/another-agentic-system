@@ -1,0 +1,7 @@
+# Frames: sessions started by a person
+
+| Log event | Context | Frames |
+|---|---|---|
+| `child_session_start_asked{request, agent, description, keepOpen, tier?}` | a person asked to start a helper session, in the parent's log. A run is opened outside one (`run-<seq>`), as for a late report | `ACTIVITY_SNAPSHOT{messageId:"session-start-<request>", activityType:"vymalo.sessionStart", replace:true, content:{request, agent, description, keepOpen, state:"starting", at}}`. No text: the prompt is the child thread's message. The thread's state does not move ([started by a person](../steps/sessions-person.md)) |
+| `child_session_start_ended{request, outcome, session?, thread?, reason?}` | the outcome of that start, once | The same card with `replace:true`: `state:"opened"` (with `threadId`, `session`) or `"failed"` (with `reason`, the agent's words, untrusted). An `opened` outcome comes with the person's `child_session_opened`, whose frames are on [child sessions](frames-sessions.md) |
+| `child_session_close_asked{session, cancel}`, `child_session_state{session, state, closing, closeAsked?}` | in the child's log: a person asked to close, the session changed state (or began closing), or the agent refused the close (the state said again with no close asked) | `ACTIVITY_SNAPSHOT{messageId:"session-self", activityType:"vymalo.session", replace:true, content:{session, agent, keepOpen, state, closing, closeAsked, at}}`: the child's own card, which a composer reads. No subagent frame; the thread's state does not move |

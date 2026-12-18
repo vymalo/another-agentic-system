@@ -20,4 +20,4 @@ The agent lists the extension in `capabilities.extensions`:
 
 The orchestrator reads the card on every send, never cached, and fails closed. It uses the extension when the URI matches exactly (no other version, trailing slash or case) and `params` are well formed. A card with bad `params` counts as not listing it.
 
-The AG-UI capabilities document carries `custom[<uri>] = {tiers, default}`, so the web can draw the chip before anything is sent ([capabilities document](../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)).
+The AG-UI capabilities document carries `custom[<uri>] = {tiers, default}`, so the web can draw the chip before anything is sent ([capabilities document](../agui/share/capabilities.md)).

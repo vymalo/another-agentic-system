@@ -3,7 +3,7 @@ import type { ApiActor } from "@/lib/api/types";
 import { ACTOR_KEY, PURPOSE_KEY, parseActor, parsePurpose, type TextPurpose } from "./vymalo";
 
 /**
- * Live text, the web's side (docs/api/agui.md "Live text", ADR 0027): the words of a reply that is
+ * Live text, the web's side (docs/api/agui/words/live-text.md, ADR 0027): the words of a reply that is
  * still being written, shown while they are written, and never stored.
  *
  * The orchestrator says them as `TEXT_MESSAGE_*` frames marked `metadata["vymalo.live"]`, which are
@@ -24,7 +24,7 @@ import { ACTOR_KEY, PURPOSE_KEY, parseActor, parsePurpose, type TextPurpose } fr
  * `offset` is in UTF-16 code units, the unit of a JS string, so a client slices with it as it is.
  * Everything here is pure: `ThreadAgent` keeps the list and calls these on each frame.
  *
- * **Reasoning is a second kind of draft** (ADR 0044, "Reasoning" of docs/api/agui.md), in AG-UI's reasoning
+ * **Reasoning is a second kind of draft** (ADR 0044, docs/api/agui/words/reasoning.md), in AG-UI's reasoning
  * events, with the same rules: the live `REASONING_START` opens a draft with `kind: "reasoning"` (the
  * `REASONING_MESSAGE_START` that follows says nothing more), `REASONING_MESSAGE_CONTENT {offset}` grows it, the two ends
  * with `abandoned` remove it, and the log's reasoning, in the group of its event as `REASONING_MESSAGE_CONTENT

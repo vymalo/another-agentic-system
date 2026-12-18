@@ -1,0 +1,11 @@
+# Message metadata keys
+
+| Where | Key | Shape |
+|---|---|---|
+| A user message's `TEXT_MESSAGE_START` | `metadata["vymalo.mentions"]` | The mentioned agents (ADR 0026), as stored: `[{agentId, label, start, end, cardUrl?}]`, UTF-16 offsets ([mentions](../props/mentions.md)) |
+| same | `metadata["vymalo.tier"]` | The access tier picked (ADR 0061): `plan`, `edits`, `auto` or `bypass` ([tier](../props/tier.md)) |
+| same | `metadata["vymalo.origin"]` | The surface the message came in through: `schedule` (a person's schedule fired it; the web labels it "Scheduled") or `mcp`. |
+| same | `metadata["vymalo.delivery"]` | `"steer"` or `"interrupt"` ([sending while an agent works](../run/send-while-working.md)) |
+| An agent message's `TEXT_MESSAGE_START` | `metadata["vymalo.purpose"]` | `"working"` or `"answer"` (ADR 0031), when the log says. No member when it does not |
+| The same `START`, beside `"answer"` | `metadata["vymalo.via"]` | `"turn_output"`: how the answer was announced when not by the status that ends the turn. Reserved: not written yet |
+| The person's or agent's message start | `metadata["vymalo.at"]` | When the log event happened (RFC 3339, the event's `at`), on the person's `TEXT_MESSAGE_START` and on `SUBAGENT_STARTED`. The runtime's stamp is when the frame reached the browser, so show this one. A shared thread keeps it, also on an inert placeholder |

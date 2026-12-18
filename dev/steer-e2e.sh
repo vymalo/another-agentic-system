@@ -22,7 +22,7 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The script speaks AG-UI, as the web does (docs/api/agui.md, "Sending while an agent works"): one runAgent {agentId} per message,
+# The script speaks AG-UI, as the web does (docs/api/agui/run/send-while-working.md): one runAgent {agentId} per message,
 # and a message sent while a run is open is a second run that carries one new message and `forwardedProps["vymalo.send"]`: `"steer"` (Send) or
 # `"interrupt"` (Stop & send). The thread's log is read from exportThread, and the model's requests from the request journal
 # of `mock-model` (WireMock), the way dev/tools-e2e.sh reads them.

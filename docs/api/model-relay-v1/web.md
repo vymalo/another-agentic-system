@@ -2,7 +2,7 @@
 
 Part of [model relay (v1)](../model-relay-v1.md).
 
-The web sends the pick on the run that carries the message: `forwardedProps["vymalo.model"] = "deep"` ([`agui.md`](../agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input)); `null` or absent is no pick. Before anything is written:
+The web sends the pick on the run that carries the message: `forwardedProps["vymalo.model"] = "deep"` ([`agui.md`](../agui/props/signature.md)); `null` or absent is no pick. Before anything is written:
 
 | Check | Refused as |
 |---|---|

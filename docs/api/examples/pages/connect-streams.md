@@ -4,7 +4,7 @@ Part of [AG-UI streams](ag-ui-streams.md).
 
 ### Connect streams
 
-[`agui/connect-<name>.agui.json`](../agui/) is what the connect stream (`GET /agui/threads/{threadId}/connect`, [`agui.md`](../../agui/connect-binding/connect-binding.md#connect-binding)) sent a viewer over real HTTP, in the same frame format. It holds everything, including the user messages the requester holds. The thread id is `<thread-id>`.
+[`agui/connect-<name>.agui.json`](../agui/) is what the connect stream (`GET /agui/threads/{threadId}/connect`, [`agui.md`](../../agui/connect/stream.md)) sent a viewer over real HTTP, in the same frame format. It holds everything, including the user messages the requester holds. The thread id is `<thread-id>`.
 
 | File | Thread | What the viewer reads |
 |---|---|---|

@@ -1,6 +1,6 @@
 /**
- * Child sessions as the mock serves them (ADR 0072, docs/api/child-sessions-v1.md, docs/api/agui.md
- * "Child sessions as subagents" and "A person starts, sends and closes a session"): the offer an agent
+ * Child sessions as the mock serves them (ADR 0072, docs/api/child-sessions-v1.md, docs/api/agui/steps/sessions.md
+ * and docs/api/agui/steps/sessions-person.md): the offer an agent
  * lists, the child thread each helper session is, the three events of the parent and the two of the
  * child, and the routes a person starts and closes a session with. Written from the contract and not
  * from the web's own parsers (`src/features/sessions`), so that the two are two readings of one

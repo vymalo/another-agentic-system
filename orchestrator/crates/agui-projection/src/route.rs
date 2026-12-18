@@ -1,5 +1,5 @@
 //! Where a viewer fetches a thread's kept files from: the `href` of a `vymalo.artifact`
-//! (`docs/api/agui.md`, "Typed artifacts").
+//! (`docs/api/agui/steps/typed-artifacts.md`).
 //!
 //! A kept file is served by one route per way of reading the thread (ADR 0032, ADR 0040): the
 //! owner's `/api/threads/{id}/artifacts/{sha256}`, and a share link's own,

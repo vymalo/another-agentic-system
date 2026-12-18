@@ -1,5 +1,5 @@
 //! The MCP servers attached to a thread (`tools_attached`, `tools_detached`, ADR 0024,
-//! `docs/api/agui.md`, "Tools"), row by row, on hand-written logs: the set is part of every
+//! `docs/api/agui/thread/mcp-call.md`), row by row, on hand-written logs: the set is part of every
 //! `STATE_SNAPSHOT` (`thread.tools`) and a change is a `vymalo.tools` card, inside a run or, when
 //! nothing is going on, as a run of its own.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 230" width="820" height="230" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="820" height="230" rx="6" fill="#f6f8fa"/>
+<rect x="20" y="70" width="140" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="90.0" y="91.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="90.0" dy="0">Calls</tspan></text>
+<rect x="300" y="70" width="140" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="370.0" y="91.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="370.0" dy="0">Totals</tspan></text>
+<rect x="580" y="70" width="140" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="650.0" y="91.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="650.0" dy="0">Said</tspan></text>
+<path d="M160,87 L300,87" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="230" y="76" text-anchor="middle" fill="#1f2328"><tspan x="230" dy="0">model_usage_total</tspan></text>
+<path d="M440,87 L580,87" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="510" y="76" text-anchor="middle" fill="#1f2328"><tspan x="510" dy="0">the run closes</tspan></text>
+<path d="M90,104 L90,160 L650,160 L650,104" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="370" y="153" text-anchor="middle" fill="#1f2328"><tspan x="370" dy="0">the run closes: RUN_FINISHED usage = what is known less what was said</tspan></text>
+<path d="M370,70 L370,30 L90,30 L90,70" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="230" y="23" text-anchor="middle" fill="#1f2328"><tspan x="230" dy="0">the task resumes: more calls after the totals</tspan></text>
+<text x="20" y="200" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">Calls: each model_usage is counted in the open run. Said: the next run of the task starts again at Calls.</tspan></text>
+</svg>

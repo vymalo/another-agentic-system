@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1370 598" width="1370" height="598" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1370" height="598" rx="6" fill="#f6f8fa"/>
+<line x1="155" y1="44" x2="155" y2="592" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="155" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Web</text>
+<line x1="445" y1="44" x2="445" y2="592" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="308" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="445" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="735" y1="44" x2="735" y2="592" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="598" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="735" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Event log</text>
+<line x1="1025" y1="44" x2="1025" y2="592" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="888" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1025" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">A2A agent</text>
+<line x1="155" y1="78" x2="443" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="73" text-anchor="middle" fill="#1f2328">POST run &quot;pick one&quot;</text>
+<line x1="445" y1="112" x2="1023" y2="112" stroke="#444" marker-end="url(#a)"/>
+<text x="735.0" y="107" text-anchor="middle" fill="#1f2328">GET agent card (live)</text>
+<line x1="1025" y1="146" x2="447" y2="146" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="735.0" y="141" text-anchor="middle" fill="#1f2328">card lists the A2UI extension</text>
+<line x1="445" y1="180" x2="1023" y2="180" stroke="#444" marker-end="url(#a)"/>
+<text x="735.0" y="175" text-anchor="middle" fill="#1f2328">message + a2uiRendererCapabilities {&quot;1.0&quot;: …}</text>
+<line x1="1025" y1="214" x2="447" y2="214" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="735.0" y="209" text-anchor="middle" fill="#1f2328">data part, application/a2ui+json</text>
+<path d="M445,240 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="479" y="252" fill="#1f2328">envelope check per part</text>
+<line x1="445" y1="282" x2="733" y2="282" stroke="#444" marker-end="url(#a)"/>
+<text x="590.0" y="277" text-anchor="middle" fill="#1f2328">ui_surface, or error (part refused)</text>
+<line x1="1025" y1="316" x2="447" y2="316" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="735.0" y="311" text-anchor="middle" fill="#1f2328">input-required</text>
+<line x1="445" y1="350" x2="733" y2="350" stroke="#444" marker-end="url(#a)"/>
+<text x="590.0" y="345" text-anchor="middle" fill="#1f2328">agent_status, thread_state blocked</text>
+<line x1="735" y1="384" x2="157" y2="384" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="445.0" y="379" text-anchor="middle" fill="#1f2328">a2ui-surface (whole surface), RUN_FINISHED interrupt</text>
+<line x1="155" y1="418" x2="443" y2="418" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="413" text-anchor="middle" fill="#1f2328">POST run, forwardedProps.a2uiAction.userAction</text>
+<path d="M445,444 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="479" y="456" fill="#1f2328">shape, size, surface held, thread blocked</text>
+<line x1="445" y1="486" x2="733" y2="486" stroke="#444" marker-end="url(#a)"/>
+<text x="590.0" y="481" text-anchor="middle" fill="#1f2328">ui_action (user), outbox row</text>
+<line x1="445" y1="520" x2="1023" y2="520" stroke="#444" marker-end="url(#a)"/>
+<text x="735.0" y="515" text-anchor="middle" fill="#1f2328">data part [action], same task</text>
+<line x1="735" y1="554" x2="157" y2="554" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="445.0" y="549" text-anchor="middle" fill="#1f2328">vymalo.action activity, then the answer</text>
+</svg>

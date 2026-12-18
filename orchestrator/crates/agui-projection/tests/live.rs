@@ -1,4 +1,4 @@
-//! Live text (ADR 0027, `docs/api/agui.md`, "Live text"): each rule of the overlay on hand-written
+//! Live text (ADR 0027, `docs/api/agui/words/live-text.md`): each rule of the overlay on hand-written
 //! logs, then properties over random interleavings of live pieces and log events.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 

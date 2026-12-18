@@ -6,4 +6,4 @@ A process that mounts neither webhook surface refuses `ci` in every layer and pe
 
 **Reading a request is bounded.** The body is read incrementally up to the route's limit, never sized from the declared `Content-Length`. The whole request must arrive within 10 seconds (`408`, nothing stored). Refusals are logged once per 30 seconds per route at `warn`, with the number held back; others at `debug`.
 
-A failed report sends the job back to the agent with the report's `name`, `conclusion`, `url` and `summary` as findings, until attempts are spent. Every report gets a card of its own, which never replaces another ([`agui.md`](../agui/verification-the-gate/ci-results-vymaloci.md#ci-results-vymaloci)). The gate's verdict is the `vymalo.check` card of source `ci`.
+A failed report sends the job back to the agent with the report's `name`, `conclusion`, `url` and `summary` as findings, until attempts are spent. Every report gets a card of its own, which never replaces another ([`agui.md`](../agui/gate/ci.md#ci-results-vymaloci)). The gate's verdict is the `vymalo.check` card of source `ci`.

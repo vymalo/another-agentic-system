@@ -1,6 +1,6 @@
 # The chat contract
 
-The contract is in [`docs/api/agui.md`](../../../../docs/api/agui.md), "Chat contract of an application client". `tests/chat_contract.rs` proves each piece; `tests/chat_kit.rs` runs it through `orch-chat-kit`'s `chat_conformance!`.
+The contract is in [`docs/api/agui/run/app-client.md`](../../../../docs/api/agui/run/app-client.md). `tests/chat_contract.rs` proves each piece; `tests/chat_kit.rs` runs it through `orch-chat-kit`'s `chat_conformance!`.
 
 - `stream_agui_from`: replay after a seq.
 - `post_message_with_id`: with a client message id, a retry is one message.

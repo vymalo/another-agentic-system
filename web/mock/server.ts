@@ -284,7 +284,7 @@ function chosen(context: Record<string, unknown>): string {
 type CatalogSent = CatalogRef & { catalog: Record<string, unknown> };
 
 /**
- * `forwardedProps["vymalo.uiCatalog"]` (docs/api/agui.md "Inbound"), checked as the orchestrator
+ * `forwardedProps["vymalo.uiCatalog"]` (docs/api/agui/props.md), checked as the orchestrator
  * checks it, less the JSON Schema compilation: the shape, the id, the version, the size and the
  * keys, and the digest recomputed. Returns what the thread records (the event's data), or
  * undefined when the run carries none.
@@ -362,7 +362,7 @@ type Run = {
 type Viewer = {
   res: http.ServerResponse;
   projector: Projector;
-  /** The live text of this connection (docs/api/agui.md "Live text"), beside the projection. */
+  /** The live text of this connection (docs/api/agui/words/live-text.md), beside the projection. */
   overlay: LiveOverlay;
   audience: Audience;
   /** When the response ends: `first-close` at the first run close (a run response), `after-replay` when the replay is over and no run is open (`?mode=run`), else never. */
@@ -4291,7 +4291,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
 
   /**
    * A reader's stream ends when the link is taken down, replaced or narrowed below what it was
-   * opened for (docs/api/agui.md "Reading a shared thread"): its reconnect then meets the 404.
+   * opened for (docs/api/agui/share/shared-thread.md): its reconnect then meets the 404.
    */
   function endStaleViewers(threadId: string) {
     for (const v of [...(viewers.get(threadId) ?? [])]) {
@@ -5020,8 +5020,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
   }
 
   /**
-   * A user's action on an A2UI surface (`forwardedProps.a2uiAction.userAction`, docs/api/agui.md
-   * "Actions"): a run with no message and no `resume`, accepted only while the thread waits for the
+   * A user's action on an A2UI surface (`forwardedProps.a2uiAction.userAction`, docs/api/agui/a2ui/actions.md): a run with no message and no `resume`, accepted only while the thread waits for the
    * owner and only for a surface the thread has now. The scripted agent answers `ui-action <name>`.
    */
   function runAction(

@@ -15,4 +15,4 @@ The orchestrator records one `agent_message` by the token's agent (with the revi
                                     "purpose": "answer", "via": "turn_output"}}
 ```
 
-`<jti>` is the token's message id and `<n>` counts the token's announcements in the turn from 1. The AG-UI projection puts `purpose` and `via` on `TEXT_MESSAGE_START` as `vymalo.purpose` and `vymalo.via` ([`agui.md`](../agui/the-agent-s-words/outbound-log-event--ag-ui-continued.md#the-agents-words)). [Acceptance and replacement](turn-output-rules.md).
+`<jti>` is the token's message id and `<n>` counts the token's announcements in the turn from 1. The AG-UI projection puts `purpose` and `via` on `TEXT_MESSAGE_START` as `vymalo.purpose` and `vymalo.via` ([`agui.md`](../agui/words/answer.md)). [Acceptance and replacement](turn-output-rules.md).

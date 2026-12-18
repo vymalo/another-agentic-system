@@ -1,4 +1,4 @@
-//! Token usage (ADR 0056, `docs/api/agui.md`, "Token usage") on hand-written logs: a model call is a
+//! Token usage (ADR 0056, `docs/api/agui/steps/usage.md`) on hand-written logs: a model call is a
 //! `CUSTOM` `vymalo.usage` attributed to the subagent its path names, a task's totals a `CUSTOM`
 //! `vymalo.usage_total`, and a run's terminal event says AG-UI's accounting of the thread's agent:
 //! the task's latest totals for a run of its own, only what a run added for one that resumes it, the

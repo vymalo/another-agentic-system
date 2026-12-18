@@ -21,7 +21,7 @@ export type UiCatalog = {
   components: Record<string, ComponentSchema>;
 };
 
-/** What the web sends in `forwardedProps["vymalo.uiCatalog"]` (docs/api/agui.md, "Inbound"). */
+/** What the web sends in `forwardedProps["vymalo.uiCatalog"]` (docs/api/agui/props.md). */
 export type OwnCatalog = {
   catalogId: string;
   /** Orders catalogs: the highest version a thread has seen is the newest. Bumped by hand. */

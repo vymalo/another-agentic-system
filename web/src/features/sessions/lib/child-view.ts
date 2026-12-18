@@ -3,8 +3,7 @@ import { cardNewer, childOf, type SessionCard } from "./cards";
 import type { AppliedClose } from "./children";
 
 /**
- * A subagent's own thread, seen from inside it (child-sessions/v1, docs/api/agui.md "Child sessions as
- * subagents"): what the banner and the composer follow. Two sources say it, and the newer wins:
+ * A subagent's own thread, seen from inside it (child-sessions/v1, docs/api/agui/steps/sessions.md): what the banner and the composer follow. Two sources say it, and the newer wins:
  *
  * - `GET /api/threads/{id}` (`childOf`), which the page reads again at every event of the log;
  * - the live `session-self` card of the stream (`snapshot.self`), which is faster than the fetch.
