@@ -10,7 +10,7 @@ a restriction that flows down a delegation needs every agent on the way to under
 
 ## 7. The orchestrator
 
-The web sends the choice on the run that carries the message: `forwardedProps["vymalo.networkTier"] = "offline"` ([`agui.md`](../agui/reasoning.md#inbound-ag-ui--core-input)); `null` or no member means no choice. Before
+The web sends the choice on the run that carries the message: `forwardedProps["vymalo.networkTier"] = "offline"` ([`agui.md`](../agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input)); `null` or no member means no choice. Before
 **anything** is written the orchestrator checks:
 
 | Check | Refused as |
@@ -31,7 +31,7 @@ echo on the job's `agent_status` event (`data.networkTier`, proposed) and compar
 
 **One optional line caps the highest tier a role may pick:** `auth.roles.<role>.maxNetworkTier`, one of the three (absent: no cap; a person with several roles has the highest cap; a value outside the three is
 exit 78 naming the key, as `maxTier` of the access tier would be). It is a ceiling, not a permission. `GET /api/me` gains `maxNetworkTier`, a hint for the screen, never a check; the cap is checked once, when the
-message is written ([`config.md`](../config/roles-and-permissions.md#roles-and-permissions) for how roles are read).
+message is written ([`config.md`](../config/roles-and-permissions/every-key-continued.md#roles-and-permissions) for how roles are read).
 
 **The web** draws a chip beside the access tier's in the composer's toolbar, **only when** the selected agent's capabilities document has `custom[<uri>]`. Hidden otherwise: no disabled
 control, no placeholder. It offers the agent's `tiers` up to the person's cap, each with its one-line meaning, shows the agent's `default` until the person picks (and then sends **no** tier), and once picked sends

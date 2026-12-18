@@ -1,0 +1,272 @@
+{
+  "Table": {
+    "type": "object",
+    "description": "A table of columns and rows; a column is sorted by a click on its header.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Table"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "columns": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:-]{1,64}$"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "align": {
+              "enum": [
+                "start",
+                "end"
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "label"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "rows": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "propertyNames": {
+            "maxLength": 64
+          },
+          "maxProperties": 12,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "columns",
+      "rows"
+    ],
+    "additionalProperties": false
+  },
+  "KeyValue": {
+    "type": "object",
+    "description": "Pairs of a name and a value, in order, as a list of terms.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "KeyValue"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "pairs": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ],
+              "maxLength": 500
+            }
+          },
+          "required": [
+            "key",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "pairs"
+    ],
+    "additionalProperties": false
+  },
+  "Stats": {
+    "type": "object",
+    "description": "Tiles of a figure, each with its label, its value, and a change with a trend.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Stats"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "tiles": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 12,
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "delta": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "trend": {
+              "enum": [
+                "up",
+                "down",
+                "flat"
+              ]
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "tiles"
+    ],
+    "additionalProperties": false
+  },
+  "Chart": {
+    "type": "object",
+    "description": "A bar, line or pie chart of up to four series, drawn as a picture with its data.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "component": {
+        "const": "Chart"
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "caption": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "type": {
+        "enum": [
+          "bar",
+          "line",
+          "pie"
+        ]
+      },
+      "unit": {
+        "type": "string",
+        "maxLength": 20
+      },
+      "labels": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 24,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "series": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 24,
+              "items": {
+                "type": "number",
+                "minimum": -1000000000000,
+                "maximum": 1000000000000
+              }
+            }
+          },
+          "required": [
+            "name",
+            "values"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "id",
+      "component",
+      "type",
+      "labels",
+      "series"
+    ],
+    "additionalProperties": false
+  }
+}

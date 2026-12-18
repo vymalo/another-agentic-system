@@ -88,7 +88,7 @@ every log line and metric, every table), as `dev/tools-e2e.sh` does for a config
 
 ## 8. The orchestrator and the web
 
-The web sends the pick on the run that carries the message: `forwardedProps["vymalo.model"] = "deep"` ([`agui.md`](../agui/reasoning.md#inbound-ag-ui--core-input)); `null` or no member means no pick. Before anything is written:
+The web sends the pick on the run that carries the message: `forwardedProps["vymalo.model"] = "deep"` ([`agui.md`](../agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input)); `null` or no member means no pick. Before anything is written:
 
 | Check | Refused as |
 |---|---|

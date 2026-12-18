@@ -17,7 +17,7 @@
 - **Conformance vectors:** [`examples/prompts/`](examples/prompts/): `references.json` (a body to its segments, or its error), `prompts.json` (a whole
   save to `ok` or its error), `render.json` (a prompt, an answer and the text, or the refusal) and `requests.json` (raw requests and the status and `code`
   each is answered with). The Rust core reads the first three and also the catalog page's `vectors`, `whole-answers` and `invalid-questions` blocks
-  ([`ui-catalog-v1.md`](ui-catalog-v1/receiving-an-answer.md#receiving-an-answer)); the Rust API reads the last two over HTTP and `prompts.json` through `createPrompt`; the
+  ([`ui-catalog-v1.md`](ui-catalog-v1/receiving-an-answer/1-the-catalog-continued.md#receiving-an-answer)); the Rust API reads the last two over HTTP and `prompts.json` through `createPrompt`; the
   mock's tests read all four; a test of each holds this page's constants to the code.
 - **Words:** MUST, SHOULD and MAY are used as in RFC 2119.
 

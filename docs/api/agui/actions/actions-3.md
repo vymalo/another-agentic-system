@@ -1,0 +1,5 @@
+# AG-UI binding: Actions (3 of 7)
+
+[All parts](../actions.md)
+
+**A Choices answer.** The `Choices` component of the web's UI catalog ([`ui-catalog-v1.md`](../../ui-catalog-v1/4-in-the-log/choices-answers.md#choices-answers)) asks several questions at once and sends **one** action for all of them. `name` is the component's `action.event.name` (default `answer`). `sourceComponentId` is its id. `context` is `{"answers": [{"id": "db", "values": ["pg"]}, {"id": "auth", "values": [], "other": "Keycloak"}, {"id": "name", "values": [], "text": "Quokka"}], "note": "by Friday"}`. It holds one entry per question in question order. `other` only for a question that allows it, at most 500 characters. `text` only for a typed question, at most 500 or 2,000. `note` only when the form has a free box and it is not empty, at most 2,000. The whole stays inside the 16 KiB of `context`, and the web does not send one that does not. The orchestrator does nothing special: it is an action like the others, and the `vymalo.action` activity carries the same `context`. A client may show an action whose `context.answers` has this shape as **the person's answer** and not as a step:
