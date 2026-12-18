@@ -60,7 +60,7 @@ pub use app::{
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
     address_digest,
 };
-pub use app::{AnswerReportRequest, AnswerReportStats};
+pub use app::{AnswerReportRequest, AnswerReportStats, TeamRosterView};
 pub use app::{
     AttachmentRefusal, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks,
     PersonFile, StoredAttachment,

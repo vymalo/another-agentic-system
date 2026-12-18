@@ -107,6 +107,8 @@ const WHAT = {
   decideHandoff: "Answers the hand-off that waits for the person: approve, edit, redirect or stop.",
   answerApproval: "Answers the tool call that waits for the person: allow it, or refuse it with an optional reason.",
   listPendingApprovals: "Lists the tool calls that wait for the person's answer, with what they would run.",
+  addTeamMember: "Adds a member to a team thread that runs (the owner only).",
+  removeTeamMember: "Takes a member off a team thread that runs (not the lead; two stay).",
   decideCheckpoint: "Answers the checkpoint that waits for the person: continue.",
   listPrompts: "Lists the prompts in the person's library.",
   createPrompt: "Saves a new prompt.",

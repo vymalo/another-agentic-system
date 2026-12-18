@@ -3194,7 +3194,7 @@ auth:
             "secret: { file: /run/secrets/key }",
         );
         // The file's secret is a file; the variable overrides it, with a warning.
-        let other = "another-key-0123456789abcdef0123456789abcdef";
+        let other = "another-test-secret-not-a-real-value";
         let mut pairs = base();
         pairs.push(("THREAD_TOOLS_SECRET", other));
         let loaded = load_file_only(&pairs, &file).unwrap();
