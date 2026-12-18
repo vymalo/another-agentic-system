@@ -2,7 +2,7 @@
 //! application (ADR 0131): the HTTP handlers call these and nothing else. See
 //! [`CloudAgentService`] for the rules.
 
-use orch_core::CloudAgentForm;
+use orch_core::{CloudAgentForm, CloudAgentSkill};
 use orch_ports::{Clock, IdGen, Ports, Principal};
 
 use super::App;
@@ -10,6 +10,7 @@ use crate::cloud_agents::{
     CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService, CloudAgentView,
 };
 use crate::error::AppError;
+use crate::skill_marketplace::{SkillMarketplace, SkillMarketplacePage};
 
 impl<P: Ports> App<P> {
     /// Whether the deployment offers cloud agents (`cloudAgents` is configured).
@@ -84,5 +85,37 @@ impl<P: Ports> App<P> {
     /// As [`create_cloud_agent`](Self::create_cloud_agent).
     pub async fn delete_cloud_agent(&self, who: &Principal, id: &str) -> Result<(), AppError> {
         self.cloud_agent_service()?.delete(who, id).await
+    }
+
+    fn skill_marketplace(&self) -> Result<&SkillMarketplace, AppError> {
+        self.cfg
+            .skill_marketplace
+            .as_ref()
+            .ok_or_else(|| CloudAgentRefusal::MarketplaceOff.into())
+    }
+
+    /// `listSkillMarketplace`: the skills of the catalogue that match `query`, `limit` of them from
+    /// `offset`. Any signed-in person may read it, so the caller is not asked for.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::MarketplaceOff`] with no catalogue.
+    pub fn list_skill_marketplace(
+        &self,
+        query: Option<&str>,
+        limit: Option<usize>,
+        offset: usize,
+    ) -> Result<SkillMarketplacePage, AppError> {
+        Ok(self.skill_marketplace()?.list(query, limit, offset))
+    }
+
+    /// `getSkillMarketplaceItem`: the skill of `id`, as a Kombi holds it.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::MarketplaceOff`] with no catalogue, and
+    /// [`CloudAgentRefusal::MarketplaceItemNotFound`] for an id it does not hold.
+    pub fn get_skill_marketplace_item(&self, id: &str) -> Result<&CloudAgentSkill, AppError> {
+        self.skill_marketplace()?
+            .get(id)
+            .ok_or_else(|| CloudAgentRefusal::MarketplaceItemNotFound.into())
     }
 }

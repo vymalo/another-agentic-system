@@ -642,6 +642,14 @@ pub fn router_with_surfaces<P: Ports>(
                 )
                 .route("/api/cloud-agents/offer", get(cloud_agents::offer::<P>))
                 .route(
+                    "/api/skill-marketplace",
+                    get(cloud_agents::marketplace_list::<P>),
+                )
+                .route(
+                    "/api/skill-marketplace/{id}",
+                    get(cloud_agents::marketplace_item::<P>),
+                )
+                .route(
                     "/api/cloud-agents/{id}",
                     put(cloud_agents::update::<P>).delete(cloud_agents::delete::<P>),
                 )

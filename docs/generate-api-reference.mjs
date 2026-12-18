@@ -87,6 +87,8 @@ const WHAT = {
   createCloudAgent: "Makes a cloud agent with its skills; it starts at once.",
   updateCloudAgent: "Changes a cloud agent and replaces its skills; it keeps its id.",
   deleteCloudAgent: "Deletes a cloud agent.",
+  listSkillMarketplace: "Lists the skills catalogue, by id, with a query and pages.",
+  getSkillMarketplaceItem: "Reads one catalogue skill, in the shape a form's skills take.",
   listToolServers: "Lists the tool servers the deployment offers.",
   listUserToolServers: "Lists the person's own tool servers.",
   createUserToolServer: "Adds a tool server of the person's own.",

@@ -102,7 +102,7 @@ pub use cloud_agent::{
     CloudAgentOffer, CloudAgentSkill, CloudAgentState, DEFAULT_MAX_SKILL_BYTES,
     DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS,
     MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS, MAX_SKILLS, SkillLimits,
-    SkillSummary, Tier, TierLimits, ZeroLimit, check_form,
+    SkillSummary, Tier, TierLimits, ZeroLimit, check_form, check_skill,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use delete::{NotDeletable, deletable};
