@@ -8,9 +8,7 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_github_apps::{PlatformGithubApps, RegistryConfig, WebhookSecretSource};
-use orch_ports::{
-    GithubAppDirectory, GithubAppRecord, GithubAppRegistry, GithubAppsError,
-};
+use orch_ports::{GithubAppDirectory, GithubAppRecord, GithubAppRegistry, GithubAppsError};
 use secrecy::{ExposeSecret, SecretString};
 
 fn record(hook: &str, path: &str) -> GithubAppRecord {
@@ -114,7 +112,11 @@ async fn an_unknown_hook_is_none_and_is_remembered() {
         assert!(registry.find("nope").await.unwrap().is_none());
     }
     assert_eq!(directory.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(secrets.0.load(Ordering::SeqCst), 0, "no secret is read for a hook that is not one");
+    assert_eq!(
+        secrets.0.load(Ordering::SeqCst),
+        0,
+        "no secret is read for a hook that is not one"
+    );
 }
 
 #[tokio::test]

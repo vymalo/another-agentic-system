@@ -178,9 +178,9 @@ pub use egress::{
 pub use entitlement::{Entitlement, EntitlementError, EntitlementSource};
 pub use github_apps::{
     Counts, Decision, GITHUB_APP_SOURCE, GithubAppDirectory, GithubAppEntry, GithubAppRecord,
-    GithubAppRegistry, GithubAppsError, GithubTarget, GithubTargets,
-    GithubDeliveryLedger, GithubEvent, GithubLimits, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery,
-    RowFor, UntrustedText, effective,
+    GithubAppRegistry, GithubAppsError, GithubDeliveryLedger, GithubEvent, GithubLimits,
+    GithubTarget, GithubTargets, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery, RowFor, UntrustedText,
+    effective,
 };
 pub use inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, InboxPayload, InboxStatus, NewInbox, NewTimer,

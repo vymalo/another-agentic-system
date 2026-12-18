@@ -13,7 +13,7 @@ An age that is neither is a shape error at the key and quotes nothing.
 
 Rule errors:
 
-- `inboxDays` below `INBOX_REDELIVERY_FLOOR_DAYS` (7) while `webhook-github` or `webhook-generic` is mounted; the error names the senders.
+- `inboxDays` below `INBOX_REDELIVERY_FLOOR_DAYS` (7) while `webhook-github`, `webhook-github-apps` or `webhook-generic` is mounted; the error names the senders.
 - `orphanFilesDays` below `ORPHAN_FILES_FLOOR_DAYS` (7), the life of a presigned upload URL.
 
 Swept since: `inboxDays` R2, `agentJournalDays` R4, `filesDays` R5, `orphanFilesDays` R6. Tests: `tests/retention.rs`.

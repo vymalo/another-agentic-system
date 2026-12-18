@@ -35,10 +35,10 @@ mod downloads;
 pub use downloads::{DownloadMode, DownloadModeError, ReadableFile};
 mod echo;
 pub use echo::TierStats;
+mod github_events;
 mod history;
 mod import;
 mod load;
-mod github_events;
 mod messages;
 mod reads;
 mod threads;
@@ -126,7 +126,6 @@ pub use usage::{
 };
 
 use crate::dispatcher::FileLimits;
-pub use github_events::{GithubRouted, github_message};
 use crate::provisioning::{PrivateProvisioning, Provisioning};
 use crate::sharing::{SharingCounters, SharingSettings};
 use crate::{
@@ -137,6 +136,7 @@ use child_sessions::ChildSessionCounters;
 use clients::ClientCounters;
 use delete::DeleteCounters;
 use echo::EchoCounters;
+pub use github_events::{GithubRouted, github_message};
 use history::HistoryCounters;
 use orch_user_tools::{AuthorizeLocks, ToolServerInfo};
 use usage::UsageCounters;

@@ -29,7 +29,6 @@ mod user_tools;
 mod workers;
 
 pub use app::ImportedThread;
-pub use app::{GithubRouted, github_message};
 pub use app::PendingApproval;
 pub use app::RetentionStats;
 pub use app::{
@@ -79,6 +78,7 @@ pub use app::{
     UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError, UploadSlot,
     UsageBreakdownView, UsageDrop, UsageSettings, UsageStats,
 };
+pub use app::{GithubRouted, github_message};
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };

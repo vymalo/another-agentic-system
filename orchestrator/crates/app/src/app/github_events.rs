@@ -61,7 +61,9 @@ impl<P: Ports> App<P> {
             return Ok(GithubRouted::Skipped("the event starts nothing"));
         }
         let Some(targets) = self.cfg.github_targets.clone() else {
-            return Ok(GithubRouted::Skipped("no Kombi is configured for App events"));
+            return Ok(GithubRouted::Skipped(
+                "no Kombi is configured for App events",
+            ));
         };
         let owner = UserId::new(&event.owner);
         let existing = self.github_thread(&owner, event).await?;
@@ -75,14 +77,13 @@ impl<P: Ports> App<P> {
         if event.decision != Decision::Start {
             return Ok(GithubRouted::Skipped("no run owns this pull request"));
         }
-        let Some(GithubTarget { agent, team }) = targets
-            .target(event)
-            .await
-            .map_err(|e| {
-                AppError::Store(orch_ports::StoreError::Unavailable { source: e.into() })
-            })?
+        let Some(GithubTarget { agent, team }) = targets.target(event).await.map_err(|e| {
+            AppError::Store(orch_ports::StoreError::Unavailable { source: e.into() })
+        })?
         else {
-            return Ok(GithubRouted::Skipped("the owner has no Kombi for this event"));
+            return Ok(GithubRouted::Skipped(
+                "the owner has no Kombi for this event",
+            ));
         };
         let id = github_thread_id(&owner, &event.hook, &event.key);
         let req = NewThread {
@@ -135,10 +136,7 @@ impl<P: Ports> App<P> {
         ) else {
             return Ok(None);
         };
-        let Some(id) = store
-            .get_watch(WatchKey::ci(&repo, &sha).as_str())
-            .await?
-        else {
+        let Some(id) = store.get_watch(WatchKey::ci(&repo, &sha).as_str()).await? else {
             return Ok(None);
         };
         // The watch is the agent's own, whoever it belongs to: only the App owner's run is woken.
@@ -225,7 +223,9 @@ fn safe_login(raw: &str) -> Option<&str> {
 }
 
 fn safe_association(raw: &str) -> Option<&str> {
-    let ok = !raw.is_empty() && raw.len() <= 32 && raw.bytes().all(|b| b.is_ascii_uppercase() || b == b'_');
+    let ok = !raw.is_empty()
+        && raw.len() <= 32
+        && raw.bytes().all(|b| b.is_ascii_uppercase() || b == b'_');
     ok.then_some(raw)
 }
 

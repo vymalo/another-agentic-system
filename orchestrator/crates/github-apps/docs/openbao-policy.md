@@ -1,8 +1,6 @@
 # The OpenBao policy of the orchestrator's App webhook reader
 
-The owner adds this once, beside the role the orchestrator already logs in as. It is **read only**: the orchestrator cannot write, list or delete an App's secrets, and it cannot read the private key of an App, which lives at the same path and is the agent's own ExternalSecret.
-
-Because the private key and the webhook secret are two fields of one KV v2 secret (`github-apps/<app id>`, fields `private_key`, `webhook_secret`, `client_secret`), a policy cannot tell them apart: it grants the whole secret. That is why the read goes through a role of its own, bound to the orchestrator's service account, and why this policy is the only place the grant lives.
+The owner adds this once. It is **read only**: the orchestrator cannot write, list or delete an App's secrets. The reader calls two things, a Kubernetes login and `GET /v1/<kv>/data/<path>`; it reads the version before the current one with `?version=<n>`, which is the same `read` on the same path.
 
 ```hcl
 # policy: orchestrator-github-webhooks
@@ -11,6 +9,10 @@ path "secret/data/github-apps/*" {
 }
 ```
 
-`secret` is the KV v2 mount (`webhooks.githubApps.openbao.mount`). The Kubernetes auth role the pod logs in as (`webhooks.githubApps.openbao.authRole`) carries this policy and the orchestrator's namespace and service account, and no other.
+`secret` is the KV v2 mount (`webhooks.githubApps.openbao.mount`) and `github-apps` is `webhooks.githubApps.secretsPath`. The Kubernetes auth role the pod logs in as (`webhooks.githubApps.openbao.authRole`) carries this policy, is bound to the orchestrator's namespace and service account, and carries no other policy.
 
-Nothing else is needed: the reader does not call `metadata/`, `list` or `delete`. A rotation keeps the previous secret as the version before the current one; the read of that version is `read` on the same path.
+## What the grant also reaches
+
+The platform writes the three secrets of an App as three fields of **one** KV v2 secret at `github-apps/<app id>`: `private_key`, `webhook_secret` and `client_secret`. A policy cannot grant one field of a secret, so this read also reaches the App's private key, which ADR 0135 meant only the agent's ExternalSecret to read (`github-apps/{hook}/pem` and `github-apps/{hook}/webhook` as two paths). The orchestrator reads the `webhook_secret` field and drops the rest in the same call; it never keeps, logs or forwards another field. The exposure is the policy's, not the code's.
+
+To close it, the platform writes the webhook secret at its own path (for example `github-apps/<app id>/webhook`) and records that path as the App's `secretPath`; the policy then reads `github-apps/*/webhook` only. The orchestrator takes the path from the platform's record and holds it under `secretsPath`, so it needs no change.

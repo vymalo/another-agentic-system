@@ -4969,6 +4969,7 @@ dependencies = [
  "orch-config",
  "orch-core",
  "orch-credential-broker",
+ "orch-github-apps",
  "orch-identity",
  "orch-leaf",
  "orch-link-github",

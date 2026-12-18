@@ -72,7 +72,11 @@ async fn a_persons_app_and_a_kombis_app_are_read() {
     let p = provisioner(&serve(), TOKEN);
     let person = p.find_by_hook("person-hook").await.unwrap().unwrap();
     assert_eq!(
-        (person.app_id, person.person.as_str(), person.kombi.as_deref()),
+        (
+            person.app_id,
+            person.person.as_str(),
+            person.kombi.as_deref()
+        ),
         (4242, "alice", None)
     );
     assert_eq!(person.slug, "another-alice");
@@ -102,5 +106,8 @@ async fn a_refused_orchestrator_is_an_error_that_holds_no_token() {
     let p = provisioner(&serve(), "wrong-token-SENTINEL");
     let e = p.find_by_hook("person-hook").await.unwrap_err();
     let shown = format!("{e} {e:?}");
-    assert!(!shown.contains("SENTINEL") && !shown.contains(TOKEN), "{shown}");
+    assert!(
+        !shown.contains("SENTINEL") && !shown.contains(TOKEN),
+        "{shown}"
+    );
 }

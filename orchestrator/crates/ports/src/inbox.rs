@@ -40,6 +40,9 @@ impl std::fmt::Display for InboxId {
 
 /// What an inbox row carries (stored as JSON in the row's `payload`, tagged by `kind`). Closed:
 /// a new kind is a new variant, a new `kind` value and a migration (ADR 0004).
+// A row is one value on its way to the store; the App event carries its typed part and its text, which makes it
+// the large variant.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InboxPayload {

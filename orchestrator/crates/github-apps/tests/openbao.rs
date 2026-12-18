@@ -37,9 +37,15 @@ type Shared = Arc<Fake>;
 async fn login(State(f): State<Shared>, Json(body): Json<Value>) -> (StatusCode, Json<Value>) {
     f.logins.fetch_add(1, Ordering::SeqCst);
     if f.wrong_role || body["role"] != "orch-hooks" || body["jwt"] != SA_JWT {
-        return (StatusCode::FORBIDDEN, Json(json!({"errors": ["permission denied"]})));
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"errors": ["permission denied"]})),
+        );
     }
-    (StatusCode::OK, Json(json!({"auth": {"client_token": CLIENT_TOKEN}})))
+    (
+        StatusCode::OK,
+        Json(json!({"auth": {"client_token": CLIENT_TOKEN}})),
+    )
 }
 
 async fn read(
@@ -52,7 +58,10 @@ async fn read(
     if headers.get("x-vault-token").and_then(|v| v.to_str().ok()) != Some(CLIENT_TOKEN)
         || (f.stale_first && n == 0)
     {
-        return (StatusCode::FORBIDDEN, Json(json!({"errors": ["permission denied"]})));
+        return (
+            StatusCode::FORBIDDEN,
+            Json(json!({"errors": ["permission denied"]})),
+        );
     }
     let Some(versions) = f.secrets.get(&path) else {
         return (StatusCode::NOT_FOUND, Json(json!({"errors": []})));
@@ -197,7 +206,11 @@ async fn a_token_openbao_no_longer_accepts_is_replaced_once() {
         .await
         .unwrap();
     assert_eq!(secrets_of(&got), ["only-one"]);
-    assert_eq!(fake.logins.load(Ordering::SeqCst), 2, "one login, one more after the refusal");
+    assert_eq!(
+        fake.logins.load(Ordering::SeqCst),
+        2,
+        "one login, one more after the refusal"
+    );
 }
 
 #[tokio::test]
@@ -222,7 +235,14 @@ async fn a_refused_login_is_an_error_that_holds_no_value() {
         .await
         .unwrap_err();
     let shown = format!("{e} {e:?}");
-    for value in [SA_JWT, CLIENT_TOKEN, "only-one", "SENTINEL-PEM", "4242", &address] {
+    for value in [
+        SA_JWT,
+        CLIENT_TOKEN,
+        "only-one",
+        "SENTINEL-PEM",
+        "4242",
+        &address,
+    ] {
         assert!(!shown.contains(value), "{shown}");
     }
 }
