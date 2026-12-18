@@ -6,6 +6,7 @@ import { h, nextTick, onMounted, onUnmounted, watch } from "vue";
 import { onContentUpdated, useData } from "vitepress";
 import { Layout as Md3Layout } from "@vaam-apps/vitepress-md3";
 import "./mermaid.css";
+import DsFigures from "./DsFigures.vue";
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
@@ -157,6 +158,7 @@ export const Layout = {
     onContentUpdated(() => { if (!loaded) start(); });
     // VitePress flips the `dark` class after this watcher fires: wait a frame so the tokens read are the new ones.
     watch(isDark, () => { if (loaded) nextTick(() => requestAnimationFrame(() => start())); });
-    return () => h(Md3Layout);
+    // The md3 layout, with the figures of the README after the home page's feature cards.
+    return () => h(Md3Layout, null, { "home-features-after": () => h(DsFigures) });
   },
 };

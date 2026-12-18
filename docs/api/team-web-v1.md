@@ -42,7 +42,7 @@ An answered or replaced card says how it ended. A reader of a shared thread sees
 
 ## The member of a turn
 
-In a team's thread, the header of each turn names the member whose turn it is, then the agent that ran it: `planner · mock-team-planner`. The member comes from `vymalo.member` in the metadata of the turn's `SUBAGENT_STARTED` ([Team frame](team-frame-v1.md#the-member-of-a-message)). The web puts it in the turn's actor marker, and draws it as plain text. A turn with no member, and every thread that is no team's, shows the agent's name as before.
+In a team's thread, the header of each turn names the member whose turn it is, then the agent that ran it: `planner · mock-team-planner`. The member comes from `vymalo.member` in the metadata of the turn's `SUBAGENT_STARTED` ([Team frame](team-frame-v1/member-of-a-message.md)). The web puts it in the turn's actor marker, and draws it as plain text. A turn with no member, and every thread that is no team's, shows the agent's name as before.
 
 ## Not drawn yet
 
