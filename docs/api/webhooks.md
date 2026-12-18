@@ -8,7 +8,7 @@ matches it to the job that pushed that commit and lets the gate decide
 
 > Status (2026-09-30): **both routes are built** (MVP slices 6 and 9; `orch-surface-webhook`, the surface names
 > `webhook-generic` and `webhook-github`). The GitHub adapter was built against **synthetic** payloads shaped after
-> GitHub's documented schemas, not recorded deliveries (see [Verified and unverified](webhooks/github-adapter-post-webhooks-github.md#verified-and-unverified-2026-09-30)).
+> GitHub's documented schemas, not recorded deliveries (see [Verified and unverified](webhooks/github-checked-against.md)).
 > Facts about GitHub are marked *verified* with a date and a source, or *unverified*.
 
 ## Routes
@@ -186,4 +186,10 @@ signature by either is accepted, by a third is `401`.
 
 These sections are on pages of their own:
 
-- [GitHub adapter (`POST /webhooks/github`)](webhooks/github-adapter-post-webhooks-github.md#github-adapter-post-webhooksgithub)
+- [GitHub adapter (`POST /webhooks/github`)](webhooks/github-adapter-post-webhooks-github.md)
+- [GitHub events accepted](webhooks/github-events.md)
+- [Members of a GitHub report](webhooks/github-event-members.md)
+- [Rules for a GitHub report](webhooks/github-report-rules.md)
+- [GitHub response codes](webhooks/github-response-codes.md)
+- [GitHub, checked against](webhooks/github-checked-against.md)
+- [GitHub, not checked](webhooks/github-not-checked.md)
