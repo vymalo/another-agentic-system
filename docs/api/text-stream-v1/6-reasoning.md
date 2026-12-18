@@ -17,4 +17,4 @@ A model in thinking mode writes its reasoning before its answer ([ADR 0044](../.
  "lastChunk": false}
 ```
 
-Next: [part 2](6-reasoning-2.md).
+The [stream rules](6-reasoning-rules.md).

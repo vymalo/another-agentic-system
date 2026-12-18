@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 150" width="640" height="150" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="640" height="150" rx="6" fill="#f6f8fa"/>
+<path d="M164,60 Q250,31 336,60" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="230" y="40" text-anchor="middle" fill="#1f2328">set audience (needs prompts.share)</text>
+<path d="M336,90 Q250,119 164,90" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="250" y="125" text-anchor="middle" fill="#1f2328">audience [] (needs nothing)</text>
+<path d="M366,60.0 c-8,-26 36,-26 28,0" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="470" y="28" text-anchor="middle" fill="#1f2328">updatePrompt (needs prompts.share)</text>
+<rect x="55.0" y="60.0" width="130" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="120" y="79" text-anchor="middle" fill="#1f2328" font-weight="600">Private</text>
+<rect x="315.0" y="60.0" width="130" height="30" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="380" y="79" text-anchor="middle" fill="#1f2328" font-weight="600">Shared</text>
+</svg>

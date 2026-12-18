@@ -12,5 +12,5 @@ does any log written before the field existed. The projection puts it on the mes
 | `agent_message` | `TEXT_MESSAGE_START.metadata` |
 |---|---|
 | `purpose: "working"` | `{"vymalo.actor", "vymalo.purpose": "working"}` |
-| `purpose: "answer"` | `{"vymalo.actor", "vymalo.purpose": "answer"}`, and `"vymalo.via": "turn_output"` when `via` is `turn_output` (the agent announced it with the [`turn_output` tool](../../thread-tools-v1/the-tools.md#turn_output), below) |
+| `purpose: "answer"` | `{"vymalo.actor", "vymalo.purpose": "answer"}`, and `"vymalo.via": "turn_output"` when `via` is `turn_output` (the agent announced it with the [`turn_output` tool](../../thread-tools-v1/turn-output.md), below) |
 | no `purpose` | `{"vymalo.actor"}`, as before |

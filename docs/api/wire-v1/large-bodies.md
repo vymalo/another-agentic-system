@@ -14,4 +14,4 @@ The compact signed wire can carry up to 64 MiB. Each route keeps its own lower l
 | A chunk of a signed stream | at most 1 MiB. A verifier holds one chunk at a time. |
 | A file over a route's limit | a presigned `PUT` to object storage, then its key |
 
-Next: [part 2](large-bodies-2.md).
+How a server [handles a large body](large-body-handling.md).

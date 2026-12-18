@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1206 480" width="1206" height="480" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>The lifecycle of a file key, from stored to fetched or expired</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1206" height="480" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="147" x2="215" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="148" y="151" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<line x1="275" y1="147" x2="403" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="339" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="339" y="151" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<line x1="470" y1="147" x2="596" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="533" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="533" y="151" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="669" y1="136" x2="801" y2="96" stroke="#444" marker-end="url(#a)"/>
+<circle cx="735" cy="116" r="8" fill="#fff" stroke="#58a"/><text x="735" y="120" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="669" y1="147" x2="795" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="732" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="732" y="151" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="669" y1="158" x2="798" y2="197" stroke="#444" marker-end="url(#a)"/>
+<circle cx="734" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="734" y="182" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<line x1="866" y1="196" x2="1012" y2="129" stroke="#444" marker-end="url(#a)"/>
+<circle cx="939" cy="162" r="8" fill="#fff" stroke="#58a"/><text x="939" y="166" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<line x1="878" y1="203" x2="1007" y2="183" stroke="#444" marker-end="url(#a)"/>
+<circle cx="942" cy="193" r="8" fill="#fff" stroke="#58a"/><text x="942" y="197" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<path d="M1007,169 Q836,121 669,142" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="837" cy="138" r="8" fill="#fff" stroke="#58a"/><text x="837" y="142" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<circle cx="55" cy="147" r="7" fill="#444"/>
+<rect x="215" y="134" width="60" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="245" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Stored</text>
+<rect x="403" y="134" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="436" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">KeySent</text>
+<rect x="596" y="134" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="632" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">UrlAsked</text>
+<rect x="801" y="72" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="838" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">NotFound</text>
+<rect x="795" y="134" width="86" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="838" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Downloaded</text>
+<rect x="798" y="196" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="838" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">UrlIssued</text>
+<rect x="1007" y="103" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="1040" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Fetched</text>
+<rect x="1007" y="165" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="1040" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Expired</text>
+<text x="14" y="284" fill="#1f2328">1. start to Stored</text>
+<text x="14" y="304" fill="#1f2328">2. Stored to KeySent: the event carries the key</text>
+<text x="14" y="324" fill="#1f2328">3. KeySent to UrlAsked: the client wants the bytes</text>
+<text x="14" y="344" fill="#1f2328">4. UrlAsked to NotFound: not the caller's thread</text>
+<text x="14" y="364" fill="#1f2328">5. UrlAsked to Downloaded: the store cannot presign, the route streams the bytes</text>
+<text x="14" y="384" fill="#1f2328">6. UrlAsked to UrlIssued: presigned GET</text>
+<text x="14" y="404" fill="#1f2328">7. UrlIssued to Fetched: GET before the expiry</text>
+<text x="14" y="424" fill="#1f2328">8. UrlIssued to Expired: the expiry passed, ask again</text>
+<text x="14" y="444" fill="#1f2328">9. Expired to UrlAsked</text>
+</svg>

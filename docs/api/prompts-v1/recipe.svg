@@ -1,24 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 310" width="700" height="310" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 326" width="790" height="326" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
 <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
-<rect width="700" height="310" rx="6" fill="#f6f8fa"/>
-<line x1="180" y1="44" x2="180" y2="304" stroke="#9aa" stroke-dasharray="3 3"/>
-<rect x="18" y="8" width="324" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
-<text x="180" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Client</text>
-<line x1="520" y1="44" x2="520" y2="304" stroke="#9aa" stroke-dasharray="3 3"/>
-<rect x="358" y="8" width="324" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
-<text x="520" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Server</text>
-<line x1="180" y1="76" x2="518" y2="76" stroke="#444" marker-end="url(#a)"/>
-<text x="350.0" y="71" text-anchor="middle" fill="#1f2328">getConfig: has &quot;prompts&quot;?</text>
-<line x1="180" y1="108" x2="518" y2="108" stroke="#444" marker-end="url(#a)"/>
-<text x="350.0" y="103" text-anchor="middle" fill="#1f2328">listPrompts (summaries, no bodies)</text>
-<line x1="180" y1="140" x2="518" y2="140" stroke="#444" marker-end="url(#a)"/>
-<text x="350.0" y="135" text-anchor="middle" fill="#1f2328">getPrompt (body, variables, revision)</text>
-<path d="M180,164 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
-<text x="214" y="176" fill="#1f2328">draw variables as a Choices form</text>
-<line x1="180" y1="204" x2="518" y2="204" stroke="#444" marker-end="url(#a)"/>
-<text x="350.0" y="199" text-anchor="middle" fill="#1f2328">renderPrompt (answers, revision)</text>
-<line x1="520" y1="236" x2="182" y2="236" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
-<text x="350.0" y="231" text-anchor="middle" fill="#1f2328">text</text>
-<path d="M180,260 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
-<text x="214" y="272" fill="#1f2328">text into the composer; sent as an ordinary message</text>
+<rect width="790" height="326" rx="6" fill="#f6f8fa"/>
+<line x1="155" y1="44" x2="155" y2="320" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="155" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Client</text>
+<line x1="445" y1="44" x2="445" y2="320" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="308" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="445" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Server</text>
+<line x1="155" y1="78" x2="443" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="73" text-anchor="middle" fill="#1f2328">getConfig: has &quot;prompts&quot;?</text>
+<line x1="155" y1="112" x2="443" y2="112" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="107" text-anchor="middle" fill="#1f2328">listPrompts (summaries, no bodies)</text>
+<line x1="155" y1="146" x2="443" y2="146" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="141" text-anchor="middle" fill="#1f2328">getPrompt (body, variables, revision)</text>
+<path d="M155,172 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="189" y="184" fill="#1f2328">draw variables as a Choices form</text>
+<line x1="155" y1="214" x2="443" y2="214" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="209" text-anchor="middle" fill="#1f2328">renderPrompt (answers, revision)</text>
+<line x1="445" y1="248" x2="157" y2="248" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="300.0" y="243" text-anchor="middle" fill="#1f2328">text</text>
+<path d="M155,274 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="189" y="286" fill="#1f2328">text to the composer, sent as a message</text>
 </svg>

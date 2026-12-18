@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1016 346" width="1016" height="346" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>A first-party call through the edge to the orchestrator, with its refusals</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1016" height="346" rx="6" fill="#f6f8fa"/>
+<line x1="80.0" y1="50" x2="80.0" y2="338" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="120.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="80.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">First-party app</text>
+<line x1="532.4000000000001" y1="50" x2="532.4000000000001" y2="338" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="507.6000000000001" y="8" width="49.6" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="532.4000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Edge</text>
+<line x1="805.6000000000001" y1="50" x2="805.6000000000001" y2="338" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="755.2000000000002" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="805.6000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<text x="306.20000000000005" y="76" text-anchor="middle" fill="#1f2328">POST /rpc/procedure.runAgent, compact signed wire, Accept cbor-seq</text>
+<line x1="80.0" y1="86" x2="530.4000000000001" y2="86" stroke="#444" marker-end="url(#a)"/>
+<path d="M532.4000000000001,124 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="564.4000000000001" y="126" fill="#1f2328">check the route's limit, verify each</text>
+<text x="564.4000000000001" y="140" fill="#1f2328">chunk as it arrives</text>
+<text x="306.20000000000005" y="166" text-anchor="middle" fill="#1f2328">401 unsigned or unknown key, 413 over the limit</text>
+<line x1="532.4000000000001" y1="176" x2="82.0" y2="176" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="669.0000000000001" y="194" text-anchor="middle" fill="#1f2328">the verified CBOR and the edge's stamp</text>
+<line x1="532.4000000000001" y1="204" x2="803.6000000000001" y2="204" stroke="#444" marker-end="url(#a)"/>
+<path d="M805.6000000000001,242 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="837.6000000000001" y="244" fill="#1f2328">decode once into the value the handler</text>
+<text x="837.6000000000001" y="258" fill="#1f2328">reads</text>
+<text x="442.80000000000007" y="284" text-anchor="middle" fill="#1f2328">415 compact_required (JSON on a first-party credential, phase 7)</text>
+<line x1="805.6000000000001" y1="294" x2="82.0" y2="294" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="442.80000000000007" y="312" text-anchor="middle" fill="#1f2328">200, a CBOR sequence of frames</text>
+<line x1="805.6000000000001" y1="322" x2="82.0" y2="322" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

@@ -1,18 +1,20 @@
-# Model relay (v1): the token
+# Model relay: 3. The token
 
-Part of [A2A extension: model relay (v1)](../model-relay-v1.md).
+Part of [model relay (v1)](../model-relay-v1.md).
 
-## 3. The token
-
-A thread token as [`thread-tools/v1`](../thread-tools-v1/trying-it.md#the-token) mints it: a compact JWS, HS256, the same key (`THREAD_TOOLS_SECRET`, with `kid` and rotation). The A2A adapter mints it when it sends, and any replica verifies it with no table. Two claims differ:
+A thread token as [`thread-tools/v1`](../thread-tools-v1/token.md) mints: a compact JWS, HS256, the same key (`THREAD_TOOLS_SECRET`, with `kid` and rotation). The A2A adapter mints it when it sends, and any replica verifies it with no table. The differences:
 
 | Claim | Value |
 |---|---|
-| `aud` | `"model-relay"`. A thread-tools token does not open the relay, and this one does not open thread-tools |
+| `aud` | `"model-relay"`. A thread-tools token does not open the relay and this one does not open thread-tools |
 | `iss`, `sub`, `job`, `agt`, `caller`, `depth`, `jti`, `iat`, `exp` | As for thread-tools: one thread, one caller (`main` or `ask:<n>`), one message |
-| `mdls` | Required. The allowed ids (1 to 16, each at most 64 bytes): the configured models the thread owner's roles may use |
-| `mdl` | Optional. The person's pick, always one of `mdls`; only on a `main` token |
+| `mdls` | Required: the ids the token allows (1 to 16, each at most 64 bytes): the configured models the owner's roles may use |
+| `mdl` | Optional: the person's pick, one of `mdls`, only on a `main` token |
 
-The token is at most 4 KiB. Its lifetime is `modelRelay.tokenTtlSecs`: default 7200, 60 to 86,400.
+At most 4 KiB. Lifetime `modelRelay.tokenTtlSecs`, default 7200, 60 to 86,400. Verification follows thread-tools' list in order:
 
-Verification follows thread-tools' order: size and shape, header, signature, claims, `iss` and `aud`, time with 30 s of skew. Then `sub` must equal the thread in the path, the thread must exist and the caller must be its agent. Any failure is `401` with `WWW-Authenticate: Bearer error="invalid_token"`, no detail, nothing written, nothing forwarded.
+1. size and shape, header, signature, claims.
+2. `iss` and `aud`, and time with 30 s skew.
+3. `sub` equals the path's thread, the thread exists and the caller is its agent.
+
+Any failure is `401` with `WWW-Authenticate: Bearer error="invalid_token"`, no detail, nothing written or forwarded.

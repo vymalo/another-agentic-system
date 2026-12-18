@@ -1,28 +1,27 @@
-# Uploads: the tool `request_upload`
+# Uploads: 3. The tool `request_upload`
 
-On the [thread-tools](../thread-tools-v1.md) endpoint, by the thread's token. The caller must be `main`: no file is kept for an asked agent.
+Part of [uploads (v1)](../uploads-v1.md).
+
+On the [thread-tools](../thread-tools-v1.md) endpoint, authenticated by the thread's token. The caller must be `main`: the orchestrator keeps no file of an [asked agent](../thread-tools-v1/ask-agent.md).
 
 **Input** (all required):
 
-| Member | Meaning |
-|---|---|
-| `filename` | A name, cleaned as for any file (no separator, control or direction character; 255 bytes) |
-| `mediaType` | The type the agent declares. The dispatcher sniffs it again, as for `raw` |
-| `size` | Bytes, from 1 to `maxBytes` |
-| `sha256` | The content's hash, 64 lower-case hex characters. It is the key: `threads/<thread>/<sha256>` |
+- `filename`: cleaned as for any file, 255 bytes.
+- `mediaType`: declared, and sniffed again.
+- `size`: 1 to `maxBytes`.
+- `sha256`: 64 lower-case hex characters. The key is `threads/<thread>/<sha256>`.
 
 **Result** (`structuredContent`, and the same JSON as text):
 
 ```json
-{"uploadId": "<kid>.<payload>.<mac>", "url": "https://agentic-files.example/artifacts/threads/<thread>/<sha256>?X-Amz-...",
+{"uploadId": "<kid>.<payload>.<mac>",
+ "url": "https://agentic-files.example/artifacts/threads/<thread>/<sha256>?X-Amz-...",
  "method": "PUT",
  "headers": {"content-type": "<mediaType>", "x-amz-checksum-sha256": "<digest, base64>",
              "x-amz-meta-sha256": "<digest, hex>", "x-amz-meta-filename": "<cleaned name, percent-encoded>"},
  "expiresAt": "2026-10-11T12:05:00Z"}
 ```
 
-The agent sends `method`, `url`, **every** header as given, and the bytes. A request that differs in a signed part is refused. `expiresAt` is RFC 3339: the slot lives `artifacts.upload.ttlSecs`.
+The agent must send `method`, `url`, every header in `headers` with these values, and the bytes. A request that differs in a signed part is refused by the bucket. `url`'s host is `artifacts.s3.publicEndpoint`. `expiresAt` is RFC 3339 (`artifacts.upload.ttlSecs` from now). `uploadId` is a MAC over thread, job, hash, size, type and expiry: the dispatcher checks it with no table.
 
-`uploadId` is a MAC, so the dispatcher checks it with no table ([as built](as-built.md)).
-
-Checks run in this order, the card last. The caller is the addressed agent. The store presigns. The task is not over. `size` is within `maxBytes`. The job has room. The live card lists both extensions.
+[Errors](request-upload-errors.md) and [built behaviour](request-upload-built.md).

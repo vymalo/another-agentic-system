@@ -1,28 +1,31 @@
-# Child sessions: the card
+# Child sessions: 1. The card
 
-Part of [A2A extension: child sessions (v1)](../child-sessions-v1.md).
-
-## 1. The card
+Part of [child sessions (v1)](../child-sessions-v1.md).
 
 ```json
 {"uri": "https://agents.vymalo.com/a2a/extensions/child-sessions/v1",
+ "description": "Runs its helpers as sessions a client can open, talk to and close.",
  "required": false,
  "params": {
    "agents": [
-     {"name": "planner",
-      "config": {"maxTurns": {"min": 1, "max": 50}, "tools": ["read_output", "github__*"]}},
+     {"name": "planner", "description": "Breaks a request into steps.",
+      "config": {"maxTurns": {"min": 1, "max": 50},
+                 "tools": ["read_output", "github__*"]}},
      {"name": "researcher", "description": "Looks things up on the web."}
    ],
    "maxOpen": 16
  }}
 ```
 
-| Member | Meaning |
-|---|---|
-| `agents` | The helpers a session can start with, by `name` (not blank, each once, at least one). `description` is shown to the person, untrusted as all card text. |
-| `agents[].config` | Optional: the options that helper takes and their bounds, so a client can draw a form for `start.config` and `edit` ([its format](card-config.md)). |
-| `maxOpen` | The most sessions open (working or idle) in one parent context: a whole number from 1 to 256 (`16.0` counts). A parent thread notes every session it ever had, so 257 or more cannot be honoured: it counts as no offer. |
+- `agents`: the helpers a session can start with, by name, each once, at least one. `description` is shown to the person (untrusted).
+- `agents[].config`: optional, the options that helper takes and their [bounds](card-config.md), so a client can draw a form.
+- `maxOpen`: most sessions open (working or idle) in a parent context, a whole number 1 to 256 (a whole double like `16.0` counts). Above 256 counts as no offer.
 
-The card is read on every send, never cached. The extension is used only when the URI matches exactly and `params` are well formed (a `maxOpen` above 256 is not). Unknown members are ignored.
+The orchestrator reads the card on every send, never cached. It uses the extension only when the URI matches exactly and `params` is well formed; unknown members are ignored. Bad `params` count as not listing it.
 
-The agent keeps two limits off the card. One is rounds **working** at once in one parent context (adam-rs: 4, at most `maxOpen`). The other is rounds of one session (adam-rs: 20). A round that only closes counts toward neither. Clients learn them from [the refusals](6-closing-a-session.md#7-refusals).
+Two limits are not on the card:
+
+- rounds working at once in a parent context (adam-rs: 4, at most `maxOpen`);
+- rounds per session (adam-rs: 20).
+
+ A round that only closes counts toward neither. Clients learn them from [refusals](refusals.md).

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1817 424" width="1817" height="424" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: a named message hands the file to the agent</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1817" height="424" rx="6" fill="#f6f8fa"/>
+<line x1="51.2" y1="50" x2="51.2" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="62.400000000000006" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="51.2" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Client</text>
+<line x1="420.40000000000003" y1="50" x2="420.40000000000003" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="350.80000000000007" y="8" width="139.2" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="420.40000000000003" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator (API)</text>
+<line x1="732.0" y1="50" x2="732.0" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="675.2" y="8" width="113.60000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="732.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Artifact store</text>
+<line x1="882.0" y1="50" x2="882.0" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="806.0" y="8" width="152.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="882.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Event log and outbox</text>
+<line x1="1032.0" y1="50" x2="1032.0" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="988.0" y="8" width="88.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1032.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Dispatcher</text>
+<line x1="1382.0" y1="50" x2="1382.0" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1328.4" y="8" width="107.2" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1382.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent adapter</text>
+<line x1="1629.6" y1="50" x2="1629.6" y2="416" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1601.6" y="8" width="56.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1629.6" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<text x="235.8" y="76" text-anchor="middle" fill="#1f2328">a run: one new message, vymalo.attachments [{sha256}]</text>
+<line x1="51.2" y1="86" x2="418.40000000000003" y2="86" stroke="#444" marker-end="url(#a)"/>
+<path d="M420.40000000000003,124 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="452.40000000000003" y="126" fill="#1f2328">writable_thread, then can the store sign</text>
+<text x="452.40000000000003" y="140" fill="#1f2328">a link?</text>
+<text x="576.2" y="166" text-anchor="middle" fill="#1f2328">look up threads/{thread}/{sha256}, each hash</text>
+<line x1="420.40000000000003" y1="176" x2="730.0" y2="176" stroke="#444" marker-end="url(#a)"/>
+<text x="576.2" y="194" text-anchor="middle" fill="#1f2328">size, media type, name</text>
+<line x1="732.0" y1="204" x2="422.40000000000003" y2="204" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="651.2" y="222" text-anchor="middle" fill="#1f2328">commit user_message parts (no URL)</text>
+<line x1="420.40000000000003" y1="232" x2="880.0" y2="232" stroke="#444" marker-end="url(#a)"/>
+<text x="957.0" y="250" text-anchor="middle" fill="#1f2328">take the delivery</text>
+<line x1="1032.0" y1="260" x2="884.0" y2="260" stroke="#444" marker-end="url(#a)"/>
+<text x="1207.0" y="278" text-anchor="middle" fill="#1f2328">send: each file's key, media type and name, no URL</text>
+<line x1="1032.0" y1="288" x2="1380.0" y2="288" stroke="#444" marker-end="url(#a)"/>
+<text x="1057.0" y="306" text-anchor="middle" fill="#1f2328">presign_get, the agents' lifetime</text>
+<line x1="1382.0" y1="316" x2="734.0" y2="316" stroke="#444" marker-end="url(#a)"/>
+<text x="1057.0" y="334" text-anchor="middle" fill="#1f2328">a signed link</text>
+<line x1="732.0" y1="344" x2="1380.0" y2="344" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="1505.8" y="362" text-anchor="middle" fill="#1f2328">the message, one URL part per file</text>
+<line x1="1382.0" y1="372" x2="1627.6" y2="372" stroke="#444" marker-end="url(#a)"/>
+<text x="1180.8" y="390" text-anchor="middle" fill="#1f2328">GET the link before it expires (open item 5)</text>
+<line x1="1629.6" y1="400" x2="734.0" y2="400" stroke="#444" marker-end="url(#a)"/>
+</svg>
