@@ -7,4 +7,4 @@ A tool server that acts *for a person* (reads their orders, fills their basket) 
 A signed server is sent **no bearer**. A server not configured for signing gets what it got before.
 
 - **Served by:** nobody: this is not an A2A extension and an agent never sees it. **Used by:** the orchestrator's relay when it calls a tool server for an agent, and tool servers that choose to verify it.
-- **Decided in:** [ADR 0080](../../architecture/09-architecture-decisions.md). It extends the relay of [ADR 0024](../../architecture/09-architecture-decisions.md) and replaces, for a server configured for it, the static bearer of [`config.md`](../config/toolservers/every-key-continued.md#toolservers).
+- **Decided in:** [ADR 0080](../../architecture/09-architecture-decisions.md). It extends the relay of [ADR 0024](../../architecture/09-architecture-decisions.md) and replaces, for a server configured for it, the static bearer of [`config.md`](../config/tools/tool-servers.md).

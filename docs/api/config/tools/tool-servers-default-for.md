@@ -1,0 +1,7 @@
+# toolServers: protocol, defaultFor and the wildcard
+
+| Key | Type, default |
+|---|---|
+| `toolServers[].protocol` | `legacy` \| `2026-07-28`, `legacy`. The MCP revision, which decides how a session opens. `legacy` opens with `initialize` and `notifications/initialized`. `2026-07-28` opens with **`server/discover`**, offers only that revision and **never falls back to `initialize`**: a server that is not one is an error (`Protocol`). A server that speaks only `2026-07-28` (a cratestack MCP endpoint at 0.17) refuses `initialize`, so it needs this ([ADR 0080](../../../architecture/09-architecture-decisions.md); `rmcp` 3.9.0 has `ClientLifecycleMode::Discover`, *verified 2026-11-29*). Any other value is refused naming the key |
+
+**`defaultFor: ["*"]` means every agent**, including agents a platform registry adds later and a person's own agent, but only those `agents` allows. `*` stands alone (refused beside an id, exit 78) and needs no agent of the agents file. The default is applied once, when a thread is created. An explicit list in the first message adds to it and cannot cancel it. A child session starts with no thread server of its own. An agent asked from a thread is offered the thread's attached servers it may use. Each tool of the server says `loading: "eager"` to those agents (`thread-tools/v1`). So a lean agent keeps it in its first request, beside its tool loader ([the `_meta` table](../../thread-tools-v1/attached-servers-and-the-relay-slice-8.md)).

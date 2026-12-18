@@ -1,6 +1,6 @@
 # Push notifications (v1): routes
 
-Part of [Push notifications (v1)](../notifications-v1.md). Routes are served as [CrateStack procedures](../chat-rpc.md) ([ADR 0133](../../architecture/09-architecture-decisions.md)); the paths are the handlers behind them. `GET /api/config` is `getConfig`, whose answer gains `notifications: {channels, vapidPublicKey}` ([configuration](../config/push.md)).
+Part of [Push notifications (v1)](../notifications-v1.md). Routes are served as [CrateStack procedures](../chat-rpc.md) ([ADR 0133](../../architecture/09-architecture-decisions.md)); the paths are the handlers behind them. `GET /api/config` is `getConfig`, whose answer gains `notifications: {channels, vapidPublicKey}` ([configuration](../config/people/push.md)).
 
 Every route needs a signed-in person and `thread.read`. Another person's device is `404`. With no channel configured every route is `404 notifications_disabled`.
 

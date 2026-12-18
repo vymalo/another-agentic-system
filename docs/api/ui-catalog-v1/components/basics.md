@@ -1,0 +1,7 @@
+# Versions 1 and 3: Text, Column, Cards, Mermaid
+
+**Version 1: `Text` and `Column`.** `Text`: `text` (1 to 4,000 characters, plain, no HTML or links), `variant` (`h1` to `h5`, `caption`, `body`). `Column` stacks `children` (1 to 50 ids) vertically; `align` is `start`, `center`, `end` or `stretch`. Both take `weight`. The schemas are in [catalog 9](../../ui-catalog-v2/catalog/components.md).
+
+**Version 3: `Cards` and `Mermaid`.** Two output components. Nothing is sent back. A card's link opens in a new tab and a card loads nothing (no image, no favicon: ADR 0013 rule 5). The web checks a card's `url` as an http(s) URL. The schema's pattern only fixes how it starts (lower-case `https://` or `http://`). The web refuses a URL with user information, a control character or a backslash (rule `url`). A **Mermaid** graph is drawn as an **image**: mermaid in the browser, strict security level, no HTML labels, the SVG shown through an `<img>`. Its source is one click away as the text alternative. A graph that does not parse says so and shows its source. It does not refuse the surface. A graph's `%%{init}%%` directive or front matter cannot change how it is drawn: the web fixes the security level, labels, theme and look. See the [web's README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#cards-and-mermaid).
+
+The JSON is in [`version-3-slice-4-version-2-plus-cards-a.json`](../../examples/ui-catalog/v1/version-3-slice-4-version-2-plus-cards-a.json).

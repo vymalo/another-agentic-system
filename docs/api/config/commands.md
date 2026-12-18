@@ -1,7 +1,0 @@
-# Configuration: the orchestrator's commands
-
-Part of [the configuration file](../config.md). With no command, the process is the service.
-
-- **`orchestrator --print-config`** prints the configuration this process would run with (file, environment over it, defaults filled in), secrets as references, and exits 0. With errors it lists them and exits 78. It opens no connection. It reads secret variables and files as a start does, so run it where the process will run; any dummy value does elsewhere. Notes about overriding variables go to stderr, the YAML to stdout.
-- **`orchestrator artifacts migrate --from fs --to s3 --fs-root <dir> [--dry-run] [--allow-empty]`** ([ADR 0058](../../architecture/09-architecture-decisions.md)) reads **only the `artifacts` section and its two credentials** (`store: s3`; `accessKeyId` and `secretAccessKey`). Nothing else is checked, and Postgres is never opened. [Flags and exit codes](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#the-command-artifacts-migrate).
-- **`orchestrator secrets rewrap`** ([ADR 0046](../../architecture/09-architecture-decisions.md)) re-seals the stored secrets under the current key after a key was made current. It reads **only `database.url` and the `secrets` section** (`secrets.store` must be one this build has, else exit 78). [Report and exit codes](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#the-command-secrets-rewrap).

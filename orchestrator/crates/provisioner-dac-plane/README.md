@@ -8,6 +8,6 @@ Implements the orchestrator's `AgentProvisioner` port over dac-plane's public Su
 - Suspension stops new tasks. Resuming keeps the same agent record. Deletion retires the record.
 - The dispatcher uses the stored thread owner and agent kind to resolve a private route. The provisioner derives its URLs from the gateway origin, tenant and agent ID. The A2A client checks the JSON-RPC URL on every card read and refuses redirects. Other provisioners use their usual registry routes.
 
-To run dac-plane alone or assign selected owners to it, see the [configuration reference](../../../docs/api/config/dac-plane-provisioner/every-key-continued.md#dacplaneprovisioner). Use the same configuration on the control plane and workers.
+To run dac-plane alone or assign selected owners to it, see the [configuration reference](../../../docs/api/config/platform/dac-plane.md). Use the same configuration on the control plane and workers.
 
 See: [Tests](docs/tests.md).

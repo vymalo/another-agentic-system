@@ -112,13 +112,13 @@ auth:
   # a role of `roles`, and a role that holds `admin` (admin is never given by default).
   defaultRole: null
   # `auth.followRoles`: how old the roles last seen for a person may be when an API key that follows its maker is used
-  # (docs/api/config/every-key-continued.md). `maxAgeHours` is 1 to 720. null (the default): the key is not written and the
+  # (docs/api/config/sign-in/follow-roles.md). `maxAgeHours` is 1 to 720. null (the default): the key is not written and the
   # orchestrator's own default applies, 168 hours (seven days). Needs a mode that reads tokens: with `auth.mode: edge` there is
   # no `auth.jwt.rolesClaim` and the render refuses it.
   followRoles:
     maxAgeHours: null
 
-# Sharing a thread by a revocable link (ADR 0040, docs/api/config/sharing/every-key-continued.md#sharing). OFF by default: with `disabled` the configuration
+# Sharing a thread by a revocable link (ADR 0040, docs/api/config/data/sharing.md). OFF by default: with `disabled` the configuration
 # has no `sharing` key, no role holds `thread.share`, the edge has no extra route and the orchestrator's Secret no extra file, so the
 # render is the one of a chart that has never heard of sharing.
 #   internal  signed-in people who have the link read the thread. No edge change: `/s/<token>` is behind sign-in like the rest, and a
@@ -386,7 +386,7 @@ orchestrator:
     # no mount is refused) and every path named by one of them (a bundle nothing reads is refused). The files are read at startup
     # and a subPath mount does not follow a change of the object: restart the pod (`podAnnotations`) to take a new bundle.
     caBundles: []
-  # A person's own cloud agents (ADR 0131; docs/api/config/cloud-agents.md). OFF while empty: nothing is rendered and the configuration has
+  # A person's own cloud agents (ADR 0131; docs/api/config/platform/cloud-agents.md). OFF while empty: nothing is rendered and the configuration has
   # no `cloudAgents` key, so every procedure answers `cloud_agents_off`. The map is written to the configuration as given, and the
   # orchestrator checks it at start (exit 78 names the key). It needs the `provisioner` above (the chart refuses it without one), whose
   # URL and credential make the agent on the platform. `forms.folder` is the deployment's defaults for the platform's folder form (it
@@ -405,7 +405,7 @@ orchestrator:
   #     tiers: { basic: 2 }
   #     unknown: 1
   cloudAgents: {}
-  # A person's own `coder` on dac-plane (ADR 0124; docs/api/config/dac-plane-provisioner.md). OFF with an empty `surfaceUrl`: nothing is
+  # A person's own `coder` on dac-plane (ADR 0124; docs/api/config/platform/dac-plane.md). OFF with an empty `surfaceUrl`: nothing is
   # rendered and the configuration has no `dacPlaneProvisioner` key. **The orchestrator image must be built with
   # `ORCH_FEATURES=provisioner-dac-plane`** (the Dockerfile build arg; the Cargo feature `provisioner-dac-plane` is off by default): a
   # binary without it exits 78 on the key. Needs `auth.mode: jwt` and `auth.userClaim: sub` (the account is the verified `sub`), and an
@@ -702,7 +702,7 @@ orchestrator:
   cors:
     allowedOrigins: []
   # The MCP servers a person may attach to a conversation (`toolServers` of the configuration, ADR 0024,
-  # docs/api/config/toolservers/every-key-continued.md#toolservers). The orchestrator relays the calls and holds the credentials: an agent never sees them.
+  # docs/api/config/tools/tool-servers.md). The orchestrator relays the calls and holds the credentials: an agent never sees them.
   # None unless enabled: with none enabled the configuration has no `toolServers` key at all. A server's key is a file read
   # at startup, from an ExternalSecret property (externalSecrets.properties). `agents` lists the agent ids it may be
   # attached for (every agent when empty; an id that is not in `agents` above is refused at startup); `tools` is the

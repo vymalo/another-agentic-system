@@ -1,13 +1,10 @@
-# The orchestrator's configuration file: account
+# Configuration: account
 
-This page is part of [The orchestrator's configuration file](../config.md).
+What deleting an account does.
 
-Cut into short parts, in reading order:
-
-- [Every key (continued)](account/every-key-continued.md)
-- [account (2)](account/account-2.md)
-- [The procedure](account/the-procedure.md)
-- [The procedure (2)](account/the-procedure-2.md)
-- [The procedure (3)](account/the-procedure-3.md)
-- [The procedure (4)](account/the-procedure-4.md)
-- [The web and the end-to-end scenario](account/the-web-and-the-end-to-end-scenario.md)
+- [Every key: account](account/account.md)
+- [account: the counts and the permission](account/account-counts.md)
+- [account: the procedure](account/account-procedure.md)
+- [account: what an erase does](account/account-erase.md)
+- [account: failures and what is not erased](account/account-erase-failures.md)
+- [account: the web](account/account-web.md)

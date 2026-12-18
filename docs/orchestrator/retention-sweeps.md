@@ -9,7 +9,7 @@ Back to [the orchestrator](../orchestrator.md). The `worker` role runs the sweep
 
 ## The counter
 
-One counter on `/metrics`: `retention_removed_total{class}`. `class` is its only label, each class has a sample from the start at `0` and names no thread, person, agent or path. It resets to `0` on start. A sweep logs one count line, never a row. Keys: See the [config reference](../api/config/sharing.md).
+One counter on `/metrics`: `retention_removed_total{class}`. `class` is its only label, each class has a sample from the start at `0` and names no thread, person, agent or path. It resets to `0` on start. A sweep logs one count line, never a row. Keys: See the [config reference](../api/config/data/sharing.md).
 
 | `class` | Counts | Key |
 |---|---|---|

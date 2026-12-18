@@ -6,7 +6,7 @@
 
 ## The orchestrator's own leaf
 
-`leaf.source` is `none` (default), `issuer` or `files` ([reference](../../../../docs/api/config/agents.md#leaf)).
+`leaf.source` is `none` (default), `issuer` or `files` ([reference](../../../../docs/api/config/agents/leaf.md)).
 
 1. `main` makes the process undumpable (`PR_SET_DUMPABLE` 0, Linux).
 2. `orch-leaf` asks the source for a leaf of kind `orchestrator`.

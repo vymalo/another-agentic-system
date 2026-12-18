@@ -1,0 +1,5 @@
+# retention: the inbox floor and erased files
+
+The inbox sweep cuts at now less the age and removes only finished rows last changed before the cut. A redelivery whose row is still there is a duplicate. one whose row has gone is a new message, hence the floor. It is 7 days for both senders, a deliberately safe bound. GitHub's redelivery window is not verified, and a CI system's is its own. A sweep logs one line with two counts and no row, key or person.
+
+The file age sweep marks a thread's files as erased before removing them, in a table of its own because the log is never rewritten. A file the store no longer holds, in a marked thread, gets `410` `file_erased`. The legacy route and the three file procedures say it: `readArtifact`, `readSharedArtifact`, `readPublicSharedArtifact`. A file that never was is `404`. A procedure's client sees a not-found error whose message starts `file_erased:` (CrateStack has no status for a gone resource). A thread used again keeps new files and loses them after the age. A failed removal leaves the mark and the next pass retries. A child session's files go with its parent.

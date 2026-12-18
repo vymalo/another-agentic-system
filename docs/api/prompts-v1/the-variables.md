@@ -4,12 +4,12 @@ This page is part of [A person's prompt library (v1)](../prompts-v1.md).
 
 ## The variables
 
-[Vectors: `prompts.json`](../examples/prompts/prompts.json), and the catalog's [`invalid-questions`](../ui-catalog-v1/receiving-an-answer/1-the-catalog-continued.md#receiving-an-answer)
+[Vectors: `prompts.json`](../examples/prompts/prompts.json), and the catalog's [`invalid-questions`](../ui-catalog-v1/answers/vectors.md)
 
 A variable is a **question of the `Choices` schema of the UI catalog, version 8**
-([`ui-catalog-v1.md`](../ui-catalog-v1/the-choices-schema-as-the-catalog-holds-it/1-the-catalog-continued.md#the-choices-schema-as-the-catalog-holds-it), `catalog.json`): same members, same bounds, same rules
-([version 5](../ui-catalog-v1/1-the-catalog/version-5-questions-with-a-title-a-descripti.md#version-5-questions-with-a-title-a-description-and-typed-options) and
-[version 7](../ui-catalog-v1/version-7-more-kinds-of-question/rules-json-schema-cannot-say.md#rules-json-schema-cannot-say)), with these differences, each a refusal (`bad_variable`):
+([`ui-catalog-v1.md`](../ui-catalog-v1/answers/schema.md), `catalog.json`): same members, same bounds, same rules
+([version 5](../ui-catalog-v1/questions/choices.md) and
+[version 7](../ui-catalog-v1/questions/kind-rules.md)), with these differences, each a refusal (`bad_variable`):
 
 - **the type `images` is refused**, and so is **`show`** and an option's **`image`**: each needs a surface or a thread's files, which a prompt has neither of;
 - **`min` and `max` are refused on a question that takes one choice** (the catalog does not say; a prompt is stricter);
@@ -68,9 +68,9 @@ who no longer holds it is a **403 `forbidden`**: only `audience: []` and `delete
 
 ## The answer
 
-[Vectors: `render.json`; the catalog's `vectors`, `whole-answers` and `invalid-questions`](../ui-catalog-v1/receiving-an-answer/1-the-catalog-continued.md#receiving-an-answer)
+[Vectors: `render.json`; the catalog's `vectors`, `whole-answers` and `invalid-questions`](../ui-catalog-v1/answers/vectors.md)
 
-The request of `renderPrompt` is `{revision?, answers}`. `answers` is the [Choices answer](../ui-catalog-v1/4-in-the-log/choices-answers.md#choices-answers) of the prompt's variables:
+The request of `renderPrompt` is `{revision?, answers}`. `answers` is the [Choices answer](../ui-catalog-v1/answers/answer.md) of the prompt's variables:
 **exactly one entry per variable, once each, in variable order**, each `{id, values, other?, text?}`. A prompt has no free-input box, so a request with a
 `note` is refused. The server **never repairs** an answer (no trimming, no clamping, no sorting, no default) and says the **first** rule that fails:
 
@@ -79,7 +79,7 @@ The request of `renderPrompt` is `{revision?, answers}`. `answers` is the [Choic
 - then **each variable, in order**, the first rule that fails (below). The error says `question`, the variable's id, and `rule`.
 
 The rules of the **five newer kinds** (`confirm`, `number`, `scale`, `date`, `rank`) are those of
-[the catalog's table](../ui-catalog-v1/receiving-an-answer/1-the-catalog-continued.md#receiving-an-answer) and its 133 vectors. The older types are written here, since the catalog leaves them to
+[the catalog's table](../ui-catalog-v1/answers/receiving.md) and its 133 vectors. The older types are written here, since the catalog leaves them to
 the receiver:
 
 | Type | Entry members | Rules, in this order |

@@ -1,0 +1,6 @@
+# GET /api/config: the members that are not keys
+
+- `search` is the capability of the build, not configuration ([ADR 0068](../../../architecture/09-architecture-decisions.md), ADR 0067 rule 3). Its presence says this orchestrator serves `searchThreads` ([search](../../thread-search-v1.md)); without it a client offers no search box. `maxQueryLength` and `maxTerms` are what the server enforces.
+- `prompts` is a capability too ([ADR 0070](../../../architecture/09-architecture-decisions.md), [prompts](../../prompts-v1.md)), with no switch. `limit` (per person and per page), `maxVariables`, `maxBodyBytes` and `maxRenderedBytes` are enforced.
+- `userToolServers.enabled` is the file's [`userToolServers.enabled`](../tools/user-tool-servers.md), always present. When `false`, every `/api/user-tool-servers` route is 404. A server that omits the member is older: read it as unknown, not off. Adding a server still needs `tools.user.add` ([`GET /api/me`](../roles/permissions.md)).
+- `windows` is absent unless this process serves the window tools ([ADR 0092](../../../architecture/09-architecture-decisions.md) decision 8, [windows](../../windows-v1.md)). It is `{ "adapters": ["fake"] }`. Today that needs the Cargo feature `window-fake`, which is off in the shipped image.

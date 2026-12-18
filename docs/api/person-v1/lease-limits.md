@@ -8,4 +8,4 @@ Part of [the identity extension (v1)](../person-v1.md), [the lease](the-lease.md
 
 **Configuration.**
 
-[`person.agents.<id>.leaseKey`](../config/person.md) and `links.github.leaseTtlSecs`, `leaseRenewMaxSecs`, `leaseRatePerMinute` and `leaseRateLimit` ([links](../config/links.md)). A lease key needs `links.github`.
+[`person.agents.<id>.leaseKey`](../config/people/person.md) and `links.github.leaseTtlSecs`, `leaseRenewMaxSecs`, `leaseRatePerMinute` and `leaseRateLimit` ([links](../config/people/links.md)). A lease key needs `links.github`.

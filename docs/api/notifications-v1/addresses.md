@@ -10,4 +10,4 @@ The application seals the address in the secret store under `device:<id>`. The n
 
 ## Endpoints
 
-An endpoint must be `https` and pass the egress guard of [ADR 0046](../../architecture/09-architecture-decisions.md) (no private address), else `422 invalid_endpoint`. Only a dev or test stack may allow a named host ([`push`](../config/push.md): `testOnly`).
+An endpoint must be `https` and pass the egress guard of [ADR 0046](../../architecture/09-architecture-decisions.md) (no private address), else `422 invalid_endpoint`. Only a dev or test stack may allow a named host ([`push`](../config/people/push.md): `testOnly`).
