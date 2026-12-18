@@ -158,6 +158,10 @@ orchestrator refuses the same when it reads its file. [`tests/signing.values.yam
 Off by default. The image must be built with `ORCH_FEATURES=provisioner-dac-plane`. The keys, the bearer and CA mounts and the
 render checks are on [their own page](dac-plane.md).
 
+## The GitHub link (`orchestrator.links.github`)
+
+Off by default. The values, the secrets and the render checks are on [their own page](links-github.md).
+
 ## Releases
 
 What a release `vX.Y.Z` publishes, its tags, what is signed and how to verify it: [Releases](releases.md).

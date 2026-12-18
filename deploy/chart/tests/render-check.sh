@@ -3734,6 +3734,74 @@ render -f "$bff_values" --set web.enabled=true
 check "web with the edge off and no web.apiOrigin: the web's policy admits no pod (ingress: [])" dhas NetworkPolicy another-agentic-web '^  ingress: \[\]$'
 check "web with the edge off and no web.apiOrigin: ... and has no rule with an empty from" dlacks NetworkPolicy another-agentic-web 'from:'
 
+# ---- The GitHub link (ADR 0064, Q188.1): `orchestrator.links.github`, off by default ---------------------------------------------------
+lg_values="$chart/tests/links-github.values.yaml"
+lg_multi="$s3args --set orchestrator.artifacts.s3.bucket=agentic-files --set orchestrator.replicas=2 --set auth.browser.enabled=false"
+render
+cp "$out" "$out.lg-off"
+config_of config.yaml "$cfg"
+check "links off (default): no links key, no property, file or mount of it anywhere in the render" sh -c "! grep -Eq 'links-github|^links:|leaseRateLimit' '$out' && ! grep -Eq 'github_app' '$out'"
+check "values.yaml: orchestrator.links.github.enabled is false by default" sh -c "awk '/^  links:/{m=1} m && /^      enabled:/{print \$2; exit}' '$chart/values.yaml' | grep -qx false"
+render -f "$lg_values"
+config_of config.yaml "$cfg"
+check "links on, one replica: client id, secret as a { file } reference, redirect address, backend memory" cfg_all '^links:$' '^    clientId: "Iv1.example"$' '^    clientSecret: \{ file: /run/secrets/orchestrator/links-github-client-secret \}$' '^      - "https://app.example.org/link/github"$' '^      backend: memory$'
+check "links on: no URL, number or redis key is written while unset (the orchestrator's defaults stand)" cfg_lacks '^    (webUrl|apiUrl|leaseTtlSecs|leaseRenewMaxSecs|leaseRatePerMinute):|redis:'
+check "links on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "links on: the client secret is read from its AWS property as a file of the orchestrator's Secret" sec_all '^    - secretKey: links-github-client-secret$' '^        property: github_app_client_secret$'
+doc Deployment another-agentic-orchestrator > "$sec"
+check "links on: the orchestrator mounts it as a file" sec_all '^              - key: links-github-client-secret$' '^                path: links-github-client-secret$'
+check "links on: no secret-named environment variable has a literal value" fails literal_secret_env
+# shellcheck disable=SC2086
+render -f "$lg_values" $lg_multi
+config_of config.yaml "$cfg"
+check "links on, two replicas: the backend is postgres" cfg_has '^      backend: postgres$'
+check "links on, two replicas: no redis key" cfg_lacks 'redis:'
+# shellcheck disable=SC2086
+render -f "$lg_values" $lg_multi --set orchestrator.links.github.leaseRateLimit.backend=memory
+config_of config.yaml "$cfg"
+check "links on, two replicas, backend set to memory: the value wins" cfg_has '^      backend: memory$'
+render -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=postgres
+config_of config.yaml "$cfg"
+check "links on, one replica, backend set to postgres: the value wins" cfg_has '^      backend: postgres$'
+render -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=redis --set orchestrator.links.github.leaseRateLimit.redis.urlProperty=lease_redis_url --set orchestrator.links.github.leaseRateLimit.redis.prefix='lease:' --set orchestrator.links.github.leaseRateLimit.redis.cluster=true
+config_of config.yaml "$cfg"
+check "links on, redis: the URL is a { file } reference, with cluster and prefix" cfg_all '^      backend: redis$' '^        url: \{ file: /run/secrets/orchestrator/links-github-lease-redis-url \}$' '^        cluster: true$' '^        prefix: "lease:"$'
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "links on, redis: the URL is read from its AWS property" sec_all '^    - secretKey: links-github-lease-redis-url$' '^        property: lease_redis_url$'
+render -f "$lg_values" --set orchestrator.links.github.webUrl=https://ghe.example.org --set orchestrator.links.github.apiUrl=https://ghe.example.org/api/v3 --set orchestrator.links.github.leaseTtlSecs=900 --set orchestrator.links.github.leaseRenewMaxSecs=0 --set orchestrator.links.github.leaseRatePerMinute=60 --set-json 'orchestrator.links.github.redirectUris=["https://a.example.org/x","http://127.0.0.1:4455/cb","http://[::1]:4455/cb"]'
+config_of config.yaml "$cfg"
+check "links on, every key set: the URLs and numbers are written as given" cfg_all '^    webUrl: "https://ghe.example.org"$' '^    apiUrl: "https://ghe.example.org/api/v3"$' '^    leaseTtlSecs: 900$' '^    leaseRenewMaxSecs: 0$' '^    leaseRatePerMinute: 60$' '^      - "http://127.0.0.1:4455/cb"$' '^      - "http://\[::1\]:4455/cb"$'
+render
+check "links: turning it off again gives back the default render, byte for byte" cmp -s "$out" "$out.lg-off"
+rm -f "$out.lg-off"
+refused "links on without the secrets section" --set orchestrator.links.github.enabled=true --set orchestrator.links.github.clientId=x --set orchestrator.links.github.clientSecretProperty=p --set-json 'orchestrator.links.github.redirectUris=["https://a.example.org/x"]'
+refused "links.github.enabled as a string" -f "$lg_values" --set-string orchestrator.links.github.enabled=true
+refused "links with no client id" -f "$lg_values" --set orchestrator.links.github.clientId=
+refused "links with a client id that has a space" -f "$lg_values" --set 'orchestrator.links.github.clientId=a b'
+refused "links with no client secret property" -f "$lg_values" --set orchestrator.links.github.clientSecretProperty=
+check "links with ExternalSecrets off needs no property name" renders -f "$lg_values" --set externalSecrets.enabled=false --set orchestrator.links.github.clientSecretProperty=
+refused "links with no redirect address" -f "$lg_values" --set-json 'orchestrator.links.github.redirectUris=[]'
+refused "links with nine redirect addresses" -f "$lg_values" --set-json "orchestrator.links.github.redirectUris=[$(for n in 1 2 3 4 5 6 7 8 9; do printf '"https://a.example.org/%s",' "$n"; done | sed 's/,$//')]"
+refused "links with a plain http redirect address" -f "$lg_values" --set-json 'orchestrator.links.github.redirectUris=["http://app.example.org/x"]'
+refused "links with a loopback redirect address and no port" -f "$lg_values" --set-json 'orchestrator.links.github.redirectUris=["http://127.0.0.1/x"]'
+refused "links with a redirect address that has a fragment" -f "$lg_values" --set-json 'orchestrator.links.github.redirectUris=["https://a.example.org/x#f"]'
+refused "links with a redirect address that has credentials" -f "$lg_values" --set-json 'orchestrator.links.github.redirectUris=["https://u:p@a.example.org/x"]'
+refused "links with a redirect address listed twice" -f "$lg_values" --set-json 'orchestrator.links.github.redirectUris=["https://a.example.org/x","https://a.example.org/x"]'
+refused "links with a web URL with a trailing slash" -f "$lg_values" --set orchestrator.links.github.webUrl=https://ghe.example.org/
+refused "links with an API URL that is not http or https" -f "$lg_values" --set orchestrator.links.github.apiUrl=ftp://ghe.example.org
+refused "links with a web URL that has a query" -f "$lg_values" --set 'orchestrator.links.github.webUrl=https://ghe.example.org?a=b'
+refused "links with a lease lifetime under 60" -f "$lg_values" --set orchestrator.links.github.leaseTtlSecs=59
+refused "links with a lease lifetime over 3600" -f "$lg_values" --set orchestrator.links.github.leaseTtlSecs=3601
+refused "links with a renewal window over 86400" -f "$lg_values" --set orchestrator.links.github.leaseRenewMaxSecs=86401
+refused "links with a lease rate of 0" -f "$lg_values" --set orchestrator.links.github.leaseRatePerMinute=0
+refused "links with a lease rate over 600" -f "$lg_values" --set orchestrator.links.github.leaseRatePerMinute=601
+refused "links with a lease rate that is not whole" -f "$lg_values" --set orchestrator.links.github.leaseRatePerMinute=1.5
+refused "links with a backend that is not memory, postgres or redis" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=etcd
+refused "links with backend redis and no URL property" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=redis
+refused "links with a redis URL property and a backend that is not redis" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.redis.urlProperty=p
+refused "links with a redis prefix that has a space" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=redis --set orchestrator.links.github.leaseRateLimit.redis.urlProperty=p --set 'orchestrator.links.github.leaseRateLimit.redis.prefix=a b'
+
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
 # What the chart renders is a file the orchestrator loads: `cargo xtask chart config-check` writes it out with the
 # Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script

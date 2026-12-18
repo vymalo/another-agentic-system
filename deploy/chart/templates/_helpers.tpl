@@ -495,6 +495,14 @@ appendonly no
 {{- define "agentic.userSecrets" -}}{{- if .Values.orchestrator.userSecrets.enabled -}}true{{- end -}}{{- end -}}
 {{- define "agentic.userSecrets.file" -}}{{- printf "user-secrets-key-%s" . -}}{{- end -}}
 
+{{/* "true" or nothing: whether a person may link their GitHub account (`orchestrator.links.github.enabled`, ADR 0064). */}}
+{{- define "agentic.links.github" -}}{{- if .Values.orchestrator.links.github.enabled -}}true{{- end -}}{{- end -}}
+{{/* The store of the lease routes' token buckets: the value when it is set, else `postgres` with several orchestrator replicas (one count between them) and `memory` with one. */}}
+{{- define "agentic.links.backend" -}}
+{{- $b := .Values.orchestrator.links.github.leaseRateLimit.backend -}}
+{{- if $b -}}{{- $b -}}{{- else if gt (int .Values.orchestrator.replicas) 1 -}}postgres{{- else -}}memory{{- end -}}
+{{- end -}}
+
 {{/* "true" or nothing: whether the provisioner (a person's own agents on the platform) is on, i.e. `orchestrator.provisioner.url` is set. The pod then
      runs as its own service account and mounts one projected token for OpenBao's Kubernetes auth (ANR-810); with it off none of that is rendered. */}}
 {{- define "agentic.provisioner" -}}{{- if .Values.orchestrator.provisioner.url -}}true{{- end -}}{{- end -}}
