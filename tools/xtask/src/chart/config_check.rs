@@ -9,6 +9,9 @@
 //!
 //!     ORCH_BIN=./orchestrator/target/debug/orchestrator cargo xtask chart config-check
 //!
+//! The default render is checked first, then one render per feature in `CASES` that the default
+//! leaves off (the GitHub link on each lease backend); every render must pass.
+//!
 //! Needs helm and the binary (`cargo build -p orchestrator`); it exits 77 without either, so a
 //! workflow without a Rust toolchain skips it rather than fails.
 
@@ -22,7 +25,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 3] = [
+const SECRETS: [(&str, &str); 8] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -35,6 +38,62 @@ const SECRETS: [(&str, &str); 3] = [
         "orchestrator/thread-tools-secret",
         "check-thread-tools-secret-0123456789abcdef\n",
     ),
+    (
+        "orchestrator/user-secrets-key-k1",
+        "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff\n",
+    ),
+    (
+        "orchestrator/artifacts-s3-access-key-id",
+        "CHECKACCESSKEYID\n",
+    ),
+    (
+        "orchestrator/artifacts-s3-secret-access-key",
+        "check-s3-secret-access-key-0123456789abcdef\n",
+    ),
+    (
+        "orchestrator/links-github-client-secret",
+        "check-github-client-secret-0123456789abcdef\n",
+    ),
+    (
+        "orchestrator/links-github-lease-redis-url",
+        "redis://check:check@redis.example.invalid:6379/0\n",
+    ),
+];
+
+/// One render of the chart: the default one, then one per feature that the default leaves off.
+/// `values` are files of `deploy/chart/tests/` layered over the base (as `render-check.sh` does);
+/// `sets` are `--set` pairs for what a values file cannot hold alone.
+struct Case {
+    name: &'static str,
+    values: &'static [&'static str],
+    sets: &'static [&'static str],
+}
+
+const CASES: [Case; 4] = [
+    Case {
+        name: "default",
+        values: &[],
+        sets: &[],
+    },
+    Case {
+        name: "links.github on (memory backend)",
+        values: &["links-github.values.yaml"],
+        sets: &[],
+    },
+    Case {
+        name: "links.github on, two replicas (postgres backend)",
+        values: &["links-github.values.yaml", "rustfs.values.yaml"],
+        sets: &["orchestrator.replicas=2"],
+    },
+    Case {
+        name: "links.github on, redis backend",
+        values: &["links-github.values.yaml"],
+        sets: &[
+            "orchestrator.links.github.leaseRateLimit.backend=redis",
+            "orchestrator.links.github.leaseRateLimit.redis.urlProperty=lease_redis_url",
+            "orchestrator.links.github.leaseRateLimit.redis.prefix=lease:",
+        ],
+    },
 ];
 
 pub fn run() -> Result<()> {
@@ -49,21 +108,44 @@ pub fn run() -> Result<()> {
     }
     let chart = chart_dir();
     let tmp = TempDir::new("config-check")?;
+    let mut failed = false;
+    for (i, case) in CASES.iter().enumerate() {
+        let dir = tmp.path().join(format!("case-{i}"));
+        fs::create_dir_all(&dir)?;
+        println!("--   {}", case.name);
+        if let Err(e) = check_case(&bin, &chart, &dir, case) {
+            if e.downcast_ref::<Exit>().is_none() {
+                return Err(e);
+            }
+            failed = true;
+        }
+    }
+    if failed { Err(Exit(1).into()) } else { Ok(()) }
+}
 
+/// Renders the chart for one case and runs `--check` on its configuration, in `dir`.
+fn check_case(bin: &str, chart: &Path, dir: &Path, case: &Case) -> Result<()> {
     // The fixture `render-check.sh` uses: the netcup values, with mobile links off so the render
     // needs no app identities.
     let mut base = fs::read_to_string(chart.join("examples/netcup.values.yaml"))
         .context("read examples/netcup.values.yaml")?;
     base.push_str("\nmobileAppLinks:\n  enabled: false\n");
-    let base_path = tmp.path().join("base.values.yaml");
+    let base_path = dir.join("base.values.yaml");
     fs::write(&base_path, base)?;
-    let (code, rendered) = Cmd::new("helm")
+    let render = Cmd::new("helm")
         .args(["template", "another-agentic-system"])
-        .arg(&chart)
+        .arg(chart)
         .args(["--namespace", "another-agentic-system", "-f"])
         .arg(&base_path)
-        .args(["--kube-version", "1.37.0"])
-        .output_code()?;
+        .args(["--kube-version", "1.37.0"]);
+    let mut render = render;
+    for v in case.values {
+        render = render.arg("-f").arg(chart.join("tests").join(v));
+    }
+    for set in case.sets {
+        render = render.arg("--set").arg(set);
+    }
+    let (code, rendered) = render.output_code()?;
     if code != 0 {
         println!("FAIL the chart did not render");
         return Err(Exit(1).into());
@@ -83,7 +165,7 @@ pub fn run() -> Result<()> {
     // The paths are the deployment's (`/run/secrets/...`), which a test may not write: the config
     // is rewritten to this directory instead, so what is checked is the file's own rules, not a
     // mount.
-    let secrets = tmp.path().join("secrets");
+    let secrets = dir.join("secrets");
     for (rel, content) in SECRETS {
         let path = secrets.join(rel);
         fs::create_dir_all(path.parent().context("a secret has a directory")?)?;
@@ -92,15 +174,15 @@ pub fn run() -> Result<()> {
     let config = localize(&config, &secrets);
     // A path the rewrite did not know is a key this check must learn: fail loudly rather than let
     // `--check` fail on a missing file the chart would mount.
-    let left = foreign_file_refs(&config, &tmp.path().to_string_lossy());
+    let left = foreign_file_refs(&config, &dir.to_string_lossy());
     if !left.is_empty() {
         println!("FAIL the rendered configuration names a file this check does not provide:");
         println!("{}", left.join("\n"));
         return Err(Exit(1).into());
     }
-    let config_path = write_configmap(tmp.path(), &config, &agents)?;
+    let config_path = write_configmap(dir, &config, &agents)?;
 
-    let code = Cmd::new(&bin)
+    let code = Cmd::new(bin)
         .env(
             "CODER_A2A_TOKEN",
             "check-coder-token-0123456789abcdef0123456789",
@@ -113,10 +195,10 @@ pub fn run() -> Result<()> {
         .arg(&config_path)
         .status()?;
     if code == 0 {
-        println!("ok   the chart's rendered configuration passes --check");
+        println!("ok   the rendered configuration passes --check");
         Ok(())
     } else {
-        println!("FAIL the chart's rendered configuration does not pass --check");
+        println!("FAIL the rendered configuration does not pass --check");
         Err(Exit(1).into())
     }
 }
@@ -163,6 +245,30 @@ fn foreign_file_refs(config: &str, tmp: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_default_render_comes_first_and_every_values_file_exists() {
+        assert!(CASES[0].values.is_empty() && CASES[0].sets.is_empty());
+        for case in &CASES {
+            for v in case.values {
+                assert!(chart_dir().join("tests").join(v).is_file(), "{v}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_case_has_its_own_name() {
+        let mut names: Vec<_> = CASES.iter().map(|c| c.name).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), CASES.len());
+    }
+
+    #[test]
+    fn the_feature_secret_files_are_moved_too() {
+        let config = "a: { file: /run/secrets/orchestrator/links-github-client-secret }\nb: { file: /run/secrets/orchestrator/links-github-lease-redis-url }\n";
+        assert!(foreign_file_refs(&localize(config, Path::new("/t/s")), "/t").is_empty());
+    }
 
     #[test]
     fn known_secret_files_are_moved_under_the_check_directory() {
