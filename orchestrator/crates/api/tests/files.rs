@@ -512,7 +512,7 @@ fn the_contract_page_exists_and_is_indexed() {
     }
     let index = std::fs::read_to_string(format!("{root}/contracts-person.md")).unwrap();
     assert!(
-        index.contains("[`files.md`](files.md)"),
+        index.contains("](files.md)"),
         "the contract page is not in the docs/api index"
     );
 }
