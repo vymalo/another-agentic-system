@@ -4566,24 +4566,20 @@ cloudAgents:
         );
     }
 
-    /// `docs/api/{name}.md` and its parts (the folder `docs/api/{name}/`), in the order the page links
-    /// them: the contract as one text, as it was before the page was cut in parts of 2,400 words.
+    /// `docs/api/{name}.md` and every page of its folder `docs/api/{name}/`, sorted by file name: the contract
+    /// as one text. A page added to the folder is read without a link to it being listed here.
     fn contract(name: &str) -> String {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
-        let page = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
-        let link = format!("]({name}/");
-        let mut parts: Vec<&str> = Vec::new();
-        for (at, _) in page.match_indices(&link) {
-            let rest = &page[at + link.len()..];
-            let file = &rest[..rest.find(['#', ')']).unwrap_or(rest.len())];
-            if !parts.contains(&file) {
-                parts.push(file);
-            }
-        }
-        let mut text = page.clone();
+        let mut text = std::fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
+        let mut parts: Vec<_> = std::fs::read_dir(dir.join(name))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "md"))
+            .collect();
+        parts.sort();
         for part in parts {
             text.push('\n');
-            text.push_str(&std::fs::read_to_string(dir.join(name).join(part)).unwrap());
+            text.push_str(&std::fs::read_to_string(part).unwrap());
         }
         text
     }
