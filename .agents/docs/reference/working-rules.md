@@ -79,7 +79,7 @@ cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisorie
 ORCH_BIN=PATH cargo xtask check dev-config orchestrator   # (also in CI, orchestrator.yml) `orchestrator --check` on dev/orchestrator.yaml; exit 77 without the binary
 cargo xtask check dev-config browser-auth|provisioner   # (also in CI, compose.yml) the derived dev file is dev/orchestrator.yaml plus its marked blocks
 cargo xtask check ports [--profile NAME] [--suggest] [FILE...]   # every host port of compose.yaml is free; --suggest prints VAR=free-port lines
-ORCH_BIN=PATH cargo xtask chart config-check   # (also in CI, orchestrator.yml; needs helm) the chart's rendered configuration passes `--check`
+ORCH_BIN=PATH cargo xtask chart config-check   # (also in CI, orchestrator.yml; needs helm) the default render and each feature render (links.github on memory, postgres, redis, redis with a CA ConfigMap; links.github with `person`; see `CASES` in `tools/xtask/src/chart/config_check.rs`) pass `--check`
 cargo xtask chart print-config VALUES docker|bin TARGET [job]   # (also in CI, deploy.yml; needs helm) `--print-config` on the rendered configuration; passes on the exit code
 cargo xtask chart golden chat|db|injector|internal < RENDER   # the documents one golden of deploy/chart/tests/golden holds (render-check.sh)
 cargo xtask ci keycloak-import-check      # (also in CI, deploy.yml; needs curl, jq and a Keycloak at KC_URL) imports every export of deploy/keycloak
