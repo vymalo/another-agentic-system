@@ -3758,9 +3758,9 @@ config_of config.yaml "$cfg"
 check "links on, two replicas: the backend is postgres" cfg_has '^      backend: postgres$'
 check "links on, two replicas: no redis key" cfg_lacks 'redis:'
 # shellcheck disable=SC2086
-render -f "$lg_values" $lg_multi --set orchestrator.links.github.leaseRateLimit.backend=memory
-config_of config.yaml "$cfg"
-check "links on, two replicas, backend set to memory: the value wins" cfg_has '^      backend: memory$'
+renders -f "$lg_values" $lg_multi --set orchestrator.links.github.leaseRateLimit.backend=memory && { echo "FAIL refused: links on, two replicas, backend set to memory"; fail=1; } || echo "ok   refused: links on, two replicas, backend set to memory"
+# shellcheck disable=SC2086
+refused_says "backend memory needs orchestrator.replicas 1" "links on, two replicas, backend memory: the message says why" -f "$lg_values" $lg_multi --set orchestrator.links.github.leaseRateLimit.backend=memory
 render -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=postgres
 config_of config.yaml "$cfg"
 check "links on, one replica, backend set to postgres: the value wins" cfg_has '^      backend: postgres$'
@@ -3801,6 +3801,62 @@ refused "links with a backend that is not memory, postgres or redis" -f "$lg_val
 refused "links with backend redis and no URL property" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=redis
 refused "links with a redis URL property and a backend that is not redis" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.redis.urlProperty=p
 refused "links with a redis prefix that has a space" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=redis --set orchestrator.links.github.leaseRateLimit.redis.urlProperty=p --set 'orchestrator.links.github.leaseRateLimit.redis.prefix=a b'
+
+# ---- The lease Redis CA and the `person` section (Q195) --------------------------------------------------------------------
+lg_redis="--set orchestrator.links.github.leaseRateLimit.backend=redis --set orchestrator.links.github.leaseRateLimit.redis.urlProperty=lease_redis_url"
+render -f "$lg_values"
+check "lease Redis CA off: no volume or mount of it" lacks 'lease-redis-ca'
+# shellcheck disable=SC2086
+render -f "$lg_values" $lg_redis --set orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name=redis-ca
+config_of config.yaml "$cfg"
+check "lease Redis CA on: caFile in the redis section, from the mounted ConfigMap key" cfg_all '^        caFile: "/run/secrets/lease-redis-ca/ca.pem"$'
+doc Deployment another-agentic-orchestrator > "$sec"
+check "lease Redis CA on: the ConfigMap is mounted read-only at that directory" sec_all '^            - name: lease-redis-ca$' '^              mountPath: /run/secrets/lease-redis-ca$' '^            name: "redis-ca"$' '^              - key: "ca.pem"$'
+# shellcheck disable=SC2086
+render -f "$lg_values" $lg_redis
+config_of config.yaml "$cfg"
+check "lease Redis CA unset with redis: no caFile" cfg_lacks 'caFile'
+refused "lease Redis CA with a backend that is not redis" -f "$lg_values" --set orchestrator.links.github.leaseRateLimit.backend=postgres --set orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name=redis-ca
+# shellcheck disable=SC2086
+refused "lease Redis CA with a bad ConfigMap name" -f "$lg_values" $lg_redis --set 'orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name=Bad Name'
+# shellcheck disable=SC2086
+refused "lease Redis CA with a key that has a slash" -f "$lg_values" $lg_redis --set orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name=redis-ca --set orchestrator.links.github.leaseRateLimit.redis.caConfigMap.key=a/b
+
+person_values="$chart/tests/person.values.yaml"
+render
+cp "$out" "$out.person-off"
+check "person off (default): no person key, property, file or mount of it" sh -c "! grep -Eq 'person-(subject|signing|lease)|^person:' '$out'"
+check "values.yaml: orchestrator.person.enabled is false by default" sh -c "awk '/^  person:/{m=1} m && /^    enabled:/{print \$2; exit}' '$chart/values.yaml' | grep -qx false"
+render -f "$lg_values" -f "$person_values"
+config_of config.yaml "$cfg"
+check "person on: issuer is the thread-tools URL, the subject key and each signing key are { file } references" cfg_all '^person:$' '^  issuer: "http://another-agentic-orchestrator\.another-agentic-system\.svc:8080"$' '^  subjectKey: \{ file: /run/secrets/orchestrator/person-subject-key \}$' '^    current: "k1"$' '^        key: \{ file: /run/secrets/orchestrator/person-signing-k1 \}$' '^        key: \{ file: /run/secrets/orchestrator/person-signing-k0 \}$'
+check "person on: the agent's claims and lease key file; an agent with neither is an empty map" cfg_all '^    "coder":$' '^        - "github"$' '^      leaseKey: \{ file: /run/secrets/orchestrator/person-lease-coder \}$' '^    "chat": \{\}$'
+check "person on: no assertionTtlSecs while unset" cfg_lacks 'assertionTtlSecs'
+check "person on: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "person on: each key is read from its AWS property" sec_all '^    - secretKey: person-subject-key$' '^        property: person_subject_key$' '^    - secretKey: person-signing-k1$' '^        property: person_signing_k1$' '^    - secretKey: person-signing-k0$' '^    - secretKey: person-lease-coder$' '^        property: person_lease_coder$'
+doc Deployment another-agentic-orchestrator > "$sec"
+check "person on: the orchestrator mounts each key as a file" sec_all '^              - key: person-subject-key$' '^              - key: person-signing-k1$' '^              - key: person-lease-coder$'
+check "person on: no secret-named environment variable has a literal value" fails literal_secret_env
+render -f "$lg_values" -f "$person_values" --set orchestrator.person.issuer=https://beacon.example.org --set orchestrator.person.assertionTtlSecs=600
+config_of config.yaml "$cfg"
+check "person on, issuer and lifetime set: written as given" cfg_all '^  issuer: "https://beacon.example.org"$' '^  assertionTtlSecs: 600$'
+render
+check "person: turning it off again gives back the default render, byte for byte" cmp -s "$out" "$out.person-off"
+rm -f "$out.person-off"
+refused "person on without the subject key property" -f "$lg_values" -f "$person_values" --set orchestrator.person.subjectKeyProperty=
+refused "person on without ExternalSecrets" -f "$lg_values" -f "$person_values" --set externalSecrets.enabled=false
+refused "person.enabled as a string" -f "$lg_values" -f "$person_values" --set-string orchestrator.person.enabled=true
+refused "person with no signing key" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.signing.keys=[]' --set orchestrator.person.signing.current=k1
+refused "person with a current key that is not listed" -f "$lg_values" -f "$person_values" --set orchestrator.person.signing.current=nope
+refused "person with a signing key id listed twice" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.signing.keys=[{"id":"k1","property":"a"},{"id":"k1","property":"b"}]'
+refused "person with a signing key id that has a space" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.signing.keys=[{"id":"k 1","property":"a"}]' --set 'orchestrator.person.signing.current=k 1'
+refused "person with a signing key and no property" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.signing.keys=[{"id":"k1"}]'
+refused "person with a lifetime under 60" -f "$lg_values" -f "$person_values" --set orchestrator.person.assertionTtlSecs=59
+refused "person with an issuer with a trailing slash" -f "$lg_values" -f "$person_values" --set orchestrator.person.issuer=https://beacon.example.org/
+refused "person with a claim that is not github" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents.coder.claims=["email"]'
+refused "person with a claim listed twice" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents.coder.claims=["github","github"]'
+refused "person with a lease key and no links.github" -f "$person_values" --set orchestrator.userSecrets.enabled=true
 
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
 # What the chart renders is a file the orchestrator loads: `cargo xtask chart config-check` writes it out with the

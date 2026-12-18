@@ -610,6 +610,7 @@ thread_purges_pending 3
              schedules_stopped_total{reason=\"key_expired\"} 1\n\
              schedules_stopped_total{reason=\"permission_lost\"} 2\n\
              schedules_stopped_total{reason=\"person_erased\"} 3\n\
+             schedules_stopped_total{reason=\"missed\"} 4\n\
              # HELP schedules_held_total Firings of schedules held or refused for a reason of the moment, by why. The schedule stays active.\n\
              # TYPE schedules_held_total counter\n\
              schedules_held_total{reason=\"blocked\"} 10\n\

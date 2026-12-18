@@ -315,6 +315,9 @@ impl<P: Ports> InboxWorker<P> {
             } => return self.settle(thread, timer, lease).await,
             // A timer names its thread: no watch needed.
             InboxPayload::Timer { thread, timer } => (thread, Input::TimerFired(timer)),
+            InboxPayload::GithubEvent(event) => {
+                return self.finish_github_event(&event, lease).await;
+            }
             InboxPayload::CiReport(report) => {
                 let Some(key) = row.correlation.as_deref() else {
                     return Err(Failure::Permanent(
@@ -329,6 +332,31 @@ impl<P: Ports> InboxWorker<P> {
             }
         };
         self.apply(thread, input, lease).await
+    }
+
+    /// An App delivery that is not a CI result (ADR 0135). Routing it to the Kombi or the team's lead that owns
+    /// the thread is not built yet: the worker records what it would have done, and finishes the row, so the
+    /// inbox does not hold it for ever. The decision is the ledger's, limits applied.
+    async fn finish_github_event(
+        &self,
+        event: &orch_ports::GithubEvent,
+        lease: &InboxLease,
+    ) -> Result<(), Failure> {
+        tracing::info!(
+            hook = %event.hook,
+            event = %event.event,
+            decision = event.decision.as_str(),
+            key = %event.key,
+            "an App event reached the inbox worker; routing to a thread is not built, so it is finished unrouted"
+        );
+        match self
+            .store()
+            .complete_inbox(lease, InboxFinal::Applied, self.now())
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(e) => Err(Failure::of(&AppError::from(e))),
+        }
     }
 
     /// A hand-off's timer fired: decide the hand-off if it still waits (see

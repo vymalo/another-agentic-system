@@ -22,3 +22,4 @@ The signature is checked on the raw bytes **before anything is stored**. A repor
 - [Secrets](webhooks/secrets.md)
 - [Which reports count, and reading a request](webhooks/gate.md)
 - [GitHub adapter (`POST /webhooks/github`)](webhooks/github-adapter-post-webhooks-github.md)
+- [A GitHub App's webhooks (`POST /github/apps/{hook}/webhook`)](webhooks/github-apps.md)
