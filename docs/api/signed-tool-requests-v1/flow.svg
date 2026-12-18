@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 360" width="1180" height="360" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1180" height="360" rx="6" fill="#f6f8fa"/>
+<line x1="155" y1="44" x2="155" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="155" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<line x1="445" y1="44" x2="445" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="308" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="445" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Relay</text>
+<line x1="735" y1="44" x2="735" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="598" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="735" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Signing key</text>
+<line x1="1025" y1="44" x2="1025" y2="354" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="888" y="8" width="274" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1025" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Tool server</text>
+<line x1="155" y1="78" x2="443" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="300.0" y="73" text-anchor="middle" fill="#1f2328">tools/call vaam__list_orders (thread T)</text>
+<path d="M445,104 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="479" y="116" fill="#1f2328">owner O of T; method, path, body B</text>
+<line x1="445" y1="146" x2="733" y2="146" stroke="#444" marker-end="url(#a)"/>
+<text x="590.0" y="141" text-anchor="middle" fill="#1f2328">sign {aud, iat, exp, cti} + {method, path, sha256(B), T, O}</text>
+<line x1="735" y1="180" x2="447" y2="180" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="590.0" y="175" text-anchor="middle" fill="#1f2328">COSE_Sign1 (Ed25519)</text>
+<line x1="445" y1="214" x2="1023" y2="214" stroke="#444" marker-end="url(#a)"/>
+<text x="735.0" y="209" text-anchor="middle" fill="#1f2328">POST /mcp, Tool-Request-Claims, body B (no bearer)</text>
+<path d="M1025,240 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="1059" y="252" fill="#1f2328">checks 1-6, then 7: authorise O</text>
+<line x1="1025" y1="282" x2="447" y2="282" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="735.0" y="277" text-anchor="middle" fill="#1f2328">MCP answer; or 401 (403: O not allowed)</text>
+<line x1="445" y1="316" x2="157" y2="316" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="300.0" y="311" text-anchor="middle" fill="#1f2328">tool result, or an error with no credential</text>
+</svg>

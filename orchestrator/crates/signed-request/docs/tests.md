@@ -2,7 +2,7 @@
 
 Run `cargo test -p orch-signed-request`. It runs the crate with feature `verify`.
 
-**`tests/vectors.rs`** holds the worked example byte for byte. `tests/vectors/v1.json` has a throwaway seed, a request and the 379 bytes `cratestack-cose` 0.17.2 wrote on 2026-11-02. They are also in [the contract page](../../../../docs/api/signed-tool-requests-v1/time.md#worked-example), and a test fails when page and file disagree. It also checks:
+**`tests/vectors.rs`** holds the worked example byte for byte. `tests/vectors/v1.json` has a throwaway seed, a request and the 379 bytes `cratestack-cose` 0.17.2 wrote on 2026-11-02. They are also in [the contract page](../../../../docs/api/signed-tool-requests-v1/example.md), and a test fails when page and file disagree. It also checks:
 
 - The receiving side accepts it, with the skew on both sides of the lifetime.
 - Each check fails in its own place. The cases are a bad header, a wrong key or signature and a damaged object. Others are another audience, a time outside the lifetime, and another method, path or body.
