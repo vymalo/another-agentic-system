@@ -2,7 +2,7 @@
 
 Part of [the network tier extension (v1)](../network-tier-v1.md).
 
-**The A2A specification** ([steps](../steps-v1/3-the-report.md)): extensions are objects of the card's `AgentCapabilities` with `uri`, `description`, `required` and `params`. A client activates one with the `A2A-Extensions` header, and its data goes in `metadata`. A `SendStreamingMessage` stream that returns a task begins with it ([steer](../steer-v1.md)).
+**The A2A specification** ([steps](../steps-v1/checked-against.md)): extensions are objects of the card's `AgentCapabilities` with `uri`, `description`, `required` and `params`. A client activates one with the `A2A-Extensions` header, and its data goes in `metadata`. A `SendStreamingMessage` stream that returns a task begins with it ([steer](../steer-v1.md)).
 
 **Not checked:**
 

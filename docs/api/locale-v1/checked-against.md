@@ -2,7 +2,7 @@
 
 Part of [the locale extension (v1)](../locale-v1.md).
 
-**The A2A specification** ([steps](../steps-v1/3-the-report.md)): an extension is declared in the card's `AgentCapabilities` with `uri`, `description`, `required` and optional `params`. A client activates it with the `A2A-Extensions` header, a comma-separated list of URIs. `Message.extensions` lists the URIs present, and extension data goes in the `metadata` map.
+**The A2A specification** ([steps](../steps-v1/checked-against.md)): an extension is declared in the card's `AgentCapabilities` with `uri`, `description`, `required` and optional `params`. A client activates it with the `A2A-Extensions` header, a comma-separated list of URIs. `Message.extensions` lists the URIs present, and extension data goes in the `metadata` map.
 
 **RFC 5646.** The grammar in section 3 is the `langtag` and `privateuse` productions of its section 2.1:
 

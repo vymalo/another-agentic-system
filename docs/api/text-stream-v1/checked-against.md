@@ -6,7 +6,7 @@ Part of [text stream (v1)](../text-stream-v1.md).
 
 - A `TaskArtifactUpdateEvent` has `taskId`, `contextId`, `artifact`, `append`, `lastChunk` and `metadata`. An `Artifact` has `artifactId` (unique within a task), `name`, `description`, `parts` (at least one), `metadata` and `extensions`.
 - Events are delivered in the order generated and never reordered, so chunks arrive in order on one connection. A receiver that joins later has a gap.
-- Extensions are declared in the card and activated by the `A2A-Extensions` header (see [steps](../steps-v1/3-the-report.md)).
+- Extensions are declared in the card and activated by the `A2A-Extensions` header (see [steps](../steps-v1/checked-against.md)).
 
 **This repository's tests:**
 

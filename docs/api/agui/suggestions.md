@@ -80,7 +80,7 @@ server, then a `PUT` that adds another and drops the first), `agui/tools-attach.
 ### A relayed call is a step
 
 A call of a relayed tool (`<server>__<tool>` on the thread's endpoint) is reported by the orchestrator as **one step**
-([`steps-v1.md`](../steps-v1/3-the-report.md#6-steps-the-orchestrator-reports-itself)), so it is the same two `agent_step` events and the same
+([`steps-v1.md`](../steps-v1/5-in-ag-ui.md)), so it is the same two `agent_step` events and the same
 `vymalo.step` activities as any tool step ([Nested steps](the-agent-s-checks-artifact.md#nested-steps)), with what makes it recognisable:
 
 | Member | Value |

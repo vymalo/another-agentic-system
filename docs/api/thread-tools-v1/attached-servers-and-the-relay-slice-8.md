@@ -59,7 +59,7 @@ servers allowed for that caller's agent.
 
   | Member | Meaning |
   |---|---|
-  | `reportsStep` | `true`: **the orchestrator reports each call of this tool as a step**, with the server's icon ([`steps-v1.md`](../steps-v1/3-the-report.md#6-steps-the-orchestrator-reports-itself)). The agent SHOULD NOT report a step of its own for the call: it would be drawn twice. Absent or `false`: the orchestrator reports nothing for this tool, and the agent reports as it likes. Every relayed tool and `ask_agent` say `true`; `get_ui_catalog` and `turn_output` say nothing |
+  | `reportsStep` | `true`: **the orchestrator reports each call of this tool as a step**, with the server's icon ([`steps-v1.md`](../steps-v1/5-in-ag-ui.md)). The agent SHOULD NOT report a step of its own for the call: it would be drawn twice. Absent or `false`: the orchestrator reports nothing for this tool, and the agent reports as it likes. Every relayed tool and `ask_agent` say `true`; `get_ui_catalog` and `turn_output` say nothing |
   | `timeoutSecs` | The longest the orchestrator lets a call of this tool run: the server's `timeoutSecs` plus 5 for a relayed tool, the ask's timeout plus 30 for `ask_agent`. The agent SHOULD use it as the time it waits for the call, in place of a fixed default, **capped by its own limit** (adam-rs: `THREAD_TOOLS_MAX_CALL_SECS`, default 3600; 60 seconds today for every call). Absent: the agent's default |
   | `loading` | `"eager"`: **the agent keeps this tool in every model request**, even when it starts lean and loads the other attached tools on demand. The orchestrator says it on every tool of a server the deployment attaches to the calling agent's new threads by default ([`toolServers[].defaultFor`](../config/toolservers.md)), and on no other tool: not on a person's own server, and not on the same server when another agent calls. Absent: the agent's own default; adam-rs puts the tool behind one searchable loader, `load__group__mine`, for an agent whose `tools_loading` is `lazy` (the default) or `searchable` (adam-rs ADR 0066, slice S2). The value changes when the agent's model sees the tool, never whether the agent may call it. An agent that does not read it offers the tool as before. *Built 2026-12-08* |
 
@@ -80,7 +80,7 @@ servers allowed for that caller's agent.
 ### The step of a call
 
 For a tool that says `reportsStep`, the orchestrator records a step for each call through the same input an agent's step
-takes (`Input::Step`, [steps-v1 section 6](../steps-v1/3-the-report.md#6-steps-the-orchestrator-reports-itself)), attributed to the calling
+takes (`Input::Step`, [steps-v1 section 6](../steps-v1/5-in-ag-ui.md)), attributed to the calling
 agent: `kind: tool`, `label` `"<server name> · <tool>"`, `icon: "mcp-server:<id>"` (an agent cannot claim that icon),
 `state: running` when the call starts, and the same id again with `completed`, `failed` or `canceled` when it ends, with
 `detail` the public error (at most 200 characters) when it failed. **The step carries its `input` and `output`**
@@ -90,7 +90,7 @@ result's text, under the same bounds and redaction, and **no credential is ever 
 **whole** result (up to 256 KiB); the step keeps its 8 KiB. A step that cannot be committed (a busy store) is logged and does
 not fail the call. Exactly one step is reported per call.
 
-This is what makes the existing rule of [`steps-v1.md`](../steps-v1/3-the-report.md#3-the-report) enforceable: an agent that sees
+This is what makes the existing rule of [`steps-v1.md`](../steps-v1/3-the-report.md) enforceable: an agent that sees
 `reportsStep: true` knows the orchestrator reports the call, and one that sees nothing knows it does not. The orchestrator
 does not merge or drop a step an agent reports (steps are data from the agent, steps-v1 section 3): an agent that reports
 one anyway has two lines on screen.

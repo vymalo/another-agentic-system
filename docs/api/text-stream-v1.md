@@ -161,7 +161,7 @@ text that is not blank:
    status **keeps its `detail`** (an interrupt and the verifier's summary read it; the projection says words that equal the
    invocation's last final message only once).
 
-A status that carries a step ([`steps-v1.md`](steps-v1/3-the-report.md#3-the-report)) is a step and its text is its label: the marker is
+A status that carries a step ([`steps-v1.md`](steps-v1/3-the-report.md)) is a step and its text is its label: the marker is
 ignored. A marker that does not validate is ignored and the status is read as plain A2A.
 
 **What the words are for** ([ADR 0031](../architecture/09-architecture-decisions.md)). The status the text is

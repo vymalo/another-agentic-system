@@ -178,7 +178,7 @@ stateDiagram-v2
 - **Untrusted text.** `label` and `detail` come from an agent. The core cuts them (200 and 1000 characters) and drops
   control characters; a client draws them as text.
 - **Input and output** ([ADR 0030](../../architecture/09-architecture-decisions.md),
-  [`steps-v1.md`](../steps-v1/3-the-report.md#input-and-output)). The `vymalo.step` content gains `input` (an object, with the start),
+  [`steps-v1.md`](../steps-v1/input-and-output.md)). The `vymalo.step` content gains `input` (an object, with the start),
   `output` (`{text, truncated?, bytes?, error?}`, with the end) and `ioDropped`, **as logged**: the snapshot of an event says
   the step as it stands, so the snapshot of the end carries the input that came with the start as well as the output. They
   are additive: a client that ignores them draws the step as before. A step's `input` and `output` are untrusted text,
