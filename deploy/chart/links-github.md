@@ -1,6 +1,6 @@
 # The GitHub link in the chart
 
-`orchestrator.links.github` renders `links.github` of the orchestrator's configuration (ADR 0064, [the keys](../../docs/api/config/links/links-4.md)).
+`orchestrator.links.github` renders `links.github` of the orchestrator's configuration (ADR 0064, [the keys](../../docs/api/config/people/links.md)).
 
 Off by default: no `links` key and no property asked of the AWS secret. On, it needs the sealed store: `orchestrator.userSecrets` or an OpenBao store.
 
