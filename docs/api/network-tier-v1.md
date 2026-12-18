@@ -13,4 +13,4 @@ The tier governs what the agent **runs and fetches** (a build, an install, a scr
 
 An agent that does not list the extension is unchanged.
 
-More: [who does what](network-tier-v1/roles.md), [the flow](network-tier-v1/flow.md), [card and activation](network-tier-v1/card.md), [the tiers](network-tier-v1/tiers.md), [the message](network-tier-v1/message.md), [duties](network-tier-v1/duties.md), and [sections 6 to 9](network-tier-v1/6-sub-agents-nothing-is-passed-down.md#6-sub-agents-nothing-is-passed-down) (sub-agents, orchestrator, roles, security).
+More: [who does what](network-tier-v1/roles.md), [the flow](network-tier-v1/flow.md), [card and activation](network-tier-v1/card.md), [the tiers](network-tier-v1/tiers.md), [the message](network-tier-v1/message.md), [duties](network-tier-v1/duties.md), and [sections 6 to 9](network-tier-v1/6-sub-agents-nothing-is-passed-down.md) (sub-agents, orchestrator, roles, security).

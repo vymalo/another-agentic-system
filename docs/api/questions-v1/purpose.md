@@ -15,7 +15,7 @@ Without the extension an agent pauses with a line of text and the person answers
 | set | The questions asked at one pause, with one `askId`, answered all at once |
 | question, option | One step of the set; a proposed answer of a `single` or `multiple` question |
 | Other | The free-form answer beside the options, always offered |
-| explore | A helper on an option ([part 2](2-answers-and-helpers.md#9-explore-a-helper-on-an-option)) |
+| explore | A helper on an option ([part 2](9-explore.md)) |
 | description | One name everywhere: why a question is asked, what an option means, the person's note on an answer |
 | skip, Not now | A question left unanswered (only if not required); the whole set skipped, the run goes on |
 

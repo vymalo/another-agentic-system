@@ -24,4 +24,4 @@ A client copies and quotes the **source text** (the Markdown), never the drawn p
 - Copy puts it on the clipboard as `text/plain` only, and says in words when the clipboard refuses.
 - Quote puts the text, or the selected part, into the composer as a block quote the person edits.
 
-The full rules are in [`thread-markdown-v1.md`](../thread-markdown-v1/rules.md#client-recipe-for-copy-and-quote). The web's code and tests are in [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#code-and-math-in-answers).
+The full rules are in [`thread-markdown-v1.md`](../thread-markdown-v1/client-recipe.md). The web's code and tests are in [`web/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#code-and-math-in-answers).

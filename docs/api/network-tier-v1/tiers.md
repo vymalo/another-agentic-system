@@ -14,4 +14,4 @@ A closed list ([ADR 0004](../../architecture/09-architecture-decisions.md)), ord
 
 What is outside a tier the agent does not reach by another route: no mirror, tunnel or fetching tool. The step fails and the agent names the tier it needed.
 
-The tier is independent of the access tier: `edits` with `offline`, or `plan` with `open`. It never grants what the deployment's network policy withheld ([security](6-sub-agents-nothing-is-passed-down.md#9-security)).
+The tier is independent of the access tier: `edits` with `offline`, or `plan` with `open`. It never grants what the deployment's network policy withheld ([security](9-security.md)).

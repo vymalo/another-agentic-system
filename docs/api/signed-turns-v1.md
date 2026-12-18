@@ -7,4 +7,4 @@
 
 The agent signs each assistant message and tool result it commits. A client **compares** what it shows with those rows: a match is verified, anything else is marked unverified. [Purpose](signed-turns-v1/purpose.md).
 
-More: [the flow](signed-turns-v1/flow.md), [the card](signed-turns-v1/card.md), [the rows](signed-turns-v1/rows.md), [what it asks of adam](signed-turns-v1/asks.md), [what the orchestrator checks, storage, security, conformance](signed-turns-v1/what-the-orchestrator-checks.md#what-the-orchestrator-checks).
+More: [the flow](signed-turns-v1/flow.md), [the card](signed-turns-v1/card.md), [the rows](signed-turns-v1/rows.md), [what it asks of adam](signed-turns-v1/asks.md), [what the orchestrator checks, storage, security, conformance](signed-turns-v1/what-the-orchestrator-checks.md).

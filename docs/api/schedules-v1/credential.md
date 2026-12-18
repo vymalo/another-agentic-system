@@ -1,6 +1,6 @@
 # Schedules (v1): the credential of a firing
 
-Part of [A person's schedules (v1)](../schedules-v1.md); firing itself is on [its page](firing.md).
+Part of [A person's schedules (v1)](../schedules-v1.md); firing itself is on [its page](when-it-fires.md).
 
 A firing has none of its own; it reads the one the schedule was made with.
 
