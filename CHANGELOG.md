@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.48.1](https://github.com/vymalo/another-agentic-system/compare/v0.48.0...v0.48.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* count 82 migrations and repair the chart's links config link (main red) ([#1146](https://github.com/vymalo/another-agentic-system/issues/1146)) ([40dd3bf](https://github.com/vymalo/another-agentic-system/commit/40dd3bf3ceb3842bf4b9f0805d0986e33213b38b))
+
+
+### Documentation
+
+* **api:** rewrite nine API folders by hand to pages of 400 tokens or fewer ([#1143](https://github.com/vymalo/another-agentic-system/issues/1143)) ([7373a97](https://github.com/vymalo/another-agentic-system/commit/7373a97975ebc10edcabc213fdfc94a9f7b07d85))
+* **roadmap:** re-check every row against main on 2026-12-18 ([#1150](https://github.com/vymalo/another-agentic-system/issues/1150)) ([61d278a](https://github.com/vymalo/another-agentic-system/commit/61d278ac64242720c1ce3cd3dfa4944a02c7e76d))
+
 ## [0.48.0](https://github.com/vymalo/another-agentic-system/compare/v0.47.0...v0.48.0) (2026-12-18)
 
 
