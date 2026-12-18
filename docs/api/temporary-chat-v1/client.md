@@ -6,6 +6,10 @@
 2. Mark every thread whose read holds `temporary: true`, in the list and the header, and say that it goes a day after its last message.
 3. Never offer to turn the flag on or off for an existing thread: no call does it.
 
+## A private chat, from a client
+
+A client that wants a chat that ends when the person says so (the app's Private chat) needs no new call. It creates the thread with `vymalo.temporary` set, shows no list row for it, and calls `deleteThread` when the person starts a new chat. The delete erases the thread and its files at once ([ADR 0043](../../architecture/09-architecture-decisions.md)); the day-long sweep is only the backstop if the client never gets to call it. Files uploaded in the chat go with the thread. The server does not hide a temporary thread from `listThreads`: a client that must not list it filters on `temporary`.
+
 ## Not promised
 
 - The second at which a thread goes: it goes in the first pass after its day.
