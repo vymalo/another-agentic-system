@@ -232,14 +232,13 @@ const out = new Map();
 const TABLE_HEAD = "| Procedure | Kind | What it does | Arguments | Result |\n|---|---|---|---|---|\n";
 for (const [slug, title, lead, items] of TOPICS) {
   const many = items.length > 1;
-  let text = `# Chat API reference: ${title}\n\n${NOTE}\n\nPart of the [chat API reference](../reference.md).${lead ? ` ${lead}` : ""}${many ? " Schemas: [`orchestrator/schema`](../../../orchestrator/schema/)." : ""}\n\n`;
+  let text = `# ${title}\n\n[Index](../reference.md).${lead ? ` ${lead}` : ""}\n\n`;
   for (const item of items) {
     const file = itemFile(item);
     const { group, rows } = tables.get(file);
     const table = TABLE_HEAD + itemNames(item).map((n) => rows.get(n) ?? (() => { throw new Error(`${n} is not in ${file}`); })()).join("");
-    const schema = `Schema: [\`${file}\`](../../../orchestrator/schema/${file}).`;
-    if (many) text += `## ${group[0]}\n\n${lift(group[1])} Schema: \`${file}\`.\n\n${table}\n`;
-    else text += `${lift(group[1])} ${schema}\n\n${table}`;
+    if (many) text += `## ${group[0]}\n\n${lift(group[1])}\n\n${table}\n`;
+    else text += `${lift(group[1])}\n\n${table}`;
   }
   out.set(`${slug}.md`, text.trimEnd() + "\n");
 }
@@ -250,11 +249,9 @@ out.set(
 title: "Chat API reference: how a call works"
 ---
 
-# Chat API reference: how a call works
+# How a call works
 
-${NOTE}
-
-Part of the [chat API reference](../reference.md).
+[Index](../reference.md).
 
 | | Signed in | No sign-in |
 |---|---|---|
@@ -272,11 +269,9 @@ Files and the routes that are not calls are on [their page](files-and-plain-rout
 
 out.set(
   "files-and-plain-routes.md",
-  `# Chat API reference: files and plain routes
+  `# Files and plain routes
 
-${NOTE}
-
-Part of the [chat API reference](../reference.md); [how a call works](how-a-call-works.md).
+[Index](../reference.md); [how a call works](how-a-call-works.md).
 
 A file is a procedure too ([ADR 0133](../../architecture/09-architecture-decisions.md)). A file in an answer is a stream of \`FileFrame\` items: a \`head\` (type, name, size), then \`data\` pieces or one \`redirect\`. A file in a call is the argument \`data\` of type \`Bytes\`, sent as CBOR (JSON writes it as an array of integers). Contracts: [\`attachments.md\`](../attachments.md), [\`files.md\`](../files.md).
 
@@ -294,7 +289,7 @@ title: Chat API reference
 
 ${NOTE}
 
-The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
+The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. Every page in \`reference/\` is generated the same way. [How a call works](reference/how-a-call-works.md).
 
 ${list}
 `;
