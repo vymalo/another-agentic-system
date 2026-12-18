@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1209 660" width="1209" height="660" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Lifecycle: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1209" height="660" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="143" x2="216" y2="121" stroke="#444" marker-end="url(#a)"/>
+<circle cx="149" cy="132" r="8" fill="#fff" stroke="#58a"/><text x="149" y="136" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<line x1="82" y1="151" x2="213" y2="173" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="162" r="8" fill="#fff" stroke="#58a"/><text x="148" y="166" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<line x1="280" y1="167" x2="406" y2="128" stroke="#444" marker-end="url(#a)"/>
+<circle cx="343" cy="148" r="8" fill="#fff" stroke="#58a"/><text x="343" y="152" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="280" y1="178" x2="412" y2="178" stroke="#444" marker-end="url(#a)"/>
+<circle cx="346" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="346" y="182" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="479" y1="110" x2="605" y2="91" stroke="#444" marker-end="url(#a)"/>
+<circle cx="542" cy="101" r="8" fill="#fff" stroke="#58a"/><text x="542" y="105" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="473" y1="173" x2="611" y2="152" stroke="#444" marker-end="url(#a)"/>
+<circle cx="542" cy="163" r="8" fill="#fff" stroke="#58a"/><text x="542" y="167" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<line x1="473" y1="183" x2="608" y2="203" stroke="#444" marker-end="url(#a)"/>
+<circle cx="540" cy="193" r="8" fill="#fff" stroke="#58a"/><text x="540" y="197" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<line x1="673" y1="196" x2="816" y2="129" stroke="#444" marker-end="url(#a)"/>
+<circle cx="744" cy="162" r="8" fill="#fff" stroke="#58a"/><text x="744" y="166" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<line x1="681" y1="203" x2="820" y2="182" stroke="#444" marker-end="url(#a)"/>
+<circle cx="751" cy="193" r="8" fill="#fff" stroke="#58a"/><text x="751" y="197" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<line x1="868" y1="170" x2="1007" y2="127" stroke="#444" marker-end="url(#a)"/>
+<circle cx="937" cy="148" r="8" fill="#fff" stroke="#58a"/><text x="937" y="152" text-anchor="middle" font-size="10" fill="#1f2328">10</text>
+<line x1="868" y1="178" x2="1003" y2="178" stroke="#444" marker-end="url(#a)"/>
+<circle cx="936" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="936" y="182" text-anchor="middle" font-size="10" fill="#1f2328">11</text>
+<path d="M1028,103 c-6,-24 36,-24 24,0" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="1064" cy="85" r="8" fill="#fff" stroke="#58a"/><text x="1064" y="89" text-anchor="middle" font-size="10" fill="#1f2328">12</text>
+<line x1="246" y1="129" x2="246" y2="156" stroke="#444" marker-end="url(#a)"/>
+<circle cx="246" cy="162" r="5" fill="#444"/>
+<circle cx="258" cy="146" r="8" fill="#fff" stroke="#58a"/><text x="258" y="150" text-anchor="middle" font-size="10" fill="#1f2328">13</text>
+<line x1="645" y1="98" x2="645" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="645" cy="131" r="5" fill="#444"/>
+<circle cx="657" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="657" y="118" text-anchor="middle" font-size="10" fill="#1f2328">14</text>
+<line x1="645" y1="160" x2="645" y2="187" stroke="#444" marker-end="url(#a)"/>
+<circle cx="645" cy="193" r="5" fill="#444"/>
+<circle cx="657" cy="176" r="8" fill="#fff" stroke="#58a"/><text x="657" y="180" text-anchor="middle" font-size="10" fill="#1f2328">15</text>
+<line x1="844" y1="129" x2="844" y2="156" stroke="#444" marker-end="url(#a)"/>
+<circle cx="844" cy="162" r="5" fill="#444"/>
+<circle cx="856" cy="146" r="8" fill="#fff" stroke="#58a"/><text x="856" y="150" text-anchor="middle" font-size="10" fill="#1f2328">16</text>
+<line x1="1040" y1="191" x2="1040" y2="218" stroke="#444" marker-end="url(#a)"/>
+<circle cx="1040" cy="224" r="5" fill="#444"/>
+<circle cx="1052" cy="208" r="8" fill="#fff" stroke="#58a"/><text x="1052" y="212" text-anchor="middle" font-size="10" fill="#1f2328">17</text>
+<line x1="1040" y1="129" x2="1040" y2="156" stroke="#444" marker-end="url(#a)"/>
+<circle cx="1040" cy="162" r="5" fill="#444"/>
+<circle cx="1052" cy="146" r="8" fill="#fff" stroke="#58a"/><text x="1052" y="150" text-anchor="middle" font-size="10" fill="#1f2328">18</text>
+<circle cx="55" cy="147" r="7" fill="#444"/>
+<rect x="216" y="103" width="60" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Hidden</text>
+<rect x="213" y="165" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Offered</text>
+<rect x="406" y="103" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="442" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Unpicked</text>
+<rect x="412" y="165" width="60" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="442" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Picked</text>
+<rect x="605" y="72" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="645" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">PlainSent</text>
+<rect x="611" y="134" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="645" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Refused</text>
+<rect x="608" y="196" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="645" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">Recorded</text>
+<rect x="811" y="103" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="844" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">NotSent</text>
+<rect x="820" y="165" width="48" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="844" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Sent</text>
+<rect x="1007" y="103" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="1040" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Applied</text>
+<rect x="1003" y="165" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="1040" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Declined</text>
+<text x="14" y="284" fill="#1f2328">1. start to Hidden: the card does not list the extension, or lists it badly</text>
+<text x="14" y="304" fill="#1f2328">2. start to Offered: the card lists it with tiers and a default</text>
+<text x="14" y="324" fill="#1f2328">3. Offered to Unpicked: the person picks nothing</text>
+<text x="14" y="344" fill="#1f2328">4. Offered to Picked: the person picks a tier the agent enforces and the role allows</text>
+<text x="14" y="364" fill="#1f2328">5. Unpicked to PlainSent: no tier named, the extension is not activated, the agent works under its default</text>
+<text x="14" y="384" fill="#1f2328">6. Picked to Refused: malformed (400), above the cap (422), not honoured by the live card (422), card unreadable (503)</text>
+<text x="14" y="404" fill="#1f2328">7. Picked to Recorded: user_message.networkTier</text>
+<text x="14" y="424" fill="#1f2328">8. Recorded to NotSent: the card at the send no longer honours it, the job fails and nothing is sent</text>
+<text x="14" y="444" fill="#1f2328">9. Recorded to Sent: header, message.extensions and metadata</text>
+<text x="14" y="464" fill="#1f2328">10. Sent to Applied: the agent echoes the tier it works under</text>
+<text x="14" y="484" fill="#1f2328">11. Sent to Declined: the agent refuses a tier it does not honour (an A2A error)</text>
+<text x="14" y="504" fill="#1f2328">12. Applied to Applied: a later message names another tier, the newest holds from the next step</text>
+<text x="14" y="524" fill="#1f2328">13. Hidden to end: no chip, plain A2A</text>
+<text x="14" y="544" fill="#1f2328">14. PlainSent to end</text>
+<text x="14" y="564" fill="#1f2328">15. Refused to end: nothing is written</text>
+<text x="14" y="584" fill="#1f2328">16. NotSent to end</text>
+<text x="14" y="604" fill="#1f2328">17. Declined to end</text>
+<text x="14" y="624" fill="#1f2328">18. Applied to end</text>
+</svg>

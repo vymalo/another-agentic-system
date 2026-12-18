@@ -11,7 +11,7 @@
   references, who coordinates: option A); the optional-extension pattern is
   [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that coordinate other agents (`adam-agent` and adam-coder first).
-  Coordination itself is the tool [`ask_agent`](thread-tools-v1/ask-agent.md#ask_agent) of `thread-tools/v1`.
+  Coordination itself is the tool [`ask_agent`](thread-tools-v1/ask-agent.md) of `thread-tools/v1`.
 
 ## Purpose
 
@@ -26,50 +26,11 @@ the web says so before the person sends. The rest of this page is for agents tha
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Web (composer), Orchestrator, Agent registry, Event log, Addressed agent (lists mentions/v1, thread-tools/v1), Mentioned agent.
-  autonumber
-  participant W as Web (composer)
-  participant O as Orchestrator
-  participant R as Agent registry
-  participant L as Event log
-  participant A as Addressed agent (lists mentions/v1, thread-tools/v1)
-  participant B as Mentioned agent
-
-  W->>O: message text + forwardedProps["vymalo.mentions"] [{agentId, label, start, end, cardUrl}]
-  O->>O: shape, labels, offsets, overlaps (400 or 422, nothing written)
-  O->>R: resolve each agentId, check the person may invoke it (422, 503)
-  O->>L: user_message {text, mentions}
-  O->>O: the job's mentioned set gains the agents
-  O->>A: message, metadata mentions/v1 {mentions: [{agentId, name, label, start, end, cardUrl}], coordinate: {tool: ask_agent}}
-  A->>A: reads the text and the references: who does what, in which order
-  A->>O: thread-tools: tools/call ask_agent {agent: "mock-researcher", message}
-  O->>B: a child task on the same thread, steps nested under the asking step
-  B-->>O: its answer
-  O-->>A: the tool result
-  A-->>O: completed, the answers combined
-```
+![Interaction: A2A extension](mentions-v1-seq-1.svg)
 
 A mention goes through these, from the composer to the agent:
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: A2A extension
-  [*] --> Chosen: the person picks an agent from the list after "@"
-  Chosen --> Dropped: the label is edited away or the text changes it: no reference at send
-  Chosen --> Sent: the message goes with start and end recomputed in the text as it is
-  Sent --> Refused: malformed (400), a bad label or offsets, an unknown or moved agent, an agent the person may not invoke (422), the registry down (503)
-  Sent --> Recorded: the reference is in user_message.mentions
-  Recorded --> PlainText: the addressed agent does not list mentions/v1: the label stays in the text
-  Recorded --> Delivered: the addressed agent lists it: metadata under the URI
-  Delivered --> Asked: the agent calls ask_agent for it (a mentioned agent only)
-  Asked --> [*]
-  Dropped --> [*]
-  Refused --> [*]
-  PlainText --> [*]
-```
+![Lifecycle: A2A extension](mentions-v1-states-2.svg)
 
 ## 1. The card
 
@@ -137,7 +98,7 @@ them, listed or not, and learns nothing of what the registry lists. An `agentId`
 the run carries when it has **no message** to put it on (an A2UI action, a cancel, an attach to a run) is checked for its shape
 (400) and ignored with a warning.
 
-The `agent.invoke` rule is also checked when the agent is asked ([`ask_agent`](thread-tools-v1/ask-agent.md#ask_agent)), because a
+The `agent.invoke` rule is also checked when the agent is asked ([`ask_agent`](thread-tools-v1/ask-agent.md)), because a
 role can change between the message and the ask.
 
 A reference that passes is stored **as sent** in the `user_message` event (`mentions`, omitted when empty), shown on the

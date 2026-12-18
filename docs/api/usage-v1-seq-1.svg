@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1214 548" width="1214" height="548" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1214" height="548" rx="6" fill="#f6f8fa"/>
+<line x1="70.4" y1="50" x2="70.4" y2="540" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="70.4" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="570.4" y1="50" x2="570.4" y2="540" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="504.0" y="8" width="132.8" height="40" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="570.4" y="25.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent (card lists</text>
+<text x="570.4" y="39.0" text-anchor="middle" fill="#1f2328" font-weight="600">usage/v1)</text>
+<line x1="862.8" y1="50" x2="862.8" y2="540" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="834.8" y="8" width="56.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="862.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Model</text>
+<line x1="1012.8" y1="50" x2="1012.8" y2="540" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="972.0" y="8" width="81.6" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1012.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Event log</text>
+<line x1="1162.8" y1="50" x2="1162.8" y2="540" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1131.6" y="8" width="62.400000000000006" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1162.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Screen</text>
+<text x="320.4" y="76" text-anchor="middle" fill="#1f2328">SendStreamingMessage (A2A-Extensions: usage/v1, steps/v1)</text>
+<line x1="70.4" y1="86" x2="568.4" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="716.5999999999999" y="104" text-anchor="middle" fill="#1f2328">call 1</text>
+<line x1="570.4" y1="114" x2="860.8" y2="114" stroke="#444" marker-end="url(#a)"/>
+<text x="716.5999999999999" y="132" text-anchor="middle" fill="#1f2328">answer + usage</text>
+<line x1="862.8" y1="142" x2="572.4" y2="142" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="160" text-anchor="middle" fill="#1f2328">working, event metadata {call c1, model, inputTokens, outputTokens,</text>
+<text x="320.4" y="178" text-anchor="middle" fill="#1f2328">contextWindow}</text>
+<line x1="570.4" y1="188" x2="72.4" y2="188" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="541.6" y="206" text-anchor="middle" fill="#1f2328">model_usage (agent, c1)</text>
+<line x1="70.4" y1="216" x2="1010.8" y2="216" stroke="#444" marker-end="url(#a)"/>
+<text x="616.6" y="234" text-anchor="middle" fill="#1f2328">CUSTOM vymalo.usage</text>
+<line x1="70.4" y1="244" x2="1160.8" y2="244" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="716.5999999999999" y="262" text-anchor="middle" fill="#1f2328">call 2, inside the sub-agent step tool:c2</text>
+<line x1="570.4" y1="272" x2="860.8" y2="272" stroke="#444" marker-end="url(#a)"/>
+<text x="716.5999999999999" y="290" text-anchor="middle" fill="#1f2328">answer + usage</text>
+<line x1="862.8" y1="300" x2="572.4" y2="300" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="318" text-anchor="middle" fill="#1f2328">working, event metadata {call c2, stepId tool:c2, ...}</text>
+<line x1="570.4" y1="328" x2="72.4" y2="328" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="541.6" y="346" text-anchor="middle" fill="#1f2328">model_usage (sub-agent tool:c2, c2)</text>
+<line x1="70.4" y1="356" x2="1010.8" y2="356" stroke="#444" marker-end="url(#a)"/>
+<text x="616.6" y="374" text-anchor="middle" fill="#1f2328">CUSTOM vymalo.usage (under the sub-agent)</text>
+<line x1="70.4" y1="384" x2="1160.8" y2="384" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="402" text-anchor="middle" fill="#1f2328">completed (no totals on the update)</text>
+<line x1="570.4" y1="412" x2="72.4" y2="412" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="430" text-anchor="middle" fill="#1f2328">GetTask</text>
+<line x1="70.4" y1="440" x2="568.4" y2="440" stroke="#444" marker-end="url(#a)"/>
+<text x="320.4" y="458" text-anchor="middle" fill="#1f2328">Task, metadata {totals: [...], sandbox?}</text>
+<line x1="570.4" y1="468" x2="72.4" y2="468" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="541.6" y="486" text-anchor="middle" fill="#1f2328">model_usage_total</text>
+<line x1="70.4" y1="496" x2="1010.8" y2="496" stroke="#444" marker-end="url(#a)"/>
+<text x="616.6" y="514" text-anchor="middle" fill="#1f2328">CUSTOM vymalo.usage_total, RUN_FINISHED usage: [...]</text>
+<line x1="70.4" y1="524" x2="1160.8" y2="524" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

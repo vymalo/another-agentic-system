@@ -40,26 +40,7 @@ from the bytes and hashes the content. It puts the file in the artifact store un
 ([ADR 0032](../architecture/09-architecture-decisions.md), decision 2). It hands back only the content's hash. The file is then read
 the way every file of a thread is read, under the same rule.
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: the rule
-  accDescr: A sequence diagram, between Browser (same origin), uploadAttachment, Artifact store, readArtifact.
-  autonumber
-  participant B as Browser (same origin)
-  participant R as uploadAttachment
-  participant S as Artifact store
-  participant F as readArtifact
-
-  B->>R: data (CBOR bytes), mediaType, filename
-  R->>R: identity, thread.write, the thread is the caller's, the size within the cap
-  R->>R: the type from the bytes and the name from the header
-  R->>S: put threads/{thread}/{sha256}
-  S-->>R: kept
-  R-->>B: {sha256, size, mediaType, filename, url}
-  B->>F: threadId, sha256
-  F->>F: artifact.read over the thread (the owner, and nobody else)
-  F-->>B: a stream of FileFrame: the head, then the pieces
-```
+![Interaction: the rule](attachments-seq-1.svg)
 
 ## The request
 
@@ -135,7 +116,7 @@ POST /rpc/procedure.readArtifact     { threadId, sha256, download? }     answers
 That procedure checks what the old route checked ([ADR 0032](../architecture/09-architecture-decisions.md), decision 8):
 `artifact.read` over the thread, which the thread's owner holds and nobody else does. Another person gets the same
 `404` as for a file that does not exist — **uploading does not widen who can read it**. The `download` argument, the
-inline types and the safe type of a file are in [`uploads-v1.md`](uploads-v1/downloads-a1.md#downloads-a1) and
+inline types and the safe type of a file are in [`uploads-v1.md`](uploads-v1/downloads.md) and
 [`chat.cstack`](../../orchestrator/schema/chat.cstack). Deleting the thread erases its prefix, this upload included (ADR 0043). A thread idle past `retention.filesDays` loses its files too, and `readArtifact` then answers `file_erased` for them ([ADR 0094](../architecture/09-architecture-decisions.md)). The key is
 per thread and content: one thread can never read another's file by its hash.
 

@@ -40,34 +40,7 @@ An agent that does not list the extension reports nothing, and the screen shows 
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Orchestrator, Agent (card lists usage/v1), Model, Event log, Screen.
-  autonumber
-  participant O as Orchestrator
-  participant A as Agent (card lists usage/v1)
-  participant M as Model
-  participant L as Event log
-  participant W as Screen
-
-  O->>A: SendStreamingMessage (A2A-Extensions: usage/v1, steps/v1)
-  A->>M: call 1
-  M-->>A: answer + usage
-  A-->>O: working, event metadata {call c1, model, inputTokens, outputTokens, contextWindow}
-  O->>L: model_usage (agent, c1)
-  O-->>W: CUSTOM vymalo.usage
-  A->>M: call 2, inside the sub-agent step tool:c2
-  M-->>A: answer + usage
-  A-->>O: working, event metadata {call c2, stepId tool:c2, ...}
-  O->>L: model_usage (sub-agent tool:c2, c2)
-  O-->>W: CUSTOM vymalo.usage (under the sub-agent)
-  A-->>O: completed (no totals on the update)
-  O->>A: GetTask
-  A-->>O: Task, metadata {totals: [...], sandbox?}
-  O->>L: model_usage_total
-  O-->>W: CUSTOM vymalo.usage_total, RUN_FINISHED usage: [...]
-```
+![Interaction: A2A extension](usage-v1-seq-1.svg)
 
 ## 1. The card
 

@@ -44,49 +44,11 @@ unchanged.
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: the questions extension
-  accDescr: A sequence diagram between the client, the orchestrator and the agent. The agent pauses with a question set, the client draws it, the person answers, the orchestrator checks the answer and sends it to the agent.
-  autonumber
-  participant C as Client (draws the steps)
-  participant O as Orchestrator
-  participant A as Agent (lists questions/v1)
-
-  O->>A: SendStreamingMessage, A2A-Extensions: questions/v1
-  A-->>O: status input-required: a text part and a data part (the set)
-  O->>O: check the set, record questions_asked
-  O-->>C: RUN_FINISHED, interrupt with the set and its responseSchema
-  C->>C: the person answers step by step, then Send
-  C->>O: run with resume {answers}
-  alt the answer breaks a rule
-    O-->>C: 422 {code}, nothing written
-  else the answer is well formed
-    O->>O: record questions_answered
-    O->>A: SendStreamingMessage: the answer data part and a text summary
-    A-->>O: working
-  end
-```
+![Interaction: the questions extension](questions-v1-seq-1.svg)
 
 A set, as a client sees it:
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: a question set
-  accDescr: The states of a question set from the moment the agent asks to the moment the agent reads the answer.
-  [*] --> Waiting: questions_asked
-  Waiting --> Waiting: a step, Back, Skip, a spike (the set stays open)
-  Waiting --> Waiting: resume refused with 422 (fix and send again)
-  Waiting --> Answered: Send, the answer is well formed
-  Waiting --> Skipped: Not now
-  Waiting --> SentBack: Dig deeper on an option
-  Waiting --> Answered: a message typed in the composer (answers as words)
-  Waiting --> Cancelled: Stop
-  Answered --> [*]: the agent reads the answers
-  Skipped --> [*]: the agent goes on without them
-  SentBack --> [*]: the agent digs, then may ask a new set
-  Cancelled --> [*]
-```
+![Lifecycle: a question set](questions-v1-states-2.svg)
 
 ## 1. The card
 

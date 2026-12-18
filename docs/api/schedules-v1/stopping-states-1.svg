@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 602 296" width="602" height="296" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Lifecycle: a schedule</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="602" height="296" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="85" x2="215" y2="85" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="85" r="8" fill="#fff" stroke="#58a"/><text x="148" y="89" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<path d="M233,72 c-6,-24 36,-24 24,0" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="269" cy="54" r="8" fill="#fff" stroke="#58a"/><text x="269" y="58" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<path d="M226,72 c-6,-40 50,-40 38,0" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="276" cy="42" r="8" fill="#fff" stroke="#58a"/><text x="276" y="46" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="275" y1="85" x2="403" y2="85" stroke="#444" marker-end="url(#a)"/>
+<circle cx="339" cy="85" r="8" fill="#fff" stroke="#58a"/><text x="339" y="89" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="245" y1="98" x2="245" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="245" cy="131" r="5" fill="#444"/>
+<circle cx="257" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="257" y="118" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="436" y1="98" x2="436" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="436" cy="131" r="5" fill="#444"/>
+<circle cx="448" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="448" y="118" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<circle cx="55" cy="85" r="7" fill="#444"/>
+<rect x="215" y="72" width="60" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="245" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Active</text>
+<rect x="403" y="72" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="436" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Stopped</text>
+<text x="14" y="160" fill="#1f2328">1. start to Active: createSchedule</text>
+<text x="14" y="180" fill="#1f2328">2. Active to Active: fired, next time armed</text>
+<text x="14" y="200" fill="#1f2328">3. Active to Active: held or refused, no stop</text>
+<text x="14" y="220" fill="#1f2328">4. Active to Stopped: key_gone, key_expired, permission_lost, person_erased</text>
+<text x="14" y="240" fill="#1f2328">5. Active to end: deleteSchedule</text>
+<text x="14" y="260" fill="#1f2328">6. Stopped to end: deleteSchedule</text>
+</svg>

@@ -42,45 +42,11 @@ asking for German.
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Person, Web (interface in fr-FR), Orchestrator, Event log, Agent (card lists locale/v1).
-  autonumber
-  actor P as Person
-  participant W as Web (interface in fr-FR)
-  participant O as Orchestrator
-  participant L as Event log
-  participant A as Agent (card lists locale/v1)
-
-  W->>O: POST run, forwardedProps["vymalo.locale"] = "fr-FR"
-  O->>O: is it a BCP 47 tag? (400, nothing written)
-  O->>A: read the card (live, for this call)
-  A-->>O: capabilities.extensions: locale/v1, params {locale: "en-GB"}
-  O->>L: user_message {text, locale: "fr-FR"} — recorded, never shown
-  O->>A: SendStreamingMessage, A2A-Extensions: locale/v1, metadata {locale: "fr-FR"}
-  A-->>O: the answer, in French, because the person wrote French
-  O-->>W: the frames, with no locale in any of them
-```
+![Interaction: A2A extension](locale-v1-seq-1.svg)
 
 One message's hint goes through these states:
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: A2A extension
-  [*] --> Unnamed: the run names no locale
-  [*] --> Refused: the run names something that is not a tag (400, nothing written)
-  [*] --> Named: the run names a well-formed tag
-  Named --> PlainSent: the card does not list locale/v1, or lists it badly
-  Named --> Sent: the card lists it, the URI activated, the tag in the metadata
-  Unnamed --> PlainSent
-  Sent --> Applied: the agent answers in the hint's language
-  Sent --> Declined: the agent cannot write it, and says so in words
-  PlainSent --> [*]
-  Refused --> [*]
-  Applied --> [*]
-  Declined --> [*]
-```
+![Lifecycle: A2A extension](locale-v1-states-2.svg)
 
 ## 1. The card
 

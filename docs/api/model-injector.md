@@ -71,41 +71,7 @@ by what they spend inside the balance's cache TTL (below) until settlement books
 
 ## What is checked, in order
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: what is checked, in order
-  accDescr: A sequence diagram, between agent pod, injector Gateway (Agent Router), Authorino (ext-auth), broker, internal listener, ledger, budget read, Envoy Lua filter (balance), model endpoint.
-  participant A as agent pod
-  participant G as injector Gateway (Agent Router)
-  participant Z as Authorino (ext-auth)
-  participant B as broker, internal listener
-  participant L as ledger, budget read
-  participant X as Envoy Lua filter (balance)
-  participant M as model endpoint
-  A->>G: POST /v1/chat/completions, Authorization: its SA token, X-Run-Id: r
-  G->>Z: ext_authz gRPC, every request header
-  Z->>Z: TokenReview(bearer) against injector.authorino.audiences
-  alt token not accepted
-    Z-->>G: 401, no response headers
-  else accepted
-    Z->>B: GET /internal/runs/r/lease, the injector's own token
-    B-->>Z: 200 {token, accountId, expiresAt} or 401/404/410
-    Z->>L: GET /budget/v1/remaining?account_id=<accountId>, the injector's own secret
-    L-->>Z: 200 {remaining_micros, period, next_reset_at} or 401/400/503
-    Z->>Z: run id, lease.token, lease.accountId non-empty, remaining_micros readable
-    alt any check fails
-      Z-->>G: 403, no response headers
-    else all pass
-      Z-->>G: ok_response Authorization: Bearer token, x-account-id, x-budget-remaining
-      G->>X: the request, one of each header
-      alt remaining_micros <= 0
-        X-->>G: 402 {"error":"model_locked"}
-      else credit left
-        X->>M: the request without x-budget-remaining
-      end
-    end
-  end
-```
+![Interaction: what is checked, in order](model-injector-seq-1.svg)
 
 1. **Authentication.** The presented bearer is the calling pod's projected service-account token; a `TokenReview` must
    accept it for one of the configured audiences. Failure is `401` at the authorizer. The broker is not asked and the

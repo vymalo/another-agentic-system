@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1175 380" width="1175" height="380" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1175" height="380" rx="6" fill="#f6f8fa"/>
+<line x1="99.2" y1="50" x2="99.2" y2="372" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="158.4" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="99.2" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator (worker)</text>
+<line x1="532.4000000000001" y1="50" x2="532.4000000000001" y2="372" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="446.80000000000007" y="8" width="171.20000000000002" height="40" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="532.4000000000001" y="25.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent (card lists text-</text>
+<text x="532.4000000000001" y="39.0" text-anchor="middle" fill="#1f2328" font-weight="600">stream/v1)</text>
+<line x1="781.0000000000001" y1="50" x2="781.0000000000001" y2="372" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="740.2000000000002" y="8" width="81.6" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="781.0000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Event log</text>
+<line x1="1067.0" y1="50" x2="1067.0" y2="372" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="978.2" y="8" width="177.60000000000002" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1067.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Other replicas (viewers)</text>
+<text x="315.80000000000007" y="76" text-anchor="middle" fill="#1f2328">message (A2A-Extensions: text-stream/v1)</text>
+<line x1="99.2" y1="86" x2="530.4000000000001" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="315.80000000000007" y="104" text-anchor="middle" fill="#1f2328">artifact chunk S, offset 0, "Fib" (append false)</text>
+<line x1="532.4000000000001" y1="114" x2="101.2" y2="114" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="583.1" y="132" text-anchor="middle" fill="#1f2328">live piece S @0 (never stored)</text>
+<line x1="99.2" y1="142" x2="1065.0" y2="142" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="315.80000000000007" y="160" text-anchor="middle" fill="#1f2328">artifact chunk S, offset 3, "onacci " (append true)</text>
+<line x1="532.4000000000001" y1="170" x2="101.2" y2="170" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="583.1" y="188" text-anchor="middle" fill="#1f2328">live piece S @3</text>
+<line x1="99.2" y1="198" x2="1065.0" y2="198" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="315.80000000000007" y="216" text-anchor="middle" fill="#1f2328">artifact chunk S, offset 10, "in Rust." (lastChunk)</text>
+<line x1="532.4000000000001" y1="226" x2="101.2" y2="226" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="583.1" y="244" text-anchor="middle" fill="#1f2328">live piece S @10, the last</text>
+<line x1="99.2" y1="254" x2="1065.0" y2="254" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="315.80000000000007" y="272" text-anchor="middle" fill="#1f2328">completed, message "Fibonacci in Rust." + metadata {streamId S}</text>
+<line x1="532.4000000000001" y1="282" x2="101.2" y2="282" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="440.1000000000001" y="300" text-anchor="middle" fill="#1f2328">agent_message S "Fibonacci in Rust." (final), then agent_status</text>
+<text x="440.1000000000001" y="318" text-anchor="middle" fill="#1f2328">completed</text>
+<line x1="99.2" y1="328" x2="779.0000000000001" y2="328" stroke="#444" marker-end="url(#a)"/>
+<text x="924.0" y="346" text-anchor="middle" fill="#1f2328">the log's message completes the live one</text>
+<line x1="781.0000000000001" y1="356" x2="1065.0" y2="356" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

@@ -37,42 +37,11 @@ Facts about A2A are marked *verified* (with a date and a source) or *unverified*
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Orchestrator (worker), Agent (card lists text-stream/v1), Event log, Other replicas (viewers).
-  autonumber
-  participant O as Orchestrator (worker)
-  participant A as Agent (card lists text-stream/v1)
-  participant L as Event log
-  participant R as Other replicas (viewers)
-
-  O->>A: message (A2A-Extensions: text-stream/v1)
-  A-->>O: artifact chunk S, offset 0, "Fib" (append false)
-  O-->>R: live piece S @0 (never stored)
-  A-->>O: artifact chunk S, offset 3, "onacci " (append true)
-  O-->>R: live piece S @3
-  A-->>O: artifact chunk S, offset 10, "in Rust." (lastChunk)
-  O-->>R: live piece S @10, the last
-  A-->>O: completed, message "Fibonacci in Rust." + metadata {streamId S}
-  O->>L: agent_message S "Fibonacci in Rust." (final), then agent_status completed
-  L-->>R: the log's message completes the live one
-```
+![Interaction: A2A extension](text-stream-v1-seq-1.svg)
 
 A stream is in one of these, and the whole text is what ends it:
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: A2A extension
-  [*] --> Streaming: first chunk (offset 0)
-  Streaming --> Streaming: another chunk
-  Streaming --> Ended: lastChunk: true
-  Ended --> Persisted: a status message with {streamId} states the whole text
-  Streaming --> Persisted: the status arrives before the last chunk
-  Streaming --> Abandoned: lastChunk with abandoned: true (the generation failed)
-  Persisted --> [*]: one agent_message in the log
-  Abandoned --> [*]: nothing is logged for the stream
-```
+![Lifecycle: A2A extension](text-stream-v1-states-2.svg)
 
 ## 1. The card
 
@@ -172,7 +141,7 @@ An agent therefore chooses the status each stream is stated on with some care: t
 `working` status, the reply that ends the turn on the status that ends it. A screen shows the answer in the
 conversation and the working text with the steps ([`agui.md`](agui/the-agent-s-words/outbound-log-event--ag-ui-continued.md#the-agents-words)).
 
-An agent that lists `thread-tools/v1` can also announce its answer with the [`turn_output`](thread-tools-v1/the-tools.md#turn_output)
+An agent that lists `thread-tools/v1` can also announce its answer with the [`turn_output`](thread-tools-v1/turn-output.md)
 tool. From then on the orchestrator writes **everything else the agent says in that turn as `working`**, whatever status
 the stream was stated on, including the words of the status that ends the turn (they are kept, as working text), and does
 not say the same words twice: an agent whose `completed` states the answer it announced is read once.

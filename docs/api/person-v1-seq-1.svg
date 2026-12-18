@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1012 346" width="1012" height="346" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Identity: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1012" height="346" rx="6" fill="#f6f8fa"/>
+<line x1="70.4" y1="50" x2="70.4" y2="338" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="70.4" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="503.6" y1="50" x2="503.6" y2="338" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="437.20000000000005" y="8" width="132.8" height="40" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="503.6" y="25.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent (card lists</text>
+<text x="503.6" y="39.0" text-anchor="middle" fill="#1f2328" font-weight="600">identity/v1)</text>
+<line x1="757.6" y1="50" x2="757.6" y2="338" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="662.4" y="8" width="190.4" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="757.6" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">GET /identity/v1/jwks.json</text>
+<text x="287.0" y="76" text-anchor="middle" fill="#1f2328">read the card (live, for this call)</text>
+<line x1="70.4" y1="86" x2="501.6" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="287.0" y="104" text-anchor="middle" fill="#1f2328">capabilities.extensions: identity/v1, params {claims: [github]}</text>
+<line x1="503.6" y1="114" x2="72.4" y2="114" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<path d="M70.4,152 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="102.4" y="154" fill="#1f2328">derive the pseudonym, build the claims,</text>
+<text x="102.4" y="168" fill="#1f2328">sign with the current key</text>
+<text x="287.0" y="194" text-anchor="middle" fill="#1f2328">SendMessage, A2A-Extensions: identity/v1, metadata {assertion}</text>
+<line x1="70.4" y1="204" x2="501.6" y2="204" stroke="#444" marker-end="url(#a)"/>
+<text x="630.6" y="222" text-anchor="middle" fill="#1f2328">fetch the keys (cached for minutes)</text>
+<line x1="503.6" y1="232" x2="755.6" y2="232" stroke="#444" marker-end="url(#a)"/>
+<text x="630.6" y="250" text-anchor="middle" fill="#1f2328">the public keys, by kid</text>
+<line x1="757.6" y1="260" x2="505.6" y2="260" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<path d="M503.6,298 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="535.6" y="300" fill="#1f2328">check typ, alg, kid, signature, iss,</text>
+<text x="535.6" y="314" fill="#1f2328">aud, time, jti</text>
+</svg>

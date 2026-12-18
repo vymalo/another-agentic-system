@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 817 540" width="817" height="540" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Lifecycle: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="817" height="540" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="138" x2="213" y2="96" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="117" r="8" fill="#fff" stroke="#58a"/><text x="148" y="121" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<line x1="82" y1="147" x2="213" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="148" y="151" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<line x1="82" y1="156" x2="219" y2="200" stroke="#444" marker-end="url(#a)"/>
+<circle cx="151" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="151" y="182" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="273" y1="196" x2="418" y2="129" stroke="#444" marker-end="url(#a)"/>
+<circle cx="346" cy="163" r="8" fill="#fff" stroke="#58a"/><text x="346" y="167" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="273" y1="205" x2="422" y2="182" stroke="#444" marker-end="url(#a)"/>
+<circle cx="348" cy="193" r="8" fill="#fff" stroke="#58a"/><text x="348" y="197" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="280" y1="90" x2="406" y2="110" stroke="#444" marker-end="url(#a)"/>
+<circle cx="343" cy="100" r="8" fill="#fff" stroke="#58a"/><text x="343" y="104" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<line x1="470" y1="171" x2="615" y2="126" stroke="#444" marker-end="url(#a)"/>
+<circle cx="542" cy="148" r="8" fill="#fff" stroke="#58a"/><text x="542" y="152" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<line x1="470" y1="178" x2="611" y2="178" stroke="#444" marker-end="url(#a)"/>
+<circle cx="540" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="540" y="182" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<line x1="446" y1="129" x2="446" y2="156" stroke="#444" marker-end="url(#a)"/>
+<circle cx="446" cy="162" r="5" fill="#444"/>
+<circle cx="458" cy="146" r="8" fill="#fff" stroke="#58a"/><text x="458" y="150" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<line x1="246" y1="160" x2="246" y2="187" stroke="#444" marker-end="url(#a)"/>
+<circle cx="246" cy="193" r="5" fill="#444"/>
+<circle cx="258" cy="176" r="8" fill="#fff" stroke="#58a"/><text x="258" y="180" text-anchor="middle" font-size="10" fill="#1f2328">10</text>
+<line x1="648" y1="129" x2="648" y2="156" stroke="#444" marker-end="url(#a)"/>
+<circle cx="648" cy="162" r="5" fill="#444"/>
+<circle cx="660" cy="146" r="8" fill="#fff" stroke="#58a"/><text x="660" y="150" text-anchor="middle" font-size="10" fill="#1f2328">11</text>
+<line x1="648" y1="191" x2="648" y2="218" stroke="#444" marker-end="url(#a)"/>
+<circle cx="648" cy="224" r="5" fill="#444"/>
+<circle cx="660" cy="208" r="8" fill="#fff" stroke="#58a"/><text x="660" y="212" text-anchor="middle" font-size="10" fill="#1f2328">12</text>
+<circle cx="55" cy="147" r="7" fill="#444"/>
+<rect x="213" y="72" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Unnamed</text>
+<rect x="213" y="134" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Refused</text>
+<rect x="219" y="196" width="54" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">Named</text>
+<rect x="406" y="103" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="446" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">PlainSent</text>
+<rect x="422" y="165" width="48" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="446" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Sent</text>
+<rect x="615" y="103" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="648" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Applied</text>
+<rect x="611" y="165" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="648" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Declined</text>
+<text x="14" y="284" fill="#1f2328">1. start to Unnamed: the run names no locale</text>
+<text x="14" y="304" fill="#1f2328">2. start to Refused: the run names something that is not a tag (400, nothing written)</text>
+<text x="14" y="324" fill="#1f2328">3. start to Named: the run names a well-formed tag</text>
+<text x="14" y="344" fill="#1f2328">4. Named to PlainSent: the card does not list locale/v1, or lists it badly</text>
+<text x="14" y="364" fill="#1f2328">5. Named to Sent: the card lists it, the URI activated, the tag in the metadata</text>
+<text x="14" y="384" fill="#1f2328">6. Unnamed to PlainSent</text>
+<text x="14" y="404" fill="#1f2328">7. Sent to Applied: the agent answers in the hint's language</text>
+<text x="14" y="424" fill="#1f2328">8. Sent to Declined: the agent cannot write it, and says so in words</text>
+<text x="14" y="444" fill="#1f2328">9. PlainSent to end</text>
+<text x="14" y="464" fill="#1f2328">10. Refused to end</text>
+<text x="14" y="484" fill="#1f2328">11. Applied to end</text>
+<text x="14" y="504" fill="#1f2328">12. Declined to end</text>
+</svg>

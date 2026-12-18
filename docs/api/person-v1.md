@@ -3,7 +3,7 @@
 - **URI:** `https://agents.vymalo.com/a2a/extensions/identity/v1`
 - **Status:** ⚠️ partial · accepted 2026-11-24 ([ADR 0064](../architecture/09-architecture-decisions.md)). **Slice 2 of 4 is built:** the signed assertion, the keys at `GET /identity/v1/jwks.json`, the `person` section of the configuration, and the send. **The first part of slice 3 is built:** the account store, the GitHub adapter and the procedures that link an account (the [`links`](config/links.md) section). A deployment that sets `links` and names an agent with `claims: [github]` now sends `links.github`. **The last slice is built (2026-12-14):** [the lease of the person's GitHub token](person-v1/the-lease.md) and the lease key of each agent. **Not built yet:** the coder's side of ADR 0072, which redeems it.
 - **Defined by:** the orchestrator. **Used by:** agents that must know who the person is, the coder first.
-- **Not the `person` member of [`thread-tools/v1`](thread-tools-v1/the-message.md#the-person-member).** That member is what the person said in the thread. This extension is who the person is.
+- **Not the `person` member of [`thread-tools/v1`](thread-tools-v1/person-member.md).** That member is what the person said in the thread. This extension is who the person is.
 
 ## Purpose
 
@@ -34,23 +34,7 @@ The orchestrator sends the assertion only when the URI matches exactly and the p
 
 The orchestrator adds the URI to `A2A-Extensions` and puts the assertion in the message metadata under the URI, as an object. `assertion` is the token. `expiresAt` is its end as a UTC timestamp. Nothing about the person goes in the text.
 
-```mermaid
-sequenceDiagram
-  accTitle: Identity: A2A extension
-  accDescr: A sequence diagram between Orchestrator, Agent and the keys route. The orchestrator reads the card, signs an assertion, sends it, and the agent verifies it against the published keys.
-  autonumber
-  participant O as Orchestrator
-  participant A as Agent (card lists identity/v1)
-  participant K as GET /identity/v1/jwks.json
-
-  O->>A: read the card (live, for this call)
-  A-->>O: capabilities.extensions: identity/v1, params {claims: [github]}
-  O->>O: derive the pseudonym, build the claims, sign with the current key
-  O->>A: SendMessage, A2A-Extensions: identity/v1, metadata {assertion}
-  A->>K: fetch the keys (cached for minutes)
-  K-->>A: the public keys, by kid
-  A->>A: check typ, alg, kid, signature, iss, aud, time, jti
-```
+![Identity: A2A extension](person-v1-seq-1.svg)
 
 ## The assertion
 

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1192 456" width="1192" height="456" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: the questions extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1192" height="456" rx="6" fill="#f6f8fa"/>
+<line x1="108.80000000000001" y1="50" x2="108.80000000000001" y2="448" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="177.60000000000002" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="108.80000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Client (draws the steps)</text>
+<line x1="516.4000000000001" y1="50" x2="516.4000000000001" y2="448" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="466.0000000000001" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="516.4000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="936.8000000000002" y1="50" x2="936.8000000000002" y2="448" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="841.6000000000001" y="8" width="190.4" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="936.8000000000002" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent (lists questions/v1)</text>
+<text x="726.6000000000001" y="76" text-anchor="middle" fill="#1f2328">SendStreamingMessage, A2A-Extensions: questions/v1</text>
+<line x1="516.4000000000001" y1="86" x2="934.8000000000002" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="726.6000000000001" y="104" text-anchor="middle" fill="#1f2328">status input-required: a text part and a data part (the set)</text>
+<line x1="936.8000000000002" y1="114" x2="518.4000000000001" y2="114" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<path d="M516.4000000000001,134 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="548.4000000000001" y="136" fill="#1f2328">check the set, record questions_asked</text>
+<text x="312.6" y="176" text-anchor="middle" fill="#1f2328">RUN_FINISHED, interrupt with the set and its responseSchema</text>
+<line x1="516.4000000000001" y1="186" x2="110.80000000000001" y2="186" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<path d="M108.80000000000001,224 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="140.8" y="226" fill="#1f2328">the person answers step by step, then</text>
+<text x="140.8" y="240" fill="#1f2328">Send</text>
+<text x="312.6" y="266" text-anchor="middle" fill="#1f2328">run with resume {answers}</text>
+<line x1="108.80000000000001" y1="276" x2="514.4000000000001" y2="276" stroke="#444" marker-end="url(#a)"/>
+<line x1="14" y1="290" x2="1178" y2="290" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="287" fill="#57606a" font-style="italic">alt: the answer breaks a rule</text>
+<text x="312.6" y="308" text-anchor="middle" fill="#1f2328">422 {code}, nothing written</text>
+<line x1="516.4000000000001" y1="318" x2="110.80000000000001" y2="318" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="332" x2="1178" y2="332" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="329" fill="#57606a" font-style="italic">else: the answer is well formed</text>
+<path d="M516.4000000000001,352 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="548.4000000000001" y="354" fill="#1f2328">record questions_answered</text>
+<text x="726.6000000000001" y="394" text-anchor="middle" fill="#1f2328">SendStreamingMessage: the answer data part and a text summary</text>
+<line x1="516.4000000000001" y1="404" x2="934.8000000000002" y2="404" stroke="#444" marker-end="url(#a)"/>
+<text x="726.6000000000001" y="422" text-anchor="middle" fill="#1f2328">working</text>
+<line x1="936.8000000000002" y1="432" x2="518.4000000000001" y2="432" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

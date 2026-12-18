@@ -38,53 +38,11 @@ Facts about A2A are marked *verified* (with a date and a source) or *unverified*
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Orchestrator, Agent (card lists steps/v1), Sub-agent (OpenCode), Event log, Screen.
-  autonumber
-  participant O as Orchestrator
-  participant A as Agent (card lists steps/v1)
-  participant S as Sub-agent (OpenCode)
-  participant L as Event log
-  participant W as Screen
-
-  O->>A: message (A2A-Extensions: steps/v1)
-  A-->>O: working, message "OpenCode" + metadata {id tool:c2, kind subagent, state running}
-  O->>L: agent_step start, path []
-  O-->>W: SUBAGENT_STARTED OpenCode + vymalo.step activity
-  A->>S: delegate
-  S-->>A: command npm test
-  A-->>O: working, message "npm test" + metadata {id acp:c2:1, parentId tool:c2, kind command, running}
-  O->>L: agent_step start, path [tool:c2]
-  O-->>W: vymalo.step activity, under the sub-agent
-  S-->>A: 1 test failed
-  A-->>O: working, metadata {id acp:c2:1, state failed, detail "1 failed"}
-  O->>L: agent_step end (failed), path [tool:c2]
-  A-->>O: working, metadata {id tool:c2, state completed}
-  O->>L: agent_step end, path []
-  O-->>W: SUBAGENT_FINISHED
-  A-->>O: completed "Done."
-```
+![Interaction: A2A extension](steps-v1-seq-1.svg)
 
 A step is one of these, and a report moves it between them:
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: A2A extension
-  [*] --> Running: first report (running or waiting): start
-  Running --> Running: report: update, at most 4 are logged
-  Running --> Waiting: report waiting: an update
-  Waiting --> Running: report running: an update
-  Running --> Ended: completed, failed or canceled: end
-  Waiting --> Ended: completed, failed or canceled: end
-  Ended --> Running: a report after the end starts it again (a retry)
-  Running --> Closed: the task ends first: closed by the orchestrator, no event
-  Waiting --> Closed: the task ends first: closed by the orchestrator, no event
-  [*] --> Ended: first report already an end: one event
-  Ended --> [*]
-  Closed --> [*]
-```
+![Lifecycle: A2A extension](steps-v1-states-2.svg)
 
 ## 1. The card
 

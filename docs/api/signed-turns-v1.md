@@ -23,53 +23,9 @@ agent that does not list the extension is a plain A2A agent and works as before.
 
 ## Who does what
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: who does what
-  accDescr: A sequence diagram, between Orchestrator, Agent (adam).
-  autonumber
-  participant O as Orchestrator
-  participant A as Agent (adam)
-  O->>A: read the card (live)
-  A-->>O: signed-turns/v1 listed, params with the turn key set
-  O->>A: message, URI in A2A-Extensions and message.extensions
-  A->>A: work the task, sign each turn at commit
-  A-->>O: the task, its agent message with metadata[URI] holding the rows
-  O->>O: verify each row against the card's key set and compare it with the message and steps
-  alt every row verifies
-    O->>O: store the rows with the message
-  else a row fails
-    O->>O: refuse the rows, log the reason, mark the message unverified
-  end
-  Note over O,A: later, a fork of the thread
-  O->>A: first message of the fork, URI activated, metadata[URI] holding one run's rows cut at the fork point
-  A->>A: verify under the source run, sign again under the new run
-  A-->>O: the new task, new rows
-```
+![Interaction: who does what](signed-turns-v1-seq-1.svg)
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: who does what
-  accDescr: A state diagram with 12 states: Unlisted, Listed, Plain, Activated, Received, NoRows, Verified, Unverified, Refused, Stored, SentBack, Continued.
-  [*] --> Unlisted: the card lists no signed-turns/v1
-  [*] --> Listed: the card lists it, params well formed
-  Unlisted --> Plain: plain A2A, no activation, no rows
-  Listed --> Activated: the URI is sent with a message
-  Activated --> Received: the task's agent message carries rows
-  Activated --> NoRows: the agent sent none
-  Received --> Verified: every row passes and matches the message and steps
-  Received --> Unverified: rows pass but the text or a step differs
-  Received --> Refused: a row fails, reason logged
-  Verified --> Stored: kept with the message, never in a frame
-  Stored --> SentBack: a fork carries the rows up to its point
-  SentBack --> Continued: adam verifies and signs again under the new run
-  SentBack --> Plain: adam refuses with -32602, the fork continues as text
-  Refused --> Unverified: the message and its steps are shown as unverified
-  Unverified --> Plain
-  NoRows --> Unverified: the agent listed the URI and sent none
-  Plain --> [*]
-  Continued --> [*]
-```
+![Lifecycle: who does what](signed-turns-v1-states-2.svg)
 
 ## The card
 

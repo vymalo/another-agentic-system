@@ -39,52 +39,11 @@ An agent whose card does not list the extension is unchanged, and so is a client
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Person, Web (composer), Orchestrator, Event log, Agent (card lists commands/v1).
-  autonumber
-  actor P as Person
-  participant W as Web (composer)
-  participant O as Orchestrator
-  participant L as Event log
-  participant A as Agent (card lists commands/v1)
-
-  W->>O: capabilities of the agent
-  O->>A: read the card (live, never cached)
-  A-->>O: commands/v1 with the commands it serves
-  O-->>W: the list, under the extension's URI
-  W->>W: the slash menu lists them, nothing is sent yet
-  P->>W: picks review and types the arguments
-  W->>W: inserts /review and the arguments
-  P->>W: sends
-  W->>O: POST run, the message's text as typed
-  O->>L: user_message with the text
-  O->>A: SendStreamingMessage, no activation of commands/v1
-  A->>A: reads /review, expands its own template
-  A-->>O: the answer the template asked for
-  O->>L: agent_message
-```
+![Interaction: A2A extension](commands-v1-seq-1.svg)
 
 One message, as the agent reads it:
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: A2A extension
-  [*] --> Plain: the text does not begin with a name the agent serves
-  [*] --> Invoked: "/name" at the start, or metadata[URI].command with the extension activated
-  [*] --> Literal: "//name" for a name the agent serves
-  Literal --> Stored: "/name", one slash dropped, nothing expanded
-  Invoked --> Expanded: the agent substitutes $ARGUMENTS, $1 to $9 and $$
-  Invoked --> Refused: a name it does not serve, arguments over 4 KiB, an expansion over 32 KiB or blank (invalid params)
-  Invoked --> Unavailable: a remote command whose source cannot be asked (unavailable, not invalid params)
-  Invoked --> Plain: a message carrying a form's answer is never a command
-  Expanded --> Stored: the expanded text is the message the agent works on
-  Plain --> Stored
-  Refused --> [*]: nothing is written
-  Unavailable --> [*]: nothing is written
-  Stored --> [*]
-```
+![Lifecycle: A2A extension](commands-v1-states-2.svg)
 
 ## 1. The card
 

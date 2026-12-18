@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1074 566" width="1074" height="566" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1074" height="566" rx="6" fill="#f6f8fa"/>
+<line x1="70.4" y1="50" x2="70.4" y2="558" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="70.4" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="570.4" y1="50" x2="570.4" y2="558" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="504.0" y="8" width="132.8" height="40" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="570.4" y="25.0" text-anchor="middle" fill="#1f2328" font-weight="600">Agent (card lists</text>
+<text x="570.4" y="39.0" text-anchor="middle" fill="#1f2328" font-weight="600">steps/v1)</text>
+<line x1="722.8" y1="50" x2="722.8" y2="558" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="646.8" y="8" width="152.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="722.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Sub-agent (OpenCode)</text>
+<line x1="872.8" y1="50" x2="872.8" y2="558" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="832.0" y="8" width="81.6" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="872.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Event log</text>
+<line x1="1022.8" y1="50" x2="1022.8" y2="558" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="991.5999999999999" y="8" width="62.400000000000006" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1022.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Screen</text>
+<text x="320.4" y="76" text-anchor="middle" fill="#1f2328">message (A2A-Extensions: steps/v1)</text>
+<line x1="70.4" y1="86" x2="568.4" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="320.4" y="104" text-anchor="middle" fill="#1f2328">working, message "OpenCode" + metadata {id tool:c2, kind subagent, state</text>
+<text x="320.4" y="122" text-anchor="middle" fill="#1f2328">running}</text>
+<line x1="570.4" y1="132" x2="72.4" y2="132" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="471.59999999999997" y="150" text-anchor="middle" fill="#1f2328">agent_step start, path []</text>
+<line x1="70.4" y1="160" x2="870.8" y2="160" stroke="#444" marker-end="url(#a)"/>
+<text x="546.6" y="178" text-anchor="middle" fill="#1f2328">SUBAGENT_STARTED OpenCode + vymalo.step activity</text>
+<line x1="70.4" y1="188" x2="1020.8" y2="188" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="646.5999999999999" y="206" text-anchor="middle" fill="#1f2328">delegate</text>
+<line x1="570.4" y1="216" x2="720.8" y2="216" stroke="#444" marker-end="url(#a)"/>
+<text x="646.5999999999999" y="234" text-anchor="middle" fill="#1f2328">command npm test</text>
+<line x1="722.8" y1="244" x2="572.4" y2="244" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="262" text-anchor="middle" fill="#1f2328">working, message "npm test" + metadata {id acp:c2:1, parentId tool:c2,</text>
+<text x="320.4" y="280" text-anchor="middle" fill="#1f2328">kind command, running}</text>
+<line x1="570.4" y1="290" x2="72.4" y2="290" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="471.59999999999997" y="308" text-anchor="middle" fill="#1f2328">agent_step start, path [tool:c2]</text>
+<line x1="70.4" y1="318" x2="870.8" y2="318" stroke="#444" marker-end="url(#a)"/>
+<text x="546.6" y="336" text-anchor="middle" fill="#1f2328">vymalo.step activity, under the sub-agent</text>
+<line x1="70.4" y1="346" x2="1020.8" y2="346" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="646.5999999999999" y="364" text-anchor="middle" fill="#1f2328">1 test failed</text>
+<line x1="722.8" y1="374" x2="572.4" y2="374" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="392" text-anchor="middle" fill="#1f2328">working, metadata {id acp:c2:1, state failed, detail "1 failed"}</text>
+<line x1="570.4" y1="402" x2="72.4" y2="402" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="471.59999999999997" y="420" text-anchor="middle" fill="#1f2328">agent_step end (failed), path [tool:c2]</text>
+<line x1="70.4" y1="430" x2="870.8" y2="430" stroke="#444" marker-end="url(#a)"/>
+<text x="320.4" y="448" text-anchor="middle" fill="#1f2328">working, metadata {id tool:c2, state completed}</text>
+<line x1="570.4" y1="458" x2="72.4" y2="458" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="471.59999999999997" y="476" text-anchor="middle" fill="#1f2328">agent_step end, path []</text>
+<line x1="70.4" y1="486" x2="870.8" y2="486" stroke="#444" marker-end="url(#a)"/>
+<text x="546.6" y="504" text-anchor="middle" fill="#1f2328">SUBAGENT_FINISHED</text>
+<line x1="70.4" y1="514" x2="1020.8" y2="514" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="320.4" y="532" text-anchor="middle" fill="#1f2328">completed "Done."</text>
+<line x1="570.4" y1="542" x2="72.4" y2="542" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

@@ -33,56 +33,9 @@ An agent whose card does not list the extension is unchanged: the same request a
 
 ## The flow
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: A2A extension
-  accDescr: A sequence diagram, between Person, Web (composer), Orchestrator, Event log, Agent (card lists network-tier/v1).
-  autonumber
-  actor P as Person
-  participant W as Web (composer)
-  participant O as Orchestrator
-  participant L as Event log
-  participant A as Agent (card lists network-tier/v1)
+![Interaction: A2A extension](network-tier-v1-seq-1.svg)
 
-  W->>O: capabilities of the agent, and GET /api/me
-  O->>A: read the card (live)
-  O-->>W: custom[network-tier/v1] {tiers, default}, maxNetworkTier of the person's roles
-  P->>W: picks offline, writes a message
-  W->>O: POST run, forwardedProps["vymalo.networkTier"] = "offline"
-  O->>O: shape (400), role cap (422)
-  O->>A: read the card (live), is offline honoured? (422, 503)
-  O->>L: user_message {text, networkTier: offline}
-  O->>A: read the card again at the send
-  O->>A: SendStreamingMessage, A2A-Extensions: network-tier/v1, metadata {tier: offline}
-  A-->>O: Task working, metadata {tier: offline}
-  O->>L: agent_status working {networkTier: offline}
-  A->>A: what it runs reaches only its own channels
-  A-->>O: completed, and "installing the crate needs allow-list"
-```
-
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: A2A extension
-  accDescr: A state diagram with 11 states: Hidden, Offered, Unpicked, Picked, PlainSent, Refused, Recorded, NotSent, Sent, Applied, Declined.
-  [*] --> Hidden: the card does not list the extension, or lists it badly
-  [*] --> Offered: the card lists it with tiers and a default
-  Offered --> Unpicked: the person picks nothing
-  Offered --> Picked: the person picks a tier the agent enforces and the role allows
-  Unpicked --> PlainSent: no tier named, the extension is not activated, the agent works under its default
-  Picked --> Refused: malformed (400), above the cap (422), not honoured by the live card (422), card unreadable (503)
-  Picked --> Recorded: user_message.networkTier
-  Recorded --> NotSent: the card at the send no longer honours it, the job fails and nothing is sent
-  Recorded --> Sent: header, message.extensions and metadata
-  Sent --> Applied: the agent echoes the tier it works under
-  Sent --> Declined: the agent refuses a tier it does not honour (an A2A error)
-  Applied --> Applied: a later message names another tier, the newest holds from the next step
-  Hidden --> [*]: no chip, plain A2A
-  PlainSent --> [*]
-  Refused --> [*]: nothing is written
-  NotSent --> [*]
-  Declined --> [*]
-  Applied --> [*]
-```
+![Lifecycle: A2A extension](network-tier-v1-states-2.svg)
 
 ## 1. The card
 

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1197 478" width="1197" height="478" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Lifecycle: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1197" height="478" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="116" x2="215" y2="116" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="116" r="8" fill="#fff" stroke="#58a"/><text x="148" y="120" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<line x1="275" y1="111" x2="403" y2="90" stroke="#444" marker-end="url(#a)"/>
+<circle cx="339" cy="101" r="8" fill="#fff" stroke="#58a"/><text x="339" y="105" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<line x1="275" y1="121" x2="412" y2="143" stroke="#444" marker-end="url(#a)"/>
+<circle cx="344" cy="132" r="8" fill="#fff" stroke="#58a"/><text x="344" y="136" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="460" y1="139" x2="599" y2="96" stroke="#444" marker-end="url(#a)"/>
+<circle cx="530" cy="117" r="8" fill="#fff" stroke="#58a"/><text x="530" y="121" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="460" y1="147" x2="596" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="528" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="528" y="151" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="669" y1="136" x2="795" y2="97" stroke="#444" marker-end="url(#a)"/>
+<circle cx="732" cy="116" r="8" fill="#fff" stroke="#58a"/><text x="732" y="120" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<line x1="669" y1="147" x2="795" y2="147" stroke="#444" marker-end="url(#a)"/>
+<circle cx="732" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="732" y="151" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<line x1="875" y1="141" x2="1006" y2="120" stroke="#444" marker-end="url(#a)"/>
+<circle cx="940" cy="130" r="8" fill="#fff" stroke="#58a"/><text x="940" y="134" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<line x1="1033" y1="129" x2="1033" y2="156" stroke="#444" marker-end="url(#a)"/>
+<circle cx="1033" cy="162" r="5" fill="#444"/>
+<circle cx="1045" cy="146" r="8" fill="#fff" stroke="#58a"/><text x="1045" y="150" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<line x1="436" y1="98" x2="436" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="436" cy="131" r="5" fill="#444"/>
+<circle cx="448" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="448" y="118" text-anchor="middle" font-size="10" fill="#1f2328">10</text>
+<line x1="632" y1="98" x2="632" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="632" cy="131" r="5" fill="#444"/>
+<circle cx="644" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="644" y="118" text-anchor="middle" font-size="10" fill="#1f2328">11</text>
+<line x1="835" y1="98" x2="835" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="835" cy="131" r="5" fill="#444"/>
+<circle cx="847" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="847" y="118" text-anchor="middle" font-size="10" fill="#1f2328">12</text>
+<circle cx="55" cy="116" r="7" fill="#444"/>
+<rect x="215" y="103" width="60" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="245" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Chosen</text>
+<rect x="403" y="72" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="436" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Dropped</text>
+<rect x="412" y="134" width="48" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="436" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Sent</text>
+<rect x="599" y="72" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="632" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Refused</text>
+<rect x="596" y="134" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="632" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Recorded</text>
+<rect x="795" y="72" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="835" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">PlainText</text>
+<rect x="795" y="134" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="835" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Delivered</text>
+<rect x="1006" y="103" width="54" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="1033" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Asked</text>
+<text x="14" y="222" fill="#1f2328">1. start to Chosen: the person picks an agent from the list after "@"</text>
+<text x="14" y="242" fill="#1f2328">2. Chosen to Dropped: the label is edited away or the text changes it: no reference at send</text>
+<text x="14" y="262" fill="#1f2328">3. Chosen to Sent: the message goes with start and end recomputed in the text as it is</text>
+<text x="14" y="282" fill="#1f2328">4. Sent to Refused: malformed (400), a bad label or offsets, an unknown or moved agent, an agent the person may not invoke (422), the registry down (503)</text>
+<text x="14" y="302" fill="#1f2328">5. Sent to Recorded: the reference is in user_message.mentions</text>
+<text x="14" y="322" fill="#1f2328">6. Recorded to PlainText: the addressed agent does not list mentions/v1: the label stays in the text</text>
+<text x="14" y="342" fill="#1f2328">7. Recorded to Delivered: the addressed agent lists it: metadata under the URI</text>
+<text x="14" y="362" fill="#1f2328">8. Delivered to Asked: the agent calls ask_agent for it (a mentioned agent only)</text>
+<text x="14" y="382" fill="#1f2328">9. Asked to end</text>
+<text x="14" y="402" fill="#1f2328">10. Dropped to end</text>
+<text x="14" y="422" fill="#1f2328">11. Refused to end</text>
+<text x="14" y="442" fill="#1f2328">12. PlainText to end</text>
+</svg>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 631 682" width="631" height="682" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Lifecycle: A2A extension</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="631" height="682" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="169" x2="219" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="151" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="151" y="151" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<line x1="82" y1="178" x2="213" y2="178" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="148" y="182" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<line x1="82" y1="187" x2="213" y2="229" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="208" r="8" fill="#fff" stroke="#58a"/><text x="148" y="212" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="264" y1="227" x2="435" y2="98" stroke="#444" marker-end="url(#a)"/>
+<circle cx="349" cy="162" r="8" fill="#fff" stroke="#58a"/><text x="349" y="166" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="280" y1="173" x2="415" y2="153" stroke="#444" marker-end="url(#a)"/>
+<circle cx="348" cy="163" r="8" fill="#fff" stroke="#58a"/><text x="348" y="167" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="280" y1="183" x2="419" y2="204" stroke="#444" marker-end="url(#a)"/>
+<circle cx="349" cy="194" r="8" fill="#fff" stroke="#58a"/><text x="349" y="198" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<line x1="275" y1="191" x2="423" y2="258" stroke="#444" marker-end="url(#a)"/>
+<circle cx="349" cy="224" r="8" fill="#fff" stroke="#58a"/><text x="349" y="228" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<path d="M246,165 Q246,99 246,103" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="246" cy="116" r="8" fill="#fff" stroke="#58a"/><text x="246" y="120" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<path d="M452,134 Q452,68 452,72" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="452" cy="86" r="8" fill="#fff" stroke="#58a"/><text x="452" y="90" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<line x1="273" y1="112" x2="422" y2="90" stroke="#444" marker-end="url(#a)"/>
+<circle cx="348" cy="101" r="8" fill="#fff" stroke="#58a"/><text x="348" y="105" text-anchor="middle" font-size="10" fill="#1f2328">10</text>
+<line x1="452" y1="222" x2="452" y2="249" stroke="#444" marker-end="url(#a)"/>
+<circle cx="452" cy="255" r="5" fill="#444"/>
+<circle cx="464" cy="238" r="8" fill="#fff" stroke="#58a"/><text x="464" y="242" text-anchor="middle" font-size="10" fill="#1f2328">11</text>
+<line x1="452" y1="284" x2="452" y2="311" stroke="#444" marker-end="url(#a)"/>
+<circle cx="452" cy="317" r="5" fill="#444"/>
+<circle cx="464" cy="300" r="8" fill="#fff" stroke="#58a"/><text x="464" y="304" text-anchor="middle" font-size="10" fill="#1f2328">12</text>
+<line x1="452" y1="98" x2="452" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="452" cy="131" r="5" fill="#444"/>
+<circle cx="464" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="464" y="118" text-anchor="middle" font-size="10" fill="#1f2328">13</text>
+<circle cx="55" cy="178" r="7" fill="#444"/>
+<rect x="219" y="103" width="54" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="120" text-anchor="middle" fill="#1f2328" font-weight="600">Plain</text>
+<rect x="213" y="165" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Invoked</text>
+<rect x="213" y="227" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="244" text-anchor="middle" fill="#1f2328" font-weight="600">Literal</text>
+<rect x="422" y="72" width="60" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="452" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Stored</text>
+<rect x="415" y="134" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="452" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Expanded</text>
+<rect x="419" y="196" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="452" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">Refused</text>
+<rect x="406" y="258" width="92" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="452" y="275" text-anchor="middle" fill="#1f2328" font-weight="600">Unavailable</text>
+<text x="14" y="346" fill="#1f2328">1. start to Plain: the text does not begin with a name the agent serves</text>
+<text x="14" y="366" fill="#1f2328">2. start to Invoked: "/name" at the start, or metadata[URI].command with the extension</text>
+<text x="14" y="386" fill="#1f2328">activated</text>
+<text x="14" y="406" fill="#1f2328">3. start to Literal: "//name" for a name the agent serves</text>
+<text x="14" y="426" fill="#1f2328">4. Literal to Stored: "/name", one slash dropped, nothing expanded</text>
+<text x="14" y="446" fill="#1f2328">5. Invoked to Expanded: the agent substitutes $ARGUMENTS, $1 to $9 and $$</text>
+<text x="14" y="466" fill="#1f2328">6. Invoked to Refused: a name it does not serve, arguments over 4 KiB, an expansion over 32</text>
+<text x="14" y="486" fill="#1f2328">KiB or blank (invalid params)</text>
+<text x="14" y="506" fill="#1f2328">7. Invoked to Unavailable: a remote command whose source cannot be asked (unavailable, not</text>
+<text x="14" y="526" fill="#1f2328">invalid params)</text>
+<text x="14" y="546" fill="#1f2328">8. Invoked to Plain: a message carrying a form's answer is never a command</text>
+<text x="14" y="566" fill="#1f2328">9. Expanded to Stored: the expanded text is the message the agent works on</text>
+<text x="14" y="586" fill="#1f2328">10. Plain to Stored</text>
+<text x="14" y="606" fill="#1f2328">11. Refused to end: nothing is written</text>
+<text x="14" y="626" fill="#1f2328">12. Unavailable to end: nothing is written</text>
+<text x="14" y="646" fill="#1f2328">13. Stored to end</text>
+</svg>

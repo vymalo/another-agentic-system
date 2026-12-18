@@ -6,7 +6,7 @@
 
 *2026-10-17,
 [ADR 0026](../../../architecture/09-architecture-decisions.md).*
-An agent the addressed agent **asks** ([`thread-tools-v1.md`](../../thread-tools-v1/the-child-task.md#the-child-task)) is not sent the thread's
+An agent the addressed agent **asks** ([`thread-tools-v1.md`](../../thread-tools-v1/child-task.md)) is not sent the thread's
 catalog but a **forms catalog** derived from it, so that it can draw a form, which ends the ask as the person's to answer, and
 nothing else (nobody sees an asked agent's surfaces):
 

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 618 602" width="618" height="602" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Lifecycle: a question set</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="618" height="602" rx="6" fill="#f6f8fa"/>
+<line x1="82" y1="178" x2="213" y2="178" stroke="#444" marker-end="url(#a)"/>
+<circle cx="148" cy="178" r="8" fill="#fff" stroke="#58a"/><text x="148" y="182" text-anchor="middle" font-size="10" fill="#1f2328">1</text>
+<path d="M234,165 c-6,-24 36,-24 24,0" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="270" cy="147" r="8" fill="#fff" stroke="#58a"/><text x="270" y="151" text-anchor="middle" font-size="10" fill="#1f2328">2</text>
+<path d="M227,165 c-6,-40 50,-40 38,0" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="277" cy="135" r="8" fill="#fff" stroke="#58a"/><text x="277" y="139" text-anchor="middle" font-size="10" fill="#1f2328">3</text>
+<line x1="274" y1="165" x2="418" y2="98" stroke="#444" marker-end="url(#a)"/>
+<circle cx="346" cy="132" r="8" fill="#fff" stroke="#58a"/><text x="346" y="136" text-anchor="middle" font-size="10" fill="#1f2328">4</text>
+<line x1="280" y1="173" x2="412" y2="152" stroke="#444" marker-end="url(#a)"/>
+<circle cx="346" cy="162" r="8" fill="#fff" stroke="#58a"/><text x="346" y="166" text-anchor="middle" font-size="10" fill="#1f2328">5</text>
+<line x1="280" y1="183" x2="409" y2="203" stroke="#444" marker-end="url(#a)"/>
+<circle cx="344" cy="193" r="8" fill="#fff" stroke="#58a"/><text x="344" y="197" text-anchor="middle" font-size="10" fill="#1f2328">6</text>
+<path d="M280,182 Q346,189 433,98" fill="none" stroke="#444" marker-end="url(#a)"/>
+<circle cx="351" cy="164" r="8" fill="#fff" stroke="#58a"/><text x="351" y="168" text-anchor="middle" font-size="10" fill="#1f2328">7</text>
+<line x1="274" y1="191" x2="418" y2="258" stroke="#444" marker-end="url(#a)"/>
+<circle cx="346" cy="224" r="8" fill="#fff" stroke="#58a"/><text x="346" y="228" text-anchor="middle" font-size="10" fill="#1f2328">8</text>
+<line x1="446" y1="98" x2="446" y2="125" stroke="#444" marker-end="url(#a)"/>
+<circle cx="446" cy="131" r="5" fill="#444"/>
+<circle cx="458" cy="114" r="8" fill="#fff" stroke="#58a"/><text x="458" y="118" text-anchor="middle" font-size="10" fill="#1f2328">9</text>
+<line x1="446" y1="160" x2="446" y2="187" stroke="#444" marker-end="url(#a)"/>
+<circle cx="446" cy="193" r="5" fill="#444"/>
+<circle cx="458" cy="176" r="8" fill="#fff" stroke="#58a"/><text x="458" y="180" text-anchor="middle" font-size="10" fill="#1f2328">10</text>
+<line x1="446" y1="222" x2="446" y2="249" stroke="#444" marker-end="url(#a)"/>
+<circle cx="446" cy="255" r="5" fill="#444"/>
+<circle cx="458" cy="238" r="8" fill="#fff" stroke="#58a"/><text x="458" y="242" text-anchor="middle" font-size="10" fill="#1f2328">11</text>
+<line x1="446" y1="284" x2="446" y2="311" stroke="#444" marker-end="url(#a)"/>
+<circle cx="446" cy="317" r="5" fill="#444"/>
+<circle cx="458" cy="300" r="8" fill="#fff" stroke="#58a"/><text x="458" y="304" text-anchor="middle" font-size="10" fill="#1f2328">12</text>
+<circle cx="55" cy="178" r="7" fill="#444"/>
+<rect x="213" y="165" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="246" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">Waiting</text>
+<rect x="409" y="72" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="446" y="89" text-anchor="middle" fill="#1f2328" font-weight="600">Answered</text>
+<rect x="412" y="134" width="67" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="446" y="151" text-anchor="middle" fill="#1f2328" font-weight="600">Skipped</text>
+<rect x="409" y="196" width="73" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="446" y="213" text-anchor="middle" fill="#1f2328" font-weight="600">SentBack</text>
+<rect x="406" y="258" width="80" height="26" rx="6" fill="#dde6f0" stroke="#58a"/><text x="446" y="275" text-anchor="middle" fill="#1f2328" font-weight="600">Cancelled</text>
+<text x="14" y="346" fill="#1f2328">1. start to Waiting: questions_asked</text>
+<text x="14" y="366" fill="#1f2328">2. Waiting to Waiting: a step, Back, Skip, a spike (the set stays open)</text>
+<text x="14" y="386" fill="#1f2328">3. Waiting to Waiting: resume refused with 422 (fix and send again)</text>
+<text x="14" y="406" fill="#1f2328">4. Waiting to Answered: Send, the answer is well formed</text>
+<text x="14" y="426" fill="#1f2328">5. Waiting to Skipped: Not now</text>
+<text x="14" y="446" fill="#1f2328">6. Waiting to SentBack: Dig deeper on an option</text>
+<text x="14" y="466" fill="#1f2328">7. Waiting to Answered: a message typed in the composer (answers as words)</text>
+<text x="14" y="486" fill="#1f2328">8. Waiting to Cancelled: Stop</text>
+<text x="14" y="506" fill="#1f2328">9. Answered to end: the agent reads the answers</text>
+<text x="14" y="526" fill="#1f2328">10. Skipped to end: the agent goes on without them</text>
+<text x="14" y="546" fill="#1f2328">11. SentBack to end: the agent digs, then may ask a new set</text>
+<text x="14" y="566" fill="#1f2328">12. Cancelled to end</text>
+</svg>

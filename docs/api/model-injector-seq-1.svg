@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2297 662" width="2297" height="662" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>Interaction: what is checked, in order</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="2297" height="662" rx="6" fill="#f6f8fa"/>
+<line x1="60.8" y1="50" x2="60.8" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="81.6" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="60.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">agent pod</text>
+<line x1="519.6" y1="50" x2="519.6" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="434.0" y="8" width="171.20000000000002" height="40" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="519.6" y="25.0" text-anchor="middle" fill="#1f2328" font-weight="600">injector Gateway (Agent</text>
+<text x="519.6" y="39.0" text-anchor="middle" fill="#1f2328" font-weight="600">Router)</text>
+<line x1="1016.8000000000001" y1="50" x2="1016.8000000000001" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="940.8000000000001" y="8" width="152.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1016.8000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Authorino (ext-auth)</text>
+<line x1="1379.6000000000001" y1="50" x2="1379.6000000000001" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1287.6000000000001" y="8" width="184.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1379.6000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">broker, internal listener</text>
+<line x1="1629.6000000000001" y1="50" x2="1629.6000000000001" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1556.8000000000002" y="8" width="145.60000000000002" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1629.6000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">ledger, budget read</text>
+<line x1="1807.6000000000001" y1="50" x2="1807.6000000000001" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1712.4" y="8" width="190.4" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1807.6000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Envoy Lua filter (balance)</text>
+<line x1="2080.8" y1="50" x2="2080.8" y2="654" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="2024.0000000000002" y="8" width="113.60000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="2080.8" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">model endpoint</text>
+<text x="290.2" y="76" text-anchor="middle" fill="#1f2328">POST /v1/chat/completions, Authorization: its SA token, X-Run-Id: r</text>
+<line x1="60.8" y1="86" x2="517.6" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="768.2" y="104" text-anchor="middle" fill="#1f2328">ext_authz gRPC, every request header</text>
+<line x1="519.6" y1="114" x2="1014.8000000000001" y2="114" stroke="#444" marker-end="url(#a)"/>
+<path d="M1016.8000000000001,152 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="1048.8000000000002" y="154" fill="#1f2328">TokenReview(bearer) against</text>
+<text x="1048.8000000000002" y="168" fill="#1f2328">injector.authorino.audiences</text>
+<line x1="14" y1="190" x2="2283" y2="190" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="187" fill="#57606a" font-style="italic">alt: token not accepted</text>
+<text x="768.2" y="208" text-anchor="middle" fill="#1f2328">401, no response headers</text>
+<line x1="1016.8000000000001" y1="218" x2="521.6" y2="218" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="232" x2="2283" y2="232" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="229" fill="#57606a" font-style="italic">else: accepted</text>
+<text x="1198.2" y="250" text-anchor="middle" fill="#1f2328">GET /internal/runs/r/lease, the injector's own token</text>
+<line x1="1016.8000000000001" y1="260" x2="1377.6000000000001" y2="260" stroke="#444" marker-end="url(#a)"/>
+<text x="1198.2" y="278" text-anchor="middle" fill="#1f2328">200 {token, accountId, expiresAt} or 401/404/410</text>
+<line x1="1379.6000000000001" y1="288" x2="1018.8000000000001" y2="288" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="1323.2" y="306" text-anchor="middle" fill="#1f2328">GET /budget/v1/remaining?account_id=&lt;accountId&gt;, the injector's own</text>
+<text x="1323.2" y="324" text-anchor="middle" fill="#1f2328">secret</text>
+<line x1="1016.8000000000001" y1="334" x2="1627.6000000000001" y2="334" stroke="#444" marker-end="url(#a)"/>
+<text x="1323.2" y="352" text-anchor="middle" fill="#1f2328">200 {remaining_micros, period, next_reset_at} or 401/400/503</text>
+<line x1="1629.6000000000001" y1="362" x2="1018.8000000000001" y2="362" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<path d="M1016.8000000000001,400 h26 v16 h-24" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="1048.8000000000002" y="402" fill="#1f2328">run id, lease.token, lease.accountId</text>
+<text x="1048.8000000000002" y="416" fill="#1f2328">non-empty, remaining_micros readable</text>
+<line x1="14" y1="438" x2="2283" y2="438" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="435" fill="#57606a" font-style="italic">alt: any check fails</text>
+<text x="768.2" y="456" text-anchor="middle" fill="#1f2328">403, no response headers</text>
+<line x1="1016.8000000000001" y1="466" x2="521.6" y2="466" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="480" x2="2283" y2="480" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="477" fill="#57606a" font-style="italic">else: all pass</text>
+<text x="768.2" y="498" text-anchor="middle" fill="#1f2328">ok_response Authorization: Bearer token, x-account-id, x-budget-</text>
+<text x="768.2" y="516" text-anchor="middle" fill="#1f2328">remaining</text>
+<line x1="1016.8000000000001" y1="526" x2="521.6" y2="526" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="1163.6000000000001" y="544" text-anchor="middle" fill="#1f2328">the request, one of each header</text>
+<line x1="519.6" y1="554" x2="1805.6000000000001" y2="554" stroke="#444" marker-end="url(#a)"/>
+<line x1="14" y1="568" x2="2283" y2="568" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="565" fill="#57606a" font-style="italic">alt: remaining_micros &lt;= 0</text>
+<text x="1163.6000000000001" y="586" text-anchor="middle" fill="#1f2328">402 {"error":"model_locked"}</text>
+<line x1="1807.6000000000001" y1="596" x2="521.6" y2="596" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="610" x2="2283" y2="610" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="607" fill="#57606a" font-style="italic">else: credit left</text>
+<text x="1944.2000000000003" y="628" text-anchor="middle" fill="#1f2328">the request without x-budget-remaining</text>
+<line x1="1807.6000000000001" y1="638" x2="2078.8" y2="638" stroke="#444" marker-end="url(#a)"/>
+</svg>
