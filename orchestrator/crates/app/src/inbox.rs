@@ -334,7 +334,7 @@ impl<P: Ports> InboxWorker<P> {
         self.apply(thread, input, lease).await
     }
 
-    /// An App delivery that is not a CI result (ADR 0135). Routing it to the Kombi or the team's lead that owns
+    /// An App delivery that is not a CI result (ADR 0136). Routing it to the Kombi or the team's lead that owns
     /// the thread is not built yet: the worker records what it would have done, and finishes the row, so the
     /// inbox does not hold it for ever. The decision is the ledger's, limits applied.
     async fn finish_github_event(

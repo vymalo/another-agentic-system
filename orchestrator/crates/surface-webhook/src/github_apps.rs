@@ -1,4 +1,4 @@
-//! `POST /github/apps/{hook}/webhook`: the webhooks of each person's GitHub App (ADR 0135).
+//! `POST /github/apps/{hook}/webhook`: the webhooks of each person's GitHub App (ADR 0136).
 //!
 //! One URL for each App: `{hook}` is the orchestrator's own random id, minted before the App's manifest is sent.
 //! The guard runs in this order, and answers before anything is written:

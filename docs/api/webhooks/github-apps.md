@@ -1,6 +1,6 @@
 # A GitHub App's webhooks
 
-Each person's GitHub App posts its events to `POST /github/apps/{hook}/webhook` ([ADR 0135](../../architecture/09-architecture-decisions.md)). `{hook}` is a random id of the orchestrator's own, minted before the App's manifest is sent.
+Each person's GitHub App posts its events to `POST /github/apps/{hook}/webhook` ([ADR 0136](../../architecture/09-architecture-decisions.md)). `{hook}` is a random id of the orchestrator's own, minted before the App's manifest is sent.
 
 **Status:** built as a library (`orch-surface-webhook`, `github_apps`) and a Postgres ledger. Not mounted by the binary yet.
 
