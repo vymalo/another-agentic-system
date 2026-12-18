@@ -72,6 +72,7 @@ mod account_erase;
 mod agent;
 mod agent_metrics;
 mod agent_schedules;
+mod comments;
 mod answer_reports;
 mod api_keys;
 mod artifacts;
@@ -268,6 +269,11 @@ pub use store::{
     MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewOutbox, NewThreadRecord, OutboxFinal,
     OutboxId, OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place,
     SharingChange, StoreError, ThreadListing, ThreadStore, list_events_of_kind_filtering,
+};
+pub use comments::{
+    COMMENT_LIMIT, COMMENT_PAGE, COMMENT_PARENT_IS_REPLY, COMMENT_PARENT_MISSING, Comment,
+    CommentState, CommentStore, MAX_COMMENTS, MAX_PINS, PIN_LIMIT, PIN_TARGET_MISSING, Pin, PinKind,
+    Pinned,
 };
 pub use team_bindings::{CONTEXT_TAKEN, MEMBER_AGENT_CHANGED, MemberBinding, TeamBindingStore};
 pub use teams::{

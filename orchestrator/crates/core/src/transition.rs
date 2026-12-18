@@ -384,6 +384,16 @@ pub enum Input {
         /// The new title.
         title: String,
     },
+    /// A comment on a message was written, resolved, reopened or deleted (`comments`). Valid in every
+    /// state, and moves nothing: a comment is a note beside the job, and the rows are the store's. The
+    /// log gets one event with ids and counts and no text, so the stream can say it and the text can be
+    /// deleted for good.
+    CommentChanged {
+        /// Who: the thread's owner, or an agent the thread runs.
+        actor: Actor,
+        /// What changed.
+        data: crate::comment::CommentChangedData,
+    },
     /// The owner answered the hand-off or the checkpoint that waits for them (ADR 0074 decisions
     /// 10 and 11, amended 2026-12-12 and 2026-12-13). Valid in every state: the answer is the
     /// person's, and the team's own ledger, not the job's, says whether anything waited. The caller
@@ -822,6 +832,7 @@ impl Input {
             Input::WithTerms { .. } => "message with limit terms",
             Input::LimitStopped(_) => "limit stop",
             Input::Rename { .. } => "rename",
+            Input::CommentChanged { .. } => "comment",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
             Input::TeamCheckpointAsked { .. } => "team checkpoint",
@@ -2962,6 +2973,10 @@ fn decide(
         // each): a thread that this hand-off blocked works again. An answer that starts none
         // (`stop`, `expired`, a checkpoint's `continue`) leaves the thread as it is: the
         // application then settles it (`App::settle_team`) once the ledger says nothing runs.
+        Input::CommentChanged { actor, data } => Ok((
+            state,
+            vec![append(actor.clone(), EventBody::CommentChanged(data.clone()))],
+        )),
         Input::TeamDecided { user, events } => {
             let mut cmds: Vec<Command> = Vec::new();
             for event in events {

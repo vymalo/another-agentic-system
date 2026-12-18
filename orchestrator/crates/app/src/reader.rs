@@ -264,6 +264,7 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         | EventBody::TeamCheckpoint(_)
         | EventBody::TeamSummary(_)
         | EventBody::RunLimited(_)
+        | EventBody::CommentChanged(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),

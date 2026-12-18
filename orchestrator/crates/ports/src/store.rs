@@ -1164,13 +1164,15 @@ impl Classify for StoreError {
 /// ([`TeamPresetStore`](crate::TeamPresetStore), ADR 0074), and of their **devices, push settings and
 /// notifications** ([`NotificationStore`](crate::NotificationStore), ADR 0077, issue 384), and of the
 /// **A2A binding of each member of a team thread** ([`TeamBindingStore`](crate::TeamBindingStore),
-/// ADR 0074), which the dispatcher reads and writes when it runs a member's turn.
+/// ADR 0074), which the dispatcher reads and writes when it runs a member's turn. And of a thread's
+/// **comments and pins** ([`CommentStore`](crate::CommentStore)).
 pub trait ThreadStore:
     crate::UsageLedger
     + crate::ThreadSearch
     + crate::PromptStore
     + crate::TeamPresetStore
     + crate::TeamBindingStore
+    + crate::CommentStore
     + crate::ScheduleStore
     + crate::NotificationStore
     + Send

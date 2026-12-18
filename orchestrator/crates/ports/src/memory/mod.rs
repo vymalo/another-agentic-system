@@ -29,6 +29,7 @@ mod schedules;
 mod secrets;
 mod signup;
 mod store;
+mod comments;
 mod team_bindings;
 mod teams;
 mod tier;

@@ -326,6 +326,12 @@ impl AppError {
         }
     }
 
+    /// An arrangement refused with `code` and a `detail` of its own (`bad_anchor` of a comment, whose
+    /// words are not those of a thread's placement).
+    pub fn arrangement_with(code: &'static str, detail: String) -> Self {
+        AppError::Arrangement { code, detail }
+    }
+
     /// The thread of a helper session (a child, ADR 0072) cannot be forked or shared, and a child
     /// cannot start a session: 422 `child_thread`.
     pub fn child_thread() -> Self {

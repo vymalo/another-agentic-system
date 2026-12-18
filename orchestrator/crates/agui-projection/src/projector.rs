@@ -52,7 +52,7 @@ use orch_core::{
     AskStartedData, Caller, CheckResult, CheckSource, CheckStatus, CheckpointDecision,
     ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
     ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
-    ChildSessionStateData, CiReport, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
+    ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
     HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole, JobStartedData,
     JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview,
     QuestionsSet, Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy,
@@ -71,7 +71,7 @@ use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
     ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK,
-    ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK, ACTIVITY_SESSION,
+    ACTIVITY_COMMENT, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK, ACTIVITY_SESSION,
     ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM,
     ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
     CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
@@ -1023,6 +1023,12 @@ impl Projector {
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             EventBody::RunLimited(d) => {
                 self.on_run_limited(event, d, &mut out);
+                self.pending_error = pending_error;
+            }
+            // A comment changed (`vymalo.comment`): said like the team's list, inside a run, and an
+            // `error` before it still explains the `thread_state` that follows.
+            EventBody::CommentChanged(d) => {
+                self.on_comment_changed(event, d, &mut out);
                 self.pending_error = pending_error;
             }
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
@@ -2295,6 +2301,29 @@ impl Projector {
         content.insert("members".to_owned(), Value::Array(members));
         content.insert(AT_KEY.to_owned(), at_of(ev));
         let mut snapshot = ActivitySnapshotEvent::new("team", ACTIVITY_TEAM, content);
+        snapshot.replace = Some(true);
+        snapshot.base.metadata = Some(actor_metadata(&ev.actor));
+        out.push(snapshot.into());
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// A comment changed: the `vymalo.comment` card of its thread of comments again, `replace: true` under
+    /// `comment-<root>`. No text: the log holds ids and counts only, so a deleted comment is gone for good.
+    fn on_comment_changed(&mut self, ev: &Event, d: &CommentChangedData, out: &mut Vec<agui::Event>) {
+        let opened = self.ensure_run(ev, out);
+        let id = format!("comment-{}", d.root);
+        self.message_ids.insert(id.clone());
+        let mut content = Metadata::new();
+        content.insert("rootId".to_owned(), Value::from(d.root.as_str()));
+        content.insert("commentId".to_owned(), Value::from(d.comment.as_str()));
+        content.insert("change".to_owned(), Value::from(d.change.as_str()));
+        content.insert("messageId".to_owned(), Value::from(d.message_id.as_str()));
+        content.insert("replies".to_owned(), Value::from(d.replies));
+        content.insert("resolved".to_owned(), Value::from(d.resolved));
+        content.insert(AT_KEY.to_owned(), at_of(ev));
+        let mut snapshot = ActivitySnapshotEvent::new(id, ACTIVITY_COMMENT, content);
         snapshot.replace = Some(true);
         snapshot.base.metadata = Some(actor_metadata(&ev.actor));
         out.push(snapshot.into());
