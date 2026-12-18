@@ -112,7 +112,9 @@ pub const ACTIVITY_TEAM: &str = "vymalo.team";
 /// Activity type of a hand-off that waits for the person, or was answered (`vymalo.handoff`, ADR 0074
 /// decision 10, amended 2026-12-12). Its id is `handoff-<n>` for the hand-off numbered `n`, and it
 /// `replace`s: the same card says `state: "pending"` and later how it ended. The content is
-/// `{proposal, from, to, note?, state, autoAfter?, expiresAfter?, decision?, at}`. `from` and every name
+/// `{proposal, from, to, note?, state, autoAfter?, expiresAfter?, used?, decision?, at}`. `used` is the
+/// hand-offs the person's last message has used, this one included (the ledger's count; absent in a log
+/// written before it): a card says "uses 1 of 6" with it. `from` and every name
 /// in `to` are member names the core checked; `note` is the proposing member's text, bounded to 8 KiB,
 /// and **untrusted**: a client shows it as plain text and never as markup, a link or an action. The
 /// answer is the procedure `decideHandoff`, not a `resume`.

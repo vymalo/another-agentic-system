@@ -247,6 +247,8 @@ pub mod chat_table {
         unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
         unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
+        unary add_team_member = "addTeamMember" Post "/api/threads/{threadId}/members" query [] headers [] body true;
+        unary remove_team_member = "removeTeamMember" Delete "/api/threads/{threadId}/members/{name}" query [] headers [] body false;
         unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
         unary report_answer = "reportAnswer" Post "/api/answer-reports" query [] headers [] body true;

@@ -257,6 +257,9 @@ struct OpenHandoff {
     note: Option<String>,
     auto_after: Option<u32>,
     expires_after: Option<u32>,
+    /// The hand-offs the person's last message has used, the proposal's own included: the ledger's
+    /// count when it was taken. 0 for a log written before it, and the card then says nothing.
+    used: u32,
 }
 
 /// A checkpoint that waits for the person (ADR 0074 decision 11): its card's fields.
@@ -2444,6 +2447,7 @@ impl Projector {
             note: d.note.clone(),
             auto_after: d.auto_after,
             expires_after: d.expires_after,
+            used: d.used,
         };
         self.message_ids
             .insert(format!("handoff-{}", open.proposal));
@@ -2498,6 +2502,13 @@ impl Projector {
             HandoffDecision::Approve => "approved",
             HandoffDecision::Edit { .. } => "edited",
             HandoffDecision::Redirect { to } => {
+                // the ledger takes the old number off the count and the new one on
+                if open.used > 0 {
+                    open.used = open
+                        .used
+                        .saturating_sub(u32::try_from(open.to.len()).unwrap_or(u32::MAX))
+                        .saturating_add(u32::try_from(to.len()).unwrap_or(u32::MAX));
+                }
                 open.to = to.iter().map(|n| n.as_str().to_owned()).collect();
                 "redirected"
             }
@@ -2538,6 +2549,9 @@ impl Projector {
         }
         if let Some(seconds) = open.expires_after {
             content.insert("expiresAfter".to_owned(), Value::from(seconds));
+        }
+        if open.used > 0 {
+            content.insert("used".to_owned(), Value::from(open.used));
         }
         if let Some(decision) = decision {
             content.insert(

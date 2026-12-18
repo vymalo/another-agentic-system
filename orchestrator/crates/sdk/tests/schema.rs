@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
-/// The 103 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 105] = [
+/// The 107 operations of `chat.cstack`, behind the identity layer.
+const CHAT: [&str; 107] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -75,6 +75,8 @@ const CHAT: [&str; 105] = [
     "replaceTeam",
     "deleteTeam",
     "decideHandoff",
+    "addTeamMember",
+    "removeTeamMember",
     "decideCheckpoint",
     "listPrompts",
     "createPrompt",

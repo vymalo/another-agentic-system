@@ -2968,9 +2968,10 @@ fn decide(
                 // the person's own answer is theirs; a cap it ran into, and the turns it
                 // starts, are the core's
                 let actor = match event {
-                    TeamEvent::HandoffDecided { .. } | TeamEvent::CheckpointDecided { .. } => {
-                        Actor::user(user)
-                    }
+                    TeamEvent::HandoffDecided { .. }
+                    | TeamEvent::CheckpointDecided { .. }
+                    | TeamEvent::MemberAdded { .. }
+                    | TeamEvent::MemberRemoved { .. } => Actor::user(user),
                     _ => Actor::system(),
                 };
                 cmds.push(append(actor, event.clone().into_body()));
