@@ -44,6 +44,21 @@ async fn it_serves_web_push_and_unifiedpush_and_no_other_channel() {
 }
 
 #[tokio::test]
+async fn an_idle_push_is_normal_urgency_and_a_needs_you_push_is_high() {
+    let f = fixture().await;
+    let to = address("idle-urgency");
+    f.mock.behave(&to, Behaviour::Outcome(PushOutcome::Accepts));
+    let thread = ThreadId(Uuid::now_v7());
+    for kind in [PushKind::Idle, PushKind::NeedsYou] {
+        f.sender.send(&to, &push(kind, thread)).await.unwrap();
+    }
+    let seen = f.mock.accepted(&to);
+    assert_eq!(seen[0].plaintext["kind"], "idle");
+    assert_eq!(seen[0].headers["urgency"], "normal");
+    assert_eq!(seen[1].headers["urgency"], "high");
+}
+
+#[tokio::test]
 async fn the_headers_and_the_payload_are_the_ones_of_the_contract() {
     let f = fixture().await;
     let to = address("headers");
