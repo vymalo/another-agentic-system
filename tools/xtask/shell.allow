@@ -30,10 +30,6 @@ deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh
 deploy/chart/tests/render-check.sh
 dev/account-e2e.sh
 dev/agent-folder-e2e.sh
-dev/agent-router-spike/bridge.sh
-dev/agent-router-spike/down.sh
-dev/agent-router-spike/spike.sh
-dev/agent-router-spike/up.sh
 dev/agent-schedules-e2e.sh
 dev/agents-e2e.sh
 dev/artifact-e2e.sh
@@ -58,11 +54,6 @@ dev/export-thread.sh
 dev/fork-e2e.sh
 dev/greeting-e2e.sh
 dev/kagent-e2e.sh
-dev/kagent/check.sh
-dev/kagent/down.sh
-dev/kagent/lib.sh
-dev/kagent/up-0.10.sh
-dev/kagent/up.sh
 dev/lib/rpc.sh
 dev/load/run.sh
 dev/locale-e2e.sh

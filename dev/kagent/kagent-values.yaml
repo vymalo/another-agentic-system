@@ -1,4 +1,4 @@
-# The values of the kagent chart for dev/kagent-e2e.sh (dev/README.md, "kagent"), over the chart's defaults. Installed by dev/kagent/up.sh from
+# The values of the kagent chart for dev/kagent-e2e.sh (dev/README.md, "kagent"), over the chart's defaults. Installed by cargo xtask cluster kagent-up from
 # oci://ghcr.io/kagent-dev/kagent/helm/kagent 1.0.0-alpha8, the chart verified against the digest in dev/kagent/UPSTREAM first.
 #
 # What is left out, because the scenario needs none of it: the UI (no replicas; the chart has no switch to remove it), the tool server
@@ -27,7 +27,7 @@ controller:
   image:
     # Tag AND digest (the digest is the image index of the tag, dev/kagent/UPSTREAM): the chart prints `<repository>:<tag>`.
     tag: "1.0.0-alpha8@sha256:6ced2268d62f60a3a4347e080d0f33af08a413894845fbfe6b561b1a304764a2"
-  # The controller is the A2A gateway: its Service is a NodePort, nodePort 30083 (patched by up.sh: the chart has no key for it), which
+  # The controller is the A2A gateway: its Service is a NodePort, nodePort 30083 (patched by `kagent-up`: the chart has no key for it), which
   # kind maps to the host (dev/kagent/kind-config.yaml). The card advertises `a2aGatewayUrl`, so that is the address the orchestrator's
   # container reaches the agent at: the node's name on the docker network `kind`, and the NodePort. (The default, the cluster Service
   # URL, cannot be reached from outside the cluster; the orchestrator builds its client from the card's interface.)
@@ -35,7 +35,7 @@ controller:
     type: NodePort
   a2aGatewayUrl: http://kagent-control-plane:30083
   # Agent Substrate: kagent 1.x compiles an Agent to an ate-api ActorTemplate and runs it as an Actor on a WorkerPool. Substrate is
-  # installed beside (dev/kagent/up.sh) in `ate-system`.
+  # installed beside (cargo xtask cluster kagent-up) in `ate-system`.
   substrate:
     enabled: true
     ateApiEndpoint: dns:///api.ate-system.svc:443

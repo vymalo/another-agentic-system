@@ -1,9 +1,9 @@
-# What dev/kagent/up.sh applies to the namespace `kagent` once kagent and Agent Substrate are up (dev/README.md, "kagent"): a scripted
+# What cargo xtask cluster kagent-up applies to the namespace `kagent` once kagent and Agent Substrate are up (dev/README.md, "kagent"): a scripted
 # OpenAI-compatible model, the ModelConfig that points at it, and one declarative agent with trivial instructions. The resource shapes are
 # the ones of kagent's own end-to-end fixtures (go/core/test/e2e/manifests/lifecycle.yaml.tmpl and go/core/test/e2e/interaction_test.go at
 # v1.0.0-alpha8, dev/kagent/UPSTREAM); in 1.x an `Agent` pairs a template (behaviour) with a Harness (runtime), both by reference here.
 #
-# The ConfigMap `mock-model-mappings` is made by up.sh from dev/kagent/wiremock/mappings/ (WireMock mappings, the repo's own format).
+# The ConfigMap `mock-model-mappings` is made by `kagent-up` from dev/kagent/wiremock/mappings/ (WireMock mappings, the repo's own format).
 ---
 # The scripted model. A Service with a DNS name, never an IP: Substrate's egress policy admits the model's scheme, DNS name and port, and
 # "IP-address destinations are unsupported" (kagent docs/architecture/credential-injection.md). The NodePort is for the host (kind-config.yaml):

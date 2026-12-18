@@ -1,7 +1,7 @@
 # The model gateway of the spike: WireMock, the same stand-in the rest of the repo uses for a model (compose.yaml,
 # `dev/wiremock/model`), pinned by tag and digest in UPSTREAM. It answers an OpenAI-compatible POST and keeps WireMock's
 # request journal, so `__admin/requests` is the observable: every request that reached the gateway with the headers it
-# arrived with. GET /__admin/health is the readiness probe; /__admin/requests is what spike.sh asserts on.
+# arrived with. GET /__admin/health is the readiness probe; /__admin/requests is what `cargo xtask cluster spike` asserts on.
 apiVersion: v1
 kind: ConfigMap
 metadata:

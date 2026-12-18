@@ -29,7 +29,7 @@ nodes:
     # The two NodePorts of the scenario, on the loopback of the host (never on 0.0.0.0): the script reaches kagent's controller (the
     # A2A gateway: what a request with no bearer gets, and the tasks it holds) and the model mock's journal from the host.
     extraPortMappings:
-      - containerPort: 30083 # kagent-controller (nodePort patched by dev/kagent/up.sh)
+      - containerPort: 30083 # kagent-controller (nodePort patched by cargo xtask cluster kagent-up)
         hostPort: 18083
         listenAddress: "127.0.0.1"
         protocol: TCP

@@ -1,5 +1,5 @@
 # The values of the kagent chart for dev/kagent-e2e.sh with KAGENT_VERSION=0.10 (dev/README.md, "kagent"), over the chart's defaults. Installed by
-# dev/kagent/up-0.10.sh from oci://ghcr.io/kagent-dev/kagent/helm/kagent 0.10.3, the chart verified against the digest in dev/kagent/UPSTREAM first.
+# cargo xtask cluster kagent-up 0.10 from oci://ghcr.io/kagent-dev/kagent/helm/kagent 0.10.3, the chart verified against the digest in dev/kagent/UPSTREAM first.
 #
 # What is left out, because the scenario needs none of it: the UI (no replica), the tool server `kagent-tools` and `grafana-mcp`, `kmcp` (MCP server
 # operator), and every built-in agent of the chart (they are ON by default in 0.10 and each needs a model and tools): the one agent is
@@ -49,7 +49,7 @@ controller:
   # The agent's runtime image, the Go ADK, by tag and digest too: a regular declarative agent is given the tag as it is (UPSTREAM says where that was read).
   goAgentImage:
     tag: "0.10.3@sha256:5ee9592cb7d959538d0f0fe36acf31ba3a06de084f84048b1459c3bdfafcda1f"
-  # The controller is the A2A gateway: its Service is a NodePort, nodePort 30083 (patched by up-0.10.sh: the chart has no key for it), which kind maps
+  # The controller is the A2A gateway: its Service is a NodePort, nodePort 30083 (patched by `kagent-up 0.10`: the chart has no key for it), which kind maps
   # to the host (dev/kagent/kind-config-0.10.yaml). The card advertises `a2aBaseUrl`, so that is the address the orchestrator's container reaches the
   # agent at: the node's name on the docker network `kind`, and the NodePort. (The default, the cluster Service URL, cannot be reached from outside the
   # cluster; the orchestrator builds its client from the card's interface.)

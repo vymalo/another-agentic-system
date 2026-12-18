@@ -2,15 +2,15 @@ name: Injector bridge
 
 # The bridge (ADR 0101, amended 2026-11-30): the chart's own injector objects in the `anonymous` mode on the controllers
 # the cluster runs (dev/agent-router-spike/UPSTREAM.cluster: Envoy Gateway v1.8.2, Authorino operator 0.24.0), called the
-# way adam calls it (`X-Run-Id`, no `Authorization`). dev/agent-router-spike/bridge.sh holds the assertions.
+# way adam calls it (`X-Run-Id`, no `Authorization`). cargo xtask cluster spike-bridge holds the assertions.
 #
 # It runs only when the bridge, the chart's injector or this file changes, and on demand; it is not part of any release gate.
 
 on:
   pull_request:
     paths:
-      - "dev/agent-router-spike/bridge.sh"
-      - "dev/agent-router-spike/up.sh"
+      - "tools/xtask/src/cluster/**"
+      - "tools/xtask/src/cluster.rs"
       - "dev/agent-router-spike/UPSTREAM.cluster"
       - "deploy/chart/templates/injector.yaml"
       - "deploy/chart/tests/injector-bridge.values.yaml"
@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Free disk space
         run: |
           df -h /
@@ -63,10 +64,10 @@ jobs:
           cp "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
           chmod +x "$RUNNER_TEMP/bin/"*
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: The cluster, the controllers at the cluster's versions, the mock gateway and broker (up.sh, BRIDGE=1)
-        run: UPSTREAM_FILE=dev/agent-router-spike/UPSTREAM.cluster BRIDGE=1 sh dev/agent-router-spike/up.sh
-      - name: The proof (dev/agent-router-spike/bridge.sh)
-        run: sh dev/agent-router-spike/bridge.sh
+      - name: The cluster, the controllers at the cluster's versions, the mock gateway and broker (spike-up, BRIDGE=1)
+        run: UPSTREAM_FILE=dev/agent-router-spike/UPSTREAM.cluster BRIDGE=1 cargo xtask cluster spike-up
+      - name: The proof (cargo xtask cluster spike-bridge)
+        run: cargo xtask cluster spike-bridge
       - name: Diagnostics
         if: failure()
         run: |
@@ -78,4 +79,4 @@ jobs:
           kubectl --context kind-agent-router-spike -n envoy-gateway-system get networkpolicy -o yaml || true
       - name: Delete the cluster
         if: always()
-        run: sh dev/agent-router-spike/down.sh || true
+        run: cargo xtask cluster spike-down || true

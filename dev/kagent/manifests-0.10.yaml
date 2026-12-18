@@ -1,11 +1,11 @@
-# What dev/kagent/up-0.10.sh applies to the namespace `kagent` once kagent 0.10 is up (dev/README.md, "kagent"): a scripted OpenAI-compatible model,
+# What cargo xtask cluster kagent-up 0.10 applies to the namespace `kagent` once kagent 0.10 is up (dev/README.md, "kagent"): a scripted OpenAI-compatible model,
 # the ModelConfig that points at it, and one declarative agent with trivial instructions. kagent 0.10 has no Harness and no AgentTemplate: an Agent
 # (group `kagent.dev`, version `v1alpha2`) says its model, instructions and runtime itself, and the controller runs it as a Deployment. The shapes are
 # the ones of kagent's own end-to-end fixtures (go/core/test/e2e/invoke_api_test.go at v0.10.3, dev/kagent/UPSTREAM).
 #
-# The ConfigMap `mock-model-mappings` is made by up-0.10.sh from dev/kagent/wiremock/mappings/ (WireMock mappings, the repo's own format).
+# The ConfigMap `mock-model-mappings` is made by `kagent-up 0.10` from dev/kagent/wiremock/mappings/ (WireMock mappings, the repo's own format).
 ---
-# The scripted model, the same WireMock and mappings as manifests.yaml (made into the ConfigMap `mock-model-mappings` by up-0.10.sh from
+# The scripted model, the same WireMock and mappings as manifests.yaml (made into the ConfigMap `mock-model-mappings` by `kagent-up 0.10` from
 # dev/kagent/wiremock/mappings). A Service with a DNS name. The NodePort is for the host (kind-config-0.10.yaml): the script reads the request journal there.
 apiVersion: apps/v1
 kind: Deployment
