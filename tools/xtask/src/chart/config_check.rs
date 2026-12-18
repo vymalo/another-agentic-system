@@ -74,7 +74,8 @@ pub fn run() -> Result<()> {
         println!("FAIL the ConfigMap has no config.yaml");
         return Err(Exit(1).into());
     }
-    if config_block(&rendered, "agents.yaml").is_empty() {
+    let agents = config_block(&rendered, "agents.yaml");
+    if agents.is_empty() {
         println!("FAIL the ConfigMap has no agents.yaml");
         return Err(Exit(1).into());
     }
@@ -97,8 +98,7 @@ pub fn run() -> Result<()> {
         println!("{}", left.join("\n"));
         return Err(Exit(1).into());
     }
-    let config_path = tmp.path().join("config.yaml");
-    fs::write(&config_path, config)?;
+    let config_path = write_configmap(tmp.path(), &config, &agents)?;
 
     let code = Cmd::new(&bin)
         .env(
@@ -119,6 +119,15 @@ pub fn run() -> Result<()> {
         println!("FAIL the chart's rendered configuration does not pass --check");
         Err(Exit(1).into())
     }
+}
+
+/// Writes the ConfigMap's two files side by side, as the deployment mounts them: `config.yaml`
+/// names `agents.yaml` by a path relative to itself, so `--check` reads both. Returns the config's path.
+fn write_configmap(dir: &Path, config: &str, agents: &str) -> Result<std::path::PathBuf> {
+    let config_path = dir.join("config.yaml");
+    fs::write(&config_path, config)?;
+    fs::write(dir.join("agents.yaml"), agents)?;
+    Ok(config_path)
 }
 
 /// Points each known `{ file: /run/secrets/<rel> }` at the same file under `secrets`.
@@ -164,6 +173,18 @@ mod tests {
             "url: { file: /t/secrets/db/uri }\nkey: { file: /t/secrets/orchestrator/model-api-key }\n"
         );
         assert!(foreign_file_refs(&got, "/t").is_empty());
+    }
+
+    #[test]
+    fn the_check_directory_holds_the_config_and_the_agents_it_names() {
+        let dir = TempDir::new("config-check-test").unwrap();
+        let config =
+            write_configmap(dir.path(), "agents:\n  file: agents.yaml\n", "agents: []\n").unwrap();
+        assert_eq!(config, dir.path().join("config.yaml"));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("agents.yaml")).unwrap(),
+            "agents: []\n"
+        );
     }
 
     #[test]
