@@ -1,0 +1,16 @@
+# `ScheduleStore`
+
+Keeps a person's schedules. A supertrait of `ThreadStore`, so every implementer adds `impl ScheduleStore for X {}`; every method defaults to `Unsupported`. Testkit: `schedule_store_conformance!`. `MemoryStore` and `PgStore` implement it; SQLite does not.
+
+| Group | Methods |
+|---|---|
+| Owner-scoped | `insert_schedule`, `get_schedule`, `list_schedules`, `delete_schedule` |
+| Worker | `due_schedules`, `claim_schedule`, `bind_schedule_thread` |
+| State | `stop_schedule`, `stop_by_credential`, `stop_all_of` (account erase), `record_refusal` |
+| Firings | `end_firing`, `firings_in_flight` (the erase reads them), `spend_unfired` (a late held `at` schedule) |
+| Agent-kept | `agent_schedules` (rows of `ScheduleSource::Agent`), `stopped_agent_schedules`, `mark_agent_copy_deleted` (feed the reaper) |
+
+- `claim_schedule` is a compare and swap on `next_due`, so one worker fires. It wins only while the schedule is `active`, and marks the firing in flight.
+- `Schedule` has a field `remote`; literals need it.
+- `AgentClient::schedule_call` and `scheduled_firings` answer `AgentScheduleError::NotOffered` unless an adapter implements them. `ByTransport` forwards both.
+- `ScriptedAgent` plays an agent that keeps schedules (`keep_schedules`, `set_firings`).

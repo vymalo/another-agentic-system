@@ -1,0 +1,3 @@
+# Where it sits
+
+An adapter over [`orch-app`](../../app/README.md)'s `App`, like every inbound surface ([ADR 0009](../../../../docs/architecture/09-architecture-decisions.md)). It depends on `App`, [`orch-core`](../../core/README.md), `orch-ports`, the shared HTTP pieces of [`orch-api`](../../api/README.md) (problems, `SurfaceRoutes`, SSE helpers) and the pure [`orch-agui-proto`](../../agui-proto/README.md) and [`orch-agui-projection`](../../agui-projection/README.md) (`Projector`, `translate`). It reads the log, feeds the projector and writes the frames; it decides none. A Cargo feature of the binary ([`orchestrator`](../../../bin/orchestrator/README.md), `surface-agui`, default on), mounted by `ORCH_SURFACES` (`agui`). No other features or environment variables.

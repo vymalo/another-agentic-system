@@ -33,7 +33,7 @@ Facts about A2A are marked *verified* (with a date and a source) or *unverified*
 |---|---|
 | **Agent** | Lists the extension in its card. Sends the reply as **chunks** (artifact updates, transient) and states the **whole text once** in a status message (durable). |
 | **Orchestrator** | Reads the card on every send and activates the extension only for an agent that lists it. **Relays** the chunks to every process that serves a viewer, never stores them, and logs the whole text once, as an `agent_message` under the stream's id. |
-| **Screen** | Shows the words as they come and replaces them by the final message when the log has it ([`agui.md`](agui/the-agent-s-words.md#live-text)). |
+| **Screen** | Shows the words as they come and replaces them by the final message when the log has it ([`agui.md`](agui/the-agent-s-words/the-agents-words-6.md#live-text)). |
 
 ## The flow
 
@@ -170,7 +170,7 @@ stated on is what says it, so the agent sends nothing more: the orchestrator mar
 `auth_required`. The words of any other status (a `failed` one) are not marked, and neither is a plain A2A `Message`.
 An agent therefore chooses the status each stream is stated on with some care: the words before a tool call on a
 `working` status, the reply that ends the turn on the status that ends it. A screen shows the answer in the
-conversation and the working text with the steps ([`agui.md`](agui/the-agent-s-words.md#the-agents-words)).
+conversation and the working text with the steps ([`agui.md`](agui/the-agent-s-words/outbound-log-event--ag-ui-continued.md#the-agents-words)).
 
 An agent that lists `thread-tools/v1` can also announce its answer with the [`turn_output`](thread-tools-v1/the-tools.md#turn_output)
 tool. From then on the orchestrator writes **everything else the agent says in that turn as `working`**, whatever status
@@ -192,7 +192,7 @@ refreshed: the orchestrator does not hold its beginning. The whole text, when th
 A stream the agent abandons (`abandoned: true`) ends visibly on the screen and logs nothing.
 
 In AG-UI the pieces are `TEXT_MESSAGE_*` frames with `metadata["vymalo.live"]` that are never resume points, merged by
-message id with the log's final message: see [Live text](agui/the-agent-s-words.md#live-text).
+message id with the log's final message: see [Live text](agui/the-agent-s-words/the-agents-words-6.md#live-text).
 
 ## More of this page
 

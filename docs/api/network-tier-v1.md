@@ -101,7 +101,7 @@ that cannot does.
 | `default` | Required. One of `tiers`: what the agent works under when no message names a tier. adam's is `open`, which is what its run pods allow today. A deployment may set it lower. |
 
 `required` stays `false`. The orchestrator reads the card on **every send**, never caches it, and fails closed: the extension is used when the URI is listed exactly **and** `params` are well-formed.
-The AG-UI capabilities document carries `custom[<uri>] = {tiers, default}` so the web can draw the chip before anything is sent ([`agui.md`](agui/reading-a-shared-thread.md#capabilities-document), updated by the pull request that builds this).
+The AG-UI capabilities document carries `custom[<uri>] = {tiers, default}` so the web can draw the chip before anything is sent ([`agui.md`](agui/reading-a-shared-thread/capabilities-document.md#capabilities-document), updated by the pull request that builds this).
 
 ## 2. Activation
 

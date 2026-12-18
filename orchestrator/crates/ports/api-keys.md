@@ -1,7 +1,17 @@
 # `orch-ports`: API keys and seen roles
 
-This page is part of the [`orch-ports` README](README.md).
+Part of the [`orch-ports` README](README.md).
 
-**API keys (ADR 0083, `ApiKeyCreate`).** `ApiKeys` keeps the keys a person made for themselves: the SHA-256 digest, the last four characters, the name, the scopes and two times. No column holds a key. `insert` removes the person's expired keys, counts the rest and refuses past the cap. `revoke` deletes. `find` reads a key that is still good by its digest. It returns the maker, the roles the maker carried and the scopes. The authenticator reads this (ADR 0083, issue #430). `touch` records a use only when the last one is stale. `find_by_id` reads a good key by its id, for a schedule made with a key. Each key has a `roles_mode`, `snapshot` or `follow` (`ApiKeyRolesMode`). A `follow` key keeps no roles; it reads the maker's current ones from `PersonRoles`. `MemoryApiKeys` is the in-memory store and `api_keys_conformance!` is the testkit. `PgApiKeys` and `SqliteStore` implement it and run the testkit.
+**`ApiKeys` (ADR 0083).** The keys a person made for themselves: SHA-256 digest, last four characters, name, scopes, two times. No column holds a key.
 
-**Seen roles (draft ADR amendment to ADR 0083).** `PersonRoles` keeps the roles a person was last seen with on their own credential, and when. A key that follows its maker reads it, because a key call carries no roles. `record` replaces the set. It writes only when there is no row, the set changed, or the last write is at or before the caller's `stale_before`. An empty set is never written. `current` reads the row and `erase_person` deletes it. `normalise_roles` sorts, deduplicates and bounds a set (64 roles, 256 bytes each). `MemoryPersonRoles` is the in-memory store and `person_roles_conformance!` is the testkit. `PgPersonRoles` and `SqliteStore` implement it and run the testkit.
+- `insert` removes the person's expired keys, counts the rest and refuses past the cap. `revoke` deletes.
+- `find` reads a good key by digest and returns the maker, the maker's roles and the scopes; the authenticator uses it. `find_by_id` reads a good key by id, for a schedule made with a key.
+- `touch` records a use only when the last one is stale.
+- `roles_mode` is `snapshot` or `follow` (`ApiKeyRolesMode`). A `follow` key keeps no roles and reads the maker's from `PersonRoles`.
+- `MemoryApiKeys`, `api_keys_conformance!`; `PgApiKeys` and `SqliteStore` implement it.
+
+**`PersonRoles`.** The roles a person was last seen with on their own credential, for a key that follows its maker (a key call carries no roles).
+
+- `record` replaces the set. It writes only when there is no row, the set changed, or the last write is at or before `stale_before`. An empty set is never written.
+- `current` reads; `erase_person` deletes. `normalise_roles` sorts, deduplicates and bounds a set (64 roles, 256 bytes each).
+- `MemoryPersonRoles`, `person_roles_conformance!`; `PgPersonRoles` and `SqliteStore` implement it.

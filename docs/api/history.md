@@ -4,7 +4,7 @@
   (`getThreadHistory`, `getSharedThreadHistory`, `getPublicSharedThreadHistory`) with the schemas the orchestrator's contract tests and the web's generated types follow. This page keeps the **rules**.
   The `carry` is served too (rule 9). It holds the readouts that cover the whole thread: token totals, kept files, the number of the turns before the page.
 - **Defined by:** the orchestrator (`orchestrator/crates/agui-projection/src/history.rs` is the fold, `orchestrator/crates/surface-agui/src/history.rs` the routes). **Used by:** the web (the browser, the desktop and mobile apps).
-- **Not an A2A extension.** It is a second, finite read of the AG-UI projection that [`agui.md`](agui/connect-binding.md#connect-binding) describes, for a client that
+- **Not an A2A extension.** It is a second, finite read of the AG-UI projection that [`agui.md`](agui/connect-binding/connect-binding.md#connect-binding) describes, for a client that
   wants the end of a long thread first, or the settled runs after a point it holds.
 
 ## Purpose
@@ -21,7 +21,7 @@ with the small facts about everything before it that the screen needs at once. T
 | `getPublicSharedThreadHistory` | `GET /agui/public/shared/{token}/history` | anybody, outside the identity layer, for a `public` link | the public one, as `connectPublicSharedThread` |
 
 Authorisation and the 404 that is one answer for every way a thread or a link does not work are those of the connect routes
-([`agui.md`](agui/connect-binding.md#connect-binding), [Reading a shared thread](agui/reading-a-shared-thread.md#reading-a-shared-thread)).
+([`agui.md`](agui/connect-binding/connect-binding.md#connect-binding), [Reading a shared thread](agui/reading-a-shared-thread/reading-a-shared-thread.md#reading-a-shared-thread)).
 
 The `href` of a kept file in a page, and in its `carry.files`, is the reference its reader reads the file by. The path is not served: a file is read with `readArtifact` or one of its two siblings ([ADR 0133](../architecture/09-architecture-decisions.md)). On `getThreadHistory` the reference is the owner's `/api/threads/{id}/artifacts/{sha256}`.
 On the two shared routes it is the link's own (`/api/shared/{token}/artifacts/{sha256}`, `/api/public/shared/{token}/artifacts/{sha256}`), as on the connect streams. Nothing else of a frame depends on it.
