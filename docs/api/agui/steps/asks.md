@@ -1,6 +1,6 @@
 # Asked agents as subagents
 
-The thread's agent may ask an agent the person mentioned to do part of the work, with the thread tool [`ask_agent`](../../thread-tools-v1/ask-agent.md#ask_agent). The asked agent is a **subagent** of the one that asked, named after it, while the ask runs, with a `vymalo.ask` activity saying what was asked and how it ended.
+The thread's agent may ask an agent the person mentioned to do part of the work, with the thread tool [`ask_agent`](../../thread-tools-v1/ask-agent.md). The asked agent is a **subagent** of the one that asked, named after it, while the ask runs, with a `vymalo.ask` activity saying what was asked and how it ended.
 
 ![An ask: the subagent, its steps and its end](asks.svg)
 

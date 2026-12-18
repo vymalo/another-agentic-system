@@ -1,7 +1,0 @@
-# Child sessions: amendments
-
-Part of [A2A extension: child sessions (v1)](../child-sessions-v1.md). All additive: an older agent ignores a new member.
-
-- **The person's half (2026-11-19).** A person sends, steers, stops, closes and starts sessions, with the refusals of [section 7](6-closing-a-session.md#7-refusals) as adam-rs returns them. `UnsupportedOperation` comes past the agent's limit of working rounds (a person's new round included) or of rounds per session. `start.description` is required. A person's round is reported to the parent as having happened, and what it produced. The person's words stay in the child context. The web draws it.
-- **`start.config` (2026-11-28).** A start takes a `config` (adam-rs ADR 0054), reported on the session's row, rounds and events. The orchestrator ignores it; nothing shows it yet.
-- **Card `config`, `edit`, `close.delete` (2026-11-28).** `agents[].config` says which options each helper takes ([section 1](card.md)). `start.config` takes the two tool lists as well as numbers ([section 4](2-activation.md#4-a-person-starts-a-session)). A person edits a session with `edit` ([section 5](2-activation.md#5-talking-to-a-session)) and deletes one with `close.delete`, reported as `deleted` ([section 6](6-closing-a-session.md#6-closing-a-session)). The agent's front takes `start.config` and `edit` today, not yet `close.delete` or the card's `config`. The orchestrator reads the card's `config` and shows it to nobody yet.

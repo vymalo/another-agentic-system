@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.48.0](https://github.com/vymalo/another-agentic-system/compare/v0.47.0...v0.48.0) (2026-12-18)
+
+
+### Features
+
+* **orchestrator:** an idle team pushes `idle` and returns to idle after its gate ([#1142](https://github.com/vymalo/another-agentic-system/issues/1142)) ([de55062](https://github.com/vymalo/another-agentic-system/commit/de550623065c627c0eed6a60c39a9823bde03b3f))
+* **orchestrator:** the public sharing limiter is on the RateLimiter port ([#1144](https://github.com/vymalo/another-agentic-system/issues/1144)) ([5f31565](https://github.com/vymalo/another-agentic-system/commit/5f31565d2acda14df9fa0d105901cbd0837c19fe))
+* **schedules:** close the erase race for agent-kept firings, stop a missed one-time schedule as missed ([#1140](https://github.com/vymalo/another-agentic-system/issues/1140)) ([e4c5db9](https://github.com/vymalo/another-agentic-system/commit/e4c5db9851ab27f5be59f7e5c59f44dbff873591))
+
+
+### Documentation
+
+* **api:** rewrite the UI catalog and configuration pages by hand ([#1141](https://github.com/vymalo/another-agentic-system/issues/1141)) ([c101193](https://github.com/vymalo/another-agentic-system/commit/c10119367c6e43a5db79445f70f7113671bbd3e3))
+
 ## [0.47.0](https://github.com/vymalo/another-agentic-system/compare/v0.46.2...v0.47.0) (2026-12-18)
 
 

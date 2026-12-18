@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1241 544" width="1241" height="544" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<title>One push, from the commit of a thread to a device</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1241" height="544" rx="6" fill="#f6f8fa"/>
+<line x1="67.2" y1="50" x2="67.2" y2="536" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="20.0" y="8" width="94.4" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="67.2" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Application</text>
+<line x1="366.0" y1="50" x2="366.0" y2="536" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="338.0" y="8" width="56.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="366.0" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Store</text>
+<line x1="690.4000000000001" y1="50" x2="690.4000000000001" y2="536" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="646.4000000000001" y="8" width="88.0" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="690.4000000000001" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Dispatcher</text>
+<line x1="1021.2" y1="50" x2="1021.2" y2="536" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="935.6" y="8" width="171.20000000000002" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1021.2" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Egress guard (ADR 0046)</text>
+<line x1="1171.2" y1="50" x2="1171.2" y2="536" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="1120.8" y="8" width="100.80000000000001" height="28" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="1171.2" y="26.0" text-anchor="middle" fill="#1f2328" font-weight="600">Push service</text>
+<text x="216.6" y="76" text-anchor="middle" fill="#1f2328">commit events, one `notify` row per device</text>
+<line x1="67.2" y1="86" x2="364.0" y2="86" stroke="#444" marker-end="url(#a)"/>
+<text x="528.2" y="104" text-anchor="middle" fill="#1f2328">read row, notification, device, presence lease</text>
+<line x1="690.4000000000001" y1="114" x2="368.0" y2="114" stroke="#444" marker-end="url(#a)"/>
+<line x1="14" y1="128" x2="1227" y2="128" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="125" fill="#57606a" font-style="italic">alt: expired, superseded, or level says no</text>
+<text x="528.2" y="146" text-anchor="middle" fill="#1f2328">skipped</text>
+<line x1="690.4000000000001" y1="156" x2="368.0" y2="156" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="170" x2="1227" y2="170" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="167" fill="#57606a" font-style="italic">else: device holds the connect stream open</text>
+<text x="528.2" y="188" text-anchor="middle" fill="#1f2328">skipped (quiet)</text>
+<line x1="690.4000000000001" y1="198" x2="368.0" y2="198" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="212" x2="1227" y2="212" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="209" fill="#57606a" font-style="italic">else</text>
+<text x="855.8000000000001" y="230" text-anchor="middle" fill="#1f2328">judge endpoint and every address it resolves to</text>
+<line x1="690.4000000000001" y1="240" x2="1019.2" y2="240" stroke="#444" marker-end="url(#a)"/>
+<line x1="14" y1="254" x2="1227" y2="254" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="251" fill="#57606a" font-style="italic">alt: refused</text>
+<text x="528.2" y="272" text-anchor="middle" fill="#1f2328">dead (nothing sent)</text>
+<line x1="690.4000000000001" y1="282" x2="368.0" y2="282" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="296" x2="1227" y2="296" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="293" fill="#57606a" font-style="italic">else</text>
+<text x="930.8000000000001" y="314" text-anchor="middle" fill="#1f2328">POST encrypted payload, VAPID token</text>
+<line x1="690.4000000000001" y1="324" x2="1169.2" y2="324" stroke="#444" marker-end="url(#a)"/>
+<line x1="14" y1="338" x2="1227" y2="338" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="335" fill="#57606a" font-style="italic">alt: 201</text>
+<text x="528.2" y="356" text-anchor="middle" fill="#1f2328">delivered</text>
+<line x1="690.4000000000001" y1="366" x2="368.0" y2="366" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="619.2" y="384" text-anchor="middle" fill="#1f2328">device GETs getNotification by id</text>
+<line x1="1171.2" y1="394" x2="69.2" y2="394" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="408" x2="1227" y2="408" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="405" fill="#57606a" font-style="italic">else: 404 or 410</text>
+<text x="528.2" y="426" text-anchor="middle" fill="#1f2328">drop address and device, skipped (gone)</text>
+<line x1="690.4000000000001" y1="436" x2="368.0" y2="436" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="450" x2="1227" y2="450" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="447" fill="#57606a" font-style="italic">else: 408, 429, 5xx, no connection</text>
+<text x="528.2" y="468" text-anchor="middle" fill="#1f2328">pending again (retry)</text>
+<line x1="690.4000000000001" y1="478" x2="368.0" y2="478" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<line x1="14" y1="492" x2="1227" y2="492" stroke="#9aa" stroke-dasharray="2 4"/>
+<text x="18" y="489" fill="#57606a" font-style="italic">else: other status</text>
+<text x="528.2" y="510" text-anchor="middle" fill="#1f2328">dead</text>
+<line x1="690.4000000000001" y1="520" x2="368.0" y2="520" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+</svg>

@@ -1,6 +1,6 @@
 # The access-tier cap
 
-A role's `maxTier` ([ADR 0061](../../../architecture/09-architecture-decisions.md), [access tier](../../access-tier-v1/7-the-orchestrator.md#8-roles-and-the-web)) is one of `plan`, `edits`, `auto`, `bypass`, in order of how much an agent does alone. A message from a person whose roles allow no more than `auto` that names `bypass` is refused **422** before anything is written.
+A role's `maxTier` ([ADR 0061](../../../architecture/09-architecture-decisions.md), [access tier](../../access-tier-v1/roles.md)) is one of `plan`, `edits`, `auto`, `bypass`, in order of how much an agent does alone. A message from a person whose roles allow no more than `auto` that names `bypass` is refused **422** before anything is written.
 
 - It is a **ceiling, not a permission**, so it is not in `permissions`. It is refused (exit 78 naming the key) on a role that does not hold `agent.invoke`. A value outside the four is exit 78.
 - Absent: no cap. The built-in `user` and `admin` may pick any tier the agent honours; a deployment that wants `bypass` to be opt-in caps its roles.

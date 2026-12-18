@@ -2,17 +2,6 @@
 
 Part of [push notifications (v1)](../notifications-v1.md), [the push path](push-path.md).
 
-```mermaid
-stateDiagram-v2
-    accTitle: The life of one notify row
-    [*] --> pending: a notification is told for a device
-    pending --> skipped: expired, superseded, level says no, quiet, gone
-    pending --> dead: egress refused, other status, eighth try
-    pending --> delivered: 201
-    pending --> pending: retry (408, 429, 5xx, no connection)
-    delivered --> [*]
-    skipped --> [*]
-    dead --> [*]
-```
+![The life of one notify row](row-life-states-1.svg)
 
 `skipped` also covers a device with no sealed address. It covers a `404` or `410` too, which drops the address and the device.

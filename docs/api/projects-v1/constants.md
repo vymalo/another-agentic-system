@@ -1,25 +1,20 @@
-# Projects (v1): constants and units
+# Projects: constants and units
 
-Part of [Projects (v1)](../projects-v1.md). Every value is proposed, except `STALE_DAYS`, which is the owner's (row 20).
+Part of [Projects (v1)](../projects-v1.md).
 
-| Name | Value | Meaning |
+All proposed except `STALE_DAYS`, the owner's (row 20).
+
+| Name | Value | Limits |
 |---|---|---|
-| `MAX_PROJECTS` | 50 | Most projects one person owns |
-| `MAX_NAME` | 80 | Longest `name` |
-| `MAX_DESCRIPTION` | 500 | Longest `description` |
-| `MAX_REPOSITORIES` | 16 | Most repositories of a project |
-| `MAX_REPO_NAME` | 32 | Longest repository `name` |
-| `MAX_URL`, `MAX_PATH`, `MAX_BRANCH` | 2048, 4096, 255 | Longest repository `url`, `path`, `defaultBranch`, in bytes |
-| `MAX_INSTRUCTIONS_BYTES` | 16384 | Longest `instructions`, in UTF-8 bytes |
-| `MAX_MEMBERS` | 100 | Most members of a cloud project, the owner not counted |
-| `MAX_EMAIL` | 254 | Longest member `email`, in bytes |
-| `MAX_MODEL_SERVERS` | 8 | Most model servers |
-| `MAX_ID` | 64 | Longest `workspaceId`, `defaultAgent` or model server id, in bytes |
-| `STALE_DAYS` | 7 | Default `cleanup.staleDays`: idle days before a worktree is stale |
-| `MIN_STALE_DAYS`, `MAX_STALE_DAYS` | 1, 365 | Bounds of `cleanup.staleDays` |
-| `MAX_REQUEST_BYTES` | 65536 | Largest request body |
-| `PAGE` | 100 | Most projects in one `listProjects` answer |
+| `MAX_PROJECTS` | 50 | projects one person owns |
+| `MAX_NAME`, `MAX_DESCRIPTION` | 80, 500 | scalar values |
+| `MAX_REPOSITORIES`, `MAX_REPO_NAME` | 16, 32 | repositories; a repository `name` |
+| `MAX_URL`, `MAX_PATH`, `MAX_BRANCH` | 2048, 4096, 255 | bytes of a repository `url`, `path`, `defaultBranch` |
+| `MAX_INSTRUCTIONS_BYTES` | 16384 | UTF-8 bytes |
+| `MAX_MEMBERS`, `MAX_EMAIL` | 100, 254 | members (owner not counted); email bytes |
+| `MAX_MODEL_SERVERS` | 8 | model servers |
+| `MAX_ID` | 64 | bytes of `workspaceId`, `defaultAgent`, a model server id |
+| `STALE_DAYS`; `MIN_`, `MAX_STALE_DAYS` | 7; 1, 365 | default and bounds of `cleanup.staleDays` |
+| `MAX_REQUEST_BYTES`, `PAGE` | 65536, 100 | request body; projects per list answer |
 
-## Units
-
-A length is in Unicode scalar values, except a URL, path, branch, email and id (bytes) and `instructions` (UTF-8 bytes). An error offset is in UTF-16 code units, as in [`prompts-v1.md`](../prompts-v1/units.md). A JSON string with a lone surrogate is not text: `400 bad_request`. The server **never trims**: white space at either end of a name is an error.
+**Units.** A length counts Unicode scalar values, except a URL, path, branch, email and id (bytes) and `instructions` (UTF-8 bytes). A JSON string with a lone surrogate is not text: 400 `bad_request`. The server never trims: white space at either end of a name is an error. Error offsets, where they exist, count UTF-16 code units ([`prompts-v1.md`](../prompts-v1/text-rules.md#units)).

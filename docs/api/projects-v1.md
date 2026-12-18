@@ -1,12 +1,11 @@
 # Projects (v1)
 
-- **Status:** **proposed 2026-11-24**, the contract of [ADR 0093](../architecture/09-architecture-decisions.md). **Nothing is built:** no route, store, mock or client serves a project. Every name, constant and code is proposed unless a row says it is the owner's (cited by row in the ADR).
-- **Covers:** a **project**, its routes (`listProjects`, `createProject`, `getProject`, `updateProject`, `archiveProject`) and the rules every server and client share. A project is a workspace's repositories, with the instructions, members, tier defaults, default agent and model servers a chat starts from. It writes no event.
-- **Vectors:** [`examples/projects/`](examples/projects/): `projects.json`, `resolution.json`, `requests.json`. Nothing reads them yet.
-- MUST, SHOULD and MAY are as in RFC 2119.
+- **Status:** proposed ([ADR 0093](../architecture/09-architecture-decisions.md)). Nothing is built: no `projects` route in [`chat.cstack`](../../orchestrator/schema/chat.cstack), no `projectId` on a thread, no `projects` key in `getConfig`. Names, constants and codes are proposed unless a row says it is the owner's (answers of 2026-11-21, cited by row in the ADR).
+- **Covers:** what a **project** is, its five routes and the shared rules. A project holds repositories, instructions, members, tier defaults, a default agent and model servers that a chat starts from. It writes no event. MUST, SHOULD and MAY are as in RFC 2119.
+- **Vectors:** [`examples/projects/`](examples/projects/). Nothing reads them yet.
 
-A project is **its owner's**: its members read it and start chats in it, nobody else sees it exists, and only the owner changes it. The server enforces this. The **home** (**cloud** or **local**) and the **workspace** are fixed when it is made.
+A project is its owner's. Members read it and start chats in it; nobody else sees it exists. Only the owner changes it, and the server enforces that. Its **home** (`cloud` or `local`) and **workspace** are fixed when it is made.
 
-An **archived** project keeps its chats readable, accepts **no new chat** and changes no more. Nothing here deletes it. What happens to its clean worktrees is the agent's side ([limitations](projects-v1/errors-and-which-wins.md#limitations-what-this-is-not)).
+![Making a project and starting a chat in it](projects-v1/recipe.svg)
 
-More: [constants and units](projects-v1/constants.md), [the recipe](projects-v1/recipe.md), [fields, home and chats](projects-v1/the-fields-of-a-project.md#the-fields-of-a-project), [errors, routes and logs](projects-v1/errors-and-which-wins.md#errors-and-which-wins).
+[Constants](projects-v1/constants.md), [recipe](projects-v1/recipe.md). Fields: [the fields](projects-v1/fields.md), [settings](projects-v1/fields-settings.md), [a repository](projects-v1/repository.md), [members](projects-v1/members.md), [tier and servers](projects-v1/tier-and-servers.md), [clean-up and home](projects-v1/cleanup-and-home.md). A chat: [resolution](projects-v1/chat-resolution.md), [its project](projects-v1/chat-and-project.md). Routes: [errors](projects-v1/errors.md), [error order](projects-v1/error-order.md), [routes](projects-v1/routes.md), [limits](projects-v1/limits.md).

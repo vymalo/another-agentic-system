@@ -1,29 +1,23 @@
-# Access tier: the card and activation
+# Access tier: 1. The card
 
-Part of [A2A extension: access tier (v1)](../access-tier-v1.md).
+Part of [access tier (v1)](../access-tier-v1.md).
 
-## 1. The card
+The agent lists the extension in `capabilities.extensions`:
 
 ```json
 {"uri": "https://agents.vymalo.com/a2a/extensions/access-tier/v1",
+ "description": "Works under the access tier the person picks for each message.",
  "required": false,
  "params": {"tiers": ["plan", "edits", "auto", "bypass"], "default": "auto"}}
 ```
 
 | Param | Meaning |
 |---|---|
-| `tiers` | Required. The tiers the agent honours, a non-empty list, each at most once. A read-only agent lists `["plan"]`. |
-| `default` | Required. One of `tiers`: what the agent works under when no message names one. adam's is `auto`. |
+| `tiers` | Required. A non-empty list of the tiers the agent honours, each at most once. A read-only agent lists `["plan"]`. |
+| `default` | Required. One of `tiers`: what the agent works under when no message names a tier. adam's is `auto`. |
 
-`required` stays `false`: a client that does not know the extension must still reach the agent.
+`required` stays `false`: a client that does not know the extension can still talk to the agent.
 
-The orchestrator reads the card on every send, never cached, and fails closed. It uses the extension only when the URI matches exactly and `params` are well formed; a card with bad `params` does not list it. The AG-UI capabilities carry `custom[<uri>] = {tiers, default}` so the web can draw the chip ([capabilities](../agui/share/capabilities.md)).
+The orchestrator reads the card on every send, never cached, and fails closed. It uses the extension when the URI matches exactly (no other version, trailing slash or case) and `params` are well formed. A card with bad `params` counts as not listing it.
 
-## 2. Activation
-
-The orchestrator names the URI in the `A2A-Extensions` header and in `message.extensions` only when both hold:
-
-- the message is sent under a tier: the person's, or the one the orchestrator decided ([section 6](5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents), [section 7](7-the-orchestrator.md#7-the-orchestrator));
-- the live card lists the URI and its `tiers` contain that tier.
-
-A message under no tier is plain A2A. An agent must not read a tier from a message that did not activate the extension.
+The AG-UI capabilities document carries `custom[<uri>] = {tiers, default}`, so the web can draw the chip before anything is sent ([capabilities document](../agui/share/capabilities.md)).
