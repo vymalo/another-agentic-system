@@ -1,0 +1,6 @@
+# A fork made with its first message
+
+"Fork from here" and "Continue with another agent" open a draft that writes nothing (ADR 0042, decisions 8 and 9). The fork exists from the first message, sent as a run that creates its thread: the consumer mints `threadId` as for any new thread and adds `forwardedProps["vymalo.fork"] = {from, after}`. `messages` holds the one new message, and `agentId` is the agent that answers, the parent's or another.
+
+- **One transaction.** The copy of the parent's events up to the cut (the parent's files copied to the fork's keys first, ADR 0032), `thread_forked`, the message (a `ui_catalog` before it when the run carries one) and `job_started`, with the delegation, are written together or not at all: a refused or failed run leaves no thread. The fork is `queued`, and its agent is told the conversation it continues with the message in front (ADR 0029, decision 5).
+- **A resend.** The member is read on the run that creates the thread. A thread that has `threadId` already answers it only when it is a fork of the same `from`, cut where `after` cuts, whose first message has this run's `runId`: the run attaches to it and writes no second message. Any other existing thread is **409**, and one that is somebody else's **404**. The consumer keeps the id it minted so a resend reuses it.

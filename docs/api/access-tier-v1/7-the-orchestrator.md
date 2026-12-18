@@ -5,7 +5,7 @@ This page is part of [A2A extension: access tier (v1)](../access-tier-v1.md).
 ## 7. The orchestrator
 
 The web sends the choice on the run that carries the message, like the mentions:
-`forwardedProps["vymalo.tier"] = "plan"` ([`agui.md`](../agui/reasoning/inbound-ag-ui--core-input.md#inbound-ag-ui--core-input)). `null` or no member: no choice, nothing is
+`forwardedProps["vymalo.tier"] = "plan"` ([`agui.md`](../agui/props/signature.md)). `null` or no member: no choice, nothing is
 written or activated. Before **anything** is written the orchestrator checks:
 
 | Check | Refused as |

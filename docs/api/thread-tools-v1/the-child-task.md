@@ -55,7 +55,7 @@ This page is part of [A2A extension: thread tools (v1)](../thread-tools-v1.md).
   nest under it ([ADR 0025](../../architecture/09-architecture-decisions.md)). In AG-UI it is a
   `SUBAGENT_STARTED` named after the asked agent, `sub-ask-<n>`, whose `parentSubagentRunId` is the asker's invocation (the
   sub-agent step the call named while it is open, or `sub-ask-<m>`), with a `vymalo.ask` activity: the rows are in
-  [`agui.md`](../agui/asked-agents-as-subagents/asked-agents-as-subagents.md#asked-agents-as-subagents).
+  [`agui.md`](../agui/steps/asks.md#asked-agents-as-subagents).
 - **Waiting.** After the ask is recorded (or found, for a duplicate), the call follows the thread's events until
   `ask_finished` for this ask. With a `progressToken` it sends a progress notification for each step of the ask, and a
   heartbeat every 30 seconds in any case; the HTTP wait is bounded by the ask's deadline plus 30 seconds. *As built:* a

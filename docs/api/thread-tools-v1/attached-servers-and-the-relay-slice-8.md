@@ -24,7 +24,7 @@ of a call, the error table: `RelayTools`, behind the binary's feature `tool-rela
   agent. There is no per-role filter yet. The set is at most 16 servers; the thread records `tools_attached` and
   `tools_detached` ([ADR 0004](../../architecture/09-architecture-decisions.md)) and carries the set from job to job.
   An unknown server, one not allowed for the agent, or more than 16 is a **422**. *Built (2026-10-02):* a person attaches
-  when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/suggestions/suggestions-3.md#attaching-mcp-servers)) and afterwards
+  when the thread is created (`forwardedProps["vymalo.tools"]`, [`agui.md`](../agui/thread/mcp-servers.md#attaching-mcp-servers)) and afterwards
   with [`PUT /api/threads/{threadId}/tools`](../../../orchestrator/schema/chat.cstack) (`putThreadTools`).
   *Built (2026-12-08):* a new thread whose agent a server's `defaultFor` names starts with that server attached too.
   It is in the same commit as the person's own choice and as their `tools_attached`. The person detaches it like any other. A fork

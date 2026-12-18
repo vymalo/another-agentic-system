@@ -104,7 +104,7 @@ turn is over is an error. Annotations: not read-only, not destructive, **not ide
 
 `<jti>` is the token's `jti` (the A2A message id) and `<n>` counts the announcements of that token in the turn, from 1.
 The AG-UI projection puts `purpose` and `via` on the message's `TEXT_MESSAGE_START` as `vymalo.purpose` and `vymalo.via`
-([`agui.md`](../agui/the-agent-s-words/outbound-log-event--ag-ui-continued.md#the-agents-words)).
+([`agui.md`](../agui/words/answer.md)).
 
 **When it is accepted.** Only while the thread is `queued` or `working`, for the job the token names (`job` is the
 current job), and, once the turn has an announcement, under the token that made it. Otherwise it is a result with
@@ -116,7 +116,7 @@ tool it is cut off after 30 seconds (`temporarily unavailable; try again` when t
 
 **A later call replaces the answer.** The log is append-only, so the earlier announcement stays and the rule is the
 reader's: **the answer of a turn is the last message marked `answer` in it, and an earlier one is working text**
-([`agui.md`](../agui/the-agent-s-words/outbound-log-event--ag-ui-continued.md#the-agents-words)).
+([`agui.md`](../agui/words/answer.md)).
 
 **What the rest of the turn becomes.** Once a turn has an announced answer nothing else it says is the answer
 (a core rule, ADR 0031): a message of the turn is `purpose: working` whatever the adapter read off its status, and the words

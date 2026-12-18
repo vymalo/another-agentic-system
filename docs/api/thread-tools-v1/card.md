@@ -6,7 +6,7 @@
 ]}}
 ```
 
-The orchestrator reads the card on **every send** and never caches it. It fails closed: an unreadable card, or one without the URI, gives the agent no grant. The AG-UI capabilities document lists them under `custom` ([`agui.md`](../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)).
+The orchestrator reads the card on **every send** and never caches it. It fails closed: an unreadable card, or one without the URI, gives the agent no grant. The AG-UI capabilities document lists them under `custom` ([`agui.md`](../agui/share/capabilities.md)).
 
 ## From grant to call
 

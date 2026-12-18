@@ -1,0 +1,7 @@
+# Token usage: totals and the run's usage
+
+- **`vymalo.usage_total`**, one per `model_usage_total`: `value` is `{job, agent, task, path?, totals, sandbox?, by, at}`. An asked agent's totals are said under its `sub-ask-<n>`: an ask's sub-run carries its own usage.
+- **`sandbox`** is the time the run's commands used in their environment ([`usage-v1.md`](../../usage-v1/5-the-sandbox.md)). It is present only when the agent sent a valid one, `{environment}` alone when nothing was measured (not a zero), and **never part of the run's `usage`**: AG-UI's `TokenUsage` has no member for it.
+- **The run's `usage`** on `RUN_FINISHED` and `RUN_ERROR`: for each task of the thread's agent the run touched, its latest totals plus the calls after them (the sum of its calls while it has no totals), less what an earlier run of the task said, summed per provider and model, sorted. Absent when the run touched none. A run of its own says the task's totals; a run that resumes a task after a question, or goes on after a message sent while the agent worked, says only what it added. An asked agent's task is not in it.
+- **Which run says it.** The A2A adapter passes a task's totals on before the status that ends or pauses it (read with `GetTask`, or from a snapshot), so `model_usage_total` comes before `completed` and the run that worked the task says them. A run of its own after the job (a title, a description, a rename) spent nothing and has no `usage`.
+- **Replay equals live:** a reconnect at any cursor folds the same events and ends the run with the same `usage`.

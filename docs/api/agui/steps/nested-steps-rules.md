@@ -1,0 +1,7 @@
+# Steps: ids, joining, input and output
+
+- **Ids.** A step's activity is `step-<seq of its first event>` and its subagent `sub-step-<seq>`. A retry (a step that starts again after its end) is a new run with its own seq. Subagent ids are never reused within a run.
+- **A client that joins** (a connect stream with a cursor inside an open run) gets, after the invocation's `SUBAGENT_STARTED`, a `SUBAGENT_STARTED` for every open step subagent, parents first, so what follows closes only things it knows. Suspended step subagents are not in the preamble.
+- **Nesting stays whole.** A subagent never ends while one that runs in it is open, and nothing is open when a run ends. Property tests check it over random logs, including suspension and resume.
+- **Untrusted text.** `label` and `detail` come from an agent. The core cuts them (200 and 1000 characters) and drops control characters; a client draws them as text.
+- **Input and output** (ADR 0030, [`steps-v1.md`](../../steps-v1/input-and-output.md)). The `vymalo.step` content gains `input` (an object, with the start), `output` (`{text, truncated?, bytes?, error?}`, with the end) and `ioDropped`, **as logged**: the snapshot of an event says the step as it stands, so the end's snapshot also carries the start's input. They are additive. `input` and `output` are untrusted text, already cut and redacted by the core; draw them as text and do not parse `output.text`.

@@ -7,7 +7,7 @@ This page is part of [Golden event transcripts](../README.md).
 ### Connect streams
 
 [`agui/connect-<name>.agui.json`](../agui/) is what the **connect stream** (`GET /agui/threads/{threadId}/connect`,
-see [`../agui.md`](../../agui/connect-binding/connect-binding.md#connect-binding)) sent a **viewer**, over real HTTP, in the same frame format:
+see [`../agui.md`](../../agui/connect/stream.md)) sent a **viewer**, over real HTTP, in the same frame format:
 everything, including the user messages the requester holds already. The consumer's thread id is
 `<thread-id>`.
 
@@ -28,7 +28,7 @@ everything, including the user messages the requester holds already. The consume
 | `connect-fork-blocked.agui.json` | `ask about branches`, forked while it waits (`{after}`), then a run **on the fork** with the messages the screen holds (`msg-1`, the copy's) and `echo thanks` | the parent's run ending in its interrupt, the marker run, then the run of the new message: accepted, job 2; the question is not an interrupt of the fork |
 
 [`agui/capabilities-<agent>.json`](../agui/) is the `AgentCapabilities` document
-(`GET /agui/agents/{agentId}/capabilities`, see [`../agui.md`](../../agui/reading-a-shared-thread/capabilities-document.md#capabilities-document)) of the two
+(`GET /agui/agents/{agentId}/capabilities`, see [`../agui.md`](../../agui/share/capabilities.md)) of the two
 agents of the end-to-end world: `coder` (its card lists release channels) and `plain` (it does not). Not
 `*.agui.json`: it is a document, not a stream, and the reference client has no reader for it; the
 Rust tests validate it against the vendored schema (`#/$defs/AgentCapabilities`).

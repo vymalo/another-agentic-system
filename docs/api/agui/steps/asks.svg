@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" width="900" height="340" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="900" height="340" rx="6" fill="#f6f8fa"/>
+<rect x="20" y="130" width="110" height="44" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="75.0" y="149.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="75.0" dy="0">Running</tspan><tspan x="75.0" dy="14">vymalo.ask</tspan></text>
+<path d="M130,152 L190,152" fill="none" stroke="#444"/>
+<path d="M190,32 L190,272" fill="none" stroke="#444"/>
+<rect x="520" y="10" width="360" height="44" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="700.0" y="29.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="700.0" dy="0">Answered</tspan><tspan x="700.0" dy="14">SUBAGENT_FINISHED, result state</tspan></text>
+<path d="M190,32 L520,32" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="355" y="26" text-anchor="middle" fill="#1f2328"><tspan x="355" dy="0">completed, input_required, auth_required</tspan></text>
+<rect x="520" y="72" width="360" height="44" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="700.0" y="91.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="700.0" dy="0">Canceled</tspan><tspan x="700.0" dy="14">SUBAGENT_FINISHED, result state canceled</tspan></text>
+<path d="M190,94 L520,94" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="355" y="88" text-anchor="middle" fill="#1f2328"><tspan x="355" dy="0">job stopped, or the asking task ended</tspan></text>
+<rect x="520" y="134" width="360" height="44" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="700.0" y="153.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="700.0" dy="0">Failed</tspan><tspan x="700.0" dy="14">SUBAGENT_ERROR ask_failed</tspan></text>
+<path d="M190,156 L520,156" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="355" y="150" text-anchor="middle" fill="#1f2328"><tspan x="355" dy="0">failed or rejected</tspan></text>
+<rect x="520" y="196" width="360" height="44" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="700.0" y="215.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="700.0" dy="0">Timed out</tspan><tspan x="700.0" dy="14">SUBAGENT_ERROR ask_timed_out</tspan></text>
+<path d="M190,218 L520,218" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="355" y="212" text-anchor="middle" fill="#1f2328"><tspan x="355" dy="0">the deadline passed</tspan></text>
+<rect x="520" y="258" width="360" height="44" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="700.0" y="277.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="700.0" dy="0">Suspended</tspan><tspan x="700.0" dy="14">SUBAGENT_FINISHED, outcome suspended</tspan></text>
+<path d="M190,280 L520,280" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="355" y="274" text-anchor="middle" fill="#1f2328"><tspan x="355" dy="0">the asker&#x27;s invocation suspends</tspan></text>
+<text x="20" y="330" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">Suspended: the ask ends later, in a run of its own, as the activity alone (its state is then the outcome above).</tspan></text>
+</svg>
