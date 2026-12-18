@@ -44,11 +44,10 @@ fn contract(name: &str) -> String {
     text
 }
 
-/// The example of `docs/api/config.md`, so the document cannot drift from the types.
+/// The example of `docs/api/examples/config/orchestrator.yaml`, so the document cannot drift from the types.
 fn documented_example() -> String {
-    let doc = contract("config");
-    let after = doc.split("## An example").nth(1).unwrap();
-    yaml_fences(after).into_iter().next().unwrap()
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/api");
+    std::fs::read_to_string(dir.join("examples/config/orchestrator.yaml")).unwrap()
 }
 
 /// The bodies of the `yaml` fences of a Markdown text, in order. A fence may be indented and its
