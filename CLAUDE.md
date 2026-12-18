@@ -24,6 +24,8 @@ How to check each: [invariants](.agents/docs/invariants.md).
 7. **Naming:** *orchestration layer*; "harness" is the platform's word.
 8. **Only `tokio::sync`** (ADR 0115): no `std::sync` lock or channel.
 
+Invariants 5 and 6 are rules 1 to 3 of the `aa-hexagonal` skill; load it for any port.
+
 ## Commits
 
 Conventional Commits, enforced by `cargo xtask check commit-lint`: `<type>[(scope)][!]: <description>`. Types: [conventions](contributing/conventions.md).

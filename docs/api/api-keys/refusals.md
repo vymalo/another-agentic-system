@@ -18,4 +18,4 @@ The store holds the SHA-256 digest of the key (256 random bits, so a plain diges
 
 ## Schedules made with a key
 
-A schedule made with a key records the key's id and keeps no roles. Each firing reads the key again, with its roles, scopes and expiry, so the schedule is never wider than the key. See [schedules](../schedules-v1.md#firing). Revoking a key stops its schedules (`stoppedReason: "key_gone"`), and a schedule whose key expired stops at its next firing (`key_expired`). See [stopping](../schedules-v1/stopping.md).
+A schedule made with a key records the key's id and keeps no roles. Each firing reads the key again, with its roles, scopes and expiry, so the schedule is never wider than the key. See [schedules](../schedules-v1/firing.md). Revoking a key stops its schedules (`stoppedReason: "key_gone"`), and a schedule whose key expired stops at its next firing (`key_expired`). See [stopping](../schedules-v1/stopping.md).

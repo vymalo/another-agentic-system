@@ -34,7 +34,7 @@
 //!
 //! | area | true for these paths | gates |
 //! | --- | --- | --- |
-//! | rust | `orchestrator/**`, the API documents it is tested against (`docs/api/config.md`, `docs/api/config.schema.json`, `docs/api/examples/**`), the AG-UI schema, and the web's UI catalog | orchestrator.yml: store-floor, embed, pooler, image (pull requests) |
+//! | rust | `orchestrator/**`, the API documents it is tested against (`docs/api/config.md`, `docs/api/config/**`, `docs/api/config.schema.json`, `docs/api/examples/**`), the AG-UI schema, and the web's UI catalog | orchestrator.yml: store-floor, embed, pooler, image (pull requests) |
 //! | web | `web/**`, the API contract and the documents the web is generated or tested from | nothing today |
 //! | agui | `docs/api/examples/**`, `tools/agui-conformance/**`, `orchestrator/crates/agui-proto/schema/**` | docs.yml: agui-goldens |
 //! | deploy | `deploy/**` | deploy.yml: scripts, files-host |
@@ -117,7 +117,7 @@ fn classify(path: &str) -> Effect {
     if starts("docs/api/examples/") {
         return Effect::Areas(&[AGUI, RUST, WEB]);
     }
-    if matches!(path, "docs/api/config.md" | "docs/api/config.schema.json") {
+    if matches!(path, "docs/api/config.md" | "docs/api/config.schema.json") || starts("docs/api/config/") {
         return Effect::Areas(&[RUST, WEB]);
     }
     if starts("orchestrator/crates/agui-proto/schema/") {
@@ -451,6 +451,8 @@ mod tests {
         let d = Repo::one_change("config-schema", "docs/api/config.schema.json", "{}");
         only(&d, &["rust", "web"]);
         let d = Repo::one_change("config-md", "docs/api/config.md", "text");
+        only(&d, &["rust", "web"]);
+        let d = Repo::one_change("config-part", "docs/api/config/rules.md", "text");
         only(&d, &["rust", "web"]);
     }
 

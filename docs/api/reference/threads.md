@@ -1,0 +1,15 @@
+# Threads
+
+[Index](../reference.md).
+
+Threads, what a person does to them, and search.
+
+| Procedure | Kind | What it does | Arguments | Result |
+|---|---|---|---|---|
+| `listThreads` | query | Lists the person's threads. | `limit?`: `Int`, `before?`: `String`, `branches?`: `BranchesFilter`, `order?`: `ListOrder`, `archived?`: `ArchivedFilter` | `Thread[]` |
+| `getThread` | query | Reads one thread. | `threadId`: `String` | `Thread` |
+| `patchThread` | mutation | Changes a thread's title, description, model or reasoning effort. | `threadId`: `String`, `body`: `ThreadPatch` | `Thread` |
+| `deleteThread` | mutation | Deletes a thread. | `threadId`: `String` | `NoContent` (`{}`) |
+| `arrangeThread` | mutation | Pins, archives or moves a thread in the list. | `threadId`: `String`, `body`: `ThreadArrangement` | `Thread` |
+| `putThreadTools` | mutation | Sets the tool servers a thread uses. | `threadId`: `String`, `body`: `ThreadToolsRequest` | `ThreadTools` |
+| `cancelThread` | mutation | Cancels the thread's running work. | `threadId`: `String` | `NoContent` (`{}`) |

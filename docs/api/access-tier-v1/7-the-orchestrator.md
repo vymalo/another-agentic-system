@@ -43,7 +43,7 @@ edit, checked as a run's is (an edit that names none keeps the replaced message'
 
 **At the send**, the dispatcher reads the card again (`App::tier_for_send`), for a delegation, a steer, the delegation of an action,
 a rework and an ask. If the row has a tier and the card still honours it, the message is activated and sent as in
-[section 4](../access-tier-v1.md#4-the-message). If the card cannot be read, the row is retried by the dispatcher's backoff. If it is read and no longer
+[section 4](message.md#4-the-message). If the card cannot be read, the row is retried by the dispatcher's backoff. If it is read and no longer
 honours the tier, the job **fails** with "the agent no longer takes the access tier 'plan'" and nothing is sent. The orchestrator
 never sends the message without its tier. It never falls back to the default, the rule of
 [ADR 0008](../../architecture/09-architecture-decisions.md).
@@ -84,7 +84,7 @@ not in the `permissions` list. `GET /api/me` gains `maxTier`, a hint for the scr
 document has `custom[<uri>]`. Hidden otherwise: no disabled control, no placeholder, no fake setting. Its rules:
 
 - It offers the agent's `tiers` up to the person's `maxTier` **for the selected agent** (the member of the capabilities document), each
-  with its one-line meaning ([section 3](../access-tier-v1.md#3-the-four-tiers)). A person capped on one agent and not on another sees a chip that
+  with its one-line meaning ([section 3](tiers.md#3-the-four-tiers)). A person capped on one agent and not on another sees a chip that
   follows the agent.
 - Until the person picks, it shows what the message runs under without a pick, marked as the default, and sends **no** tier. For a
   person with no cap that is the agent's `default`; for one whose cap is lower it is the tier the orchestrator will run the message
@@ -105,7 +105,7 @@ The chip is built; its screens are the web's own (`pnpm screens`), under [As bui
   the agent a credential that cannot do the thing: a read-only token for a `plan`-only agent.
 - **A tier only narrows.** It never grants what the deployment withheld: the credential, a GitHub App's granted permissions,
   branch protection and the coder's `CREATE_REPO_OWNERS` apply at every tier.
-- **Only the person's message sets it** ([section 4](../access-tier-v1.md#4-the-message), rule 4). The messages the orchestrator sends on the thread's behalf carry the tier of the person's last message and never a higher one ([section 6](5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents)); the MCP surface, webhooks and timers cannot choose one, and a person with a cap who names none is not run above it ([section 7](#7-the-orchestrator)).
+- **Only the person's message sets it** ([section 4](message.md#4-the-message), rule 4). The messages the orchestrator sends on the thread's behalf carry the tier of the person's last message and never a higher one ([section 6](5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents)); the MCP surface, webhooks and timers cannot choose one, and a person with a cap who names none is not run above it ([section 7](#7-the-orchestrator)).
 - **`bypass` is the person's explicit choice,** per message, and a role can forbid it.
 - **The echo is read as one of four words.** Anything else is dropped and counted, and never fails a task.
 

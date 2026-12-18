@@ -13,7 +13,7 @@ Eight kinds exist:
 - `steer`: a message for the running task.
 - `ask`: a request to an agent the person mentioned.
 
-All but `delegate` and `steer` are claimable whatever the older delegations. A ninth, unordered kind, `notify`, pushes one notification to one device ([ADR 0077](../architecture/09-architecture-decisions.md), [dispatcher](../api/notifications-v1.md#the-dispatcher)); its payload is two ids.
+All but `delegate` and `steer` are claimable whatever the older delegations. A ninth, unordered kind, `notify`, pushes one notification to one device ([ADR 0077](../architecture/09-architecture-decisions.md), [dispatcher](../api/notifications-v1/dispatcher.md)); its payload is two ids.
 
 ## Statuses
 

@@ -8,7 +8,7 @@ The floor goes back to the person when the team is idle: no turn runs, no fan-ou
 
 `idle` is not a finished state, though `isTerminal` is true for it. A client MUST NOT show it as finished: the web says "Idle". A message from the person starts the next job, as the lead's turn.
 
-Each of the four `idle` causes sends one push, kind `needs_you` ([notifications](../notifications-v1.md#kinds)), unless the person is present on the thread. 
+Each of the four `idle` causes sends one push, kind `needs_you` ([notifications](../notifications-v1/kinds.md)), unless the person is present on the thread. 
 
 If the settling write (its own commit) fails, the thread stays as it was and the person's next message starts the next job.
 

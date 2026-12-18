@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.46.2](https://github.com/vymalo/another-agentic-system/compare/v0.46.1...v0.46.2) (2026-12-18)
+
+
+### Documentation
+
+* **api:** cut the pages of the API subfolders to 400 tokens ([#1130](https://github.com/vymalo/another-agentic-system/issues/1130)) ([0cdc112](https://github.com/vymalo/another-agentic-system/commit/0cdc112cf6fb7c6aaf0d82e097a32d9ba8c0cb3d))
+* **orchestrator:** keep every page at most 400 tokens ([#1129](https://github.com/vymalo/another-agentic-system/issues/1129)) ([54870bd](https://github.com/vymalo/another-agentic-system/commit/54870bdb2ac6838281bd44985d97ec2bd95ed8e9))
+
 ## [0.46.1](https://github.com/vymalo/another-agentic-system/compare/v0.46.0...v0.46.1) (2026-12-18)
 
 
