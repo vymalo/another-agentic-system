@@ -257,6 +257,8 @@ pub mod chat_table {
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
         unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
         unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
+        unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
+        unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
         unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
         unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
         unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;

@@ -168,6 +168,10 @@ pub struct Config {
     /// every procedure answers `cloud_agents_off`. Needs `provisioner`, whose connection it uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud_agents: Option<CloudAgents>,
+    /// What the app offers a person to add to their own Kombi. Absent: nothing, and `listSkillMarketplace`
+    /// and `getSkillMarketplaceItem` answer `skill_marketplace_off`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marketplace: Option<Marketplace>,
     /// Optional dac-plane backend for the person's own coding agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dac_plane_provisioner: Option<DacPlaneProvisioner>,
@@ -386,6 +390,31 @@ pub struct CloudAgents {
     /// for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<CloudAgentSkills>,
+}
+
+/// The skills catalogue (`marketplace`): skills a person may browse and add to their own Kombi. Read only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Marketplace {
+    /// The skills, at most 1000. Each is a folder in the Agent Skills format: a `SKILL.md` whose frontmatter
+    /// has the skill's `name` and `description` and whose body is the skill's text, and optional
+    /// `references/` and `assets/` folders of text files. The orchestrator reads them once, at start, and
+    /// refuses to start when one breaks the rules of a skill in a Kombi's form (`cloudAgents.skills`
+    /// sizes included). The folders are the deployment's: bake them into the image or mount them.
+    #[schemars(length(max = 1000))]
+    pub skills: Vec<MarketplaceSkill>,
+}
+
+/// One skill of the catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MarketplaceSkill {
+    /// The id a call names: 1 to 64 of `a-z`, `0-9` and `-`, unique. It need not be the skill's name.
+    #[schemars(length(min = 1, max = 64))]
+    pub id: String,
+    /// The skill's folder, absolute or relative to the working directory of the process.
+    #[schemars(length(min = 1))]
+    pub path: String,
 }
 
 /// The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131

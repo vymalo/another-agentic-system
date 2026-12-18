@@ -1637,6 +1637,46 @@
       ],
       "type": "string"
     },
+    "Marketplace": {
+      "additionalProperties": false,
+      "description": "The skills catalogue (`marketplace`): skills a person may browse and add to their own Kombi. Read only.",
+      "properties": {
+        "skills": {
+          "description": "The skills, at most 1000. Each is a folder in the Agent Skills format: a `SKILL.md` whose frontmatter has the skill's `name` and `description` and whose body is the skill's text, and optional `references/` and `assets/` folders of text files. The orchestrator reads them once, at start, and refuses to start when one breaks the rules of a skill in a Kombi's form (`cloudAgents.skills` sizes included). The folders are the deployment's: bake them into the image or mount them.",
+          "items": {
+            "$ref": "#/$defs/MarketplaceSkill"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "skills"
+      ],
+      "type": "object"
+    },
+    "MarketplaceSkill": {
+      "additionalProperties": false,
+      "description": "One skill of the catalogue.",
+      "properties": {
+        "id": {
+          "description": "The id a call names: 1 to 64 of `a-z`, `0-9` and `-`, unique. It need not be the skill's name.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "path": {
+          "description": "The skill's folder, absolute or relative to the working directory of the process.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
     "Mcp": {
       "additionalProperties": false,
       "description": "The MCP server surface.",
@@ -3695,6 +3735,10 @@
         "format": "json"
       },
       "description": "Logging."
+    },
+    "marketplace": {
+      "$ref": "#/$defs/Marketplace",
+      "description": "What the app offers a person to add to their own Kombi. Absent: nothing, and `listSkillMarketplace` and `getSkillMarketplaceItem` answer `skill_marketplace_off`."
     },
     "mcp": {
       "$ref": "#/$defs/Mcp",
