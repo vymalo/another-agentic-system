@@ -1,0 +1,7 @@
+# Uploads: `request_upload` as built
+
+- **The id carries its claims.** The artifact part holds neither hash nor size, so a bare MAC could not be checked without a table. The id is `<kid>.<base64url(JSON {t: thread, j: job, h: sha256, s: size, m: type, e: expiry seconds})>.<base64url(HMAC-SHA-256)>`. The MAC covers `"uploads/v1\n<kid>.<payload>"` under the thread-tools key the `kid` names, so a rotation reads old ids and a thread-tools token is never an id. At most 1024 bytes. `crates/thread-token/tests/upload.rs` pins a vector computed outside Rust.
+- **Four signed headers, not two:** `content-type` and `x-amz-checksum-sha256` (S3's base64 form), plus `x-amz-meta-sha256` and `x-amz-meta-filename`. So an uploaded object reads back with the metadata of a file the orchestrator put itself (ADR 0032).
+- **`mediaType` is normalised** to lower-case `type/subtype`, parameters dropped. An image gets its one spelling from the ingest's own table (`image/jpg` and `image/pjpeg` are `image/jpeg`, `image/svg` is `image/svg+xml`). That type is signed, stored and served.
+- **The live card is read** when the tool is listed and when it is called, never cached. `tools/list` offers `request_upload` to the addressed agent only, while the card lists both extensions.
+- **The job's count and bytes** are counted off the log, each content once, because the dispatcher's per-delegation budget lives in memory. The dispatcher counts again when the reference arrives.

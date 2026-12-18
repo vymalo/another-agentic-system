@@ -10,7 +10,12 @@ use super::*;
 const FOLD: &str = include_str!("../../../../../docs/api/examples/thread-search/fold.json");
 const QUERY: &str = include_str!("../../../../../docs/api/examples/thread-search/query.json");
 const SNIPPET: &str = include_str!("../../../../../docs/api/examples/thread-search/snippet.json");
-const PAGE: &str = include_str!("../../../../../docs/api/thread-search-v1.md");
+/// The page is the head and the part that holds the constants table and the codes.
+const PAGE: &str = concat!(
+    include_str!("../../../../../docs/api/thread-search-v1.md"),
+    include_str!("../../../../../docs/api/thread-search-v1/constants.md"),
+    include_str!("../../../../../docs/api/thread-search-v1/query.md"),
+);
 
 fn json(text: &str) -> Value {
     serde_json::from_str(text).expect("a vector is JSON")

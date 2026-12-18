@@ -8,4 +8,4 @@ The reviewer ends with `[checkpoint: ...]`, so the chat pauses on a **checkpoint
 rpc decideCheckpoint threadId="$THREAD" checkpoint:=1 body:='{"decision":"continue"}'
 ```
 
-The chat is `idle` and the floor is yours. The job is over, the work is not finished, and Continue starts no turn ([settling the thread](../../api/team-dispatch-v1.md#settling-the-thread)).
+The chat is `idle` and the floor is yours. The job is over, the work is not finished, and Continue starts no turn ([settling the thread](../../api/team-dispatch-v1/settling.md)).

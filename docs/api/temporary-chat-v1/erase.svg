@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 258" width="650" height="258" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="650" height="258" rx="6" fill="#f6f8fa"/>
+<line x1="115" y1="44" x2="115" y2="252" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="115" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Person</text>
+<line x1="325" y1="44" x2="325" y2="252" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="228" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="325" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="535" y1="44" x2="535" y2="252" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="438" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="535" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Retention sweep</text>
+<line x1="115" y1="78" x2="323" y2="78" stroke="#444" marker-end="url(#a)"/>
+<text x="220.0" y="73" text-anchor="middle" fill="#1f2328">run with vymalo.temporary true</text>
+<path d="M325,104 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="359" y="116" fill="#1f2328">create the thread, temporary</text>
+<line x1="115" y1="146" x2="323" y2="146" stroke="#444" marker-end="url(#a)"/>
+<text x="220.0" y="141" text-anchor="middle" fill="#1f2328">more messages (each moves the 24 h)</text>
+<line x1="535" y1="180" x2="327" y2="180" stroke="#444" marker-end="url(#a)"/>
+<text x="430.0" y="175" text-anchor="middle" fill="#1f2328">24 h idle, no job: erase</text>
+<path d="M325,206 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="359" y="218" fill="#1f2328">thread and files go, usage stays</text>
+</svg>
