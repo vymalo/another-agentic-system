@@ -1,6 +1,6 @@
 # Version 7: more kinds of question
 
-Version 7 changes `Choices` only, by adding five **kinds**, five more values of a question's `type`: a yes or no (`confirm`), a number (`number`), a point on a short scale (`scale`), a calendar day (`date`) and a list to put in order (`rank`). The other six types are untouched. An agent asks with them when the thread's catalog is **version 7 or more** or the `type` is in the `enum` of its `Choices` schema ([degradation](../answers/degradation.md)). `rank` is [on the next page](kind-rank.md).
+Version 7 changes `Choices` only, by adding five **kinds**. These are five more values of a question's `type`. They are `confirm` (yes or no), `number`, `scale` (a point on a short run), `date` (a day) and `rank` (a list to order). The other six types are untouched. An agent asks with them when the catalog is **version 7 or more**, or the `type` is in the `enum` of its `Choices` schema ([degradation](../answers/degradation.md)). `rank` is [on the next page](kind-rank.md).
 
 | `type` | The person | Members (the rest of the kind's members are refused) | The answer's `values` |
 |---|---|---|---|

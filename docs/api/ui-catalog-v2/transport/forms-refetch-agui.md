@@ -2,7 +2,7 @@
 
 ## The forms catalog of an ask
 
-v1's [forms catalog](../../ui-catalog-v1/transport/forms-catalog.md), unchanged in meaning: an agent the addressed agent asks is sent `{catalogId: <the thread's id>/forms, protocolVersion: "1.0", components: {Choices: <the thread's Choices schema without show>}}`, with the thread's `version` and its own digest, derived at every send and never recorded. It is a v2 document, so it carries `protocolVersion`.
+v1's [forms catalog](../../ui-catalog-v1/transport/forms-catalog.md), unchanged in meaning. An agent the addressed agent asks is sent `{catalogId: <the thread's id>/forms, protocolVersion: "1.0", components: {Choices: <the thread's Choices schema without show>}}`. It carries the thread's `version` and its own digest, derived at every send and never recorded. It is a v2 document, so it carries `protocolVersion`.
 
 ## 6. The refetch
 

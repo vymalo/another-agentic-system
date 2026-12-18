@@ -3,7 +3,7 @@
 **The message**, only when the extension is listed and the thread has a catalog to deliver:
 
 - metadata `"https://agents.vymalo.com/a2a/extensions/ui-catalog/v1": {"catalogId", "version", "digest", "inline"}` on every such message; `inline` says whether this message carries the catalog;
-- the A2UI client capabilities list our `catalogId` **first** in `supportedCatalogIds`, then the basic ids, on every such message, so an agent never thinks the screen lost it;
+- the A2UI client capabilities list our `catalogId` **first** in `supportedCatalogIds`, then the basic ids. They do so on every such message, so an agent never thinks the screen lost it;
 - `inlineCatalogs: [<the catalog>]` only when the delivery is inline **and** the agent accepts inline catalogs; otherwise `inline` is `false` and the agent refetches;
 - the URI is added to the `A2A-Extensions` header and `message.extensions` (ADR 0013).
 

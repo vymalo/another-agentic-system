@@ -1,6 +1,6 @@
 # The decimal and the date
 
-A `number` is **a decimal string, never a JSON number**, in the question (`minValue`, `maxValue`, `step`, `default`) and in the answer. An A2A server holds metadata numbers as doubles, so `0.1`, `12.50` or sixteen digits would not come out as they went in; a string does, and the receiver reads it with its own decimal type.
+A `number` is **a decimal string, never a JSON number**, in the question (`minValue`, `maxValue`, `step`, `default`) and in the answer. An A2A server holds metadata numbers as doubles, so `0.1`, `12.50` or sixteen digits would not come out as they went in. A string does, and the receiver reads it with its own decimal type.
 
 | | Grammar | Notes |
 |---|---|---|

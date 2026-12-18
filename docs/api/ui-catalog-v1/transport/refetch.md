@@ -2,7 +2,7 @@
 
 ## 6. The refetch
 
-The agent asks for the thread's current catalog with the tool `get_ui_catalog` of the per-thread MCP endpoint, the **thread tools** ([contract](../../thread-tools-v1.md)), and should expose it to its model. The answer is the newest version the thread recorded, so a chat that crossed UI versions gives the agent the newest components.
+The agent asks for the thread's current catalog with the tool `get_ui_catalog` of the per-thread MCP endpoint, the **thread tools** ([contract](../../thread-tools-v1.md)). It should expose the tool to its model. The answer is the newest version the thread recorded, so a chat that crossed UI versions gives the agent the newest components.
 
 ## 7. In AG-UI
 

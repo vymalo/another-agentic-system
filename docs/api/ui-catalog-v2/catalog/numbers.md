@@ -21,4 +21,4 @@ A question's `show` member ([v1's rules](../../ui-catalog-v1/version-8/show-rule
 
 A surface the web draws is at most **64 KiB** of the operations written as JSON, 65,536 bytes of UTF-8, and **400 components** of the surface once applied, counting only the operations from its last `createSurface` ([a surface sent again](../../ui-catalog-v1/version-8/surface-again.md)).
 
-A plan is announced politely after it has changed and has been **quiet for 0.8 s**, and at the latest **5 s** after the burst began. A plan that changes within **1 s** of the client first drawing it is still arriving, and nothing is said ([the plan](../../ui-catalog-v1/version-8/plan-announcer.md)).
+A plan is announced politely after it has changed and been **quiet for 0.8 s**. The announcement comes at the latest **5 s** after the burst began. A plan that changes within **1 s** of the client first drawing it is still arriving, and nothing is said ([the plan](../../ui-catalog-v1/version-8/plan-announcer.md)).

@@ -9,7 +9,7 @@ Group 4: `Gallery`, `LinkPreview`, `Video`, `Audio`. Pictures, videos and sounds
 | `Video` | `artifact`, `title` (required); `caption` | title 200; caption 500 | a video with controls, title and download; says so if it cannot play |
 | `Audio` | `artifact`, `title` (required); `caption` | title 200; caption 500 | a sound with controls, title and download; says so if it cannot play |
 
-Rules JSON Schema cannot say (the web's; rule `artifact`, the whole surface refused): each `Gallery` picture is an image of the thread; a `Video`'s file is a video and an `Audio`'s a sound. A `LinkPreview`'s `url` follows rule `url` (ADR 0013).
+Rules JSON Schema cannot say (the web's; rule `artifact`, the whole surface refused): each `Gallery` picture is an image of the thread. A `Video`'s file is a video and an `Audio`'s a sound. A `LinkPreview`'s `url` follows rule `url` (ADR 0013).
 
 Media plays under `media-src 'self' blob:`, added to the web's policy for this group (browser mode, [ADR 0054](../../../architecture/09-architecture-decisions.md), plays an object URL). No other source is allowed.
 

@@ -1,6 +1,6 @@
 # Who does what
 
-The web defines the catalog, the orchestrator carries it, and agents that speak A2UI v1.0 use it. As in v1 an agent learns which components the screen can draw, answers and asks through them, and keeps working when the chat opens in a newer or older UI, using only the A2A card, message metadata, A2UI's own capabilities and one MCP tool. What changes is the A2UI version under it: **A2UI v1.0 only**, no second dialect. The page is written so a second client (a Flutter app, say) can implement it.
+The web defines the catalog, the orchestrator carries it, and agents that speak A2UI v1.0 use it. As in v1, an agent learns which components the screen can draw and answers and asks through them. It keeps working when the chat opens in a newer or older UI. It uses only the A2A card, message metadata, A2UI's own capabilities and one MCP tool. What changes is the A2UI version under it: **A2UI v1.0 only**, no second dialect. The page is written so a second client (a Flutter app, say) can implement it.
 
 | Part | Does |
 |---|---|

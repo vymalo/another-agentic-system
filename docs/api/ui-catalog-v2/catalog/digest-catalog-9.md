@@ -10,4 +10,4 @@ python3 -c 'import json,hashlib,sys; c=json.dumps(json.load(sys.stdin),sort_keys
 ```
 
 - `version` is an integer from 1, **bumped by hand on every change**. The newest catalog has the highest. **Version 9 is the first v2 catalog**; versions 1 to 8 are v1 documents and never v2 documents.
-- The web keeps `catalog.lock.json`, `{"version": n, "digest": "sha256:…"}`, beside `catalog.json`. A test recomputes the digest and fails when the catalog changed without a new lock, or a lock has a new digest under the same version, so a version never names two catalogs. At the cutover the lock is `{"version": 9, "digest": "sha256:5f174ee91c50759d59a0d7e91e3a1dc2e7c110b82ee91d858f4a23a944ed72b2"}`.
+- The web keeps `catalog.lock.json`, `{"version": n, "digest": "sha256:…"}`, beside `catalog.json`. A test recomputes the digest and fails when the catalog changed without a new lock. It also fails when a lock has a new digest under the same version. So a version never names two catalogs. At the cutover the lock is `{"version": 9, "digest": "sha256:5f174ee91c50759d59a0d7e91e3a1dc2e7c110b82ee91d858f4a23a944ed72b2"}`.

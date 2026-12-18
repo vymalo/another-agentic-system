@@ -1,6 +1,6 @@
 # Version 6: Stack, Tabs and Accordion
 
-Group 2 (`Stack`, `Tabs`, `Accordion`; status components on [the next page](status.md)). None sends anything. Each child of a `Stack`, `Tabs` or `Accordion` is a component id of the same surface, walked and checked like any reference: a child not yet in the surface makes it pending; a child that holds its own parent is a cycle (rule `cycle`). A state is always said in words beside its icon.
+Group 2 (`Stack`, `Tabs`, `Accordion`; status components on [the next page](status.md)). None sends anything. Each child of a `Stack`, `Tabs` or `Accordion` is a component id of the same surface, walked and checked like any reference. A child not yet in the surface makes it pending. A child that holds its own parent is a cycle (rule `cycle`). A state is always said in words beside its icon.
 
 | Component | Properties (the rest are rejected) | Limits | Drawn as |
 |---|---|---|---|

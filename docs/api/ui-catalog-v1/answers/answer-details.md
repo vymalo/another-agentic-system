@@ -12,4 +12,4 @@ A question not required and left alone has `values: []`: that is how "did not an
 ]}}
 ```
 
-Eight questions of long values can pass the 16 KiB of `context` an action may carry ([actions](../../agui/actions.md)): the web then does not send and says so in the message box's error line, so keep a form small. An adam-rs agent reads the answer as lines: `- db: pg`, `- auth: other: "Keycloak"`, `- name: text: "Quokka"`, and `Note: "Before Friday, please"`.
+Eight questions of long values can pass the 16 KiB of `context` an action may carry ([actions](../../agui/actions.md)). The web then does not send and says so in the message box's error line. Keep a form small. An adam-rs agent reads the answer as lines: `- db: pg`, `- auth: other: "Keycloak"`, `- name: text: "Quokka"`, and `Note: "Before Friday, please"`.

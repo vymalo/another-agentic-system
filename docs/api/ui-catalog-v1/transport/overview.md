@@ -1,6 +1,6 @@
 # Overview and roles
 
-An agent learns which components the screen can draw, asks and answers through them, and keeps working when the chat opens in a newer or older UI. It uses only the A2A card, message metadata, A2UI's capabilities and one MCP tool. The catalog goes to the agent once and is refetched when it may be stale. An agent that lists no extension gets A2UI capabilities for the basic catalog only. Facts about A2UI and MCP are marked *verified* or *unverified* on [what was verified](../web/verified.md).
+An agent learns which components the screen can draw and asks and answers through them. It keeps working when the chat opens in a newer or older UI. It uses only the A2A card, message metadata, A2UI's capabilities and one MCP tool. The catalog goes to the agent once and is refetched when it may be stale. An agent that lists no extension gets A2UI capabilities for the basic catalog only. Facts about A2UI and MCP are marked *verified* or *unverified* on [what was verified](../web/verified.md).
 
 | Part | Does |
 |---|---|

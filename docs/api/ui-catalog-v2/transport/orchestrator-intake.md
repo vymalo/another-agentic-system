@@ -11,4 +11,4 @@ A run (`POST /agui/agents/{agentId}`, [run binding](../../agui/run-binding.md)) 
 }}
 ```
 
-(`components` is shortened.) **When the web sends it** is v1's rule: on a run that creates a thread, and on a later run when the thread's `STATE_SNAPSHOT` has no `uiCatalog`, or the web's `version` is higher, or the versions are equal and the digests differ. A web of catalog 9 so sends it on the next run of every thread of catalog 8 or lower. A v1 document (no `protocolVersion`) is refused with 400. The member is read on every run and applies only when the run applies an input.
+(`components` is shortened.) **When the web sends it** is v1's rule. It sends on a run that creates a thread. It sends on a later run in three cases. The thread's `STATE_SNAPSHOT` has no `uiCatalog`. The web's `version` is higher. Or the versions are equal and the digests differ. A web of catalog 9 so sends it on the next run of every thread of catalog 8 or lower. A v1 document (no `protocolVersion`) is refused with 400. The member is read on every run and applies only when the run applies an input.

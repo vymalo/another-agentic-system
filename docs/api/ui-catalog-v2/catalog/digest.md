@@ -2,7 +2,7 @@
 
 The rule is v1's, over the v2 document. `digest = "sha256:" + lowercase hex(SHA-256(UTF-8(canonical(catalog))))`: JSON with sorted object keys, no whitespace, strings escaped as `JSON.stringify` and `serde_json` do, integers in decimal (RFC 8785 restricted to our inputs). A non-ASCII key or a fractional number is refused rather than canonicalised. Implementations sort explicitly. `protocolVersion` is a member like the others and sorts last.
 
-**Known-answer vector of v2** (the web's `canonicalJson` and `catalogDigest` in `digest.ts` at `536b6b1` on Node 22; Python `json.dumps(sort_keys=True, separators=(',', ':'), ensure_ascii=False)` with SHA-256; and `sha256sum` over the canonical form: all three agree). Input:
+**Known-answer vector of v2** was computed three ways, and all agree. They are the web's `canonicalJson` and `catalogDigest` (`digest.ts` at `536b6b1`, Node 22); Python `json.dumps(sort_keys=True, separators=(',', ':'), ensure_ascii=False)` with SHA-256; `sha256sum` over the canonical form. Input:
 
 ```json
 {"catalogId":"https://agents.vymalo.com/a2ui/catalogs/test","protocolVersion":"1.0","components":{"Note":{"type":"object","properties":{"component":{"const":"Note"},"text":{"type":"string","maxLength":10}},"required":["component","text"]}}}

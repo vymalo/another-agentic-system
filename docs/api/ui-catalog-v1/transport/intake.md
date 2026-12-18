@@ -11,7 +11,7 @@ A run (`POST /agui/agents/{agentId}`, [run binding](../../agui/run-binding.md)) 
 }}
 ```
 
-**When the web sends it:** on a run that creates a thread; on a later run when the thread's `STATE_SNAPSHOT` has no `uiCatalog`, or the web's `version` is higher, or the versions are equal and the digests differ. An older UI sends nothing. The member is read on every run and applies only when the run applies an input.
+**When the web sends it:** on a run that creates a thread. It also sends on a later run in three cases. The thread's `STATE_SNAPSHOT` has no `uiCatalog`. The web's `version` is higher. Or the versions are equal and the digests differ. An older UI sends nothing. The member is read on every run and applies only when the run applies an input.
 
 **What the orchestrator checks before anything is written:**
 

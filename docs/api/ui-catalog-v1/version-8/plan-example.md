@@ -1,6 +1,6 @@
 # A plan is read, never answered
 
-A plan is **read, never answered**. A surface with a `plan-` id that holds something the person can answer is refused (**rule `action`**, "is a plan, which holds nothing the person can answer or send"): a `Choices`; a basic `TextField` or `CheckBox`, **with or without an action**; a basic `Button` whose action is an `event` the agent would receive. A `Button` that only opens a link (`functionCall` `openUrl`) or only puts a message in the box (`userMessage`) sends nothing and is allowed. The usual plan is a `Column` of a `Text` and a `Checklist`. The agent sends it **whole** each time, under one id:
+A plan is **read, never answered**. A surface with a `plan-` id that holds something the person can answer is refused (**rule `action`**, "is a plan, which holds nothing the person can answer or send"): a `Choices`. A basic `TextField` or `CheckBox`, **with or without an action**. A basic `Button` whose action is an `event` the agent would receive. A `Button` that only opens a link (`functionCall` `openUrl`) or only puts a message in the box (`userMessage`) sends nothing and is allowed. The usual plan is a `Column` of a `Text` and a `Checklist`. The agent sends it **whole** each time, under one id:
 
 ```json
 [

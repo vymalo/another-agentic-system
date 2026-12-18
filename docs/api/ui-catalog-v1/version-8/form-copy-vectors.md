@@ -1,6 +1,6 @@
 # Vectors for the copies of a form
 
-Rule 3 on a form (`answered`: one form's copies and the person's messages in transcript order; `result`: each copy `answered` or `open`; the block holds **4 cases**):
+Rule 3 on a form (`answered`: one form's copies and the person's messages in transcript order. `result`: each copy `answered` or `open`. The block holds **4 cases**):
 
 ```json answered
 [

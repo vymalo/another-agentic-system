@@ -1,6 +1,6 @@
 # Conformance vectors for answers
 
-Each case is a question, the `values` of its answer, and the rule a receiver answers (`null`: accepted). A receiver and a client's check both pass them; the web's tests and the mock's receiver read this block, and a test fails when a case is deleted: the block holds **133 cases**.
+Each case is a question, the `values` of its answer, and the rule a receiver answers (`null`: accepted). A receiver and a client's check both pass them. The web's tests and the mock's receiver read this block, and a test fails when a case is deleted: the block holds **133 cases**.
 
 The JSON is in [`vectors.json`](../../examples/ui-catalog/v1/vectors.json).
 

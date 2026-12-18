@@ -1,6 +1,6 @@
 # What changed from v1
 
-Everything not listed is v1's, unchanged in meaning: the components, forms and answers, the ledger, the refetch, the forms catalog of an ask, and the web's rules on a surface.
+Everything not listed is v1's, unchanged in meaning. That covers the components, forms and answers, the ledger, the refetch, the forms catalog of an ask, and the web's rules on a surface.
 
 | What | v1 | v2 |
 |---|---|---|

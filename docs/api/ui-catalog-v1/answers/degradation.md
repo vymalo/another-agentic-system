@@ -1,8 +1,8 @@
 # Versions and degradation
 
-**How an agent learns what the screen can ask:** from the `version` of the `ui-catalog/v1` metadata of every message (or of `get_ui_catalog`), and from the catalog itself, whose `Choices` schema lists the `type`s it takes. It may use a kind at **version 7 or more**; testing the `enum` is the same test and also covers later versions. A thread with no catalog, or below 7, is a screen that does not know them. An agent or client that knows only version 6 never meets a kind, and neither needs a change.
+**How an agent learns what the screen can ask:** from the `version` in the `ui-catalog/v1` metadata of every message (or of `get_ui_catalog`). It can also read the catalog, whose `Choices` schema lists the `type`s it takes. It may use a kind at **version 7 or more**. Testing the `enum` is the same test and also covers later versions. A thread with no catalog, or below 7, is a screen that does not know them. An agent or client that knows only version 6 never meets a kind, and neither needs a change.
 
-**When an agent wants a kind the screen lacks,** it asks in the nearest version 6 form and validates the answer itself by the same rules:
+**When an agent wants a kind the screen lacks,** it asks in the nearest version 6 form. It validates the answer itself by the same rules:
 
 | Kind | In version 6 |
 |---|---|
@@ -12,4 +12,4 @@
 | `date` | a `text` question whose `help` says `YYYY-MM-DD` |
 | `rank` | a `text` question whose `help` numbers the options and asks for the numbers in order |
 
-**The version limits the agent, not the client:** a client of version 7 draws a kind whatever version its thread has recorded (the `"threadVersion": 6` case of `surfaces`, [next page](unknown-kinds.md)).
+**The version limits the agent, not the client.** A client of version 7 draws a kind whatever version its thread has recorded (the `"threadVersion": 6` case of `surfaces`, [next page](unknown-kinds.md)).

@@ -6,7 +6,7 @@ An agent uses these when the catalog is **version 8 or more** or its schemas lis
 
 ## A question shows
 
-A question of any `type` may carry `show`: a list of **1 to 4** ids (each a string of 1 to 256 characters) of components **of the same surface**, drawn **with the question**, in the order listed, after its words (`question`, `help`) and before its control.
+A question of any `type` may carry `show`: a list of **1 to 4** ids of components **of the same surface**. Each id is a string of 1 to 256 characters. The components are drawn **with the question**, in the order listed, after its words (`question`, `help`) and before its control.
 
 | Limit | Value |
 |---|---|
