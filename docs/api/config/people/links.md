@@ -9,4 +9,4 @@
 | `links.github.webUrl` | `https://github.com`; `http(s)` URL with a host, no credentials, query, fragment or trailing slash. Set for GitHub Enterprise Server or a test mock |
 | `links.github.apiUrl` | `https://api.github.com`; same shape |
 
-The Helm chart renders `links.github` from `orchestrator.links.github` ([chart README](../../../../deploy/chart/links-github.md)). It is off by default. The values use the keys above, and the two secrets are AWS properties. `leaseRateLimit.backend` is `postgres` with more than one replica unless set, else `memory`. The render refuses what the orchestrator refuses.
+The Helm chart renders `links.github` from `orchestrator.links.github` ([chart README](../../../../deploy/chart/links-github.md)). It is off by default. The values use the keys above, and the two secrets are AWS properties. `leaseRateLimit.backend` is `postgres` with more than one replica unless set, else `memory`; the render refuses `memory` set with more than one replica. `redis.caFile` comes from `leaseRateLimit.redis.caConfigMap`. The render refuses what the orchestrator refuses.

@@ -363,7 +363,42 @@ data:
             {{- with $lrl.redis.prefix }}
             prefix: {{ . | quote }}
             {{- end }}
+            {{- if $lrl.redis.caConfigMap.name }}
+            caFile: {{ printf "/run/secrets/lease-redis-ca/%s" $lrl.redis.caConfigMap.key | quote }}
+            {{- end }}
           {{- end }}
+    {{- end }}
+    {{- /* Only when on (ADR 0064): the default render has no `person` key. Every key is a file reference to a property of the AWS secret. */}}
+    {{- if include "agentic.person" . }}
+    {{- $p := .Values.orchestrator.person }}
+    person:
+      issuer: {{ default (include "agentic.threadToolsUrl" $root) $p.issuer | quote }}
+      subjectKey: { file: /run/secrets/orchestrator/person-subject-key }
+      {{- if not (kindIs "invalid" $p.assertionTtlSecs) }}
+      assertionTtlSecs: {{ int64 $p.assertionTtlSecs }}
+      {{- end }}
+      signing:
+        current: {{ $p.signing.current | quote }}
+        keys:
+          {{- range $p.signing.keys }}
+          - id: {{ .id | quote }}
+            key: { file: {{ printf "/run/secrets/orchestrator/%s" (include "agentic.person.file" (printf "signing-%s" (toString .id))) }} }
+          {{- end }}
+      {{- if $p.agents }}
+      agents:
+        {{- range $id, $a := $p.agents }}
+        {{ $id | quote }}:{{ if not (or $a.claims $a.leaseKeyProperty) }} {}{{ end }}
+          {{- if $a.claims }}
+          claims:
+            {{- range $a.claims }}
+            - {{ . | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if $a.leaseKeyProperty }}
+          leaseKey: { file: {{ printf "/run/secrets/orchestrator/%s" (include "agentic.person.file" (printf "lease-%s" $id)) }} }
+          {{- end }}
+        {{- end }}
+      {{- end }}
     {{- end }}
     threadTools:
       {{- /* The agents are given `<url>/thread-tools/<thread>/mcp`. On the agents' listener (ADR 0122) at its root; else on the API
