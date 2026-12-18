@@ -1,0 +1,8 @@
+# Providers
+
+- **`checkpoint`** (`src/team.rs`, `TeamTools`, ADR 0074): a running team member asks the person to look. Listed only on a team thread, and only to the one member of the caller's agent that runs a turn outside a fan-out. Test: `tests/team_checkpoint.rs`.
+- **`read_thread`** (`src/read.rs`, `ReadTools`, ADR 0074). A team member reads its thread, or a child thread of it, a page at a time, or asks for a model summary (`include: "summary"`). The tool is read only. It is offered to the thread's addressed agent while it runs a member still on the team. Every result carries a `notice`, because the text is data. Test: `tests/team_read.rs`.
+
+## A default server's `loading`
+
+The relay marks each tool of a server whose `toolServers[].defaultFor` names the calling agent with `_meta["thread-tools/v1"].loading: "eager"` (`LOADING_EAGER` in `relay.rs`). An agent that starts lean keeps that server's tools in its first request and loads the others on demand ([the contract's `_meta` table](../../../../docs/api/thread-tools-v1/attached-servers-and-the-relay-slice-8.md#attached-servers-and-the-relay-slice-8)). A person's own server, and the same server called by another agent, say nothing. Test: `a_default_server_says_loading_eager_for_the_agents_it_is_a_default_of` (`tests/relay.rs`).
