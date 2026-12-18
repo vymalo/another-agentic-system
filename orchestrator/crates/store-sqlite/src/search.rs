@@ -394,7 +394,8 @@ impl ThreadSearch for SqliteStore {
         let sql = page_sql(terms.len());
         self.call(move |conn| {
             let found: Vec<SearchRow> = dynamic_rows(conn, &sql, values, |row| {
-                let rank: i64 = row.get(25).map_err(store_err)?;
+                // by name: the thread columns come first and their count grows with the table
+                let rank: i64 = row.get("hit_rank").map_err(store_err)?;
                 let rank = u8::try_from(rank)
                     .ok()
                     .and_then(SearchRank::from_number)

@@ -161,6 +161,7 @@ async fn open(store: &PgStore, owner: &UserId, events: Vec<NewEvent>) -> (Thread
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             },
             commit(all),
         )
@@ -258,6 +259,7 @@ async fn a_thread_is_gone_through_up_to_its_last_event_after_every_commit_and_a_
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             },
             orch_ports::ForkOrigin {
                 parent: a,

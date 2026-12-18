@@ -58,6 +58,12 @@ pub struct NewThreadRecord {
     /// A temporary chat ([`ThreadRecord::temporary`](orch_core::ThreadRecord::temporary)): set at
     /// creation and kept for the life of the thread.
     pub temporary: bool,
+    /// The owner's main thread with this agent ([`ThreadRecord::main`](orch_core::ThreadRecord::main)):
+    /// set by [`ThreadStore::open_main_thread`] and required there; [`ThreadStore::create_thread`],
+    /// [`ThreadStore::fork_thread`] and [`ThreadStore::open_child_thread`] refuse a thread that sets
+    /// it ([`StoreError::Refused`] `main`), so a second main thread for one owner and agent cannot
+    /// be made.
+    pub main: bool,
     /// Creation time.
     pub now: Timestamp,
 }
@@ -78,6 +84,21 @@ pub enum ChildThread {
     },
     /// The parent has a child for this session already (made by this call's racing twin or by an
     /// earlier one): the thread as it is. Nothing was written.
+    Existing(ThreadRecord),
+}
+
+/// What [`ThreadStore::open_main_thread`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MainThread {
+    /// The main thread was made: the thread as it is after its first commit, and that commit's events.
+    Created {
+        /// The new thread.
+        thread: ThreadRecord,
+        /// The events of the first commit, with their `seq`.
+        events: Vec<Event>,
+    },
+    /// The owner has a main thread with this agent already (made by this call's racing twin or by
+    /// an earlier one): the thread as it is. Nothing was written.
     Existing(ThreadRecord),
 }
 
@@ -1372,6 +1393,24 @@ pub trait ThreadStore:
         new: NewThreadRecord,
         first: Commit,
     ) -> impl Future<Output = Result<ChildThread, StoreError>> + Send;
+
+    /// Makes the owner's main thread with `new.target.agent_id`, or returns the one they have: a
+    /// second call for the same owner and agent writes nothing and answers
+    /// [`MainThread::Existing`], whatever the new id, title or release, and a racing twin does the
+    /// same, so there is one. `new.main` must be set, and `new.child_of` and `new.rail_parent` not
+    /// ([`StoreError::Refused`] `main`). The thread is a top-level row of the owner's list.
+    fn open_main_thread(
+        &self,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> impl Future<Output = Result<MainThread, StoreError>> + Send;
+
+    /// The owner's main thread with `agent`, when they have one.
+    fn main_thread(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> impl Future<Output = Result<Option<ThreadRecord>, StoreError>> + Send;
 
     /// The children of `parent`, the owner's, oldest first by creation time (ties by id: ids are the
     /// caller's, so they do not order), at most 1000: every thread

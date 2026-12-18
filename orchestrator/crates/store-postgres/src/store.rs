@@ -5,7 +5,7 @@ use std::time::Duration;
 use deadpool_postgres::Object;
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
-    EditLink, Event, EventKind, ForkKind, ForkNode, Job, NONCE_LEN, RankError, ThreadId,
+    AgentId, EditLink, Event, EventKind, ForkKind, ForkNode, Job, NONCE_LEN, RankError, ThreadId,
     ThreadRecord, UserId, WatchKey, between, spread,
 };
 use orch_pg_connect::PgOptions;
@@ -13,9 +13,9 @@ use orch_pg_migrate::Migrator;
 use orch_ports::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    Lease, ListOrder, NewEvent, NewInbox, NewOutbox, NewThreadRecord, NewTimer, OutboxFinal,
-    OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place, Received, SharingChange,
-    StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
+    Lease, ListOrder, MainThread, NewEvent, NewInbox, NewOutbox, NewThreadRecord, NewTimer,
+    OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place, Received,
+    SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
 };
 use tokio_postgres::Row as PgRow;
 
@@ -121,7 +121,8 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0081_schedule_missed.sql",
         "0082_notification_idle.sql",
         "0083_github_deliveries.sql",
-        "0084_schedule_firings.sql",
+        "0084_main_thread.sql",
+        "0085_schedule_firings.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -302,7 +303,7 @@ impl PgStore {
         if new.child_of.is_some() {
             return Err(StoreError::Refused("child_of"));
         }
-        match self.insert_thread(new, fork, first, false).await? {
+        match self.insert_thread(new, fork, first, false, false).await? {
             ChildThread::Created { thread, events } => Ok((thread, events)),
             ChildThread::Existing(_) => {
                 Err(StoreError::corrupt("a thread that is no child exists"))
@@ -322,7 +323,24 @@ impl PgStore {
         if !(1..=orch_ports::MAX_CHILD_SESSION_CHARS).contains(&of.session.chars().count()) {
             return Err(StoreError::Refused("child_session"));
         }
-        self.insert_thread(new, None, first, true).await
+        self.insert_thread(new, None, first, true, false).await
+    }
+
+    /// [`ThreadStore::open_main_thread`]: the owner's main thread with the agent, or the one they have.
+    async fn open_main(
+        &self,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> Result<MainThread, StoreError> {
+        if !new.main || new.child_of.is_some() || new.rail_parent.is_some() {
+            return Err(StoreError::Refused("main"));
+        }
+        Ok(
+            match self.insert_thread(new, None, first, false, true).await? {
+                ChildThread::Created { thread, events } => MainThread::Created { thread, events },
+                ChildThread::Existing(thread) => MainThread::Existing(thread),
+            },
+        )
     }
 
     /// Begins a transaction that waits for a lock and then reads what its holder committed:
@@ -347,10 +365,11 @@ impl PgStore {
         fork: Option<ForkOrigin>,
         first: Commit,
         child: bool,
+        main_ok: bool,
     ) -> Result<ChildThread, StoreError> {
         let mut tx = self.begin_commit().await?;
         match self
-            .insert_thread_in(&mut tx, new, fork, first, child)
+            .insert_thread_in(&mut tx, new, fork, first, child, main_ok)
             .await
         {
             Ok(created) => {
@@ -374,8 +393,28 @@ impl PgStore {
         fork: Option<ForkOrigin>,
         first: Commit,
         child: bool,
+        main_ok: bool,
     ) -> Result<ChildThread, StoreError> {
+        // only `open_main_thread` makes a main thread
+        if new.main && !main_ok {
+            return Err(StoreError::Refused("main"));
+        }
         let cut = fork.map_or(0, |o| o.cut);
+        if new.main {
+            let found = query(concat!(
+                "SELECT ",
+                thread_cols!(),
+                " FROM threads WHERE owner = $1 AND agent_id = $2 AND main"
+            ))
+            .bind(new.owner.as_str())
+            .bind(new.target.agent_id.as_str())
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(store_err)?;
+            if let Some(found) = found {
+                return Ok(ChildThread::Existing(thread_from_row(&found)?));
+            }
+        }
         if child && let Some(of) = &new.child_of {
             // KEY SHARE: the parent cannot be deleted under us, and its own commits go on.
             let parent = query(
@@ -456,9 +495,9 @@ impl PgStore {
             "INSERT INTO threads (id, owner, title, description, agent_id, release, state, job, \
              version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, \
              rail_parent, rail_rank, title_terms, description_terms, child_of, child_session, \
-             temporary) \
+             temporary, main) \
              VALUES ($1, $2, $3, $13, $4, $5, $6, $7, 1, $9, $8, $8, $10, $11, $12, $14, $15, \
-             array_to_tsvector($16::text[]), array_to_tsvector($17::text[]), $18, $19, $20)",
+             array_to_tsvector($16::text[]), array_to_tsvector($17::text[]), $18, $19, $20, $21)",
         )
         .bind(new.id.0)
         .bind(new.owner.as_str())
@@ -482,6 +521,7 @@ impl PgStore {
         .bind(new.child_of.as_ref().map(|of| of.thread.0))
         .bind(new.child_of.as_ref().map(|of| of.session.as_str()))
         .bind(new.temporary)
+        .bind(new.main)
         .execute(&mut *tx)
         .await;
         if let Err(e) = inserted {
@@ -505,6 +545,25 @@ impl PgStore {
                     // gone again already (the winner and its parent were deleted): as if the
                     // parent were missing
                     None => Err(StoreError::NotFound),
+                };
+            }
+            // another caller made the owner's main thread with this agent between our look and our
+            // insert: it won, and the thread it made is the answer
+            if new.main && is_unique_violation(&e, Some("threads_main")) {
+                let row = query(concat!(
+                    "SELECT ",
+                    thread_cols!(),
+                    " FROM threads WHERE owner = $1 AND agent_id = $2 AND main"
+                ))
+                .bind(new.owner.as_str())
+                .bind(new.target.agent_id.as_str())
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(store_err)?;
+                return match row {
+                    Some(row) => Ok(ChildThread::Existing(thread_from_row(&row)?)),
+                    // gone again already (the winner was deleted): the caller may open again
+                    None => Err(StoreError::VersionConflict),
                 };
             }
             return Err(if is_unique_violation(&e, None) {
@@ -2017,6 +2076,33 @@ impl ThreadStore for PgStore {
         self.open_child(new, first).await
     }
 
+    async fn open_main_thread(
+        &self,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> Result<MainThread, StoreError> {
+        self.open_main(new, first).await
+    }
+
+    async fn main_thread(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Result<Option<ThreadRecord>, StoreError> {
+        query(concat!(
+            "SELECT ",
+            thread_cols!(),
+            " FROM threads WHERE owner = $1 AND agent_id = $2 AND main"
+        ))
+        .bind(owner.as_str())
+        .bind(agent.as_str())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(store_err)?
+        .map(|row| thread_from_row(&row))
+        .transpose()
+    }
+
     async fn child_threads(
         &self,
         owner: &UserId,
@@ -2372,7 +2458,7 @@ impl ThreadStore for PgStore {
             });
         }
         let created = self
-            .insert_thread_in(&mut tx, new, None, first, false)
+            .insert_thread_in(&mut tx, new, None, first, false, false)
             .await;
         let created = match created {
             Ok(created) => created,
@@ -3412,7 +3498,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 84);
+        assert_eq!(migrator.migrations().len(), 85);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

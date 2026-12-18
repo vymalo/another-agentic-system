@@ -285,6 +285,7 @@ fn new_thread(
         child_of: None,
         now: t0(),
         temporary: false,
+        main: false,
     }
 }
 

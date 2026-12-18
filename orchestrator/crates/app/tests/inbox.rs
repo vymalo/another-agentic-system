@@ -1088,6 +1088,10 @@ impl ThreadStore for RacyStore {
             -> Result<(ThreadRecord, Vec<orch_core::Event>), StoreError>;
         open_child_thread(new: orch_ports::NewThreadRecord, first: orch_ports::Commit)
             -> Result<orch_ports::ChildThread, StoreError>;
+        open_main_thread(new: orch_ports::NewThreadRecord, first: orch_ports::Commit)
+            -> Result<orch_ports::MainThread, StoreError>;
+        main_thread(owner: &orch_core::UserId, agent: &orch_core::AgentId)
+            -> Result<Option<ThreadRecord>, StoreError>;
         child_threads(owner: &orch_core::UserId, parent: ThreadId)
             -> Result<Vec<ThreadRecord>, StoreError>;
         fork_family(owner: &orch_core::UserId, thread: ThreadId)

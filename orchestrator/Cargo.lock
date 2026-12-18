@@ -4206,6 +4206,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-github-apps"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures",
+ "orch-core",
+ "orch-ports",
+ "reqwest",
+ "rustls",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "orch-identity"
 version = "0.1.0"
 dependencies = [
@@ -4423,6 +4442,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "futures",
  "jiff 0.2.37",
  "orch-cell",
  "orch-core",
@@ -4949,6 +4969,7 @@ dependencies = [
  "orch-config",
  "orch-core",
  "orch-credential-broker",
+ "orch-github-apps",
  "orch-identity",
  "orch-leaf",
  "orch-link-github",

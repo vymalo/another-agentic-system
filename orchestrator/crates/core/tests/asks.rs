@@ -1784,3 +1784,57 @@ proptest! {
         }
     }
 }
+
+// ---- canWrite: whether the person's role lets the asked agent change anything ----
+
+fn started_of(cmds: &[Command]) -> AskStartedData {
+    cmds.iter()
+        .find_map(|c| match c {
+            Command::Append(d) => match &d.body {
+                EventBody::AskStarted(data) => Some(data.clone()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .expect("an ask_started")
+}
+
+#[test]
+fn an_ask_under_a_plan_cap_cannot_write_and_says_so_in_its_event() {
+    let mut snap = running(Working, &["a"]);
+    snap.job.mentioned_caps.insert(agent("a"), AccessTier::Plan);
+    let data = started_of(&step(&snap, &ask("a")).1);
+    assert!(!data.can_write);
+    assert_eq!(
+        serde_json::to_value(&data).unwrap()["canWrite"],
+        json!(false)
+    );
+}
+
+#[test]
+fn an_ask_with_no_cap_or_a_higher_one_can_write_and_its_event_is_as_it_was() {
+    for cap in [
+        None,
+        Some(AccessTier::Edits),
+        Some(AccessTier::Auto),
+        Some(AccessTier::Bypass),
+    ] {
+        let mut snap = running(Working, &["a"]);
+        if let Some(cap) = cap {
+            snap.job.mentioned_caps.insert(agent("a"), cap);
+        }
+        let data = started_of(&step(&snap, &ask("a")).1);
+        assert!(data.can_write, "{cap:?}");
+        // true is the default and is not written: a log from before the field reads the same
+        assert!(
+            serde_json::to_value(&data)
+                .unwrap()
+                .get("canWrite")
+                .is_none()
+        );
+    }
+    let old: AskStartedData = serde_json::from_value(json!({"ask": 1, "agent": "a", "by": "main",
+        "depth": 1, "text": "t", "stepId": "ask-1"}))
+    .unwrap();
+    assert!(old.can_write);
+}

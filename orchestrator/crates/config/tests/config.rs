@@ -429,7 +429,7 @@ auth: { devUser: 5 }
         "log.format: not an allowed value (allowed: json, text)",
         "server.nonsense: unknown key",
         "server.role: not an allowed value (allowed: all, control-plane, worker)",
-        "server.surfaces[1]: not an allowed value (allowed: agui, mcp, thread-tools, webhook-generic, webhook-github)",
+        "server.surfaces[1]: not an allowed value (allowed: agui, mcp, thread-tools, webhook-generic, webhook-github, webhook-github-apps)",
         "threadTools.secret: a secret is a reference: `{ env: NAME }` or `{ file: PATH }`",
         "webhooks.generic.secrets: needs at least 1 item(s)",
         "webhooks.github.secrets: takes at most 2 item(s)",

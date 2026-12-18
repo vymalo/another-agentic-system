@@ -729,6 +729,7 @@ async fn child_of(w: &World, parent: ThreadId, session: &str, state: ThreadState
         }),
         now,
         temporary: false,
+        main: false,
     };
     let first = orch_ports::Commit {
         new_state: state,

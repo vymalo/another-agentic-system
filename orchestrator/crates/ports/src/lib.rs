@@ -177,9 +177,10 @@ pub use egress::{
 };
 pub use entitlement::{Entitlement, EntitlementError, EntitlementSource};
 pub use github_apps::{
-    Counts, Decision, GITHUB_APP_SOURCE, GithubAppEntry, GithubAppRegistry, GithubAppsError,
-    GithubDeliveryLedger, GithubEvent, GithubLimits, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery,
-    RowFor, UntrustedText, effective,
+    Counts, Decision, GITHUB_APP_SOURCE, GithubAppDirectory, GithubAppEntry, GithubAppRecord,
+    GithubAppRegistry, GithubAppsError, GithubDeliveryLedger, GithubEvent, GithubLimits,
+    GithubTarget, GithubTargets, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery, RowFor, UntrustedText,
+    effective,
 };
 pub use inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, InboxPayload, InboxStatus, NewInbox, NewTimer,
@@ -264,9 +265,9 @@ pub use signup::{
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease, ListOrder,
-    MAX_CHILD_SESSION_CHARS, NewEvent, NewOutbox, NewThreadRecord, OutboxFinal, OutboxId,
-    OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place, SharingChange,
-    StoreError, ThreadListing, ThreadStore, list_events_of_kind_filtering,
+    MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewOutbox, NewThreadRecord, OutboxFinal,
+    OutboxId, OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place,
+    SharingChange, StoreError, ThreadListing, ThreadStore, list_events_of_kind_filtering,
 };
 pub use team_bindings::{CONTEXT_TAKEN, MEMBER_AGENT_CHANGED, MemberBinding, TeamBindingStore};
 pub use teams::{

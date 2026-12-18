@@ -622,6 +622,58 @@ fn typed_artifact(route: &FileRoute, prefix: &str, thread: ThreadId, d: &Artifac
                 put("branch", Value::from(branch));
             }
         }
+        // The files a run changed: `{files: [{path, status?, added?, removed?, from?}], more?}`,
+        // `more` only when files were left out. Every word is an agent's: untrusted text.
+        Recognised::FilesChanged(changed) => {
+            put("kind", Value::from("files_changed"));
+            let files: Vec<Value> = changed
+                .files
+                .iter()
+                .map(|f| {
+                    let mut file = Metadata::new();
+                    file.insert("path".to_owned(), Value::from(f.path.clone()));
+                    if let Some(status) = f.status {
+                        file.insert("status".to_owned(), Value::from(status.as_str()));
+                    }
+                    if let Some(added) = f.added {
+                        file.insert("added".to_owned(), Value::from(added));
+                    }
+                    if let Some(removed) = f.removed {
+                        file.insert("removed".to_owned(), Value::from(removed));
+                    }
+                    if let Some(from) = &f.from {
+                        file.insert("from".to_owned(), Value::from(from.clone()));
+                    }
+                    Value::Object(file.into_iter().collect())
+                })
+                .collect();
+            put("files", Value::Array(files));
+            if changed.more > 0 {
+                put("more", Value::from(changed.more));
+            }
+        }
+        // What an answer cites: `{messageId, sources: [{url, title?, snippet?}]}`. The title and the
+        // snippet are an agent's words: untrusted text; the link is `https`, checked.
+        Recognised::Sources(cited) => {
+            put("kind", Value::from("sources"));
+            put("messageId", Value::from(cited.message_id));
+            let sources: Vec<Value> = cited
+                .sources
+                .iter()
+                .map(|s| {
+                    let mut source = Metadata::new();
+                    source.insert("url".to_owned(), Value::from(s.url.clone()));
+                    if let Some(title) = &s.title {
+                        source.insert("title".to_owned(), Value::from(title.clone()));
+                    }
+                    if let Some(snippet) = &s.snippet {
+                        source.insert("snippet".to_owned(), Value::from(snippet.clone()));
+                    }
+                    Value::Object(source.into_iter().collect())
+                })
+                .collect();
+            put("sources", Value::Array(sources));
+        }
         Recognised::Malformed { .. } | Recognised::Other => put("kind", Value::from("file")),
     }
     out
@@ -1504,6 +1556,8 @@ impl Projector {
                 Recognised::Malformed { .. }
                 | Recognised::Checks(_)
                 | Recognised::PullRequest(_)
+                | Recognised::FilesChanged(_)
+                | Recognised::Sources(_)
                 | Recognised::Other => {}
             }
         }
@@ -1891,6 +1945,18 @@ impl Projector {
         if let Some(until) = d.until {
             content.insert("until".to_owned(), Value::from(until.to_string()));
         }
+        // a wait on a busy model: the seconds the agent said, and the moment they end, from the
+        // event's own time (the log has no other clock)
+        if let Some(secs) = d.retry_after_secs {
+            content.insert("retryAfterSecs".to_owned(), Value::from(secs));
+            if d.action == RunLimitAction::Waiting
+                && let Ok(end) = orch_core::Timestamp::from_second(
+                    ev.at.as_second().saturating_add(i64::from(secs)),
+                )
+            {
+                content.insert("until".to_owned(), Value::from(end.to_string()));
+            }
+        }
         content.insert(
             "message".to_owned(),
             Value::from(orch_core::run_limit_message(d)),
@@ -1903,6 +1969,8 @@ impl Projector {
             false,
         ));
         match d.action {
+            // nothing is held and nothing stops: the card is all there is to say
+            RunLimitAction::Waiting => {}
             RunLimitAction::Deferred => {
                 self.deferred_until = d.until;
                 // the screen reads the start time from the snapshot of the thread
@@ -2975,6 +3043,10 @@ impl Projector {
         content.insert("stepId".to_owned(), Value::from(d.step_id.clone()));
         if let Some(parent) = &d.parent_step_id {
             content.insert("parentStepId".to_owned(), Value::from(parent.clone()));
+        }
+        // absent is true: only an ask the person's role holds to `plan` says it cannot write
+        if !d.can_write {
+            content.insert("canWrite".to_owned(), Value::from(false));
         }
         content.insert("state".to_owned(), Value::from(state));
         if let Some(end) = end {

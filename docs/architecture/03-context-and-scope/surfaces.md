@@ -13,7 +13,7 @@ The chat's protocol is **AG-UI 1.0**, a pure projection of the event log (ADR 00
 
 ## Built, planned
 
-- Built: the mechanism; `agui` (run route, connect stream, capabilities); `mcp` (bearer tokens, off unless named); `webhook-generic`, `webhook-github`.
+- Built: the mechanism; `agui` (run route, connect stream, capabilities); `mcp` (bearer tokens, off unless named); `webhook-generic`, `webhook-github`, `webhook-github-apps` (each person's GitHub App; its events reach the owner's Kombi).
 - Planned: `a2a`.
 
 ## Origin and reply (design)

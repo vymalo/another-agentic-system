@@ -48,6 +48,7 @@ pub mod schedule;
 pub mod search;
 mod share;
 mod step;
+mod step_artifacts;
 mod suggestions;
 mod task;
 mod team;
@@ -218,6 +219,11 @@ pub use step::{
     STEP_OUTPUT_MAX_BYTES, StepKind, StepLedger, StepOutput, StepPhase, StepReport, StepSource,
     StepState, record_step,
 };
+pub use step_artifacts::{
+    ChangedFile, FileStatus, FilesChanged, MAX_CHANGED_FILES, MAX_CHANGED_PATH_BYTES,
+    MAX_SOURCE_MESSAGE_ID_BYTES, MAX_SOURCE_SNIPPET_BYTES, MAX_SOURCE_TITLE_BYTES, MAX_SOURCES,
+    MessageSources, SourceRef, recognise_files_changed, recognise_sources,
+};
 pub use suggestions::{
     MAX_SUGGESTION_CHARS, MAX_SUGGESTIONS, SuggestionsError, SuggestionsLedger,
     ThreadSuggestedData, check_suggestions, clean_suggestions, has_exchange,
@@ -297,6 +303,8 @@ pub use usage_record::{
     UsageMonthError, UsageMonthTotals, UsageRow, UsageSource, UsageTaskKey, UsageWhat,
     usage_change, usage_counted_through,
 };
+
+pub use verify::quote_untrusted;
 
 /// Timestamps are `jiff` instants everywhere (no `f64` time).
 pub use jiff::Timestamp;

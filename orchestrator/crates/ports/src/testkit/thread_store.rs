@@ -72,6 +72,7 @@ fn new_thread(owner: &UserId, n: u128) -> NewThreadRecord {
         child_of: None,
         now: t0(),
         temporary: false,
+        main: false,
     }
 }
 
@@ -2533,6 +2534,7 @@ pub async fn ask_events_roundtrip<S: ThreadStore>(store: S) {
             text: "find the data".to_owned(),
             step_id: orch_core::ask_step_id(1),
             parent_step_id: Some("task-1/tool:c1".to_owned()),
+            can_write: true,
         }),
         idempotency_key: Some("ask:1".to_owned()),
     };
@@ -4525,6 +4527,7 @@ pub async fn run_limited_roundtrip<S: ThreadStore>(store: S) {
             in_use: 150,
             max: 100,
             until: Some(until),
+            retry_after_secs: None,
         }),
         idempotency_key: Some("limit".to_owned()),
     };
@@ -10283,4 +10286,274 @@ mod tests {
             .unwrap();
         assert_eq!(override_.len(), 3);
     }
+}
+
+fn new_main(owner: &UserId, n: u128, agent: &str) -> NewThreadRecord {
+    let mut new = new_thread(owner, n);
+    new.main = true;
+    new.target.agent_id = AgentId::new(agent);
+    new
+}
+
+fn main_created(opened: crate::MainThread) -> (orch_core::ThreadRecord, Vec<Event>) {
+    match opened {
+        crate::MainThread::Created { thread, events } => (thread, events),
+        other => panic!("expected the main thread to be made, got {other:?}"),
+    }
+}
+
+fn main_existing(opened: crate::MainThread) -> orch_core::ThreadRecord {
+    match opened {
+        crate::MainThread::Existing(thread) => thread,
+        other => panic!("expected the main thread to exist already, got {other:?}"),
+    }
+}
+
+/// One main thread for each owner and agent (ADR 0025): the first open makes it, flagged `main`,
+/// version 1 and a top-level row; a second open for the same pair, whatever its id, writes nothing
+/// and answers the first; another agent and another owner each have their own; `main` is read back
+/// by `get_thread`, `list_threads` and `main_thread`, and no other thread has it.
+pub async fn a_main_thread_is_one_per_owner_and_agent<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 9).await;
+    assert!(
+        store
+            .main_thread(&alice(), &AgentId::new("coder"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let (first, events) = main_created(
+        store
+            .open_main_thread(
+                new_main(&alice(), 1, "coder"),
+                commit(ThreadState::Done, vec![], vec![]),
+            )
+            .await
+            .unwrap(),
+    );
+    assert!(events.is_empty());
+    assert!(first.main);
+    assert_eq!((first.version, first.last_seq), (1, 0));
+    assert!(first.rail_parent.is_none());
+    assert!(
+        !store
+            .get_thread(None, thread_id(9))
+            .await
+            .unwrap()
+            .unwrap()
+            .main
+    );
+    let read = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
+    assert!(read.main);
+    // a second open: the first, and nothing else written
+    let mut again = new_main(&alice(), 2, "coder");
+    again.title = "another title".to_owned();
+    let found = main_existing(
+        store
+            .open_main_thread(again, commit(ThreadState::Done, vec![], vec![]))
+            .await
+            .unwrap(),
+    );
+    assert_eq!(found.id, thread_id(1));
+    assert_eq!(found.title, "thread 1");
+    assert!(
+        store
+            .get_thread(None, thread_id(2))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        store
+            .main_thread(&alice(), &AgentId::new("coder"))
+            .await
+            .unwrap()
+            .map(|t| t.id),
+        Some(thread_id(1))
+    );
+    // another agent, and another owner, have their own
+    let other_agent = main_created(
+        store
+            .open_main_thread(
+                new_main(&alice(), 3, "writer"),
+                commit(ThreadState::Done, vec![], vec![]),
+            )
+            .await
+            .unwrap(),
+    )
+    .0;
+    assert_eq!(other_agent.id, thread_id(3));
+    let bobs = main_created(
+        store
+            .open_main_thread(
+                new_main(&bob(), 4, "coder"),
+                commit(ThreadState::Done, vec![], vec![]),
+            )
+            .await
+            .unwrap(),
+    )
+    .0;
+    assert_eq!(bobs.id, thread_id(4));
+    assert!(
+        store
+            .main_thread(&bob(), &AgentId::new("writer"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    // the listing carries the flag
+    let listed = store
+        .list_threads(&alice(), crate::ThreadListing::recent(None, 100, false))
+        .await
+        .unwrap();
+    let mains: Vec<_> = listed.iter().filter(|t| t.main).map(|t| t.id).collect();
+    assert_eq!(mains.len(), 2);
+    assert!(mains.contains(&thread_id(1)) && mains.contains(&thread_id(3)));
+    // a deleted main thread is made again by the next open
+    let (read, _) = (
+        store.get_thread(None, thread_id(1)).await.unwrap().unwrap(),
+        (),
+    );
+    store
+        .delete_threads(&alice(), &[(thread_id(1), read.version)], t0())
+        .await
+        .unwrap();
+    let remade = main_created(
+        store
+            .open_main_thread(
+                new_main(&alice(), 5, "coder"),
+                commit(ThreadState::Done, vec![], vec![]),
+            )
+            .await
+            .unwrap(),
+    )
+    .0;
+    assert_eq!(remade.id, thread_id(5));
+}
+
+/// Only `open_main_thread` makes a main thread, and it makes nothing else: the other makers refuse
+/// a thread that sets `main`, and it refuses one that does not, one that is a child, and one that
+/// is nested.
+pub async fn only_open_main_thread_makes_a_main_thread<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    let first = || commit(ThreadState::Done, vec![], vec![]);
+    let err = store
+        .create_thread(new_main(&alice(), 2, "coder"), first())
+        .await;
+    assert_eq!(refusal(err), "main");
+    let origin = crate::ForkOrigin {
+        parent: thread_id(1),
+        cut: 0,
+        kind: orch_core::ForkKind::Fork,
+    };
+    let err = store
+        .fork_thread(new_main(&alice(), 2, "coder"), origin, first())
+        .await;
+    assert_eq!(refusal(err), "main");
+    let mut child = new_child(2, 1, "s1");
+    child.main = true;
+    let err = store.open_child_thread(child, child_first(2, "s1")).await;
+    assert_eq!(refusal(err), "main");
+    let mut plain = new_main(&alice(), 2, "coder");
+    plain.main = false;
+    let err = store.open_main_thread(plain, first()).await;
+    assert_eq!(refusal(err), "main");
+    let mut nested = new_main(&alice(), 2, "coder");
+    nested.rail_parent = Some(thread_id(1));
+    let err = store.open_main_thread(nested, first()).await;
+    assert_eq!(refusal(err), "main");
+    assert!(
+        store
+            .get_thread(None, thread_id(2))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        store
+            .main_thread(&alice(), &AgentId::new("coder"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// Eight opens at once for one owner and agent make one thread; the seven others answer it and write
+/// nothing.
+pub async fn concurrent_opens_of_a_main_thread_make_one<S: ThreadStore>(store: S) {
+    let store = Arc::new(store);
+    let mut tasks = Vec::new();
+    for k in 0..8u128 {
+        let store = Arc::clone(&store);
+        tasks.push(tokio::spawn(async move {
+            store
+                .open_main_thread(
+                    new_main(&alice(), 100 + k, "coder"),
+                    commit(ThreadState::Done, vec![], vec![]),
+                )
+                .await
+                .unwrap()
+        }));
+    }
+    let mut made = Vec::new();
+    let mut found = Vec::new();
+    for task in tasks {
+        match task.await.unwrap() {
+            crate::MainThread::Created { thread, .. } => made.push(thread.id),
+            crate::MainThread::Existing(thread) => found.push(thread.id),
+        }
+    }
+    assert_eq!(made.len(), 1, "one call made it: {made:?} {found:?}");
+    assert_eq!(found.len(), 7);
+    assert!(found.iter().all(|id| *id == made[0]));
+    for k in 0..8u128 {
+        if thread_id(100 + k) != made[0] {
+            assert!(!exists(&*store, 100 + k).await);
+        }
+    }
+}
+
+/// A fork of a main thread, and a helper session of it, are ordinary threads: neither is `main`,
+/// the fork is nested under the main thread in the list, and the owner still has the one main thread.
+pub async fn forks_and_helpers_of_a_main_thread_nest_under_it_and_are_not_main<S: ThreadStore>(
+    store: S,
+) {
+    main_created(
+        store
+            .open_main_thread(
+                new_main(&alice(), 1, "coder"),
+                commit(ThreadState::Done, vec![], vec![]),
+            )
+            .await
+            .unwrap(),
+    );
+    let mut forked = new_thread(&alice(), 2);
+    forked.rail_parent = Some(thread_id(1));
+    let origin = crate::ForkOrigin {
+        parent: thread_id(1),
+        cut: 0,
+        kind: orch_core::ForkKind::Fork,
+    };
+    let (fork, _) = store
+        .fork_thread(forked, origin, commit(ThreadState::Done, vec![], vec![]))
+        .await
+        .unwrap();
+    assert!(!fork.main);
+    assert_eq!(fork.rail_parent, Some(thread_id(1)));
+    let (child, _) = created(
+        store
+            .open_child_thread(new_child(3, 1, "s1"), child_first(3, "s1"))
+            .await
+            .unwrap(),
+    );
+    assert!(!child.main);
+    assert_eq!(child.rail_parent, Some(thread_id(1)));
+    let mains = store
+        .list_threads(&alice(), crate::ThreadListing::recent(None, 100, false))
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.main)
+        .count();
+    assert_eq!(mains, 1);
 }

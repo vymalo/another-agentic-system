@@ -102,6 +102,7 @@ impl<P: Ports> App<P> {
             child_of: None,
             // an imported conversation is kept like any other thread (docs/api/temporary-chat-v1.md)
             temporary: false,
+            main: false,
             now,
         };
         let (thread, events) = self.ports.store().create_thread(new, commit).await?;

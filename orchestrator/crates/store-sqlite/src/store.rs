@@ -19,15 +19,15 @@ use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
-    EditLink, Event, EventKind, ForkKind, ForkNode, Job, NONCE_LEN, RankError, ThreadId,
+    AgentId, EditLink, Event, EventKind, ForkKind, ForkNode, Job, NONCE_LEN, RankError, ThreadId,
     ThreadRecord, UserId, WatchKey, between, spread, usage_counted_through,
 };
 use orch_ports::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    Lease, ListOrder, MAX_CHILD_SESSION_CHARS, NewEvent, NewInbox, NewOutbox, NewThreadRecord,
-    NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place,
-    Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
+    Lease, ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewInbox, NewOutbox,
+    NewThreadRecord, NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats,
+    Parking, Place, Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
 };
 use rusqlite::types::Value;
 use rusqlite::{
@@ -794,7 +794,7 @@ fn create(
     if new.child_of.is_some() {
         return Err(StoreError::Refused("child_of"));
     }
-    match insert_thread(conn, new, fork, first, false)? {
+    match insert_thread(conn, new, fork, first, false, false)? {
         ChildThread::Created { thread, events } => Ok((thread, events)),
         ChildThread::Existing(_) => Err(StoreError::corrupt("a thread that is no child exists")),
     }
@@ -807,8 +807,11 @@ fn insert_thread(
     fork: Option<ForkOrigin>,
     first: Commit,
     child: bool,
+    main_ok: bool,
 ) -> Result<ChildThread, StoreError> {
-    write(conn, |tx| insert_thread_in(tx, new, fork, first, child))
+    write(conn, |tx| {
+        insert_thread_in(tx, new, fork, first, child, main_ok)
+    })
 }
 
 /// [`insert_thread`] inside the caller's transaction: the admission of a first message counts and
@@ -819,10 +822,28 @@ fn insert_thread_in(
     fork: Option<ForkOrigin>,
     first: Commit,
     child: bool,
+    main_ok: bool,
 ) -> Result<ChildThread, StoreError> {
+    // only `open_main_thread` makes a main thread
+    if new.main && !main_ok {
+        return Err(StoreError::Refused("main"));
+    }
     let cut = fork.map_or(0, |o| o.cut);
     let owner = new.owner.as_str().to_owned();
     let thread = new.id.0.to_string();
+    if new.main {
+        let found = row_opt(
+            tx,
+            &format!(
+                "SELECT {THREAD_COLS} FROM threads WHERE owner = ?1 AND agent_id = ?2 AND main = 1"
+            ),
+            &[&owner, &new.target.agent_id.as_str()],
+            thread_from_row,
+        )?;
+        if let Some(record) = found {
+            return Ok(ChildThread::Existing(record));
+        }
+    }
     if child && let Some(of) = &new.child_of {
         let parent = row_opt(
             tx,
@@ -889,9 +910,9 @@ fn insert_thread_in(
     let inserted = tx.execute(
         "INSERT INTO threads (id, owner, title, description, agent_id, release, state, job, \
              version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, \
-             rail_parent, rail_rank, child_of, child_session, search_fold, temporary) \
+             rail_parent, rail_rank, child_of, child_session, search_fold, temporary, main) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?10, ?11, ?12, ?13, ?14, ?15, \
-             ?16, ?17, ?18, ?19)",
+             ?16, ?17, ?18, ?19, ?20)",
         params![
             thread,
             owner,
@@ -912,6 +933,7 @@ fn insert_thread_in(
             new.child_of.as_ref().map(|of| of.session.as_str()),
             orch_core::search::FOLD_VERSION,
             i64::from(new.temporary),
+            i64::from(new.main),
         ],
     );
     if let Err(e) = inserted {
@@ -1691,7 +1713,7 @@ impl ThreadStore for SqliteStore {
                 if running >= limit {
                     return Ok(Admission::NoRoom { running });
                 }
-                match insert_thread_in(tx, new, None, first, false)? {
+                match insert_thread_in(tx, new, None, first, false, false)? {
                     ChildThread::Created { thread, events } => {
                         Ok(Admission::Admitted(CommitOutcome::Applied {
                             thread,
@@ -1728,8 +1750,44 @@ impl ThreadStore for SqliteStore {
         if !(1..=MAX_CHILD_SESSION_CHARS).contains(&of.session.chars().count()) {
             return Err(StoreError::Refused("child_session"));
         }
-        self.call(move |conn| insert_thread(conn, new, None, first, true))
+        self.call(move |conn| insert_thread(conn, new, None, first, true, false))
             .await
+    }
+
+    async fn open_main_thread(
+        &self,
+        new: NewThreadRecord,
+        first: Commit,
+    ) -> Result<MainThread, StoreError> {
+        if !new.main || new.child_of.is_some() || new.rail_parent.is_some() {
+            return Err(StoreError::Refused("main"));
+        }
+        let opened = self
+            .call(move |conn| insert_thread(conn, new, None, first, false, true))
+            .await?;
+        Ok(match opened {
+            ChildThread::Created { thread, events } => MainThread::Created { thread, events },
+            ChildThread::Existing(thread) => MainThread::Existing(thread),
+        })
+    }
+
+    async fn main_thread(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Result<Option<ThreadRecord>, StoreError> {
+        let (owner, agent) = (owner.as_str().to_owned(), agent.as_str().to_owned());
+        self.call(move |conn| {
+            row_opt(
+                conn,
+                &format!(
+                    "SELECT {THREAD_COLS} FROM threads WHERE owner = ?1 AND agent_id = ?2 AND main = 1"
+                ),
+                &[&owner, &agent],
+                thread_from_row,
+            )
+        })
+        .await
     }
 
     async fn child_threads(

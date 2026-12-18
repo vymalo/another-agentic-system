@@ -1,4 +1,4 @@
-//! `GithubDeliveryLedger` on `PgStore` against a real Postgres (ADR 0135, migration `0083`): dedupe by delivery
+//! `GithubDeliveryLedger` on `PgStore` against a real Postgres (ADR 0136, migration `0083`): dedupe by delivery
 //! id and by body digest, the hourly limits counted from stored rows (also under concurrency), the retention
 //! deleted by the next insert, and the inbox row written in the same transaction. Skipped unless
 //! `ORCH_TEST_DATABASE_URL` is set.
@@ -63,6 +63,9 @@ fn row(hook: &str, id: &str, decision: Decision) -> Option<NewInbox> {
             url: None,
             owner: "alice".to_owned(),
             untrusted: None,
+            head_sha: None,
+            label: None,
+            kombi: None,
         }),
         correlation: Some("gh-issue:1#1".to_owned()),
     })

@@ -842,6 +842,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "openMainThread",
+    stream: false,
+    verb: "POST",
+    path: "/api/agents/{agentId}/main-thread",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "getThread",
     stream: false,
     verb: "GET",
