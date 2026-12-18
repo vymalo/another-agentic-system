@@ -20,16 +20,18 @@ type Props = {
   schedule: ApiSchedule;
   agentName: string;
   actions: Pick<SchedulesView, "remove">;
+  /** `auth.followRoles.maxAgeHours`, when known: the note of a held schedule names it. */
+  followHours?: number | undefined;
 };
 
 /**
  * One schedule: the agent, the prompt, the timetable, when it fires next (or that it is spent: an `at` that has fired
  * stays until deleted), when it last fired, and a link to the chat its firings made once it has one.
  */
-export function ScheduleRow({ schedule, agentName, actions }: Props) {
+export function ScheduleRow({ schedule, agentName, actions, followHours }: Props) {
   const [deleting, setDeleting] = useState(false);
   const thread = threadPath(schedule);
-  const notice = noticeOf(schedule);
+  const notice = noticeOf(schedule, followHours);
   return (
     <li
       data-slot="schedule-row"

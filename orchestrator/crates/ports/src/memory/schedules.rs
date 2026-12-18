@@ -8,7 +8,7 @@ use orch_core::{
 };
 
 use super::MemoryStore;
-use crate::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
+use crate::{FIRING_LEASE, FiringId, ScheduleStore, ScheduleStoreError};
 
 /// Every person's schedules, ordered by id.
 #[derive(Debug, Default)]
@@ -16,8 +16,8 @@ pub(super) struct ScheduleShelf {
     rows: BTreeMap<ScheduleId, Schedule>,
     /// The stopped schedules whose copy at the agent was deleted.
     reaped: std::collections::BTreeSet<ScheduleId>,
-    /// The claimed firings not yet ended, by the instant their lease runs out.
-    in_flight: BTreeMap<ScheduleId, Timestamp>,
+    /// The firings not yet ended: the schedule and the instant the lease runs out.
+    in_flight: BTreeMap<FiringId, (ScheduleId, Timestamp)>,
 }
 
 impl ScheduleStore for MemoryStore {
@@ -104,7 +104,7 @@ impl ScheduleStore for MemoryStore {
         armed: Timestamp,
         next: Option<Timestamp>,
         fired: Timestamp,
-    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+    ) -> Result<Option<(Schedule, FiringId)>, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
             let row = shelf.rows.get_mut(id)?;
             if !row.state.is_active() || row.next_due != Some(armed) {
@@ -114,18 +114,20 @@ impl ScheduleStore for MemoryStore {
             row.last_fired = Some(fired);
             let claimed = row.clone();
             let lease = fired.checked_add(FIRING_LEASE).unwrap_or(fired);
-            shelf.in_flight.insert(id.clone(), lease);
-            Some(claimed)
+            let firing = FiringId::generate();
+            shelf.in_flight.insert(firing, (id.clone(), lease));
+            Some((claimed, firing))
         }))
     }
 
     async fn end_firing(
         &self,
         id: &ScheduleId,
+        firing: &FiringId,
         succeeded: bool,
     ) -> Result<bool, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
-            shelf.in_flight.remove(id);
+            shelf.in_flight.remove(firing);
             match shelf.rows.get_mut(id) {
                 Some(row) => {
                     if succeeded {
@@ -147,8 +149,8 @@ impl ScheduleStore for MemoryStore {
             shelf
                 .in_flight
                 .iter()
-                .filter(|(id, until)| {
-                    **until > now && shelf.rows.get(*id).is_some_and(|s| &s.owner == owner)
+                .filter(|(_, (id, until))| {
+                    *until > now && shelf.rows.get(id).is_some_and(|s| &s.owner == owner)
                 })
                 .count() as u64
         }))
@@ -158,14 +160,15 @@ impl ScheduleStore for MemoryStore {
         &self,
         id: &ScheduleId,
         now: Timestamp,
-    ) -> Result<bool, ScheduleStoreError> {
+    ) -> Result<Option<FiringId>, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
             if !shelf.rows.get(id).is_some_and(|s| s.state.is_active()) {
-                return false;
+                return None;
             }
             let lease = now.checked_add(FIRING_LEASE).unwrap_or(now);
-            shelf.in_flight.insert(id.clone(), lease);
-            true
+            let firing = FiringId::generate();
+            shelf.in_flight.insert(firing, (id.clone(), lease));
+            Some(firing)
         }))
     }
 

@@ -1,3 +1,4 @@
+import { limitWords } from "@/features/keys/lib/keys";
 import type { ApiCreateSchedule, ApiSchedule } from "@/lib/api/types";
 
 /*
@@ -223,7 +224,7 @@ const isCurrent = (s: ApiSchedule): boolean =>
   (!s.lastFired || !s.lastRefusalAt || Date.parse(s.lastRefusalAt) >= Date.parse(s.lastFired));
 
 /** The notice of a schedule, or `null` when there is nothing to say. A stopped schedule says why; a held one, what to do. */
-export function noticeOf(s: ApiSchedule): Notice | null {
+export function noticeOf(s: ApiSchedule, followHours?: number): Notice | null {
   if (s.state === "stopped") {
     return {
       tone: "stopped",
@@ -259,13 +260,18 @@ export function noticeOf(s: ApiSchedule): Notice | null {
     };
   }
   if (s.lastRefusal === "roles_stale") {
+    // the limit is `auth.followRoles.maxAgeHours`, as `listMyApiKeys` serves it; with none known, no number is made up
+    const unseen =
+      followHours === undefined
+        ? "has not seen you signed in lately"
+        : `has not seen you signed in for ${limitWords(followHours)}`;
     return {
       tone: "held",
       word: "Held",
       reason:
         s.credential.kind === "api_key"
-          ? "This app has not seen you signed in lately, and the key that made it follows your roles."
-          : "This app has not seen you signed in lately, so your roles are not known.",
+          ? `This app ${unseen}, and the key that made it follows your roles.`
+          : `This app ${unseen}, so your roles are not known.`,
       advice: "Sign in again, or open any page. It then sends once, late.",
       ...at,
     };

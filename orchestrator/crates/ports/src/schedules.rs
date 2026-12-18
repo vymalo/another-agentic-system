@@ -32,8 +32,9 @@
 //!
 //! # A firing in flight
 //!
-//! The claim also marks the firing **in flight** for [`FIRING_LEASE`]: the schedule has been claimed and its thread
-//! message is not yet written. [`end_firing`](ScheduleStore::end_firing) clears the mark (and, for a firing that
+//! The claim also marks the firing **in flight** for [`FIRING_LEASE`], under a [`FiringId`] of its own: the schedule has
+//! been claimed and its thread message is not yet written. Overlapping firings of one schedule each hold a mark.
+//! [`end_firing`](ScheduleStore::end_firing) clears that firing's mark (and, for a firing that
 //! succeeded, the schedule's `lastRefusal`); a worker that crashes leaves it to expire. The erase of an account stops the
 //! schedules, then asks [`firings_in_flight`](ScheduleStore::firings_in_flight): a firing claimed before the stop is
 //! seen there, so the erase is refused as busy instead of racing the firing's thread write. The mark is set in
@@ -53,8 +54,45 @@ use std::future::Future;
 use orch_core::{AgentId, BoxError, Classify, ErrorClass, Timestamp, UserId};
 use orch_core::{FiringRefusal, Schedule, ScheduleId, StoppedReason, ThreadId};
 
-/// How long a claimed firing counts as in flight if its worker never ends it.
-pub const FIRING_LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(120);
+/// How long a firing counts as in flight if its worker never ends it.
+///
+/// A firing's thread write is a few store statements, each bounded by the store's 30 s statement timeout, and takes
+/// well under a second when the store is healthy. 45 s leaves that bound plus a margin; a worker that dies blocks the
+/// erase of the account for at most this long. There is no renewal: a write that outlasts the lease (a store stalled
+/// past its own timeout) lets the erase proceed.
+pub const FIRING_LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(45);
+
+/// The id of one firing in flight: each claim and each import of an agent's firing holds its own, so the first to
+/// end cannot clear another's mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct FiringId(uuid::Uuid);
+
+impl FiringId {
+    /// A fresh random id.
+    pub fn generate() -> Self {
+        let mut bytes = [0_u8; 16];
+        // The operating system's source failing is not something to go on from.
+        #[allow(clippy::expect_used)]
+        getrandom::fill(&mut bytes).expect("the operating system's random source");
+        Self(uuid::Builder::from_random_bytes(bytes).into_uuid())
+    }
+
+    /// The id as a UUID, for a store's key.
+    pub const fn as_uuid(&self) -> uuid::Uuid {
+        self.0
+    }
+
+    /// An id read back from a store.
+    pub const fn from_uuid(id: uuid::Uuid) -> Self {
+        Self(id)
+    }
+}
+
+impl std::fmt::Display for FiringId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// Why a store refused or failed. None holds a prompt or an owner.
 #[derive(Debug, thiserror::Error)]
@@ -177,33 +215,35 @@ pub trait ScheduleStore {
 
     /// System access: fires the schedule once. It is claimed only if it is still `active` and armed for `armed`
     /// (the `next_due` the caller read): then `next_due` becomes `next` (`None` spends it) and
-    /// `last_fired` becomes `fired`, the firing is marked in flight, and the schedule as it now is comes back. `None` is a lost race, a
-    /// schedule that was stopped or deleted meanwhile: do not fire.
+    /// `last_fired` becomes `fired`, the firing is marked in flight under a new [`FiringId`], and the schedule as it now is
+    /// comes back with it. `None` is a lost race, a schedule that was stopped or deleted meanwhile: do not fire.
     fn claim_schedule(
         &self,
         id: &ScheduleId,
         armed: Timestamp,
         next: Option<Timestamp>,
         fired: Timestamp,
-    ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
+    ) -> impl Future<Output = Result<Option<(Schedule, FiringId)>, ScheduleStoreError>> + Send {
         let _ = (id, armed, next, fired);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
-    /// System access: ends the in-flight mark that [`claim_schedule`](Self::claim_schedule) set. With `succeeded`,
-    /// the firing's message was written: `lastRefusal` is cleared too (a refusal that no longer describes the last
-    /// firing). `true` when the schedule exists.
+    /// System access: ends the in-flight mark `firing` of schedule `id`, and only that one: other firings of the
+    /// schedule keep theirs. With `succeeded`, the firing's message was written: `lastRefusal` is cleared too (a
+    /// refusal that no longer describes the last firing). `true` when the schedule exists.
     fn end_firing(
         &self,
         id: &ScheduleId,
+        firing: &FiringId,
         succeeded: bool,
     ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
-        let _ = (id, succeeded);
+        let _ = (id, firing, succeeded);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
-    /// System access: how many schedules of `owner` have a claimed firing in flight at `now` (the mark set by
-    /// [`claim_schedule`](Self::claim_schedule), not ended and not older than [`FIRING_LEASE`]).
+    /// System access: how many firings of `owner`'s schedules are in flight at `now` (marks set by
+    /// [`claim_schedule`](Self::claim_schedule) or [`begin_firing`](Self::begin_firing), not ended and not older than
+    /// [`FIRING_LEASE`]).
     fn firings_in_flight(
         &self,
         owner: &UserId,
@@ -216,13 +256,14 @@ pub trait ScheduleStore {
     /// System access: marks a firing in flight for a schedule that has **no claim**: the firing of a schedule the
     /// agent keeps, whose message the orchestrator is about to write. The mark is the one
     /// [`claim_schedule`](Self::claim_schedule) sets (set in `now` plus [`FIRING_LEASE`], ended by
-    /// [`end_firing`](Self::end_firing)), and the schedule's time is not touched. `true` when the schedule is `active`
-    /// and now marked; `false` when it is gone or stopped: do not write.
+    /// [`end_firing`](Self::end_firing)), and the schedule's time is not touched. The mark is the caller's own: its
+    /// [`FiringId`] comes back when the schedule is `active` and now marked; `None` when it is gone or stopped: do not
+    /// write.
     fn begin_firing(
         &self,
         id: &ScheduleId,
         now: Timestamp,
-    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+    ) -> impl Future<Output = Result<Option<FiringId>, ScheduleStoreError>> + Send {
         let _ = (id, now);
         async { Err(ScheduleStoreError::Unsupported) }
     }
