@@ -58,6 +58,46 @@ except Exception:
     )
 }
 
+fn as_strs(v: &[String]) -> Vec<&str> {
+    v.iter().map(String::as_str).collect()
+}
+
+/// The four kubectl calls of one caller: start the pod detached, wait until it has finished, read its log, delete it.
+pub fn caller_commands(
+    ns: &str,
+    name: &str,
+    labels: &str,
+    image: &str,
+    script: &str,
+) -> [Vec<String>; 4] {
+    let v = |a: &[&str]| a.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
+    let mut start = v(&["-n", ns, "run", name, "--restart=Never"]);
+    start.push(format!("--labels={labels}"));
+    start.push(format!("--image={image}"));
+    start.extend(v(&["--command", "--", "python", "-c", script]));
+    [
+        start,
+        v(&[
+            "-n",
+            ns,
+            "wait",
+            "--for=jsonpath={.status.phase}=Succeeded",
+            &format!("pod/{name}"),
+            "--timeout=120s",
+        ]),
+        v(&["-n", ns, "logs", &format!("pod/{name}")]),
+        v(&[
+            "-n",
+            ns,
+            "delete",
+            "pod",
+            name,
+            "--wait=false",
+            "--ignore-not-found",
+        ]),
+    ]
+}
+
 /// The status a caller pod printed: the last `CODE=` line (`sed -n 's/^CODE=//p' | tail -1`).
 pub fn last_code(output: &str) -> String {
     output
@@ -77,27 +117,28 @@ struct Bridge {
 }
 
 impl Bridge {
-    /// One POST from a throwaway pod: the status, or `ERR`.
+    /// One POST from a throwaway pod: the status, or `ERR`. The pod runs detached, then its log is read once it has
+    /// finished: `kubectl run -i --rm` can miss the output of a container that exits before it attaches, which read as
+    /// an empty status and failed the run at random.
     fn call(&mut self, ns: &str, labels: &str, run: &str, headers: &[String]) -> String {
         self.n += 1;
+        let name = format!("caller-{}", self.n);
         let script = caller_script(URL, run, headers);
-        let out = self
-            .k
-            .kubectl()
-            .args([
-                "-n",
-                ns,
-                "run",
-                &format!("caller-{}", self.n),
-                "-q",
-                "--rm",
-                "-i",
-            ])
-            .args(["--restart=Never", &format!("--labels={labels}")])
-            .arg(format!("--image={}", self.python_image))
-            .args(["--command", "--", "python", "-c", &script])
-            .probe();
-        out.map(|(_, o)| last_code(&o)).unwrap_or_default()
+        let [start, wait, logs, delete] =
+            caller_commands(ns, &name, labels, &self.python_image, &script);
+        let output = (|| {
+            self.k
+                .probe(&as_strs(&start))
+                .ok()
+                .filter(|(c, _)| *c == 0)?;
+            self.k
+                .probe(&as_strs(&wait))
+                .ok()
+                .filter(|(c, _)| *c == 0)?;
+            self.k.probe(&as_strs(&logs)).ok().map(|(_, o)| o)
+        })();
+        let _ = self.k.probe(&as_strs(&delete));
+        output.map(|o| last_code(&o)).unwrap_or_default()
     }
 }
 
@@ -416,6 +457,28 @@ impl Bridge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_caller_runs_detached_and_its_log_is_read_after_it_finished() {
+        let [start, wait, logs, delete] =
+            caller_commands("agents", "caller-2", "a=b", "py:1", "print(1)");
+        assert!(
+            !start
+                .iter()
+                .any(|a| a == "-i" || a == "--rm" || a == "--attach"),
+            "{start:?}"
+        );
+        assert_eq!(
+            &start[..5],
+            ["-n", "agents", "run", "caller-2", "--restart=Never"]
+        );
+        assert!(wait.contains(&"--for=jsonpath={.status.phase}=Succeeded".to_string()));
+        assert_eq!(logs, ["-n", "agents", "logs", "pod/caller-2"]);
+        assert!(
+            delete.contains(&"caller-2".to_string())
+                && delete.contains(&"--ignore-not-found".to_string())
+        );
+    }
 
     #[test]
     fn the_status_is_the_last_code_line_a_pod_printed() {
