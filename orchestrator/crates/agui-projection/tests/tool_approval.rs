@@ -151,3 +151,37 @@ fn an_answer_says_nothing_yet() {
     assert_eq!(said(&with), said(&without));
     assert_eq!(approvals(&with).len(), 1);
 }
+
+/// After an answer the agent may finish before it writes a status of working (a quick run is read whole): its words, then the
+/// completed status that says the same, are one message, not two.
+#[test]
+fn the_words_after_an_answer_are_said_once_when_no_working_status_came_between() {
+    let mut log = paused(true);
+    log.push(event(
+        6,
+        agent(),
+        EventBody::AgentMessage(orch_core::AgentMessageData::plain("m1", "All done.")),
+    ));
+    log.push(event(
+        7,
+        agent(),
+        EventBody::AgentStatus(AgentStatusData {
+            status: AgentStatus::Completed,
+            detail: Some("All done.".into()),
+            tier: None,
+        }),
+    ));
+    log.push(event(
+        8,
+        Actor::system(),
+        EventBody::ThreadState(ThreadStateData {
+            state: ThreadState::Done,
+        }),
+    ));
+    let frames = project(&log);
+    let said = frames
+        .iter()
+        .filter(|f| matches!(&f.event, Agui::TextMessageContent(c) if c.delta == "All done."))
+        .count();
+    assert_eq!(said, 1, "the answer is said once");
+}

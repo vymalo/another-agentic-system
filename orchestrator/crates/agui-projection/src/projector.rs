@@ -524,6 +524,10 @@ pub struct Projector {
     /// The text of the open invocation's last final agent message: a status whose words are the
     /// same is not said twice.
     last_final: Option<String>,
+    /// A tool's approval was answered and nothing of the agent came after it: the agent goes on, whether or not it writes a
+    /// `working` status first (a run that finished before it was read has none). Cleared by the agent's next words or status, and
+    /// by any `thread_state`.
+    answered: bool,
     /// The steps that have not ended, by id (ADR 0025).
     steps: BTreeMap<String, StepView>,
     /// The asks that have not ended, by number (ADR 0026): each one a subagent of its own.
@@ -750,6 +754,7 @@ impl Projector {
             stopping: false,
             last_agent: None,
             last_final: None,
+            answered: false,
             steps: BTreeMap::new(),
             asks: BTreeMap::new(),
             sessions: BTreeMap::new(),
@@ -992,7 +997,10 @@ impl Projector {
             }
             // The answer is not projected in this slice: no producer writes one yet, and the frames
             // it will say come with the one that does.
-            EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
+            EventBody::ToolApprovalAnswered(_) => {
+                self.pending_error = pending_error;
+                self.answered = true;
+            }
             // A hand-off and a checkpoint are each a card and an interrupt (ADR 0074,
             // `vymalo.handoff`, `vymalo.checkpoint`). The members of the team are one card
             // (`vymalo.team`, slice T8b), said when the list changes. The rest of a team's log is
@@ -1212,7 +1220,16 @@ impl Projector {
         out.push(TextMessageEndEvent::new(message_id).into());
     }
 
+    /// The agent's words or status after the answer of an approval: it is working again, so the thread no longer waits (its
+    /// words must not close the run as the interrupt it was, and a status after them must find the same invocation open).
+    fn resume_after_answer(&mut self) {
+        if std::mem::take(&mut self.answered) && self.state == ThreadState::Blocked {
+            self.state = ThreadState::Working;
+        }
+    }
+
     fn on_agent_message(&mut self, ev: &Event, d: &AgentMessageData, out: &mut Vec<agui::Event>) {
+        self.resume_after_answer();
         let opened = self.ensure_run(ev, out);
         self.ensure_invocation(ev, out);
         self.say(ev, d, out);
@@ -1374,6 +1391,9 @@ impl Projector {
     }
 
     fn on_agent_status(&mut self, ev: &Event, d: &AgentStatusData, out: &mut Vec<agui::Event>) {
+        if d.status != AgentStatus::Working {
+            self.resume_after_answer();
+        }
         // The state effects the log implies without a `thread_state`: the agent starts working.
         let moved_to_working =
             d.status == AgentStatus::Working && self.state != ThreadState::Working;
@@ -2732,6 +2752,7 @@ impl Projector {
         out: &mut Vec<agui::Event>,
     ) {
         let was_verifying = self.state == ThreadState::Verifying;
+        self.answered = false;
         self.state = new;
         // The core announces a state when a job is judged, and a job being stopped is not.
         self.stopping = false;
