@@ -15,7 +15,7 @@ A key is a bearer credential beside the OAuth token. A key needs no DPoP proof; 
 
 ## What a key may do
 
-A key acts as the person who made it, with the roles the person chose at creation ([the roles of a key](api-keys/roles.md)), cut to the key's scopes. Each scope is the name of a permission.
+A key acts as the person who made it. It has the roles the person chose at creation ([the roles of a key](api-keys/roles.md)), cut to the key's scopes. Each scope is the name of a permission.
 
 - A key holds a permission only if its scopes name it **and** one of its roles grants it.
 - A key never holds `apikey.create`, `account.delete` or `tools.user.add`, even if a scope names one.

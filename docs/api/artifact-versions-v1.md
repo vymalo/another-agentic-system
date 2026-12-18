@@ -29,7 +29,7 @@ The log holds each hand-over of a file as an `artifact` event; the procedure gro
 | `truncated` | The log holds older events than were read. |
 | `filesErased` | The retention sweep erased the files. `readArtifact` answers `file_erased`. |
 
-The fold: only an artifact with a file is listed; the same content handed over again right after itself is one version; a return to older content is a new version; at most the newest 1000 events are read (`ARTIFACT_LIST_WINDOW`).
+The fold: only an artifact with a file is listed. The same content handed over again right after itself is one version. A return to older content is a new version. At most the newest 1000 events are read (`ARTIFACT_LIST_WINDOW`).
 
 ## Client recipe
 

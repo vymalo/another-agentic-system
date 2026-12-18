@@ -11,7 +11,7 @@ Part of [API keys](../api-keys.md).
 
 `createApiKey` and `listMyApiKeys` say the mode in `rolesMode`. Any other `roles` is a 400.
 
-A scope must still be a permission the maker holds when the key is made. In both modes the key is cut to its scopes on every call. A `follow` key holds no scope the maker's current roles no longer grant.
+A scope must be a permission the maker holds when the key is made. In both modes the key is cut to its scopes on every call.
 
 **How a `follow` key reads the roles.** Each request the maker makes with their **own** credential records the roles it carried, at most hourly unless the set changed. A request made with a key, or with a credential carrying no roles, never records. A `follow` key reads the last set recorded, so a role removed at the identity provider is gone at the maker's next request.
 

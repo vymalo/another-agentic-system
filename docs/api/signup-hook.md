@@ -18,7 +18,7 @@ signup:
 | `signup.hook.secret` | A reference to the signing secret, at least 32 bytes. Never the value | required |
 | `signup.hook.timeoutMs` | The whole call, connect to last byte | `3000` |
 
-The file is refused (exit 78) for a URL that is not `https`, a timeout out of range, or a secret that is missing, short or equal to another purpose's secret. The hook needs the `signup` section ([the gate](signup.md)).
+The file is refused (exit 78) for a URL that is not `https` or a timeout out of range. It is also refused for a missing or short secret, or one equal to another purpose's. The hook needs the `signup` section ([the gate](signup.md)).
 
 ## When it is called
 
