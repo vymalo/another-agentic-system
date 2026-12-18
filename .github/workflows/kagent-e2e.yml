@@ -14,7 +14,7 @@ name: Kagent E2E
 # dev/kagent-e2e.sh then asserts what kagent does on its own (no bearer, a contextId it did not assign) and what the orchestrator does with it (agent listed, a
 # first message that names NO contextId answered, a second in the context kagent assigned, the run's start and finish); the 1.x run adds a paused task.
 #
-#   static     the charts, the pins and the manifests of both, with no cluster (dev/kagent/check.sh): runs first, in about a minute
+#   static     the charts, the pins and the manifests of both, with no cluster (cargo xtask cluster kagent-check): runs first, in about a minute
 #   kagent-010 kind + kagent 0.10 + the orchestrator + dev/kagent-e2e.sh (about 10 minutes)
 #   kagent-1x  kind + Substrate + kagent 1.x + the orchestrator + dev/kagent-e2e.sh (about 20 to 30 minutes)
 #
@@ -35,6 +35,8 @@ on:
       - "orchestrator/crates/store-postgres/**"
       - "dev/kagent/**"
       - "dev/kagent-e2e.sh"
+      - "tools/xtask/src/cluster/**"
+      - "tools/xtask/src/cluster.rs"
       - "dev/compose.kagent.yaml"
       - ".github/workflows/kagent-e2e.yml"
   schedule:
@@ -54,6 +56,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Install helm at the version kagent's CI uses (checksum checked)
         env:
           HELM_VERSION: v4.3.2
@@ -68,8 +71,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Python checkers
         run: pip install PyYAML jsonschema
-      - name: Charts, pins, manifests and the model's mappings (dev/kagent/check.sh)
-        run: dev/kagent/check.sh
+      - name: Charts, pins, manifests and the model's mappings (cargo xtask cluster kagent-check)
+        run: cargo xtask cluster kagent-check
 
   kagent-1x:
     needs: static
@@ -82,6 +85,7 @@ jobs:
       COMPOSE_FILES: -f compose.yaml -f dev/compose.kagent.yaml
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Free disk space
         # kind's node image, Substrate's and kagent's images and the orchestrator's build need several GB.
         run: |
@@ -131,9 +135,9 @@ jobs:
           push: false
           tags: another-agentic-system/orchestrator:dev
           cache-from: type=gha,scope=orchestrator
-      - name: The cluster, Agent Substrate, kagent and the agent (dev/kagent/up.sh)
+      - name: The cluster, Agent Substrate, kagent and the agent (cargo xtask cluster kagent-up)
         # Creates the docker network `kind`, which the orchestrator joins below, so it comes first.
-        run: dev/kagent/up.sh
+        run: cargo xtask cluster kagent-up
       - name: Start the orchestrator beside the cluster
         # Only what the scenario needs: Postgres, the mock OIDC issuer (its token is what the orchestrator validates) and the orchestrator,
         # with the agents file of dev/kagent and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it, and
@@ -167,7 +171,7 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES down -v --remove-orphans || true
-          dev/kagent/down.sh || true
+          cargo xtask cluster kagent-down || true
 
   kagent-010:
     needs: static
@@ -181,6 +185,7 @@ jobs:
       KAGENT_VERSION: "0.10"
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Free disk space
         run: |
           df -h /
@@ -222,9 +227,9 @@ jobs:
           push: false
           tags: another-agentic-system/orchestrator:dev
           cache-from: type=gha,scope=orchestrator
-      - name: The cluster, kagent 0.10 and the agent (dev/kagent/up-0.10.sh)
+      - name: The cluster, kagent 0.10 and the agent (cargo xtask cluster kagent-up 0.10)
         # Creates the docker network `kind`, which the orchestrator joins below, so it comes first.
-        run: dev/kagent/up-0.10.sh
+        run: cargo xtask cluster kagent-up 0.10
       - name: Start the orchestrator beside the cluster
         # Only what the scenario needs: Postgres, the mock OIDC issuer (its token is what the orchestrator validates) and the orchestrator, with the agents
         # file of kagent 0.10 (KAGENT_AGENTS_FILE above) and on the network `kind` (dev/compose.kagent.yaml); its WireMock dependencies come with it, and
@@ -256,4 +261,4 @@ jobs:
         run: |
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES down -v --remove-orphans || true
-          dev/kagent/down.sh || true
+          cargo xtask cluster kagent-down || true

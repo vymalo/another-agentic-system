@@ -95,9 +95,9 @@ The scenario runs on a kind cluster, and nothing else:
 ## Run it
 
 ```sh
-sh dev/agent-router-spike/up.sh     # about 5 minutes the first time (the images are ~1.5 GB)
-sh dev/agent-router-spike/spike.sh  # the proof
-sh dev/agent-router-spike/down.sh   # deletes the cluster
+cargo xtask cluster spike-up     # about 5 minutes first time (images ~1.5 GB)
+cargo xtask cluster spike        # the proof
+cargo xtask cluster spike-down   # deletes the cluster
 ```
 
 CI runs the same scripts in `.github/workflows/agent-router-spike.yml`, on every pull request that
@@ -120,7 +120,7 @@ Deleting the cluster frees the instances its own control plane held, which is wh
 succeed; a machine with many browsers and editors open may not have room for another cluster until
 the limit is raised.
 
-`spike.sh` makes these checks, all of which can fail:
+`cargo xtask cluster spike` makes these checks, all of which can fail:
 
 - with `X-Run-Id: run-1`, its own service-account bearer and a **client-sent `x-account-id`** — `200`, the gateway
   journal shows exactly **one** `Authorization`, `Bearer anr250-lease-marker-7f3c-run-1` (the token the broker minted
@@ -185,13 +185,13 @@ the run was bound to: the run id remains a capability.
 
 ## The bridge at the cluster's versions (ADR 0101, amended 2026-11-30)
 
-`bridge.sh` runs the chart's own injector objects in the `anonymous` mode, with an adam-shaped call: `X-Run-Id` and no `Authorization`.
+`cargo xtask cluster spike-bridge` runs the chart's own injector objects in the `anonymous` mode, with an adam-shaped call: `X-Run-Id` and no `Authorization`.
 It runs on Envoy Gateway v1.8.2 and the Authorino operator 0.24.0, the versions the cluster runs (`UPSTREAM.cluster`).
 
 ```sh
-UPSTREAM_FILE=dev/agent-router-spike/UPSTREAM.cluster BRIDGE=1 sh dev/agent-router-spike/up.sh
-sh dev/agent-router-spike/bridge.sh
-sh dev/agent-router-spike/down.sh
+UPSTREAM_FILE=dev/agent-router-spike/UPSTREAM.cluster BRIDGE=1 cargo xtask cluster spike-up
+cargo xtask cluster spike-bridge
+cargo xtask cluster spike-down
 ```
 
 It asserts five things, with the mock model gateway's request journal as the witness:

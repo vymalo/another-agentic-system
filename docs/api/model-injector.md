@@ -38,7 +38,7 @@ The chart's `Authorino` instance reads only its own `AuthConfig`s, by the label 
 The run id names the lease and is not a secret, so the network policy is the whole identity in `anonymous` mode.
 Admit the agents' namespace and nothing else.
 
-[`dev/agent-router-spike/bridge.sh`](../../dev/agent-router-spike/README.md) runs this chain in kind with an adam-shaped call: `X-Run-Id` and no bearer.
+[`cargo xtask cluster spike-bridge`](../../dev/agent-router-spike/README.md) runs this chain in kind with an adam-shaped call: `X-Run-Id` and no bearer.
 The chart README has the values: [`deploy/chart/README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-model-credential-injector-s9).
 
 ## Who the injector is

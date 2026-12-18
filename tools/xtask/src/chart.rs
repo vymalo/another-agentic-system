@@ -79,6 +79,11 @@ pub fn run(cmd: Cmd) -> Result<()> {
     }
 }
 
+/// The injector objects of a render: what `chart golden injector` prints, for a caller in this crate.
+pub fn golden_filter_injector(render: &str) -> String {
+    golden::filter(golden::Kind::Injector, render)
+}
+
 /// A line that starts a top-level key: it has a first character, and it is not a space or `#`.
 fn is_top_level(line: &str) -> bool {
     line.chars().next().is_some_and(|c| c != ' ' && c != '#')

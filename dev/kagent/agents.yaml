@@ -1,9 +1,9 @@
 # AGENTS_FILE of the orchestrator in dev/kagent-e2e.sh (dev/compose.kagent.yaml mounts it over dev/agents.yaml): ONE agent, a kagent 1.x
-# agent on the kind cluster of dev/kagent/up.sh, added by its card URL like any A2A agent (format: orchestrator/agents.example.yaml).
+# agent on the kind cluster of cargo xtask cluster kagent-up, added by its card URL like any A2A agent (format: orchestrator/agents.example.yaml).
 #
 # The card is served by kagent's controller, which is the A2A gateway of every agent: GET /agents/{namespace}/{name}/.well-known/agent-card.json.
 # `kagent-control-plane` is the kind node's container on the docker network `kind` (the orchestrator joins it), and 30083 the NodePort of the
-# controller (dev/kagent/kagent-values.yaml, dev/kagent/up.sh): the card advertises the same address (`controller.a2aGatewayUrl`), and the orchestrator
+# controller (dev/kagent/kagent-values.yaml, cargo xtask cluster kagent-up): the card advertises the same address (`controller.a2aGatewayUrl`), and the orchestrator
 # builds its client from the interface the card lists.
 #
 # `tokenEnv` names a variable compose sets to a dummy (KAGENT_A2A_TOKEN). The orchestrator sends it as `Authorization: Bearer` to the card and to

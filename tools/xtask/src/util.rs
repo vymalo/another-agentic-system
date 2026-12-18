@@ -211,6 +211,11 @@ impl Cmd {
         self
     }
 
+    /// The program and its arguments, for a caller that starts the child itself (a background one).
+    pub fn parts(&self) -> (&str, &[String]) {
+        (&self.prog, &self.args)
+    }
+
     /// The line echoed before the command runs.
     pub fn line(&self) -> String {
         let mut parts = vec![quote(&self.prog)];
