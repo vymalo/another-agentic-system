@@ -687,6 +687,17 @@ impl Checker<'_> {
                 cfg.tasks.suggestions.as_ref().map(|t| &t.endpoint),
             ),
         ];
+        // the voice note task names one only when it is on and says so: its absence is the default,
+        // which is skipped when the file has no such endpoint
+        let transcription = cfg
+            .tasks
+            .transcription
+            .as_ref()
+            .filter(|t| t.enabled)
+            .map(|t| &t.endpoint);
+        let tasks = tasks
+            .into_iter()
+            .chain([("tasks.transcription", transcription)]);
         for (path, endpoint) in tasks {
             if let Some(endpoint) = endpoint
                 && !cfg.models.endpoints.contains_key(endpoint)

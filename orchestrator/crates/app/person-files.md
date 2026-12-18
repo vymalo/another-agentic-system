@@ -15,3 +15,7 @@ Other code reaches the files too:
 - A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
 - `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
 - A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
+
+## A voice note, for the agent
+
+When a message that names a file of type `audio/ogg` is sent to the agent, `Dispatcher` decodes the note to 16 kHz mono WAV (`src/voice`: its own Ogg page reader, `opus-decoder` for Opus, `lewton` for Vorbis, both pure Rust; the decoding stops at `tasks.transcription.maxSeconds`), asks the model gateway for its words through `ChatModel::transcribe`, and puts them after the person's text in a `<voice-note source="dictation">` block. The file part is sent as before. It is a cause (the send) and never a timer; it is on by default, billed for each call and never retried. Over the byte or time cap, with no signed prompt, or on any failure, the agent gets the file alone and a note that it could not be transcribed. The run never fails for it. The settings are `AppConfig::transcription`. Tests: `tests/voice_notes.rs` (against the scripted model, with an Opus and a Vorbis fixture in `tests/fixtures/`) and the `voice` unit tests.

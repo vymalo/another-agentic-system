@@ -44,6 +44,7 @@ mod team;
 mod title;
 mod utility;
 mod verify;
+mod voice;
 
 /// Events read at a time when a fork's history is built.
 const FORK_PAGE: u32 = 500;
@@ -1480,6 +1481,15 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // message carry any, and every one goes or the send fails (an adapter never drops one).
         // Kept out of this frame, which a restart's recovery runs under (see `process`).
         let (data, files) = parts::row_parts(&row)?;
+        // A voice note among them is transcribed and the words go after the person's own, marked as
+        // dictated; the file stays (`tasks.transcription`). Never a reason not to send.
+        let content = match content {
+            SendContent::Text(text) if !files.is_empty() => SendContent::Text(
+                self.with_dictation(&row, &ctx.person, &files, signed_prompt.as_ref(), text)
+                    .await,
+            ),
+            other => other,
+        };
         // Who the person is, for the signed assertion (ADR 0064): read now, with the person's link when
         // the deployment tells this agent of it. A store that cannot answer fails the send, which is
         // retried; it is never read as "unlinked".

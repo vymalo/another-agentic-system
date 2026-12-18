@@ -228,6 +228,8 @@ pub struct AppConfig {
     /// written for it and no model is ever asked. The default has none: a thread keeps the first
     /// words of its first message and has no description.
     pub tasks: BTreeMap<TaskKind, TaskSettings>,
+    /// The voice note task (`tasks.transcription`): on by default.
+    pub transcription: crate::TranscriptionSettings,
     /// What `GET /api/config` says: the `ui` section of the configuration file, for the web.
     pub public: PublicConfig,
     /// The limits on the files an agent hands over (ADR 0032: `artifacts.maxFileBytes`,
@@ -388,6 +390,7 @@ impl Default for AppConfig {
             gate_rules: GateRules::default(),
             record_step_io: true,
             tasks: BTreeMap::new(),
+            transcription: crate::TranscriptionSettings::default(),
             public: PublicConfig::default(),
             files: FileLimits::default(),
             policy: Policy::default(),
@@ -1005,6 +1008,11 @@ impl<P: Ports> App<P> {
     /// The limits the dispatcher enforces on the files agents hand over (ADR 0032).
     pub fn file_limits(&self) -> &FileLimits {
         &self.cfg.files
+    }
+
+    /// How the voice note task asks the model gateway (`tasks.transcription`).
+    pub fn transcription(&self) -> &crate::TranscriptionSettings {
+        &self.cfg.transcription
     }
 
     /// How `kind` asks its model, when the task is on.

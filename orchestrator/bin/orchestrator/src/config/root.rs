@@ -1014,6 +1014,7 @@ impl Config {
             record_step_io: self.steps_record_io,
             asks: self.asks,
             tasks: self.models.tasks.clone(),
+            transcription: self.models.transcription.clone(),
             public: self.public_config(),
             history: self.history,
             teams: self.teams,
