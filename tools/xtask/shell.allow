@@ -115,14 +115,6 @@ dev/verifier-e2e.sh
 dev/verify-e2e.sh
 dev/windows-e2e.sh
 dev/workspace-e2e.sh
-tools/ci/apt-sources.sh
-tools/ci/changes-test.sh
-tools/ci/changes.sh
-tools/ci/compose-diag.sh
-tools/ci/embed-targets.sh
-tools/dashboards/regenerate.sh
-tools/embedded-deps/check.sh
-tools/scan-image.sh
 web/e2e-system/orch.sh
 web/scripts/screens-docker.sh
 web/tests/image-smoke.sh

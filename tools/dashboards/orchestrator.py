@@ -2,7 +2,7 @@
 """Write ``deploy/dashboards/orchestrator.json``: is the orchestrator a bottleneck (ADR 0127).
 
 Standard library only: a dashboard is data, and data belongs in a script a reviewer can read, not in a Grafana export a person dragged. Run
-it, or ``sh tools/dashboards/regenerate.sh`` for all of them, and commit the result; the script also fails when a panel queries a metric the
+it, or ``cargo xtask ci dashboards`` for all of them, and commit the result; the script also fails when a panel queries a metric the
 orchestrator does not emit, so a renamed metric cannot leave a panel empty.
 
 The panels read what ``GET /metrics`` writes (Prometheus text): the latency of each procedure, the orchestrator's own time per event and before

@@ -66,11 +66,12 @@ jobs:
           node-version: 26
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
+      - uses: ./.github/actions/xtask
       - name: Install the web dependencies and the browser
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
-          sh ../tools/ci/apt-sources.sh
+          (cd .. && cargo xtask ci apt-sources)
           pnpm exec playwright install --with-deps chromium
       - name: Playwright against the real orchestrator
         working-directory: web

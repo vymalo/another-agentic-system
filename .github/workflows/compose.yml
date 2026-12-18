@@ -54,7 +54,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The cheap first job, under a minute: which areas changed (tools/ci/changes.sh). It fails OPEN — an unreadable range or
+  # The cheap first job, under a minute: which areas changed (`cargo xtask ci changes`). It fails OPEN — an unreadable range or
   # a change to the rules themselves turns every area on — because a job that should have run and did not is the only real
   # risk of this design.
   changes:
@@ -66,13 +66,14 @@ jobs:
         with:
           # The merge base of the two commits is what the diff starts from.
           fetch-depth: 0
+      - uses: ./.github/actions/xtask
       - name: Which areas changed
         id: decide
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: sh tools/ci/changes.sh
+        run: cargo xtask ci changes
 
   # Not gated: see the header — the compose files, dev/**, the four orchestrator crates, the e2e wiremock test and docs/ are
   # all inputs of it.

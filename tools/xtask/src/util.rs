@@ -73,6 +73,8 @@ fn quote(arg: &str) -> String {
 pub struct Cmd {
     prog: String,
     args: Vec<String>,
+    dir: Option<PathBuf>,
+    envs: Vec<(String, String)>,
 }
 
 impl Cmd {
@@ -80,7 +82,24 @@ impl Cmd {
         Self {
             prog: prog.as_ref().to_string_lossy().into_owned(),
             args: Vec::new(),
+            dir: None,
+            envs: Vec::new(),
         }
+    }
+
+    /// Runs it in `dir` instead of the repository root.
+    pub fn dir(mut self, dir: impl AsRef<Path>) -> Self {
+        self.dir = Some(dir.as_ref().to_path_buf());
+        self
+    }
+
+    /// Sets one variable for the child (after the leaked ones are removed).
+    pub fn env(mut self, name: impl AsRef<OsStr>, value: impl AsRef<OsStr>) -> Self {
+        self.envs.push((
+            name.as_ref().to_string_lossy().into_owned(),
+            value.as_ref().to_string_lossy().into_owned(),
+        ));
+        self
     }
 
     pub fn arg(mut self, a: impl AsRef<OsStr>) -> Self {
@@ -109,12 +128,13 @@ impl Cmd {
     fn command(&self) -> Command {
         let mut c = Command::new(&self.prog);
         c.args(&self.args);
-        c.current_dir(root());
+        c.current_dir(self.dir.clone().unwrap_or_else(root));
         for (name, _) in std::env::vars_os() {
             if name.to_str().is_some_and(is_leaked_var) {
                 c.env_remove(name);
             }
         }
+        c.envs(self.envs.iter().map(|(k, v)| (k, v)));
         c
     }
 

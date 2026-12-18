@@ -55,6 +55,11 @@ cargo xtask ci release-source WORKFLOW COMMIT   # (also in CI, release.yml and t
 cargo xtask ci wait-for-image WORKFLOW IMAGE COMMIT [SECONDS]   # (also in CI, release.yml; needs docker buildx, gh, GITHUB_REPOSITORY) waits for IMAGE:sha-<7> and prints its digest
 cargo xtask chart bump-tag FILE COMPONENT sha-<7>   # (also in CI, the bump jobs) set COMPONENT.image.tag (orchestrator, web or webSearch) in a values file; exit 2 for input it refuses
 cargo xtask chart release-pin FILE X.Y.Z ORCH_DIGEST WEB_DIGEST   # (also in CI, release.yml) pin the two images of a COPY of the chart by version and digest; refuses the file git tracks
+cargo xtask ci changes                    # (also in CI, the `changes` job of five workflows) which areas EVENT, BASE and HEAD change; writes $GITHUB_OUTPUT; fails open
+cargo xtask ci embed-targets TARGET       # (also in CI, orchestrator.yml) builds the embedded set as staticlibs for TARGET and reports their sizes; Android needs ANDROID_NDK_HOME
+cargo xtask check embedded-deps [CRATE [FEATURES]]   # (also in CI) the embedded build's normal tree holds no axum, sqlx, hyper or Postgres crate and one libsqlite3-sys
+cargo xtask ci dashboards                 # (also in CI, deploy.yml; needs python3) regenerates deploy/dashboards from tools/dashboards/*.py
+cargo xtask ci compose-diag snapshot LABEL|health|print   # (CI, coder-e2e.yml; needs docker) saves and prints the compose logs and health; never fails
 cargo test --manifest-path tools/xtask/Cargo.toml   # the xtask crate's own tests
 npm --prefix tools/docs-check ci          # once per clone
 node tools/docs-check/check-docs.mjs      # every diagram parses, every relative link and image resolves, no conflict marker
@@ -62,11 +67,11 @@ npm --prefix tools/agui-conformance ci    # once per clone, for the next line
 node tools/agui-conformance/check.mjs     # every AG-UI golden reads cleanly through the reference client
 node tools/agents/sync.mjs                # after editing .agents/agents: writes the links and adapters
 node tools/agents/sync.mjs --check        # (also in CI) every agent link and adapter matches .agents/agents
-sh tools/scan-image.sh IMAGE.tar|REF         # (also in CI, before each image is pushed) Trivy 0.70.0: a fixable HIGH or CRITICAL finding exits 1
+cargo xtask ci scan-image IMAGE.tar|REF   # (also in CI, before each image is pushed; needs curl on Linux) Trivy 0.70.0: a fixable HIGH or CRITICAL finding exits 1
 cargo xtask check private-names          # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
-sh tools/ci/apt-sources.sh                    # drops the runner image's packages.microsoft.com apt source; CI calls it before every apt-get and `playwright install --with-deps`
+cargo xtask ci apt-sources                # drops the runner image's packages.microsoft.com apt source (needs sudo); CI calls it before every apt-get and `playwright install --with-deps`
 (cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
 (cd orchestrator && cargo test --doc --workspace --locked)                 # doctests: nextest does not run them, so CI has a step for them
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
