@@ -1,24 +1,24 @@
 # API contracts: a person's data
 
-What a person saves, schedules and shares: prompts, projects, teams, missions, memory and files. The icons of the Status column are the legend under [Status icons](README.md#status-icons) in the [API index](README.md).
+[Status icons](README.md#status-icons).
 
 ::: in-depth Every contract page: what it is, and its status
 
 | Page | What it is | Status |
 |---|---|---|
-| [`prompts-v1.md`](prompts-v1.md) | A person's prompt library, for any client: saved prompts with `{{variables}}` that are questions of the UI catalog, who sees a shared prompt (a role audience, no administrator exception, the author never named), what an answer is and the exact text a filled prompt becomes, the order of errors, with vectors (`examples/prompts/`) that the Rust core and the web's mock server both pass ([ADR 0070](../architecture/09-architecture-decisions.md)) | ⚠️ partial · Contract proposed 2026-11-15; built in the orchestrator and the mock, no web UI |
-| [`projects-v1.md`](projects-v1.md) | A project, for any client (proposed, nothing built): a workspace's repositories with their default branch and worktree switch, instructions read before the repositories' own, members, an access-tier ceiling and default, a default agent and model servers; a fixed home (cloud or local) and workspace; a chat's project fixed at its first message; what a chat is run with; vectors in `examples/projects/` ([ADR 0093](../architecture/09-architecture-decisions.md)) | 🚧 planned · Proposed 2026-11-24 ([ADR 0093](../architecture/09-architecture-decisions.md)); **nothing is built** (*verified 2026-11-27*: no `projects` route in `chat.cstack` and no `projectId` in `orchestrator/` or `web/src`) |
-| [`schedules-v1.md`](schedules-v1.md) | A person's schedules: a prompt sent to an agent at cron or one-shot times | ⚠️ partial · Built, no web screen |
-| [`teams-v1.md`](teams-v1.md) | A person's team presets: two to eight members, each an agent the person may use, owner only, bounds, order of errors ([ADR 0074](../architecture/09-architecture-decisions.md)) | ⚠️ partial · Contract written 2026-11-24; built in the orchestrator; the web has the editor, picker and cards |
-| [`team-web-v1.md`](team-web-v1.md) | Teams in the web | ⚠️ partial |
-| [`team-checkpoints-v1.md`](team-checkpoints-v1.md) | Team checkpoints ([ADR 0074](../architecture/09-architecture-decisions.md)) | ⚠️ partial · no dispatcher yet |
-| [`team-handoffs-v1.md`](team-handoffs-v1.md) | Team hand-offs: writing, timers, routing ([ADR 0074](../architecture/09-architecture-decisions.md)) | ⚠️ partial · no dispatcher yet |
-| [`team-reading-v1.md`](team-reading-v1.md) | Reading a team's thread ([ADR 0074](../architecture/09-architecture-decisions.md)) | ⚠️ partial |
-| [`missions-v1.md`](missions-v1.md) | A mission: goal, limit, repositories, team, plan the person approves and a definition of done a machine checks; its seven states, routes, events and what it may do ([ADR 0095](../architecture/09-architecture-decisions.md)) | 🚧 planned · Proposed 2026-11-24, nothing built |
-| [`memory-v1.md`](memory-v1.md) | A person's memory: short notes of at most 1 KiB, **off until the person turns it on, a switch per agent**, and a note saved while it is on is **stored at once** — there is no approval step and no pending note; reached only through three `thread-tools/v1` tools (`memory_read`, `memory_save`, `memory_forget`), never put into a prompt, erased with the account, with vectors (`examples/memory/`) that the core and the web's mock both pass ([ADR 0091](../architecture/09-architecture-decisions.md)) | 🚧 partly built · Contract accepted 2026-11-24; **M1 is built** (a person's own notes and grants, off unless `memory` is configured); M2 (the agent tools, the web page) is planned |
-| [`artifact-versions-v1.md`](artifact-versions-v1.md) | The files a thread holds, by name: the procedure `listThreadArtifacts`, for a chat client that shows the files an agent made and the versions of a file that the agent revised | ⚠️ partial · The procedure is built and proved on the orchestrator's tests and the web's mock server; no web screen uses it yet |
-| [`attachments.md`](attachments.md) | A person's file sent from the browser: the procedure `uploadAttachment` up to `artifacts.maxFileBytes` (10 MiB by default), kept in the artifact store by content hash and read back by the thread's owner alone; the refusals and the client recipe ([ADR 0067](../architecture/09-architecture-decisions.md), slice 12) | ⚠️ partial · Contract written 2026-11-24; **the route is built** on the recommendation of question 9; no web control and no message reference yet; of the message side only the transport to an agent is built, switched on nowhere |
-| [`files.md`](files.md) | A person's files, by id and by account: the procedures `uploadFile`, `readFile`, `deleteFile`, `deleteThreadFiles`, at most 10 MiB, the type read from the bytes, no URL in any answer, removed with their thread and with their account, copied by a fork ([ADR 0128](../architecture/09-architecture-decisions.md), amended) | ⚠️ partial · Built; on with `chat.parts`, the default |
-| [`uploads-v1.md`](uploads-v1.md) | A presigned `PUT` for a file too large for the message, a thread tool `request_upload`, and a reference handed back (A2A extension `uploads/v1`); the downloads' redirect to a public files host is [ADR 0058](../architecture/09-architecture-decisions.md)'s amendment | ⚠️ partial · Contract accepted as a design 2026-10-11 at the owner's words; **the orchestrator's side is built (6a, 2026-10-14) against mocks** (the tool, the card, the ingest, the S3 store's presigned `PUT`); the downloads' redirect (6b) is built too, on the orchestrator's side and off by default; the chart's public files host, the web and adam-rs's client are not |
+| [prompts-v1](prompts-v1.md) | Saved prompts (ADR 0070) | ⚠️ partial |
+| [projects-v1](projects-v1.md) | A project (ADR 0093) | 🚧 planned |
+| [schedules-v1](schedules-v1.md) | A person's schedules: a prompt sent to an agent at cron or one-shot times | ⚠️ partial |
+| [teams-v1](teams-v1.md) | Team presets (ADR 0074) | ⚠️ partial |
+| [team-web-v1](team-web-v1.md) | Teams in the web | ⚠️ partial |
+| [team-checkpoints-v1](team-checkpoints-v1.md) | Team checkpoints (ADR 0074) | ⚠️ partial |
+| [team-handoffs-v1](team-handoffs-v1.md) | Team hand-offs (ADR 0074) | ⚠️ partial |
+| [team-reading-v1](team-reading-v1.md) | Reading a team's thread (ADR 0074) | ⚠️ partial |
+| [missions-v1](missions-v1.md) | A mission (ADR 0095) | 🚧 planned |
+| [memory-v1](memory-v1.md) | A person's memory: **off until the person turns it on** (ADR 0091) | 🚧 partly built · M2 is planned |
+| [artifact-versions-v1](artifact-versions-v1.md) | The files a thread holds, by name: `listThreadArtifacts` | ⚠️ partial |
+| [attachments](attachments.md) | A file sent from the browser: `uploadAttachment` (ADR 0067) | ⚠️ partial |
+| [files](files.md) | A person's files by id (ADR 0128) | ⚠️ partial |
+| [uploads-v1](uploads-v1.md) | A presigned `PUT` for a large file (A2A extension `uploads/v1`) | ⚠️ partial |
 
 :::
