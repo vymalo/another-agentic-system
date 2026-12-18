@@ -49,6 +49,8 @@ struct ThreadEntry {
     /// The A2A binding of each member of a team thread (ADR 0074): the `team_member_bindings` rows,
     /// which go with the thread as the foreign key of the SQL stores makes them.
     members: std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>,
+    /// The comments and pins of the thread: the `comments` and `pins` rows, which go with the thread.
+    comment_rows: super::comments::Rows,
 }
 
 impl ThreadEntry {
@@ -205,6 +207,16 @@ impl MemoryStore {
     ) -> R {
         self.inner
             .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.members)))
+    }
+
+    /// Runs `f` on the comments and pins of `thread`, or on `None` when the thread does not exist.
+    pub(super) fn with_comments<R>(
+        &self,
+        thread: ThreadId,
+        f: impl FnOnce(Option<&mut super::comments::Rows>) -> R,
+    ) -> R {
+        self.inner
+            .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.comment_rows)))
     }
 
     /// An empty store.
@@ -751,6 +763,7 @@ fn insert_thread(
             search_ahead: std::collections::BTreeSet::new(),
             pick: orch_core::ModelPick::default(),
             members: std::collections::BTreeMap::new(),
+            comment_rows: super::comments::Rows::default(),
         },
     );
     let (mut record, events) =

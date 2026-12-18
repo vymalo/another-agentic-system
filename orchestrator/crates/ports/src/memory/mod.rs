@@ -9,6 +9,7 @@ mod auth;
 mod blocks;
 mod cloud_agent_store;
 mod cloud_agents;
+mod comments;
 mod entitlement;
 mod fixtures;
 mod github_apps;

@@ -37,6 +37,7 @@ pub mod catalog;
 mod checkpoints;
 pub mod client_version;
 mod cloud_agents;
+mod comments;
 pub mod cors;
 mod devices;
 mod export;
@@ -570,6 +571,23 @@ pub fn router_with_surfaces<P: Ports>(
             "/api/threads/{thread_id}/handoffs/{proposal}",
             post(handoffs::decide::<P>),
         )
+        .route(
+            "/api/threads/{thread_id}/comments",
+            post(comments::create::<P>).get(comments::list::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/comments/{comment_id}/resolve",
+            post(comments::resolve::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/comments/{comment_id}",
+            delete(comments::delete::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/pins/{target}",
+            post(comments::pin::<P>),
+        )
+        .route("/api/threads/{thread_id}/pins", get(comments::pins::<P>))
         .route(
             "/api/threads/{thread_id}/members",
             post(team_members::add::<P>),
