@@ -2,7 +2,7 @@
 
 [All parts](../sharing.md)
 
-The limits are per process and the numbers are the ADR's starting points, *unverified* under load. **`mode: public` has the
+The limits are per process unless `backend` is `postgres`, and the numbers are the ADR's starting points, *unverified* under load. **`mode: public` has the
 limiter always** (the keys above only tune it): the public routes are mounted behind it in every composition this binary makes, and
 a composition of `orch-api` that builds none (`ApiConfig::public_limits: None`) serves the public routes as the one 404 and is
 refused by `ApiConfig::check` when the cap is `public` (the binary maps that to exit 78): the order the owner asked for, the limit

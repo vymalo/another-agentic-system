@@ -387,10 +387,11 @@ async fn two_routes_over_one_store_share_the_count_of_a_key() {
 async fn a_store_that_cannot_count_refuses_the_request_and_reads_nothing() {
     struct Down;
     impl orch_ports::RateLimiter for Down {
-        fn take<'a>(
+        fn charge<'a>(
             &'a self,
             _key: &'a str,
-            _per_minute: std::num::NonZeroU32,
+            _spec: orch_ports::BucketSpec,
+            _charge: orch_ports::Charge,
             _now: jiff::Timestamp,
         ) -> futures::future::BoxFuture<
             'a,

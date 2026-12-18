@@ -15,7 +15,7 @@ There is no new client. The connection is `RedisStore` of `adam-request-verify` 
 agents' signature check already uses it. It handles one node or a cluster, `rediss://` under a private CA. This crate adds the `redis` crate itself
 (1.8, the version `adam-request-verify` locks) only to build the one command it runs. The lock file gains no other crate.
 
-The port and its rules are in [`orch-ports`](../ports/src/rate_limit.rs), with the conformance macro `rate_limiter_conformance!` (8 cases). `RateLimiter::take(key, per_minute, now)` takes one token or says after how many seconds to ask again.
+The port and its rules are in [`orch-ports`](../ports/src/rate_limit.rs), with the conformance macro `rate_limiter_conformance!` (16 cases). `RateLimiter::take(key, per_minute, now)` takes one token or says after how many seconds to ask again. `RateLimiter::charge(key, spec, charge, now)` is the general call: a take of several tokens, a debt bounded by minus the capacity, or a refund (the public sharing limiter uses it).
 
 ## Keys
 
@@ -23,8 +23,8 @@ The port and its rules are in [`orch-ports`](../ports/src/rate_limit.rs), with t
 |---|---|
 | `<prefix>rl:{<key>}` | a hash with `tokens` and `ms` (the caller's millisecond of the last take). `EXPIRE` 120 seconds after each take |
 
-The braces are a hash tag. A take is one `EVAL` ([`TAKE`](src/lib.rs)) of that one key, so it is atomic and, on a cluster, runs on one slot.
-The refill is the caller's clock: `LEAST(rate, tokens + elapsed * rate / 60000)`, the arithmetic of the other two adapters.
+The braces are a hash tag. A charge is one `EVAL` ([`CHARGE`](src/lib.rs)) of that one key, so it is atomic and, on a cluster, runs on one slot.
+The refill is the caller's clock: `LEAST(capacity, tokens + elapsed * refill / 60000)`, the arithmetic of the other two adapters.
 
 ## Tests
 
