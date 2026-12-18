@@ -2,6 +2,9 @@
 //! line to `run`; a job with real code gets its own file under `chart/`.
 
 mod bump_tag;
+mod config_check;
+mod golden;
+mod print_config;
 mod release_pin;
 
 use std::path::PathBuf;
@@ -31,6 +34,25 @@ pub enum Cmd {
         /// The web image digest, sha256:...
         web: String,
     },
+    /// The chart's rendered configuration passes the orchestrator's own `--check` (needs helm and ORCH_BIN)
+    ConfigCheck,
+    /// Runs `orchestrator --print-config` on the configuration the chart renders, with dummy secrets
+    PrintConfig {
+        /// The values file; several are separated by commas (later ones win)
+        values: String,
+        /// docker (the image the chart deploys) or bin (a local binary)
+        mode: String,
+        /// The image, or the path of the binary
+        target: String,
+        /// `job`: run the command of the migration Job instead
+        job: Option<String>,
+    },
+    /// From a render on stdin, the documents one golden file holds, without the labels that move with the chart's version
+    Golden {
+        /// chat, db, injector or internal
+        #[arg(value_enum)]
+        kind: golden::Kind,
+    },
 }
 
 pub fn run(cmd: Cmd) -> Result<()> {
@@ -46,6 +68,14 @@ pub fn run(cmd: Cmd) -> Result<()> {
             orchestrator,
             web,
         } => release_pin::run(&file, &version, &orchestrator, &web),
+        Cmd::ConfigCheck => config_check::run(),
+        Cmd::PrintConfig {
+            values,
+            mode,
+            target,
+            job,
+        } => print_config::run(&values, &mode, &target, job.as_deref()),
+        Cmd::Golden { kind } => golden::run(kind),
     }
 }
 
@@ -74,4 +104,99 @@ fn join_lines(lines: &[String]) -> String {
         out.push('\n');
     }
     out
+}
+
+/// The text of one literal-block key of a rendered ConfigMap (`  config.yaml: |`), with the four
+/// spaces of the block removed: what the shell scripts took with awk. The block ends at the next
+/// key two spaces in, or at a `---`.
+fn config_block(text: &str, key: &str) -> String {
+    let head = format!("  {key}: |");
+    let mut on = false;
+    let mut out = String::new();
+    for line in split_lines(text) {
+        if line == head {
+            on = true;
+            continue;
+        }
+        if on && (line.starts_with("---") || is_second_level_any(line)) {
+            on = false;
+        }
+        if on {
+            out.push_str(line.strip_prefix("    ").unwrap_or(line));
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Two spaces, then a character that is not a space (awk's `/^  [^ ]/`).
+fn is_second_level_any(line: &str) -> bool {
+    line.strip_prefix("  ")
+        .and_then(|r| r.chars().next())
+        .is_some_and(|c| c != ' ')
+}
+
+/// The text without one top-level section (`key:` and the indented lines under it).
+fn drop_section(text: &str, key: &str) -> String {
+    let head = format!("{key}:");
+    let mut skip = false;
+    let mut out = String::new();
+    for line in split_lines(text) {
+        if line == head {
+            skip = true;
+            continue;
+        }
+        if skip && line.starts_with(' ') {
+            continue;
+        }
+        skip = false;
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// `-f <file>` for each comma-separated values file.
+fn values_args(values: &str) -> Vec<String> {
+    values
+        .split([',', ' ', '\t', '\n'])
+        .filter(|v| !v.is_empty())
+        .flat_map(|v| ["-f".to_string(), v.to_string()])
+        .collect()
+}
+
+/// The chart's directory.
+fn chart_dir() -> std::path::PathBuf {
+    crate::util::root().join("deploy/chart")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CM: &str = "---\nkind: ConfigMap\ndata:\n  config.yaml: |\n    a: 1\n    b:\n      c: 2\n\n    d: 3\n  agents.yaml: |\n    - x\n---\nother: |\n";
+
+    #[test]
+    fn a_block_is_cut_at_the_next_key_with_its_indent_removed() {
+        assert_eq!(
+            config_block(CM, "config.yaml"),
+            "a: 1\nb:\n  c: 2\n\nd: 3\n"
+        );
+        assert_eq!(config_block(CM, "agents.yaml"), "- x\n");
+        assert_eq!(config_block(CM, "none.yaml"), "");
+    }
+
+    #[test]
+    fn a_dropped_section_takes_its_indented_lines_only() {
+        let t = "leaf:\n  a: 1\n  b: 2\nname: x\nleafy:\n  z: 1\n";
+        assert_eq!(drop_section(t, "leaf"), "name: x\nleafy:\n  z: 1\n");
+    }
+
+    #[test]
+    fn values_files_become_one_flag_each() {
+        assert_eq!(
+            values_args("a.yaml,b.yaml"),
+            ["-f", "a.yaml", "-f", "b.yaml"]
+        );
+    }
 }

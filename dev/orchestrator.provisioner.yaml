@@ -1,6 +1,6 @@
 # provisioner:begin
 # The configuration of the provisioner stack (ANR-806): dev/orchestrator.yaml, character for character, plus the blocks between the
-# `provisioner:begin` and `provisioner:end` markers (dev/check-provisioner-config.sh asserts that nothing else differs). dev/compose.provisioner.yaml
+# `provisioner:begin` and `provisioner:end` markers (`cargo xtask check dev-config provisioner` asserts that nothing else differs). dev/compose.provisioner.yaml
 # mounts it in place of dev/orchestrator.yaml, so `docker compose --profile app up` is what it was until you ask for the override.
 #
 # Why a file of its own: with a `provisioner` section a message to the agent called `coder` (here `adam`, whose alias it is) makes or resumes the

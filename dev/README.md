@@ -16,7 +16,7 @@ bound to `127.0.0.1`.
 | Docker Compose | v2 (`docker compose version`); **v2.24.4 or newer** for `compose.live.yaml`, which uses the `!override` tag that older versions do not parse (the version is from Docker's documentation, *not run* on that release; this stack was checked with v5.1.1). |
 | Disk and memory | About 10 GB of free disk and 8 GB of memory for Docker: the coder image is 2.9 GB, and the Rust and web builds add several more. *An estimate, not measured.* |
 | CPU | `linux/amd64`. The coder image has no arm64 build, so `compose.yaml` names the platform and an ARM machine (Apple Silicon) runs it under emulation (slower; your Docker setup must have emulation enabled). |
-| Host tools | `curl`, `jq`, `git` and `openssl`, for the scenario scripts, and `ss`, `netstat` or `lsof` for `dev/check-ports.sh` (not for the stack), and `node` 22 or newer for `dev/locale-real-e2e.sh`, which builds its run body with the web's own builder (TypeScript, loaded by Node's type stripping). |
+| Host tools | `curl`, `jq`, `git` and `openssl`, for the scenario scripts, and `ss`, `netstat` or `lsof` for `cargo xtask check ports` (not for the stack), and `node` 22 or newer for `dev/locale-real-e2e.sh`, which builds its run body with the web's own builder (TypeScript, loaded by Node's type stripping). |
 | Free ports (all on 127.0.0.1) | **8080** the edge (chat, API, MCP, webhooks), 5432 Postgres, 8081 to 8083 the mock agents, 8085 the mock GitHub MCP server, 8090 the coder, 8091 to 8093 its model, GitHub and git mocks, 8094 the chat's and researcher's model, 8096 the mock web search, 8097 the chat, 8098 the researcher, 8099 the mock issuer, 8100 the browser, 9000 RustFS. Each has a variable (`EDGE_PORT`, `MOCK_OIDC_PORT`, `POSTGRES_PORT`, `CODER_PORT`, `CHAT_PORT`, `RESEARCHER_PORT`, `BROWSER_PORT`, `RUSTFS_PORT`, `MOCK_*_PORT`, `GIT_SERVER_PORT`; see [`.env.example`](../.env.example)) if it clashes. |
 
 ### Start it
@@ -32,8 +32,8 @@ mocks' ports makes Compose fail with `port is already allocated` and no word abo
 it names the variable and a free port beside it:
 
 ```sh
-dev/check-ports.sh                      # every published port of compose.yaml
-POSTGRES_PORT=15432 dev/check-ports.sh  # what it would say with that variable set
+cargo xtask check ports                      # every published port of compose.yaml
+POSTGRES_PORT=15432 cargo xtask check ports  # what it would say with that variable set
 ```
 
 ```sh
@@ -115,7 +115,7 @@ assignments to paste.
 docker compose --profile app up -d --wait
 
 # in ../wt-fix, on ports of its own; its project name is `wt-fix`, from the directory
-eval "$(dev/check-ports.sh --suggest)"
+eval "$(cargo xtask check ports --suggest)"
 docker compose --profile app up -d --wait
 ```
 

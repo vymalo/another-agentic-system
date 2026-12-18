@@ -8,9 +8,12 @@ mod compose_project;
 mod dashboards;
 mod docs_prose;
 mod embed_targets;
+mod keycloak_import;
 mod release_source;
 mod scan_image;
+mod screens;
 mod wait_for_image;
+mod web_image_smoke;
 
 use anyhow::Result;
 use clap::Subcommand;
@@ -44,6 +47,19 @@ pub enum Cmd {
         /// The commit or ref the change is read against (default: $BASE, then origin/main)
         base: Option<String>,
     },
+    /// Imports every Keycloak export of deploy/keycloak into a real Keycloak (KC_URL, KC_ADMIN, KC_PASSWORD) and reads back what matters
+    KeycloakImportCheck,
+    /// The web image serves the static export as the chart runs it, with its headers and policy (needs docker and curl)
+    WebImageSmoke {
+        /// The image to run
+        image: String,
+    },
+    /// The web screenshots, drawn in web/Dockerfile's `screens` target: check, write or update
+    Screens {
+        /// check (default), write or update
+        #[arg(default_value = "check")]
+        mode: String,
+    },
     /// Two checkouts of the repository get two compose project names (compose.yaml pins none)
     ComposeProject,
     /// The commit whose image a release copies for one image workflow, printed as a full SHA
@@ -76,6 +92,9 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::ScanImage { target } => scan_image::run(&target),
         Cmd::Dashboards => dashboards::run(),
         Cmd::DocsProse { base } => docs_prose::run(base.as_deref()),
+        Cmd::KeycloakImportCheck => keycloak_import::run(),
+        Cmd::WebImageSmoke { image } => web_image_smoke::run(&image),
+        Cmd::Screens { mode } => screens::run(&mode),
         Cmd::ComposeProject => compose_project::run(),
         Cmd::ReleaseSource { workflow, commit } => release_source::run(&workflow, &commit),
         Cmd::WaitForImage {

@@ -719,8 +719,8 @@ render
 # Backward compatibility, proven two ways. (1) The documents that make the databases (the Cluster, each Database, each database
 # Secret's ExternalSecret) of the older values are the ones tests/golden/*.yaml hold, rendered from the chart as it was before
 # `sharedDatabase.coders` existed (origin/main at e5da0a4): `sharedDatabase.coder.enabled` still renders exactly as before. A golden is
-# made with `helm template` of that chart through tests/golden/db-objects.sh; it moves only when those documents are meant to.
-db_objects() { sh "$chart/tests/golden/db-objects.sh" < "$out"; }
+# made with `helm template` of that chart through `cargo xtask chart golden db`; it moves only when those documents are meant to.
+db_objects() { (cd "$repo" && cargo xtask chart golden db) < "$out"; }
 golden_default() { db_objects | cmp -s - "$chart/tests/golden/db-default.yaml"; }
 golden_coder() { db_objects | cmp -s - "$chart/tests/golden/db-coder.yaml"; }
 render
@@ -2403,9 +2403,9 @@ render
 # ---- The chat agent's folder is the dev stack's ------------------------------------------------------------------------
 # With every option off, the chat's folder and the checksum its pods carry are those of tests/golden/chat-default.yaml (made from the
 # chart at origin/main 4dd7c27, before the browser agent and S3): a change there restarts the chat on the next sync, so it is on purpose
-# or not at all. Regenerate with `helm template ... | sh tests/golden/chat-objects.sh > tests/golden/chat-default.yaml`.
+# or not at all. Regenerate with `helm template ... | cargo xtask chart golden chat > deploy/chart/tests/golden/chat-default.yaml`.
 render
-golden_chat() { sh "$chart/tests/golden/chat-objects.sh" < "$out" | cmp -s - "$chart/tests/golden/chat-default.yaml"; }
+golden_chat() { (cd "$repo" && cargo xtask chart golden chat) < "$out" | cmp -s - "$chart/tests/golden/chat-default.yaml"; }
 check "everything off: the chat's folder and its checksum/agent are the golden's, byte for byte (the chat does not restart)" golden_chat
 check "files/chat/instructions.md is dev/agents/chat/agent/instructions.md" cmp -s "$chart/files/chat/instructions.md" "$repo/dev/agents/chat/agent/instructions.md"
 for f in subagents/planner.md subagents/writer.md subagents/researcher/instructions.md modes/direct.md modes/plan.md; do
@@ -2867,7 +2867,7 @@ check "run routes on: the orchestrator's Service carries the internal port" has 
 check "run routes on: the container declares the port" line_after "$out" '^            - name: internal$' 1 '^              containerPort: 8081$'
 check "run routes on: the policy admits the injector's namespace and labels" out_all 'kubernetes.io/metadata.name: "agent-router"' 'app.kubernetes.io/name: agent-router'
 check "run routes on: the policy's rule is the internal port" line_after "$out" '^          port: 8081$' 0 '^          port: 8081$'
-check "run routes on: the Service and the policy are the golden's, byte for byte" sh -c "sh \"$chart/tests/golden/internal-objects.sh\" < \"$out\" | cmp -s - \"$chart/tests/golden/internal-listener.yaml\""
+check "run routes on: the Service and the policy are the golden's, byte for byte" sh -c "(cd \"$repo\" && cargo xtask chart golden internal) < \"$out\" | cmp -s - \"$chart/tests/golden/internal-listener.yaml\""
 check "run routes on: the config declares server.internal, its own port and the orchestrator's token as a file" cfg_all '^  internal:$' '^    listen: "0.0.0.0:8081"$' '^    token: \{ file: /run/secrets/orchestrator/internal-token \}$'
 check "run routes on: each agent's token is a file too" cfg_has '^      coder: \{ file: "/run/secrets/orchestrator/internal-agent-coder-token" \}$'
 check "run routes on: the orchestrator's Secret carries both tokens, by AWS property" dhas ExternalSecret another-agentic-orchestrator 'internal_orchestrator_token'
@@ -3254,7 +3254,7 @@ check "injector on, tokenReview (the default): no NetworkPolicy of the injector 
 check "injector on: the orchestrator reads the injector's token as server.internal.injector, from a mounted file (without it every lease lookup is a 401)" dhas ConfigMap another-agentic-orchestrator 'injector: \{ file: /run/secrets/orchestrator/internal-injector-token \}'
 check "injector on: the orchestrator's Secret carries that token from the injector's own AWS property, and the pod mounts it" out_all '^    - secretKey: internal-injector-token$' '^              - key: internal-injector-token$' '^                path: internal-injector-token$'
 check "injector on: the balance check adds no second upstream and no directResponse route" count '^kind: HTTPRoute$' 0
-check "injector on: the objects are the golden's, byte for byte" sh -c "sh \"$chart/tests/golden/injector-objects.sh\" < \"$out\" | cmp -s - \"$chart/tests/golden/injector.yaml\""
+check "injector on: the objects are the golden's, byte for byte" sh -c "(cd \"$repo\" && cargo xtask chart golden injector) < \"$out\" | cmp -s - \"$chart/tests/golden/injector.yaml\""
 check "injector: no GatewayClass is required" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.gatewayClassName=
 check "injector: no upstream is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.upstream.url=
 check "injector: no model is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base" -f "$injector_values" --set injector.model=
@@ -3282,7 +3282,7 @@ check "bridge: the NetworkPolicy admits the agents' namespace and pods only, on 
 check "bridge: the lease lookup is still the broker's run route keyed by X-Run-Id, and adam sends nothing else" dhas AuthConfig another-agentic-injector 'internal/runs/\{request.headers.x-run-id\}/lease'
 check "bridge: the orchestrator's own model calls do not use a projected token" lacks 'model-token|model-injector'
 check "bridge: the orchestrator still reads the injector's token (server.internal.injector)" dhas ConfigMap another-agentic-orchestrator 'injector: \{ file: /run/secrets/orchestrator/internal-injector-token \}'
-check "bridge: the objects are the golden's, byte for byte" sh -c "sh \"$chart/tests/golden/injector-objects.sh\" < \"$out\" | cmp -s - \"$chart/tests/golden/injector-bridge.yaml\""
+check "bridge: the objects are the golden's, byte for byte" sh -c "(cd \"$repo\" && cargo xtask chart golden injector) < \"$out\" | cmp -s - \"$chart/tests/golden/injector-bridge.yaml\""
 refused_says "injector.agentIdentity.anonymous.namespace is required" "the anonymous mode without an agents' namespace (an empty selector admits every pod)" -f "$bridge_values" --set injector.agentIdentity.anonymous.namespace=
 refused_says "injector.agentIdentity.anonymous.namespace is required" "the anonymous mode with an invalid namespace" -f "$bridge_values" --set injector.agentIdentity.anonymous.namespace=Not_A_Name
 refused_says "injector.agentIdentity.anonymous.matchLabels must be a map" "the anonymous mode with pod labels that are a list" -f "$bridge_values" --set-json 'injector.agentIdentity.anonymous.matchLabels=["a"]'
@@ -3533,7 +3533,7 @@ refused_says "auth.mode jwt_or_edge needs auth.userClaim: sub" "edge stamp: jwt_
 # api_rule / agent_rule: the orchestrator's NetworkPolicy from its `ingress:` to the API port's line, and from there to the agents' port's.
 # same_objects <golden>: the orchestrator's Service and policies of the last render are the golden's, line for line, blank lines aside (helm
 # versions differ on the blank line that ends a document).
-same_objects() { sh "$chart/tests/golden/internal-objects.sh" < "$out" | grep -v '^$' > "$out.objects"; grep -v '^$' "$chart/tests/golden/$1" | cmp -s - "$out.objects"; }
+same_objects() { (cd "$repo" && cargo xtask chart golden internal) < "$out" | grep -v '^$' > "$out.objects"; grep -v '^$' "$chart/tests/golden/$1" | cmp -s - "$out.objects"; }
 api_rule() { doc NetworkPolicy another-agentic-orchestrator | awk '/^  ingress:$/ { on = 1 } on { print } on && /^          port: 8080$/ { exit }'; }
 agent_rule() { doc NetworkPolicy another-agentic-orchestrator | awk 'done { print } /^          port: 8080$/ { done = 1 }' | awk '{ print } /^          port: 8082$/ { exit }'; }
 api_rule_lacks() { ! api_rule | grep -Eq -- "$1"; }
@@ -3735,12 +3735,12 @@ check "web with the edge off and no web.apiOrigin: the web's policy admits no po
 check "web with the edge off and no web.apiOrigin: ... and has no rule with an empty from" dlacks NetworkPolicy another-agentic-web 'from:'
 
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
-# What the chart renders is a file the orchestrator loads: `config-check.sh` writes it out with the
+# What the chart renders is a file the orchestrator loads: `cargo xtask chart config-check` writes it out with the
 # Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script
 # does not build (deploy.yml has no Rust toolchain): without ORCH_BIN it is skipped, and the
 # Orchestrator workflow runs it with one.
 if [ -n "${ORCH_BIN:-}" ]; then
-  check "the rendered configuration passes the binary's --check" sh "$here/config-check.sh"
+  check "the rendered configuration passes the binary's --check" sh -c "cd \"$repo\" && cargo xtask chart config-check"
 else
   echo "skip  ORCH_BIN is not set: the rendered configuration was not checked by the binary"
 fi

@@ -49,6 +49,9 @@ fn main() {
         Group::Ci { job } => ci::run(job),
     };
     if let Err(err) = result {
+        if let Some(util::Exit(code)) = err.downcast_ref::<util::Exit>() {
+            std::process::exit(*code);
+        }
         eprintln!("error: {err:#}");
         let refused = err.downcast_ref::<util::Refused>().is_some();
         std::process::exit(if refused { 2 } else { 1 });

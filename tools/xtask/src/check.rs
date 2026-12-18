@@ -2,8 +2,10 @@
 //! line to `run`; a check with real code gets its own file under `check/`.
 
 mod commit_lint;
+mod dev_config;
 mod embedded_deps;
 mod no_shell;
+mod ports;
 mod private_names;
 mod projection_digests;
 pub mod release_version;
@@ -34,6 +36,18 @@ pub enum Cmd {
         /// Read it without its default features and with these
         features: Option<String>,
     },
+    /// The dev stack's configuration: `orchestrator --check` on it, or a derived file is the default plus its marked blocks
+    DevConfig {
+        /// orchestrator, browser-auth or provisioner
+        #[arg(value_enum)]
+        which: dev_config::Which,
+    },
+    /// Every host port the compose files publish is free; names the variable that moves each (--suggest prints replacements)
+    Ports {
+        /// --profile NAME (repeatable), --suggest, and compose files relative to the repository root
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// No tracked file names a private repository or its organisation
     PrivateNames,
     /// sqlx stays out of the orchestrator's lockfile
@@ -61,6 +75,8 @@ pub fn run(cmd: Cmd) -> Result<()> {
             crate_name,
             features,
         } => embedded_deps::run(crate_name.as_deref(), features.as_deref()),
+        Cmd::DevConfig { which } => dev_config::run(which),
+        Cmd::Ports { args } => ports::run(&args),
         Cmd::PrivateNames => private_names::run(),
         Cmd::SqlxOut { lock } => sqlx_out::run(lock.as_deref()),
         Cmd::ProjectionDigests { base } => projection_digests::run(&base),

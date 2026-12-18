@@ -22,11 +22,12 @@ Write your host into a copy before you import one of the four
 | [`client-another-agentic-android.json`](client-another-agentic-android.json) | a public Android client: authorization code with PKCE, DPoP-bound tokens and one HTTPS App Link callback ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)) | *Clients → Import client*, before a mobile release |
 | [`client-another-agentic-ios.json`](client-another-agentic-ios.json) | a public iOS client: authorization code with PKCE, DPoP-bound tokens and one HTTPS Universal Link callback ([ADR 0047](../../docs/architecture/09-architecture-decisions.md)) | *Clients → Import client*, before a mobile release |
 
-The six client exports and the partial import import as written into Keycloak 26.6.1, the version of home-os's operator (*verified locally 2026-10-11*):
-[`tests/import-check.sh`](tests/import-check.sh) makes a throwaway realm `import-check` (never `vymalo`), imports the clients and partial import, reads
-back the public-client security settings, asks for the desktop app's loopback redirect on two ports, and verifies Android and iOS accept only the
-claimed callback. CI repeats it in `deploy.yml`’s `keycloak-import` job. Keep a client's `description` under 255 characters: Keycloak's column is that
-long, and a longer one makes *Import client* fail
+The six client exports and the partial import import as written into Keycloak 26.6.1, the version of home-os's operator (*verified locally 2026-10-11*).
+`cargo xtask ci keycloak-import-check` makes a throwaway realm `import-check` (never `vymalo`) and imports the clients and the partial import.
+It reads back the public-client security settings and asks for the desktop app's loopback redirect on two ports.
+It also checks that Android and iOS accept only the claimed callback. CI repeats it in `deploy.yml`’s `keycloak-import` job.
+Keep a client's `description` under 255 characters. Keycloak's column is that
+long. A longer one makes *Import client* fail
 with an unknown error (the first versions of the CLI's and the web's files did). The console labels below are from memory (*unverified*); the settings are
 what matters.
 
@@ -115,9 +116,9 @@ the console labels above.
 The desktop app ([`apps/tauri`](../../apps/tauri/README.md)) is the web's page in a window, so its client is the web's with two differences
 ([ADR 0047, *Amendment (2026-10-09): the desktop app*](../../docs/architecture/09-architecture-decisions.md)):
 
-- *Valid redirect URIs* is **`http://127.0.0.1/callback`**: the app opens the person's browser and listens for the redirect on a port of the loopback
-  address that the system gives it. Keycloak matches a `127.0.0.1` redirect on any port ([RFC 8252, section 7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)),
-  and refuses `localhost` or another path (*verified 2026-10-09* against Keycloak 26.6.1, `tests/import-check.sh`).
+- *Valid redirect URIs* is **`http://127.0.0.1/callback`**. The app opens the person's browser and listens for the redirect on a port of the loopback
+  address that the system gives it. Keycloak matches a `127.0.0.1` redirect on any port ([RFC 8252, section 7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)).
+  It refuses `localhost` or another path (*verified 2026-10-09* against Keycloak 26.6.1, `cargo xtask ci keycloak-import-check`).
 - *Web origins* are the webview's own: `tauri://localhost` (macOS, Linux), `http://tauri.localhost` (Windows, Android) and `https://tauri.localhost`, which let the
   page call the token and revocation endpoints (*verified 2026-10-09*: Keycloak answers a preflight from `tauri://localhost` with that origin). There is
   no *Valid post logout redirect URI*: signing out opens Keycloak's page in the browser and stays there.

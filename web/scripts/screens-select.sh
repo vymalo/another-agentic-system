@@ -7,7 +7,7 @@
 #   (b) a still that is new (drawn, not committed) is added,
 #   (c) a still that is committed and no longer drawn is removed.
 # A still that differs within the bound stays exactly as committed: the noise of Chromium's sub-pixel rasterisation between two
-# draws is not a change (web/README.md, "screens-docker.sh"). <report-file> gets one line per still touched, with its pixel
+# draws is not a change (web/README.md, "cargo xtask ci screens"). <report-file> gets one line per still touched, with its pixel
 # count and percentage as the comparison printed them (the body of the pull request); it is empty when nothing is touched.
 set -eu
 gen="${1:?generated dir}"; com="${2:?committed dir}"; report="${3:-/dev/null}"

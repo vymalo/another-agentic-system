@@ -66,10 +66,10 @@ finish() {
 command -v curl >/dev/null 2>&1 || { echo "curl is required and was not found" >&2; exit 2; }
 
 # --- the two configurations agree (no docker needed) ----------------------------------------------------------
-if sh "$here/check-browser-auth-config.sh" >/dev/null 2>&1; then
+if cargo xtask check dev-config browser-auth >/dev/null 2>&1; then
   ok "dev/orchestrator.browser-auth.yaml is dev/orchestrator.yaml plus its marked blocks"
 else
-  bad "dev/orchestrator.browser-auth.yaml and dev/orchestrator.yaml disagree (dev/check-browser-auth-config.sh says where)"
+  bad "dev/orchestrator.browser-auth.yaml and dev/orchestrator.yaml disagree (`cargo xtask check dev-config browser-auth` says where)"
 fi
 
 # --- is the stack there, with the override? --------------------------------------------------------------------

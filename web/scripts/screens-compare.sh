@@ -10,7 +10,7 @@
 # A still that passes but spends more than half of the bound is reported as `near the limit` and counted in the summary, so a
 # green run names the stills one benign change away from red (ANR-1351). It changes no exit code.
 # Why a bound and not equality: Chromium's sub-pixel rasterisation differs between processes, so two draws of one commit in
-# one image differ by a few pixels (web/README.md, "screens-docker.sh").
+# one image differ by a few pixels (web/README.md, "cargo xtask ci screens").
 set -eu
 list=0
 if [ "${1:-}" = "--list-failing" ]; then list=1; shift; fi

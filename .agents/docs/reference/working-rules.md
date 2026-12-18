@@ -71,6 +71,15 @@ cargo xtask ci scan-image IMAGE.tar|REF   # (also in CI, before each image is pu
 cargo xtask check private-names          # (also in CI) no tracked file names a private repository or its org
 sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
+ORCH_BIN=PATH cargo xtask check dev-config orchestrator   # (also in CI, orchestrator.yml) `orchestrator --check` on dev/orchestrator.yaml; exit 77 without the binary
+cargo xtask check dev-config browser-auth|provisioner   # (also in CI, compose.yml) the derived dev file is dev/orchestrator.yaml plus its marked blocks
+cargo xtask check ports [--profile NAME] [--suggest] [FILE...]   # every host port of compose.yaml is free; --suggest prints VAR=free-port lines
+ORCH_BIN=PATH cargo xtask chart config-check   # (also in CI, orchestrator.yml; needs helm) the chart's rendered configuration passes `--check`
+cargo xtask chart print-config VALUES docker|bin TARGET [job]   # (also in CI, deploy.yml; needs helm) `--print-config` on the rendered configuration; passes on the exit code
+cargo xtask chart golden chat|db|injector|internal < RENDER   # the documents one golden of deploy/chart/tests/golden holds (render-check.sh)
+cargo xtask ci keycloak-import-check      # (also in CI, deploy.yml; needs curl, jq and a Keycloak at KC_URL) imports every export of deploy/keycloak
+cargo xtask ci web-image-smoke IMAGE      # (also in CI, web.yml; needs docker and curl) the web image serves the export with its headers
+cargo xtask ci screens [check|write|update]   # (also in CI, web.yml and update-screens.yml; needs docker) the committed screenshots, drawn in the image
 cargo xtask ci apt-sources                # drops the runner image's packages.microsoft.com apt source (needs sudo); CI calls it before every apt-get and `playwright install --with-deps`
 (cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
 (cd orchestrator && cargo test --doc --workspace --locked)                 # doctests: nextest does not run them, so CI has a step for them

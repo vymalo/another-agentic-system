@@ -7,7 +7,7 @@
 #
 # It starts only `postgres`, in throwaway copies of compose.yaml (each a "checkout", with the init scripts it mounts),
 # writes a table in each, and removes every project, volume and directory it makes — on failure too. Ports are picked
-# free, so it runs beside a stack on the defaults and beside `dev/check-ports.sh`.
+# free, so it runs beside a stack on the defaults and beside `cargo xtask check ports`.
 #
 # Needs Docker with Compose v2. It prints one ok or FAIL line per check and exits 1 if any failed.
 set -eu

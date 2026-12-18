@@ -52,7 +52,7 @@ helm template bridge "$chart" --namespace default \
   --set fullnameOverride=bridge --set externalSecrets.enabled=false \
   --set injector.upstream.url=http://spike-gateway.default.svc.cluster.local:80/v1 \
   --set injector.broker.url=http://spike-broker.default.svc.cluster.local:80 \
-  | sh "$chart/tests/golden/injector-objects.sh" > "$objects"
+  | (cd "$repo" && cargo xtask chart golden injector) > "$objects"
 grep -q '^kind: NetworkPolicy$' "$objects" || fail "the render has no NetworkPolicy: the bridge mode did not render"
 grep -q '^kind: AuthConfig$' "$objects" || fail "the render has no AuthConfig"
 kc apply -f "$objects"
