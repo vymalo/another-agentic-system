@@ -16,10 +16,10 @@ name: Orchestrator
 #        asserts the AG-UI events, with no HTTP server; the job also fails when the embedded build's normal dependency
 #        tree holds axum, sqlx or tokio-postgres.
 # embed-targets: the embedded crate set compiled for iOS, Android, macOS and Linux (ADR 0076 E5, sys#382), each as a
-#        staticlib, with its size in the job's log and summary. The work is tools/ci/embed-targets.sh.
+#        staticlib, with its size in the job's log and summary. The work is `cargo xtask ci embed-targets`.
 #
 # Which of those jobs run is decided by one cheap first job, `changes` (card ANR-1682): it diffs the range once
-# (tools/ci/changes.sh, whose rules are tested by tools/ci/changes-test.sh) and turns an area on per path. `store-floor`,
+# (`cargo xtask ci changes`, whose rules are tested by the xtask crate) and turns an area on per path. `store-floor`,
 # `embed`, `embed-targets`, `pooler` and the pull request's `image` are gated on `rust` — any path under orchestrator/ (the schemas included), the
 # documents it is tested against (docs/api/config.md, docs/api/config.schema.json, docs/api/examples/**), the AG-UI schema, and web/src/features/chat/lib/a2ui/catalog/** (crates/core/src/prompt/tests.rs
 # include_str!s its catalog.json). `check` is NOT gated: every path this workflow triggers on is an input of it — the
@@ -51,8 +51,6 @@ on:
       - "dev/agents.live.yaml"
       - "dev/mcp-tokens.yaml"
       - "tools/xtask/**"
-      - "tools/embedded-deps/check.sh"
-      - "tools/ci/embed-targets.sh"
       - ".github/workflows/orchestrator.yml"
   push:
     branches: [main]
@@ -71,8 +69,6 @@ on:
       - "dev/agents.live.yaml"
       - "dev/mcp-tokens.yaml"
       - "tools/xtask/**"
-      - "tools/embedded-deps/check.sh"
-      - "tools/ci/embed-targets.sh"
       - ".github/workflows/orchestrator.yml"
 
 permissions:
@@ -89,7 +85,7 @@ concurrency:
 
 jobs:
   # The cheap first job, under a minute: which areas of the repository this range changes. The rules live in
-  # tools/ci/changes.sh, in one place, with their test in tools/ci/changes-test.sh (run by docs.yml); this job only hands
+  # `cargo xtask ci changes` (tools/xtask/src/ci/changes.rs), in one place, with their tests in the xtask crate (run by docs.yml); this job only hands
   # them GitHub's two commits. It fails OPEN — an unreadable range, or a change to the rules themselves, turns every area
   # on with a warning — because a job that should have run and did not is the only real risk of this design.
   changes:
@@ -101,6 +97,7 @@ jobs:
         with:
           # The merge base of the two commits is what the diff starts from, so the history is needed.
           fetch-depth: 0
+      - uses: ./.github/actions/xtask
       - name: Which areas changed
         id: decide
         env:
@@ -109,7 +106,7 @@ jobs:
           # push, which the script reads as "run everything"). An event with neither turns everything on too.
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: sh tools/ci/changes.sh
+        run: cargo xtask ci changes
 
   # The lints and the text checks need a toolchain and nothing else; the tests need the three
   # services. Two jobs side by side, so the wall-clock is the longer half instead of their sum
@@ -170,12 +167,12 @@ jobs:
         # normal edges hold no axum, sqlx, hyper or tokio-postgres, and exactly one libsqlite3-sys. Counts the set
         # (E5 measures it from here).
         working-directory: .
-        run: sh tools/embedded-deps/check.sh
+        run: cargo xtask check embedded-deps
       - name: the local agent adapter an application links stays a library, not a server
         # ADR 0076 decision 5: `orch-agent-adam` with only `embedded` is the port over adam's engine on adam's SQLite
         # store; its normal edges hold no axum, sqlx, hyper or Postgres crate, and exactly one libsqlite3-sys.
         working-directory: .
-        run: sh tools/embedded-deps/check.sh orch-agent-adam embedded
+        run: cargo xtask check embedded-deps orch-agent-adam embedded
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
       - uses: Swatinem/rust-cache@v2
@@ -488,8 +485,9 @@ jobs:
         with:
           workspaces: "orchestrator -> target"
           key: ${{ matrix.target }}
+      - uses: ./.github/actions/xtask
       - name: Build the embedded set and report its size
-        run: sh tools/ci/embed-targets.sh "${{ matrix.target }}"
+        run: cargo xtask ci embed-targets "${{ matrix.target }}"
 
   # Gated on `rust` (25 min, the biggest cost this gate saves). What it runs: orch-store-postgres, orch-secrets-pg,
   # orch-secrets-openbao, orch-agent-adam (`--test direct`), orch-e2e and the binary with `agent-local`, through a real
@@ -701,13 +699,14 @@ jobs:
           # match while docker logs is still writing (SIGPIPE), which reported a clean shutdown as missing.
           logs=$(docker logs "$cid" 2>&1)
           grep -q 'shutting down' <<<"$logs" || { echo "::error::no clean shutdown in the log"; exit 1; }
-      # A fixable HIGH or CRITICAL vulnerability fails this job (tools/scan-image.sh), and `image-push` needs it, so nothing is pushed.
+      # A fixable HIGH or CRITICAL vulnerability fails this job (`cargo xtask ci scan-image`), and `image-push` needs it, so nothing is pushed.
+      - uses: ./.github/actions/xtask
       - name: Scan the image with Trivy
         timeout-minutes: 15
         run: |
           set -eu
           docker save orchestrator:smoke -o "${RUNNER_TEMP}/image.tar"
-          sh tools/scan-image.sh "${RUNNER_TEMP}/image.tar"
+          cargo xtask ci scan-image "${RUNNER_TEMP}/image.tar"
 
   # The push is the only thing that must wait for green (ANR-1682): the build above runs beside `check`, and this job
   # starts only once `check` has passed. It pushes the same commit, with the same build arguments and the same labels,

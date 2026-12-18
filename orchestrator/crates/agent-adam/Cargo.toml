@@ -34,7 +34,7 @@ server = [
 ]
 # The embedded build (ADR 0076 decision 5): `EngineAgentClient`, the port over an `adam_engine::Engine` the
 # application builds on adam's SQLite store. No Postgres, no HTTP server, no runtime of its own:
-# `tools/embedded-deps/check.sh orch-agent-adam embedded` fails on one.
+# `cargo xtask check embedded-deps orch-agent-adam embedded` fails on one.
 embedded = ["dep:adam-engine", "dep:adam-store-sqlite", "dep:uuid"]
 # The engine's MCP client (`EngineBuilder::mcp_policy`), and with the host's `allow_stdio` the spawning of
 # local processes: off by default, so a phone build carries neither.

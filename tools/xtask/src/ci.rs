@@ -1,9 +1,15 @@
 //! `cargo xtask ci <job>`: the helpers the workflows call. Add a variant to `Cmd` and a line to
 //! `run`; a job with real code gets its own file under `ci/`.
 
+mod apt_sources;
+mod changes;
+mod compose_diag;
 mod compose_project;
+mod dashboards;
 mod docs_prose;
+mod embed_targets;
 mod release_source;
+mod scan_image;
 mod wait_for_image;
 
 use anyhow::Result;
@@ -11,6 +17,28 @@ use clap::Subcommand;
 
 #[derive(Subcommand)]
 pub enum Cmd {
+    /// Which areas of the repository a commit range changes (reads EVENT, BASE, HEAD; writes $GITHUB_OUTPUT)
+    Changes,
+    /// Compiles the embedded crate set for one target as staticlibs and reports their sizes
+    EmbedTargets {
+        /// The Rust target triple, for example aarch64-linux-android
+        target: String,
+    },
+    /// Drops the runner image's Microsoft apt source before any apt-get (needs sudo unless root)
+    AptSources,
+    /// Diagnostics for the compose jobs: snapshot <label> | health | print. Never fails
+    ComposeDiag {
+        /// snapshot <label>, health or print
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Runs Trivy on a built image; a fixable HIGH or CRITICAL finding fails it
+    ScanImage {
+        /// An image saved with `docker save` (IMAGE.tar), or a reference Trivy can pull
+        target: String,
+    },
+    /// Regenerates every dashboard of deploy/dashboards from its script (needs python3)
+    Dashboards,
     /// The agent guide is within its word budget and the Markdown a change touched is plain (ADR 0116)
     DocsProse {
         /// The commit or ref the change is read against (default: $BASE, then origin/main)
@@ -41,6 +69,12 @@ pub enum Cmd {
 
 pub fn run(cmd: Cmd) -> Result<()> {
     match cmd {
+        Cmd::Changes => changes::run(),
+        Cmd::EmbedTargets { target } => embed_targets::run(&target),
+        Cmd::AptSources => apt_sources::run(),
+        Cmd::ComposeDiag { args } => compose_diag::run(&args),
+        Cmd::ScanImage { target } => scan_image::run(&target),
+        Cmd::Dashboards => dashboards::run(),
         Cmd::DocsProse { base } => docs_prose::run(base.as_deref()),
         Cmd::ComposeProject => compose_project::run(),
         Cmd::ReleaseSource { workflow, commit } => release_source::run(&workflow, &commit),

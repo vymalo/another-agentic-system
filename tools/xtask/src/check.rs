@@ -2,6 +2,7 @@
 //! line to `run`; a check with real code gets its own file under `check/`.
 
 mod commit_lint;
+mod embedded_deps;
 mod no_shell;
 mod private_names;
 mod projection_digests;
@@ -26,6 +27,13 @@ pub enum Cmd {
         #[arg(long)]
         message: Option<String>,
     },
+    /// The embedded build's normal dependency tree holds no server, no Postgres driver, one SQLite driver
+    EmbeddedDeps {
+        /// The crate to read (default orch-embed)
+        crate_name: Option<String>,
+        /// Read it without its default features and with these
+        features: Option<String>,
+    },
     /// No tracked file names a private repository or its organisation
     PrivateNames,
     /// sqlx stays out of the orchestrator's lockfile
@@ -49,6 +57,10 @@ pub fn run(cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::NoShell => no_shell::run(),
         Cmd::CommitLint { file, message } => commit_lint::run(file.as_deref(), message.as_deref()),
+        Cmd::EmbeddedDeps {
+            crate_name,
+            features,
+        } => embedded_deps::run(crate_name.as_deref(), features.as_deref()),
         Cmd::PrivateNames => private_names::run(),
         Cmd::SqlxOut { lock } => sqlx_out::run(lock.as_deref()),
         Cmd::ProjectionDigests { base } => projection_digests::run(&base),

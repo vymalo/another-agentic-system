@@ -69,10 +69,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name }}
+      - name: The pinned Rust toolchain and xtask (Linux)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/xtask
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
         run: |
-          sh tools/ci/apt-sources.sh
+          cargo xtask ci apt-sources
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev file

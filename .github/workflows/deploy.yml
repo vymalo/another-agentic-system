@@ -13,8 +13,8 @@ name: Deploy
 # deploy/chart/values.yaml to `sha-<first 7 of the commit>` after that workflow pushed the image (the pattern of
 # vymalo/another-adam-rs coder.yml). Argo CD, in home-os, tracks this repository's HEAD and rolls the new tag out.
 #
-# Which jobs run is decided by one cheap first job, `changes` (card ANR-1682; the rules are tools/ci/changes.sh, tested by
-# tools/ci/changes-test.sh). `scripts` and `files-host` are gated on `deploy` (deploy/**), `keycloak-import` on `keycloak`
+# Which jobs run is decided by one cheap first job, `changes` (card ANR-1682; the rules are `cargo xtask ci changes`, tested by
+# the xtask crate). `scripts` and `files-host` are gated on `deploy` (deploy/**), `keycloak-import` on `keycloak`
 # (deploy/keycloak/**). `chart` is NOT gated, and that is deliberate: it reads four inputs that are not the chart —
 # orchestrator/crates/api/src/metrics.rs (the alert rules name its metrics), dev/Caddyfile, dev/agents/chat/** and
 # dev/agents/browser/** (compared line for line against deploy/chart/files/) — together with deploy/**, which is every path
@@ -71,7 +71,7 @@ permissions:
   contents: read
 
 jobs:
-  # The cheap first job, under a minute: which areas changed (tools/ci/changes.sh). It fails OPEN — an unreadable range or
+  # The cheap first job, under a minute: which areas changed (`cargo xtask ci changes`). It fails OPEN — an unreadable range or
   # a change to the rules themselves turns every area on — because a job that should have run and did not is the only real
   # risk of this design. `gate` is what makes a skipped job safe to require.
   changes:
@@ -84,13 +84,14 @@ jobs:
         with:
           # The merge base of the two commits is what the diff starts from.
           fetch-depth: 0
+      - uses: ./.github/actions/xtask
       - name: Which areas changed
         id: decide
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: sh tools/ci/changes.sh
+        run: cargo xtask ci changes
 
   # Not gated: it reads deploy/** AND the four non-chart inputs the workflow's paths list (metrics.rs, dev/Caddyfile,
   # dev/agents/chat/**, dev/agents/browser/**), so any gate that let it be skipped would skip it on a change that breaks
@@ -125,9 +126,10 @@ jobs:
           EOF
           chmod 755 "$bin/helm"
           echo "$bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/xtask
       - name: dashboards are generated, and query metrics the orchestrator emits (ADR 0127)
         run: |
-          sh tools/dashboards/regenerate.sh
+          cargo xtask ci dashboards
           git diff --exit-code deploy/dashboards
       - name: helm lint
         run: helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml
