@@ -35,7 +35,7 @@ The floor goes back to the person when the team is idle: no turn runs, no fan-ou
 - **`done`** when the last turn ended and nothing is routed, proposed or paused. It ends as an agent's own completion does, so the gate and the notification of a finished job apply.
 - **`failed`** when the last turn failed and nothing else runs.
 
-`idle` is not a finished state. `isTerminal` is true for it, so no tool call, ask or upload is taken for the job. A client MUST NOT show it as finished: the web says "Idle". A message from the person starts the next job, as it does on a `done` thread, and is the lead's turn. Each of the four `idle` causes sends one push, kind `needs_you` ([notifications](notifications-v1.md#kinds)), unless the person is present on the thread. Their next message withdraws it.
+`idle` is not a finished state. `isTerminal` is true for it, so no tool call, ask or upload is taken for the job. A client MUST NOT show it as finished: the web says "Idle". A message from the person starts the next job, as it does on a `done` thread, and is the lead's turn. Each of the four `idle` causes sends one push, kind `needs_you` ([notifications](notifications-v1/kinds.md)), unless the person is present on the thread. Their next message withdraws it.
 
 The write that settles the thread is its own commit, after the decision. When it fails, the thread stays as it was (`blocked` after a decision, `working` after a turn). The orchestrator logs the failure, and the person's next message starts the next job.
 

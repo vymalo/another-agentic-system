@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 206" width="800" height="206" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12" role="img" aria-label="Mission states: drafted, planned, running, waiting, paused, done, stopped"><title>Mission states: drafted, planned, running, waiting, paused, done, stopped</title>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker><marker id="b" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto"><path d="M8,0 L0,4 L8,8 z" fill="#444"/></marker></defs>
+<rect width="800" height="206" rx="6" fill="#f6f8fa"/>
+<line x1="95" y1="103" x2="175" y2="103" stroke="#444" marker-end="url(#a)"/>
+<text x="135" y="96" text-anchor="middle" fill="#1f2328">approve plan</text>
+<line x1="255" y1="103" x2="340" y2="103" stroke="#444" marker-end="url(#a)"/>
+<text x="297" y="96" text-anchor="middle" fill="#1f2328">start</text>
+<line x1="420" y1="86" x2="520" y2="45" stroke="#444" marker-end="url(#a)" marker-start="url(#b)"/>
+<text x="390" y="40" text-anchor="middle" fill="#1f2328">needs person, limit parks / answered</text>
+<line x1="420" y1="120" x2="520" y2="161" stroke="#444" marker-end="url(#a)" marker-start="url(#b)"/>
+<text x="420" y="152" text-anchor="middle" fill="#1f2328">pause / resume</text>
+<line x1="420" y1="99" x2="700" y2="72" stroke="#444" marker-end="url(#a)"/>
+<text x="590" y="62" text-anchor="middle" fill="#1f2328">every check passes</text>
+<line x1="420" y1="107" x2="700" y2="139" stroke="#444" marker-end="url(#a)"/>
+<text x="590" y="150" text-anchor="middle" fill="#1f2328">stop, limit spent</text>
+<rect x="15" y="85" width="80" height="36" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="55.0" y="107" text-anchor="middle" fill="#1f2328" font-weight="600">drafted</text>
+<rect x="175" y="85" width="80" height="36" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="215.0" y="107" text-anchor="middle" fill="#1f2328" font-weight="600">planned</text>
+<rect x="340" y="85" width="80" height="36" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="380.0" y="107" text-anchor="middle" fill="#1f2328" font-weight="600">running</text>
+<rect x="520" y="10" width="80" height="36" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="560.0" y="32" text-anchor="middle" fill="#1f2328" font-weight="600">waiting</text>
+<rect x="520" y="160" width="80" height="36" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="560.0" y="182" text-anchor="middle" fill="#1f2328" font-weight="600">paused</text>
+<rect x="700" y="50" width="80" height="36" rx="6" fill="#e3efe0" stroke="#4a8"/>
+<text x="740.0" y="72" text-anchor="middle" fill="#1f2328" font-weight="600">done</text>
+<rect x="700" y="125" width="80" height="36" rx="6" fill="#f4dede" stroke="#a55"/>
+<text x="740.0" y="147" text-anchor="middle" fill="#1f2328" font-weight="600">stopped</text>
+</svg>

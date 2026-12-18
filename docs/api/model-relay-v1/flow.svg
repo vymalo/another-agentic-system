@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1070 374" width="1070" height="374" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="1070" height="374" rx="6" fill="#f6f8fa"/>
+<line x1="115" y1="44" x2="115" y2="368" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="18" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="115" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>
+<line x1="325" y1="44" x2="325" y2="368" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="228" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="325" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Agent</text>
+<line x1="535" y1="44" x2="535" y2="368" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="438" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="535" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Relay</text>
+<line x1="745" y1="44" x2="745" y2="368" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="648" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="745" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Model server</text>
+<line x1="955" y1="44" x2="955" y2="368" stroke="#9aa" stroke-dasharray="3 3"/>
+<rect x="858" y="8" width="194" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
+<text x="955" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Event log</text>
+<line x1="115" y1="76" x2="323" y2="76" stroke="#444" marker-end="url(#a)"/>
+<text x="220.0" y="71" text-anchor="middle" fill="#1f2328">message + metadata {url, token, expiresAt, models, model}</text>
+<line x1="325" y1="108" x2="533" y2="108" stroke="#444" marker-end="url(#a)"/>
+<text x="430.0" y="103" text-anchor="middle" fill="#1f2328">POST url/v1/chat/completions, Bearer token</text>
+<path d="M535,132 h28 v16 h-26" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="569" y="144" fill="#1f2328">verify token, resolve model, budget, size</text>
+<line x1="535" y1="172" x2="743" y2="172" stroke="#444" marker-end="url(#a)"/>
+<text x="640.0" y="167" text-anchor="middle" fill="#1f2328">orchestrator key, upstream model, include_usage</text>
+<line x1="745" y1="204" x2="537" y2="204" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="640.0" y="199" text-anchor="middle" fill="#1f2328">chunks, then the last chunk with usage</text>
+<line x1="535" y1="236" x2="327" y2="236" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="430.0" y="231" text-anchor="middle" fill="#1f2328">the same chunks, as they arrive, then DONE</text>
+<line x1="535" y1="268" x2="953" y2="268" stroke="#444" marker-end="url(#a)"/>
+<text x="745.0" y="263" text-anchor="middle" fill="#1f2328">model_usage (agent, call id)</text>
+<line x1="325" y1="300" x2="533" y2="300" stroke="#444" marker-end="url(#a)"/>
+<text x="430.0" y="295" text-anchor="middle" fill="#1f2328">GET url/v1/models</text>
+<line x1="535" y1="332" x2="327" y2="332" stroke="#444" stroke-dasharray="6 4" marker-end="url(#a)"/>
+<text x="430.0" y="327" text-anchor="middle" fill="#1f2328">the models the token allows</text>
+</svg>
