@@ -90,7 +90,7 @@ auth:
   a shared thread names its agent (the id to every reader, the display name to a signed-in one) with no audience filter: the owner chose
   to share, and the content already shows it.
 - **A cap on the access tier** ([ADR 0061](../../architecture/09-architecture-decisions.md),
-  [`access-tier-v1.md`](../access-tier-v1/7-the-orchestrator-8.md#8-roles-and-the-web)). A role may carry `maxTier`, one of `plan`, `edits`, `auto`, `bypass` (in
+  [`access-tier-v1.md`](../access-tier-v1/7-the-orchestrator.md#8-roles-and-the-web)). A role may carry `maxTier`, one of `plan`, `edits`, `auto`, `bypass` (in
   that order of how much an agent does alone): a message from a person whose roles allow no more than `auto` that names `bypass` is
   refused with **422** before anything is written. Absent, there is no cap: the built-in `user` and `admin` may pick any tier the agent
   honours, and a deployment that wants `bypass` to be something it opts into caps its roles. It is a ceiling and not a permission,

@@ -11,7 +11,7 @@
 - **What it covers:** the six routes [`listPrompts`](../../orchestrator/schema/chat.cstack), `createPrompt`, `getPrompt`, `updatePrompt`, `deletePrompt` and `renderPrompt`
   (`/api/prompts`), and the rules a server follows so that **every server and every client agree on what a prompt is, which prompts a person sees, and the
   exact text a filled prompt becomes**: what a reference is, what a variable is, what an answer is, how the text is built, and in which order errors win.
-  The same library is served as **MCP prompts** by the orchestrator's MCP server (`prompts/list`, `prompts/get`, [below](prompts-v1/the-routes-in-short-2.md#the-same-library-as-mcp-prompts)).
+  The same library is served as **MCP prompts** by the orchestrator's MCP server (`prompts/list`, `prompts/get`, [below](prompts-v1/the-routes-in-short.md#the-same-library-as-mcp-prompts)).
   `orch_core::prompt` (`orchestrator/crates/core/src/prompt.rs`, Rust) and `web/mock/prompts.ts` (TypeScript) are two
   implementations of this page, and a third reads it the same way.
 - **Conformance vectors:** [`examples/prompts/`](examples/prompts/): `references.json` (a body to its segments, or its error), `prompts.json` (a whole
@@ -148,12 +148,12 @@ After the variables are valid, **the first reference whose id is not a variable*
 These sections are on pages of their own:
 
 - [The variables](prompts-v1/the-variables.md#the-variables)
-- [The audience](prompts-v1/the-variables-5.md#the-audience)
-- [The answer](prompts-v1/the-variables-7.md#the-answer)
-- [Render](prompts-v1/the-variables-10.md#render)
-- [Errors, and which wins](prompts-v1/the-variables-12.md#errors-and-which-wins)
-- [What the server logs](prompts-v1/the-variables-16.md#what-the-server-logs)
+- [The audience](prompts-v1/the-variables.md#the-audience)
+- [The answer](prompts-v1/the-variables.md#the-answer)
+- [Render](prompts-v1/the-variables.md#render)
+- [Errors, and which wins](prompts-v1/the-variables.md#errors-and-which-wins)
+- [What the server logs](prompts-v1/the-variables.md#what-the-server-logs)
 - [The routes, in short](prompts-v1/the-routes-in-short.md#the-routes-in-short)
-- [The same library as MCP prompts](prompts-v1/the-routes-in-short-2.md#the-same-library-as-mcp-prompts)
-- [Limitations (what this is not)](prompts-v1/the-routes-in-short-7.md#limitations-what-this-is-not)
-- [API gaps found](prompts-v1/the-routes-in-short-8.md#api-gaps-found)
+- [The same library as MCP prompts](prompts-v1/the-routes-in-short.md#the-same-library-as-mcp-prompts)
+- [Limitations (what this is not)](prompts-v1/the-routes-in-short.md#limitations-what-this-is-not)
+- [API gaps found](prompts-v1/the-routes-in-short.md#api-gaps-found)

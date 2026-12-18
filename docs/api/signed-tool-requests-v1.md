@@ -3,19 +3,19 @@
 - **Status:** **proposed (2026-11-02)**, written before the code and implemented by the same change
   ([ADR 0080](../architecture/09-architecture-decisions.md)). The orchestrator's side is built
   (`orch-signed-request`, `orch-tools-mcp`, the relay and `toolServers[].signing`), proven on mocks and, when it was written, against
-  the real `cratestack-cose` 0.17.2 (the [interoperability crate](signed-tool-requests-v1/time-15.md#how-this-page-is-kept-true), run on 2026-11-02, locally and by its CI job on
+  the real `cratestack-cose` 0.17.2 (the [interoperability crate](signed-tool-requests-v1/time.md#how-this-page-is-kept-true), run on 2026-11-02, locally and by its CI job on
   the pull request that brought it, #311). **No tool server verifies it yet**: the receiving side of the first one (vaam-apps, on a cratestack 0.17.2
   MCP endpoint) is written against this page.
   **Amended 2026-11-28 (ANR-1342):** `orch-signed-request` wrote the claim object with a writer of its own until now; it now calls the
   real `cratestack_cose::sign_claims`, and its reference verifier the real `open_claims`, and the interoperability crate is part of
-  that crate's own tests. The format, the [worked example](signed-tool-requests-v1/time-8.md#worked-example) and what a tool server accepts **do not change**.
+  that crate's own tests. The format, the [worked example](signed-tool-requests-v1/time.md#worked-example) and what a tool server accepts **do not change**.
 - **Served by:** nobody: this is not an A2A extension and an agent never sees it. **Used by:** the orchestrator's relay when it
   calls a tool server on an agent's behalf, and the tool servers that choose to verify it.
 - **Decided in:** [ADR 0080](../architecture/09-architecture-decisions.md); it extends the relay of
   [ADR 0024](../architecture/09-architecture-decisions.md) and replaces, for a server that is configured for it, the
   static bearer of [`config.md`](config/toolservers.md#toolservers).
 - **Not in this page:** the token the orchestrator gives an *agent* to call the orchestrator
-  ([`thread-tools-v1.md`](thread-tools-v1/trying-it-2.md#the-token)), and the MCP revision the connection speaks
+  ([`thread-tools-v1.md`](thread-tools-v1/trying-it.md#the-token)), and the MCP revision the connection speaks
   ([`config.md`](config/toolservers.md#toolservers), `toolServers[].protocol`).
 
 Facts about third parties are marked *verified* (with a date and a source) or *unverified*; see
@@ -102,7 +102,7 @@ is valid, it is a credential for exactly one request (once the `cti` rule below 
 It is the **claim object** of `cratestack-cose`: a tagged `COSE_Sign1` whose protected header carries the CWT claims, whose
 payload is the request binding, and which `cratestack_cose::open_claims` verifies. The format is that crate's, byte for byte
 (*verified 2026-11-02*, `cratestack-cose` v0.17.2, `src/claims/{header,sign,open}.rs`, and by the
-[tests](signed-tool-requests-v1/time-15.md#how-this-page-is-kept-true)); the orchestrator writes it with that crate's `sign_claims` (since 2026-11-28, ANR-1342); everything below is fixed by it or by this page.
+[tests](signed-tool-requests-v1/time.md#how-this-page-is-kept-true)); the orchestrator writes it with that crate's `sign_claims` (since 2026-11-28, ANR-1342); everything below is fixed by it or by this page.
 
 ```text
 COSE_Sign1 = #6.18([
@@ -156,7 +156,7 @@ missing one, a member twice, or a member of another type.
 | `owner` | string | the **owner of that thread**: the identity the orchestrator holds for it (`ToolCtx.owner`: the trimmed, lower-cased e-mail it authenticated), 1 to 320 bytes, compared byte for byte |
 
 `owner` is the person on whose behalf the tool runs, *as the orchestrator knows them*. It is the orchestrator's assertion and
-the tool server trusts it exactly as far as it trusts the key (see [Security notes](signed-tool-requests-v1/time-13.md#security-notes)). It is **not** the agent, and not whoever
+the tool server trusts it exactly as far as it trusts the key (see [Security notes](signed-tool-requests-v1/time.md#security-notes)). It is **not** the agent, and not whoever
 asked an agent to ask another agent: the relay always signs the thread's owner. `thread` identifies the conversation, for audit
 and for tools that are scoped to one; it is not an authorisation input by itself.
 
@@ -178,11 +178,11 @@ receiver that parses first and hashes a re-serialisation will fail on every requ
 These sections are on pages of their own:
 
 - [Time](signed-tool-requests-v1/time.md#time)
-- [Replay](signed-tool-requests-v1/time-2.md#replay)
-- [What a tool server must check](signed-tool-requests-v1/time-2.md#what-a-tool-server-must-check)
-- [Keys and rotation](signed-tool-requests-v1/time-6.md#keys-and-rotation)
-- [What the orchestrator does when it cannot sign](signed-tool-requests-v1/time-8.md#what-the-orchestrator-does-when-it-cannot-sign)
-- [Worked example](signed-tool-requests-v1/time-8.md#worked-example)
-- [Security notes](signed-tool-requests-v1/time-13.md#security-notes)
-- [How this page is kept true](signed-tool-requests-v1/time-15.md#how-this-page-is-kept-true)
+- [Replay](signed-tool-requests-v1/time.md#replay)
+- [What a tool server must check](signed-tool-requests-v1/time.md#what-a-tool-server-must-check)
+- [Keys and rotation](signed-tool-requests-v1/time.md#keys-and-rotation)
+- [What the orchestrator does when it cannot sign](signed-tool-requests-v1/time.md#what-the-orchestrator-does-when-it-cannot-sign)
+- [Worked example](signed-tool-requests-v1/time.md#worked-example)
+- [Security notes](signed-tool-requests-v1/time.md#security-notes)
+- [How this page is kept true](signed-tool-requests-v1/time.md#how-this-page-is-kept-true)
 - [Verified and unverified (2026-11-02)](signed-tool-requests-v1/verified-and-unverified-2026-11-02.md#verified-and-unverified-2026-11-02)

@@ -3,7 +3,7 @@
 - **URI:** `https://agents.vymalo.com/a2a/extensions/access-tier/v1`
 - **Status:** 🧪 experimental · **proposed (2026-10-11), at the owner's request; the orchestrator's and the web's sides are built (2026-10-11, on
   mocks: [As built](access-tier-v1/as-built-2026-10-11.md#as-built-2026-10-11)); adam's side is built too (adam-rs #111: adam-coder lists it and keeps to it), and the halves meet in a scenario against the real coder (`dev/tier-real-e2e.sh`, written 2026-11-27; it has not been run by its author, no Docker daemon was available: CI's `Coder E2E` is its first run).** The owner has chosen how adam's coder maps its
-  tools onto the tiers (2026-10-11, [below](access-tier-v1/7-the-orchestrator-14.md#example-adams-coder)). The six open questions of the ADR were settled the same day on the
+  tools onto the tiers (2026-10-11, [below](access-tier-v1/7-the-orchestrator.md#example-adams-coder)). The six open questions of the ADR were settled the same day on the
   owner's direction, as the task brief recorded it, and **await the owner's own confirmation**
   ([ADR 0061](../architecture/09-architecture-decisions.md)), notably
   that a role has no cap by default. Every other name, status code and default here is proposed, for the owner to confirm.
@@ -124,7 +124,7 @@ The orchestrator names the URI in the `A2A-Extensions` header and in `message.ex
 **only when** both hold:
 
 - the message is sent under a tier: the one the person named, or the one the orchestrator decided for it
-  ([section 6](access-tier-v1/5-the-agent-s-duties-2.md#6-the-orchestrators-own-messages-and-sub-agents), [section 7](access-tier-v1/7-the-orchestrator.md#7-the-orchestrator));
+  ([section 6](access-tier-v1/5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents), [section 7](access-tier-v1/7-the-orchestrator.md#7-the-orchestrator));
 - the live card lists the URI and its `tiers` contain that tier.
 
 A message sent under no tier does not activate the extension: it is the plain A2A message it is today. An agent MUST NOT read a
@@ -147,7 +147,7 @@ declines and says which tier the act needs. It never does the act because its mo
 question whose only purpose is permission; the agent may still ask for information it needs.
 
 A tier says what the agent may do, not what it can do. The agent's own tools, its credentials and the deployment's limits
-apply under every tier ([section 9](access-tier-v1/7-the-orchestrator-13.md#9-security)).
+apply under every tier ([section 9](access-tier-v1/7-the-orchestrator.md#9-security)).
 
 ## 4. The message
 
@@ -171,7 +171,7 @@ An ordinary A2A user message, with the tier in its metadata under the URI:
 It rides on the message because a message is where A2A puts a client's data for an extension, and because the choice is the
 person's, made again for each message: no setting of the thread, no new route. The orchestrator remembers only the tier of the
 person's newest message of the job (`Job.tier`), so that the messages it sends on the thread's behalf can continue it
-([section 6](access-tier-v1/5-the-agent-s-duties-2.md#6-the-orchestrators-own-messages-and-sub-agents)); it is not a choice the thread keeps. The
+([section 6](access-tier-v1/5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents)); it is not a choice the thread keeps. The
 `A2A-Extensions` header says the extension is on; the tier is the message's own. It rides with whatever the other extensions put
 on the same message ([`thread-tools/v1`](thread-tools-v1.md), [`mentions/v1`](mentions-v1.md)), and on a message sent while the
 agent works ([`steer/v1`](steer-v1.md)).
@@ -193,12 +193,12 @@ agent works ([`steer/v1`](steer-v1.md)).
 These sections are on pages of their own:
 
 - [5. The agent's duties](access-tier-v1/5-the-agent-s-duties.md#5-the-agents-duties)
-- [6. The orchestrator's own messages, and sub-agents](access-tier-v1/5-the-agent-s-duties-2.md#6-the-orchestrators-own-messages-and-sub-agents)
+- [6. The orchestrator's own messages, and sub-agents](access-tier-v1/5-the-agent-s-duties.md#6-the-orchestrators-own-messages-and-sub-agents)
 - [7. The orchestrator](access-tier-v1/7-the-orchestrator.md#7-the-orchestrator)
-- [8. Roles and the web](access-tier-v1/7-the-orchestrator-8.md#8-roles-and-the-web)
-- [9. Security](access-tier-v1/7-the-orchestrator-13.md#9-security)
-- [Example: adam's coder](access-tier-v1/7-the-orchestrator-14.md#example-adams-coder)
-- [What the build changes](access-tier-v1/7-the-orchestrator-15.md#what-the-build-changes)
+- [8. Roles and the web](access-tier-v1/7-the-orchestrator.md#8-roles-and-the-web)
+- [9. Security](access-tier-v1/7-the-orchestrator.md#9-security)
+- [Example: adam's coder](access-tier-v1/7-the-orchestrator.md#example-adams-coder)
+- [What the build changes](access-tier-v1/7-the-orchestrator.md#what-the-build-changes)
 - [As built (2026-10-11)](access-tier-v1/as-built-2026-10-11.md#as-built-2026-10-11)
-- [Conformance](access-tier-v1/as-built-2026-10-11-8.md#conformance)
-- [Verified and unverified (2026-10-11)](access-tier-v1/as-built-2026-10-11-9.md#verified-and-unverified-2026-10-11)
+- [Conformance](access-tier-v1/as-built-2026-10-11.md#conformance)
+- [Verified and unverified (2026-10-11)](access-tier-v1/as-built-2026-10-11.md#verified-and-unverified-2026-10-11)

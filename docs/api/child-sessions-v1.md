@@ -15,7 +15,7 @@
   it to the person yet.
 - **Amended (2026-11-28, ANR-224):** the card's `agents[].config` says which options each helper takes and their bounds
   ([section 1](#1-the-card)), so a client can draw a form; `start.config` takes the two tool lists as well as the numbers
-  ([section 4](child-sessions-v1/2-activation-7.md#4-a-person-starts-a-session)); a person edits a session with `edit` ([section 5](child-sessions-v1/2-activation-12.md#5-talking-to-a-session)) and
+  ([section 4](child-sessions-v1/2-activation.md#4-a-person-starts-a-session)); a person edits a session with `edit` ([section 5](child-sessions-v1/2-activation.md#5-talking-to-a-session)) and
   deletes one with `close.delete`, reported as `deleted` on the session object and its `closed` event
   ([section 6](child-sessions-v1/6-closing-a-session.md#6-closing-a-session)). All additive: a card without `agents[].config` reads as before, and an agent older than a
   member ignores it. The agent's front takes `start.config` and `edit` today and not yet `close.delete` nor the card's
@@ -113,7 +113,7 @@ stateDiagram-v2
 | Member | Meaning |
 |---|---|
 | `agents` | The helpers a session can be started with, by name, each once, at least one. `name` is a string that is not blank; `description` a string, shown to the person (untrusted, as all card text). |
-| `agents[].config` | Optional, per helper: the options that helper takes and the bounds of each, so a client can draw a form for `start.config` ([section 4](child-sessions-v1/2-activation-7.md#4-a-person-starts-a-session)) and `edit` ([section 5](child-sessions-v1/2-activation-12.md#5-talking-to-a-session)). Absent when the helper takes no option a client may ask for. |
+| `agents[].config` | Optional, per helper: the options that helper takes and the bounds of each, so a client can draw a form for `start.config` ([section 4](child-sessions-v1/2-activation.md#4-a-person-starts-a-session)) and `edit` ([section 5](child-sessions-v1/2-activation.md#5-talking-to-a-session)). Absent when the helper takes no option a client may ask for. |
 | `maxOpen` | The most sessions that may be open (working or idle) in one parent context: a whole number from 1 to 256 (a whole double such as `16.0` counts, as SDKs hand numbers back as doubles). The bound is the most sessions a parent thread notes in its life (a closed session keeps its note), so an offer above it, `257` or more, is an offer the orchestrator cannot honour and counts as no offer: a card that lists it is a card that does not list the extension. |
 
 **`agents[].config`.** Each member is one option, by the camelCase name `start.config` and `edit` use, and its bound in one
@@ -129,7 +129,7 @@ of two forms:
 The options this page names are `maxTurns`, `maxToolCalls`, `maxOutputTokens`, `contextWindow`, `maxParallelToolCalls`,
 `timeLimit` (**minutes**), `maxRounds`, `tokenBudget`, `tools`, `denyTools`, `instructions` (characters), `reportSchema`
 (bytes), `models` and `skills`; at most 32 may be listed. A card lists what **that** helper takes — a remote helper's `config` lists
-only `timeLimit` and `maxRounds` ([section 4](child-sessions-v1/2-activation-7.md#4-a-person-starts-a-session)) — and a build whose front does not take an option
+only `timeLimit` and `maxRounds` ([section 4](child-sessions-v1/2-activation.md#4-a-person-starts-a-session)) — and a build whose front does not take an option
 does not list it, so a client that sends only what the card lists is never refused. An option this page does not name is
 ignored, and an empty object is the same as no `config`, so a newer agent may add one without breaking an older client.
 
@@ -151,12 +151,12 @@ neither. A client learns them from the refusals (section 7), whose words say the
 These sections are on pages of their own:
 
 - [2. Activation](child-sessions-v1/2-activation.md#2-activation)
-- [3. What the parent task says](child-sessions-v1/2-activation-2.md#3-what-the-parent-task-says)
-- [4. A person starts a session](child-sessions-v1/2-activation-7.md#4-a-person-starts-a-session)
-- [5. Talking to a session](child-sessions-v1/2-activation-12.md#5-talking-to-a-session)
+- [3. What the parent task says](child-sessions-v1/2-activation.md#3-what-the-parent-task-says)
+- [4. A person starts a session](child-sessions-v1/2-activation.md#4-a-person-starts-a-session)
+- [5. Talking to a session](child-sessions-v1/2-activation.md#5-talking-to-a-session)
 - [6. Closing a session](child-sessions-v1/6-closing-a-session.md#6-closing-a-session)
-- [7. Refusals](child-sessions-v1/6-closing-a-session-3.md#7-refusals)
-- [8. What the orchestrator does](child-sessions-v1/6-closing-a-session-6.md#8-what-the-orchestrator-does)
-- [9. Security](child-sessions-v1/6-closing-a-session-9.md#9-security)
-- [Conformance](child-sessions-v1/6-closing-a-session-10.md#conformance)
+- [7. Refusals](child-sessions-v1/6-closing-a-session.md#7-refusals)
+- [8. What the orchestrator does](child-sessions-v1/6-closing-a-session.md#8-what-the-orchestrator-does)
+- [9. Security](child-sessions-v1/6-closing-a-session.md#9-security)
+- [Conformance](child-sessions-v1/6-closing-a-session.md#conformance)
 - [Verified and unverified (2026-11-18)](child-sessions-v1/verified-and-unverified-2026-11-18.md#verified-and-unverified-2026-11-18)

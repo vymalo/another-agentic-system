@@ -5,7 +5,7 @@
   the tool, the extension on the card and in the message, the ingest of the reference, the S3 store's presigned `PUT` and `HEAD`, the keys
   `artifacts.upload.*` and `artifacts.s3.publicEndpoint`; and, for downloads, the S3 store's presigned `GET`, the three file routes' `302` to it, and the keys `artifacts.s3.downloads` (opt-in) and
   `artifacts.s3.presignTtlSecs` (A1, [below](uploads-v1/downloads-a1.md#downloads-a1)). The chart's public files host and its `NetworkPolicy` (step 6c, 2026-10-14) are built, off by default, and were run against a local RustFS (not through Traefik): see
-  [*What is left*](uploads-v1/downloads-a1-10.md#what-is-left) and the verified section of 2026-10-14. What is not: the rollout (A5), the web's upload surface and its policy for the files
+  [*What is left*](uploads-v1/downloads-a1.md#what-is-left) and the verified section of 2026-10-14. What is not: the rollout (A5), the web's upload surface and its policy for the files
   host (A3, stopped by the owner on 2026-10-13: backend only), the orphan sweep (open question 46), and
   adam-rs's client side. Where the build departs from the first text of this page, the section says so (*As built*). It needs the S3 store with a
   public files host ([ADR 0032](../architecture/09-architecture-decisions.md), its amendments of 2026-10-09 and 2026-10-11).
@@ -178,9 +178,9 @@ the orchestrator stays stateless. The host in `url` is `artifacts.s3.publicEndpo
 These sections are on pages of their own:
 
 - [4. The artifact that names the upload](uploads-v1/4-the-artifact-that-names-the-upload.md#4-the-artifact-that-names-the-upload)
-- [5. Limits and configuration](uploads-v1/4-the-artifact-that-names-the-upload-6.md#5-limits-and-configuration)
-- [6. Security](uploads-v1/4-the-artifact-that-names-the-upload-7.md#6-security)
+- [5. Limits and configuration](uploads-v1/4-the-artifact-that-names-the-upload.md#5-limits-and-configuration)
+- [6. Security](uploads-v1/4-the-artifact-that-names-the-upload.md#6-security)
 - [Downloads (A1)](uploads-v1/downloads-a1.md#downloads-a1)
-- [Conformance](uploads-v1/downloads-a1-8.md#conformance)
-- [What is left](uploads-v1/downloads-a1-10.md#what-is-left)
+- [Conformance](uploads-v1/downloads-a1.md#conformance)
+- [What is left](uploads-v1/downloads-a1.md#what-is-left)
 - [Verified and unverified](uploads-v1/verified-and-unverified.md#verified-and-unverified)
