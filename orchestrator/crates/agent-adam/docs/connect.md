@@ -6,6 +6,6 @@
 - adam-rs's `adam-postgres` reads `listen_url` alone: no `PG*` variable, no password file. A `listen_url` that leaves a part to the environment (`orch-pg-connect`'s `left_to_the_environment`, such as `PGPASSWORD`) is refused as `Invalid`, naming the part.
 - Fails on an invalid prefix, or a `listen_url` that does not parse.
 
-**`LocalAgents::postgres_direct(pool, direct, direct_url, LocalOptions, &[LocalKind])`**, `DIRECT_CONNECTIONS` (2). For a `pool` behind a transaction-mode pooler (PgBouncer). Journal queries use `pool`. The notifier (its `NOTIFY`s on `direct`, its `LISTEN` on its own connection to `direct_url`) and `migrate` use `direct`, a pool to the database itself. Adam-rs's migration holds a session advisory lock (`pg_advisory_lock(hashtext(...))`), which a pooler cannot keep, and so does `LISTEN`.
+**`LocalAgents::postgres_direct(pool, direct, direct_url, LocalOptions, &[LocalKind])`**, `DIRECT_CONNECTIONS` (2), is for a `pool` behind a transaction-mode pooler (PgBouncer). Journal queries use `pool`. The notifier (its `NOTIFY`s on `direct`, its `LISTEN` on its own connection to `direct_url`) and `migrate` use `direct`, a pool to the database itself. Adam-rs's migration holds a session advisory lock (`pg_advisory_lock(hashtext(...))`), which a pooler cannot keep, and so does `LISTEN`.
 
 [`LocalAgents::connect`](connect-pool.md) builds the pool itself and calls `postgres`.

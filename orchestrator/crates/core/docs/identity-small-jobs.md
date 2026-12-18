@@ -16,4 +16,4 @@
 
 ## Job route (ADR 0103)
 
-`Job.route: Option<AgentId>` is the agent a thread's messages go to when it is not the thread's own. The person's own agent recorded when the first message provisioned it. `None` is the thread's own. `Job::next` keeps it. The application writes it with the first commit. `transition` is unchanged. Literals need `route: None`.
+`Job.route: Option<AgentId>` is the agent a thread's messages go to when it is not the thread's own. It is the person's own agent, recorded when the first message provisioned it. `None` is the thread's own. `Job::next` keeps it. The application writes it with the first commit. `transition` is unchanged. Literals need `route: None`.

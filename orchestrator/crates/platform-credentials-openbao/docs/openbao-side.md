@@ -13,4 +13,4 @@ PKI role:
 
 Kubernetes auth role: binds the orchestrator's service account and namespace and grants only `update` on `<pki>/sign/<role>`.
 
-**Status. Unverified against a live OpenBao.** The tests use a stand-in built from OpenBao's documentation. That the real answer has the fields read here, that the role settings produce a leaf this adapter accepts. That the Kubernetes login works with the pod's token remain for the live PKI to show.
+**Status: unverified against a live OpenBao.** The tests use a stand-in built from OpenBao's documentation. Three things remain for the live PKI to show. The real answer must have the fields read here. The role settings must produce a leaf this adapter accepts. The Kubernetes login must work with the pod's token.

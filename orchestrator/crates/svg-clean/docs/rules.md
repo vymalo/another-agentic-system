@@ -1,6 +1,6 @@
 # What is kept, what is dropped
 
-**Elements** in `ELEMENTS`. Shapes, text, gradients, patterns, clipping and masks, markers, filter primitives that load nothing, `style`, `use`. Anything else is dropped with its whole subtree. `script`, `foreignObject`, `iframe`, `a`, `image`, `feImage`, the animation elements (`animate` or `set` can write an `href` that `javascript:` fills), every prefixed element (another namespace). Any other name. Names are case sensitive. `<SCRIPT>` is not on the list.
+**Elements** listed in `ELEMENTS` are kept: shapes, text, gradients, patterns, clipping and masks, markers, filter primitives that load nothing, `style` and `use`. Anything else is dropped with its whole subtree. That includes `script`, `foreignObject`, `iframe`, `a`, `image` and `feImage`. It also includes the animation elements, since `animate` or `set` can write an `href` that `javascript:` fills, and every prefixed element (another namespace) and any other name. Names are case sensitive, so `<SCRIPT>` is not on the list.
 
 **Attributes** in `ATTRIBUTES`: geometry, presentation, gradient and filter parameters. No `on*` attribute is on it.
 

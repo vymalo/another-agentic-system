@@ -2,7 +2,7 @@
 
 The orchestrator embedded in an application as a library. It has the same core, ports and dispatcher as the server. A thread's log is in SQLite on the device, and there is no HTTP server (ADR 0076 decision 4).
 
-A composition root. It wires `orch_app::App` and [`orch_app::Dispatcher`](../app/README.md) to [`orch-store-sqlite`](../store-sqlite/README.md) and the adapters a local application has. Offers the chat API's operations and the AG-UI projection as Rust calls. AG-UI events are [`orch_agui_projection::Projector`](../agui-projection/README.md)'s fold of the log.
+It is a composition root and wires `orch_app::App` and [`orch_app::Dispatcher`](../app/README.md) to [`orch-store-sqlite`](../store-sqlite/README.md) and the adapters a local application has. It offers the chat API's operations and the AG-UI projection as Rust calls, and the AG-UI events are [`orch_agui_projection::Projector`](../agui-projection/README.md)'s fold of the log.
 
 `bin/orchestrator` stays the server's root and does not depend on this crate. The direction is one way: this crate knows `orch-app`, `orch-ports`, `orch-core`, `orch-store-sqlite` and the two pure AG-UI crates; none knows it. A thread on the device is read and written through this root only; it is not shared with a deployment (ADR 0076 decision 6). Dropping an `Embedded` cancels the dispatcher; a second process on the file is refused (`already_open`).
 

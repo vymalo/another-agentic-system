@@ -1,10 +1,20 @@
 # Tests
 
-`cargo test -p orch-surface-webhook`, no database.
+Run `cargo test -p orch-surface-webhook`. No database is needed.
 
-- **`signature.rs`** (unit): RFC 4231 test case 2. The known-answer vector of `docs/api/webhooks.md`. The timestamp and every body byte are signed. Either of two secrets verifies, a third does not. No malformed header verifies.
-- **`secrets.rs`, `wire.rs`** (unit): parsing, at most two, 32 bytes after trimming, a blank is nothing, no leak into `Debug` or an error. The refusal log warns once per window. A URL is kept only when `http(s)`. The delivery id is kept for the log only when plain.
-- **`tests/github.rs`** (fixtures in `testdata/github`, synthetic, not recorded): each completed payload becomes its stored report. Other events and actions, unnamed or fork workflows and non-JSON bodies are 202 and store nothing. An unsigned delivery is never acknowledged. `ping` is 204 (401 unsigned). A redelivery or replay under any delivery id is one row. An event older than the maximum age is 202 unstored. Eight bad signatures are 401 with no row. 413 declared, chunked and at exactly 5 MiB. A stalled body is 408. Unreadable payloads are 400, nothing written. Hostile text stays text. Rotation.
-- **`tests/generic.rs`** (real HTTP, in-memory store, a held clock): stored and 202. Redelivery is one row. Replay under ten delivery ids is one delivery, a later timestamp a new one. Nine refusals are 401 with no row. Skew boundaries. Rotation. 413 and 408. Malformed bodies 400. Optional and unknown members.
+**Unit tests**
 
-End to end: `orch-e2e`'s `webhook.rs`; the binary's smoke test posts a signed report to a real process.
+- `signature.rs` checks RFC 4231 test case 2 and the known-answer vector of `docs/api/webhooks.md`. The timestamp and every body byte are signed. Either of two secrets verifies and a third does not.
+- `secrets.rs` and `wire.rs` check secret parsing, that nothing leaks into `Debug` or an error, and that the refusal log warns once per window.
+
+**`tests/github.rs`** uses the synthetic fixtures in `testdata/github`.
+
+- Each completed payload becomes its stored report.
+- Other events, unnamed or fork workflows and non-JSON bodies answer 202 and store nothing.
+- A redelivery or replay is one row, whatever its delivery id.
+- A bad signature, an unsigned delivery, an oversized body (413) or a stalled one (408) writes nothing.
+- Secret rotation works.
+
+**`tests/generic.rs`** runs over real HTTP with an in-memory store and a held clock. It covers the stored report, redelivery, replay, nine refusals, the skew window, rotation, 413 and 408, and malformed bodies.
+
+End to end, `orch-e2e`'s `webhook.rs` and the binary's smoke test post a signed report to a real process.

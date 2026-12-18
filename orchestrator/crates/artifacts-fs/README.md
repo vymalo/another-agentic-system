@@ -1,6 +1,6 @@
 # orch-artifacts-fs
 
-`ArtifactStore` over a directory. The store for development and a single node. An adapter of the `ArtifactStore` port in [`orch-ports`](../ports/README.md) ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md), [ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). Files an agent hands over are kept by the hash of their content and the event log keeps only the reference. Only the [binary](../../bin/orchestrator/README.md) depends on it, behind feature `artifacts-fs` (default on), built from `artifacts.fs.root` when `artifacts.store` is `fs`. The production store is [`orch-artifacts-s3`](../artifacts-s3/README.md).
+`ArtifactStore` over a directory is the store for development and a single node. It is an adapter of the `ArtifactStore` port in [`orch-ports`](../ports/README.md) ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md), [ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). Files an agent hands over are kept by the hash of their content and the event log keeps only the reference. Only the [binary](../../bin/orchestrator/README.md) depends on it, behind feature `artifacts-fs` (default on), built from `artifacts.fs.root` when `artifacts.store` is `fs`. The production store is [`orch-artifacts-s3`](../artifacts-s3/README.md).
 
 **Every role of a deployment must see the same directory** (the worker that ingests a file and the control plane that serves it). One machine, or a volume all mount. Anything else needs S3.
 

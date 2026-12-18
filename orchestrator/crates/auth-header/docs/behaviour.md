@@ -6,4 +6,4 @@
 
 **The header is trustworthy only behind a proxy that strips the copies a client sends.** It cannot tell the difference, so a deployment runs `jwt` and keeps this for one local user and the one release of migration.
 
-**Tests:** `tests/conformance.rs` runs `orch_ports::authenticator_conformance!` through an `AuthFixture`, plus the normalised e-mail with no roles. The dev user serves only a request without the header, a garbled header is refused beside it. A bearer is not read. See also [`orch-auth-jwt`](../../auth-jwt/README.md).
+**Tests:** `tests/conformance.rs` runs `orch_ports::authenticator_conformance!` through an `AuthFixture`, plus the normalised e-mail with no roles. The dev user serves only a request without the header, a garbled header is refused beside it. A bearer is not read. The JWT adapter is [`orch-auth-jwt`](../../auth-jwt/README.md).

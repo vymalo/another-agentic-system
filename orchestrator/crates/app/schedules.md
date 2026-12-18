@@ -2,7 +2,7 @@
 
 Part of the [`orch-app` README](README.md). Contract: [`schedules-v1.md`](../../../docs/api/schedules-v1.md).
 
-`App::create_schedule`, `list_schedules`, `get_schedule` and `delete_schedule` serve the routes. `ScheduleWorker` (in [`orch-workers`](../workers/README.md), started by the binary, driving `App` through `ScheduleFirer`) calls `App::fire_due_schedules`, which claims each due schedule and calls `App::fire_into_thread`. The one place a firing becomes a message, with origin `Origin::Schedule`. The first firing makes the thread. Refusals. `AppError::Schedule` (422 with a code) and `AppError::TooManySchedules`.
+`App::create_schedule`, `list_schedules`, `get_schedule` and `delete_schedule` serve the routes. `ScheduleWorker` (in [`orch-workers`](../workers/README.md), started by the binary, driving `App` through `ScheduleFirer`) calls `App::fire_due_schedules`, which claims each due schedule and calls `App::fire_into_thread`. That is the one place a firing becomes a message, with origin `Origin::Schedule`, and the first firing makes the thread. Refusals are `AppError::Schedule` (422 with a code) and `AppError::TooManySchedules`.
 
 ## Agent-kept schedules
 

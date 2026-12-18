@@ -1,6 +1,6 @@
 # One GitHub delivery
 
-**Guard.** `X-Hub-Signature-256` present (401). Body at most 5 MiB (413) within the read timeout (408). `sha256=` and the hex HMAC-SHA-256 of the raw body under either secret, constant time (401).
+**Guard.** `X-Hub-Signature-256` must be present (401). The body must be at most 5 MiB (413) and arrive within the read timeout (408). The signature is `sha256=` and the hex HMAC-SHA-256 of the raw body under either secret, compared in constant time (401).
 
 **Handler,** on the verified bytes:
 

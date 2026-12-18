@@ -4,7 +4,7 @@
 orchestrator owners report [--config <file>]
 ```
 
-The dry run of the owner-key migration. For every relation with an `owner` column it reports how many rows the e-mail to `sub` map (`owner_sub_map`, migration `0041`) holds. Each owner the map lacks. It moves and writes nothing, so it is safe on a live database. Run it before [`owners migrate`](owners-migrate.md).
+The dry run of the owner-key migration. For every relation with an `owner` column it reports how many rows the e-mail to `sub` map (`owner_sub_map`, migration `0041`) holds. It also lists each owner the map lacks. It moves and writes nothing, so it is safe on a live database. Run it before [`owners migrate`](owners-migrate.md).
 
 - **Config.** `--config` (or `ORCH_CONFIG_FILE`) and `--log-format`. Only `database.url` is read. It applies the store's migrations first.
 - **The map.** `owner_sub_map (email text PRIMARY KEY, sub text NOT NULL)` is operator data, loaded from the identity provider's export. No row is guessed. Two addresses may share one `sub`; the migration merges them. Load `sub` as the orchestrator reads the claim: trimmed and lower-cased.

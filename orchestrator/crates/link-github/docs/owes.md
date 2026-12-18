@@ -15,4 +15,4 @@
 - **A link needs tokens.** If they cannot be sealed, the row is removed and the token revoked.
 - **Unlink is revoke, then delete.** GitHub down keeps the link unless the caller forces removal.
 - **One refresh at a time.** A refresh token is used once: a per-person lock in a process, compare-and-swap on the sealed tokens across processes. A refused refresh first looks for tokens another replica just renewed.
-- **No secret escapes.** Tokens, verifier, client secret and code are in no error, log or `Debug`. Such a type prints `[redacted]` and wipes on drop (not the HTTP client's and JSON parser's own buffers).
+- **No secret escapes.** Tokens, verifier, client secret and code appear in no error, log or `Debug`. Such a type prints `[redacted]` and wipes on drop (not the HTTP client's and JSON parser's own buffers).

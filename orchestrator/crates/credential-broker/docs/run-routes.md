@@ -1,6 +1,6 @@
 # Run leases: the routes
 
-The orchestrator binds a run when it knows the run's id. The injector leases the run's model credential for at most 30 s, on the broker's **internal listener only**. `src/run_leases.rs` is the port implementation (`RunLeases`). `src/routes.rs` the HTTP surface. The routes have no entry in `orchestrator/schema`.
+The orchestrator binds a run when it knows the run's id. The injector leases the run's model credential for at most 30 s, on the broker's **internal listener only**. `src/run_leases.rs` is the port implementation (`RunLeases`). `src/routes.rs` is the HTTP surface. The routes have no entry in `orchestrator/schema`.
 
 | Route | Caller | Answer |
 |---|---|---|

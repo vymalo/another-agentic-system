@@ -2,12 +2,17 @@
 
 ## `testing`
 
-`orch_rpc::testing::Client` has the shape of `reqwest::Client`. It sends the calls of the old REST and AG-UI routes as the procedure calls that replaced them. It reads this crate's table the other way round. Answers as the old route did. A success is `200` with an absent member left out, an error is a Problem, a stream is the SSE the AG-UI route sent. A path that is no procedure's is sent as it is. An upload goes as CBOR. A file comes back as `200` with the bytes and the head's headers, or `302` with `Location`.
+`orch_rpc::testing::Client` has the shape of `reqwest::Client`. It sends the calls of the old REST and AG-UI routes as the procedure calls that replaced them. It reads this crate's table the other way round. It answers as the old route did. A success is `200` with an absent member left out. An error is a Problem. A stream is the SSE the AG-UI route sent. A path that is no procedure's is sent as it is. An upload goes as CBOR. A file comes back as `200` with the bytes and the head's headers, or as `302` with `Location`.
 
 The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words and prove their behaviour through `/rpc`. It is never enabled in a build.
 
 ## Tests
 
-`cargo test -p orch-rpc` runs `tests/forward.rs` with a fake handler behind the routers: arguments become path, query, headers and body. Each status maps. A stream shows its first frame before the body ends and reads a frame cut into single bytes. A refusal before a stream. A call with no identity is refused. JSON and CBOR answer the same value. The route and error mapping unit tests run too.
+`cargo test -p orch-rpc` runs `tests/forward.rs` with a fake handler behind the routers.
+
+- Arguments become the path, query, headers and body, and each status maps.
+- A stream shows its first frame before the body ends, and reads a frame cut into single bytes.
+- A refusal before a stream, and a call with no identity, are refused.
+- JSON and CBOR answer the same value.
 
 `tests/stack_headroom.rs` runs a call whose handler uses 700 KiB of stack on a 1.25 MiB thread. A forwarder that stacked the handler on the dispatcher aborts there, not in production. Do not raise that stack.

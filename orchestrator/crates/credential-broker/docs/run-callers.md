@@ -2,7 +2,7 @@
 
 ## `SharedTokens`
 
-Today's `RunCallerAuth`. One bearer token each for the orchestrator, the injector (`with_injector`, `server.internal.injector`), the meter (`with_meter`) and each agent, compared by SHA-256 digest in constant time (`subtle`). The meter's token reads an account and nothing else. The injector's reads a lease and nothing else. S9 replaces it with a TokenReview or mTLS (ADR 0084 decision 5). The routes do not change.
+`SharedTokens` is today's `RunCallerAuth`. It holds one bearer token each for the orchestrator, the injector (`with_injector`, `server.internal.injector`), the meter (`with_meter`) and each agent. Tokens are compared by SHA-256 digest in constant time (`subtle`). The meter's token reads an account and nothing else. The injector's reads a lease and nothing else. S9 replaces it with a TokenReview or mTLS (ADR 0084 decision 5). The routes do not change.
 
 ## Account tombstones (ADR 0108)
 
