@@ -746,6 +746,33 @@ impl Checker<'_> {
             self.cloud_agents(cfg, section);
         }
 
+        if let Some(section) = &cfg.marketplace {
+            let mut seen = std::collections::BTreeSet::new();
+            for (i, skill) in section.skills.iter().enumerate() {
+                let at = format!("marketplace.skills[{i}]");
+                let id = skill.id.as_str();
+                let plain = !id.is_empty()
+                    && id.len() <= 64
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                    && !id.starts_with('-')
+                    && !id.ends_with('-')
+                    && !id.contains("--");
+                if !plain {
+                    self.invalid(
+                        format!("{at}.id"),
+                        "1 to 64 of a-z, 0-9 and `-`, not opening or closing with `-`, no `--`",
+                    );
+                } else if !seen.insert(id) {
+                    self.invalid(format!("{at}.id"), "is listed twice");
+                }
+                if skill.path.trim().is_empty() {
+                    self.invalid(format!("{at}.path"), "names a folder");
+                }
+            }
+        }
+
         if let Some(section) = &cfg.dac_plane_provisioner {
             if !reads_sub(&cfg.auth) {
                 self.invalid(

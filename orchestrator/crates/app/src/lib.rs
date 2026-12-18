@@ -19,6 +19,7 @@ mod prompts;
 mod provisioning;
 pub mod reader;
 mod schedules;
+mod skill_marketplace;
 pub use schedules::ScheduleStats;
 mod share_link;
 mod sharing;
@@ -129,6 +130,10 @@ pub use share_link::{
 pub use sharing::{
     DEFAULT_RECHECK, PublicView, ShareAction, ShareView, SharingError, SharingMode,
     SharingSettings, SharingStats,
+};
+pub use skill_marketplace::{
+    DEFAULT_SKILL_MARKETPLACE_PAGE, MAX_SKILL_MARKETPLACE_PAGE, SkillMarketplace,
+    SkillMarketplaceError, SkillMarketplaceItem, SkillMarketplacePage,
 };
 pub use tasks::{
     DEFAULT_LANGUAGES, PublicConfig, TaskSettings, TranscriptionSettings, UiHistory, UiSettings,

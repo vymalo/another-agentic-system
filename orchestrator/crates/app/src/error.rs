@@ -645,6 +645,8 @@ mod tests {
             }),
             AppError::CloudAgent(CloudAgentRefusal::Busy),
             AppError::CloudAgent(CloudAgentRefusal::NotFound),
+            AppError::CloudAgent(CloudAgentRefusal::MarketplaceOff),
+            AppError::CloudAgent(CloudAgentRefusal::MarketplaceItemNotFound),
             AppError::CloudAgent(CloudAgentRefusal::Unavailable),
             AppError::CloudAgent(CloudAgentRefusal::PlatformRefused),
             AppError::Prompt(PromptRefusal::NotFound),

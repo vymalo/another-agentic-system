@@ -1702,6 +1702,7 @@ fn project(
         limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
+        marketplace: valid.config.marketplace.clone(),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
