@@ -11,4 +11,4 @@ The guard runs first and writes nothing. Every refusal is an RFC 9457 problem.
 
 Then the handler runs on the verified bytes only (it refuses if it finds none, so a route cannot be mounted without its guard). The body is `{version: 1, repository, sha, branch?, name, conclusion, url?, summary?}` with one of eight conclusions and a name of at most 256 bytes (400). `App::receive("generic", <key>, CiReport)` stores the report and answers **202**: received, not applied.
 
-The key is the SHA-256 (hex) of the signed string, so a repeat of the same timestamp and body is stored once (the first wins) whatever delivery id it carries.
+The key is the SHA-256 (hex) of the signed string. So a repeat of the same timestamp and body is stored once (the first wins) whatever delivery id it carries.

@@ -1,6 +1,6 @@
 # orch-pg-migrate
 
-Applies a crate's Postgres migrations on `tokio-postgres` and continues the history sqlx kept, so the orchestrator can leave `sqlx` (ADR 0076, E1) without a migration step: a database sqlx migrated is a no-op here, and a process of the build before (still on sqlx) and one of this build never migrate at once.
+Applies a crate's Postgres migrations on `tokio-postgres` and continues the history sqlx kept. So the orchestrator can leave `sqlx` (ADR 0076, E1) without a migration step. A database sqlx migrated is a no-op here. A process of the build before (still on sqlx) and one of this build never migrate at once.
 
 ```rust
 let migrator = orch_pg_migrate::Migrator::new(
@@ -16,7 +16,7 @@ migrator.run(&mut client).await?; // a tokio_postgres::Client to the database it
 migrator.check_directory(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations"))).unwrap();
 ```
 
-`MigrateError`: `FileName`, `TableName`, `DuplicateVersion` (a crate's mistake); `ServerTooOld`; the three refusals (`Dirty`, `VersionMissing`, `VersionMismatch`); `Execute { version, source }` when a migration's SQL fails (its transaction rolled back); `Database` for the connection, lock or a bookkeeping statement.
+`MigrateError`: `FileName`, `TableName`, `DuplicateVersion` (a crate's mistake). `ServerTooOld`. The three refusals (`Dirty`, `VersionMissing`, `VersionMismatch`). `Execute { version, source }` when a migration's SQL fails (its transaction rolled back). `Database` for the connection, lock or a bookkeeping statement.
 
 - [What it keeps from sqlx 0.9](docs/sqlx.md)
 - [The floor: PostgreSQL 18](docs/floor.md)

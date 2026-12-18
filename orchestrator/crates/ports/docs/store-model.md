@@ -3,7 +3,7 @@
 **`ThreadStore`**
 
 - `user_messages(thread, after, limit)` returns the `user_message` events after `after`, oldest first (`App::person_said`). Provided (pages `list_events`); stores override it on the `(thread_id, kind, seq)` index.
-- Inbox sweep (ADR 0094), **required**: `delete_finished_inbox(before, limit)` deletes `applied`, `expired` or `dead` rows last changed before the cut; `delete_idle_watches(before, limit)` deletes watches of a thread with no live job that was idle before it. Both return a count; safe to repeat and on several replicas. `InboxItem` has a new field `updated_at`.
+- Inbox sweep (ADR 0094), **required**: `delete_finished_inbox(before, limit)` deletes `applied`, `expired` or `dead` rows last changed before the cut. `delete_idle_watches(before, limit)` deletes watches of a thread with no live job that was idle before it. Both return a count. Safe to repeat and on several replicas. `InboxItem` has a new field `updated_at`.
 - `enqueue_outbox` writes rows without touching the thread.
 
 Models: [`ChatModel`](model.md).

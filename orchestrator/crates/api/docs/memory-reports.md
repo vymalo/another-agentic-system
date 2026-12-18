@@ -8,4 +8,4 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 
 ## Answer reports: `src/answer_reports.rs`
 
-`reportAnswer` (`POST /api/answer-reports`): 201 `{id}` with `thread.read`; 404 for a cloud thread not the caller's; 422 for a note over 500 characters, missing or oversized text, unknown `home` or `kind`, or a thread id that does not match the home. [Page](../../../../docs/api/answer-reports.md).
+`reportAnswer` (`POST /api/answer-reports`): 201 `{id}` with `thread.read`. 404 for a cloud thread not the caller's. 422 for a note over 500 characters, missing or oversized text, unknown `home` or `kind`, or a thread id that does not match the home. [Page](../../../../docs/api/answer-reports.md).

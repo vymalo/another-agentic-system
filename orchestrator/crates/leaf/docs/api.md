@@ -2,7 +2,7 @@
 
 | Item | What |
 |---|---|
-| `LeafConfig` | where the leaf comes from: `None` (default), `Issuer { url, audience, token_path }` or `Files { chain, key }`; built by the binary from `leaf` ([reference](../../../docs/api/config/agents.md#leaf)) |
+| `LeafConfig` | where the leaf comes from: `None` (default), `Issuer { url, audience, token_path }` or `Files { chain, key }`; built by the binary from `leaf` ([reference](../../../../docs/api/config/agents.md#leaf)) |
 | `Signing::start(&LeafConfig)` | asks the source at once, then at two thirds of each leaf's life with a new key and a backoff after failure, while the runtime lives. `None` for `LeafConfig::None`. Needs a tokio runtime |
 | `Signing::ready()` | true while a leaf is held and has not ended; the binary's `/readyz` follows it (`App::set_leaf_probe`) |
 | `Signing::signer()` | a `CallSigner` over the current leaf; `LeafError::NoLeaf` before the first, `LeafError::Expired` after the last ended |

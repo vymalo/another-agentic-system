@@ -8,4 +8,4 @@ An older replica:
 - answers a follow-up on a finished thread with 409;
 - writes `threads.job` without `job.number`, so job 2's ids repeat.
 
-Either stop the old replicas before traffic reaches the new one, or upgrade in two steps: first a build that only reads the new shapes, then the release that writes them.
+Either stop the old replicas before traffic reaches the new one, or upgrade in two steps. First a build that only reads the new shapes, then the release that writes them.

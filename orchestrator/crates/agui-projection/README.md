@@ -1,6 +1,6 @@
 # orch-agui-projection
 
-The AG-UI view of the event log, as pure functions: a fold from orchestrator events to AG-UI frames, and the translation of a `RunAgentInput` to core inputs. No `async`, no I/O, so the compiler enforces that the projection stays a function of the log. No features, no environment variables.
+The AG-UI view of the event log, as pure functions. A fold from orchestrator events to AG-UI frames, and the translation of a `RunAgentInput` to core inputs. No `async`, no I/O, so the compiler enforces that the projection stays a function of the log. No features, no environment variables.
 
 The normative mapping is [`docs/api/agui.md`](../../../docs/api/agui.md) ([ADR 0012](../../../docs/architecture/09-architecture-decisions.md)): the event log is the only source of truth ([ADR 0001](../../../docs/architecture/09-architecture-decisions.md)) and AG-UI is a view of it. Protocols are closed enums ([ADR 0004](../../../docs/architecture/09-architecture-decisions.md)), so frames are the typed events of [`orch-agui-proto`](../agui-proto/README.md).
 

@@ -6,6 +6,6 @@
 - the form sent (account beside `name`, `owner`, `suspend`, on create, suspend and resume); a configured form with an `account` is refused at build;
 - the account is in no error (`Display`, `Debug`, cause chain) even when the stand-in quotes the request back;
 - a wait that times out; an unreachable platform;
-- states: `Blocked` for a store not ready is waited for; `NameConflict` and `CNPGNotInstalled` are refused at once; look-alike conditions and `ConfigInvalid` are waited for (`NotReady { last: Blocked }`); `Degraded` is waited for, and stays `NotReady { last: Degraded }`.
+- states: `Blocked` for a store not ready is waited for. `NameConflict` and `CNPGNotInstalled` are refused at once. Look-alike conditions and `ConfigInvalid` are waited for (`NotReady { last: Blocked }`). `Degraded` is waited for, and stays `NotReady { last: Degraded }`.
 
 More: [cloud agents, mTLS](tests-more.md).

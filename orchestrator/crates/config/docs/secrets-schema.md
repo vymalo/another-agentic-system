@@ -2,7 +2,7 @@
 
 ## Secrets
 
-`SecretRef` is `{ env: NAME }` or `{ file: PATH }` and nothing else; the file holds nothing more. `validate` resolves them through `Resolve`. An unset or blank variable, or a file that cannot be read, is empty or is over 64 KiB, is an error naming the key and the variable or path. A `{ file }` loses one trailing newline.
+`SecretRef` is `{ env: NAME }` or `{ file: PATH }` and nothing else. The file holds nothing more. `validate` resolves them through `Resolve`. An unset or blank variable is an error. So is a file that cannot be read, is empty or is over 64 KiB. The error names the key and the variable or path. A `{ file }` loses one trailing newline.
 
 A resolved `Secret` keeps its reference beside its value, and every `Debug` of it, of `Secrets` and of `Validated` prints the reference. The webhook secrets of a role that serves no routes are not resolved.
 

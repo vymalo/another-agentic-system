@@ -1,6 +1,6 @@
 # orch-chat-kit
 
-The chat contract of an application client ([`docs/api/agui.md`](../../../docs/api/agui.md), "Chat contract of an application client") as an executable conformance kit: one trait over a chat home, four cases, and a macro that writes one test per case.
+The chat contract of an application client ([`docs/api/agui.md`](../../../docs/api/agui.md), "Chat contract of an application client") as an executable conformance kit. One trait over a chat home, four cases, and a macro that writes one test per case.
 
 `publish = false`. The kit names no transport or adapter: a consuming crate implements `ChatHome` for its own home and runs `chat_conformance!`. The two reference implementations are [`orch-embed`](../embed/README.md) (in process, SQLite) and the HTTP home over [`orch-surface-agui`](../surface-agui/README.md) and [`orch-api`](../api/README.md), each in a `tests/chat_kit.rs`.
 

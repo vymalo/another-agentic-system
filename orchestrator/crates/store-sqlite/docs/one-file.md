@@ -1,8 +1,8 @@
 # One file, one process
 
-`open` takes an exclusive `flock` on `<path>.lock` (named after the file's real path, so a symlink and its target share it) and refuses a second process with `StoreError::Refused("already_open")`. The OS releases the lock when the process exits, `SIGKILL` included. A `:memory:` database is not offered: it has no lock and no WAL.
+`open` takes an exclusive `flock` on `<path>.lock`, named after the file's real path so a symlink and its target share it. It refuses a second process with `StoreError::Refused("already_open")`. The OS releases the lock when the process exits, `SIGKILL` included. A `:memory:` database is not offered. It has no lock and no WAL.
 
-The file opens in WAL with `foreign_keys=ON`, a five-second busy timeout and `synchronous=NORMAL`: an application crash loses nothing, a power loss may lose the last transactions.
+The file opens in WAL with `foreign_keys=ON`, a five-second busy timeout and `synchronous=NORMAL`. An application crash loses nothing, a power loss may lose the last transactions.
 
 ## Concurrency
 

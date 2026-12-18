@@ -1,6 +1,6 @@
 # orch-surface-webhook
 
-The webhook surfaces: CI systems report the result of a check on a pushed commit, signed, and the report becomes an inbox row a worker applies to the job that pushed it ([ADR 0017](../../../docs/architecture/09-architecture-decisions.md); wire contract [`docs/api/webhooks.md`](../../../docs/api/webhooks.md)).
+The webhook surfaces. CI systems report the result of a check on a pushed commit, signed. The report becomes an inbox row a worker applies to the job that pushed it ([ADR 0017](../../../docs/architecture/09-architecture-decisions.md); wire contract [`docs/api/webhooks.md`](../../../docs/api/webhooks.md)).
 
 Built: `POST /webhooks/ci` (`ORCH_SURFACES` name `webhook-generic`) and `POST /webhooks/github` (`webhook-github`).
 

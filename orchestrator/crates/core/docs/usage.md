@@ -12,5 +12,5 @@
 
 - `UsageRow` and `UsageChange` gain `day` (UTC day of the latest event that changed the row) and `kind`.
 - `UsageKind` is closed: `agent`, `sub_agent`, `asked_agent`, `title`, `description`, `embedding`, `memory_refinement`, `speech`. Nothing yet writes `sub_agent`, `embedding`, `memory_refinement` or `speech`.
-- `usage_change` gives `asked_agent` to an event whose `path` starts with `ask-`, the named kind to a small job's total (`ModelUsageTotalData.kind`, `UsageKind::is_small_job`), and `agent` to all others.
+- `usage_change` gives `asked_agent` to an event whose `path` starts with `ask-`, the named kind to a small job's total (`ModelUsageTotalData.kind`, `UsageKind::is_small_job`). `agent` to all others.
 - `UsageBreakdown::of(month, by, rows, limit)` cuts a month by `UsageBy` (`day`, `kind`, `conversation`, `agent`) into `UsageGroup`s. Every cut adds up to `UsageMonthTotals::of`.

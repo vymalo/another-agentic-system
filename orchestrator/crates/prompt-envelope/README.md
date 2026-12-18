@@ -1,6 +1,6 @@
 # orch-prompt-envelope
 
-The person's prompt envelope, as the orchestrator checks and forwards it ([ADR 0087](../../../docs/architecture/09-architecture-decisions.md), the owner's decision of 2026-12-03). A signing client's device signs each prompt: a `COSE_Sign1` whose payload is `p = SHA-256(CBOR[agent, content_sha256, msg, props_sha256, thread])`. The orchestrator signs nothing and does no cryptography: it checks the envelope's shape and `iat`, recomputes `p` from the request as it arrived, and forwards the envelope with the preimage of `p` (the binding). The model gateway's verifier does the rest.
+The person's prompt envelope, as the orchestrator checks and forwards it ([ADR 0087](../../../docs/architecture/09-architecture-decisions.md), the owner's decision of 2026-12-03). A signing client's device signs each prompt. A `COSE_Sign1` whose payload is `p = SHA-256(CBOR[agent, content_sha256, msg, props_sha256, thread])`. The orchestrator signs nothing and does no cryptography. It checks the envelope's shape and `iat`, recomputes `p` from the request as it arrived. Forwards the envelope with the preimage of `p` (the binding). The model gateway's verifier does the rest.
 
 **Pure**: no I/O, no async, no clock (the caller gives `now`). **It never verifies a signature.**
 

@@ -1,6 +1,6 @@
 # orch-core
 
-The pure core of the orchestrator: the contract types of the chat API, the job ledger, the verification gate, and `transition`, the one function that decides what happens next. No async, no I/O, no protocol dependencies. No features or environment (`regex` serves the redaction filter).
+The pure core of the orchestrator. The contract types of the chat API, the job ledger, the verification gate, and `transition`, the one function that decides what happens next. No async, no I/O, no protocol dependencies. No features or environment (`regex` serves the redaction filter).
 
 ![core is the innermost crate: core, ports, app, api](docs/layers.svg)
 

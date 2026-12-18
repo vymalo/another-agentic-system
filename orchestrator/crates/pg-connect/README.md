@@ -1,6 +1,6 @@
 # orch-pg-connect
 
-Connects to Postgres on `tokio-postgres` as the orchestrator's crates connected through sqlx 0.9, so moving a crate off sqlx (ADR 0076, E1) changes no deployment's connection string: the same URL means the same server, TLS and certificate checks.
+Connects to Postgres on `tokio-postgres` as the orchestrator's crates connected through sqlx 0.9. So moving a crate off sqlx (ADR 0076, E1) changes no deployment's connection string. The same URL means the same server, TLS and certificate checks.
 
 ```rust
 let options: orch_pg_connect::PgOptions = database_url.parse()?;

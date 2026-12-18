@@ -1,12 +1,12 @@
 # orch-log-filter
 
-The log filter of the orchestrator's processes: what `RUST_LOG` means, in one place, so the binary and the tests that search the logs for a secret use the same function.
+The log filter of the orchestrator's processes. What `RUST_LOG` means, in one place, so the binary and the tests that search the logs for a secret use the same function.
 
 ```rust
 let filter = orch_log_filter::env_filter(std::env::var("RUST_LOG").ok().as_deref());
 ```
 
-`rmcp`, the MCP library, logs what it sees, and a server a person typed can make it say what it likes. At `info` it logs the server's own `instructions` (which can echo the `Authorization` it was sent); at `warn` and `error` the URL of a failed request (a person's URL can hold a secret in its path) and any message the server sends; at `debug` and `trace` everything. The orchestrator's own lines (`orch_tools_mcp`, `orch_surface_thread_tools`) say what happened with no URL and no word the server chose, so the library's are off:
+`rmcp`, the MCP library, logs what it sees. A server a person typed can make it say what it likes. At `info` it logs the server's own `instructions` (which can echo the `Authorization` it was sent). At `warn` and `error` it logs the URL of a failed request and any message the server sends. A person's URL can hold a secret in its path. At `debug` and `trace` everything. The orchestrator's own lines (`orch_tools_mcp`, `orch_surface_thread_tools`) say what happened with no URL and no word the server chose. So the library's are off:
 
 | `RUST_LOG` | The filter |
 |---|---|

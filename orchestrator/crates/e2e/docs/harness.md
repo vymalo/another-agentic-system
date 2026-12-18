@@ -12,4 +12,4 @@
 
 `Node` is an application instance without HTTP or a dispatcher. It can run an `InboxWorker` and play a surface or the agent.
 
-A test that kills an instance calls `TestInstance::crash`, then `World::lapse_leases(owner)`, which lapses the dead owner's claims by hand so another instance takes them over at once. A lease is 60 s, so a scenario's log is that of an undisturbed run, whatever the machine does.
+A test that kills an instance calls `TestInstance::crash`. Then `World::lapse_leases(owner)`, which lapses the dead owner's claims by hand so another instance takes them over at once. A lease is 60 s, so a scenario's log is that of an undisturbed run, whatever the machine does.

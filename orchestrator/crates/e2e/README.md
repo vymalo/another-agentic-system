@@ -1,6 +1,6 @@
 # orch-e2e
 
-End-to-end tests only: the AG-UI routes, the resource API, the dispatcher and the A2A adapter against an in-process fake A2A agent over real HTTP, on the in-memory store and on Postgres. The library is empty; everything is under `tests/`. No Cargo features.
+End-to-end tests only. They cover the AG-UI routes, the resource API, the dispatcher and the A2A adapter. They run against an in-process fake A2A agent over real HTTP, on the in-memory store and on Postgres. The library is empty. Everything is under `tests/`. No Cargo features.
 
 The integration layer above all other crates ([`orch-api`](../api/README.md), [`orch-app`](../app/README.md), [`orch-agent-a2a`](../agent-a2a/README.md), [`orch-agent-adam`](../agent-adam/README.md), [`orch-store-postgres`](../store-postgres/README.md), [`orch-testsupport`](../testsupport/README.md)), all dev-dependencies. It defines no port or API (`publish = false`).
 

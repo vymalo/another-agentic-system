@@ -1,8 +1,8 @@
 # What is chosen here
 
 - `Urgency` is `high` for `needs_you`, `normal` otherwise.
-- The `Topic` is 24 octets of an HKDF output over the thread and class, keyed with the device's authentication secret, so a push service cannot read a thread from it or link two devices.
-- The plaintext is padded to a multiple of 256 octets (RFC 8188 allows it after the delimiter), so its length does not tell `needs_you` from `done`.
+- The `Topic` is 24 octets of an HKDF output over the thread and class, keyed with the device's authentication secret. So a push service cannot read a thread from it or link two devices.
+- The plaintext is padded to a multiple of 256 octets (RFC 8188 allows it after the delimiter). So its length does not tell `needs_you` from `done`.
 - A VAPID token lives 12 hours (RFC 8292 allows 24).
 
 ## Dependencies

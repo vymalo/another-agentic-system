@@ -8,4 +8,4 @@
 - It deliberately skips the egress guard: the broker is ours, on the cluster's internal listener, named by configuration. The address must be an `http(s)` URL with a host and no query, fragment or user information (`BuildError::BrokerUrl`).
 - With no broker, `NoRunBindings` accepts every call and does nothing.
 
-**The dispatcher calls it.** `orch-app`'s `Dispatcher` binds a run when its stream first names the A2A task id (person, agent, no model endpoint, `expiresAt` 24 h, the cap) and unbinds, idempotently, once the thread is `done`, `failed` or `cancelled`. The binary builds the client when `RUN_BINDING_URL` is set (`RUN_BINDING_TOKEN`, `RUN_BINDING_TIMEOUT_SECS`).
+**The dispatcher calls it.** `orch-app`'s `Dispatcher` binds a run when its stream first names the A2A task id (person, agent, no model endpoint, `expiresAt` 24 h, the cap). It unbinds, idempotently, once the thread is `done`, `failed` or `cancelled`. The binary builds the client when `RUN_BINDING_URL` is set (`RUN_BINDING_TOKEN`, `RUN_BINDING_TIMEOUT_SECS`).

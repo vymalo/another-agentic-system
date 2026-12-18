@@ -6,7 +6,7 @@ The live card must list the URI and the message must carry a `SignedPrompt`. The
 
 ## `identity/v1` (ADR 0064)
 
-The adapter signs an assertion for each message of the person's thread when three things hold: the live card lists the exact URI with well-formed params; `A2aConfig.identity` holds an `IdentityIssuer`; the request carries an `IdentityGrant`. It then activates the URI and writes `{assertion, expiresAt}` under it in the metadata.
+The adapter signs an assertion for each message of the person's thread when three things hold. The live card lists the exact URI with well-formed params. `A2aConfig.identity` holds an `IdentityIssuer`. The request carries an `IdentityGrant`. It then activates the URI and writes `{assertion, expiresAt}` under it in the metadata.
 
 - A card that lists it badly, or with an unknown claim, is treated as not listing it.
 - With `required: true`, a message that cannot carry the assertion is `AgentError::NotSent`; without it the message goes plain and a warning is logged.

@@ -1,6 +1,6 @@
 # SQLSTATEs: `sqlstate`
 
-What a server's error says to do: one table for both PostgreSQL adapters (`orch-store-postgres` and `orch-secrets-pg` each build their port's error from it; ADR 0107 decision 5).
+What a server's error says to do. One table for both PostgreSQL adapters (`orch-store-postgres` and `orch-secrets-pg` each build their port's error from it; ADR 0107 decision 5).
 
 | `sqlstate::class(code)` | Codes |
 |---|---|

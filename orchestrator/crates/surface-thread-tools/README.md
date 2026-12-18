@@ -1,6 +1,6 @@
 # orch-surface-thread-tools
 
-The thread-tools surface ([`thread-tools/v1`](../../../docs/api/thread-tools-v1.md)): one MCP endpoint per thread at `/thread-tools/{threadId}/mcp`, for the agent working on that thread. An agent whose card lists the extension receives `{url, token, expiresAt}` in the metadata of the A2A message and calls the endpoint with the token as a bearer.
+The thread-tools surface ([`thread-tools/v1`](../../../docs/api/thread-tools-v1.md)). One MCP endpoint per thread at `/thread-tools/{threadId}/mcp`, for the agent working on that thread. An agent whose card lists the extension receives `{url, token, expiresAt}` in the metadata of the A2A message. It calls the endpoint with the token as a bearer.
 
 Serves `get_ui_catalog` (the refetch seam of [ADR 0023](../../../docs/architecture/09-architecture-decisions.md)) and `turn_output` (the agent announces its answer for the turn, [ADR 0031](../../../docs/architecture/09-architecture-decisions.md)). Others arrive through the provider seam: the relay of attached MCP servers (slice 8), `ask_agent` (slice 10), `request_upload`, `checkpoint`, `read_thread`: [providers](docs/providers.md).
 

@@ -6,10 +6,10 @@
 <g fill="none" stroke="#888" stroke-width="1.5" marker-end="url(#a)">
 <path d="M100,37 H158"/><path d="M250,37 H308"/><path d="M400,30 H458"/><path d="M458,46 H402"/>
 <path d="M205,54 V98"/><path d="M250,60 L310,100"/><path d="M355,100 V56"/><path d="M510,54 V98"/>
-<path d="M460,125 H80 V56"/></g>
-<g fill="currentColor" text-anchor="middle">
+<path d="M510,134 V165 H55 V56"/></g>
+<g fill="#888" text-anchor="middle">
 <text x="55" y="42">Absent</text><text x="205" y="42">Saving</text><text x="355" y="42">Ready</text><text x="510" y="42">Suspended</text>
 <text x="205" y="122">Blocked</text><text x="355" y="122">Degraded</text><text x="510" y="122">Deleting</text></g>
-<g fill="currentColor" font-size="10" text-anchor="middle"><text x="130" y="30">create</text><text x="279" y="30">ready</text><text x="430" y="24">suspend</text><text x="430" y="62">resume</text><text x="300" y="148">delete: Ready or Suspended, then Deleting, then Absent</text>
-<text x="105" y="170">Blocked with NameConflict or CNPGNotInstalled: refused at once. Blocked clears when its store is ready.</text></g>
+<g fill="#888" font-size="10" text-anchor="middle"><text x="130" y="30">create</text><text x="279" y="30">ready</text><text x="430" y="24">suspend</text><text x="430" y="62">resume</text><text x="300" y="158">delete: from Ready or Suspended, then Deleting, then Absent</text>
+<text x="290" y="190">Blocked with NameConflict or CNPGNotInstalled is refused at once; otherwise it clears when its store is ready.</text></g>
 </svg>

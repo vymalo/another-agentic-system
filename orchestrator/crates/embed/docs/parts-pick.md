@@ -16,6 +16,6 @@ embed.create_thread_with_parts(thread, &agent, "read this", vec![file_part(&file
 | `store_file(thread, filename, media_type, bytes)`, `read_file`, `delete_file(thread, sha256)` | a person's own files; `file_part(&PersonFile)` names one |
 | `create_thread_with_parts`, `post_message_with_parts`, `post_message_with_id_and_parts` | the same calls with typed parts |
 
-The store keeps a file under its thread's id, so take the id first, store, then send. `App` checks the parts before writing: limits, and that each file is the person's own for this thread (another thread's file and a nonexistent one give the same `AppError::Unprocessable`). With no file store (`NoPersonFiles`) `App` refuses a file (`AppError::Attachment`) and takes data parts. Tests: `tests/parts.rs`.
+The store keeps a file under its thread's id, so take the id first, store, then send. `App` checks the parts before writing. Limits, and that each file is the person's own for this thread (another thread's file and a nonexistent one give the same `AppError::Unprocessable`). With no file store (`NoPersonFiles`) `App` refuses a file (`AppError::Attachment`) and takes data parts. Tests. `tests/parts.rs`.
 
 Next: [The model pick (ADR 0086)](pick.md).

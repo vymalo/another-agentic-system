@@ -2,7 +2,7 @@
 
 ## The 402 capability
 
-The 402 is the application's rule, not the orchestrator's. A home with an application-level limit (a BFF in front of the HTTP API, or an embed home with an `Admission`) reports `LimitRule::Enforced` and is held to the event. The orchestrator's HTTP API has no such limit, so its home reports `NotApplicable`: its own over-quota refusal is `403 allowance_spent`, and `vymalo.limit_reached` is the application's ([`agui.md`](../../../../docs/api/agui.md)). That is a capability of the home, not a gap in the kit.
+The 402 is the application's rule, not the orchestrator's. A home with an application-level limit reports `LimitRule::Enforced` and is held to the event. Examples: a BFF in front of the HTTP API, or an embed home with an `Admission`. The orchestrator's HTTP API has no such limit. So its home reports `NotApplicable`. Its own over-quota refusal is `403 allowance_spent`. `vymalo.limit_reached` is the application's ([`agui.md`](../../../../docs/api/agui.md)). That is a capability of the home, not a gap in the kit.
 
 ## Deliberately broken homes
 

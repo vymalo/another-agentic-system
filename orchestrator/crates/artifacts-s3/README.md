@@ -1,6 +1,6 @@
 # orch-artifacts-s3
 
-`ArtifactStore` over an S3 bucket: AWS S3 or any server speaking its API (MinIO, Ceph, Cloudflare R2). The production store. An adapter of the `ArtifactStore` port in [`orch-ports`](../ports/README.md) ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md), [ADR 0009](../../../docs/architecture/09-architecture-decisions.md)): the files an agent hands over are kept by the hash of their content and the event log keeps only the reference. For development and one node use [`orch-artifacts-fs`](../artifacts-fs/README.md).
+`ArtifactStore` over an S3 bucket. AWS S3 or any server speaking its API (MinIO, Ceph, Cloudflare R2). The production store. An adapter of the `ArtifactStore` port in [`orch-ports`](../ports/README.md) ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md), [ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). The files an agent hands over are kept by the hash of their content and the event log keeps only the reference. For development and one node use [`orch-artifacts-fs`](../artifacts-fs/README.md).
 
 A thin layer over the S3 backend of [`object_store`](https://crates.io/crates/object_store) 0.14.2 (Apache Arrow's; verified 2026-10-02). Only the [binary](../../bin/orchestrator/README.md) depends on it, behind feature `artifacts-s3` (default on), and builds it from `artifacts.s3.*` when `artifacts.store` is `s3`.
 

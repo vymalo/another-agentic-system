@@ -6,7 +6,7 @@ AES-256-GCM (RustCrypto `aes-gcm` 0.11.1, `Apache-2.0 OR MIT`, `rust-version` 1.
 aad = v (1 byte) ‖ len(owner) ‖ owner ‖ len(server) ‖ server ‖ version ‖ len(kid) ‖ kid
 ```
 
-Every `len` and the `version` are eight bytes, big-endian. The lengths make the encoding unambiguous; `v` binds the format and `kid` the key. A row copied to another owner or server (or from a credential to its pending flow), given another version, or with its `kid` edited (even to a key of the same bytes) does not open: `Corrupt`. The vault's aad has a `vault` domain in front, so a row copied between `vault_secrets` and `user_secrets` does not open either.
+Every `len` and the `version` are eight bytes, big-endian. The lengths make the encoding unambiguous. `v` binds the format and `kid` the key. A row does not open if it is copied to another owner or server, or from a credential to its pending flow. It does not open if it is given another version. It also fails if its `kid` is edited, even to a key of the same bytes. `Corrupt`. The vault's aad has a `vault` domain in front. So a row copied between `vault_secrets` and `user_secrets` does not open either.
 
 Tests pin both: `the_associated_data_is_pinned_byte_for_byte`, and `a_seal_is_what_openssl_makes_of_the_same_key_nonce_and_associated_data` (vectors from OpenSSL 3.0.13 via Python `cryptography` 49.0.0 with a separate aad encoder). Changing either makes every stored secret unreadable, so it would be a migration.
 

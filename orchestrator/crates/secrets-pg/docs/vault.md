@@ -1,6 +1,6 @@
 # The vault (ADR 0083)
 
-`PgVault` is the `VaultStore` of the same database and keyring, and this crate is its only implementer. It is a port of its own because a named secret is not a tool server's credential: a write adds a version, and earlier versions stay readable. The binary wires nothing yet; the routes and the `SecretGenerate` and `SecretCollect` components are other work. `PgSecretStore::vault()` gives one over a store's pool on the wall clock; `PgVault::new(store, clock)` takes the `Clock` the 24-hour grace runs on. `migrate()` creates its table.
+`PgVault` is the `VaultStore` of the same database and keyring, and this crate is its only implementer. It is a port of its own because a named secret is not a tool server's credential. A write adds a version, and earlier versions stay readable. The binary wires nothing yet. The routes and the `SecretGenerate` and `SecretCollect` components are other work. `PgSecretStore::vault()` gives one over a store's pool on the wall clock. `PgVault::new(store, clock)` takes the `Clock` the 24-hour grace runs on. `migrate()` creates its table.
 
 `migrations/0002_vault_secrets.sql`, one row per `(owner, name, version)`:
 

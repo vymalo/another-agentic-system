@@ -7,6 +7,6 @@ Part of the [`orch-app` README](README.md). Contract: [kill-switch](../../../doc
 - A person with a standing block gets 403 `person_blocked`, unless their roles hold `admin`. A store that cannot answer is 503 (fail closed). `block_person`, `unblock_person` and `list_blocks` need `admin`.
 - A fork is refused whether or not it starts an agent, because it makes a thread. Cancelling a run is not refused.
 - `erase_account` runs `check_block` after the account and confirmation checks, before it revokes anything: 403 `person_blocked`. `erase_blocks_of` runs in the erasure that follows a lift.
-- `block_person` also stops what runs: `stop_jobs_of` sends `Input::Cancel` through `apply` for each queued, working or verifying thread of the person (archived and child threads count), as their own Stop does. It runs on the `already_blocked` repeat too, so a half-done sweep can finish.
+- `block_person` also stops what runs. `stop_jobs_of` sends `Input::Cancel` through `apply` for each queued, working or verifying thread of the person (archived and child threads count), as their own Stop does. It runs on the `already_blocked` repeat too, so a half-done sweep can finish.
 
 Tests: `tests/blocks.rs` (the stop of jobs, schedules, erasure, the admin exemption). Schedules: [kill switch and schedules](kill-switch-schedules.md).

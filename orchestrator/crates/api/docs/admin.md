@@ -4,7 +4,7 @@ Procedures; handlers unmounted; every answer `no-store`; nothing logged from bod
 
 ## Sign-up gate: `src/signup.rs`, `tests/signup.rs`
 
-`createInvitation`, `listInvitations`, `revokeInvitation` (all need `admin`) and `redeemInvitation`. The token is in the answer of `createInvitation` only. Codes: `signup_disabled` 404; `signup_closed` 403 (from the gate when a person starts a run); `invitation_invalid` 403; `too_many_invitations` 409; `signup_unavailable` 503; from the operator's hook `signup_denied` 403 and `signup_hook_unavailable` 503. [Contract](../../../../docs/api/signup.md).
+`createInvitation`, `listInvitations`, `revokeInvitation` (all need `admin`) and `redeemInvitation`. The token is in the answer of `createInvitation` only. Codes: `signup_disabled` 404. `signup_closed` 403 (from the gate when a person starts a run). `invitation_invalid` 403. `too_many_invitations` 409. `signup_unavailable` 503. From the operator's hook `signup_denied` 403 and `signup_hook_unavailable` 503. [Contract](../../../../docs/api/signup.md).
 
 ## Kill switch: `src/blocks.rs`, `tests/blocks.rs`
 

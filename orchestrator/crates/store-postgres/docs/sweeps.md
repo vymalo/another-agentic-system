@@ -13,7 +13,7 @@ Adds `thread_files_erased (thread_id, erased_at, purged_at)`, one row per thread
 
 Adds the partial index `inbox_finished ON inbox (updated_at) WHERE status IN ('applied','expired','dead')`.
 
-- `delete_finished_inbox` deletes the oldest finished rows changed before a cut, a batch at a time, `FOR UPDATE SKIP LOCKED`: replicas never delete a row twice or wait for each other.
+- `delete_finished_inbox` deletes the oldest finished rows changed before a cut, a batch at a time, `FOR UPDATE SKIP LOCKED`. Replicas never delete a row twice or wait for each other.
 - `delete_idle_watches` does the same for watches of a thread with no live job idle before the cut.
 - `InboxItem::updated_at` reads that column. Cases are in `tests/conformance.rs`.
 

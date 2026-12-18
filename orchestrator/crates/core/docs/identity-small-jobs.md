@@ -2,7 +2,7 @@
 
 ## Identity (ADR 0064)
 
-`identity` holds the non-secret part of `identity/v1`. `IdentityGrant` names the thread, job, agent, caller (`main` or `ask:n`), depth and owner, and may carry the person's GitHub link (`LinkClaim`); its `Debug` hides owner and link. `IdentityPolicy` says which agent may be told which claim (`IdentityClaim`, closed); an agent it does not name is told the pseudonym only. `IDENTITY_EXTENSION` is the URI.
+`identity` holds the non-secret part of `identity/v1`. `IdentityGrant` names the thread, job, agent, caller (`main` or `ask:n`), depth and owner, and may carry the person's GitHub link (`LinkClaim`). Its `Debug` hides owner and link. `IdentityPolicy` says which agent may be told which claim (`IdentityClaim`, closed). An agent it does not name is told the pseudonym only. `IDENTITY_EXTENSION` is the URI.
 
 ## Small jobs in the usage ledger (ADR 0065)
 
@@ -16,4 +16,4 @@
 
 ## Job route (ADR 0103)
 
-`Job.route: Option<AgentId>` is the agent a thread's messages go to when it is not the thread's own: the person's own agent recorded when the first message provisioned it. `None` is the thread's own. `Job::next` keeps it; the application writes it with the first commit; `transition` is unchanged. Literals need `route: None`.
+`Job.route: Option<AgentId>` is the agent a thread's messages go to when it is not the thread's own. The person's own agent recorded when the first message provisioned it. `None` is the thread's own. `Job::next` keeps it. The application writes it with the first commit. `transition` is unchanged. Literals need `route: None`.

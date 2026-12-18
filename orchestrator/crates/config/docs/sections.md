@@ -2,7 +2,7 @@
 
 ## `account` (ADR 0098)
 
-`account.erase` has three keys; the section is off when absent. `keepDays` is 1 to 36500, default 90 (`0` is not a value). `identityNote` is text of at most 500 characters. `pseudonymKeyEnv` is the name of the variable holding the pseudonym key, at least 32 characters; the key is read with the secrets and is in no `Debug`. It is a name, not a `SecretRef`, so it is not among the secrets the contract counts. Tests: `tests/account.rs`.
+`account.erase` has three keys. The section is off when absent. `keepDays` is 1 to 36500, default 90 (`0` is not a value). `identityNote` is text of at most 500 characters. `pseudonymKeyEnv` is the name of the variable holding the pseudonym key, at least 32 characters. The key is read with the secrets and is in no `Debug`. It is a name, not a `SecretRef`, so it is not among the secrets the contract counts. Tests: `tests/account.rs`.
 
 ## `chat` (ADR 0128, [`config`](../../../../docs/api/config/agents.md))
 

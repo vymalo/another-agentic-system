@@ -4,7 +4,7 @@
 
 - `Scan.keys`: every `threads/<uuid>/<sha256>` with its meta beside it, in key order.
 - `Scan.ignored`: what else is there that is not a store file (`Temporary`, `NoMeta`, `NoBytes`, `NotADirectory`, `Unrecognized`).
-- `Scan.unreadable`: what a migration cannot pass over: a link, a directory or a special file where the store keeps a file, or a thread's directory or `threads` itself that is a link (`Unreadable { path, reason }`).
+- `Scan.unreadable`. What a migration cannot pass over. A link, a directory or a special file where the store keeps a file. Also a thread's directory, or `threads` itself, that is a link (`Unreadable { path, reason }`).
 
 **`migrate(&fs, &to, Options { dry_run, max_file_bytes }, observe).await -> Result<Report, ScanError>`** moves the files into any `ArtifactStore`.
 

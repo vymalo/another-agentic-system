@@ -1,6 +1,6 @@
 # orch-app: utility calls and small jobs
 
-A thread's title, description and suggestions are asked of the model with the signed prompt of the thread's latest message (`App::post_message` and `stop_and_send` take it as a trailing `Option<SignedPrompt>`). A thread with none makes no call (one debug line); an expired prompt is skipped silently; a refused one logs one warning (ADR 0123).
+The model is asked for a thread's title, description and suggestions with the signed prompt of the thread's latest message. `App::post_message` and `stop_and_send` take it as a trailing `Option<SignedPrompt>`. A thread with none makes no call (one debug line). An expired prompt is skipped silently. A refused one logs one warning (ADR 0123).
 
 ## Small jobs count for the person (ADR 0065)
 

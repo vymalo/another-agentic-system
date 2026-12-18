@@ -648,17 +648,18 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
 }
 
 #[test]
-fn the_readme_lists_the_four_routes() {
-    let readme =
-        std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("README.md"))
-            .expect("the crate README");
+fn the_routes_page_lists_the_four_routes() {
+    let readme = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/run-routes.md"),
+    )
+    .expect("the routes page");
     for route in [
         "POST /internal/runs",
         "DELETE /internal/runs/{run}",
         "GET /internal/runs/{run}/lease",
         "GET /internal/runs/{run}/account",
     ] {
-        assert!(readme.contains(route), "the README does not list {route}");
+        assert!(readme.contains(route), "the routes page does not list {route}");
     }
 }
 

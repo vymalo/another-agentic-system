@@ -7,4 +7,4 @@ claims  {"iss":"orch","aud":"thread-tools","sub":"<thread>","job":<n>,"agt":"<ag
 token   base64url(header) "." base64url(claims) "." base64url(HMAC-SHA-256(key, first two segments))
 ```
 
-Base64url is the strict unpadded alphabet: a padded token, another alphabet or non-canonical trailing bits is refused, so no single-character change can be accepted (a property test checks every position and character). The key is the configured string's bytes as written.
+Base64url is the strict unpadded alphabet. A padded token, another alphabet or non-canonical trailing bits is refused. So no single-character change can be accepted (a property test checks every position and character). The key is the configured string's bytes as written.

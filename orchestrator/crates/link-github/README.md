@@ -1,6 +1,6 @@
 # orch-link-github
 
-Links a person's GitHub account ([ADR 0064](../../../docs/architecture/09-architecture-decisions.md), decision 4). The one adapter of the `LinkFlow` port of [`orch-ports`](../ports/README.md), written once over three other ports: the `SecretStore` seals the tokens, the `PendingAuthorizations` keep the `state` of a begun flow, the `AccountLinks` keep the non-secret facts. The composition root chooses the adapter behind each.
+Links a person's GitHub account ([ADR 0064](../../../docs/architecture/09-architecture-decisions.md), decision 4). The one adapter of the `LinkFlow` port of [`orch-ports`](../ports/README.md), written once over three other ports. The `SecretStore` seals the tokens, the `PendingAuthorizations` keep the `state` of a begun flow, the `AccountLinks` keep the non-secret facts. The composition root chooses the adapter behind each.
 
 It is the web application flow of a GitHub App, with PKCE `S256`. The GitHub App's settings must keep "Expiring user authorization tokens" on.
 

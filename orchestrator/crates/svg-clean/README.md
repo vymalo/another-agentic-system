@@ -2,7 +2,7 @@
 
 A pure, allow-list sanitizer for SVG: what an agent's image may keep to be served inline. No I/O, no async, one dependency (`quick-xml`, already in the lock file through the S3 store's `object_store`).
 
-A pure helper of the artifact path ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md), decision 9). A browser runs the script an SVG holds when the document opens as a page. So [`orch-api`](../api/README.md) passes an SVG through `clean` before serving it inline. A download is the original bytes as an attachment, and the web draws a file only as `<img src>`, where an SVG runs no script and loads no subresource. This is the layer under both.
+A pure helper of the artifact path ([ADR 0032](../../../docs/architecture/09-architecture-decisions.md), decision 9). A browser runs the script an SVG holds when the document opens as a page. So [`orch-api`](../api/README.md) passes an SVG through `clean` before serving it inline. A download is the original bytes as an attachment. The web draws a file only as `<img src>`, where an SVG runs no script and loads no subresource. This is the layer under both.
 
 | Item | What |
 |---|---|

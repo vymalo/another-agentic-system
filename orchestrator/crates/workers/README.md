@@ -8,4 +8,4 @@ Each trait also gives its ports (`type Ports`, `ports()`). `run(shutdown)` loops
 
 - [API at a glance](docs/api.md)
 
-**Tests:** none of its own. They drive each worker over a real `App` on the memory ports, in `orch-app` (`tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs`, `file_retention.rs`, `orphan_retention.rs`, `delete.rs`; schedule firing through `App::fire_due_schedules` in `schedules.rs`). The usage sweep also removes the counts an account erase kept once their time has come (ADR 0098). Run `cargo test -p orch-app`.
+**Tests:** none of its own. They drive each worker over a real `App` on the memory ports, in `orch-app`: `tests/thread_retention.rs`, `usage_ledger.rs`, `inbox_retention.rs`, `file_retention.rs`, `orphan_retention.rs` and `delete.rs`. Schedule firing goes through `App::fire_due_schedules` in `schedules.rs`. The usage sweep also removes the counts an account erase kept once their time has come (ADR 0098). Run `cargo test -p orch-app`.

@@ -2,9 +2,9 @@
 
 ## Streams
 
-`runAgent` and the three connects ask the handler for `application/cbor-seq` (ADR 0118, `agui/1`), decode its body incrementally (`orch_agui_proto::compact::Decoder`) and yield each item as it arrives: `[1, id, event]` is `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}`, `[6]` is `{kind: keepalive}`.
+`runAgent` and the three connects ask the handler for `application/cbor-seq` (ADR 0118, `agui/1`), decode its body incrementally (`orch_agui_proto::compact::Decoder`) and yield each item as it arrives. `[1, id, event]` is `AguiFrame{kind: event}`, `[2, seq]` is `{kind: cursor}`, `[6]` is `{kind: keepalive}`.
 
-CrateStack answers a stream before its first item, so a handler refusal (404, 409, 422) is the stream's one item: an error with the code and message, at HTTP status 200.
+CrateStack answers a stream before its first item, so a handler refusal (404, 409, 422) is the stream's one item. An error with the code and message, at HTTP status 200.
 
 ## Files (ADR 0133)
 

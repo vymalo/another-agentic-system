@@ -7,7 +7,7 @@ A team thread's log has ten kinds: `team_formed`, `team_member_added`, `team_mem
 
 ## The person's decision
 
-`TeamLedger::decide(proposal, decision)` returns what the log gains when the person answers the waiting hand-off: a `handoff_decided` and, when a redirect passes the cap, a `team_capped`. It changes nothing itself. It refuses a number that is not the waiting one (`DecideRefusal::Stale`), nothing waiting, `auto` and `expired` (a timer writes those), a blank or over-long edit, and a bad redirect.
+`TeamLedger::decide(proposal, decision)` returns what the log gains when the person answers the waiting hand-off. A `handoff_decided` and, when a redirect passes the cap, a `team_capped`. It changes nothing itself. It refuses a number that is not the waiting one (`DecideRefusal::Stale`), nothing waiting, `auto` and `expired` (a timer writes those), a blank or over-long edit. A bad redirect.
 
 `Input::TeamDecided` appends the events in any thread state. `handoff_proposed` carries its `proposal` number, the member's `note` and the timers' seconds (`TeamLedger::proposed_body`).
 
