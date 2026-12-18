@@ -137,7 +137,7 @@ const sidebar = [
 // Prose writes <agent> or <ThreadShare> meaning a placeholder; Vue would read it as a component and fail the build.
 // Only real HTML elements pass through, everything else is shown as the text it is.
 const HTML = new Set(
-  "a abbr blockquote br code details dd div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img kbd li ol p picture pre small source span strong sub summary sup table tbody td tfoot th thead tr u ul video".split(" "),
+  "a abbr blockquote br code details dd div dl dspicture dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img kbd li ol p picture pre small source span strong sub summary sup table tbody td tfoot th thead tr u ul video".split(" "),
 );
 export function escapeUnknownTags(md: any) {
   // `{{` is a Vue expression to the compiler; the docs mean the characters.
@@ -207,7 +207,7 @@ export default defineMd3Config({
   // tester-note.md is a draft for the owner: it stays in the repository and is not on the site.
   srcExclude: ["**/node_modules/**", "**/examples/**", "tester-note.md"],
   themeConfig: {
-    md3: { style: "expressive", seed: "#0f766e" },
+    md3: { style: "expressive", seed: "#c6f21a" },
     nav: [
       { text: "Architecture", link: "/architecture" },
       { text: "API", link: "/api/" },
