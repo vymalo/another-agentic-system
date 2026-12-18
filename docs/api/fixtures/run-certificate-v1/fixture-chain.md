@@ -1,6 +1,6 @@
 # The fixture chain
 
-Part of the [run-certificate fixtures](README.md).
+Part of the run-certificate fixtures (`README.md`).
 
 The certificates in `answer.v1.json` are a real Ed25519 chain made once with `openssl`: an intermediate and a leaf whose CSR is the one in `request.v1.json`. A test can check that the leaf belongs to the request's key. The root is not in the file.
 

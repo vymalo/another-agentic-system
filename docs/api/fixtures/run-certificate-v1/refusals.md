@@ -1,6 +1,6 @@
 # Run-certificate refusals
 
-Part of the [run-certificate fixtures](README.md).
+Part of the run-certificate fixtures (`README.md`).
 
 Every refusal is `application/problem+json` with a `code` member.
 
