@@ -1,18 +1,6 @@
 # What the orchestrator does with a temporary thread
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: a temporary chat
-  participant P as Person
-  participant O as Orchestrator
-  participant W as Retention sweep
-  P->>O: run with vymalo.temporary true
-  O->>O: create the thread, temporary
-  P->>O: more messages (each moves the 24 hours)
-  Note over O,W: 24 hours, no change, no running job
-  W->>O: erase, as a delete
-  O->>O: thread, edits, child sessions, files, index go, usage stays
-```
+![A temporary thread is erased by the retention sweep after 24 hours idle](erase.svg)
 
 - The sweep that applies `retention.threads.days` also erases temporary threads whose last change is over 24 hours old. It is the same loop, so a thread goes **within one interval after the day ends**. No new setting exists.
 - "Last activity" is the thread's `updatedAt`. A thread that works (`queued`, `working`, `verifying`) is never erased: the next pass looks again.

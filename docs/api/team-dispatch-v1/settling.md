@@ -12,14 +12,4 @@ Each of the four `idle` causes sends one push, kind `needs_you` ([notifications]
 
 If the settling write (its own commit) fails, the thread stays as it was and the person's next message starts the next job.
 
-```mermaid
-stateDiagram-v2
-  accTitle: Lifecycle: a team thread settling
-  [*] --> Working: the lead's turn starts
-  Working --> Blocked: a hand-off or checkpoint waits
-  Blocked --> Working: approve, edit, redirect, auto, after
-  Blocked --> Idle: stop, expired, cap, continue
-  Blocked --> Verifying: the same, with pushed work under a gate
-  Working --> Done: last turn ended, nothing waits
-  Idle --> Working: a message of the person
-```
+![States of a team thread as it settles](settling.svg)

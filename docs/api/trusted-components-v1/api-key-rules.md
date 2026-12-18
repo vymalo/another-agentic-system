@@ -8,17 +8,4 @@
 | Name | 1 to 80 characters, no control character |
 | Roles | `roles` of `createApiKey`: `snapshot` (default) or `follow`. The person ticks it in the card. **The agent's hints never carry it.** `follow` is 422 `follow_roles_unavailable` where the deployment reads no roles claim ([API keys as credentials](../api-keys/roles.md)) |
 
-```mermaid
-sequenceDiagram
-  accTitle: Interaction: the client makes an API key for the person
-  participant A as Agent
-  participant O as Orchestrator
-  participant C as Client
-  participant API as Orchestrator API
-  A-->>O: Message metadata {component: ApiKeyCreate, hints}
-  O->>C: ACTIVITY_SNAPSHOT vymalo.trustedRequest
-  C->>API: createApiKey (the person's credentials)
-  API-->>C: the key, once, and its id and last4
-  C->>O: ui_action with the receipt, never the key
-  O->>A: the action, the receipt only
-```
+![The client makes an API key; the agent gets only the receipt](api-key-rules.svg)
