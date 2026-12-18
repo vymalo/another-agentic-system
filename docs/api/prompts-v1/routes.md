@@ -13,4 +13,4 @@ Part of [prompts (v1)](../prompts-v1.md).
 
 A `Prompt` is `{id, name, title, description, body, variables, own, audience?, revision, updatedAt}`: `revision` is a string and `audience` is there only when `own`.
 
-Every answer under `/api/prompts` carries `Cache-Control: no-store`: the 401, 403 `no_access`, a 404 or 405 for an unknown path or verb, the 415 and a timeout's 503 included.
+Every answer under `/api/prompts` carries `Cache-Control: no-store`. The 401, 403 `no_access`, a 404 or 405 for an unknown path or verb, the 415 and a timeout's 503 included.

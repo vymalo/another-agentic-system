@@ -2,7 +2,7 @@
 
 Part of [3. Events](events.md).
 
-Every `Task` of the parent context returned to an activated request carries the context's sessions under the URI in `Task.metadata`: the answer to `SendMessage`, a stream's first event, `GetTask`, each task of `ListTasks {contextId}`. Open sessions first, then the 16 most recently closed.
+Every `Task` of the parent context returned to an activated request carries the context's sessions under the URI in `Task.metadata`. The answer to `SendMessage`, a stream's first event, `GetTask`, each task of `ListTasks {contextId}`. Open sessions first, then the 16 most recently closed.
 
 ```json
 "metadata": {"https://agents.vymalo.com/a2a/extensions/child-sessions/v1": {

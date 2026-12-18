@@ -9,6 +9,6 @@ Each member is one option, named as `start.config` names it, in one of two forms
 
 Options: `maxTurns`, `maxToolCalls`, `maxOutputTokens`, `contextWindow`, `maxParallelToolCalls`, `timeLimit` (minutes), `maxRounds`, `tokenBudget`, `tools`, `denyTools`, `instructions`, `reportSchema`, `models`, `skills`. At most 32 are listed.
 
-A card lists what that helper takes (a remote helper: `timeLimit` and `maxRounds` only), so a client that sends only what is listed is never refused. An unnamed option is ignored; `{}` equals no `config`, so a newer agent can add options.
+A card lists what that helper takes (a remote helper: `timeLimit` and `maxRounds` only), so a client that sends only what is listed is never refused. An unnamed option is ignored. `{}` equals no `config`, so a newer agent can add options.
 
 A malformed `config` (a member of neither form, `max` below `min`, non-whole or over 2^53, a stray range member, a bad name, an empty set, over 32 options) is no config for that helper. The helper stays offered, and a client draws no form from it. It never removes the helper or the extension.

@@ -9,7 +9,7 @@ A message to the child context, activated, with a `close` under the URI (send on
 ```
 
 - An idle session closes at once by a task of its own that calls no model. A working one closes when its round ends; `"cancel": true` cancels the round first.
-- **`delete: true`** deletes instead (adam-rs ADR 0054 decision 10) and implies `cancel: true`. The session is gone: never listed, its `maxOpen` place freed, later messages refused as for a session that never existed, requests about its context or rounds `TaskNotFoundError`, never reopened.
+- **`delete: true`** deletes instead (adam-rs ADR 0054 decision 10) and implies `cancel: true`. The session is gone. Never listed, its `maxOpen` place freed, later messages refused as for a session that never existed, requests about its context or rounds `TaskNotFoundError`, never reopened.
 - The answer is a task of the child context whose session says `closed`, or the working round with `closing: true`. A running parent task reports `closed`, with `deleted: true` when deleted.
 - The parent's model cannot reuse it: its next `subagent_send` is an error result.
 - `close` naming a `taskId`, or sent to a parent context, is `InvalidParams`. Send `delete` only to an agent known to honour it: an older one ignores it and closes.

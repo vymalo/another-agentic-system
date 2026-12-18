@@ -12,4 +12,4 @@ Part of [signed requests to a tool server (v1)](../signed-tool-requests-v1.md).
 | Other headers | The server's extra `headers` (non-credential routing headers) and the MCP transport's own (`Accept`, `Content-Type`, `Mcp-*`) travel as before and are not covered by the signature |
 | Query string | Never sent: the configuration refuses a URL with a query. A request with one was not signed by the orchestrator: refuse it |
 
-A receiver removes the header before passing the request on and never logs it: for at most 60 seconds it is a credential for one request (once the [`cti` rule](replay.md) applies).
+A receiver removes the header before passing the request on and never logs it. For at most 60 seconds it is a credential for one request (once the [`cti` rule](replay.md) applies).

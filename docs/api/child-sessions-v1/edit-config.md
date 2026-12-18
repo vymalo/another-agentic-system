@@ -12,6 +12,6 @@ A message to the child context, activated, with an `edit` under the URI. Its par
 
 - `config` is a patch. `null` returns an option to the folder's own, a member left out is unchanged, and the patch names at least one member. Its options are those of [`start.config`](start-config.md).
 - It is admitted against the helper's bounds at the time of the edit. It may raise an option back up to the bounds, never past them (adam-rs ADR 0054 decision 11).
-- `InvalidParams`, nothing written: an unknown member or option, a non-integer, a value out of bounds, a non-object `config`, another member in `edit`, an empty patch, an edit sent to a parent context or naming a `taskId`.
+- `InvalidParams`, nothing written. An unknown member or option, a non-integer, a value out of bounds, a non-object `config`, another member in `edit`, an empty patch, an edit sent to a parent context or naming a `taskId`.
 - A **working** session takes it at the round's next step: options that act at the next model call apply there, others from the next round. An **idle** session's edit is a round that calls no model and counts toward the most rounds; it has no report. A **closed** session is `UnsupportedOperationError`.
 - It is reported as a `round` event whose session object carries the whole config from then on, not the patch. The parent's model edits through `subagent_edit`; the person through this member.

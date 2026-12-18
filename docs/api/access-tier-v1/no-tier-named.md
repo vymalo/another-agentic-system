@@ -13,4 +13,4 @@ One function decides what a message is sent under (`App::resolve_tier`, `crates/
 | A cap holds and the card cannot be read | **503**, retryable. Nothing written |
 | It continues a job (an answer, an MCP message to an unfinished job, an action) or replaces a message (an edit) | The tier it continues, lowered to the cap, rounded down to what the card honours ([section 6](orchestrator-messages.md)) |
 
-This closes a gap of the first version: a role capped at `edits` that left the chip alone, or came in over MCP, ran at the agent's own `auto`.
+This closes a gap of the first version. A role capped at `edits` that left the chip alone, or came in over MCP, ran at the agent's own `auto`.

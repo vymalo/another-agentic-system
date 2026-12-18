@@ -21,4 +21,4 @@ The metadata under the URI:
 | `models` | Models the token allows: `id` (the name to send), optional `label`, `contextWindow`. Never an upstream name, endpoint or key. At most 16 |
 | `model` | Optional: the person's pick for this message, an `id` in `models`. Absent: no pick |
 
-Every message gets its own token; the agent uses the newest. The orchestrator never writes it to the log, outbox, a log line or a frame. An agent MUST NOT call the endpoint unless a message of its task activated the extension, and SHOULD NOT fall back silently to its own model when the relay refuses: a budget answer is the person's limit.
+Every message gets its own token; the agent uses the newest. The orchestrator never writes it to the log, outbox, a log line or a frame. An agent MUST NOT call the endpoint unless a message of its task activated the extension, and SHOULD NOT fall back silently to its own model when the relay refuses. A budget answer is the person's limit.

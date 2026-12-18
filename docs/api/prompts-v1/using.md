@@ -15,7 +15,7 @@ MUST, SHOULD and MAY are as in RFC 2119. Vectors: [`examples/prompts/`](../examp
 
 **Owning prompts:** `createPrompt`; `updatePrompt` with the `revision` last read (409 `stale_revision`: read again and redo); `deletePrompt`.
 
-Offer the sharing control only when `getMe` lists `prompts.share`. A prompt shared before the person lost it stays shared and frozen: only the edit that empties `audience` and the delete are accepted, any other edit is 403 `forbidden`. Offer "stop sharing" beside the edit.
+Offer the sharing control only when `getMe` lists `prompts.share`. A prompt shared before the person lost it stays shared and frozen. Only the edit that empties `audience` and the delete are accepted, any other edit is 403 `forbidden`. Offer "stop sharing" beside the edit.
 
 ![The sharing states of a prompt](lifecycle.svg)
 

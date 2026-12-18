@@ -11,4 +11,4 @@ The body is text with references: `{{id}}`, where `id` is a variable's id, `[A-Z
 
 A body reads into segments: literal text with escapes resolved, and references. `references.json` gives a string per literal (adjacent literals are one) and `{"ref": "id"}` per reference, or the error.
 
-Once the variables are valid: the first reference whose id is no variable is `undeclared_variable` (`at: "body"`, `offset`); then the first variable, in order, that no reference uses is `unused_variable` (`at: "variables.<i>"`).
+Once the variables are valid: the first reference whose id is no variable is `undeclared_variable` (`at: "body"`, `offset`). Then the first variable, in order, that no reference uses is `unused_variable` (`at: "variables.<i>"`).

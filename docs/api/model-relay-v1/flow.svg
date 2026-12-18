@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 394" width="1020" height="394" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1210 394" width="1210" height="394" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
 <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
-<rect width="1020" height="394" rx="6" fill="#f6f8fa"/>
+<rect width="1210" height="394" rx="6" fill="#f6f8fa"/>
 <line x1="135" y1="44" x2="135" y2="388" stroke="#9aa" stroke-dasharray="3 3"/>
 <rect x="18" y="8" width="234" height="26" rx="4" fill="#dde6f0" stroke="#58a"/>
 <text x="135" y="25" text-anchor="middle" fill="#1f2328" font-weight="600">Orchestrator</text>

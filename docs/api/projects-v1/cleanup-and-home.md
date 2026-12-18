@@ -10,4 +10,4 @@ Part of [the fields](fields.md).
 
 A project's home is fixed, as a thread's is ([ADR 0076](../../architecture/09-architecture-decisions.md), decision 6): a deployment (`cloud`) or one application (`local`). Only the home's store writes the record. Another device may hold a copy to read, never to write. Moving a project between homes is not offered: the cloud copy of a local project is a new project.
 
-A local project whose computer is offline shows the last copy, read only (owner, row 18): the client keeps what it last read, says it is a copy and offers no write. A deployment's server never answers a write for a project whose `home` is `local`.
+A local project whose computer is offline shows the last copy, read only (owner, row 18). The client keeps what it last read, says it is a copy and offers no write. A deployment's server never answers a write for a project whose `home` is `local`.

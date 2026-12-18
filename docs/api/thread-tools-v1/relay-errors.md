@@ -14,4 +14,4 @@ Part of [attached servers](attached-servers-and-the-relay-slice-8.md).
 | The result is over 256 KiB | The content cut, a note appended | `completed` |
 | The agent cancels or drops the connection | The upstream call is dropped | `canceled` |
 
-A server the deployment no longer lists, or whose credentials were rotated, fails like these rows: the thread keeps the attachment, and the failure names the server, never a credential.
+A server the deployment no longer lists, or whose credentials were rotated, fails like these rows. The thread keeps the attachment, and the failure names the server, never a credential.

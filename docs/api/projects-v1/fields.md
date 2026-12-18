@@ -14,4 +14,4 @@ Part of [Projects (v1)](../projects-v1.md). Vectors: [`projects.json`](../exampl
 
 Absent `description` and `instructions` are empty. More members: [settings](fields-settings.md).
 
-Rules are tried in this order and the first failure is the error: shape (400 `bad_request`), `name`, `description`, `repositories` (each in order, members in the order of [its table](repository.md)), `instructions`, `members`, `tier`, `defaultAgent` (422), `modelServers`, `cleanup`.
+Rules are tried in this order and the first failure is the error. Shape (400 `bad_request`), `name`, `description`, `repositories` (each in order, members in the order of [its table](repository.md)), `instructions`, `members`, `tier`, `defaultAgent` (422), `modelServers`, `cleanup`.

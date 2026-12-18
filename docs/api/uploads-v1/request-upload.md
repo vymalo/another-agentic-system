@@ -17,6 +17,6 @@ On the [thread-tools](../thread-tools-v1.md) endpoint, authenticated by the thre
  "expiresAt": "2026-10-11T12:05:00Z"}
 ```
 
-The agent must send `method`, `url`, every header in `headers` with these values, and the bytes; a request that differs in a signed part is refused by the bucket. `url`'s host is `artifacts.s3.publicEndpoint`. `expiresAt` is RFC 3339 (`artifacts.upload.ttlSecs` from now). `uploadId` is a MAC over thread, job, hash, size, type and expiry: the dispatcher checks it with no table.
+The agent must send `method`, `url`, every header in `headers` with these values, and the bytes. A request that differs in a signed part is refused by the bucket. `url`'s host is `artifacts.s3.publicEndpoint`. `expiresAt` is RFC 3339 (`artifacts.upload.ttlSecs` from now). `uploadId` is a MAC over thread, job, hash, size, type and expiry: the dispatcher checks it with no table.
 
 [Errors](request-upload-errors.md) and [built behaviour](request-upload-built.md).

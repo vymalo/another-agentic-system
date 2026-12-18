@@ -2,7 +2,7 @@
 
 Part of [6. Messages the orchestrator sends](orchestrator-messages.md).
 
-A capped person's message may find a card that offers no tier. There is no tier to pin, but the cap still binds. It is logged on the `user_message` (`tierCap`), kept on the job (`Job.tier_cap`) and carried by every row written for that message: delegation, steer, held Stop and send text, redelivery, action and rework (`tierCap` beside `tier` on the outbox rows, and `ui_action.tierCap`).
+A capped person's message may find a card that offers no tier. There is no tier to pin, but the cap still binds. It is logged on the `user_message` (`tierCap`), kept on the job (`Job.tier_cap`) and carried by every row written for that message. Delegation, steer, held Stop and send text, redelivery, action and rework (`tierCap` beside `tier` on the outbox rows, and `ui_action.tierCap`).
 
 At the send the dispatcher reads the live card. No tier listed: the plain message. Tiers listed by then: the highest within the lower of `default` and the cap. A coder redeployed with the extension while a capped job is queued never runs at its own `auto`.
 
