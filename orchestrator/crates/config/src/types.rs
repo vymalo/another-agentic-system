@@ -658,7 +658,7 @@ impl Role {
 /// /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`:
 /// `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`). `webhook-github-apps`: `POST
 /// /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (needs `webhooks.githubApps` and
-/// `provisioner`, ADR 0135).
+/// `provisioner`, ADR 0136).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum Surface {
@@ -672,7 +672,7 @@ pub enum Surface {
     WebhookGeneric,
     /// `POST /webhooks/github`, GitHub's own deliveries. Needs `webhooks.github`.
     WebhookGithub,
-    /// `POST /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (ADR 0135). Needs
+    /// `POST /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (ADR 0136). Needs
     /// `webhooks.githubApps` and `provisioner`.
     WebhookGithubApps,
 }
@@ -3603,14 +3603,14 @@ pub struct Webhooks {
     /// that serves routes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<WebhookGithub>,
-    /// `POST /github/apps/{hook}/webhook`, the webhooks of each person's GitHub App (ADR 0135). Required when
+    /// `POST /github/apps/{hook}/webhook`, the webhooks of each person's GitHub App (ADR 0136). Required when
     /// the surface `webhook-github-apps` is mounted by a role that serves routes; it also needs `provisioner`
     /// (the platform's registry finds the App of a hook).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_apps: Option<WebhookGithubApps>,
 }
 
-/// Who may start work from GitHub: the `author_association` of the payload (ADR 0135, `safety.md`).
+/// Who may start work from GitHub: the `author_association` of the payload (ADR 0136, `safety.md`).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
 )]
@@ -3638,7 +3638,7 @@ impl GithubAssociation {
     }
 }
 
-/// The webhooks of the GitHub Apps of the people (ADR 0135). Every default is the most conservative choice.
+/// The webhooks of the GitHub Apps of the people (ADR 0136). Every default is the most conservative choice.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WebhookGithubApps {
@@ -3711,7 +3711,7 @@ fn default_github_apps_agent() -> String {
     "coder".to_owned()
 }
 
-/// The hourly limits of one App (ADR 0135, `safety.md`), counted from stored rows when a delivery arrives.
+/// The hourly limits of one App (ADR 0136, `safety.md`), counted from stored rows when a delivery arrives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GithubAppsLimits {

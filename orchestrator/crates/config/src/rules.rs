@@ -2615,7 +2615,7 @@ impl Checker<'_> {
         }
     }
 
-    /// `webhooks.githubApps` (ADR 0135): the platform's registry is reached through `provisioner`, OpenBao is a
+    /// `webhooks.githubApps` (ADR 0136): the platform's registry is reached through `provisioner`, OpenBao is a
     /// URL the reader can use, and every name is one a path and a label can hold.
     fn github_apps(&mut self, cfg: &Config, section: &WebhookGithubApps) {
         const AT: &str = "webhooks.githubApps";

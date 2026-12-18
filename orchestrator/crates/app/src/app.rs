@@ -329,7 +329,7 @@ pub struct AppConfig {
     /// the deployment's configured agent. An `@mention` or `ask_agent` does not provision. `None`
     /// (the default) provisions nothing.
     pub provisioning: Option<Provisioning>,
-    /// Which Kombi, or which team's lead, an App delivery goes to (ADR 0135). `None`: App deliveries are
+    /// Which Kombi, or which team's lead, an App delivery goes to (ADR 0136). `None`: App deliveries are
     /// finished unrouted.
     pub github_targets: Option<std::sync::Arc<dyn orch_ports::GithubTargets>>,
     /// The owner-scoped backend, when the deployment configures one.

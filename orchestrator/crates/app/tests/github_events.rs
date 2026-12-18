@@ -1,4 +1,4 @@
-//! An App delivery in the inbox reaches the Kombi of the App's owner (ADR 0135, `events.md` and `routing.md`):
+//! An App delivery in the inbox reaches the Kombi of the App's owner (ADR 0136, `events.md` and `routing.md`):
 //! a mention starts a run, a review wakes the run that pushed the pull request, what is not allowed starts
 //! nothing, and what a person wrote on GitHub stays quoted data.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]

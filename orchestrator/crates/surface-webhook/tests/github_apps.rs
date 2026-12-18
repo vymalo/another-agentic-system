@@ -1,5 +1,5 @@
 //! `POST /github/apps/{hook}/webhook` over real HTTP, on the in-memory store and ledger and a clock the test
-//! holds (ADR 0135). The payloads are synthetic, shaped after GitHub's documented schemas.
+//! holds (ADR 0136). The payloads are synthetic, shaped after GitHub's documented schemas.
 //!
 //! The order of the checks (hook, size and time, signature, App id), the dedupe (delivery id and body digest),
 //! the age limit, the collaborator filter, the hourly limits, each event's routing, the bot's own events, CI

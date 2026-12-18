@@ -1,4 +1,4 @@
-//! [`KombiTargets`]: which Kombi an App's event is for (ADR 0135, `routing.md`).
+//! [`KombiTargets`]: which Kombi an App's event is for (ADR 0136, `routing.md`).
 
 use futures::future::BoxFuture;
 use orch_core::{AgentId, is_valid_agent_id};

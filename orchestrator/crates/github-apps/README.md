@@ -1,6 +1,6 @@
 # orch-github-apps
 
-The adapters behind the App webhook surface ([ADR 0135](../../../docs/architecture/09-architecture-decisions.md), [`orch-surface-webhook`](../surface-webhook/README.md)).
+The adapters behind the App webhook surface ([ADR 0136](../../../docs/architecture/09-architecture-decisions.md), [`orch-surface-webhook`](../surface-webhook/README.md)).
 
 | Port | Adapter | Does |
 |---|---|---|

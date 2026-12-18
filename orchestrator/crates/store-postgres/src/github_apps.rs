@@ -1,4 +1,4 @@
-//! `GithubDeliveryLedger` over Postgres (ADR 0135, migration `0083`).
+//! `GithubDeliveryLedger` over Postgres (ADR 0136, migration `0083`).
 //!
 //! **A delivery is one transaction.** It takes the App's advisory lock (`pg_advisory_xact_lock` on the hook), so two
 //! replicas that race on one App count and insert one after the other, and the limits hold:

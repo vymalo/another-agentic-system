@@ -1,4 +1,4 @@
-//! The adapters behind the App webhook surface (ADR 0135, ADR 0009).
+//! The adapters behind the App webhook surface (ADR 0136, ADR 0009).
 //!
 //! | Port | Adapter | Does |
 //! |---|---|---|

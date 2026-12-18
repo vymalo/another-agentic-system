@@ -1,4 +1,4 @@
-//! The `webhooks.githubApps` section of the configuration, as the composition root uses it (ADR 0135, ADR 0009): what
+//! The `webhooks.githubApps` section of the configuration, as the composition root uses it (ADR 0136, ADR 0009): what
 //! the App webhook route is built from, the registry behind it, and the Kombi an event is for.
 //!
 //! | Port | Adapter |
@@ -152,7 +152,7 @@ pub fn routes<P: orch_ports::Ports>(
     tracing::info!(
         label = %settings.label,
         triggers = ?settings.route.triggers,
-        "the GitHub App webhook route is built (ADR 0135)"
+        "the GitHub App webhook route is built (ADR 0136)"
     );
     Ok(orch_surface_webhook::github_apps::routes(
         Arc::clone(app),

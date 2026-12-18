@@ -38,7 +38,7 @@ tool-relay = ["surface-thread-tools", "dep:orch-tools-mcp", "dep:orch-signed-req
 # The webhook routes (ADR 0017): signed CI results, machine routes outside the identity layer.
 # On by default, but a route is mounted only when ORCH_SURFACES names it and its secrets are set.
 surface-webhook = ["dep:orch-surface-webhook"]
-# The webhooks of each person's GitHub App (`POST /github/apps/{hook}/webhook`, ADR 0135): the App found in the
+# The webhooks of each person's GitHub App (`POST /github/apps/{hook}/webhook`, ADR 0136): the App found in the
 # platform's registry, its webhook secret read from OpenBao, an event routed to the Kombi of its owner. Needs the
 # webhook surfaces and the platform's owner routes. On by default; mounted only when `server.surfaces` names
 # `webhook-github-apps` and `webhooks.githubApps` is set. Without the feature the surface is refused at startup

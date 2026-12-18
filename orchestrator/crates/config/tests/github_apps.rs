@@ -1,4 +1,4 @@
-//! `webhooks.githubApps` (ADR 0135): required when the surface is mounted, defaults that are the most
+//! `webhooks.githubApps` (ADR 0136): required when the surface is mounted, defaults that are the most
 //! conservative choice, and every mistake named by its key.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 

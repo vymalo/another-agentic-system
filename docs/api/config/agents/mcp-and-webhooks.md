@@ -12,7 +12,7 @@
 | `webhooks.generic.maxSkewSecs` | ≥ 1, `300` | `WEBHOOK_GENERIC_MAX_SKEW_SECS` |
 | `webhooks.github.secrets` | 1 or 2 **secrets**; required when `webhook-github` is mounted | `WEBHOOK_GITHUB_SECRETS` (comma rule kept) |
 | `webhooks.github.maxAgeSecs` | ≥ 1, `86400` | `WEBHOOK_GITHUB_MAX_AGE_SECS` |
-| `webhooks.githubApps` | `{openbao, …}` ([ADR 0135](../../../architecture/09-architecture-decisions.md), [the route](../../webhooks/github-apps.md)); required when `webhook-github-apps` is mounted, and it needs `provisioner` | none |
+| `webhooks.githubApps` | `{openbao, …}` ([ADR 0136](../../../architecture/09-architecture-decisions.md), [the route](../../webhooks/github-apps.md)); required when `webhook-github-apps` is mounted, and it needs `provisioner` | none |
 | `webhooks.githubApps.openbao` | `{address, authRole, mount, kubernetesMount, caFile?, serviceAccountTokenFile?}`: where the App's webhook secret is **read**. `address`: an `http` or `https` URL; `authRole`: the Kubernetes auth role, which carries a read-only policy; `mount` `secret`, `kubernetesMount` `kubernetes`; `caFile`: PEM certificates, read at start; `serviceAccountTokenFile`: the pod's own | none |
 | `webhooks.githubApps.secretsPath` | path, `github-apps`; a secret path the registry names that is not under it is refused | none |
 | `webhooks.githubApps.bodyLimitBytes` | 1024 to 26214400, `5242880` | none |

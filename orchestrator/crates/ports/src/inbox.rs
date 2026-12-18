@@ -57,7 +57,7 @@ pub enum InboxPayload {
     /// A CI provider's completed check, already normalised by a surface. It finds its thread
     /// through the row's `correlation` (a watch key).
     CiReport(CiReport),
-    /// A GitHub App's delivery that is not a CI result, normalised by the App webhook surface (ADR 0135). It
+    /// A GitHub App's delivery that is not a CI result, normalised by the App webhook surface (ADR 0136). It
     /// finds its thread through the row's `correlation`.
     GithubEvent(crate::GithubEvent),
 }

@@ -334,7 +334,7 @@ impl<P: Ports> InboxWorker<P> {
         self.apply(thread, input, lease).await
     }
 
-    /// An App delivery that is not a CI result (ADR 0135): routed to the Kombi, or the team's lead, of the App's
+    /// An App delivery that is not a CI result (ADR 0136): routed to the Kombi, or the team's lead, of the App's
     /// owner ([`App::route_github_event`]), then the row is finished. The message carries the delivery's own
     /// idempotency key, so a worker that dies between the write and the finish repeats nothing. A refusal that
     /// retrying cannot change (the owner's allowance, an agent they may not use) gives the row up, as for any row.

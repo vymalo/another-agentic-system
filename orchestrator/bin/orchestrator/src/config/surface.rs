@@ -28,7 +28,7 @@ pub enum Surface {
     /// `workflow_run` deliveries, a machine route guarded by `X-Hub-Signature-256` (ADR 0017).
     WebhookGithub,
     /// `POST /github/apps/{hook}/webhook` (`orch-surface-webhook`): the webhooks of each person's GitHub App,
-    /// a machine route guarded by the App's own secret (ADR 0135). Needs `provisioner` and
+    /// a machine route guarded by the App's own secret (ADR 0136). Needs `provisioner` and
     /// `webhooks.githubApps`.
     WebhookGithubApps,
 }

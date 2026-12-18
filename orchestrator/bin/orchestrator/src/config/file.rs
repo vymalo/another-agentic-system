@@ -4241,7 +4241,7 @@ webhooks:
         );
     }
 
-    /// ADR 0135: the App webhook surface is mounted by its name, read from `webhooks.githubApps` with the conservative
+    /// ADR 0136: the App webhook surface is mounted by its name, read from `webhooks.githubApps` with the conservative
     /// defaults, and refused without the `provisioner` the registry is reached through.
     #[cfg(feature = "surface-webhook-github-apps")]
     #[test]

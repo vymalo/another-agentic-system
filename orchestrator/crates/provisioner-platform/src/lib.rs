@@ -1164,7 +1164,7 @@ impl CloudAgents for PlatformProvisioner {
     }
 }
 
-/// The platform's registry of GitHub Apps (ADR 0131 decision 8, ADR 0135), over `GET /v1/github-apps/by-hook/{hook}`:
+/// The platform's registry of GitHub Apps (ADR 0131 decision 8, ADR 0136), over `GET /v1/github-apps/by-hook/{hook}`:
 /// read only, with the same identity as every other call. The answer is the platform's `AppRecord`: ids, a slug,
 /// the person, the scope and the path of the App's secrets. It holds no secret.
 impl orch_ports::GithubAppDirectory for PlatformProvisioner {

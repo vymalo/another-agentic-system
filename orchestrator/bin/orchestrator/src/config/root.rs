@@ -107,7 +107,7 @@ pub struct Config {
     /// if the route is to be mounted). Redacted in `Debug` like the generic one.
     #[cfg(feature = "surface-webhook")]
     pub webhook_github: Option<GithubConfig>,
-    /// `webhooks.githubApps` (ADR 0135): the App webhook route and the Kombi an event is for. `None` without the
+    /// `webhooks.githubApps` (ADR 0136): the App webhook route and the Kombi an event is for. `None` without the
     /// section (it has no variable).
     pub github_apps: Option<crate::github_apps::GithubAppsSettings>,
     /// `AUTH_DEV_USER`: an identity for requests without `X-Auth-Request-Email`. Dev only, and only

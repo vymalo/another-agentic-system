@@ -478,7 +478,7 @@ pub(crate) fn fenced(label: &str, text: &str) -> String {
 }
 
 /// `text` in a code fence that it cannot escape, with `label` after the opening fence: how text a person or
-/// another system wrote is put before an agent, as data (ADR 0135, `safety.md`).
+/// another system wrote is put before an agent, as data (ADR 0136, `safety.md`).
 pub fn quote_untrusted(label: &str, text: &str) -> String {
     fenced(label, text)
 }

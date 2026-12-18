@@ -1,4 +1,4 @@
-//! The GitHub App webhook ledger and registry (ADR 0135).
+//! The GitHub App webhook ledger and registry (ADR 0136).
 //!
 //! A GitHub App posts its events to `POST /github/apps/{hook}/webhook`. Two seams stand behind that route:
 //!
@@ -93,7 +93,7 @@ pub struct GithubTarget {
     pub team: Option<TeamPresetId>,
 }
 
-/// Which Kombi, or which team's lead, an event of an App's owner goes to (ADR 0135, `routing.md`).
+/// Which Kombi, or which team's lead, an event of an App's owner goes to (ADR 0136, `routing.md`).
 pub trait GithubTargets: Send + Sync + std::fmt::Debug {
     /// The target of `event` for its owner, or `None` when the owner has none for it (nothing is started).
     fn target<'a>(
@@ -209,7 +209,7 @@ pub struct GithubLimits {
 }
 
 impl Default for GithubLimits {
-    /// ADR 0135's defaults: 10, 3 and 600.
+    /// ADR 0136's defaults: 10, 3 and 600.
     fn default() -> Self {
         Self {
             starts_per_hour: 10,

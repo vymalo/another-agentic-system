@@ -888,7 +888,7 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     if let Some(settings) = &cfg.dac_plane_provisioner {
         app_config.private_provisioning = Some(settings.build()?);
     }
-    // Which Kombi an App's GitHub event is for (ADR 0135): the inbox worker's, so built wherever the section is.
+    // Which Kombi an App's GitHub event is for (ADR 0136): the inbox worker's, so built wherever the section is.
     #[cfg(feature = "surface-webhook-github-apps")]
     if let Some(settings) = &cfg.github_apps {
         app_config.github_targets = Some(crate::github_apps::targets(settings));
@@ -1420,7 +1420,7 @@ fn control_plane_router(
     }
     // With the agents' listener the thread tools are served there and not here (ADR 0122): an agent
     // never needs this port, so a deployment admits only the edge to it.
-    // The ledger of the App webhook route (ADR 0135): the orchestrator's own Postgres, the same store that holds the
+    // The ledger of the App webhook route (ADR 0136): the orchestrator's own Postgres, the same store that holds the
     // inbox the rows go to, so a delivery and its row are one transaction.
     let github_ledger: Option<Arc<dyn orch_ports::GithubDeliveryLedger>> =
         Some(Arc::new(app.ports().store.clone()));

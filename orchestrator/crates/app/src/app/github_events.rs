@@ -1,4 +1,4 @@
-//! An App delivery in the inbox reaches the Kombi, or the team's lead, of the App's owner (ADR 0135, `events.md`,
+//! An App delivery in the inbox reaches the Kombi, or the team's lead, of the App's owner (ADR 0136, `events.md`,
 //! `routing.md` and `safety.md`).
 //!
 //! The webhook surface decided already (the sender's association, the label or the mention, the limits): a row
