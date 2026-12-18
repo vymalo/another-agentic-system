@@ -2,7 +2,7 @@
 
 Part of [text stream (v1)](../text-stream-v1.md).
 
-A model in thinking mode writes its reasoning before its answer ([ADR 0044](../../architecture/09-architecture-decisions.md), agent side adam-rs ADR 0020). An agent that lists this extension can send it as chunks of its own stream, in the shape of [section 3](../text-stream-v1.md#3-chunks) with one more metadata member:
+A model in thinking mode writes its reasoning before its answer ([ADR 0044](../../architecture/09-architecture-decisions.md), agent side adam-rs ADR 0020). An agent that lists this extension can send it as chunks of its own stream. The shape is that of [section 3](../text-stream-v1.md#3-chunks), with one more metadata member:
 
 ```json
 {"taskId": "task-1", "contextId": "ctx-1",
@@ -19,6 +19,6 @@ A model in thinking mode writes its reasoning before its answer ([ADR 0044](../.
 
 - **A stream of its own.** The `artifactId` is unique in the task and never a reply's (adam-rs: `<run>-r<turn>-<hex8>`, a reply's is `-m`). `name` is `"reasoning"` and is not read. `offset`, `abandoned`, the one text part, `append` and `lastChunk` are as for a reply.
 - **Before the words.** End the reasoning stream (`lastChunk: true`) before the first chunk of the same turn's words or of a tool call. End it `abandoned: true` when the model fails.
-- **No whole text.** No status message states a reasoning stream whole. It is transient like every chunk: not in `GetTask` artifacts, not replayed on resubscribe, and never in the answer text, `turn_output`, a step's output or a message.
+- **No whole text.** No status message states a reasoning stream whole. It is transient like every chunk. It is not in `GetTask` artifacts and not replayed on resubscribe. It is never in the answer text, `turn_output`, a step's output or a message.
 
 How the orchestrator [handles it](reasoning-in-the-orchestrator.md).

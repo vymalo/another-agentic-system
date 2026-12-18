@@ -15,4 +15,4 @@ stateDiagram-v2
     dead --> [*]
 ```
 
-`skipped` also covers a push service that answers `404` or `410` (the sealed address and the device are dropped) and a device with no sealed address.
+`skipped` also covers a device with no sealed address. It covers a `404` or `410` too, which drops the address and the device.

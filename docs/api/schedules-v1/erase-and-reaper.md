@@ -10,7 +10,7 @@ A firing that read its schedule earlier loses its claim (it wins only while `act
 
 ## A stopped schedule the agent keeps
 
-An agent keeps the clock of its own schedule, so stopping the row does not stop the agent. A reaper reads the stopped rows whose copy at the agent is not yet deleted, and calls `delete` of `schedules/v1` for each, at the pace of the agent poll.
+An agent keeps the clock of its own schedule, so stopping the row does not stop the agent. A reaper reads the stopped rows whose copy at the agent is not yet deleted. It calls `delete` of `schedules/v1` for each, at the pace of the agent poll.
 
 - An agent that says it holds no such schedule counts as having deleted it.
 - If the agent is down, the row waits and the delete is retried. A firing the agent runs meanwhile is dropped, not recorded in the person's thread.

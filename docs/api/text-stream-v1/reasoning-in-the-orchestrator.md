@@ -6,6 +6,6 @@ Part of [text stream (v1)](../text-stream-v1.md), [section 6](6-reasoning.md).
 
 **Limits.** The logged text is at most 32 KiB, cut at a character. `truncated: true` says so, and also marks a reasoning that lost a piece or whose agent gave up. A stream whose first chunk (offset 0) the orchestrator did not see (a resubscribe after a drop) is relayed, not logged. So is one that is only blanks.
 
-**Version skew.** A reader that does not know `kind` takes a reasoning chunk for a reply chunk that is never stated, and may show it as the reply. Deploy the orchestrator that reads `kind` first, the agents that send it after. A reader that knows `kind` ignores a kind it does not know, so a later kind is safe to send.
+**Version skew.** A reader that does not know `kind` takes a reasoning chunk for a reply chunk that is never stated. It may show it as the reply. Deploy the orchestrator that reads `kind` first, the agents that send it after. A reader that knows `kind` ignores a kind it does not know, so a later kind is safe to send.
 
-**Privacy.** Reasoning can quote what the model read. It is working detail, shown to the thread's owner and to a reader allowed step inputs and outputs, not to a public reader by default ([ADR 0044](../../architecture/09-architecture-decisions.md)).
+**Privacy.** Reasoning can quote what the model read. It is working detail. It is shown to the thread's owner and to a reader allowed step inputs and outputs, not to a public reader by default ([ADR 0044](../../architecture/09-architecture-decisions.md)).

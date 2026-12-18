@@ -6,4 +6,4 @@ The certificates in `answer.v1.json` are a real Ed25519 chain made once with `op
 
 The leaf has client-authentication EKU, `digitalSignature` key usage, and the critical URI SAN `urn:another:person:alice@example.com:agent:run-1`.
 
-**The certificates live 100 years, on purpose.** A real leaf lives at most as long as its binding (24 h). These files pin the shape and the key match only. A test of a lifetime, of renewal at two thirds of the life, or of a chain that verifies against a configured root must mint its own, because the root is not committed and the chain does not verify alone. No private key is committed.
+**The certificates live 100 years, on purpose.** A real leaf lives at most as long as its binding (24 h). These files pin the shape and the key match only. A test of a lifetime, of renewal at two thirds of the life, or of a chain against a configured root must mint its own. The root is not committed, so this chain does not verify alone. No private key is committed.
