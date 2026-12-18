@@ -3,6 +3,7 @@ import Md3Theme from "@vaam-apps/vitepress-md3";
 import { Layout } from "./mermaid";
 import "virtual:group-icons.css";
 import "./extras.css";
+import "./datasheet.css";
 
 const theme: Theme = {
   ...Md3Theme,

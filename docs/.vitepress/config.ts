@@ -207,7 +207,7 @@ export default defineMd3Config({
   // tester-note.md is a draft for the owner: it stays in the repository and is not on the site.
   srcExclude: ["**/node_modules/**", "**/examples/**", "tester-note.md"],
   themeConfig: {
-    md3: { style: "expressive", seed: "#0f766e" },
+    md3: { style: "expressive", seed: "#c6f21a" },
     nav: [
       { text: "Architecture", link: "/architecture" },
       { text: "API", link: "/api/" },
