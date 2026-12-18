@@ -1,4 +1,4 @@
-//! The GitHub App webhook ledger and registry (ADR 0135).
+//! The GitHub App webhook ledger and registry (ADR 0136).
 //!
 //! A GitHub App posts its events to `POST /github/apps/{hook}/webhook`. Two seams stand behind that route:
 //!
@@ -151,7 +151,7 @@ pub struct GithubLimits {
 }
 
 impl Default for GithubLimits {
-    /// ADR 0135's defaults: 10, 3 and 600.
+    /// ADR 0136's defaults: 10, 3 and 600.
     fn default() -> Self {
         Self {
             starts_per_hour: 10,

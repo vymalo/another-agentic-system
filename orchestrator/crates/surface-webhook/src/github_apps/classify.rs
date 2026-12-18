@@ -1,4 +1,4 @@
-//! What an App delivery means: which thread it is about, and what to do about it (ADR 0135, `events.md` and
+//! What an App delivery means: which thread it is about, and what to do about it (ADR 0136, `events.md` and
 //! `safety.md`). Pure: no I/O, so each row of the table is a unit test.
 //!
 //! Nothing here believes the text. The typed part (`key`, repository, number, login, association, link) is read
