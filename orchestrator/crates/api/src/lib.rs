@@ -27,6 +27,7 @@
 mod account;
 mod answer_reports;
 mod api_keys;
+mod approvals;
 mod artifacts;
 mod attachments;
 mod auth;
@@ -563,6 +564,14 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/threads/{thread_id}/handoffs/{proposal}",
             post(handoffs::decide::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/approvals/{call_id}",
+            post(approvals::answer::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/approvals",
+            get(approvals::pending::<P>),
         )
         .route(
             "/api/threads/{thread_id}/checkpoints/{checkpoint}",
