@@ -13,7 +13,7 @@ name = "orchestrator"
 path = "src/main.rs"
 
 [features]
-default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge", "push-webpush"]
+default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "surface-webhook-github-apps", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge", "push-webpush"]
 # The AG-UI interaction route (POST /agui/agents/{agentId}), the default user-facing protocol.
 surface-agui = ["dep:orch-surface-agui"]
 # The MCP server (`/mcp`, ADR 0019). Compiled in by default like the AG-UI surface, so the image
@@ -38,6 +38,12 @@ tool-relay = ["surface-thread-tools", "dep:orch-tools-mcp", "dep:orch-signed-req
 # The webhook routes (ADR 0017): signed CI results, machine routes outside the identity layer.
 # On by default, but a route is mounted only when ORCH_SURFACES names it and its secrets are set.
 surface-webhook = ["dep:orch-surface-webhook"]
+# The webhooks of each person's GitHub App (`POST /github/apps/{hook}/webhook`, ADR 0136): the App found in the
+# platform's registry, its webhook secret read from OpenBao, an event routed to the Kombi of its owner. Needs the
+# webhook surfaces and the platform's owner routes. On by default; mounted only when `server.surfaces` names
+# `webhook-github-apps` and `webhooks.githubApps` is set. Without the feature the surface is refused at startup
+# (exit 78), never quietly ignored.
+surface-webhook-github-apps = ["surface-webhook", "provisioner-platform", "dep:orch-github-apps"]
 # The platform's agent registry (`agent-registry/v1`, ADR 0022): the agents another-agentic-platform
 # provisions, read live over HTTP beside the static AGENTS_FILE. On by default; it is used only when
 # `agents.registry.url` (AGENT_REGISTRY_URL) is set. Without the feature a registry is refused at
@@ -116,6 +122,7 @@ orch-tools-mcp = { workspace = true, optional = true }
 # Reads the signing key of a tool server at startup, so that a key that is not one stops the process (`tool-relay`, ADR 0080).
 orch-signed-request = { workspace = true, optional = true }
 orch-surface-webhook = { workspace = true, optional = true }
+orch-github-apps = { workspace = true, optional = true }
 orch-window = { workspace = true, features = ["testkit"], optional = true }
 orch-agent-a2a.workspace = true
 orch-identity.workspace = true
