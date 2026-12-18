@@ -1,14 +1,14 @@
 # Searching a person's own threads (v1)
 
-- **Status:** contract for [ADR 0067](../architecture/09-architecture-decisions.md) (wave 1, slice 7), decided by [ADR 0068](../architecture/09-architecture-decisions.md).
-- **Covers:** the route [`searchThreads`](../../orchestrator/schema/chat.cstack) (`POST /api/search/threads`) and the rules that make **every server and client agree on the same threads, snippets, offsets and order**. [`orch_core::search`](../../orchestrator/crates/core/src/search.rs) (Rust) and [`web/mock/search.ts`](../../web/mock/search.ts) (TypeScript) implement this page.
-- **Vectors:** [`examples/thread-search/`](examples/thread-search/). Tests of the Rust core, the Rust API and the mock read them, and hold this page's numbers to the code.
+- **Status:** [ADR 0067](../architecture/09-architecture-decisions.md) (wave 1, slice 7); [ADR 0068](../architecture/09-architecture-decisions.md).
+- **Covers:** the route [`searchThreads`](../../orchestrator/schema/chat.cstack) (`POST /api/search/threads`) and the rules that make **every server and client agree on threads, snippets, offsets and order**. Implemented by [`orch_core::search`](../../orchestrator/crates/core/src/search.rs) and [`web/mock/search.ts`](../../web/mock/search.ts).
+- **Vectors:** [`examples/thread-search/`](examples/thread-search/), read by tests.
 
-A person searches **their own threads and nobody else's** ([ADR 0039](../architecture/09-architecture-decisions.md)). The route needs `thread.read`. What it finds is a subset of what [`listThreads`](../../orchestrator/schema/chat.cstack) lists for the same `archived` and `branches`. The server enforces this.
+A person searches **their own threads only** ([ADR 0039](../architecture/09-architecture-decisions.md)). It needs `thread.read`. Hits are a subset of what [`listThreads`](../../orchestrator/schema/chat.cstack) lists for the same `archived` and `branches`.
 
 ## More
 
-- [Constants](thread-search-v1/constants.md)
-- [Words and keys](thread-search-v1/words.md), [what is searched](thread-search-v1/searched.md)
-- [The query and when a document matches](thread-search-v1/query.md)
-- [The result, snippet, limits](thread-search-v1/the-result.md), [client recipe](thread-search-v1/client-recipe.md)
+- [Constants](thread-search-v1/constants.md), [words](thread-search-v1/words.md), [searched](thread-search-v1/searched.md), [query](thread-search-v1/query.md)
+- The result: [result](thread-search-v1/the-result.md), [seq](thread-search-v1/seq.md), [snippet](thread-search-v1/the-snippet.md), [boundaries](thread-search-v1/snippet-boundaries.md)
+- Errors: [limits](thread-search-v1/limits-and-errors.md), [statuses](thread-search-v1/error-statuses.md), [order](thread-search-v1/error-order.md), [limitations](thread-search-v1/limitations.md)
+- [Operating](thread-search-v1/operating-a-server-the-orchestrator.md), [cost](thread-search-v1/operating-fold-and-cost.md), [recipe](thread-search-v1/client-recipe.md)
