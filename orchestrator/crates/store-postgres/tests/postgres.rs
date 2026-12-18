@@ -117,6 +117,7 @@ async fn create(store: &PgStore, outbox: Vec<NewOutbox>) -> ThreadId {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             },
             commit(ThreadState::Queued, vec![event("hi", None)], outbox),
         )
@@ -617,6 +618,7 @@ async fn timestamps_round_trip_at_microsecond_precision() {
                 child_of: None,
                 now: precise,
                 temporary: false,
+                main: false,
             },
             first,
         )
@@ -650,6 +652,7 @@ async fn creating_the_same_thread_twice_is_refused_and_writes_nothing() {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             },
             commit(
                 ThreadState::Queued,
@@ -2528,6 +2531,7 @@ async fn a_fork_survives_the_deletion_of_its_parent() {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             };
             let data = ThreadForkedData {
                 from: ForkSource {
@@ -2665,6 +2669,7 @@ async fn forks_made_while_the_parent_is_written_to_copy_exactly_their_cut() {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             };
             let forked = NewEvent {
                 at: t0(),
@@ -3341,6 +3346,7 @@ async fn a_delete_leaves_no_row_of_the_thread_but_its_purge_row() {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             },
             first,
         )
@@ -3538,6 +3544,7 @@ async fn a_fork_racing_the_delete_of_its_parent_has_the_parent_whole_or_none() {
                 child_of: None,
                 now: t0(),
                 temporary: false,
+                main: false,
             };
             let forked = NewEvent {
                 at: t0(),
@@ -4281,6 +4288,7 @@ async fn an_open_that_loses_at_the_unique_index_answers_with_the_winners_thread(
         }),
         now,
         temporary: false,
+        main: false,
     };
     let first = Commit {
         new_state: orch_core::ThreadState::Queued,

@@ -199,6 +199,7 @@ impl Api {
                     rail_parent: None,
                     child_of: None,
                     temporary: false,
+                    main: false,
                     now: at,
                 },
                 Commit {

@@ -185,6 +185,7 @@ async fn spend(rig: &Rig, owner: &UserId, total: u64) {
                 rail_parent: None,
                 child_of: None,
                 temporary: false,
+                main: false,
                 now: t0(),
             },
             Commit {

@@ -162,6 +162,7 @@ async fn thread_watching(
                 child_of: None,
                 now: at,
                 temporary: false,
+                main: false,
             },
             Commit {
                 new_state: state,

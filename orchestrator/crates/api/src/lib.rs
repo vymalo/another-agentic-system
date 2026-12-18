@@ -533,6 +533,10 @@ pub fn router_with_surfaces<P: Ports>(
         .route("/api/registry", get(routes::registry_status::<P>))
         .route("/api/config", get(routes::public_config::<P>))
         .route("/api/tool-servers", get(routes::list_tool_servers::<P>))
+        .route(
+            "/api/agents/{agent_id}/main-thread",
+            post(routes::open_main_thread::<P>),
+        )
         .route("/api/threads", get(routes::list_threads::<P>))
         .route("/api/search/threads", post(search::search_threads::<P>))
         .route(
