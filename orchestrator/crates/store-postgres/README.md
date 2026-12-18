@@ -12,4 +12,4 @@ No Cargo features; no environment variables of its own. `orch-pg-connect` comple
 - Stores over their own tables: [keys, roles, sign-up](docs/stores.md), [account links](docs/account-links.md), [rate limit, blocks, profiles, cloud agents](docs/stores-more.md).
 - [Notifications](docs/notifications.md)
 
-**`RunBindingStore` (ADR 0108, breaking):** `PgRunBindings` has `end(run, ended_at, sweep_before)` instead of `delete`, and `person_of(run, ended_after)`; `get` returns live bindings only. An ended run rebinds only to the same agent and person (the model may change); another bind drops the tombstone and is a `Conflict`.
+- [`RunBindingStore` change](docs/run-bindings.md)

@@ -1,0 +1,5 @@
+# Where it sits
+
+An adapter of those ports ([ADR 0009](../../../../docs/architecture/09-architecture-decisions.md)). [`orch-credential-broker`](../../credential-broker/README.md) keeps tokens, a pending flow's verifier and client secrets through it. Only the [binary](../../../bin/orchestrator/README.md) depends on it, behind feature `secrets-pg` (default on), for `orchestrator secrets rewrap` and, when `userToolServers.enabled` and the file has `secrets`, to build the service's `SecretStore` and the broker over it. The pool is its own, of four connections (`PgSecretStore::connect`), so a lock held in the secret store never starves the thread store; `migrate()` runs at boot in every role. Only the broker holds a handle.
+
+It depends on `orch-ports`, `orch-core`, [`orch-pg-connect`](../../pg-connect/README.md) and [`orch-pg-migrate`](../../pg-migrate/README.md) (ADR 0076). It speaks `tokio-postgres` on a `deadpool-postgres` pool (`from_pool` takes one). No connection closes for age or idleness, `close()` does not wait, and a client-side authentication error is a refusal.
