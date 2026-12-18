@@ -15,6 +15,6 @@ The worker sends `POST {orchestrator.tasks.baseUrl}/responses` (OpenAI Responses
 
 **No stored envelope, no call.** If the latest message had no signed prompt, the worker logs one debug line (never the envelope) and the thread keeps its first words. A signed fork needs a `messageId` for the same reason: it copies the signed message it names.
 
-A voice note takes the same road. When a person's message with a voice note is sent to the agent, the dispatcher sends `POST {baseUrl}/audio/transcriptions` (a `multipart/form-data` body with the WAV, `model` and `response_format=json`), signed and with the person's envelope and binding as above. Any refusal, and a message with no stored envelope, means the agent gets the file alone and a note that it could not be transcribed. See [`tasks.transcription`](../config/agents/suggestions-and-ui.md).
+A voice note takes the same road. When a person's message with a voice note goes to the agent, the dispatcher sends `POST {baseUrl}/audio/transcriptions`. The body is `multipart/form-data` with the WAV, `model` and `response_format=json`, signed and with the person's envelope and binding as above. On any refusal, or for a message with no stored envelope, the agent gets the file alone. A line tells it the note could not be transcribed. See [`tasks.transcription`](../config/agents/suggestions-and-ui.md).
 
 Set `model.baseUrl` to the injector's Service for the agents. The chart does not guess the route, and mounts no token for the orchestrator's own calls.

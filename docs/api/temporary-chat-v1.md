@@ -26,7 +26,7 @@ An **edit**, a **fork** and a **child session** of a temporary thread inherit th
 
 ## No list row
 
-A temporary thread is in **no thread listing** for any client, the web included: `listThreads` (either order, any `archived` value), `searchThreads` and the rows nested under a thread leave it out. It is reached only by its id (`getThread`, `patchThread`, the export, a run that continues it), and only by its owner. The erase of an account is the one reader that lists every thread of a person, temporary ones too.
+A temporary thread is in **no thread listing** for any client, the web included. `listThreads` (either order, any `archived` value), `searchThreads` and the rows nested under a thread leave it out. It is reached only by its id (`getThread`, `patchThread`, the export, a run that continues it), and only by its owner. The erase of an account is the one reader that lists every thread of a person, temporary ones too.
 
 ## More
 
