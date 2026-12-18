@@ -87,7 +87,7 @@ The `db_pool_*` series are absent when no pool is registered. The label `pool` i
 | `api_keys_revoked_total` | counter | none | process | API keys revoked by their maker. A key that expires is not counted. |
 | `api_key_auth_total` | counter | `result`: `ok`, `invalid`, `unavailable` | process | Bearers shaped like a key that were checked. `invalid` covers a revoked, expired or unknown key and a followed maker not seen in time. A rising `invalid` is worth an alert. |
 | `schedules_fired_total` | counter | none | process | Firings whose message was accepted. |
-| `schedules_stopped_total` | counter | `reason`: `key_gone`, `key_expired`, `permission_lost`, `person_erased` | process | Schedules stopped for a reason of authority. |
+| `schedules_stopped_total` | counter | `reason`: `key_gone`, `key_expired`, `permission_lost`, `person_erased`, `missed` | process | Schedules stopped: for a reason of authority, or a one-time schedule that missed its time. |
 | `schedules_held_total` | counter | `reason`: `blocked`, `roles_stale`, `allowance`, `agent_unavailable`, `other` | process | Firings held or refused for a reason of the moment. The schedule stays active. |
 
 [Stopping a schedule](schedules-v1/stopping.md) explains the reasons.

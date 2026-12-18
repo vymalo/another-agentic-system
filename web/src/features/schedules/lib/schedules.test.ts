@@ -188,6 +188,13 @@ describe("how a schedule is told", () => {
     expect(stopped).toMatchObject({ tone: "stopped", word: "Stopped", at: "2026-12-06T08:00:00Z" });
     expect(stopped?.reason).toBe("The API key that made it expired.");
     expect(stopped?.advice).toContain("Delete it");
+    // a one-time schedule that could not fire says so, and is not the same as one that lost its right
+    const missed = noticeOf(
+      schedule({ state: "stopped", stoppedReason: "missed", stoppedAt: "2026-12-07T08:00:00Z" }),
+    );
+    expect(missed).toMatchObject({ tone: "stopped", word: "Stopped" });
+    expect(missed?.reason).toBe("Its one time passed and it could not send, so it never ran.");
+    expect(missed?.advice).toContain("did not send");
     // a reason this build does not know is still said, never blank
     expect(noticeOf(schedule({ state: "stopped", stoppedReason: "new_one" }))?.reason).toContain(
       "no longer has the right",

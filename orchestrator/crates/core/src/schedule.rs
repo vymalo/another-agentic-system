@@ -763,7 +763,8 @@ impl ScheduleState {
     }
 }
 
-/// Why a schedule stopped: a refusal about **authority**, which no later firing could cure. A refusal about the
+/// Why a schedule stopped: a refusal about **authority**, which no later firing could cure, or a one-time schedule
+/// that missed its only slot ([`Missed`](Self::Missed)). A refusal about the
 /// moment (the allowance is spent, the agent is down, the person is blocked) never stops a schedule
 /// ([`FiringRefusal`]). Closed on purpose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -777,15 +778,19 @@ pub enum StoppedReason {
     PermissionLost,
     /// The person erased their account.
     PersonErased,
+    /// A one-time (`at`) schedule that could not fire: it was held more than a day, or its time fell inside a block.
+    /// Nothing was sent, and `lastFired` stays empty.
+    Missed,
 }
 
 impl StoppedReason {
     /// Every reason, in the order the metrics list them.
-    pub const ALL: [StoppedReason; 4] = [
+    pub const ALL: [StoppedReason; 5] = [
         StoppedReason::KeyGone,
         StoppedReason::KeyExpired,
         StoppedReason::PermissionLost,
         StoppedReason::PersonErased,
+        StoppedReason::Missed,
     ];
 
     /// The wire spelling, the `stoppedReason` of the API's schedule record and the label of
@@ -796,6 +801,7 @@ impl StoppedReason {
             StoppedReason::KeyExpired => "key_expired",
             StoppedReason::PermissionLost => "permission_lost",
             StoppedReason::PersonErased => "person_erased",
+            StoppedReason::Missed => "missed",
         }
     }
 
@@ -811,6 +817,7 @@ impl StoppedReason {
             StoppedReason::KeyExpired => 1,
             StoppedReason::PermissionLost => 2,
             StoppedReason::PersonErased => 3,
+            StoppedReason::Missed => 4,
         }
     }
 }

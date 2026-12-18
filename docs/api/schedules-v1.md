@@ -21,7 +21,7 @@ A schedule is **its owner's alone**. Nobody lists, reads or deletes another pers
 | `threadId` | the thread of the firings. It is absent until the first firing |
 | `credential` | what the schedule was made with: `{kind: "person"}` or `{kind: "api_key", id}` (the key's id). See [Firing](#firing) |
 | `state` | `active` or `stopped`. A stopped schedule never fires again. See [Stopping](schedules-v1/stopping.md) |
-| `stoppedReason`, `stoppedAt` | present exactly when `state` is `stopped`: `key_gone`, `key_expired`, `permission_lost` or `person_erased`, and when |
+| `stoppedReason`, `stoppedAt` | present exactly when `state` is `stopped`: `key_gone`, `key_expired`, `permission_lost`, `person_erased` or `missed`, and when |
 | `lastRefusal`, `lastRefusalAt` | present once a firing did not happen for a reason of the moment: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`, and when. The schedule stays `active` |
 | `pausedByBlock` | `true` while the kill switch holds the person and the schedule is `active`: it sends nothing until the block is lifted, and a time that came due in the block is not sent late. Absent otherwise |
 
@@ -43,7 +43,7 @@ A firing has no credential of its own. It reads the one the schedule was made wi
 - **`person`**: the schedule **follows the person**. Its ceiling is the roles it was made with. A firing is allowed the roles of the ceiling that the person holds **now**, under the deployment's policy of the day. That is never more than they had when they made it, and never more than they have today. Roles come from the person's last call with their own credential, as for a key that follows its maker. A person who loses a role loses it on their schedules at their next call. A schedule that then lacks `thread.write` or `agent.invoke` stops (`permission_lost`). A person not seen within `auth.followRoles.maxAgeHours` holds their schedules: nothing is claimed, and each fires once, late, after a sign-in. A deployment that records no roles (no `auth.jwt.rolesClaim`) has the ceiling alone.
 - **`api_key`**: the schedule keeps the key's id and no roles. **Each firing reads the key again.** It reads the key's roles, its scopes and its expiry. The roles are the kept ones, or the maker's current ones for a key that follows its maker. So a schedule is never wider than the key that made it, in permissions or in time. A key that is revoked or expired stops the schedule ([Stopping](schedules-v1/stopping.md)).
 
-**A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late. An `at` schedule held because the person was not seen lately fires late, up to 24 hours after its time. Later than that it is spent without firing, as is one whose time fell in a block. `lastRefusal` says why it was held. The next firing that succeeds clears `lastRefusal`.
+**A late firing fires once.** If the orchestrator was down while a schedule came due, it fires once on recovery and arms the first time after that moment. It never replays every missed slot. A missed `at` fires once, late. An `at` schedule held because the person was not seen lately fires late, up to 24 hours after its time. Later than that, or if its time fell in a block, it stops as `missed` without firing. `lastRefusal` says why it was held. The next firing that succeeds clears `lastRefusal`.
 
 A firing is at most once. Say the message is refused for a reason of the moment, such as a spent allowance or an agent that is gone. The schedule has then moved on and the next time is armed.
 
@@ -51,7 +51,7 @@ A firing is at most once. Say the message is refused for a reason of the moment,
 
 A schedule is `active` or `stopped`. It stops when its **authority** ends: its key is revoked or expires, or its credential loses the right to send. A reason of the moment, such as a spent allowance, never stops it. A stopped schedule stays listed with its `stoppedReason` until the person deletes it. It never fires again. The reasons, the refusals that leave a schedule `active`, the diagrams and the metrics are on [stopping](schedules-v1/stopping.md).
 
-**A block skips the slot.** While the kill switch blocks the owner, a due schedule is not fired. After the lift, a slot that came due **while the owner was blocked is not fired late**: the schedule waits for its next slot. A slot that came due before the block began is still a late firing and fires once. A one-time schedule whose instant fell in a block is spent without firing. See [the kill switch](kill-switch.md).
+**A block skips the slot.** While the kill switch blocks the owner, a due schedule is not fired. After the lift, a slot that came due **while the owner was blocked is not fired late**: the schedule waits for its next slot. A slot that came due before the block began is still a late firing and fires once. A one-time schedule whose instant fell in a block stops as `missed`. See [the kill switch](kill-switch.md).
 
 ## Schedules the agent keeps
 

@@ -230,7 +230,7 @@ pub async fn a_skip_moves_the_slot_on_and_keeps_the_last_firing<S: ScheduleStore
         let s = schedule(&me, "chat", Some(at(10)));
         store.insert_schedule(&s).await.unwrap();
         let skipped = store
-            .skip_schedule(&s.id, at(10), Some(at(100)))
+            .skip_schedule(&s.id, at(10), Some(at(100)), at(11))
             .await
             .unwrap()
             .expect("the skip");
@@ -239,7 +239,7 @@ pub async fn a_skip_moves_the_slot_on_and_keeps_the_last_firing<S: ScheduleStore
         // the slot it was read at is not the armed one any more
         assert!(
             store
-                .skip_schedule(&s.id, at(10), Some(at(200)))
+                .skip_schedule(&s.id, at(10), Some(at(200)), at(11))
                 .await
                 .unwrap()
                 .is_none()
@@ -254,11 +254,19 @@ pub async fn a_skip_moves_the_slot_on_and_keeps_the_last_firing<S: ScheduleStore
                 .all(|d| d.id != s.id)
         );
         let spent = store
-            .skip_schedule(&s.id, at(100), None)
+            .skip_schedule(&s.id, at(100), None, at(101))
             .await
             .unwrap()
             .unwrap();
         assert_eq!((spent.next_due, spent.last_fired), (None, None));
+        // a one-time schedule has no slot left: it is stopped as missed
+        assert_eq!(
+            spent.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::Missed,
+                at: at(101)
+            }
+        );
     })
     .await;
 }
@@ -860,28 +868,67 @@ pub async fn a_claimed_firing_is_in_flight_until_it_ends<S: ScheduleStore>(store
     .await;
 }
 
-/// A schedule that is spent unfired loses its `next_due` and keeps its `last_fired`; a stale or stopped one is left.
-pub async fn a_schedule_spent_unfired_keeps_its_last_firing<S: ScheduleStore>(store: S) {
+/// A schedule that is spent unfired is stopped as missed: it loses its `next_due`, keeps its `last_fired`, and
+/// says why; a stale or already stopped one is left.
+pub async fn a_schedule_spent_unfired_is_stopped_as_missed<S: ScheduleStore>(store: S) {
     within(async {
         let me = owner();
         let s = schedule(&me, "chat", Some(at(10)));
         store.insert_schedule(&s).await.unwrap();
         // a stale arm changes nothing
-        assert!(!store.spend_unfired(&s.id, at(11)).await.unwrap());
-        assert!(store.spend_unfired(&s.id, at(10)).await.unwrap());
+        assert!(!store.spend_unfired(&s.id, at(11), at(30)).await.unwrap());
+        assert!(store.spend_unfired(&s.id, at(10), at(30)).await.unwrap());
         let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
         assert_eq!(got.next_due, None);
         assert_eq!(got.last_fired, None);
-        assert_eq!(got.state, ScheduleState::Active);
-        assert!(!store.spend_unfired(&s.id, at(10)).await.unwrap());
-        // a stopped schedule is not touched
+        assert_eq!(
+            got.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::Missed,
+                at: at(30)
+            }
+        );
+        assert!(!store.spend_unfired(&s.id, at(10), at(31)).await.unwrap());
+        // a stopped schedule is not touched: the first reason stands
         let t = schedule(&me, "chat", Some(at(20)));
         store.insert_schedule(&t).await.unwrap();
         store
             .stop_schedule(&t.id, StoppedReason::KeyGone, at(21))
             .await
             .unwrap();
-        assert!(!store.spend_unfired(&t.id, at(20)).await.unwrap());
+        assert!(!store.spend_unfired(&t.id, at(20), at(32)).await.unwrap());
+    })
+    .await;
+}
+
+/// A firing with no claim (a schedule the agent keeps) is marked in flight for an `active` schedule only, and the
+/// mark ends like a claim's.
+pub async fn a_firing_with_no_claim_is_in_flight_until_it_ends<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        assert!(store.begin_firing(&s.id, at(11)).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 1);
+        // the schedule's own time is not touched
+        let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
+        assert_eq!((got.next_due, got.last_fired), (Some(at(10)), None));
+        assert!(store.end_firing(&s.id, true).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 0);
+        // the mark of a worker that never ends it runs out
+        assert!(store.begin_firing(&s.id, at(20)).await.unwrap());
+        let expired = at(20 + FIRING_LEASE.as_secs() + 1);
+        assert_eq!(store.firings_in_flight(&me, expired).await.unwrap(), 0);
+        // a stopped or unknown schedule is not marked: the firing must not be written
+        store.end_firing(&s.id, true).await.unwrap();
+        store
+            .stop_schedule(&s.id, StoppedReason::PersonErased, at(21))
+            .await
+            .unwrap();
+        assert!(!store.begin_firing(&s.id, at(22)).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(22)).await.unwrap(), 0);
+        let unknown = ScheduleId::from_entropy([9; 16]);
+        assert!(!store.begin_firing(&unknown, at(22)).await.unwrap());
     })
     .await;
 }

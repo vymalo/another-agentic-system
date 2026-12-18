@@ -59,7 +59,9 @@
 //!
 //! The claim marks the firing **in flight** until its message is written ([`ScheduleStore::end_firing`]). The erase of an
 //! account stops the person's schedules and then refuses (`account_busy`) while a firing is in flight, so a firing claimed
-//! just before the stop cannot write its thread after the erase's thread step.
+//! just before the stop cannot write its thread after the erase's thread step. A firing the agent kept
+//! ([`App::import_agent_firings`]) has no claim: it sets the same mark with [`ScheduleStore::begin_firing`] before its
+//! thread write, and a schedule stopped since it was read is not marked and writes nothing.
 //!
 //! [`App::fire_into_thread`] is the one place a firing of the **orchestrator's** clock becomes a
 //! message.
@@ -376,7 +378,7 @@ impl<P: Ports> App<P> {
                     // a held `at` schedule fires late, but not more than a day: after that it is spent with no firing
                     // (`lastRefusal` keeps the reason it was held)
                     if too_late_to_fire(&schedule.spec.timetable, armed, now) {
-                        self.spend_late(&schedule, armed).await;
+                        self.spend_late(&schedule, armed, now).await;
                     }
                     continue;
                 }
@@ -389,13 +391,20 @@ impl<P: Ports> App<P> {
             match self.slot_was_blocked(&who, armed, &mut history).await {
                 Ok(false) => {}
                 Ok(true) => {
-                    if let Err(e) = self
+                    match self
                         .ports()
                         .store()
-                        .skip_schedule(&schedule.id, armed, next)
+                        .skip_schedule(&schedule.id, armed, next, now)
                         .await
                     {
-                        tracing::warn!(error = %report(&e), "skipping a slot of a lifted block failed");
+                        // a one-time schedule has no slot left: it is stopped as missed
+                        Ok(Some(skipped)) if !skipped.state.is_active() => {
+                            self.note_missed(&skipped, "its time fell inside a block");
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            tracing::warn!(error = %report(&e), "skipping a slot of a lifted block failed");
+                        }
                     }
                     continue;
                 }
@@ -479,26 +488,35 @@ impl<P: Ports> App<P> {
             .is_some_and(|blocks| blocks.iter().any(|b| b.covers(at))))
     }
 
-    /// Spends a held `at` schedule that is too late, with no firing. Best effort: a store that fails leaves it armed
-    /// and held, and the next pass tries again.
-    async fn spend_late(&self, schedule: &Schedule, armed: Timestamp) {
+    /// Stops a held `at` schedule that is too late as `missed`, with no firing. Best effort: a store that fails
+    /// leaves it armed and held, and the next pass tries again.
+    async fn spend_late(&self, schedule: &Schedule, armed: Timestamp, now: Timestamp) {
         match self
             .ports()
             .store()
-            .spend_unfired(&schedule.id, armed)
+            .spend_unfired(&schedule.id, armed, now)
             .await
         {
-            Ok(true) => tracing::info!(
-                schedule = %schedule.id,
-                "a held one-time schedule was spent without firing: it was more than a day late"
-            ),
+            Ok(true) => self.note_missed(schedule, "it was held more than a day"),
             Ok(false) | Err(ScheduleStoreError::Unsupported) => {}
             Err(e) => tracing::warn!(
                 schedule = %schedule.id,
                 error = %report(&e),
-                "a late held schedule could not be spent; the next pass tries again"
+                "a late held schedule could not be stopped; the next pass tries again"
             ),
         }
+    }
+
+    /// Counts a one-time schedule that stopped as `missed` (`schedules_stopped_total{reason="missed"}`) and logs it.
+    fn note_missed(&self, schedule: &Schedule, why: &'static str) {
+        self.schedule_counters.stopped[StoppedReason::Missed.index()]
+            .fetch_add(1, Ordering::Relaxed);
+        tracing::info!(
+            schedule = %schedule.id,
+            reason = StoppedReason::Missed.as_str(),
+            why,
+            "a one-time schedule missed its time and stopped"
+        );
     }
 
     /// The credential and the kill switch of a firing, before the claim: [`firing_gate`](Self::firing_gate), then
@@ -1044,7 +1062,37 @@ impl<P: Ports> App<P> {
                         }
                     }
                 }
-                match self.tell_firing(schedule, firing, &who).await {
+                // This path has no claim, so the in-flight mark is set here, before the thread write: the erase of
+                // an account stops the schedules and then waits for the marks. A schedule stopped since it was read
+                // is not marked: nothing is written for it.
+                match self
+                    .ports()
+                    .store()
+                    .begin_firing(&schedule.id, self.ports().clock().now())
+                    .await
+                {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(e) => {
+                        tracing::warn!(
+                            schedule = %schedule.id,
+                            error = %report(&e),
+                            "an agent's firing could not be marked in flight; read again on a later pass"
+                        );
+                        continue;
+                    }
+                }
+                let told = self.tell_firing(schedule, firing, &who).await;
+                // the mark ends whatever the outcome; a store that fails leaves it to run out (the lease)
+                if let Err(e) = self
+                    .ports()
+                    .store()
+                    .end_firing(&schedule.id, matches!(told, Ok(true)))
+                    .await
+                {
+                    tracing::warn!(schedule = %schedule.id, error = %report(&e), "the end of a firing could not be noted");
+                }
+                match told {
                     Ok(true) => recorded += 1,
                     Ok(false) => {}
                     Err(e) => {
