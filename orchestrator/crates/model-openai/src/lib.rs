@@ -619,6 +619,10 @@ impl Endpoint {
         if let Some(head) = call.stream_header {
             post = post.header(STREAM_HEADER, head);
         }
+        if let Some(timeout) = request.timeout {
+            // the request's bound replaces the client's, which a chat call keeps
+            post = post.timeout(timeout);
+        }
         let response = post.body(call.body).send().await.map_err(transport)?;
         let status = response.status();
         let wait = retry_after(response.headers());

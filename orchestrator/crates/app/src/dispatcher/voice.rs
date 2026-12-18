@@ -114,6 +114,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             model: settings.model.clone(),
             wav: wav.bytes,
             signed_prompt: Some(signed.clone()),
+            timeout: Some(settings.timeout),
         };
         let words = tokio::time::timeout(
             settings.timeout,

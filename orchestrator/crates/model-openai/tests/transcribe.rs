@@ -36,6 +36,8 @@ enum Mode {
     Down,
     Forbidden(&'static str),
     Nonsense,
+    /// Answers `hello there` after this many milliseconds.
+    Slow(u64),
 }
 
 /// What the stub saw of the last call.
@@ -124,10 +126,18 @@ async fn transcriptions(
         )
             .into_response(),
         Mode::Nonsense => (StatusCode::OK, "<html>no</html>").into_response(),
+        Mode::Slow(ms) => {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+            axum::Json(json!({"text": "hello there"})).into_response()
+        }
     }
 }
 
 async fn serve() -> (Arc<Stub>, OpenAiChat) {
+    serve_with(Duration::from_secs(5)).await
+}
+
+async fn serve_with(endpoint_timeout: Duration) -> (Arc<Stub>, OpenAiChat) {
     let stub = Arc::new(Stub {
         mode: Cell::new(Mode::Say("hello there")),
         seen: Cell::new(None),
@@ -141,8 +151,7 @@ async fn serve() -> (Arc<Stub>, OpenAiChat) {
     tokio::spawn(async move {
         axum::serve(listener, app).await.unwrap();
     });
-    let cfg =
-        OpenAiConfig::new(format!("http://{addr}/openai/v1")).with_timeout(Duration::from_secs(5));
+    let cfg = OpenAiConfig::new(format!("http://{addr}/openai/v1")).with_timeout(endpoint_timeout);
     let signing = Some(LEAF.with(|(signing, _)| signing.clone()));
     let model = OpenAiChat::new([("default".to_owned(), cfg)], signing).unwrap();
     (stub, model)
@@ -165,6 +174,7 @@ fn request(len: usize) -> TranscribeRequest {
             SECRET.to_owned(),
             BINDING.to_owned(),
         )),
+        timeout: None,
     }
 }
 
@@ -247,4 +257,29 @@ async fn an_endpoint_the_model_does_not_hold_is_not_configured() {
         Err(ModelError::NotConfigured)
     ));
     assert_eq!(stub.hits.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_transcription_has_its_own_timeout_apart_from_the_endpoints() {
+    // the endpoint's own bound is short, as a chat call's is
+    let (stub, model) = serve_with(Duration::from_millis(300)).await;
+    stub.mode.with(|mode| *mode = Mode::Slow(900));
+    // with no bound of its own, the call is held to the endpoint's
+    assert!(matches!(
+        model.transcribe(&request(100)).await,
+        Err(ModelError::Unreachable { .. })
+    ));
+    // with one, that bound is the call's: a longer wait is allowed
+    let mut asked = request(100);
+    asked.timeout = Some(Duration::from_secs(5));
+    assert_eq!(model.transcribe(&asked).await.unwrap(), "hello there");
+    // and a shorter one is kept
+    let (stub, model) = serve().await;
+    stub.mode.with(|mode| *mode = Mode::Slow(900));
+    let mut asked = request(100);
+    asked.timeout = Some(Duration::from_millis(300));
+    assert!(matches!(
+        model.transcribe(&asked).await,
+        Err(ModelError::Unreachable { .. })
+    ));
 }

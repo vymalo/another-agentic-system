@@ -78,12 +78,12 @@ pub struct TranscriptionSettings {
     pub max_bytes: u64,
     /// The longest voice note that is transcribed, in seconds.
     pub max_seconds: u32,
-    /// The longest the call may take, whatever the adapter does: the endpoint's timeout.
+    /// The longest the call may take, whatever the adapter does: its own bound, not the endpoint's.
     pub timeout: Duration,
 }
 
 impl Default for TranscriptionSettings {
-    /// On, at the endpoint `default` with `whisper-1`, 10 MiB, two minutes, a 20 second timeout.
+    /// On, at the endpoint `default` with `whisper-1`, 10 MiB, two minutes, a 90 second timeout.
     fn default() -> Self {
         TranscriptionSettings {
             enabled: true,
@@ -91,7 +91,7 @@ impl Default for TranscriptionSettings {
             model: "whisper-1".to_owned(),
             max_bytes: 10 * 1024 * 1024,
             max_seconds: 120,
-            timeout: Duration::from_secs(20),
+            timeout: Duration::from_secs(90),
         }
     }
 }

@@ -2098,7 +2098,7 @@ fn models_of(valid: &Validated) -> ModelsSettings {
     let voice = c.tasks.transcription.clone().unwrap_or_default();
     let transcription = orch_app::TranscriptionSettings {
         enabled: voice.enabled,
-        timeout: timeout_of(&voice.endpoint).unwrap_or(Duration::from_secs(20)),
+        timeout: Duration::from_secs(voice.timeout_secs),
         endpoint: voice.endpoint,
         model: voice.model,
         max_bytes: voice.max_bytes,
@@ -3465,7 +3465,7 @@ auth:
 
     #[test]
     fn the_voice_note_task_is_on_without_a_word_of_the_file_and_the_file_changes_it() {
-        // absent: on, for the endpoint `default`, `whisper-1`, 10 MiB and two minutes, with that endpoint's timeout
+        // absent: on, for the endpoint `default`, `whisper-1`, 10 MiB and two minutes, with its own 90 second timeout
         let loaded = load_file_only(&base(), FILE).unwrap();
         let t = &loaded.config.models.transcription;
         assert!(t.enabled);
@@ -3474,13 +3474,13 @@ auth:
             ("default", "whisper-1")
         );
         assert_eq!((t.max_bytes, t.max_seconds), (10 * 1024 * 1024, 120));
-        assert_eq!(t.timeout.as_secs(), 9);
+        assert_eq!(t.timeout.as_secs(), 90);
         assert_eq!(loaded.config.app_config().transcription, *t);
 
         // written: every key is read
         let written = FILE.replace(
             "  title: { endpoint: default, model: small-model }\n",
-            "  title: { endpoint: default, model: small-model }\n  transcription: { enabled: false, model: speech-2, maxBytes: 1000, maxSeconds: 30 }\n",
+            "  title: { endpoint: default, model: small-model }\n  transcription: { enabled: false, model: speech-2, maxBytes: 1000, maxSeconds: 30, timeoutSecs: 45 }\n",
         );
         assert_ne!(written, FILE);
         let t = load_file_only(&base(), &written)
@@ -3491,11 +3491,14 @@ auth:
         assert!(!t.enabled);
         assert_eq!(t.model, "speech-2");
         assert_eq!((t.max_bytes, t.max_seconds), (1000, 30));
+        assert_eq!(t.timeout.as_secs(), 45);
 
         // over the file's own ceilings, or naming an endpoint the file does not have, it is refused
         for (bad, key) in [
             ("{ maxBytes: 10485761 }", "tasks.transcription.maxBytes"),
             ("{ maxSeconds: 601 }", "tasks.transcription.maxSeconds"),
+            ("{ timeoutSecs: 0 }", "tasks.transcription.timeoutSecs"),
+            ("{ timeoutSecs: 601 }", "tasks.transcription.timeoutSecs"),
             ("{ endpoint: elsewhere }", "tasks.transcription.endpoint"),
         ] {
             let file = FILE.replace(

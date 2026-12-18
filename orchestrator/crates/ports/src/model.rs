@@ -49,6 +49,9 @@ pub struct TranscribeRequest {
     /// The person's signed prompt of the message the call serves, as for [`ChatRequest`]. A call
     /// with none is not made.
     pub signed_prompt: Option<orch_core::SignedPrompt>,
+    /// How long the call may take, upload included. `None`: the endpoint's own timeout. A long
+    /// recording takes longer than a chat call, so the caller sets its own.
+    pub timeout: Option<std::time::Duration>,
 }
 
 impl std::fmt::Debug for TranscribeRequest {
