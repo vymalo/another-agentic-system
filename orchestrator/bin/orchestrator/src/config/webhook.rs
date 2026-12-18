@@ -110,6 +110,8 @@ pub(super) struct Resolved {
     pub(super) person: Option<super::person::PersonSettings>,
     /// `sharing.rateLimit`.
     pub(super) public_limits: orch_api::PublicLimits,
+    /// `sharing.rateLimit.backend`.
+    pub(super) public_limit_backend: orch_config::SharingRateLimitBackend,
     /// `server.cors.allowedOrigins`.
     pub(super) cors_allowed_origins: Vec<String>,
     /// `server.minClientVersion`.

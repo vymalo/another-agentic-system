@@ -61,7 +61,7 @@ use serde_json::json;
 use url::Url;
 
 use crate::ApiState;
-use crate::limiter::{LinkKey, PublicLimiter};
+use crate::limiter::{Limited, LinkKey, PublicLimiter, Refusal};
 use crate::problem::Problem;
 
 /// The path of the callback.
@@ -147,7 +147,20 @@ pub(crate) async fn callback_guard(
     request: Request,
     next: Next,
 ) -> Response {
-    if let Some(wait) = refused(limiter.as_deref(), CALLBACK_LIMIT_KEY) {
+    let refusal = refused(limiter.as_deref(), CALLBACK_LIMIT_KEY).await;
+    if refusal == Some(Refusal::Unavailable) {
+        return html_page(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Temporarily unavailable",
+            "Temporarily unavailable",
+            "This address cannot be served for a moment. Wait a moment and reload this page; \
+             if it still does not work, go back to the app and start the authorization again.",
+        );
+    }
+    if let Some(Refusal::Limited(Limited {
+        retry_after_secs: wait,
+    })) = refusal
+    {
         let mut response = html_page(
             StatusCode::TOO_MANY_REQUESTS,
             "Too many requests",
@@ -170,7 +183,14 @@ pub(crate) async fn document_guard(
     request: Request,
     next: Next,
 ) -> Response {
-    if let Some(wait) = refused(limiter.as_deref(), DOCUMENT_LIMIT_KEY) {
+    let refusal = refused(limiter.as_deref(), DOCUMENT_LIMIT_KEY).await;
+    if refusal == Some(Refusal::Unavailable) {
+        return crate::limiter::unavailable();
+    }
+    if let Some(Refusal::Limited(Limited {
+        retry_after_secs: wait,
+    })) = refusal
+    {
         let mut response = Problem::new(
             StatusCode::TOO_MANY_REQUESTS,
             "too many requests: try again shortly",
@@ -184,12 +204,9 @@ pub(crate) async fn document_guard(
     next.run(request).await
 }
 
-/// How many seconds to wait, when `key` has no room.
-fn refused(limiter: Option<&PublicLimiter>, key: &str) -> Option<u64> {
-    limiter?
-        .admit(LinkKey::of(key))
-        .err()
-        .map(|limited| limited.retry_after_secs)
+/// Why `key` has no room, when it has none.
+async fn refused(limiter: Option<&PublicLimiter>, key: &str) -> Option<Refusal> {
+    limiter?.admit(LinkKey::of(key)).await.err()
 }
 
 /// The timeout layer of the API ends a callback that takes too long with a bare `503`: on this route

@@ -1846,6 +1846,10 @@ macro_rules! rate_limiter_conformance {
             a_new_key_starts_full_and_then_refuses a_refusal_takes_no_token a_bucket_refills_with_time
             a_bucket_never_holds_more_than_its_rate an_earlier_instant_mints_no_token keys_are_independent
             racing_takes_allow_exactly_the_bucket a_bad_key_is_refused
+            a_take_of_several_tokens_is_all_or_nothing a_bucket_refills_at_its_own_rate_up_to_its_capacity
+            a_refusal_of_a_big_take_waits_for_all_its_tokens a_debt_is_always_taken_and_bounded_by_the_capacity
+            a_refusal_in_debt_waits_for_the_debt a_refund_gives_tokens_back_up_to_the_capacity
+            a_bucket_or_a_take_that_cannot_be_served_is_refused racing_charges_lose_nothing
         );
     };
     (@cases $make:path; $($case:ident)*) => {

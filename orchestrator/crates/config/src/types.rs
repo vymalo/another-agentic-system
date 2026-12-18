@@ -3436,8 +3436,8 @@ pub struct Sharing {
     /// nothing is an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public: Option<SharingPublic>,
-    /// The limits of the public routes, per process. Only with `mode: public`; the defaults are
-    /// the ADR's starting numbers, not yet measured under load.
+    /// The limits of the public routes, per process unless `backend` says otherwise. Only with
+    /// `mode: public`; the defaults are the ADR's starting numbers, not yet measured under load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_limit: Option<SharingRateLimit>,
 }
@@ -3478,6 +3478,23 @@ pub struct SharingRateLimit {
     #[serde(default = "default_streams_total")]
     #[schemars(range(min = 1, max = 1000))]
     pub streams_total: u64,
+    /// Where the request buckets are kept (default `memory`: each replica counts for itself).
+    /// `postgres` shares one count between replicas, in the orchestrator's own database. Open
+    /// streams are always counted per process. A store that cannot answer makes the public
+    /// routes answer `503`.
+    #[serde(default)]
+    pub backend: SharingRateLimitBackend,
+}
+
+/// The store `sharing.rateLimit.backend` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SharingRateLimitBackend {
+    /// The memory of each process.
+    #[default]
+    Memory,
+    /// The orchestrator's own PostgreSQL (table `rate_buckets`).
+    Postgres,
 }
 
 fn default_per_link() -> u64 {
@@ -3503,6 +3520,7 @@ impl Default for SharingRateLimit {
             total_per_second: default_total(),
             streams_per_link: default_streams_per_link(),
             streams_total: default_streams_total(),
+            backend: SharingRateLimitBackend::default(),
         }
     }
 }
