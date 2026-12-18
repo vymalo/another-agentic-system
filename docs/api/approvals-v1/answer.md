@@ -31,3 +31,14 @@ Refusals are 409s:
 | `approval_of_helper` | The thread is a helper session's. |
 
 No idempotency key: it would turn the loser's refusal into a silent duplicate that cannot say who answered. A retry after a lost reply is `approval_answered`; the call ran at most once.
+
+## Over the client API
+
+Two procedures of the chat API (ADR 0133) carry the decision for a client of the cloud orchestrator. Only the thread's owner may call them: another person's thread, a shared reader's included, is a 404.
+
+| Procedure | Route it forwards to | Result |
+|---|---|---|
+| `answerApproval(threadId, callId, body)` | `POST /api/threads/{threadId}/approvals/{callId}` | 200 `{callId, decision, seq}` |
+| `listPendingApprovals(threadId)` | `GET /api/threads/{threadId}/approvals` | 200, a list of `{callId, tool, question, arguments?, argumentsCut, run?, seq, at}` |
+
+`body` is `{"decision": "allow"}` or `{"decision": "refuse", "reason": "not this file"}`. A `reason` goes with `refuse` only and is at most 500 characters; a bad decision or reason is a 400. The refusals above are the same 409s. The list holds the call the job waits on, or nothing. Both answers are `no-store`.

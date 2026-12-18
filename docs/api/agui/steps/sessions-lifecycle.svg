@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 380" width="980" height="380" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="980" height="380" rx="6" fill="#f6f8fa"/>
+<text x="20" y="22" text-anchor="start" fill="#1f2328" font-weight="600"><tspan x="20" dy="0">Card (state)</tspan></text>
+<rect x="40" y="60" width="110" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="95.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="95.0" dy="0">working</tspan></text>
+<rect x="330" y="60" width="110" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="385.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="385.0" dy="0">idle</tspan></text>
+<rect x="640" y="60" width="110" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="695.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="695.0" dy="0">closed</tspan></text>
+<text x="150" y="22" text-anchor="start" fill="#1f2328"><tspan x="150" dy="0">A session opens working when it names a round, else idle.</tspan></text>
+<path d="M150,77 L330,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="240" y="68" text-anchor="middle" fill="#1f2328"><tspan x="240" dy="0">done, failed</tspan><tspan x="240" dy="14">or canceled</tspan></text>
+<path d="M440,77 L640,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="540" y="70" text-anchor="middle" fill="#1f2328"><tspan x="540" dy="0">child_session_closed</tspan></text>
+<path d="M360,94 L360,125 L95,125 L95,94" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="230" y="118" text-anchor="middle" fill="#1f2328"><tspan x="230" dy="0">reported blocked</tspan></text>
+<path d="M95,60 L95,48 L695,48 L695,60" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="395" y="44" text-anchor="middle" fill="#1f2328"><tspan x="395" dy="0">child_session_closed</tspan></text>
+<text x="20" y="160" text-anchor="start" fill="#1f2328" font-weight="600"><tspan x="20" dy="0">Subagent</tspan></text>
+<rect x="40" y="230" width="110" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="95.0" y="251.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="95.0" dy="0">Open</tspan></text>
+<path d="M150,247 L200,247" fill="none" stroke="#444"/>
+<path d="M200,200 L200,320" fill="none" stroke="#444"/>
+<rect x="560" y="185" width="120" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="620.0" y="206.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="620.0" dy="0">Finished</tspan></text>
+<path d="M200,202 L560,202" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="380" y="196" text-anchor="middle" fill="#1f2328"><tspan x="380" dy="0">reported done or canceled, or closed</tspan></text>
+<path d="M680,202 L800,247" fill="none" stroke="#444" marker-end="url(#a)"/>
+<rect x="560" y="245" width="120" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="620.0" y="266.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="620.0" dy="0">Failed</tspan></text>
+<path d="M200,262 L560,262" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="380" y="256" text-anchor="middle" fill="#1f2328"><tspan x="380" dy="0">reported failed: SUBAGENT_ERROR session_failed</tspan></text>
+<path d="M680,262 L800,247" fill="none" stroke="#444" marker-end="url(#a)"/>
+<rect x="560" y="305" width="120" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="620.0" y="326.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="620.0" dy="0">Suspended</tspan></text>
+<path d="M200,322 L560,322" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="380" y="316" text-anchor="middle" fill="#1f2328"><tspan x="380" dy="0">reported blocked, or the invocation or run ends</tspan></text>
+<path d="M680,322 L800,247" fill="none" stroke="#444" marker-end="url(#a)"/>
+<rect x="800" y="230" width="150" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="875.0" y="251.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="875.0" dy="0">Closed (card only)</tspan></text>
+<text x="20" y="365" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">Finished, Failed or Suspended: a later report starts a new subagent (Open, new id). child_session_closed changes the card only.</tspan></text>
+</svg>

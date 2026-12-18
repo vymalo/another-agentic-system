@@ -1,4 +1,4 @@
-//! Asked agents (ADR 0026, `docs/api/agui.md`, "Asked agents as subagents"), row by row, on
+//! Asked agents (ADR 0026, `docs/api/agui/steps/asks.md`), row by row, on
 //! hand-written logs: an ask is a subagent named after the asked agent, `sub-ask-<n>`, nested under
 //! the subagent that asked, with a `vymalo.ask` activity that says what was asked and how it
 //! ended; the steps of the asked agent are attributed to it; what is open closes with the

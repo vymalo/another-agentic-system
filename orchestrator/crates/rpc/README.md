@@ -7,7 +7,7 @@ The chat API as CrateStack RPC ([ADR 0125](../../../docs/architecture/09-archite
 | `orch_rpc::chat` | `schema/chat.cstack`, 92 procedures | `/rpc/procedure.<name>` | the identity layer |
 | `orch_rpc::public` | `schema/public.cstack`, 5 procedures | `/public/rpc/procedure.<name>` | the public routes' rate limit, no identity |
 
-It depends on [`orch-ports`](../ports/README.md) (the `Principal`), [`orch-agui-proto`](../agui-proto/README.md) (the compact stream it decodes) and CrateStack's `cratestack-api` 0.23.1 (`db = None`). It does not depend on [`orch-api`](../api/README.md): `orch-api` builds its handlers' router and hands it in as an `axum::Router`.
+It depends on [`orch-ports`](../ports/README.md) (the `Principal`), [`orch-agui-proto`](../agui-proto/README.md) (the compact stream it decodes) and CrateStack's `cratestack-api` 0.25.0 (`db = None`). It does not depend on [`orch-api`](../api/README.md): `orch-api` builds its handlers' router and hands it in as an `axum::Router`.
 
 `chat_router(internal)` and `public_router(internal)` build the routers. They speak CBOR and JSON and serve compact field keys to a client that offers them. Each procedure is a **forwarder**: see [how a procedure runs](docs/forwarding.md).
 

@@ -10,6 +10,6 @@
 | `0078` | `agent_deleted_at`, set by `mark_agent_copy_deleted` once the agent holds no stopped schedule |
 | `0079` | `firing_until`: the claim sets it in the same statement and `end_firing` clears it. `firings_in_flight` counts the owner's unexpired marks; the account erase reads them after stopping schedules |
 | `0081` | the stopped reason `missed`: `spend_unfired` and `skip_schedule` with no next slot stop a one-time schedule |
-| `0083` | the table `schedule_firings` (one row per firing in flight: id, schedule, owner, `until`) replaces `firing_until`. It also stops the orchestrator's one-time schedules spent unfired before `0081` (active, no `next_due`, no `last_fired`) as `missed` |
+| `0084` | the table `schedule_firings` (one row per firing in flight: id, schedule, owner, `until`) replaces `firing_until`. It also stops the orchestrator's one-time schedules spent unfired before `0081` (active, no `next_due`, no `last_fired`) as `missed` |
 
 The claim inserts its firing row in the same statement. `begin_firing` inserts one for an agent-kept firing, which has no claim. `end_firing` deletes only its own row.

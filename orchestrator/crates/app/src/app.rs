@@ -59,6 +59,8 @@ pub use sessions::{ChildCloseState, StartChildSession};
 mod share;
 pub use share::{AGENT_NAME_WAIT, SharedRead};
 mod account;
+mod approvals;
+pub use approvals::PendingApproval;
 mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;

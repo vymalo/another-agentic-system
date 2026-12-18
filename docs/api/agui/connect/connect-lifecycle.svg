@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 300" width="920" height="300" font-family="system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif" font-size="12">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#444"/></marker></defs>
+<rect width="920" height="300" rx="6" fill="#f6f8fa"/>
+<rect x="20" y="60" width="130" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="85.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="85.0" dy="0">Folding</tspan></text>
+<rect x="360" y="60" width="130" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="425.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="425.0" dy="0">Writing</tspan></text>
+<rect x="760" y="60" width="130" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="825.0" y="81.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="825.0" dy="0">Over</tspan></text>
+<rect x="170" y="180" width="150" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="245.0" y="201.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="245.0" dy="0">Expired</tspan></text>
+<rect x="600" y="180" width="150" height="34" rx="6" fill="#dde6f0" stroke="#58a"/>
+<text x="675.0" y="201.0" text-anchor="middle" fill="#1f2328" font-weight="600"><tspan x="675.0" dy="0">Truncated</tspan></text>
+<circle cx="8" cy="77" r="5" fill="#444"/>
+<path d="M13,77 L20,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="20" y="48" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">connect (cursor c, 0 = none)</tspan></text>
+<path d="M150,77 L360,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="255" y="62" text-anchor="middle" fill="#1f2328"><tspan x="255" dy="0">event at c folded</tspan><tspan x="255" dy="14">(preamble if a run is open)</tspan></text>
+<path d="M490,77 L760,77" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="625" y="62" text-anchor="middle" fill="#1f2328"><tspan x="625" dy="0">mode=run, replay done,</tspan><tspan x="625" dy="14">no run open</tspan></text>
+<path d="M380,94 L290,180" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="310" y="118" text-anchor="end" fill="#1f2328"><tspan x="310" dy="0">lifetime: 60 s default,</tspan><tspan x="310" dy="14">token expiry + leeway,</tspan><tspan x="310" dy="14">or an hour</tspan></text>
+<path d="M170,197 L85,197 L85,94" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="95" y="226" text-anchor="start" fill="#1f2328"><tspan x="95" dy="0">reopen with the last id,</tspan><tspan x="95" dy="14">once and exactly</tspan></text>
+<path d="M470,94 L660,180" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="590" y="128" text-anchor="start" fill="#1f2328"><tspan x="590" dy="0">process shuts down,</tspan><tspan x="590" dy="14">or the connection is lost</tspan></text>
+<path d="M675,214 L675,262 L55,262 L55,94" fill="none" stroke="#444" marker-end="url(#a)"/>
+<text x="360" y="256" text-anchor="middle" fill="#1f2328"><tspan x="360" dy="0">reconnect with the last id</tspan></text>
+<text x="20" y="290" text-anchor="start" fill="#1f2328"><tspan x="20" dy="0">Writing, in place: each event writes its frames with id = seq; caught up, or an event with no frame: an id alone (no text message open).</tspan></text>
+</svg>

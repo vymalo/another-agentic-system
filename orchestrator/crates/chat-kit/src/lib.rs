@@ -1,5 +1,4 @@
-//! The chat contract of an application client (`docs/api/agui.md`, "Chat contract of an
-//! application client") as an executable conformance kit: one trait over a chat home, four cases,
+//! The chat contract of an application client (`docs/api/agui/run/app-client.md`) as an executable conformance kit: one trait over a chat home, four cases,
 //! and a macro that writes one test per case.
 //!
 //! A *home* is an implementation of [`ChatHome`]: the orchestrator reached over HTTP

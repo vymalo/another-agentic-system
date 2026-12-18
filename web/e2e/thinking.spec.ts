@@ -10,7 +10,7 @@ import {
 } from "./helpers";
 
 /*
- * What the agent's model thought (ADR 0044, docs/api/agui.md "Reasoning"), against the mock's `think`,
+ * What the agent's model thought (ADR 0044, docs/api/agui/words/reasoning.md), against the mock's `think`,
  * `think-gate` and `think-cut` scenarios (mock/scripts.ts): a "Thinking" block above the answer, closed
  * until the person opens it, growing while it is open and the model is still writing it, and whole after a
  * reload from the log. The reasoning is not the reply: it is never in the answer's words.

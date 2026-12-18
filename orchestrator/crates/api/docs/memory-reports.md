@@ -9,3 +9,7 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 ## Answer reports: `src/answer_reports.rs`
 
 `reportAnswer` (`POST /api/answer-reports`): 201 `{id}` with `thread.read`. 404 for a cloud thread not the caller's. 422 for a note over 500 characters, missing or oversized text, unknown `home` or `kind`, or a thread id that does not match the home. [Page](../../../../docs/api/answer-reports.md).
+
+## Approvals: `src/approvals.rs`
+
+`answerApproval` (`POST /api/threads/{id}/approvals/{callId}`): 200 `{callId, decision, seq}`, as `Input::Approval` through `App::submit`, so the owner-only rule, the tier and the 409 codes are the engine's. 400 for a decision that is not `allow` or `refuse`, or a `reason` with `allow` or over 500 characters. `listPendingApprovals` (`GET /api/threads/{id}/approvals`): the call `job.approval.open` names, with the words of its `tool_approval_asked`. [Page](../../../../docs/api/approvals-v1/answer.md#over-the-client-api).

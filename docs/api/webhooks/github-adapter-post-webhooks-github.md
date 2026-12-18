@@ -17,7 +17,7 @@ Do not subscribe to *Check suites*. A suite is named by its app (`github-actions
 |---|---|
 | `X-Hub-Signature-256` | `sha256=` + hex `HMAC-SHA-256(secret, raw body)`. Checked first. Missing or wrong: `401`, nothing stored. |
 | `X-GitHub-Event` | Selects the parser for the body. Not signed: whoever holds a captured delivery can change it, so the body must be what that event's parser demands (a `check_run` header on a `workflow_run` body is `400`). |
-| `X-GitHub-Delivery` | Unique per delivery and not signed, so only logged. The idempotency key comes from the signed body. |
+| `X-GitHub-Delivery` | Unique per delivery, and a redelivery keeps it. Not signed, so only logged. The idempotency key comes from the signed body. |
 
 The signature is over the body alone, with no timestamp:
 

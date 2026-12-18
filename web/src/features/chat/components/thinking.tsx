@@ -5,7 +5,7 @@ import { type FC, useId, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 /*
- * What the agent's model thought before it answered (ADR 0044, docs/api/agui.md "Reasoning"): a
+ * What the agent's model thought before it answered (ADR 0044, docs/api/agui/words/reasoning.md): a
  * block that is **closed** until the person opens it, above the words of the turn. The label is
  * "Thinking", with the shimmer of the starting line while the model is still writing it; the text is
  * what the model wrote, drawn as text (it is untrusted, so no markup is read from it) and kept in the

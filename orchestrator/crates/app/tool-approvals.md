@@ -5,3 +5,4 @@
 - The embedded engine writes the ask.
 - `submit` takes `Input::Approval` as it takes an action: the owner who may invoke the agent, with the job's tier.
 - Refusals are 409s with a code: `approval_answered` (names who), `approval_not_waiting`, `approval_pending` (a message while a call waits), `approval_of_helper` (an arrangement).
+- `pending_approvals(who, thread)` lists the call the job waits on with the words of its ask; the owner only (another person's thread is a `NotFound`).

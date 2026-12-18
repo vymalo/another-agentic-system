@@ -4,7 +4,7 @@ Part of [A2A extension: mentions (v1)](../mentions-v1.md).
 
 ## 3. The checks
 
-The web sends `forwardedProps["vymalo.mentions"]` on the run that carries the message ([run keys](../agui/run-input-message-keys.md)). Before **anything** is written:
+The web sends `forwardedProps["vymalo.mentions"]` on the run that carries the message ([run keys](../agui/props.md)). Before **anything** is written:
 
 | Check | Refused as |
 |---|---|

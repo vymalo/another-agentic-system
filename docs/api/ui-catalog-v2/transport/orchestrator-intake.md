@@ -1,6 +1,6 @@
 # 3. From the web to the orchestrator
 
-A run (`POST /agui/agents/{agentId}`, [run binding](../../agui/run-binding.md)) may carry the catalog in `forwardedProps["vymalo.uiCatalog"]`, as in v1, now with the v2 document:
+A run (`POST /agui/agents/{agentId}`, [run binding](../../agui/run/request.md)) may carry the catalog in `forwardedProps["vymalo.uiCatalog"]`, as in v1, now with the v2 document:
 
 ```json
 {"vymalo.uiCatalog": {

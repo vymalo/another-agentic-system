@@ -2,7 +2,7 @@
 
 - **Status:** **built** ([ADR 0059](../architecture/09-architecture-decisions.md) option C). The operations `getThreadHistory`, `getSharedThreadHistory` and `getPublicSharedThreadHistory` are in [`chat.cstack`](../../orchestrator/schema/chat.cstack). This page keeps the **rules**.
 - **Defined by:** the orchestrator (`agui-projection/src/history.rs` is the fold, `surface-agui/src/history.rs` the routes). **Used by:** the web, desktop and mobile apps.
-- **Not an A2A extension.** It is a second, finite read of the [AG-UI projection](agui/connect-binding/connect-binding.md#connect-binding). A client uses it to get the end of a long thread first, or the settled runs after a point it holds.
+- **Not an A2A extension.** It is a second, finite read of the [AG-UI projection](agui/connect/stream.md). A client uses it to get the end of a long thread first, or the settled runs after a point it holds.
 
 ## Purpose
 

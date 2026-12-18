@@ -2,7 +2,7 @@
 
 Part of [text stream (v1)](../text-stream-v1.md), [section 6](6-reasoning.md).
 
-**What it does.** It relays the pieces live on a lane of their own (as in section 5), so a viewer never shows them as the reply. It also collects them. When the stream ends it logs one `agent_reasoning` event `{messageId: <stream id>, text, truncated?}` under the key `a2a:<task>:reasoning:<stream id>`. In AG-UI these are the five `REASONING_*` events of [Reasoning](../agui/reasoning.md), not `TEXT_MESSAGE_*`.
+**What it does.** It relays the pieces live on a lane of their own (as in section 5), so a viewer never shows them as the reply. It also collects them. When the stream ends it logs one `agent_reasoning` event `{messageId: <stream id>, text, truncated?}` under the key `a2a:<task>:reasoning:<stream id>`. In AG-UI these are the five `REASONING_*` events of [Reasoning](../agui/words/reasoning.md), not `TEXT_MESSAGE_*`.
 
 **Limits.** The logged text is at most 32 KiB, cut at a character. `truncated: true` says so, and also marks a reasoning that lost a piece or whose agent gave up. A stream whose first chunk (offset 0) the orchestrator did not see (a resubscribe after a drop) is relayed, not logged. So is one that is only blanks.
 

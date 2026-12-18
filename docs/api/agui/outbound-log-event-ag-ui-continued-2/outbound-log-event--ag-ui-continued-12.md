@@ -1,7 +1,0 @@
-# AG-UI binding: Outbound: log event → AG-UI (continued) (12 of 21)
-
-[All parts](../outbound-log-event-ag-ui-continued-2.md)
-
-| Log event (`kind`, data) | Context | AG-UI frames |
-|---|---|---|
-| `team_checkpoint{member, reason?, checkpoint?, decision?}` ([ADR 0074](../../../architecture/09-architecture-decisions.md), amended 2026-12-13) | A checkpoint waits for the person: a member asked for it (the `checkpoint` tool, or the last line of its answer) or the preset's "pause after" did. `checkpoint` is its number from 1 and `reason` the member's text. With a `decision` it is the person's answer, and it carries no reason | `ACTIVITY_SNAPSHOT{messageId:"checkpoint-<n>", activityType:"vymalo.checkpoint", replace:true, content:{checkpoint, member, reason, state:"pending", at}, metadata:{"vymalo.actor"}}`, in the run (one that arrives with no run open opens one and closes it). The pending interrupt is `int-<seq>` with reason `checkpoint`, **no** `responseSchema` and **no** `metadata`, and a `message` of the core's words, `@member asked for a checkpoint`, never the reason. The run ends in that interrupt once the thread blocks. The answer says the same card again with `state:"continued"` and `decision:{kind:"continue"}`; the interrupt ends. A later checkpoint, a hand-off or a message of the person says the card `state:"superseded"`. An answer with no checkpoint waiting says nothing. The owner's alone: a reader of a shared thread sees it inert |

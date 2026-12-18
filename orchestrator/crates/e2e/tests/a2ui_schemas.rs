@@ -299,7 +299,7 @@ fn every_action_of_the_goldens_validates_against_renderer_to_agent() {
                     "name": data["name"],
                     "surfaceId": data["surfaceId"],
                     "sourceComponentId": data["sourceComponentId"],
-                    // the log's own time is the action's time (docs/api/agui.md, "Actions")
+                    // the log's own time is the action's time (docs/api/agui/a2ui/actions.md)
                     "timestamp": event["at"],
                     "context": data["context"],
                 }

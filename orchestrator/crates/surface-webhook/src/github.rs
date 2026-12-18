@@ -298,7 +298,7 @@ fn time_at(v: &Value, path: &str, what: &str) -> Result<Timestamp, Problem> {
 }
 
 /// What a `completed` delivery comes to.
-enum Read {
+pub(crate) enum Read {
     /// Acknowledged, not stored, for this reason.
     Ignored(&'static str),
     /// The report, its idempotency key and the signed time it is dated by.
@@ -341,7 +341,7 @@ fn same_repo(a: &Value, b: &Value) -> Option<bool> {
 /// | idempotency key | `check_run:<check_run.id>:<check_run.completed_at>` | `workflow_run:<workflow_run.id>:<workflow_run.run_attempt>` |
 /// | dated by | `check_run.completed_at` | `workflow_run.updated_at` |
 /// | head repository | every `check_run.pull_requests[].head.repo` | `workflow_run.head_repository` (required) |
-fn read(event: &str, body: &[u8]) -> Result<Read, Problem> {
+pub(crate) fn read(event: &str, body: &[u8]) -> Result<Read, Problem> {
     let v: Value = serde_json::from_slice(body)
         .map_err(|e| Problem::bad_request(format!("the body is not JSON: {e}")))?;
     let Some(action) = str_at(&v, "/action") else {

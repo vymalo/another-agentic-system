@@ -181,7 +181,7 @@ stream() {
   rpc_run_to_end "$thread" "$tmp/run.frames" "$timeout"
   outcome=$(rpc_events_of "$tmp/run.frames" | jq -rs '[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
     | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end' 2>/dev/null || true)
-  # The words of each assistant message as a client keeps them (live deltas continue from their offset: docs/api/agui.md, "Live text").
+  # The words of each assistant message as a client keeps them (live deltas continue from their offset: docs/api/agui/words/live-text.md).
   said=$(rpc_events_of "$tmp/run.frames" | jq -rs 'reduce .[] as $f ({order: [], text: {}};
       if $f.type == "TEXT_MESSAGE_START" and $f.role == "assistant" then
         (if (.text | has($f.messageId)) then . else (.order += [$f.messageId] | .text[$f.messageId] = "") end)

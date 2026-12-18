@@ -566,6 +566,11 @@ impl<P: Ports> App<P> {
                     "timers are armed by the orchestrator and cannot be received".to_owned(),
                 ));
             }
+            InboxPayload::GithubEvent(_) => {
+                return Err(AppError::Invalid(
+                    "a GitHub App event is stored by the App webhook surface's ledger, not received".to_owned(),
+                ));
+            }
             InboxPayload::CiReport(mut report) => {
                 let text = report.repository.len()
                     + report.sha.len()

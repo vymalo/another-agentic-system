@@ -3,8 +3,7 @@ import { fakeFetch, LiveStream, loadGolden, problem, sse, THREAD_ID } from "./te
 import { ThreadAgent } from "./thread-agent";
 
 /*
- * A reader follows a thread by its link's token (ADR 0040, docs/api/agui.md "Reading a shared
- * thread"): the same stream over another route, and the files named by the owner's route are read
+ * A reader follows a thread by its link's token (ADR 0040, docs/api/agui/share/shared-thread.md): the same stream over another route, and the files named by the owner's route are read
  * by the shared one.
  */
 
