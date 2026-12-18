@@ -8,7 +8,7 @@ Not an extension: no card, no activation. The same bucket, the other direction (
 
 | | |
 |---|---|
-| **When** | `artifacts.s3.downloads: redirect` (off by default: the web's policy does not list the files host), the store can presign, and the file is not an inline SVG. Else the route streams as before |
+| **When** | `artifacts.s3.downloads: redirect` (off by default), the store can presign, and the file is not an inline SVG. Else the route streams |
 | **First** | Every check the route had, unchanged: identity, owner or link, `artifact.read`, `Sec-Fetch-Dest`, the same 404 for every miss. A refusal is never a redirect. One `HEAD` gives type, size and name; the file is not read |
 | **A failure** | A `HEAD` or signing failure is a 5xx (`503` with `Retry-After` for an unavailable store, else `500`), logged, never the bytes by another road (a fallback would hide a broken redirect). A file the store lost is the same 404 |
 | **An SVG** | Shown inline (no `?download=1`), never redirected: sanitized (`orch-svg-clean`) and streamed up to 2 MiB. With `?download=1`, or over 2 MiB, redirected as an attachment |

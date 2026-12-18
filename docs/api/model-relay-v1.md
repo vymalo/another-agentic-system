@@ -1,7 +1,7 @@
 # A2A extension: model relay (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/model-relay/v1`
-- **Status:** 🚧 planned · nothing built. The owner kept it on 2026-11-26 ("the relay stays for agents that are not adam and do not sign their calls"); every name, code and default is proposed. Its proof (ANR-912: adam with no model key answers through the endpoint) is not built and the owner may re-scope it.
+- **Status:** 🚧 planned · nothing built. The owner kept it on 2026-11-26 ("the relay stays for agents that are not adam and do not sign their calls"); every name, code and default is proposed. Its proof (ANR-912) is not built.
 - **Decided in:** [ADR 0063](../architecture/09-architecture-decisions.md), [ADR 0008](../architecture/09-architecture-decisions.md) ; follows [`thread-tools/v1`](thread-tools-v1.md), [`usage/v1`](usage-v1.md) and [`model-pick/v1`](model-pick-v1.md).
 
 An agent with its own endpoint and key lets the orchestrator neither choose its model, cap its spend nor see it. Here the agent asks for a model: one OpenAI-compatible endpoint per thread, opened by a token. The orchestrator forwards with its own key, records usage, enforces a budget and serves the person's pick. **No model key ever travels in A2A.** An agent without the extension uses its own model and gets no chip.

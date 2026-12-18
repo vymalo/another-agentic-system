@@ -1,10 +1,10 @@
 # A2A extension: access tier (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/access-tier/v1`
-- **Status:** 🧪 experimental · The orchestrator, the web and adam's coder are built. The owner has yet to confirm the settled questions, notably that a role has no cap by default.
-- **Decided in:** [ADR 0061](../architecture/09-architecture-decisions.md), [ADR 0008](../architecture/09-architecture-decisions.md).
+- **Status:** 🧪 experimental · built (orchestrator, web, adam's coder); the owner has yet to confirm the settled questions, notably that a role has no cap by default.
+- **Decided in:** [ADR 0061](../architecture/09-architecture-decisions.md), [0008](../architecture/09-architecture-decisions.md).
 
-A person says, for one message, how much the agent may do alone: one of four words. The agent keeps to it and passes nothing to its children. An agent whose card does not list the extension gets the plain request, with no web control.
+A person says, for one message, how much the agent may do alone: one of four words. The agent keeps to it and passes nothing to its children. An agent whose card lacks the extension gets the plain request.
 
 ![A message sent under the plan tier](access-tier-v1/flow.svg)
 
