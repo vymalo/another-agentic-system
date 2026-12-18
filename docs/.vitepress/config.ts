@@ -64,7 +64,7 @@ const apiPages: { text: string; link: string }[] = [
 const AGUI = "agui";
 const contractPages = [...new Set(EXTENSION_INDEX_PAGES.flatMap((p) => readExtensionIndex(readFileSync(join(root, "api", p), "utf8"))).flatMap((r) => (r.page ? [r.page.file.replace(/\.md$/, "")] : [])))].filter((f) => f !== AGUI && !f.startsWith(`${AGUI}/`));
 const extensionPages = [
-  ...["extensions", "more-extensions", ...contractPages].map((f) => page(`api/${f}`)),
+  ...["extensions", ...EXTENSION_INDEX_PAGES.map((f) => f.replace(/\.md$/, "")).filter((f) => f !== "extensions"), ...contractPages].map((f) => page(`api/${f}`)),
   page(`api/${AGUI}`, "AG-UI binding"),
   { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui-generative-ui#a2ui-generative-ui` },
 ];
