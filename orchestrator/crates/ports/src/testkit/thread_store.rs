@@ -3646,6 +3646,7 @@ fn busy_job() -> Job {
             code: "over_limit".to_owned(),
         }),
         limit_stopped: true,
+        rests_idle: true,
         builds: vec![orch_core::AgentBuild::new(
             AgentId::new("coder"),
             Some("Adam"),

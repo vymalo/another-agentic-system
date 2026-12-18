@@ -136,6 +136,7 @@ enum NotificationKind {
   done
   failed
   pull_request
+  idle
 }
 
 /// A notification as a person reads it back by its id: never a title of the thread, a message, an agent's name or an

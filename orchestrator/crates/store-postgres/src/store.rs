@@ -119,6 +119,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0079_schedule_firing.sql",
         "0080_rate_buckets_debt.sql",
         "0081_schedule_missed.sql",
+        "0082_notification_idle.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

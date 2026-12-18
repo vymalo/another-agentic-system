@@ -449,8 +449,8 @@ pub enum Input {
     /// The team is idle and the floor went back to the person after a `stop`, an expired
     /// hand-off, a hand-off over the cap or a checkpoint's `continue` (ADR 0074): the job is over
     /// and the thread rests as `idle`. When the job pushed work under an active gate, the gate runs
-    /// as for a completion (the thread is `verifying`, then ends as the gate decides, and no `idle`
-    /// is written). Valid in `queued`, `working` and `blocked`; any other state is refused, because the
+    /// as for a completion (the thread is `verifying`, then ends as the gate decides, and returns to
+    /// `idle` when it passes: the owner's decision of 2026-12-18, Q186). Valid in `queued`, `working` and `blocked`; any other state is refused, because the
     /// thread is over already or a gate holds it. The caller has checked that the team's ledger
     /// says nothing runs and nothing waits ([`crate::team::TeamLedger::is_idle`]).
     TeamIdle {
@@ -3037,6 +3037,9 @@ fn decide(
                 // 2026-12-16): the gate starts exactly as it does for an agent that completes.
                 // With no gate, or nothing pushed, the team rests as `idle`.
                 if job.gate.is_active() && !verify::is_an_answer(job) {
+                    // When the gate passes the team returns to `idle` (the owner's decision of
+                    // 2026-12-18), not `done`.
+                    job.rests_idle = true;
                     return Ok(completed(state, job, Actor::agent(agent, None), detail));
                 }
                 let mut cmds = vec![
@@ -3632,7 +3635,12 @@ fn status_input(
             | ThreadState::Idle
             | ThreadState::Done
             | ThreadState::Failed
-            | ThreadState::Cancelled => Ok(completed(state, job, actor, detail)),
+            | ThreadState::Cancelled => {
+                // The agent's own completion ends the job as `done`, whatever an earlier idle
+                // team asked for.
+                job.rests_idle = false;
+                Ok(completed(state, job, actor, detail))
+            }
         },
         AgentTaskState::Failed | AgentTaskState::Rejected => {
             let detail = match task {

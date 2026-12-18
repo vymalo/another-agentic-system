@@ -4,7 +4,7 @@
 
 The procedure is `decideCheckpoint(threadId, checkpoint, body)`. `checkpoint` is the checkpoint's number in the thread, from 1, which the card and the event carry. The body is `{decision: "continue"}` and nothing else.
 
-The answer is 200 with `{checkpoint, decision}`. It starts no turn. A thread the checkpoint blocked becomes `idle`, and the floor is the person's. The person gets a push (`needs_you`).
+The answer is 200 with `{checkpoint, decision}`. It starts no turn. A thread the checkpoint blocked becomes `idle`, and the floor is the person's. The person gets a push (`idle`).
 
 | Status and `code` | Meaning |
 |---|---|
