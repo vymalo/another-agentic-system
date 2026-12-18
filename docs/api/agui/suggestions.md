@@ -68,7 +68,7 @@ SUBAGENT_STARTED …
 - **The set belongs to the conversation**: a new job keeps it (`job_started` does not clear it), and a fork has the servers its
   copied log left attached, minus those its agent may not use, which the fork's own log detaches (its first events).
 - **Ids only.** The card, the snapshot and the events hold no name, no URL and no credential: the screen knows each server's name
-  and icon from `GET /api/tool-servers`. What the agent is told is [`attached`](../thread-tools-v1/the-message.md#the-attached-member) of its
+  and icon from `GET /api/tool-servers`. What the agent is told is [`attached`](../thread-tools-v1/the-message-5.md#the-attached-member) of its
   message.
 - **An agent whose card does not list `thread-tools/v1`** is told nothing; the set is still the thread's, and the screen says
   before the person sends that this agent cannot use it (the capabilities document, `custom`).

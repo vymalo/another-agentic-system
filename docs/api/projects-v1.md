@@ -72,7 +72,7 @@ sequenceDiagram
    `createProject` with `home: "cloud"` and their git URLs. The result is a new project, with no chat; the local one stays (the owner's, row 14).
 3. **Starting a chat.** The run that creates the thread names the project with `forwardedProps["vymalo.project"]`. **A chat with no project stays
    possible** (the owner's, row 23): it names none.
-4. **A chat's project is fixed at its first message** (see [the chat](projects-v1/the-fields-of-a-project.md#the-chat-and-its-project)).
+4. **A chat's project is fixed at its first message** (see [the chat](projects-v1/the-fields-of-a-project-14.md#the-chat-and-its-project)).
 5. **Drawing.** A client draws a project's `name`, `description`, `instructions` and a repository's `name` as **plain text**, never as Markdown or
    HTML, and never runs anything in it.
 
@@ -89,18 +89,18 @@ stateDiagram-v2
 ```
 
 An **archived** project: its chats stay readable, **no new chat can start in it**, and nothing changes in it any more. What happens to its clean
-worktrees ("clean worktrees go", in the plan) is a thing of the agent's side and is not a field here ([Limitations](projects-v1/errors-and-which-wins.md#limitations-what-this-is-not)).
+worktrees ("clean worktrees go", in the plan) is a thing of the agent's side and is not a field here ([Limitations](projects-v1/errors-and-which-wins-7.md#limitations-what-this-is-not)).
 
 ## More of this page
 
 These sections are on pages of their own:
 
 - [The fields of a project](projects-v1/the-fields-of-a-project.md#the-fields-of-a-project)
-- [The home](projects-v1/the-fields-of-a-project.md#the-home)
-- [What a chat is run with](projects-v1/the-fields-of-a-project.md#what-a-chat-is-run-with)
-- [The chat and its project](projects-v1/the-fields-of-a-project.md#the-chat-and-its-project)
+- [The home](projects-v1/the-fields-of-a-project-10.md#the-home)
+- [What a chat is run with](projects-v1/the-fields-of-a-project-10.md#what-a-chat-is-run-with)
+- [The chat and its project](projects-v1/the-fields-of-a-project-14.md#the-chat-and-its-project)
 - [Errors, and which wins](projects-v1/errors-and-which-wins.md#errors-and-which-wins)
-- [What the server logs](projects-v1/errors-and-which-wins.md#what-the-server-logs)
-- [The routes, in short](projects-v1/errors-and-which-wins.md#the-routes-in-short)
-- [Limitations (what this is not)](projects-v1/errors-and-which-wins.md#limitations-what-this-is-not)
-- [API gaps found](projects-v1/errors-and-which-wins.md#api-gaps-found)
+- [What the server logs](projects-v1/errors-and-which-wins-4.md#what-the-server-logs)
+- [The routes, in short](projects-v1/errors-and-which-wins-5.md#the-routes-in-short)
+- [Limitations (what this is not)](projects-v1/errors-and-which-wins-7.md#limitations-what-this-is-not)
+- [API gaps found](projects-v1/errors-and-which-wins-8.md#api-gaps-found)

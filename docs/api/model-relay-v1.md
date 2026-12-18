@@ -124,7 +124,7 @@ the endpoint unless a message of its task activated the extension, and SHOULD NO
 
 ## 3. The token
 
-A thread token, as [`thread-tools/v1`](thread-tools-v1/trying-it.md#the-token) mints: a compact JWS, HS256, the same key (`THREAD_TOOLS_SECRET`, with its `kid` and rotation), minted by the A2A adapter at the moment it sends, verified by
+A thread token, as [`thread-tools/v1`](thread-tools-v1/trying-it-2.md#the-token) mints: a compact JWS, HS256, the same key (`THREAD_TOOLS_SECRET`, with its `kid` and rotation), minted by the A2A adapter at the moment it sends, verified by
 any replica with no table. The differences are the audience and two claims:
 
 | Claim | Value |
@@ -143,12 +143,12 @@ nothing written, nothing forwarded.
 These sections are on pages of their own:
 
 - [4. The endpoint](model-relay-v1/4-the-endpoint.md#4-the-endpoint)
-- [5. Which model](model-relay-v1/4-the-endpoint.md#5-which-model)
-- [6. Usage and the budget](model-relay-v1/4-the-endpoint.md#6-usage-and-the-budget)
-- [7. What is logged](model-relay-v1/4-the-endpoint.md#7-what-is-logged)
-- [8. The orchestrator and the web](model-relay-v1/4-the-endpoint.md#8-the-orchestrator-and-the-web)
-- [9. Configuration (proposed keys)](model-relay-v1/4-the-endpoint.md#9-configuration-proposed-keys)
-- [10. Security](model-relay-v1/4-the-endpoint.md#10-security)
-- [What the build changes](model-relay-v1/4-the-endpoint.md#what-the-build-changes)
+- [5. Which model](model-relay-v1/4-the-endpoint-7.md#5-which-model)
+- [6. Usage and the budget](model-relay-v1/4-the-endpoint-8.md#6-usage-and-the-budget)
+- [7. What is logged](model-relay-v1/4-the-endpoint-10.md#7-what-is-logged)
+- [8. The orchestrator and the web](model-relay-v1/4-the-endpoint-10.md#8-the-orchestrator-and-the-web)
+- [9. Configuration (proposed keys)](model-relay-v1/4-the-endpoint-13.md#9-configuration-proposed-keys)
+- [10. Security](model-relay-v1/4-the-endpoint-14.md#10-security)
+- [What the build changes](model-relay-v1/4-the-endpoint-15.md#what-the-build-changes)
 - [Conformance](model-relay-v1/conformance.md#conformance)
-- [Verified and unverified (2026-10-11)](model-relay-v1/conformance.md#verified-and-unverified-2026-10-11)
+- [Verified and unverified (2026-10-11)](model-relay-v1/conformance-3.md#verified-and-unverified-2026-10-11)

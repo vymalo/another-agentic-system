@@ -8,8 +8,8 @@
   time, only for an agent whose live card lists the extension). `turn_output` (an agent announces its answer,
   [ADR 0031](../architecture/09-architecture-decisions.md) amendment of 2026-10-02) is built, below.
   **Built 2026-10-02 (slice 8, first half):** the servers a person attaches to a thread (the configuration, the events
-  and the API: [below](thread-tools-v1/attached-servers-and-the-relay-slice-8.md#what-is-attached-and-by-whom)) and the `attached` member of the message
-  ([below](thread-tools-v1/the-message.md#the-attached-member)). **Built 2026-10-02 (slice 8, second half):** the relay of the attached servers' tools (their `_meta`, the
+  and the API: [below](thread-tools-v1/attached-servers-and-the-relay-slice-8-2.md#what-is-attached-and-by-whom)) and the `attached` member of the message
+  ([below](thread-tools-v1/the-message-5.md#the-attached-member)). **Built 2026-10-02 (slice 8, second half):** the relay of the attached servers' tools (their `_meta`, the
   step the orchestrator reports for each call, the error table), [below](thread-tools-v1/attached-servers-and-the-relay-slice-8.md#attached-servers-and-the-relay-slice-8):
   `RelayTools` in `orch-surface-thread-tools`, composed by the binary behind the Cargo feature `tool-relay` (on by
   default). **Built 2026-10-03 (slice 10, PR-21):** `ask_agent` with the `ask:<n>` callers (`AskTools` in
@@ -18,7 +18,7 @@
 ([ADR 0046](../architecture/09-architecture-decisions.md), slice 5a):** the servers a
 person added themselves, attached to their threads and relayed with a fresh credential for every request,
 [below](thread-tools-v1/a-person-s-own-servers.md#a-persons-own-servers). **Built 2026-10-17:** the `person` member of an asked agent's message, what the person
-said in the thread ([below](thread-tools-v1/the-message.md#the-person-member);
+said in the thread ([below](thread-tools-v1/the-message-8.md#the-person-member);
 [ADR 0026](../architecture/09-architecture-decisions.md)). **Built 2026-10-14 (6a):** `request_upload`, offered only while the
   deployment offers uploads ([`uploads-v1.md`](uploads-v1.md#3-the-tool-request_upload), whose status is its own).
   **Run against the real agent image:** with the `chat` agent on the then pinned adam (`sha-9f90f1e`, a scripted model),
@@ -47,7 +47,7 @@ orchestrator sees each call, so it can report it as a step ([ADR 0025](../archit
 An agent whose card does not list the extension gets nothing and works as it does today.
 
 Facts about the RFCs and MCP are marked *verified* (with a date and a source) or *unverified*; see
-[Verified and unverified](thread-tools-v1/the-child-task.md#verified-and-unverified-2026-10-01).
+[Verified and unverified](thread-tools-v1/the-child-task-14.md#verified-and-unverified-2026-10-01).
 
 ## The flow
 
@@ -116,8 +116,8 @@ These sections are on pages of their own:
 
 - [The message](thread-tools-v1/the-message.md#the-message)
 - [Trying it](thread-tools-v1/trying-it.md)
-- [The token](thread-tools-v1/trying-it.md#the-token)
-- [The endpoint](thread-tools-v1/trying-it.md#the-endpoint)
+- [The token](thread-tools-v1/trying-it-2.md#the-token)
+- [The endpoint](thread-tools-v1/trying-it-13.md#the-endpoint)
 - [The tools](thread-tools-v1/the-tools.md#the-tools)
 - [secret_collect](thread-tools-v1/secret-collect.md)
 - [Attached servers and the relay (slice 8)](thread-tools-v1/attached-servers-and-the-relay-slice-8.md#attached-servers-and-the-relay-slice-8)
@@ -125,6 +125,6 @@ These sections are on pages of their own:
 - [A person's own servers](thread-tools-v1/a-person-s-own-servers.md)
 - [`ask_agent`](thread-tools-v1/ask-agent.md#ask_agent)
 - [The child task](thread-tools-v1/the-child-task.md)
-- [Security notes](thread-tools-v1/the-child-task.md#security-notes)
-- [Verified and unverified (2026-10-01)](thread-tools-v1/the-child-task.md#verified-and-unverified-2026-10-01)
+- [Security notes](thread-tools-v1/the-child-task-13.md#security-notes)
+- [Verified and unverified (2026-10-01)](thread-tools-v1/the-child-task-14.md#verified-and-unverified-2026-10-01)
 - [Verified and unverified (2026-10-02)](thread-tools-v1/verified-and-unverified-2026-10-02.md#verified-and-unverified-2026-10-02)

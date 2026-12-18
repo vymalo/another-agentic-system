@@ -33,7 +33,7 @@ does any log written before the field existed. The projection puts it on the mes
 | `agent_message` | `TEXT_MESSAGE_START.metadata` |
 |---|---|
 | `purpose: "working"` | `{"vymalo.actor", "vymalo.purpose": "working"}` |
-| `purpose: "answer"` | `{"vymalo.actor", "vymalo.purpose": "answer"}`, and `"vymalo.via": "turn_output"` when `via` is `turn_output` (the agent announced it with the [`turn_output` tool](../thread-tools-v1/the-tools.md#turn_output), below) |
+| `purpose: "answer"` | `{"vymalo.actor", "vymalo.purpose": "answer"}`, and `"vymalo.via": "turn_output"` when `via` is `turn_output` (the agent announced it with the [`turn_output` tool](../thread-tools-v1/the-tools-10.md#turn_output), below) |
 | no `purpose` | `{"vymalo.actor"}`, as before |
 
 - **A generic AG-UI client reads today's transcript**: the working sentences and the answer are all assistant
@@ -50,7 +50,7 @@ does any log written before the field existed. The projection puts it on the mes
 
 **The announced answer** ([ADR 0031](../../architecture/09-architecture-decisions.md), amendment of 2026-10-02).
 An agent that lists `thread-tools/v1` can say "this is my answer" before it is done, with the
-[`turn_output`](../thread-tools-v1/the-tools.md#turn_output) tool. The log gets an `agent_message` with `purpose: "answer"` and
+[`turn_output`](../thread-tools-v1/the-tools-10.md#turn_output) tool. The log gets an `agent_message` with `purpose: "answer"` and
 `via: "turn_output"`, and the message's `START` says both (`vymalo.purpose: "answer"`, `vymalo.via: "turn_output"`). The
 rules a screen applies where it draws the turn:
 

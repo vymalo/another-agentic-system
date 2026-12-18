@@ -226,7 +226,7 @@ v2 document, so it carries `protocolVersion` like the thread's.
 
 ## 6. The refetch
 
-The agent asks for the thread's current catalog with `get_ui_catalog` on the [thread tools](../thread-tools-v1/the-tools.md#get_ui_catalog).
+The agent asks for the thread's current catalog with `get_ui_catalog` on the [thread tools](../thread-tools-v1/the-tools-7.md#get_ui_catalog).
 It answers with the v2 document in `catalog`. The tool's own input and output do not change, so `thread-tools` stays v1.
 
 ## 7. In AG-UI
