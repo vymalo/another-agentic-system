@@ -39,6 +39,8 @@ fn form(model: &str) -> CloudAgentForm {
         model: model.to_owned(),
         tool_servers: BTreeSet::new(),
         skills: Vec::new(),
+        role: None,
+        github_call: None,
     }
 }
 

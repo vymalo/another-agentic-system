@@ -18,6 +18,24 @@ use super::{
 };
 use crate::{AppError, GateLayer, Layer, Permission, Requester, Resource};
 
+/// The hook origin a new thread is made with. A thread a webhook started is no row of the person's list: when the
+/// request names no origin but its first message carries a webhook's key, the thread gets an unknown one rather than
+/// show up in the list. Only a request that says it is a chat ([`Inbound::webhook_chat`]) shows.
+fn hook_of(inbound: &Inbound) -> Option<orch_core::HookOrigin> {
+    if let Some(origin) = &inbound.hook {
+        return Some(origin.clone());
+    }
+    let webhook = inbound
+        .key
+        .as_deref()
+        .is_some_and(|k| k.starts_with(super::github_events::GITHUB_APP_KEY_PREFIX));
+    (webhook && !inbound.webhook_chat).then(|| orch_core::HookOrigin {
+        repository: "unknown".to_owned(),
+        number: None,
+        event: orch_core::HookEvent::of_github_event(""),
+    })
+}
+
 impl<P: Ports> App<P> {
     /// Creates a thread whose first message is already in the event log and queued for delegation.
     pub async fn create_thread(
@@ -55,6 +73,7 @@ impl<P: Ports> App<P> {
         mut inbound: Inbound,
     ) -> Result<Creation, AppError> {
         let user = who.user();
+        let hook = hook_of(&inbound);
         let access = self.access(who);
         access
             .check(Permission::ThreadWrite, &Resource::Anything)
@@ -230,7 +249,7 @@ impl<P: Ports> App<P> {
             child_of: None,
             temporary: inbound.temporary,
             main: false,
-            hook: inbound.hook.clone(),
+            hook,
             now,
         };
         // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the

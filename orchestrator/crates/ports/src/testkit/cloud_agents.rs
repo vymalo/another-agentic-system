@@ -35,6 +35,8 @@ pub fn form(title: &str) -> CloudAgentForm {
         model: "m1".to_owned(),
         tool_servers: BTreeSet::from(["websearch".to_owned()]),
         skills: Vec::new(),
+        role: None,
+        github_call: None,
     }
 }
 

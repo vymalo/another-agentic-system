@@ -95,6 +95,8 @@ async fn rig() -> App<Ports> {
             model: "own/openai/gpt-5".to_owned(),
             tool_servers: BTreeSet::new(),
             skills: Vec::new(),
+            role: None,
+            github_call: None,
         },
         at(),
     )

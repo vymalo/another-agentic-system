@@ -90,6 +90,71 @@ impl fmt::Display for CloudAgentKind {
     }
 }
 
+/// What a person uses a cloud agent for (the app's Kombi kind). Closed (ADR 0004). It is not [`CloudAgentKind`]: that
+/// says what runs on the platform, this says how the person's chats with it are kept.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudAgentRole {
+    /// An agent made from a template: each new chat is a new thread, and the person picks it like any agent.
+    #[default]
+    Agent,
+    /// One long chat with memory: its main thread (`openMainThread`) is its one chat, and it is no choice of the
+    /// agent picker.
+    Assistant,
+}
+
+impl CloudAgentRole {
+    /// Every role.
+    pub const ALL: [CloudAgentRole; 2] = [CloudAgentRole::Agent, CloudAgentRole::Assistant];
+
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            CloudAgentRole::Agent => "agent",
+            CloudAgentRole::Assistant => "assistant",
+        }
+    }
+
+    /// The role `name` spells exactly.
+    pub fn parse(name: &str) -> Option<CloudAgentRole> {
+        CloudAgentRole::ALL.into_iter().find(|r| r.as_str() == name)
+    }
+}
+
+/// What a call from GitHub (a mention or a label on a GitHub App's repository) does for a cloud agent. Closed.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum GithubCall {
+    /// The run is a thread of its own, the kind `hook`: out of the chat list, in the list of GitHub runs.
+    #[default]
+    ReadOnly,
+    /// The call is posted in the agent's chat (the main thread of an assistant, a new thread of an agent), and the
+    /// person is told. It is no GitHub run.
+    Chat,
+}
+
+impl GithubCall {
+    /// Every setting.
+    pub const ALL: [GithubCall; 2] = [GithubCall::ReadOnly, GithubCall::Chat];
+
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            GithubCall::ReadOnly => "read_only",
+            GithubCall::Chat => "chat",
+        }
+    }
+
+    /// The setting `name` spells exactly.
+    pub fn parse(name: &str) -> Option<GithubCall> {
+        GithubCall::ALL.into_iter().find(|c| c.as_str() == name)
+    }
+}
+
 /// The id of a cloud agent, which is also its name on the platform:
 /// `k-<24 hex digits of the owner key>-<6 of a-z and 0-9>`, 33 characters.
 ///
@@ -190,6 +255,43 @@ pub struct CloudAgentForm {
     /// none, or from a client that predates skills, has an empty list; an update replaces the list.
     #[serde(default)]
     pub skills: Vec<CloudAgentSkill>,
+    /// What the person uses it for. Absent: an agent on a create, and the agent's own role on an update. A form
+    /// that holds the default writes no key, so a row of a person who never set it reads as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<CloudAgentRole>,
+    /// What a call from GitHub does. Absent: read only on a create, and the agent's own setting on an update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_call: Option<GithubCall>,
+}
+
+impl CloudAgentForm {
+    /// The role, [`CloudAgentRole::Agent`] when the form names none.
+    pub fn role(&self) -> CloudAgentRole {
+        self.role.unwrap_or_default()
+    }
+
+    /// What a call from GitHub does, [`GithubCall::ReadOnly`] when the form names none.
+    pub fn github_call(&self) -> GithubCall {
+        self.github_call.unwrap_or_default()
+    }
+
+    /// The form to keep: a field that holds its default is left out, so the stored text stays what a replica without
+    /// the field reads.
+    #[must_use]
+    pub fn normalized(mut self) -> Self {
+        self.role = self.role.filter(|r| *r != CloudAgentRole::default());
+        self.github_call = self.github_call.filter(|c| *c != GithubCall::default());
+        self
+    }
+
+    /// An edit's form: a field the edit leaves out keeps what `current` holds (a client that predates the field
+    /// cannot reset it).
+    #[must_use]
+    pub fn over(mut self, current: &CloudAgentForm) -> Self {
+        self.role = self.role.or(current.role);
+        self.github_call = self.github_call.or(current.github_call);
+        self
+    }
 }
 
 /// One skill of a Kombi, in the Agent Skills format (ADR 0131, amendment 14): a `name` and a
@@ -797,6 +899,8 @@ mod tests {
             model: "m1".to_owned(),
             tool_servers: ["websearch".to_owned()].into(),
             skills: Vec::new(),
+            role: None,
+            github_call: None,
         }
     }
 

@@ -612,6 +612,10 @@ pub struct Inbound {
     /// The GitHub App delivery that makes the thread, when one does (the kind `hook`): the thread is made
     /// with this origin and has no row in the person's list.
     pub hook: Option<orch_core::HookOrigin>,
+    /// Says the thread is a chat of the person's although a webhook started it: the Kombi's GitHub-call setting
+    /// is `chat`. Without it, a thread whose first message carries a webhook's key and which names no hook origin
+    /// is made a hook thread of an unknown origin, so it stays out of the person's list by default.
+    pub webhook_chat: bool,
 }
 
 /// Result of [`App::create_thread_as`].

@@ -5,7 +5,7 @@
 //!
 //! | Route | Procedure | Success |
 //! |---|---|---|
-//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, skills, state}]` |
+//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, skills, role, githubCall, state}]` |
 //! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name}], skills: {maxSkills, maxSkillBytes, maxTotalBytes}}` |
 //! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
 //! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
@@ -96,6 +96,8 @@ struct AgentView<'a> {
     model: &'a str,
     tool_servers: Vec<&'a str>,
     skills: &'a [CloudAgentSkill],
+    role: &'static str,
+    github_call: &'static str,
     state: &'static str,
 }
 
@@ -110,6 +112,8 @@ impl<'a> AgentView<'a> {
             model: &record.model,
             tool_servers: record.tool_servers.iter().map(String::as_str).collect(),
             skills: &record.skills,
+            role: record.role.as_str(),
+            github_call: record.github_call.as_str(),
             state: record.state.as_str(),
         }
     }
