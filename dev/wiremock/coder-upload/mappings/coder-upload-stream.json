@@ -1,0 +1,169 @@
+{
+  "mappings": [
+    {
+      "name": "coder upload 0: start_scratch (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder upload 0: start_scratch"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:upload]"
+          },
+          {
+            "doesNotContain": "uc-call-1"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-coder-upload-uc-call-1\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-uc-call-1\",\"call_id\":\"uc-call-1\",\"name\":\"start_scratch\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-1\",\"output_index\":0,\"delta\":\"{\\\"na\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-1\",\"output_index\":0,\"delta\":\"me\\\":\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-1\",\"output_index\":0,\"delta\":\"\\\"big\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-1\",\"output_index\":0,\"delta\":\"\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-uc-call-1\",\"output_index\":0,\"arguments\":\"{\\\"name\\\":\\\"big\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-uc-call-1\",\"call_id\":\"uc-call-1\",\"name\":\"start_scratch\",\"arguments\":\"{\\\"name\\\":\\\"big\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-coder-upload-uc-call-1\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-uc-call-1\",\"call_id\":\"uc-call-1\",\"name\":\"start_scratch\",\"arguments\":\"{\\\"name\\\":\\\"big\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder upload 1: run (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder upload 1: run"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:upload]"
+          },
+          {
+            "contains": "uc-call-1"
+          },
+          {
+            "doesNotContain": "uc-call-2"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-coder-upload-uc-call-2\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-uc-call-2\",\"call_id\":\"uc-call-2\",\"name\":\"run\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-2\",\"output_index\":0,\"delta\":\"{\\\"command\\\":\\\"head -c 115\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-2\",\"output_index\":0,\"delta\":\"34336 /dev/zero | tr '\\\\\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-2\",\"output_index\":0,\"delta\":\"\\\\0' '\\\\\\\\377' > big.bin\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-uc-call-2\",\"output_index\":0,\"arguments\":\"{\\\"command\\\":\\\"head -c 11534336 /dev/zero | tr '\\\\\\\\0' '\\\\\\\\377' > big.bin\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-uc-call-2\",\"call_id\":\"uc-call-2\",\"name\":\"run\",\"arguments\":\"{\\\"command\\\":\\\"head -c 11534336 /dev/zero | tr '\\\\\\\\0' '\\\\\\\\377' > big.bin\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-coder-upload-uc-call-2\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-uc-call-2\",\"call_id\":\"uc-call-2\",\"name\":\"run\",\"arguments\":\"{\\\"command\\\":\\\"head -c 11534336 /dev/zero | tr '\\\\\\\\0' '\\\\\\\\377' > big.bin\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder upload 2: share_file (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder upload 2: share_file"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:upload]"
+          },
+          {
+            "contains": "uc-call-2"
+          },
+          {
+            "doesNotContain": "uc-call-3"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-coder-upload-uc-call-3\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-uc-call-3\",\"call_id\":\"uc-call-3\",\"name\":\"share_file\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-3\",\"output_index\":0,\"delta\":\"{\\\"path\\\":\\\"big\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-3\",\"output_index\":0,\"delta\":\".bin\\\",\\\"name\\\"\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-uc-call-3\",\"output_index\":0,\"delta\":\":\\\"Big file\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-uc-call-3\",\"output_index\":0,\"arguments\":\"{\\\"path\\\":\\\"big.bin\\\",\\\"name\\\":\\\"Big file\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-uc-call-3\",\"call_id\":\"uc-call-3\",\"name\":\"share_file\",\"arguments\":\"{\\\"path\\\":\\\"big.bin\\\",\\\"name\\\":\\\"Big file\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-coder-upload-uc-call-3\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-uc-call-3\",\"call_id\":\"uc-call-3\",\"name\":\"share_file\",\"arguments\":\"{\\\"path\\\":\\\"big.bin\\\",\\\"name\\\":\\\"Big file\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder upload 3: final answer (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder upload 3: final answer"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:upload]"
+          },
+          {
+            "contains": "uc-call-3"
+          },
+          {
+            "doesNotContain": "uc-call-4"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-coder-upload-final\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-coder-upload-final\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-upload-final\",\"output_index\":0,\"content_index\":0,\"delta\":\"I made big.bin (11 MiB) and shared it. I\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-upload-final\",\"output_index\":0,\"content_index\":0,\"delta\":\"t went to the bucket by an upload slot, \"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-coder-upload-final\",\"output_index\":0,\"content_index\":0,\"delta\":\"not inline.\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-coder-upload-final\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I made big.bin (11 MiB) and shared it. It went to the bucket by an upload slot, not inline.\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-coder-upload-final\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"message\",\"id\":\"msg-coder-upload-final\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I made big.bin (11 MiB) and shared it. It went to the bucket by an upload slot, not inline.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    }
+  ]
+}
