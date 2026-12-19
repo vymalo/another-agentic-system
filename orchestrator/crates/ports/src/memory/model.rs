@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use orch_core::TokenCounts;
 
-use crate::{ChatAnswer, ChatModel, ChatRequest, ModelError};
+use crate::{ChatAnswer, ChatModel, ChatRequest, ModelError, TranscribeRequest};
 
 /// What the scripted model does with the next question.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +42,9 @@ struct Inner {
     /// What to do when the script has run out.
     otherwise: ModelStep,
     calls: Vec<ChatRequest>,
+    /// What to do with the next transcription: `Answer` is the transcript. Out of steps: not configured.
+    transcripts: VecDeque<ModelStep>,
+    transcriptions: Vec<TranscribeRequest>,
 }
 
 /// The in-memory [`ChatModel`]. Cheap to clone: clones share the script and the record, so a
@@ -67,6 +70,8 @@ impl ScriptedModel {
                 steps: VecDeque::new(),
                 otherwise,
                 calls: Vec::new(),
+                transcripts: VecDeque::new(),
+                transcriptions: Vec::new(),
             })),
         }
     }
@@ -106,6 +111,23 @@ impl ScriptedModel {
         ))
     }
 
+    /// The next transcription is answered with `text`.
+    pub fn then_transcript(&self, text: &str) -> &Self {
+        self.then_transcription(ModelStep::Answer(text.to_owned()))
+    }
+
+    /// The next transcription gets `step` (`Answer` is the transcript; the rest fail as they do for
+    /// a question). With none scripted a transcription is [`ModelError::NotConfigured`].
+    pub fn then_transcription(&self, step: ModelStep) -> &Self {
+        self.inner.with(|state| state.transcripts.push_back(step));
+        self
+    }
+
+    /// Every transcription the model was asked for, oldest first.
+    pub fn transcriptions(&self) -> Vec<TranscribeRequest> {
+        self.inner.with(|state| state.transcriptions.clone())
+    }
+
     /// Every question the model was asked, oldest first.
     pub fn calls(&self) -> Vec<ChatRequest> {
         self.inner.with(|state| state.calls.clone())
@@ -138,6 +160,36 @@ impl ChatModel for ScriptedModel {
                 text,
                 tokens: Some(tokens),
             }),
+            ModelStep::Unreachable => Err(ModelError::unreachable("scripted outage")),
+            ModelStep::RateLimited => Err(ModelError::RateLimited {
+                retry_after: Some(Duration::from_secs(1)),
+            }),
+            ModelStep::Reject => Err(ModelError::Rejected("scripted refusal".to_owned())),
+            ModelStep::Unauthenticated => Err(ModelError::Unauthenticated),
+            ModelStep::PromptExpired => Err(ModelError::PromptExpired),
+            ModelStep::PromptInvalid => Err(ModelError::PromptInvalid),
+            ModelStep::Nonsense => Err(ModelError::protocol("scripted nonsense")),
+            ModelStep::Hang => std::future::pending().await,
+        }
+    }
+
+    async fn transcribe(&self, request: &TranscribeRequest) -> Result<String, ModelError> {
+        let step = self.inner.with(|inner| {
+            if inner
+                .endpoints
+                .as_ref()
+                .is_some_and(|held| !held.contains(&request.endpoint))
+            {
+                return Err(ModelError::NotConfigured);
+            }
+            inner.transcriptions.push(request.clone());
+            inner
+                .transcripts
+                .pop_front()
+                .ok_or(ModelError::NotConfigured)
+        })?;
+        match step {
+            ModelStep::Answer(text) | ModelStep::Counted(text, _) => Ok(text),
             ModelStep::Unreachable => Err(ModelError::unreachable("scripted outage")),
             ModelStep::RateLimited => Err(ModelError::RateLimited {
                 retry_after: Some(Duration::from_secs(1)),

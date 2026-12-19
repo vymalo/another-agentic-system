@@ -49,6 +49,8 @@ struct ThreadEntry {
     /// The A2A binding of each member of a team thread (ADR 0074): the `team_member_bindings` rows,
     /// which go with the thread as the foreign key of the SQL stores makes them.
     members: std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>,
+    /// The comments and pins of the thread: the `comments` and `pins` rows, which go with the thread.
+    comment_rows: super::comments::Rows,
 }
 
 impl ThreadEntry {
@@ -205,6 +207,16 @@ impl MemoryStore {
     ) -> R {
         self.inner
             .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.members)))
+    }
+
+    /// Runs `f` on the comments and pins of `thread`, or on `None` when the thread does not exist.
+    pub(super) fn with_comments<R>(
+        &self,
+        thread: ThreadId,
+        f: impl FnOnce(Option<&mut super::comments::Rows>) -> R,
+    ) -> R {
+        self.inner
+            .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.comment_rows)))
     }
 
     /// An empty store.
@@ -751,6 +763,7 @@ fn insert_thread(
             search_ahead: std::collections::BTreeSet::new(),
             pick: orch_core::ModelPick::default(),
             members: std::collections::BTreeMap::new(),
+            comment_rows: super::comments::Rows::default(),
         },
     );
     let (mut record, events) =
@@ -1150,6 +1163,7 @@ fn list_recent(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Th
         .values()
         .map(|e| &e.record)
         .filter(|r| &r.owner == owner)
+        .filter(|r| listing.include_temporary || !r.temporary)
         .filter(|r| listing.include_edits || !is_edit(r))
         .filter(|r| match listing.archived {
             ArchivedFilter::Exclude => r.archived_at.is_none(),
@@ -1189,6 +1203,7 @@ fn list_rail(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Thre
         .values()
         .map(|e| &e.record)
         .filter(|r| &r.owner == owner)
+        .filter(|r| listing.include_temporary || !r.temporary)
         .filter(|r| listing.include_edits || !is_edit(r))
         .collect();
     let archived_root = |id: ThreadId| {
@@ -2800,6 +2815,7 @@ impl ThreadSearch for MemoryStore {
                     if &r.owner != owner
                         || entry.search_fold != search::FOLD_VERSION
                         || (entry.search_through == 0 && r.last_seq > 0)
+                        || r.temporary
                         || (is_edit(r) && !request.include_edits)
                         || match request.archived {
                             ArchivedFilter::Exclude => r.archived_at.is_some(),

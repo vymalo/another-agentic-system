@@ -1382,6 +1382,12 @@ pub enum Recognised {
     /// part): the agent opened a pull request. Not read by the gate. A pull request artifact
     /// without a usable URL is [`Recognised::Other`].
     PullRequest(PullRequestRef),
+    /// `files_changed {files}`: the files a run changed. Not read by the gate; a chat shows it. One
+    /// with no usable file is [`Recognised::Other`].
+    FilesChanged(crate::step_artifacts::FilesChanged),
+    /// `sources {messageId, sources}`: what an answer cites. Not read by the gate; a chat shows it.
+    /// One with no usable message or source is [`Recognised::Other`].
+    Sources(crate::step_artifacts::MessageSources),
     /// One of the two names, but the payload cannot be used.
     Malformed {
         /// Which artifact.
@@ -1503,6 +1509,12 @@ fn recognise_pull_request(
 pub fn recognise_artifact(name: &str, uri: Option<&str>, text: Option<&str>) -> Recognised {
     if let Some(pull_request) = recognise_pull_request(name, uri, text) {
         return Recognised::PullRequest(pull_request);
+    }
+    if let Some(changed) = crate::step_artifacts::recognise_files_changed(name, text) {
+        return Recognised::FilesChanged(changed);
+    }
+    if let Some(sources) = crate::step_artifacts::recognise_sources(name, text) {
+        return Recognised::Sources(sources);
     }
     let artifact = match name {
         "branch" => KnownArtifact::Branch,

@@ -433,6 +433,7 @@ fn an_asked_agents_usage_is_under_its_ask_and_not_in_its_askers_run() {
                 text: "find it".into(),
                 step_id: "ask-1".into(),
                 parent_step_id: None,
+                can_write: true,
             }),
         ),
         {

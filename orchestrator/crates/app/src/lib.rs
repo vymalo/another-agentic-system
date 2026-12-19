@@ -19,6 +19,7 @@ mod prompts;
 mod provisioning;
 pub mod reader;
 mod schedules;
+mod skill_marketplace;
 pub use schedules::ScheduleStats;
 mod share_link;
 mod sharing;
@@ -26,6 +27,7 @@ mod tasks;
 mod teams;
 pub mod tier;
 mod user_tools;
+mod voice;
 mod workers;
 
 pub use app::ImportedThread;
@@ -58,7 +60,9 @@ pub use app::{
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
     address_digest,
 };
-pub use app::{AnswerReportRequest, AnswerReportStats};
+pub use app::{
+    AnswerReportRequest, AnswerReportStats, CommentPage, NewComment, PinChange, TeamRosterView,
+};
 pub use app::{
     AttachmentRefusal, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks,
     PersonFile, StoredAttachment,
@@ -129,8 +133,13 @@ pub use sharing::{
     DEFAULT_RECHECK, PublicView, ShareAction, ShareView, SharingError, SharingMode,
     SharingSettings, SharingStats,
 };
+pub use skill_marketplace::{
+    DEFAULT_SKILL_MARKETPLACE_PAGE, MAX_SKILL_MARKETPLACE_PAGE, SkillMarketplace,
+    SkillMarketplaceError, SkillMarketplaceItem, SkillMarketplacePage,
+};
 pub use tasks::{
-    DEFAULT_LANGUAGES, PublicConfig, TaskSettings, UiHistory, UiSettings, WindowsSettings,
+    DEFAULT_LANGUAGES, PublicConfig, TaskSettings, TranscriptionSettings, UiHistory, UiSettings,
+    WindowsSettings,
 };
 pub use teams::TeamPresetRefusal;
 pub use tier::THREAD_TIER_KEY;

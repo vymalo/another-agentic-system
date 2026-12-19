@@ -48,7 +48,11 @@ pub use history::{HistorySettings, HistoryStats};
 pub use load::{LoadStats, PoolProbe, PoolReading, SubscriberGuard};
 mod checkpoints;
 pub use checkpoints::{CheckpointAnswered, CheckpointAsked};
+mod comments;
 mod handoffs;
+pub use comments::{CommentPage, NewComment, PinChange};
+mod team_members;
+pub use team_members::TeamRosterView;
 mod read_thread;
 pub use handoffs::HandoffAnswered;
 pub use read_thread::{ThreadRead, ThreadSummary};
@@ -228,6 +232,8 @@ pub struct AppConfig {
     /// written for it and no model is ever asked. The default has none: a thread keeps the first
     /// words of its first message and has no description.
     pub tasks: BTreeMap<TaskKind, TaskSettings>,
+    /// The voice note task (`tasks.transcription`): on by default.
+    pub transcription: crate::TranscriptionSettings,
     /// What `GET /api/config` says: the `ui` section of the configuration file, for the web.
     pub public: PublicConfig,
     /// The limits on the files an agent hands over (ADR 0032: `artifacts.maxFileBytes`,
@@ -303,6 +309,10 @@ pub struct AppConfig {
     /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
     /// answer `cloud_agents_off`.
     pub cloud_agents: Option<crate::CloudAgentService>,
+    /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
+    /// configuration). `None` (the default) has none; both procedures then answer
+    /// `skill_marketplace_off`.
+    pub skill_marketplace: Option<crate::SkillMarketplace>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -388,6 +398,7 @@ impl Default for AppConfig {
             gate_rules: GateRules::default(),
             record_step_io: true,
             tasks: BTreeMap::new(),
+            transcription: crate::TranscriptionSettings::default(),
             public: PublicConfig::default(),
             files: FileLimits::default(),
             policy: Policy::default(),
@@ -408,6 +419,7 @@ impl Default for AppConfig {
             limits: None,
             account_erase: None,
             cloud_agents: None,
+            skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),
@@ -1005,6 +1017,11 @@ impl<P: Ports> App<P> {
     /// The limits the dispatcher enforces on the files agents hand over (ADR 0032).
     pub fn file_limits(&self) -> &FileLimits {
         &self.cfg.files
+    }
+
+    /// How the voice note task asks the model gateway (`tasks.transcription`).
+    pub fn transcription(&self) -> &crate::TranscriptionSettings {
+        &self.cfg.transcription
     }
 
     /// How `kind` asks its model, when the task is on.

@@ -52,12 +52,12 @@ use orch_core::{
     AskStartedData, Caller, CheckResult, CheckSource, CheckStatus, CheckpointDecision,
     ChildSessionCloseAskedData, ChildSessionClosedData, ChildSessionOpenedData,
     ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
-    ChildSessionStateData, CiReport, Delivery, ErrorData, Event, EventBody, ForkedFrom, GatePolicy,
-    HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole, JobStartedData,
-    JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview,
-    QuestionsSet, Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy,
-    SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp,
-    TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
+    ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody,
+    ForkedFrom, GatePolicy, HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole,
+    JobStartedData, JobView, MAX_SURFACE_BYTES, MessagePurpose, ModelUsageData,
+    ModelUsageTotalData, Preview, QuestionsSet, Recognised, ReworkData, RunLimitAction,
+    RunLimitedData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
+    SurfaceOp, TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
     ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked,
     ToolsData, TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId,
     UserMessageData, recognise_artifact, serialized_len, text_set,
@@ -70,15 +70,16 @@ use crate::translate::{KnownThread, SurfaceDialect, ThreadView};
 use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
-    ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_ERROR, ACTIVITY_FORK,
-    ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK, ACTIVITY_SESSION,
-    ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM,
-    ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
-    CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
-    CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SESSION_FAILED, CODE_STEP_FAILED,
-    CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
-    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata,
-    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
+    ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_COMMENT, ACTIVITY_ERROR,
+    ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK,
+    ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS,
+    ACTIVITY_TEAM, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
+    CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
+    CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SESSION_FAILED,
+    CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
+    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata,
+    message_metadata, problem_metadata, questions_metadata, response_schema, status_content,
+    user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -257,6 +258,9 @@ struct OpenHandoff {
     note: Option<String>,
     auto_after: Option<u32>,
     expires_after: Option<u32>,
+    /// The hand-offs the person's last message has used, the proposal's own included: the ledger's
+    /// count when it was taken. 0 for a log written before it, and the card then says nothing.
+    used: u32,
 }
 
 /// A checkpoint that waits for the person (ADR 0074 decision 11): its card's fields.
@@ -521,6 +525,10 @@ pub struct Projector {
     /// The text of the open invocation's last final agent message: a status whose words are the
     /// same is not said twice.
     last_final: Option<String>,
+    /// A tool's approval was answered and nothing of the agent came after it: the agent goes on, whether or not it writes a
+    /// `working` status first (a run that finished before it was read has none). Cleared by the agent's next words or status, and
+    /// by any `thread_state`.
+    answered: bool,
     /// The steps that have not ended, by id (ADR 0025).
     steps: BTreeMap<String, StepView>,
     /// The asks that have not ended, by number (ADR 0026): each one a subagent of its own.
@@ -622,6 +630,58 @@ fn typed_artifact(route: &FileRoute, prefix: &str, thread: ThreadId, d: &Artifac
                 put("branch", Value::from(branch));
             }
         }
+        // The files a run changed: `{files: [{path, status?, added?, removed?, from?}], more?}`,
+        // `more` only when files were left out. Every word is an agent's: untrusted text.
+        Recognised::FilesChanged(changed) => {
+            put("kind", Value::from("files_changed"));
+            let files: Vec<Value> = changed
+                .files
+                .iter()
+                .map(|f| {
+                    let mut file = Metadata::new();
+                    file.insert("path".to_owned(), Value::from(f.path.clone()));
+                    if let Some(status) = f.status {
+                        file.insert("status".to_owned(), Value::from(status.as_str()));
+                    }
+                    if let Some(added) = f.added {
+                        file.insert("added".to_owned(), Value::from(added));
+                    }
+                    if let Some(removed) = f.removed {
+                        file.insert("removed".to_owned(), Value::from(removed));
+                    }
+                    if let Some(from) = &f.from {
+                        file.insert("from".to_owned(), Value::from(from.clone()));
+                    }
+                    Value::Object(file.into_iter().collect())
+                })
+                .collect();
+            put("files", Value::Array(files));
+            if changed.more > 0 {
+                put("more", Value::from(changed.more));
+            }
+        }
+        // What an answer cites: `{messageId, sources: [{url, title?, snippet?}]}`. The title and the
+        // snippet are an agent's words: untrusted text; the link is `https`, checked.
+        Recognised::Sources(cited) => {
+            put("kind", Value::from("sources"));
+            put("messageId", Value::from(cited.message_id));
+            let sources: Vec<Value> = cited
+                .sources
+                .iter()
+                .map(|s| {
+                    let mut source = Metadata::new();
+                    source.insert("url".to_owned(), Value::from(s.url.clone()));
+                    if let Some(title) = &s.title {
+                        source.insert("title".to_owned(), Value::from(title.clone()));
+                    }
+                    if let Some(snippet) = &s.snippet {
+                        source.insert("snippet".to_owned(), Value::from(snippet.clone()));
+                    }
+                    Value::Object(source.into_iter().collect())
+                })
+                .collect();
+            put("sources", Value::Array(sources));
+        }
         Recognised::Malformed { .. } | Recognised::Other => put("kind", Value::from("file")),
     }
     out
@@ -695,6 +755,7 @@ impl Projector {
             stopping: false,
             last_agent: None,
             last_final: None,
+            answered: false,
             steps: BTreeMap::new(),
             asks: BTreeMap::new(),
             sessions: BTreeMap::new(),
@@ -937,7 +998,10 @@ impl Projector {
             }
             // The answer is not projected in this slice: no producer writes one yet, and the frames
             // it will say come with the one that does.
-            EventBody::ToolApprovalAnswered(_) => self.pending_error = pending_error,
+            EventBody::ToolApprovalAnswered(_) => {
+                self.pending_error = pending_error;
+                self.answered = true;
+            }
             // A hand-off and a checkpoint are each a card and an interrupt (ADR 0074,
             // `vymalo.handoff`, `vymalo.checkpoint`). The members of the team are one card
             // (`vymalo.team`, slice T8b), said when the list changes. The rest of a team's log is
@@ -971,6 +1035,12 @@ impl Projector {
             EventBody::JobStarted(d) => self.on_job_started(event, d, &mut out),
             EventBody::RunLimited(d) => {
                 self.on_run_limited(event, d, &mut out);
+                self.pending_error = pending_error;
+            }
+            // A comment changed (`vymalo.comment`): said like the team's list, inside a run, and an
+            // `error` before it still explains the `thread_state` that follows.
+            EventBody::CommentChanged(d) => {
+                self.on_comment_changed(event, d, &mut out);
                 self.pending_error = pending_error;
             }
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
@@ -1157,7 +1227,16 @@ impl Projector {
         out.push(TextMessageEndEvent::new(message_id).into());
     }
 
+    /// The agent's words or status after the answer of an approval: it is working again, so the thread no longer waits (its
+    /// words must not close the run as the interrupt it was, and a status after them must find the same invocation open).
+    fn resume_after_answer(&mut self) {
+        if std::mem::take(&mut self.answered) && self.state == ThreadState::Blocked {
+            self.state = ThreadState::Working;
+        }
+    }
+
     fn on_agent_message(&mut self, ev: &Event, d: &AgentMessageData, out: &mut Vec<agui::Event>) {
+        self.resume_after_answer();
         let opened = self.ensure_run(ev, out);
         self.ensure_invocation(ev, out);
         self.say(ev, d, out);
@@ -1319,6 +1398,9 @@ impl Projector {
     }
 
     fn on_agent_status(&mut self, ev: &Event, d: &AgentStatusData, out: &mut Vec<agui::Event>) {
+        if d.status != AgentStatus::Working {
+            self.resume_after_answer();
+        }
         // The state effects the log implies without a `thread_state`: the agent starts working.
         let moved_to_working =
             d.status == AgentStatus::Working && self.state != ThreadState::Working;
@@ -1504,6 +1586,8 @@ impl Projector {
                 Recognised::Malformed { .. }
                 | Recognised::Checks(_)
                 | Recognised::PullRequest(_)
+                | Recognised::FilesChanged(_)
+                | Recognised::Sources(_)
                 | Recognised::Other => {}
             }
         }
@@ -2249,6 +2333,34 @@ impl Projector {
         }
     }
 
+    /// A comment changed: the `vymalo.comment` card of its thread of comments again, `replace: true` under
+    /// `comment-<root>`. No text: the log holds ids and counts only, so a deleted comment is gone for good.
+    fn on_comment_changed(
+        &mut self,
+        ev: &Event,
+        d: &CommentChangedData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        let opened = self.ensure_run(ev, out);
+        let id = format!("comment-{}", d.root);
+        self.message_ids.insert(id.clone());
+        let mut content = Metadata::new();
+        content.insert("rootId".to_owned(), Value::from(d.root.as_str()));
+        content.insert("commentId".to_owned(), Value::from(d.comment.as_str()));
+        content.insert("change".to_owned(), Value::from(d.change.as_str()));
+        content.insert("messageId".to_owned(), Value::from(d.message_id.as_str()));
+        content.insert("replies".to_owned(), Value::from(d.replies));
+        content.insert("resolved".to_owned(), Value::from(d.resolved));
+        content.insert(AT_KEY.to_owned(), at_of(ev));
+        let mut snapshot = ActivitySnapshotEvent::new(id, ACTIVITY_COMMENT, content);
+        snapshot.replace = Some(true);
+        snapshot.base.metadata = Some(actor_metadata(&ev.actor));
+        out.push(snapshot.into());
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
     /// The team member an agent's words are, when the thread is a team's and the log says which
     /// (`vymalo.member`). An actor that is no agent is nobody's member.
     fn member_of(&self, actor: &Actor) -> Option<String> {
@@ -2390,6 +2502,7 @@ impl Projector {
             note: d.note.clone(),
             auto_after: d.auto_after,
             expires_after: d.expires_after,
+            used: d.used,
         };
         self.message_ids
             .insert(format!("handoff-{}", open.proposal));
@@ -2444,6 +2557,13 @@ impl Projector {
             HandoffDecision::Approve => "approved",
             HandoffDecision::Edit { .. } => "edited",
             HandoffDecision::Redirect { to } => {
+                // the ledger takes the old number off the count and the new one on
+                if open.used > 0 {
+                    open.used = open
+                        .used
+                        .saturating_sub(u32::try_from(open.to.len()).unwrap_or(u32::MAX))
+                        .saturating_add(u32::try_from(to.len()).unwrap_or(u32::MAX));
+                }
                 open.to = to.iter().map(|n| n.as_str().to_owned()).collect();
                 "redirected"
             }
@@ -2484,6 +2604,9 @@ impl Projector {
         }
         if let Some(seconds) = open.expires_after {
             content.insert("expiresAfter".to_owned(), Value::from(seconds));
+        }
+        if open.used > 0 {
+            content.insert("used".to_owned(), Value::from(open.used));
         }
         if let Some(decision) = decision {
             content.insert(
@@ -2664,6 +2787,7 @@ impl Projector {
         out: &mut Vec<agui::Event>,
     ) {
         let was_verifying = self.state == ThreadState::Verifying;
+        self.answered = false;
         self.state = new;
         // The core announces a state when a job is judged, and a job being stopped is not.
         self.stopping = false;
@@ -2989,6 +3113,10 @@ impl Projector {
         content.insert("stepId".to_owned(), Value::from(d.step_id.clone()));
         if let Some(parent) = &d.parent_step_id {
             content.insert("parentStepId".to_owned(), Value::from(parent.clone()));
+        }
+        // absent is true: only an ask the person's role holds to `plan` says it cannot write
+        if !d.can_write {
+            content.insert("canWrite".to_owned(), Value::from(false));
         }
         content.insert("state".to_owned(), Value::from(state));
         if let Some(end) = end {

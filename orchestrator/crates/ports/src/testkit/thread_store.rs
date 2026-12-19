@@ -2534,6 +2534,7 @@ pub async fn ask_events_roundtrip<S: ThreadStore>(store: S) {
             text: "find the data".to_owned(),
             step_id: orch_core::ask_step_id(1),
             parent_step_id: Some("task-1/tool:c1".to_owned()),
+            can_write: true,
         }),
         idempotency_key: Some("ask:1".to_owned()),
     };
@@ -6275,6 +6276,58 @@ pub async fn file_age_sweep_marks_idle_threads_and_only_while_they_stand<S: Thre
         .await
         .unwrap();
     assert!(!store.files_erased(thread_id(1)).await.unwrap());
+}
+
+/// A temporary chat has no list row (`temporary-chat-v1`): no listing names it, in either order, with
+/// any archived filter, and it stays reachable by its id. A listing that asks for them names them
+/// (the erase of an account).
+pub async fn a_temporary_chat_is_in_no_listing<S: ThreadStore>(store: S) {
+    for (n, temporary) in [(1, false), (2, true), (3, false), (4, true)] {
+        let mut new = new_thread(&alice(), n);
+        new.temporary = temporary;
+        store
+            .create_thread(new, commit(ThreadState::Queued, vec![], vec![]))
+            .await
+            .unwrap();
+    }
+    let archive_4 = store
+        .arrange_thread(&alice(), thread_id(4), archive(true), at(50))
+        .await;
+    assert!(archive_4.is_ok());
+    for archived in [
+        crate::ArchivedFilter::Exclude,
+        crate::ArchivedFilter::Include,
+        crate::ArchivedFilter::Only,
+    ] {
+        let recent = crate::ThreadListing::recent(None, 50, true).archived(archived);
+        let mut both = listed(&store, &alice(), recent).await;
+        both.sort_unstable();
+        let mut rail_both = listed(&store, &alice(), recent.in_rail_order()).await;
+        rail_both.sort_unstable();
+        let expected: Vec<u128> = if archived == crate::ArchivedFilter::Only {
+            vec![]
+        } else {
+            vec![1, 3]
+        };
+        assert_eq!(both, expected, "recent, {archived:?}");
+        assert_eq!(rail_both, expected, "rail, {archived:?}");
+    }
+    // the rail does not list a temporary thread as a unit, so it is no cursor
+    let after = crate::ThreadListing::recent(Some(thread_id(2)), 50, true).in_rail_order();
+    assert!(listed(&store, &alice(), after).await.is_empty());
+    // reachable by its id, and named when the listing asks for it
+    let found = store
+        .get_thread(Some(&alice()), thread_id(2))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(found.temporary);
+    let all = crate::ThreadListing::recent(None, 50, true)
+        .archived(crate::ArchivedFilter::Include)
+        .with_temporary();
+    let mut all = listed(&store, &alice(), all).await;
+    all.sort_unstable();
+    assert_eq!(all, vec![1, 2, 3, 4]);
 }
 
 /// A temporary chat (issue #335): the flag is kept as given, read back on the thread, and the sweep's
@@ -10211,82 +10264,6 @@ pub async fn erasing_a_person_deletes_their_answer_reports_only<S: ThreadStore>(
     );
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests {
-    use super::*;
-    use crate::memory::MemoryStore;
-
-    /// The provided `list_events_of_kind` reads the log in pages of
-    /// [`EVENTS_OF_KIND_PAGE`](crate::EVENTS_OF_KIND_PAGE), so a store that does not override it
-    /// must still find the events past the first page: a filter that stopped at one page would
-    /// answer none of them here.
-    #[tokio::test]
-    async fn the_default_kind_read_crosses_a_page() {
-        let store = MemoryStore::new();
-        let page = usize::try_from(crate::EVENTS_OF_KIND_PAGE).unwrap();
-        let artifact = |i: usize| NewEvent {
-            at: t0(),
-            actor: Actor::agent(&AgentId::new("coder"), None),
-            body: EventBody::Artifact(orch_core::ArtifactData {
-                name: format!("a{i}"),
-                mime_type: None,
-                uri: None,
-                text: None,
-                file: None,
-            }),
-            idempotency_key: None,
-        };
-        // Two full pages of what is not asked for, then the person's three messages: seqs
-        // `2 * page + 1` to `2 * page + 3`.
-        let mut events: Vec<NewEvent> = (0..page * 2).map(artifact).collect();
-        events.push(user_event("one", None));
-        events.push(user_event("two", None));
-        events.push(user_event("three", None));
-        store
-            .create_thread(
-                new_thread(&alice(), 1),
-                commit(ThreadState::Queued, events, vec![]),
-            )
-            .await
-            .unwrap();
-        let last = i64::try_from(page * 2).unwrap();
-        let default = crate::list_events_of_kind_filtering(
-            &store,
-            thread_id(1),
-            EventKind::UserMessage,
-            0,
-            10,
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            default.iter().map(|e| e.seq).collect::<Vec<_>>(),
-            vec![last + 1, last + 2, last + 3]
-        );
-        // And `limit` still bounds it: two of the three, from the third page.
-        let default = crate::list_events_of_kind_filtering(
-            &store,
-            thread_id(1),
-            EventKind::UserMessage,
-            0,
-            2,
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            default.iter().map(|e| e.seq).collect::<Vec<_>>(),
-            vec![last + 1, last + 2]
-        );
-        // The memory store's override answers the same, page or no page.
-        let override_ = store
-            .list_events_of_kind(thread_id(1), EventKind::UserMessage, 0, 10)
-            .await
-            .unwrap();
-        assert_eq!(override_.len(), 3);
-    }
-}
-
 fn new_main(owner: &UserId, n: u128, agent: &str) -> NewThreadRecord {
     let mut new = new_thread(owner, n);
     new.main = true;
@@ -10555,4 +10532,80 @@ pub async fn forks_and_helpers_of_a_main_thread_nest_under_it_and_are_not_main<S
         .filter(|t| t.main)
         .count();
     assert_eq!(mains, 1);
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use crate::memory::MemoryStore;
+
+    /// The provided `list_events_of_kind` reads the log in pages of
+    /// [`EVENTS_OF_KIND_PAGE`](crate::EVENTS_OF_KIND_PAGE), so a store that does not override it
+    /// must still find the events past the first page: a filter that stopped at one page would
+    /// answer none of them here.
+    #[tokio::test]
+    async fn the_default_kind_read_crosses_a_page() {
+        let store = MemoryStore::new();
+        let page = usize::try_from(crate::EVENTS_OF_KIND_PAGE).unwrap();
+        let artifact = |i: usize| NewEvent {
+            at: t0(),
+            actor: Actor::agent(&AgentId::new("coder"), None),
+            body: EventBody::Artifact(orch_core::ArtifactData {
+                name: format!("a{i}"),
+                mime_type: None,
+                uri: None,
+                text: None,
+                file: None,
+            }),
+            idempotency_key: None,
+        };
+        // Two full pages of what is not asked for, then the person's three messages: seqs
+        // `2 * page + 1` to `2 * page + 3`.
+        let mut events: Vec<NewEvent> = (0..page * 2).map(artifact).collect();
+        events.push(user_event("one", None));
+        events.push(user_event("two", None));
+        events.push(user_event("three", None));
+        store
+            .create_thread(
+                new_thread(&alice(), 1),
+                commit(ThreadState::Queued, events, vec![]),
+            )
+            .await
+            .unwrap();
+        let last = i64::try_from(page * 2).unwrap();
+        let default = crate::list_events_of_kind_filtering(
+            &store,
+            thread_id(1),
+            EventKind::UserMessage,
+            0,
+            10,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            default.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![last + 1, last + 2, last + 3]
+        );
+        // And `limit` still bounds it: two of the three, from the third page.
+        let default = crate::list_events_of_kind_filtering(
+            &store,
+            thread_id(1),
+            EventKind::UserMessage,
+            0,
+            2,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            default.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![last + 1, last + 2]
+        );
+        // The memory store's override answers the same, page or no page.
+        let override_ = store
+            .list_events_of_kind(thread_id(1), EventKind::UserMessage, 0, 10)
+            .await
+            .unwrap();
+        assert_eq!(override_.len(), 3);
+    }
 }

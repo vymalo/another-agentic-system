@@ -21,6 +21,8 @@ pub struct ModelsSettings {
     /// `tasks`: how each task that is on asks its model. Every endpoint it names is in
     /// `endpoints` (the file's rules check it; the legacy variables make the one `default`).
     pub tasks: BTreeMap<TaskKind, TaskSettings>,
+    /// `tasks.transcription`: the voice note task, on by default.
+    pub transcription: orch_app::TranscriptionSettings,
 }
 
 impl fmt::Debug for ModelsSettings {
@@ -28,6 +30,7 @@ impl fmt::Debug for ModelsSettings {
         f.debug_struct("ModelsSettings")
             .field("endpoints", &self.endpoints)
             .field("tasks", &self.tasks)
+            .field("transcription", &self.transcription)
             .finish()
     }
 }
@@ -114,6 +117,9 @@ pub(super) fn model_settings(
             TaskKind::Title,
             TaskSettings::new(TaskKind::Title, LEGACY_ENDPOINT, title_model).with_timeout(timeout),
         )]),
+        // the legacy variables make the endpoint `default`, which the voice note task asks; the task has
+        // its own timeout, so the variable's does not reach it
+        transcription: orch_app::TranscriptionSettings::default(),
     })
 }
 

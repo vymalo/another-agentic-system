@@ -302,6 +302,28 @@ impl<P: Ports> App<P> {
             .ok_or(AppError::NotFound)
     }
 
+    /// The bytes of the file `file` that `owner` keeps, for the voice note task: the message named
+    /// it, and the application checked it was the person's own when it wrote the message. `None`
+    /// for a file that is not there or is larger than `max` bytes.
+    ///
+    /// # Errors
+    /// [`AppError::Artifacts`] when the store fails or holds bytes that miss their hash.
+    pub(crate) async fn read_own_file(
+        &self,
+        owner: &UserId,
+        file: &FileId,
+        max: u64,
+    ) -> Result<Option<Bytes>, AppError> {
+        let key = PersonFileKey::new(account_of(owner), *file);
+        let found = self
+            .ports
+            .files()
+            .get(&key, max.min(self.attachment_limit()))
+            .await
+            .map_err(port_error)?;
+        Ok(found.map(|(_, bytes)| bytes))
+    }
+
     /// Removes one of the caller's own files of `thread` (`DELETE /api/files/{thread}/{sha256}`),
     /// for a file taken out of a draft. Needs `thread.write`. Removing what is not there is `Ok`.
     ///

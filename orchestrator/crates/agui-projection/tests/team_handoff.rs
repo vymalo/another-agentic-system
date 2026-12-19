@@ -55,6 +55,7 @@ fn proposed(seq: i64, note: Option<&str>) -> Event {
             note: note.map(str::to_owned),
             auto_after: Some(30),
             expires_after: Some(1800),
+            used: 2,
         }),
     )
 }
@@ -120,7 +121,7 @@ fn a_hand_off_that_waits_is_a_pending_card_and_an_interrupt_with_reason_handoff(
                 "proposal": 1, "from": "lead", "to": ["coder-a", "coder-b"],
                 "note": "take the parser and the cli, then report <b>done</b>",
                 "state": "pending", "autoAfter": 30, "expiresAfter": 1800,
-                "at": "2026-01-01T00:00:02Z"
+                "used": 2, "at": "2026-01-01T00:00:02Z"
             }
         })]
     );
@@ -237,4 +238,29 @@ fn a_proposal_written_before_numbers_is_numbered_by_the_log() {
     assert_eq!(said[0]["id"], "handoff-1");
     assert_eq!(said[0]["content"].get("note"), None);
     assert_eq!(said[0]["content"].get("autoAfter"), None);
+}
+
+#[test]
+fn the_card_says_how_many_hand_offs_the_message_has_used_and_a_redirect_moves_it() {
+    // two members named, so two of the cap are used
+    let pending = cards(&project(&waiting()));
+    assert_eq!(pending[0]["content"]["used"], 2);
+    // a redirect to one member counts one: the ledger takes the old number off and the new on
+    let mut log = waiting();
+    log.push(decided(
+        4,
+        person(),
+        HandoffDecision::Redirect {
+            to: vec![name("reviewer")],
+        },
+    ));
+    let said = cards(&project(&log));
+    assert_eq!(said[1]["content"]["used"], 1);
+    // a log written before the number has none, and the card says none
+    let mut old = waiting();
+    if let EventBody::HandoffProposed(d) = &mut old[1].body {
+        d.used = 0;
+    }
+    let said = cards(&project(&old));
+    assert!(said[0]["content"].get("used").is_none());
 }

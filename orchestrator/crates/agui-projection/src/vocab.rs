@@ -112,11 +112,21 @@ pub const ACTIVITY_TEAM: &str = "vymalo.team";
 /// Activity type of a hand-off that waits for the person, or was answered (`vymalo.handoff`, ADR 0074
 /// decision 10, amended 2026-12-12). Its id is `handoff-<n>` for the hand-off numbered `n`, and it
 /// `replace`s: the same card says `state: "pending"` and later how it ended. The content is
-/// `{proposal, from, to, note?, state, autoAfter?, expiresAfter?, decision?, at}`. `from` and every name
+/// `{proposal, from, to, note?, state, autoAfter?, expiresAfter?, used?, decision?, at}`. `used` is the
+/// hand-offs the person's last message has used, this one included (the ledger's count; absent in a log
+/// written before it): a card says "uses 1 of 6" with it. `from` and every name
 /// in `to` are member names the core checked; `note` is the proposing member's text, bounded to 8 KiB,
 /// and **untrusted**: a client shows it as plain text and never as markup, a link or an action. The
 /// answer is the procedure `decideHandoff`, not a `resume`.
 pub const ACTIVITY_HANDOFF: &str = "vymalo.handoff";
+
+/// Activity type of a thread of comments (`vymalo.comment`, `docs/api/comments.md`). Its id is `comment-<root>`
+/// for the thread of comments the comment `<root>` opened, and it `replace`s: the latest word on it. The content is
+/// `{rootId, commentId, change, messageId, replies, resolved, at}`; `change` is `created`, `resolved`, `reopened`
+/// or `deleted`, and a deletion of the root says `replies: 0`. **It carries no text**: a client reads the comments
+/// again (`listComments`), so a comment deleted for good is not kept in the log. The actor of the frame is who
+/// changed it (a person, or an agent the thread runs).
+pub const ACTIVITY_COMMENT: &str = "vymalo.comment";
 
 /// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with

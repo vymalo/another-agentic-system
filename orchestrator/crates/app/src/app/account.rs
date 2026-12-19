@@ -412,6 +412,7 @@ impl<P: Ports> App<P> {
         loop {
             let mut listing = ThreadListing::recent(before, PAGE, true);
             listing.archived = orch_ports::ArchivedFilter::Include;
+            listing.include_temporary = true;
             let page = store.list_threads(owner, listing).await?;
             let full = page.len() == PAGE as usize;
             before = page.last().map(|t| t.id);

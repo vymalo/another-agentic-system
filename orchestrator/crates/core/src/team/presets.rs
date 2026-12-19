@@ -685,6 +685,21 @@ pub fn validate(input: &TeamPresetInput) -> Result<(), TeamPresetError> {
     check(input).map(|_| ())
 }
 
+/// The member a running team takes on (`addTeamMember`, ADR 0074 decision 14), if the rules of a preset's
+/// member accept it: its name, its agent id and release, its role. The `at` of a refusal is that of
+/// member 0 of a save (`members.0.name`); the caller of a body of one member says it as `name`.
+///
+/// # Errors
+/// The first rule the member breaks, as [`validate`] says for a member of a save.
+pub fn check_new_member(input: &TeamMemberInput) -> Result<Member, TeamPresetError> {
+    let name = check_member(0, input, &mut BTreeSet::new())?;
+    Ok(Member {
+        name,
+        agent: input.target.agent_id.clone(),
+        role: input.role.clone(),
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests;
