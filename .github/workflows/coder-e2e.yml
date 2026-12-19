@@ -10,6 +10,7 @@ name: Coder E2E
 # each: a chat and a researcher, on a scripted model and a mock web search), and dev/agents-e2e.sh asserts each
 # answers in its role. The coder also asks with a question set: dev/questions-e2e.sh asserts the interrupt that carries it, a refused answer (422 with its code) and a good answer that reaches the coder as data. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
 # graph under the same catalog, an older screen leaving the thread's catalog alone, and words only for a screen without Cards.
+# A file over the coder's inline limit goes by reference (dev/upload-e2e.sh, ADR 0058: the stack with dev/compose.upload.yaml, RustFS as the store).
 # A file the coder makes reaches the person (dev/artifact-e2e.sh, ADR 0032): the coder (as `coder-share`, no gate) makes an SVG, a PNG and
 # a JSON report, shares them with `share_file`, and the orchestrator keeps them in the volume `orchestrator-artifacts`; the thread's log holds
 # the references, a surface places two as Images after the files, and the API serves the bytes to the owner (the SVG sanitized) and to nobody
@@ -355,6 +356,25 @@ jobs:
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc chat
           dev/chat-browser-e2e.sh
+      - name: A large file by reference (the stack with dev/compose.upload.yaml; dev/upload-e2e.sh, ADR 0058, parity gap 10)
+        # The orchestrator keeps its files in the compose `rustfs` (an S3-compatible server, the image compose.yaml pins) and has `artifacts.upload` on
+        # (dev/orchestrator.upload.yaml). The coder as `coder-share`, on the model script `[mock:upload]`, makes an 11 MiB file and shares it: over its inline
+        # limit, so it asks the thread tools for a slot (`request_upload`), `PUT`s the bytes to the presigned URL of RustFS and names the `uploadId` in an
+        # artifact with no bytes. The script asserts the tool result the model reads, the object in the bucket (size, type), the artifact (a reference, once, in
+        # the frames and the log), that no URL, signature or `uploadId` is kept, and that the owner reads the same bytes back (another user gets a 404). The bucket
+        # job is a `run`, not part of the `up` (`up --wait` counts a one-shot's exit as a failure). The next step recreates the orchestrator on the default files.
+        timeout-minutes: 15
+        env:
+          COMPOSE_PROFILES: app,s3
+          COMPOSE_FILES: -f compose.yaml -f dev/compose.upload.yaml
+        run: |
+          # Keep what the containers the next `up` recreates have said so far (cargo xtask ci compose-diag; printed by "Logs and journals").
+          cargo xtask ci compose-diag snapshot before-upload
+          # shellcheck disable=SC2086
+          docker compose $COMPOSE_FILES run --rm rustfs-bucket
+          # shellcheck disable=SC2086
+          docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc
+          dev/upload-e2e.sh
       - name: Split roles (a control plane and two workers; the worker that holds a task is killed; a file a worker keeps is served by the control plane)
         # `up` recreates `orchestrator` with ORCHESTRATOR_ROLE=control-plane (compose.yaml) and starts the
         # two workers from the same image; the script then needs every process to deliver through them.
@@ -370,9 +390,9 @@ jobs:
           dev/artifact-e2e.sh
       - name: Logs and journals
         if: failure()
-        # The split profile is named here too, so the workers' logs are in the output.
+        # The split profile is named here too, so the workers' logs are in the output; `s3` is RustFS, which the upload step started.
         env:
-          COMPOSE_PROFILES: app,split
+          COMPOSE_PROFILES: app,split,s3
         run: |
           docker compose ps --all || true
           # The healthcheck's own record of each container that has one (the edge's too): status, FailingStreak and the last five probe outputs.
@@ -393,5 +413,5 @@ jobs:
       - name: Tear down
         if: always()
         env:
-          COMPOSE_PROFILES: app,split
+          COMPOSE_PROFILES: app,split,s3
         run: docker compose -f compose.yaml down -v --remove-orphans
