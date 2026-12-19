@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.51.0](https://github.com/vymalo/another-agentic-system/compare/v0.50.0...v0.51.0) (2026-12-19)
+
+
+### Features
+
+* **chart:** check the lease Redis CA, expose the sharing rate limit, refuse unknown person agents ([#1193](https://github.com/vymalo/another-agentic-system/issues/1193)) ([7650e8f](https://github.com/vymalo/another-agentic-system/commit/7650e8f5b5d0009131e367ebb8f8cfae5f5c9ee6))
+* **web:** pick the redirect members of a hand-off from the team's card ([#1194](https://github.com/vymalo/another-agentic-system/issues/1194)) ([bdc0881](https://github.com/vymalo/another-agentic-system/commit/bdc088129aabde042c2ed3f7babb32567789e4b1))
+
+
+### Bug Fixes
+
+* **config:** --check reads the CA file of sharing.rateLimit.redis ([#1195](https://github.com/vymalo/another-agentic-system/issues/1195)) ([3f81523](https://github.com/vymalo/another-agentic-system/commit/3f81523f8b5ebe46985dbb5d52ececfdd48e8abf))
+
+
+### Documentation
+
+* push titles for Android and ntfy; Idle edge in the verify states ([#1191](https://github.com/vymalo/another-agentic-system/issues/1191)) ([f5d63b1](https://github.com/vymalo/another-agentic-system/commit/f5d63b1713311b6d9b966a1b3c1b906919363bf0))
+* **roadmap:** epic counts verified on 2026-12-19 ([#1192](https://github.com/vymalo/another-agentic-system/issues/1192)) ([d3dda83](https://github.com/vymalo/another-agentic-system/commit/d3dda83d6a0556f2070a50da5ec07f9b4926270e))
+
+
+### Tests
+
+* **orchestrator:** probe the bucket the racing charges leave ([#1190](https://github.com/vymalo/another-agentic-system/issues/1190)) ([98e6f4b](https://github.com/vymalo/another-agentic-system/commit/98e6f4baccf3a2182cee94662f66bc12bf056e74))
+
+
+### Continuous Integration
+
+* fail an incompatible schema or golden change without a version note ([#1189](https://github.com/vymalo/another-agentic-system/issues/1189)) ([8abafbe](https://github.com/vymalo/another-agentic-system/commit/8abafbe706601e8099532f5477a07fd4b3186057))
+
+
+### Chores
+
+* **deploy:** bump web to sha-a865ad5 ([eeaba00](https://github.com/vymalo/another-agentic-system/commit/eeaba0097e02e47eec957c6728efd520edb6878e))
+
 ## [0.50.0](https://github.com/vymalo/another-agentic-system/compare/v0.49.0...v0.50.0) (2026-12-19)
 
 
