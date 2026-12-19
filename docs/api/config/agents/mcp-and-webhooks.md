@@ -14,7 +14,7 @@
 | `webhooks.github.maxAgeSecs` | ≥ 1, `86400` | `WEBHOOK_GITHUB_MAX_AGE_SECS` |
 | `webhooks.githubApps` | `{openbao, …}` ([ADR 0136](../../../architecture/09-architecture-decisions.md), [the route](../../webhooks/github-apps.md)); required when `webhook-github-apps` is mounted, and it needs `provisioner` | none |
 | `webhooks.githubApps.openbao` | `{address, authRole, mount, kubernetesMount, caFile?, serviceAccountTokenFile?}`: where the App's webhook secret is **read**. `address`: an `http` or `https` URL; `authRole`: the Kubernetes auth role, which carries a read-only policy; `mount` `secret`, `kubernetesMount` `kubernetes`; `caFile`: PEM certificates, read at start; `serviceAccountTokenFile`: the pod's own | none |
-| `webhooks.githubApps.secretsPath` | path, `github-apps`; a secret path the registry names that is not under it is refused | none |
+| `webhooks.githubApps.secretsPath` | path, `github-apps`; a secret path the registry names that is not `<it>/<app>/webhook` is refused | none |
 | `webhooks.githubApps.bodyLimitBytes` | 1024 to 26214400, `5242880` | none |
 | `webhooks.githubApps.readTimeoutSecs` | 1 to 60, `10` | none |
 | `webhooks.githubApps.maxAgeSecs` | 60 to 2592000, `259200`; older events are dropped | none |

@@ -153,6 +153,27 @@ fn ids(rows: &SearchRows) -> Vec<ThreadId> {
 
 // ---- cases ------------------------------------------------------------------------------------
 
+/// A temporary chat has no list row (`temporary-chat-v1`), so no search names it, whatever it holds.
+pub async fn a_temporary_chat_is_never_a_search_hit<S: LogAndIndex>(store: S) {
+    open(
+        &store,
+        &alice(),
+        1,
+        "Plain report",
+        None,
+        vec![say(&alice(), "hello")],
+    )
+    .await;
+    let mut hidden = new_thread(&alice(), 2, "Private report", Some("the report"));
+    hidden.temporary = true;
+    store
+        .create_thread(hidden, commit(vec![say(&alice(), "the report is secret")]))
+        .await
+        .unwrap();
+    let rows = find(&store, &alice(), "report").await;
+    assert_eq!(ids(&rows), vec![thread_id(1)]);
+}
+
 /// A title is rank 2, a description rank 1, a message rank 0; the messages carry their seq, role,
 /// time and words.
 pub async fn search_finds_title_description_and_message<S: LogAndIndex>(store: S) {

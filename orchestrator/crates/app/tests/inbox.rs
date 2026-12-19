@@ -1272,6 +1272,31 @@ impl orch_ports::TeamBindingStore for RacyStore {
     }
 }
 
+/// The comments and pins of a [`ThreadStore`] are the store's own: this one delegates to its inner store's.
+impl orch_ports::CommentStore for RacyStore {
+    delegate! {
+        add_comment(comment: &orch_ports::Comment) -> Result<orch_ports::Comment, StoreError>;
+        get_comment(thread: ThreadId, id: uuid::Uuid) -> Result<Option<orch_ports::Comment>, StoreError>;
+        list_comments(
+            thread: ThreadId,
+            after_seq: i64,
+            state: Option<orch_ports::CommentState>,
+            limit: u32
+        ) -> Result<Vec<orch_ports::Comment>, StoreError>;
+        set_comments_resolved(
+            thread: ThreadId,
+            comment: uuid::Uuid,
+            resolved: bool,
+            at: Timestamp
+        ) -> Result<Option<orch_ports::Comment>, StoreError>;
+        delete_comment(thread: ThreadId, id: uuid::Uuid) -> Result<u32, StoreError>;
+        pin(thread: ThreadId, kind: orch_ports::PinKind, target: &str, at: Timestamp)
+            -> Result<orch_ports::Pinned, StoreError>;
+        unpin(thread: ThreadId, kind: orch_ports::PinKind, target: &str) -> Result<bool, StoreError>;
+        list_pins(thread: ThreadId) -> Result<Vec<orch_ports::Pin>, StoreError>;
+    }
+}
+
 /// The notifications of a [`ThreadStore`] are the store's own (ADR 0077): this one delegates to its
 /// inner store's.
 impl orch_ports::NotificationStore for RacyStore {

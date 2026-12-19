@@ -125,6 +125,12 @@ pub enum CloudAgentRefusal {
     /// No such agent of the caller (`cloud_agent_not_found`).
     #[error("no such cloud agent")]
     NotFound,
+    /// The deployment has no skills catalogue (`skill_marketplace_off`).
+    #[error("this deployment does not offer a skills catalogue")]
+    MarketplaceOff,
+    /// The skills catalogue holds no skill of that id (`skill_marketplace_item_not_found`).
+    #[error("no such skill in the catalogue")]
+    MarketplaceItemNotFound,
     /// The platform or the tier source could not be reached; the call may be repeated.
     #[error("the platform is unavailable")]
     Unavailable,
@@ -144,6 +150,10 @@ impl CloudAgentRefusal {
             CloudAgentRefusal::Limit { .. } => Some(CloudAgentErrorCode::CloudAgentLimit),
             CloudAgentRefusal::Busy => Some(CloudAgentErrorCode::CloudAgentBusy),
             CloudAgentRefusal::NotFound => Some(CloudAgentErrorCode::CloudAgentNotFound),
+            CloudAgentRefusal::MarketplaceOff => Some(CloudAgentErrorCode::SkillMarketplaceOff),
+            CloudAgentRefusal::MarketplaceItemNotFound => {
+                Some(CloudAgentErrorCode::SkillMarketplaceItemNotFound)
+            }
             CloudAgentRefusal::Unavailable | CloudAgentRefusal::PlatformRefused => None,
         }
     }

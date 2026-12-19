@@ -253,6 +253,7 @@ fn steps_notes_results_and_checkpoints_are_labelled_and_never_carry_a_tool_input
                 note: Some("please build".into()),
                 auto_after: None,
                 expires_after: None,
+                used: 0,
             }),
         ),
         event(

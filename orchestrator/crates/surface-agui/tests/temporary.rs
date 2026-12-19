@@ -33,16 +33,16 @@ async fn a_run_that_creates_a_thread_can_make_it_temporary_and_the_read_says_so(
     h.wait_state(ALICE, &thread, "done").await;
     assert_eq!(h.thread(ALICE, &thread).await["temporary"], json!(true));
 
-    // the list says it too
+    // private chat has no list row: no listing names it, and the id still reads it
     let listed = h.get("/api/threads", Some(ALICE)).await.json();
-    let row = listed
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["id"] == json!(thread))
-        .unwrap()
-        .clone();
-    assert_eq!(row["temporary"], json!(true));
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["id"] != json!(thread)),
+        "a temporary thread is in no listing"
+    );
 }
 
 #[tokio::test]

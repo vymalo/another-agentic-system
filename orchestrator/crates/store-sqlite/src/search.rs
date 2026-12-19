@@ -340,6 +340,7 @@ fn page_sql(terms: usize) -> String {
            SELECT {cols}, CASE WHEN {title} THEN 2 WHEN {description} THEN 1 ELSE 0 END AS hit_rank \
            FROM threads t \
            WHERE t.owner = ?{owner} AND (?{edits} OR t.fork_kind IS NOT 'edit') \
+             AND t.temporary = 0 \
              AND ((?{archived} = 'include') \
                OR ((?{archived} = 'only') = (t.archived_at IS NOT NULL))) \
              AND t.search_fold = ?{fold} \
@@ -394,7 +395,8 @@ impl ThreadSearch for SqliteStore {
         let sql = page_sql(terms.len());
         self.call(move |conn| {
             let found: Vec<SearchRow> = dynamic_rows(conn, &sql, values, |row| {
-                let rank: i64 = row.get(25).map_err(store_err)?;
+                // by name: the thread columns come first and their count grows with the table
+                let rank: i64 = row.get("hit_rank").map_err(store_err)?;
                 let rank = u8::try_from(rank)
                     .ok()
                     .and_then(SearchRank::from_number)

@@ -280,7 +280,9 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
         }
     };
     match refusal {
-        R::Off | R::NotFound => (coded(StatusCode::NOT_FOUND), None),
+        R::Off | R::NotFound | R::MarketplaceOff | R::MarketplaceItemNotFound => {
+            (coded(StatusCode::NOT_FOUND), None)
+        }
         R::Invalid(issues) => {
             let problem = coded(StatusCode::UNPROCESSABLE_ENTITY);
             let problem = match issues.first() {
@@ -338,7 +340,7 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal about a person's own API keys (`AppError::ApiKey`, ADR 0083) | 404 `api_keys_disabled`, 409 `too_many_api_keys`, 422 `scope_not_grantable` or `follow_roles_unavailable`, 503 `api_keys_unavailable` + `Retry-After: 5` |
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, a thread past `threads`, a file past `file_storage_bytes`, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, the turn of the month, or a fixed 60 for `threads` and `file_storage_bytes`) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
-/// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
+/// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 404 `skill_marketplace_off` (no `marketplace.skills`) or `skill_marketplace_item_not_found`, 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
 /// | the agent registry cannot say whether an agent exists | 503 "the agent registry is unreachable" + `Retry-After: 5` |

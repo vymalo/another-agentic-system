@@ -430,6 +430,21 @@ pub fn check_form(form: &CloudAgentForm, offer: &CloudAgentOffer) -> Result<(), 
     }
 }
 
+/// The issues of one skill alone, as the skills catalogue checks each entry when it loads: the rules
+/// of a form's skill, at `skills[0]`.
+///
+/// # Errors
+/// Every issue, when the skill breaks a rule.
+pub fn check_skill(skill: &CloudAgentSkill, limits: &SkillLimits) -> Result<(), Vec<FormIssue>> {
+    let mut issues = Vec::new();
+    check_skills(std::slice::from_ref(skill), limits, &mut issues);
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(issues)
+    }
+}
+
 /// The issues of a form's skills (ADR 0131, amendment 14), each at `skills[<index>]`.
 fn check_skills(skills: &[CloudAgentSkill], limits: &SkillLimits, issues: &mut Vec<FormIssue>) {
     if skills.len() > limits.max_skills {
@@ -611,11 +626,15 @@ pub enum CloudAgentErrorCode {
     GithubAppState,
     /// GitHub or the platform failed during the exchange of a GitHub App's code.
     GithubAppExchange,
+    /// The deployment has no `marketplace.skills` catalogue.
+    SkillMarketplaceOff,
+    /// The skills catalogue holds no skill of that id.
+    SkillMarketplaceItemNotFound,
 }
 
 impl CloudAgentErrorCode {
     /// Every code.
-    pub const ALL: [CloudAgentErrorCode; 9] = [
+    pub const ALL: [CloudAgentErrorCode; 11] = [
         CloudAgentErrorCode::CloudAgentsOff,
         CloudAgentErrorCode::CloudAgentInvalid,
         CloudAgentErrorCode::CloudAgentLimit,
@@ -625,6 +644,8 @@ impl CloudAgentErrorCode {
         CloudAgentErrorCode::CloudAgentShareNotFound,
         CloudAgentErrorCode::GithubAppState,
         CloudAgentErrorCode::GithubAppExchange,
+        CloudAgentErrorCode::SkillMarketplaceOff,
+        CloudAgentErrorCode::SkillMarketplaceItemNotFound,
     ];
 
     /// The wire spelling.
@@ -639,20 +660,25 @@ impl CloudAgentErrorCode {
             CloudAgentErrorCode::CloudAgentShareNotFound => "cloud_agent_share_not_found",
             CloudAgentErrorCode::GithubAppState => "github_app_state",
             CloudAgentErrorCode::GithubAppExchange => "github_app_exchange",
+            CloudAgentErrorCode::SkillMarketplaceOff => "skill_marketplace_off",
+            CloudAgentErrorCode::SkillMarketplaceItemNotFound => "skill_marketplace_item_not_found",
         }
     }
 
     /// The class a caller decides from.
     pub const fn class(self) -> ErrorClass {
         match self {
-            CloudAgentErrorCode::CloudAgentsOff => ErrorClass::Unsupported,
+            CloudAgentErrorCode::CloudAgentsOff | CloudAgentErrorCode::SkillMarketplaceOff => {
+                ErrorClass::Unsupported
+            }
             CloudAgentErrorCode::CloudAgentInvalid | CloudAgentErrorCode::GithubAppState => {
                 ErrorClass::Invalid
             }
             CloudAgentErrorCode::CloudAgentLimit => ErrorClass::Rejected,
             CloudAgentErrorCode::CloudAgentBusy => ErrorClass::Conflict,
             CloudAgentErrorCode::CloudAgentNotFound
-            | CloudAgentErrorCode::CloudAgentShareNotFound => ErrorClass::NotFound,
+            | CloudAgentErrorCode::CloudAgentShareNotFound
+            | CloudAgentErrorCode::SkillMarketplaceItemNotFound => ErrorClass::NotFound,
             CloudAgentErrorCode::AgentNotReady | CloudAgentErrorCode::GithubAppExchange => {
                 ErrorClass::Transient
             }

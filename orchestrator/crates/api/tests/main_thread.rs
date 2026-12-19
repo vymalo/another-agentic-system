@@ -79,7 +79,7 @@ async fn start() -> Api {
     let agent = |id: &str| AgentEntry {
         endpoint: AgentEndpoint::a2a(
             AgentId::new(id),
-            &format!("https://{id}.example.com/.well-known/agent-card.json"),
+            format!("https://{id}.example.com/.well-known/agent-card.json"),
             None,
         ),
         name: id.to_owned(),

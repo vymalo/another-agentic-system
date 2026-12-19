@@ -81,6 +81,7 @@ mod bundle;
 mod clock;
 mod cloud_agent_store;
 mod cloud_agents;
+mod comments;
 mod credentials;
 mod egress;
 mod entitlement;
@@ -164,6 +165,11 @@ pub use cloud_agent_store::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentStore, CloudAgentStoreError, StoredCloudAgent,
 };
 pub use cloud_agents::{CloudAgentRecord, CloudAgents, CloudAgentsError};
+pub use comments::{
+    COMMENT_LIMIT, COMMENT_PAGE, COMMENT_PARENT_IS_REPLY, COMMENT_PARENT_MISSING, Comment,
+    CommentState, CommentStore, MAX_COMMENTS, MAX_PINS, PIN_LIMIT, PIN_TARGET_MISSING, Pin,
+    PinKind, Pinned,
+};
 pub use credentials::{
     ACCOUNT_TOMBSTONE, CredentialBroker, CredentialError, CredentialLease, CredentialRef,
     KeepsCredentials, MAX_CREDENTIAL_REF_BYTES, MAX_OAUTH_STATE_BYTES, MIN_OAUTH_STATE_BYTES,
@@ -203,7 +209,7 @@ pub use meter::{
     Enforcement, FileStorageMeter, MessagesMeter, Meter, RunsMeter, ThreadsMeter, TokensMeter,
     Usage,
 };
-pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel};
+pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{
     AddressDigest, BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel,
