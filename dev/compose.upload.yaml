@@ -1,0 +1,31 @@
+# Large files by a presigned upload (`uploads/v1`, docs/api/uploads-v1.md): the stack with an orchestrator whose artifact store is the
+# compose `rustfs` (S3) and whose `artifacts.upload` is on, for cargo xtask ci upload-e2e (parity gap 10).
+#
+#   export COMPOSE_PROFILES=app,s3
+#   docker compose -f compose.yaml -f dev/compose.upload.yaml run --rm rustfs-bucket        # starts RustFS, waits for it, makes the bucket
+#   docker compose -f compose.yaml -f dev/compose.upload.yaml up -d --build --wait          # then the rest
+#   cargo xtask ci upload-e2e
+#
+# (`up --wait` counts the bucket job's exit as a failure, so the job is a `run`, never part of an `up`.) Without this file the stack is what it was: the directory store, no `artifacts.upload`, no slot.
+#
+# What it changes, and nothing else:
+#   * orchestrator   dev/orchestrator.upload.yaml in place of dev/orchestrator.yaml: the same file with `artifacts.store: s3` on the
+#                    bucket `orch-test` and `artifacts.upload` (`cargo xtask check dev-config upload` asserts that), the two dummy keys
+#                    of RustFS in the variables the file names, and a wait for RustFS.
+# The agent is the stack's `coder-share` (the coder, no gate) and its model script `[mock:upload]` (dev/wiremock/coder-upload), which are
+# in the base files: the coder reaches RustFS at `rustfs:9000` on the compose network, the address the presigned URL names.
+#
+# It combines with the other overrides if it comes LAST on the command line. compose.live.yaml replaces the orchestrator's configuration
+# with dev/orchestrator.live.yaml, which has no S3 store, so that combination is not offered.
+
+services:
+  orchestrator:
+    # The same mount point as the base file's: Compose replaces the entry with this one.
+    volumes:
+      - ./dev/orchestrator.upload.yaml:/etc/orchestrator/config.yaml:ro
+    environment:
+      S3_ACCESS_KEY_ID: minioadmin # RustFS's dummy key of compose.yaml; local development only
+      S3_SECRET_ACCESS_KEY: minioadmin # RustFS's dummy secret of compose.yaml; local development only
+    depends_on:
+      rustfs:
+        condition: service_healthy

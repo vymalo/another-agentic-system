@@ -17,5 +17,6 @@ Tested in:
 - `crates/e2e/tests/uploads.rs`: real dispatcher and A2A adapter, thread-tools endpoint, S3 adapter over an in-process stub, the fake agent's `upload` script.
 - `crates/app/tests/uploads.rs`, `crates/surface-thread-tools/tests/uploads.rs` and `crates/thread-token/tests/upload.rs`.
 - `crates/artifacts-s3`, also over a real server with `ORCH_TEST_S3_URL`.
+- `cargo xtask ci upload-e2e`, with `dev/compose.upload.yaml` (a step of `Coder E2E`): the real coder shares an 11 MiB file. It asks for a slot, `PUT`s to RustFS and names the `uploadId`. The script then checks the object, the artifact, the secrecy and the download.
 
-There is no `dev/upload-e2e.sh`. A WireMock agent can neither call the tool nor `PUT`, and the id is bound to the job.
+A WireMock agent can neither call the tool nor `PUT`, and the id is bound to the job, so the scenario uses the real coder.
