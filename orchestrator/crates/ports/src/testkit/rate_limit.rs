@@ -308,8 +308,8 @@ pub async fn a_bucket_or_a_take_that_cannot_be_served_is_refused(limiter: impl R
     }
 }
 
-/// Takes of several tokens that race on one key allow exactly the bucket's worth, and a debt that races with them is
-/// not lost.
+/// Takes of several tokens that race on one key allow at most the bucket's worth, and a debt that races with them is
+/// not lost: the bucket then holds exactly what the allowed charges leave.
 pub async fn racing_charges_lose_nothing(limiter: impl RateLimiter) {
     let (key, at) = (key("racecharge"), start());
     let spec = per_second(10);
@@ -319,12 +319,21 @@ pub async fn racing_charges_lose_nothing(limiter: impl RateLimiter) {
     });
     let results = join_all(charges).await;
     assert!(results.iter().all(Result::is_ok), "{results:?}");
-    // The charges race, so a take may run before or after a debt: a debt is always allowed, and the takes that win are
-    // those that find a token. Debts first leave 6 tokens; takes first use up to 10 and the debts then owe. Either
-    // way the takes allowed are 6 to 10, and the bucket is then empty or in debt, so nothing is lost.
+    // The charges race, so a take may run before or after a debt. A debt is always allowed. A take is allowed only while
+    // a token is left, so the allowed takes N are 6 (debts first) to 10 (takes first). Every charge is at one instant,
+    // so nothing refills and the floor of minus ten is never reached: the bucket holds 10 - N - 4 = 6 - N tokens.
     let debts = results[..4].iter().filter(|r| allowed(r)).count();
     let takes = results[4..].iter().filter(|r| allowed(r)).count();
     assert_eq!(debts, 4);
     assert!((6..=10).contains(&takes), "{takes} takes were allowed");
-    assert!(!allowed(&limiter.charge(&key, spec, take(1), at).await));
+    // Probe the balance. 6 - N is at most 0, so a refund of 10 never meets the cap and leaves 16 - N tokens: the takes
+    // that follow are allowed exactly that many times. A lost debt or a double take shifts the count.
+    let refund = limiter.charge(&key, spec, Charge::Refund(nz(10)), at).await;
+    assert!(allowed(&refund), "{refund:?}");
+    let mut left = 0;
+    while allowed(&limiter.charge(&key, spec, take(1), at).await) {
+        left += 1;
+        assert!(left <= 10, "the bucket holds more than its capacity");
+    }
+    assert_eq!(left, 16 - takes, "the bucket must hold 6 - {takes} tokens");
 }
