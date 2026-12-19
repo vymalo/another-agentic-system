@@ -85,6 +85,7 @@ cargo xtask chart print-config VALUES docker|bin TARGET [job]   # (also in CI, d
 cargo xtask chart golden chat|db|injector|internal < RENDER   # the documents one golden of deploy/chart/tests/golden holds (render-check.sh)
 cargo xtask ci keycloak-import-check      # (also in CI, deploy.yml; needs curl, jq and a Keycloak at KC_URL) imports every export of deploy/keycloak
 cargo xtask ci web-image-smoke IMAGE      # (also in CI, web.yml; needs docker and curl) the web image serves the export with its headers
+cargo xtask ci upload-e2e                 # (also in CI, coder-e2e.yml; needs curl, jq and the stack of dev/compose.upload.yaml) a large file goes by reference to RustFS
 cargo xtask ci screens [check|write|update]   # (also in CI, web.yml and update-screens.yml; needs docker) the committed screenshots, drawn in the image
 cargo xtask ci apt-sources                # drops the runner image's packages.microsoft.com apt source (needs sudo); CI calls it before every apt-get and `playwright install --with-deps`
 (cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
