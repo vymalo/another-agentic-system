@@ -16,6 +16,7 @@ import { useEffect, useState } from "react";
 import { Hint } from "@/components/hint";
 import { useObjectUrl } from "@/features/chat/hooks/use-object-url";
 import { fetchFileBlob, fileRefOf, framesOfFile, saveBlob } from "@/features/chat/lib/file-access";
+import { binaryPreviewKindOf } from "@/features/chat/lib/file-preview";
 import {
   fileAlt,
   fileKindOf,
@@ -27,6 +28,7 @@ import {
   type TextPreview,
 } from "@/features/chat/lib/files";
 import { cn } from "@/lib/utils";
+import { BinaryPreview, type PreviewLimits } from "./binary-preview";
 
 /*
  * A file the agent made and the artifact store kept (ADR 0032): its name, its size, a download, and
@@ -34,7 +36,7 @@ import { cn } from "@/lib/utils";
  * The bytes are read through the file's `href` and from nothing else (ADR 0133: a file is a procedure of
  * the API, so no link can carry it): an image is an `<img src>` of an object URL (never inline markup,
  * so an SVG runs nothing and loads nothing), a text file is read (the first 64 KiB) and drawn in a
- * `<pre>`, any other type is the card alone, and the download is a read that is saved
+ * `<pre>`, a PDF or an xlsx/ods sheet is drawn by the web itself (`binary-preview.tsx`), any other type is the card alone, and the download is a read that is saved
  * (`lib/file-access.ts`).
  */
 
@@ -195,10 +197,18 @@ const ICON = {
 } as const;
 
 /** The card of a kept file, in the turn after the agent's words. */
-export function KeptFileCard({ file }: { file: KeptFile }) {
+export function KeptFileCard({
+  file,
+  previewLimits,
+}: {
+  file: KeptFile;
+  /** How much of a PDF or a sheet is drawn (tests set it; the defaults are in `lib/file-preview.ts`). */
+  previewLimits?: PreviewLimits;
+}) {
   const title = fileTitle(file);
   const kind = fileKindOf(file);
   const Icon = ICON[kind];
+  const binary = binaryPreviewKindOf(file);
   const details = [formatSize(file.size), file.mimeType].filter(Boolean).join(" · ");
   return (
     <div
@@ -228,6 +238,7 @@ export function KeptFileCard({ file }: { file: KeptFile }) {
       </div>
       {file.preview === "image" ? <FileImage file={file} /> : null}
       {file.preview === "text" ? <FileText file={file} /> : null}
+      {binary ? <BinaryPreview file={file} kind={binary} limits={previewLimits} /> : null}
     </div>
   );
 }

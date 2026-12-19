@@ -63,6 +63,7 @@ const EXTENSION_KIND: Readonly<Record<string, FileKind>> = {
   csv: "table",
   tsv: "table",
   xlsx: "table",
+  ods: "table",
   zip: "archive",
   tar: "archive",
   gz: "archive",
