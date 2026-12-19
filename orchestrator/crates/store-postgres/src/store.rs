@@ -126,6 +126,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0086_schedule_firings.sql",
         "0087_hook_threads.sql",
         "0088_model_keys.sql",
+        "0089_model_key_locks_holder.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
