@@ -158,7 +158,7 @@ impl<S: ThreadStore> Meter<S> for TokensMeter {
         let totals = crate::UsageLedger::month(store, person, month).await?;
         // Every line counts here: a line an agent labels `own/...` is no proof of a key, and the gateway's
         // meter is not at hand of a meter. The usage view prices what the gateway served on a key at zero.
-        let used = orch_core::platform_tokens(&totals, &std::collections::BTreeSet::new());
+        let used = orch_core::platform_tokens(&totals, &std::collections::BTreeMap::new());
         Ok(Some(Usage {
             used,
             frees_at: month_end(month, now),

@@ -58,11 +58,50 @@ async fn the_tables_have_no_column_for_a_key() {
     let columns: i64 = query_scalar(
         "SELECT count(*) FROM information_schema.columns \
          WHERE table_schema = current_schema() \
-           AND table_name IN ('model_keys', 'model_key_events', 'model_key_people') \
+           AND table_name IN ('model_keys', 'model_key_events', 'model_key_people', 'model_key_locks') \
            AND column_name IN ('key', 'secret', 'token', 'hash', 'material', 'value')",
     )
     .fetch_one(store.pool())
     .await
     .unwrap();
     assert_eq!(columns, 0);
+}
+
+/// The lock holds no connection: with a pool of one, a holder of the lock can still read through the same store, and
+/// a second caller waits on the lease and not on a connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_lock_holds_no_connection() {
+    let Some(db) = TestDb::new().await else {
+        eprintln!("skipped: ORCH_TEST_DATABASE_URL is unset");
+        return;
+    };
+    drop(db.store().await);
+    let store = PgModelKeys::from_pool(
+        PgPool::with_wait(
+            support::named(db.options(), "orch-model-keys-one"),
+            1,
+            Duration::from_millis(500),
+        )
+        .expect("build pool"),
+    );
+    let owner = kit::person(1);
+    let held = orch_ports::ModelKeyStore::lock(&store, &owner, Duration::from_secs(1))
+        .await
+        .unwrap();
+    // a read goes through the pool's one connection while the lock is held
+    assert!(
+        orch_ports::ModelKeyStore::list(&store, &owner)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let busy = orch_ports::ModelKeyStore::lock(&store, &owner, Duration::from_millis(200)).await;
+    assert!(matches!(busy, Err(orch_ports::ModelKeyStoreError::Busy)));
+    drop(held);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(
+        orch_ports::ModelKeyStore::lock(&store, &owner, Duration::from_secs(1))
+            .await
+            .unwrap(),
+    );
 }

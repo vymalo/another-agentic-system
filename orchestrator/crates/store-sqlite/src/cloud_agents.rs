@@ -143,6 +143,34 @@ impl CloudAgentStore for SqliteStore {
         .map_err(port_err)
     }
 
+    async fn find(
+        &self,
+        id: &CloudAgentId,
+    ) -> Result<Option<(UserId, CloudAgentForm)>, CloudAgentStoreError> {
+        let id = id.as_str().to_owned();
+        self.call(move |conn| {
+            let mut statement = conn
+                .prepare("SELECT owner, form FROM cloud_agents WHERE id = ?1")
+                .map_err(store_err)?;
+            let mut rows = statement
+                .query_map(params![id], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .map_err(store_err)?;
+            rows.next()
+                .map(|row| {
+                    let (owner, form) = row.map_err(store_err)?;
+                    Ok((
+                        UserId::new(&owner),
+                        serde_json::from_str(&form).map_err(|_| undecodable())?,
+                    ))
+                })
+                .transpose()
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn delete(
         &self,
         owner: &UserId,

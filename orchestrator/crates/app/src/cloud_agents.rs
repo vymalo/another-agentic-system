@@ -307,11 +307,10 @@ trait Erased: Send + Sync {
         owner: &'a UserId,
     ) -> BoxFuture<'a, Result<CloudAgentOfferView, AppError>>;
 
-    fn model_of<'a>(
+    fn kombi_of<'a>(
         &'a self,
-        owner: &'a UserId,
         id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<String>, AppError>>;
+    ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>>;
 }
 
 /// What a create draws from outside: the time and 16 random bytes for the id's suffix.
@@ -392,13 +391,12 @@ impl CloudAgentService {
         self.inner.offer()
     }
 
-    /// The model the form of `owner`'s cloud agent `id` names; `None` for an id that is no cloud agent of the
-    /// owner.
+    /// The owner and the model of the Kombi `id`, whoever asks; `None` for an id that is no Kombi.
     ///
     /// # Errors
     /// The store's failures.
-    pub async fn model_of(&self, owner: &UserId, id: &str) -> Result<Option<String>, AppError> {
-        self.inner.model_of(owner, id).await
+    pub async fn kombi_of(&self, id: &str) -> Result<Option<(UserId, String)>, AppError> {
+        self.inner.kombi_of(id).await
     }
 
     /// What the deployment offers `owner`'s form: the offer, and after the platform's models the `own/`
@@ -683,15 +681,16 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         }
     }
 
-    async fn model_of(&self, owner: &UserId, id: &str) -> Result<Option<String>, AppError> {
+    async fn kombi_of(&self, id: &str) -> Result<Option<(UserId, String)>, AppError> {
         let Ok(id) = CloudAgentId::parse(id) else {
             return Ok(None);
         };
-        let rows = self.store.list(owner).await.map_err(store_error)?;
-        Ok(rows
-            .into_iter()
-            .find(|row| row.id == id)
-            .map(|row| row.form.model))
+        Ok(self
+            .store
+            .find(&id)
+            .await
+            .map_err(store_error)?
+            .map(|(owner, form)| (owner, form.model)))
     }
 
     async fn offer_for(&self, owner: &UserId) -> Result<CloudAgentOfferView, AppError> {
@@ -777,12 +776,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         Box::pin(Service::update(self, who, id, form))
     }
 
-    fn model_of<'a>(
+    fn kombi_of<'a>(
         &'a self,
-        owner: &'a UserId,
         id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<String>, AppError>> {
-        Box::pin(Service::model_of(self, owner, id))
+    ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>> {
+        Box::pin(Service::kombi_of(self, id))
     }
 
     fn offer_for<'a>(

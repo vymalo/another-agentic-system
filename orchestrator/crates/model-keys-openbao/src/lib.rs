@@ -299,9 +299,11 @@ impl OpenBaoModelKeys {
                 .request(method.clone(), url.clone())
                 .header("X-Vault-Token", token.expose_secret());
             if let Some(body) = &body {
+                // a copy the client consumes and that wipes itself when the last reference to it is dropped
+                let copy = bytes::Bytes::from_owner(Zeroizing::new(body.to_vec()));
                 request = request
                     .header(reqwest::header::CONTENT_TYPE, "application/json")
-                    .body(body.to_vec());
+                    .body(copy);
             }
             let response = request
                 .send()

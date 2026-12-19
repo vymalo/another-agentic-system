@@ -198,14 +198,12 @@ async fn a_run_that_is_not_the_owners_on_a_kombi_with_an_own_model_is_refused_an
         .create(&who("ann"), None, &form("own/openai/gpt-5"), draw(1))
         .await
         .unwrap();
-    // the model of the Kombi, as the run path reads it from the owner's row
-    let model = r
-        .agents
-        .model_of(&UserId::new("ann"), made.id.as_str())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(model, "own/openai/gpt-5");
+    // the owner and the model of the Kombi, as the run path reads them from the row
+    let (owner, model) = r.agents.kombi_of(made.id.as_str()).await.unwrap().unwrap();
+    assert_eq!(
+        (owner, model.as_str()),
+        (UserId::new("ann"), "own/openai/gpt-5")
+    );
     // the owner's own run is fine; anyone else's is refused clearly, with no other key and no platform model
     r.keys
         .check_run(&model, &UserId::new("ann"), &UserId::new("ann"))
@@ -220,12 +218,6 @@ async fn a_run_that_is_not_the_owners_on_a_kombi_with_an_own_model_is_refused_an
     r.keys
         .check_run("m1", &UserId::new("bob"), &UserId::new("ann"))
         .unwrap();
-    // an id that is not the owner's agent has no model
-    assert_eq!(
-        r.agents
-            .model_of(&UserId::new("bob"), made.id.as_str())
-            .await
-            .unwrap(),
-        None
-    );
+    // an id that is no Kombi has none
+    assert_eq!(r.agents.kombi_of("coder").await.unwrap(), None);
 }

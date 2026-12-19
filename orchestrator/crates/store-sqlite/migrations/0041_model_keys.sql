@@ -23,7 +23,7 @@ CREATE TABLE model_key_events (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     owner    TEXT    NOT NULL CHECK (owner <> ''),
     provider TEXT    NOT NULL CHECK (provider <> '' AND length(provider) <= 32),
-    kind     TEXT    NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed', 'check_failed', 'cleanup_failed')),
+    kind     TEXT    NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed', 'offered', 'cleanup_failed')),
     at       INTEGER NOT NULL
 );
 

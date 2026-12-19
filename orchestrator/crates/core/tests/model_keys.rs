@@ -109,8 +109,23 @@ fn a_state_has_a_wire_spelling_that_reads_back() {
     assert_eq!(ModelKeyState::parse("checking"), None);
 }
 
-fn served(ids: &[&str]) -> std::collections::BTreeSet<String> {
-    ids.iter().map(|s| (*s).to_owned()).collect()
+fn served(pairs: &[(&str, u64)]) -> std::collections::BTreeMap<String, u64> {
+    pairs.iter().map(|(m, n)| ((*m).to_owned(), *n)).collect()
+}
+
+fn priced_table() -> PriceTable {
+    PriceTable::new(
+        Currency::new("EUR").unwrap(),
+        vec![ModelPrice {
+            provider: Some("openai".into()),
+            model: "own/openai/gpt-5".into(),
+            input: Micros::new(1_000_000),
+            cached_input: Micros::new(1_000_000),
+            output: Micros::new(2_000_000),
+        }],
+        None,
+    )
+    .unwrap()
 }
 
 #[test]
@@ -129,12 +144,53 @@ fn a_line_labelled_own_by_the_agent_alone_is_charged_like_any_other() {
 }
 
 #[test]
-fn a_line_the_gateway_served_on_the_persons_key_costs_nothing_and_is_not_unpriced() {
+fn a_line_the_gateway_served_in_full_on_the_persons_key_costs_nothing_and_is_not_unpriced() {
     let t = totals(vec![line(Some("openai"), "own/openai/gpt-5", 1_000, 500)]);
-    let priced = price_month_served(None, &t, &served(&["own/openai/gpt-5"]));
+    let s = served(&[("own/openai/gpt-5", 1_500)]);
+    let priced = price_month_served(None, &t, &s);
     assert_eq!(priced.models[0].price, LinePrice::Priced(Micros::ZERO));
     assert!(priced.total.complete);
-    assert_eq!(platform_tokens(&t, &served(&["own/openai/gpt-5"])), 0);
+    assert_eq!(platform_tokens(&t, &s), 0);
+}
+
+#[test]
+fn one_real_call_does_not_make_a_million_labelled_tokens_free() {
+    // the gateway served 100 tokens; the agent reports a million on the same model
+    let t = totals(vec![line(
+        Some("openai"),
+        "own/openai/gpt-5",
+        600_000,
+        400_000,
+    )]);
+    let s = served(&[("own/openai/gpt-5", 100)]);
+    assert_eq!(platform_tokens(&t, &s), 999_900);
+    let table = priced_table();
+    let all = price_month_served(Some(&table), &t, &served(&[]));
+    let part = price_month_served(Some(&table), &t, &s);
+    let (all, part) = (
+        all.models[0].price.amount().unwrap().get(),
+        part.models[0].price.amount().unwrap().get(),
+    );
+    assert!(part > 0 && part < all, "{part} vs {all}");
+    // the platform never undercharges: the part is at least the cost of the tokens above what was served
+    assert!(part >= all * 999_900 / 1_000_000 - 2, "{part} vs {all}");
+    // the platform part keeps the shape of the counts
+    let rest = platform_part(&t.models[0].tokens, 100);
+    assert_eq!(rest.total_tokens, 999_900);
+    assert_eq!(rest.input_tokens + rest.output_tokens, rest.total_tokens);
+}
+
+#[test]
+fn what_the_gateway_served_is_shared_by_the_lines_that_name_the_model_in_order() {
+    let t = totals(vec![
+        line(Some("openai"), "own/openai/gpt-5", 100, 0),
+        line(None, "own/openai/gpt-5", 100, 0),
+    ]);
+    // 150 served: one line is free, the other is half free
+    assert_eq!(
+        platform_tokens(&t, &served(&[("own/openai/gpt-5", 150)])),
+        50
+    );
 }
 
 #[test]
@@ -144,7 +200,8 @@ fn a_served_fact_covers_the_model_it_names_and_no_other_line() {
         line(Some("openai"), "own/openai/other", 7, 3),
         line(Some("openai"), "gpt-5", 10, 10),
     ]);
-    let priced = price_month_served(None, &t, &served(&["own/openai/gpt-5", "gpt-5"]));
+    let s = served(&[("own/openai/gpt-5", 20), ("gpt-5", 20)]);
+    let priced = price_month_served(None, &t, &s);
     let price_of = |model: &str| {
         priced
             .models
@@ -163,8 +220,5 @@ fn a_served_fact_covers_the_model_it_names_and_no_other_line() {
     ));
     // a plain platform model name is never zero-priced by a served fact: only an own id can be
     assert!(matches!(price_of("gpt-5"), LinePrice::Unpriced(_)));
-    assert_eq!(
-        platform_tokens(&t, &served(&["own/openai/gpt-5", "gpt-5"])),
-        10 + 20
-    );
+    assert_eq!(platform_tokens(&t, &s), 10 + 20);
 }

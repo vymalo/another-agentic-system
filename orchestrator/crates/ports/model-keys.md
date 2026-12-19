@@ -5,7 +5,7 @@ Three ports, one per kind of work. The service that uses them is [`ModelKeyServi
 | Port | Kind of work | Rule |
 |---|---|---|
 | `ModelKeyVault` | Holds the key, by the person's opaque vault id. | **Write only.** `write` makes a new version. `destroy` removes one version. `delete` removes every version. `erase_person` removes every provider named. |
-| `ModelKeyGateway` | The model gateway, the one reader of the key. | `check` tests a version against the provider and answers the models, or a class. `forget` drops a key. `set_cap` sets the cap. `served` lists the own models it served on the person's key. That list is the one fact that prices a line at zero. |
+| `ModelKeyGateway` | The model gateway, the one reader of the key. | `check` tests a version against the provider and answers the models, or a class. `forget` drops a key. `set_cap` sets the cap. `served` gives the tokens it served on the person's key, per own model and month. That is the one fact that prices tokens at zero. |
 | `ModelKeyStore` | A row per person and provider, and the trail. | Every method names the owner. `lock` allows one set or delete of a person at a time. `vault_id` gives the opaque id the vault knows the person by. No row, event, error or `Debug` holds a key, part of one or a hash. |
 
 The in-memory adapters (`memory::MemoryModelKeyStore`, `memory::MemoryModelKeys`) are the fakes for tests above the ports. `MemoryModelKeys` is the vault and the gateway over one state.

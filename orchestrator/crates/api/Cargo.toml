@@ -19,6 +19,7 @@ orch-rpc.workspace = true
 orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-svg-clean.workspace = true
 futures.workspace = true
+bytes.workspace = true
 tokio = { workspace = true, features = ["time"] }
 axum.workspace = true
 tower.workspace = true

@@ -9,6 +9,7 @@ description = "The ModelKeyVault of a person's own model key: a write-only adapt
 readme = "README.md"
 
 [dependencies]
+bytes.workspace = true
 orch-core.workspace = true
 orch-ports.workspace = true
 reqwest.workspace = true

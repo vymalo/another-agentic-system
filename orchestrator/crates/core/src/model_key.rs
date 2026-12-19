@@ -8,9 +8,10 @@
 //! Nothing here holds a key: [`check_key_shape`] looks at a key and keeps no part of it, and its error holds
 //! none.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use crate::pricing::{LinePrice, Micros};
+use crate::usage::TokenCounts;
 use crate::usage_record::UsageMonthTotals;
 
 /// The prefix of the id of a model that is unlocked by a person's own key: `own/{provider}/{model}`.
@@ -144,27 +145,71 @@ impl ModelKeyState {
     }
 }
 
-/// The price of a line the gateway served on the person's own key: nothing, and not "unpriced" (the person pays the
-/// provider).
+/// The price of a line the gateway served in full on the person's own key: nothing, and not "unpriced" (the person
+/// pays the provider).
 pub(crate) fn own_line_price() -> LinePrice {
     LinePrice::Priced(Micros::ZERO)
 }
 
-/// Whether the line of `model` is one the gateway served on the person's key: an own model id **and** a fact the
-/// gateway gave (`served`). The model string alone comes from the agent's own usage events and proves nothing.
-pub(crate) fn is_served_on_own_key(model: &str, served: &BTreeSet<String>) -> bool {
-    is_own_model(model) && served.contains(model)
-}
-
-/// The tokens of `totals` that count against the person's allowance on the platform: every line except the lines
-/// the gateway **served on the person's own key** (`served`, the own model ids its own meter reports), which the
-/// person pays the provider for. A line an agent labels `own/...` with no such fact counts as platform usage.
-pub fn platform_tokens(totals: &UsageMonthTotals, served: &BTreeSet<String>) -> u64 {
+/// How many tokens of each line of `totals` the gateway served on the person's own key, in the order of
+/// `totals.models`. `served` is the gateway's own meter: the tokens it served per own model id in that month. A
+/// line is free only up to what the gateway served for its model, and the budget of a model is shared by the lines
+/// that name it in order. The rest of a line is platform usage. A line that is no own model has none free.
+pub fn free_tokens(totals: &UsageMonthTotals, served: &BTreeMap<String, u64>) -> Vec<u64> {
+    let mut budget = served.clone();
     totals
         .models
         .iter()
-        .filter(|line| !is_served_on_own_key(&line.model, served))
-        .fold(0_u64, |sum, line| {
-            sum.saturating_add(line.tokens.total_tokens)
+        .map(|line| {
+            if !is_own_model(&line.model) {
+                return 0;
+            }
+            match budget.get_mut(&line.model) {
+                Some(left) => {
+                    let free = line.tokens.total_tokens.min(*left);
+                    *left -= free;
+                    free
+                }
+                None => 0,
+            }
+        })
+        .collect()
+}
+
+/// The counts of the platform part of a line of `tokens` of which `free` tokens were served on the person's key:
+/// each count scaled by the part that is left, rounded up, so the platform is never undercharged.
+pub fn platform_part(tokens: &TokenCounts, free: u64) -> TokenCounts {
+    let total = tokens.total_tokens;
+    if free == 0 || total == 0 {
+        return *tokens;
+    }
+    let rest = total.saturating_sub(free);
+    let scale = |n: u64| -> u64 {
+        let scaled = (u128::from(n) * u128::from(rest)).div_ceil(u128::from(total));
+        u64::try_from(scaled).unwrap_or(u64::MAX)
+    };
+    let input = scale(tokens.input_tokens).min(rest);
+    TokenCounts {
+        input_tokens: input,
+        output_tokens: rest - input,
+        total_tokens: rest,
+        reasoning_tokens: tokens.reasoning_tokens.map(|n| scale(n).min(rest - input)),
+        cached_input_tokens: tokens.cached_input_tokens.map(|n| scale(n).min(input)),
+        cache_write_input_tokens: tokens.cache_write_input_tokens.map(|n| scale(n).min(input)),
+    }
+}
+
+/// The tokens of `totals` that count against the person's allowance on the platform: every token except those
+/// the gateway **served on the person's own key** (`served`, its own meter in that month), which the person pays
+/// the provider for. A line an agent labels `own/...`, or one that passes what the gateway served, counts as
+/// platform usage.
+pub fn platform_tokens(totals: &UsageMonthTotals, served: &BTreeMap<String, u64>) -> u64 {
+    let free = free_tokens(totals, served);
+    totals
+        .models
+        .iter()
+        .zip(free)
+        .fold(0_u64, |sum, (line, free)| {
+            sum.saturating_add(line.tokens.total_tokens.saturating_sub(free))
         })
 }

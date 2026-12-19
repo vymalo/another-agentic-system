@@ -153,7 +153,7 @@ impl<P: Ports> App<P> {
         let month = month.unwrap_or_else(|| UsageMonth::of(self.ports.clock().now()));
         let totals = self.ports.store().month(owner, month).await?;
         // only what the gateway served on the person's own key is free; a line an agent labels `own/...` is not
-        let served = self.served_on_own_key(owner).await;
+        let served = self.served_on_own_key(owner, month).await;
         Ok(price_month_served(
             self.cfg.usage.prices.as_ref(),
             &totals,

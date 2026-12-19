@@ -114,6 +114,19 @@ impl CloudAgentStore for MemoryCloudAgentStore {
         Ok(rows)
     }
 
+    async fn find(
+        &self,
+        id: &CloudAgentId,
+    ) -> Result<Option<(UserId, CloudAgentForm)>, CloudAgentStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.rows
+                .iter()
+                .find(|((_, row_id), _)| row_id == id)
+                .map(|((owner, _), (form, _))| (owner.clone(), form.clone()))
+        }))
+    }
+
     async fn delete(
         &self,
         owner: &UserId,

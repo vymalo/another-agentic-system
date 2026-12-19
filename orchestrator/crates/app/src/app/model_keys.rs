@@ -95,61 +95,58 @@ impl<P: Ports> App<P> {
     }
 
     /// Erases a person's own model keys with the account: the vault, the gateway's memory, the rows and the trail.
-    /// Nothing to do when the deployment offers no own keys.
+    /// Answers how many rows and trail lines it removed. Nothing to do when the deployment offers no own keys,
+    /// and a person who never had a key costs no call to the vault or the gateway.
     ///
     /// # Errors
     /// The failures of the vault and the store; the call can be repeated.
-    pub(crate) async fn erase_model_keys_of(&self, user: &UserId) -> Result<(), AppError> {
+    pub(crate) async fn erase_model_keys_of(&self, user: &UserId) -> Result<u64, AppError> {
         match &self.cfg.model_keys {
             Some(service) => {
                 let entropy = self.ports().ids().new_token_bytes();
                 service.erase_person(user, entropy).await
             }
-            None => Ok(()),
+            None => Ok(0),
         }
     }
 
-    /// The own model ids the gateway served on the person's key: the one fact that prices a line at zero. A
-    /// gateway that cannot be asked gives none, so every line is then counted as platform usage.
+    /// The tokens the gateway served on the person's own key in `month`, per own model: the one fact that prices
+    /// tokens at zero. A gateway that cannot be asked gives none, so every line is then counted as platform usage.
     pub(crate) async fn served_on_own_key(
         &self,
         user: &UserId,
-    ) -> std::collections::BTreeSet<String> {
+        month: orch_core::UsageMonth,
+    ) -> std::collections::BTreeMap<String, u64> {
         let Some(service) = &self.cfg.model_keys else {
-            return std::collections::BTreeSet::new();
+            return std::collections::BTreeMap::new();
         };
-        match service.served_models(user).await {
+        match service.served_models(user, month).await {
             Ok(served) => served,
             Err(_) => {
                 tracing::warn!("the gateway could not say what it served on a person's own key");
-                std::collections::BTreeSet::new()
+                std::collections::BTreeMap::new()
             }
         }
     }
 
-    /// A message to a Kombi whose model is an own model is the owner's alone: nothing falls back to the owner's
-    /// key or to a platform model for another person's run.
+    /// A run of `run_person` on the Kombi `agent` whose model is an own model is the Kombi owner's alone: nothing
+    /// falls back to the owner's key or to a platform model for another person's run. An agent that is no Kombi
+    /// of the deployment's has nothing to check.
     ///
     /// # Errors
-    /// [`ModelKeyRefusal::OwnerOnly`] inside [`AppError::ModelKey`].
+    /// [`ModelKeyRefusal::OwnerOnly`] inside [`AppError::ModelKey`], and the store's failures.
     pub(crate) async fn check_own_model_run(
         &self,
-        sender: &UserId,
-        thread: &orch_core::ThreadRecord,
+        run_person: &UserId,
+        agent: &orch_core::AgentId,
     ) -> Result<(), AppError> {
         let (Some(keys), Some(agents)) = (&self.cfg.model_keys, &self.cfg.cloud_agents) else {
             return Ok(());
         };
-        if sender == &thread.owner {
-            return Ok(());
-        }
-        let Some(model) = agents
-            .model_of(&thread.owner, thread.target.agent_id.as_str())
-            .await?
-        else {
+        let Some((owner, model)) = agents.kombi_of(agent.as_str()).await? else {
             return Ok(());
         };
-        keys.check_run(&model, sender, &thread.owner)?;
+        keys.check_run(&model, run_person, &owner)?;
         Ok(())
     }
 }

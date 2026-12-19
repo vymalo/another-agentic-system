@@ -180,3 +180,18 @@ pub async fn a_forms_skills_are_kept_whole_and_replaced_by_an_update<S: CloudAge
     assert!(s.update(&person(1), &id(1, "aaaaaa"), &f).await.unwrap());
     assert!(s.list(&person(1)).await.unwrap()[0].form.skills.is_empty());
 }
+
+/// `find` answers the owner and the form of an id, whoever asks, and nothing for an id that is no row.
+pub async fn find_answers_the_owner_and_the_form_of_an_id<S: CloudAgentStore>(s: S) {
+    s.insert(&person(1), &id(1, "aaaaaa"), &form("One"), at(1))
+        .await
+        .unwrap();
+    s.insert(&person(2), &id(2, "aaaaaa"), &form("Two"), at(2))
+        .await
+        .unwrap();
+    let (owner, found) = s.find(&id(1, "aaaaaa")).await.unwrap().unwrap();
+    assert_eq!((owner, found.title.as_str()), (person(1), "One"));
+    let (owner, _) = s.find(&id(2, "aaaaaa")).await.unwrap().unwrap();
+    assert_eq!(owner, person(2));
+    assert!(s.find(&id(1, "zzzzzz")).await.unwrap().is_none());
+}

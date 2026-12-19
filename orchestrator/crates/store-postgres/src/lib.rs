@@ -77,7 +77,7 @@ pub use blocks::PgPersonBlocks;
 pub use cloud_agents::{CLOUD_AGENT_OWNER_LOCK_CLASS, CloudAgentLock, PgCloudAgents};
 pub use error::DbFailure;
 pub use memory_notes::{LOCK_TIMEOUT as MEMORY_LOCK_TIMEOUT, MEMORY_OWNER_LOCK_CLASS};
-pub use model_keys::{MODEL_KEY_OWNER_LOCK_CLASS, ModelKeyLock, PgModelKeys};
+pub use model_keys::{ModelKeyLock, PgModelKeys};
 pub use notifications::{LOCK_TIMEOUT as NOTIFY_LOCK_TIMEOUT, NOTIFY_OWNER_LOCK_CLASS};
 pub use owner_map::{OwnerMove, OwnerRelation, OwnerReport, OwnerUnmapped};
 pub use pending_authorizations::{PENDING_LOCK_TIMEOUT, PgPendingAuthorizations};

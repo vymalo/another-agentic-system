@@ -41,6 +41,7 @@ fn bad_request(detail: &str) -> ApiError {
 }
 
 async fn read_json(request: Request) -> ApiResult<Zeroizing<Vec<u8>>> {
+    use futures::StreamExt;
     let json = request
         .headers()
         .get(CONTENT_TYPE)
@@ -54,10 +55,29 @@ async fn read_json(request: Request) -> ApiResult<Zeroizing<Vec<u8>>> {
         )
         .into());
     }
-    axum::body::to_bytes(request.into_body(), MAX_BODY_BYTES)
-        .await
-        .map(|bytes| Zeroizing::new(bytes.to_vec()))
-        .map_err(|_| bad_request("the request is too large or could not be read"))
+    // the body is read chunk by chunk into a buffer that is wiped on drop, and each chunk is wiped as soon as it is
+    // copied, when nothing else holds it
+    let mut stream = request.into_body().into_data_stream();
+    let mut body = Zeroizing::new(Vec::new());
+    while let Some(chunk) = stream.next().await {
+        let chunk =
+            chunk.map_err(|_| bad_request("the request is too large or could not be read"))?;
+        if body.len().saturating_add(chunk.len()) > MAX_BODY_BYTES {
+            wipe(chunk);
+            return Err(bad_request("the request is too large or could not be read"));
+        }
+        body.extend_from_slice(&chunk);
+        wipe(chunk);
+    }
+    Ok(body)
+}
+
+/// Wipes a chunk of the body when this is its only holder; one that is shared is the transport's, and is freed
+/// when it lets go.
+fn wipe(chunk: bytes::Bytes) {
+    if let Ok(mut unique) = chunk.try_into_mut() {
+        unique.as_mut().zeroize();
+    }
 }
 
 /// The body of `setMyModelKey`.

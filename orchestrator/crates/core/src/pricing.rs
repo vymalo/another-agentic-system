@@ -427,31 +427,35 @@ pub struct PricedMonth {
 ///
 /// Pure and total: it never fails and never panics, whatever the counts.
 pub fn price_month(table: Option<&PriceTable>, totals: &UsageMonthTotals) -> PricedMonth {
-    price_month_served(table, totals, &std::collections::BTreeSet::new())
+    price_month_served(table, totals, &std::collections::BTreeMap::new())
 }
 
-/// As [`price_month`], and a line of an `own/` model that the gateway reports it **served on the person's own key**
-/// (`served`: the gateway's own meter, never an agent's usage event) costs nothing. A line that is merely labelled
-/// `own/...` is priced as any other.
+/// As [`price_month`], and the tokens of an `own/` model that the gateway reports it **served on the person's own
+/// key** (`served`: its own meter for the month, tokens per model, never an agent's usage event) cost nothing, up to
+/// the tokens it served. The rest of a line, and a line that is merely labelled `own/...`, is priced as any other.
 pub fn price_month_served(
     table: Option<&PriceTable>,
     totals: &UsageMonthTotals,
-    served: &std::collections::BTreeSet<String>,
+    served: &std::collections::BTreeMap<String, u64>,
 ) -> PricedMonth {
+    let free = crate::model_key::free_tokens(totals, served);
     let models: Vec<PricedModel> = totals
         .models
         .iter()
-        .map(|line| PricedModel {
+        .zip(free)
+        .map(|(line, free)| PricedModel {
             usage: line.clone(),
-            price: if crate::model_key::is_served_on_own_key(&line.model, served) {
-                // the person's own key: they pay the provider, and the platform charges nothing
+            price: if free > 0 && free >= line.tokens.total_tokens {
+                // the gateway served all of it on the person's key: they pay the provider, the platform nothing
                 crate::model_key::own_line_price()
             } else {
+                // what is not served on the person's key is platform usage, priced as any other
+                let tokens = crate::model_key::platform_part(&line.tokens, free);
                 match table {
                     None => LinePrice::Unpriced(Unpriced::NoTable),
                     Some(table) => match table.model_price(line) {
                         None => LinePrice::Unpriced(Unpriced::NoModelPrice),
-                        Some(price) => token_cost(&line.tokens, price),
+                        Some(price) => token_cost(&tokens, price),
                     },
                 }
             },

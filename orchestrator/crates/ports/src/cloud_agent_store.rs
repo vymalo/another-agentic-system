@@ -143,6 +143,16 @@ pub trait CloudAgentStore: Send + Sync + 'static {
         owner: &UserId,
     ) -> impl Future<Output = Result<Vec<StoredCloudAgent>, CloudAgentStoreError>> + Send;
 
+    /// The owner and the form of the agent `id`, whoever it belongs to: what a run reads to know whose Kombi it
+    /// is. `None` when no row has that id.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn find(
+        &self,
+        id: &CloudAgentId,
+    ) -> impl Future<Output = Result<Option<(UserId, CloudAgentForm)>, CloudAgentStoreError>> + Send;
+
     /// Deletes the owner's row `id`; `false` when the owner has none.
     ///
     /// # Errors

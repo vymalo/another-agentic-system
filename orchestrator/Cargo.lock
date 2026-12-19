@@ -4321,6 +4321,7 @@ name = "orch-model-keys-openbao"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bytes",
  "orch-core",
  "orch-ports",
  "reqwest",

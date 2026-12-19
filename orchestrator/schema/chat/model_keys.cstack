@@ -1,8 +1,8 @@
 part of "../chat.cstack"
 
 // A person's own model key: the key of a model provider (OpenAI, Anthropic, ...) a person keeps with the deployment so
-// that their own Kombis and their own chats call the provider on it, at their own cost. Off unless the deployment has a
-// `cloudAgents.ownKeys` section: every procedure then answers 404 `model_keys_off`.
+// that their own Kombis and their own chats call the provider on it, at their own cost. NOT WIRED YET: no deployment
+// can set `cloudAgents.ownKeys` until the gateway slice lands, so every procedure answers 404 `model_keys_off`.
 //
 // THE KEY IS WRITE ONLY. It is an argument of `setMyModelKey` and of nothing else: no type below has a field that could
 // hold it, no procedure answers it, and the orchestrator itself cannot read it back from the vault. Only the model gateway

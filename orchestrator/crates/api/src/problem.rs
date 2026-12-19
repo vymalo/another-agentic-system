@@ -1303,3 +1303,37 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod model_key_problem_tests {
+    use super::*;
+    use orch_app::ModelKeyRefusal as R;
+    use orch_ports::KeyCheckFailure;
+
+    /// The in-process call of a procedure drops headers, so the `Retry-After` of the problem is read here, where it
+    /// is made.
+    #[test]
+    fn a_person_over_the_limit_is_told_when_to_ask_again() {
+        let (problem, retry) = model_key_problem(&R::RateLimited {
+            retry_after_secs: 1_234,
+        });
+        assert_eq!(problem.status, 429);
+        assert_eq!(problem.code.as_deref(), Some("model_key_rate_limited"));
+        assert_eq!(retry, Some(1_234));
+    }
+
+    #[test]
+    fn an_unavailable_service_is_a_503_with_retry_after_and_a_refused_key_is_a_422_with_no_wait() {
+        let (problem, retry) = model_key_problem(&R::Unavailable);
+        assert_eq!(
+            (problem.status, retry),
+            (503, Some(RETRY_AFTER_UNAVAILABLE))
+        );
+        let (problem, retry) = model_key_problem(&R::Refused(KeyCheckFailure::Quota));
+        assert_eq!((problem.status, retry), (422, None));
+        assert_eq!(
+            problem.ext.as_ref().and_then(|e| e.class.as_deref()),
+            Some("refused")
+        );
+    }
+}

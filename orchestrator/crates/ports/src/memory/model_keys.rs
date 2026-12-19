@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-use orch_core::{ModelKeyState, ProviderId, Timestamp, UserId, parse_own_model};
+use orch_core::{ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId, parse_own_model};
 
 use crate::secrets::SecretMaterial;
 use crate::{
@@ -265,8 +265,10 @@ struct VaultState {
     caps: BTreeMap<(UserId, ProviderId), Option<u64>>,
     /// tokens spent today, per key
     spent: BTreeMap<(UserId, ProviderId), u64>,
-    /// the own model ids the gateway served, per person: its own meter
-    served: BTreeMap<UserId, BTreeSet<String>>,
+    /// the tokens the gateway served on a person's key, per own model id and month: its own meter
+    served: BTreeMap<(UserId, UsageMonth), BTreeMap<String, u64>>,
+    /// the month the fake's calls are in
+    month: Option<UsageMonth>,
     fail_check: Option<KeyCheckFailure>,
     vault_down: bool,
     gateway_down: bool,
@@ -319,6 +321,11 @@ impl MemoryModelKeys {
     /// Takes the gateway down (`true`) or brings it back.
     pub fn set_gateway_down(&self, down: bool) {
         self.state.with(|s| s.gateway_down = down);
+    }
+
+    /// The UTC month the fake's next calls are in (the default is 2026-12).
+    pub fn set_month(&self, month: UsageMonth) {
+        self.state.with(|s| s.month = Some(month));
     }
 
     /// The next `n` destroys fail, as a vault that is down for a moment does.
@@ -423,10 +430,14 @@ impl MemoryModelKeys {
                 .cloned()
                 .ok_or(OwnCallRefusal::ModelNotFound)?;
             s.spent.insert(key, after);
-            s.served
-                .entry(person.clone())
+            let month = s
+                .month
+                .unwrap_or_else(|| "2026-12".parse().unwrap_or_else(|_| unreachable!()));
+            *s.served
+                .entry((person.clone(), month))
                 .or_default()
-                .insert(model_id.to_owned());
+                .entry(model_id.to_owned())
+                .or_insert(0) += tokens;
             Ok(used)
         })
     }
@@ -491,15 +502,15 @@ impl ModelKeyVault for MemoryModelKeys {
     async fn erase_person(
         &self,
         vault_id: &str,
-        _providers: &[ProviderId],
+        providers: &[ProviderId],
     ) -> Result<(), ModelKeyVaultError> {
-        // the fake holds its keys by person, so it needs no list; the real adapter is given the providers
-        // because KV v2 can delete a path only by its name
+        // as KV v2 does, it deletes only the paths it is named
         self.state.with(|s| {
             if s.vault_down {
                 return Err(ModelKeyVaultError::Unavailable);
             }
-            s.versions.retain(|(id, _), _| id != vault_id);
+            s.versions
+                .retain(|(id, p), _| !(id == vault_id && providers.contains(p)));
             Ok(())
         })
     }
@@ -553,12 +564,19 @@ impl ModelKeyGateway for MemoryModelKeys {
         })
     }
 
-    async fn served(&self, owner: &UserId) -> Result<BTreeSet<String>, ModelKeyGatewayError> {
+    async fn served(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+    ) -> Result<BTreeMap<String, u64>, ModelKeyGatewayError> {
         self.state.with(|s| {
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
             }
-            Ok(s.served.get(owner).cloned().unwrap_or_default())
+            Ok(s.served
+                .get(&(owner.clone(), month))
+                .cloned()
+                .unwrap_or_default())
         })
     }
 

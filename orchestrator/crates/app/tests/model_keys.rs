@@ -182,11 +182,7 @@ async fn a_key_the_provider_refuses_is_destroyed_and_never_kept() {
     // only the offers that failed are in the trail, and they hold nothing of the key
     let events = r.store.events(&me.user).await.unwrap();
     assert_eq!(events.len(), 3);
-    assert!(
-        events
-            .iter()
-            .all(|e| e.kind == ModelKeyEventKind::CheckFailed)
-    );
+    assert!(events.iter().all(|e| e.kind == ModelKeyEventKind::Offered));
     assert!(!r.keys.serves(&me.user, "openai"));
 }
 
@@ -269,8 +265,10 @@ async fn a_replacement_that_passes_destroys_the_old_version_and_one_that_fails_k
     assert_eq!(
         kinds,
         [
+            ModelKeyEventKind::Offered,
             ModelKeyEventKind::Set,
-            ModelKeyEventKind::CheckFailed,
+            ModelKeyEventKind::Offered,
+            ModelKeyEventKind::Offered,
             ModelKeyEventKind::Replaced
         ]
     );
@@ -411,6 +409,7 @@ async fn a_cap_stops_a_run_and_no_cap_stops_nothing() {
     assert_eq!(
         kinds,
         [
+            ModelKeyEventKind::Offered,
             ModelKeyEventKind::Set,
             ModelKeyEventKind::CapChanged,
             ModelKeyEventKind::CapChanged
@@ -494,7 +493,14 @@ async fn a_delete_takes_the_key_from_the_vault_the_gateway_and_the_list_and_is_i
         .iter()
         .map(|e| e.kind)
         .collect();
-    assert_eq!(kinds, [ModelKeyEventKind::Set, ModelKeyEventKind::Deleted]);
+    assert_eq!(
+        kinds,
+        [
+            ModelKeyEventKind::Offered,
+            ModelKeyEventKind::Set,
+            ModelKeyEventKind::Deleted
+        ]
+    );
 }
 
 #[tokio::test]
@@ -640,6 +646,10 @@ fn month_of(lines: Vec<orch_core::ModelTokens>) -> orch_core::UsageMonthTotals {
     orch_core::UsageMonthTotals::new("2026-10".parse().unwrap(), 1, lines, Vec::new(), Vec::new())
 }
 
+fn december() -> orch_core::UsageMonth {
+    "2026-12".parse().unwrap()
+}
+
 #[tokio::test]
 async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_the_gateway_did_not_use()
  {
@@ -647,7 +657,7 @@ async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_t
     let me = who("alice");
     let lie = month_of(vec![usage_line("own/openai/gpt-5")]);
     // no key at all: nothing is served on a key, the line is a platform line and counts
-    let served = r.service.served_models(&me.user).await.unwrap();
+    let served = r.service.served_models(&me.user, december()).await.unwrap();
     assert!(served.is_empty());
     let priced = orch_core::price_month_served(None, &lie, &served);
     assert!(matches!(
@@ -660,21 +670,29 @@ async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_t
         .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
-    let served = r.service.served_models(&me.user).await.unwrap();
+    let served = r.service.served_models(&me.user, december()).await.unwrap();
     assert!(served.is_empty());
     assert_eq!(orch_core::platform_tokens(&lie, &served), 1_000);
-    // the gateway served the call on the person's key: that line, and only that one, is free
-    r.keys.call(&me.user, "own/openai/gpt-5", 1_000).unwrap();
-    let served = r.service.served_models(&me.user).await.unwrap();
-    assert_eq!(orch_core::platform_tokens(&lie, &served), 0);
+    // the gateway served 400 tokens on the person's key: 400 are free, and the other 600 the agent reported are not
+    r.keys.call(&me.user, "own/openai/gpt-5", 400).unwrap();
+    let served = r.service.served_models(&me.user, december()).await.unwrap();
+    assert_eq!(served.get("own/openai/gpt-5"), Some(&400));
+    assert_eq!(orch_core::platform_tokens(&lie, &served), 600);
+    // the model the gateway did not serve stays a platform line
     let mixed = month_of(vec![
         usage_line("own/openai/gpt-5"),
         usage_line("own/openai/gpt-5-mini"),
     ]);
-    assert_eq!(orch_core::platform_tokens(&mixed, &served), 1_000);
+    assert_eq!(orch_core::platform_tokens(&mixed, &served), 600 + 1_000);
     // another person's served call is not alice's fact
     let bob = who("bob");
-    assert!(r.service.served_models(&bob.user).await.unwrap().is_empty());
+    assert!(
+        r.service
+            .served_models(&bob.user, december())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     // a key the provider has since refused serves nothing, whatever the gateway once served
     r.store
         .set_state(
@@ -684,7 +702,41 @@ async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_t
         )
         .await
         .unwrap();
-    assert!(r.service.served_models(&me.user).await.unwrap().is_empty());
+    assert!(
+        r.service
+            .served_models(&me.user, december())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn the_served_tokens_are_those_of_the_month_asked() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.set_month("2026-11".parse().unwrap());
+    r.keys.call(&me.user, "own/openai/gpt-5", 700).unwrap();
+    r.keys.set_month(december());
+    r.keys.call(&me.user, "own/openai/gpt-5", 50).unwrap();
+    let nov = r
+        .service
+        .served_models(&me.user, "2026-11".parse().unwrap())
+        .await
+        .unwrap();
+    let dec = r.service.served_models(&me.user, december()).await.unwrap();
+    let oct = r
+        .service
+        .served_models(&me.user, "2026-10".parse().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(nov.get("own/openai/gpt-5"), Some(&700));
+    assert_eq!(dec.get("own/openai/gpt-5"), Some(&50));
+    assert!(oct.is_empty());
 }
 
 #[tokio::test]
@@ -1017,4 +1069,37 @@ async fn a_delete_tells_the_gateway_to_forget_even_when_the_row_is_gone() {
         .unwrap();
     assert!(!r.keys.serves(&me.user, "openai"));
     assert_eq!(r.keys.versions_held(), 0);
+}
+
+#[tokio::test]
+async fn a_person_who_never_had_a_key_is_erased_with_no_call_to_the_vault_or_the_gateway() {
+    let r = rig();
+    let me = who("alice");
+    r.keys.set_vault_down(true);
+    r.keys.set_gateway_down(true);
+    assert_eq!(r.service.erase_person(&me.user, ent(&me)).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_vault_that_fails_during_an_erase_leaves_everything_for_the_retry() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.set_vault_down(true);
+    let err = refusal(
+        r.service
+            .erase_person(&me.user, ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    assert_eq!(r.store.list(&me.user).await.unwrap().len(), 1);
+    assert_eq!(r.keys.versions_held(), 1);
+    r.keys.set_vault_down(false);
+    assert!(r.service.erase_person(&me.user, ent(&me)).await.unwrap() > 0);
+    assert_eq!(r.keys.versions_held(), 0);
+    assert!(r.store.list(&me.user).await.unwrap().is_empty());
 }

@@ -15,12 +15,14 @@
 //!
 //! Every method of the store names the owner: another person's row is never reached.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
-use orch_core::{BoxError, Classify, ErrorClass, ModelKeyState, ProviderId, Timestamp, UserId};
+use orch_core::{
+    BoxError, Classify, ErrorClass, ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId,
+};
 
 use crate::secrets::SecretMaterial;
 
@@ -67,9 +69,9 @@ pub enum ModelKeyEventKind {
     Deleted,
     /// The person set, changed or cleared the daily cap.
     CapChanged,
-    /// A key was offered and did not pass its check (the key was not kept). The count of these in the last hour
+    /// A key is about to be offered to the vault and the provider. The line is written before the call, so a person who hangs up cannot offer for free. The count of these in the last hour
     /// is what limits how often a person may offer a key.
-    CheckFailed,
+    Offered,
     /// A version of a key could not be destroyed after a failed set; an operator's sweep finishes it.
     CleanupFailed,
 }
@@ -83,7 +85,7 @@ impl ModelKeyEventKind {
             ModelKeyEventKind::Refused => "refused",
             ModelKeyEventKind::Deleted => "deleted",
             ModelKeyEventKind::CapChanged => "cap_changed",
-            ModelKeyEventKind::CheckFailed => "check_failed",
+            ModelKeyEventKind::Offered => "offered",
             ModelKeyEventKind::CleanupFailed => "cleanup_failed",
         }
     }
@@ -96,7 +98,7 @@ impl ModelKeyEventKind {
             "refused" => ModelKeyEventKind::Refused,
             "deleted" => ModelKeyEventKind::Deleted,
             "cap_changed" => ModelKeyEventKind::CapChanged,
-            "check_failed" => ModelKeyEventKind::CheckFailed,
+            "offered" => ModelKeyEventKind::Offered,
             "cleanup_failed" => ModelKeyEventKind::CleanupFailed,
             _ => return None,
         })
@@ -432,15 +434,16 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
         provider: &ProviderId,
     ) -> impl Future<Output = Result<(), ModelKeyGatewayError>> + Send;
 
-    /// The `own/` model ids the gateway **served on the person's key** since the month began: its own meter, the one
-    /// fact that may price a line at zero. An agent's own usage events say nothing here.
+    /// The tokens the gateway **served on the person's key** in `month`, per `own/` model id: its own meter, the one
+    /// fact that may price tokens at zero. An agent's own usage events say nothing here.
     ///
     /// # Errors
     /// [`ModelKeyGatewayError::Unavailable`].
     fn served(
         &self,
         owner: &UserId,
-    ) -> impl Future<Output = Result<BTreeSet<String>, ModelKeyGatewayError>> + Send;
+        month: UsageMonth,
+    ) -> impl Future<Output = Result<BTreeMap<String, u64>, ModelKeyGatewayError>> + Send;
 
     /// Tells the gateway the daily cap of the key (`None`: no cap), which it enforces on every call.
     ///

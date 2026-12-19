@@ -15,7 +15,7 @@
 -- `model_key_events` is the trail the person sees beside the key: set, replaced, refused, deleted and
 -- cap_changed, with the time. It outlives a deleted key and goes with the account.
 --
--- Additive: three new tables, no change to a row of another one. Never edit an applied migration; add a new one.
+-- Additive: four new tables, no change to a row of another one. Never edit an applied migration; add a new one.
 
 CREATE TABLE model_keys (
     owner            text        NOT NULL CHECK (owner <> ''),
@@ -33,7 +33,7 @@ CREATE TABLE model_key_events (
     id       bigserial   PRIMARY KEY,
     owner    text        NOT NULL CHECK (owner <> ''),
     provider text        NOT NULL CHECK (provider ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'),
-    kind     text        NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed', 'check_failed', 'cleanup_failed')),
+    kind     text        NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed', 'offered', 'cleanup_failed')),
     at       timestamptz NOT NULL
 );
 
@@ -43,6 +43,15 @@ CREATE TABLE model_key_events (
 CREATE TABLE model_key_people (
     owner    text NOT NULL PRIMARY KEY CHECK (owner <> ''),
     vault_id text NOT NULL UNIQUE CHECK (vault_id ~ '^[0-9a-f]{32}$')
+);
+
+-- `model_key_locks` is the lease that makes one set or delete of a person run at a time. It is a row and not a
+-- database lock, so that no pooled connection sits idle in a transaction while the vault and the gateway are
+-- called. A holder deletes its row when it is done; a holder that dies leaves a row that ends by itself (`until`).
+CREATE TABLE model_key_locks (
+    owner text        NOT NULL PRIMARY KEY CHECK (owner <> ''),
+    token text        NOT NULL,
+    until timestamptz NOT NULL
 );
 
 CREATE INDEX model_key_events_owner ON model_key_events (owner, id);
