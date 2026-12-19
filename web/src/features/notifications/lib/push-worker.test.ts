@@ -244,7 +244,7 @@ describe("the titles of the contract", () => {
       "utf8",
     );
     const rows = [...page.matchAll(/^\| `(\w+)` \| (?:`\w+`|none) \| ([^|]+) \|/gm)];
-    const documented = Object.fromEntries(rows.map((m) => [m[1], m[2].trim()]));
+    const documented = Object.fromEntries(rows.map((m) => [m[1], (m[2] ?? "").trim()]));
     expect(documented).toEqual(TITLES);
   });
 });
