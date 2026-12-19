@@ -9,7 +9,7 @@ sidebarTitle: "Hook threads (v1)"
 
 ## The rule
 
-A run that a GitHub App delivery starts (a mention, a label, a comment, a review) belongs to a thread of the kind **hook**. It is an ordinary thread of the person's orchestrator with `hook` set on the thread read, fixed when the thread is made. Nobody is in the app when it starts, so the person finds it in a list of its own.
+A run that a GitHub App delivery starts (a mention, a label, a comment, a review) belongs to a thread of the kind **hook**. It is an ordinary thread of the person's orchestrator. Its read carries `hook`, which is fixed at creation. Nobody is in the app when it starts, so the person finds it in a list of its own.
 
 | Question | Answer |
 |---|---|
@@ -27,7 +27,7 @@ A run that a GitHub App delivery starts (a mention, a label, a comment, a review
 
 - The person's own hook threads, newest first by creation time. `limit` is 1 to 100 (default 50).
 - `before` is the id of the last thread of the page before. An unknown or foreign id is an empty page. A page shorter than `limit` is the last.
-- A hook thread has `state` (`queued`, `working`, `blocked`, `done` and the rest of `ThreadState`) and `updatedAt`, which are the run's status and the time of its last change.
+- Each thread has a `state` and an `updatedAt`. They are the run's status and the time of its last change. `state` is one of `ThreadState`: `queued`, `working`, `blocked`, `done` and the rest.
 - The caller needs `thread.read`, as for `listThreads`.
 
-The id of a hook thread is a function of the person, the App and the issue or pull request, not of the clock: only `createdAt` orders the list.
+The id of a hook thread comes from the person, the App and the issue or pull request. It does not come from the clock. Only `createdAt` orders the list.
