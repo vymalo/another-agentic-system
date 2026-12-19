@@ -22,7 +22,7 @@
 //! | Header | Value |
 //! |---|---|
 //! | `TTL` | the push's [`ttl`](Push::ttl) in whole seconds (RFC 8030 section 5.2) |
-//! | `Urgency` | `high` for [`PushKind::NeedsYou`] and [`PushKind::Idle`], `normal` for the rest (RFC 8030 section 5.3) |
+//! | `Urgency` | `high` for [`PushKind::NeedsYou`], `normal` for the rest (RFC 8030 section 5.3) |
 //! | `Topic` | only when the push has a collapse class: 24 octets of a keyed hash of the thread and the class, base64url, 32 characters (RFC 8030 section 5.4) |
 //! | `Content-Encoding` | `aes128gcm` |
 //! | `Authorization` | `vapid t=<jwt>, k=<public key>` (RFC 8292 section 3) |
@@ -184,8 +184,12 @@ const fn kind_word(kind: PushKind) -> &'static str {
 /// the rest does not have to.
 const fn urgency(kind: PushKind) -> &'static str {
     match kind {
-        PushKind::NeedsYou | PushKind::Idle => "high",
-        PushKind::Done | PushKind::Failed | PushKind::PullRequest | PushKind::Test => "normal",
+        PushKind::NeedsYou => "high",
+        PushKind::Done
+        | PushKind::Failed
+        | PushKind::PullRequest
+        | PushKind::Idle
+        | PushKind::Test => "normal",
     }
 }
 

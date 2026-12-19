@@ -1443,7 +1443,7 @@ fn sharing_of(
     (
         orch_app::SharingSettings,
         orch_api::PublicLimits,
-        orch_config::SharingRateLimitBackend,
+        super::person::RateLimitStoreSettings,
     ),
     ConfigError,
 > {
@@ -1492,7 +1492,12 @@ fn sharing_of(
             streams_per_link: narrow(limits.streams_per_link),
             streams_total: narrow(limits.streams_total),
         },
-        limits.backend,
+        super::person::rate_limit_store_of(
+            limits.backend,
+            limits.redis.as_ref(),
+            valid.secrets.sharing_rate_limit_redis_url.as_ref(),
+            "sharing.rateLimit",
+        )?,
     ))
 }
 
@@ -1742,7 +1747,7 @@ fn project(
         sharing: orch_app::SharingSettings::default(),
         person: None,
         public_limits: orch_api::PublicLimits::default(),
-        public_limit_backend: orch_config::SharingRateLimitBackend::default(),
+        public_limit_backend: super::person::RateLimitStoreSettings::Memory,
         history: orch_app::HistorySettings {
             max_turns: c.server.history.max_turns as usize,
             max_page_bytes: usize::try_from(c.server.history.max_page_bytes).unwrap_or(usize::MAX),
@@ -3811,12 +3816,16 @@ tasks:
     }
 
     /// sys#1084: the buckets of the public routes are in the memory of each process unless the file
-    /// says `postgres`, and a store the file does not know is a refusal of the file.
+    /// says `postgres` or `redis`, and a store the file does not know is a refusal of the file.
     #[test]
-    fn the_public_limit_backend_is_memory_unless_the_file_says_postgres() {
-        use orch_config::SharingRateLimitBackend;
+    fn the_public_limit_backend_is_memory_unless_the_file_names_a_store() {
+        use super::super::person::RateLimitStoreSettings;
         let mut pairs = base();
         pairs.push(("SHARING_SECRET", SHARING_SECRET));
+        pairs.push((
+            "SHARE_REDIS",
+            "redis://u:test-only-pw@redis.example.test:6379",
+        ));
         let with = |limit: &str| {
             format!(
                 "{FILE}sharing:\n  mode: public\n  secret: {{ env: SHARING_SECRET }}\n  rateLimit: {limit}\n"
@@ -3827,16 +3836,27 @@ tasks:
             )
         };
         let loaded = load_file_only(&pairs, &with("{ perLinkPerSecond: 3 }")).unwrap();
-        assert_eq!(
+        assert!(matches!(
             loaded.config.public_limit_backend,
-            SharingRateLimitBackend::Memory
-        );
+            RateLimitStoreSettings::Memory
+        ));
         let loaded = load_file_only(&pairs, &with("{ backend: postgres }")).unwrap();
-        assert_eq!(
+        assert!(matches!(
             loaded.config.public_limit_backend,
-            SharingRateLimitBackend::Postgres
-        );
+            RateLimitStoreSettings::Postgres
+        ));
+        let loaded = load_file_only(
+            &pairs,
+            &with("{ backend: redis, redis: { url: { env: SHARE_REDIS }, prefix: 'x:' } }"),
+        )
+        .unwrap();
+        let RateLimitStoreSettings::Redis(redis) = &loaded.config.public_limit_backend else {
+            panic!("redis");
+        };
+        assert_eq!(redis.prefix, "x:");
+        // the Redis goes with its backend, and no other store is known
         assert!(load_file_only(&pairs, &with("{ backend: redis }")).is_err());
+        assert!(load_file_only(&pairs, &with("{ backend: memcached }")).is_err());
     }
 
     const PERSON_KEY: &str = "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----";

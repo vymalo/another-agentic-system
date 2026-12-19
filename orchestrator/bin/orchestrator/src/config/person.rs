@@ -31,23 +31,24 @@ pub struct PersonSettings {
     /// The most lease and renewal requests a minute of one lease key.
     pub lease_rate_per_minute: u32,
     /// Where the count of those requests is kept (`links.github.leaseRateLimit`).
-    pub lease_rate_limit: LeaseRateLimitSettings,
+    pub lease_rate_limit: RateLimitStoreSettings,
 }
 
-/// Where the lease routes' token buckets are kept.
-#[derive(Debug, Clone)]
-pub enum LeaseRateLimitSettings {
+/// Where a rate limit's token buckets are kept (the lease routes, the public routes).
+#[derive(Debug, Clone, Default)]
+pub enum RateLimitStoreSettings {
     /// The memory of this process.
+    #[default]
     Memory,
     /// The orchestrator's own PostgreSQL (`rate_buckets`).
     Postgres,
     /// A Redis.
-    Redis(LeaseRateLimitRedis),
+    Redis(RateLimitRedisSettings),
 }
 
-/// The Redis of the lease routes' buckets. `Debug` shows no URL: it holds the password.
+/// The Redis of a rate limit's buckets. `Debug` shows no URL: it holds the password.
 #[derive(Clone)]
-pub struct LeaseRateLimitRedis {
+pub struct RateLimitRedisSettings {
     /// `redis://` or `rediss://`, with its credentials.
     pub url: SecretString,
     /// The URL is a seed node of a Redis cluster.
@@ -58,9 +59,9 @@ pub struct LeaseRateLimitRedis {
     pub prefix: String,
 }
 
-impl fmt::Debug for LeaseRateLimitRedis {
+impl fmt::Debug for RateLimitRedisSettings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LeaseRateLimitRedis")
+        f.debug_struct("RateLimitRedisSettings")
             .field("cluster", &self.cluster)
             .field("ca_file", &self.ca_file)
             .field("prefix", &self.prefix)
@@ -194,26 +195,61 @@ impl PersonSettings {
 fn lease_rate_limit_of(
     valid: &orch_config::Validated,
     github: Option<&orch_config::LinksGithub>,
-) -> Result<LeaseRateLimitSettings, ConfigError> {
+) -> Result<RateLimitStoreSettings, ConfigError> {
     use orch_config::LeaseRateLimitBackend;
     let Some(limit) = github.map(|github| &github.lease_rate_limit) else {
-        return Ok(LeaseRateLimitSettings::Memory);
+        return Ok(RateLimitStoreSettings::Memory);
     };
-    Ok(match (limit.backend, &limit.redis) {
-        (LeaseRateLimitBackend::Memory, _) => LeaseRateLimitSettings::Memory,
-        (LeaseRateLimitBackend::Postgres, _) => LeaseRateLimitSettings::Postgres,
-        (LeaseRateLimitBackend::Redis, redis) => {
-            let (Some(redis), Some(url)) = (redis, &valid.secrets.lease_rate_limit_redis_url)
-            else {
-                return Err(ConfigError::Document(vec![
-                    "links.github.leaseRateLimit.redis.url: required".to_owned(),
-                ]));
+    let backend = match limit.backend {
+        LeaseRateLimitBackend::Memory => orch_config::SharingRateLimitBackend::Memory,
+        LeaseRateLimitBackend::Postgres => orch_config::SharingRateLimitBackend::Postgres,
+        LeaseRateLimitBackend::Redis => orch_config::SharingRateLimitBackend::Redis,
+    };
+    let redis = limit
+        .redis
+        .as_ref()
+        .map(|r| (r.cluster, r.ca_file.as_ref(), &r.prefix));
+    rate_limit_store(
+        backend,
+        redis,
+        valid.secrets.lease_rate_limit_redis_url.as_ref(),
+        "links.github.leaseRateLimit",
+    )
+}
+
+/// `sharing.rateLimit`: the store of the public routes' buckets, in the same shape as the lease routes'.
+pub(super) fn rate_limit_store_of(
+    backend: orch_config::SharingRateLimitBackend,
+    redis: Option<&orch_config::SharingRateLimitRedis>,
+    url: Option<&orch_config::Secret>,
+    at: &str,
+) -> Result<RateLimitStoreSettings, ConfigError> {
+    let redis = redis.map(|r| (r.cluster, r.ca_file.as_ref(), &r.prefix));
+    rate_limit_store(backend, redis, url, at)
+}
+
+/// The store a `backend` and its `redis` name, the URL being the secret the secrets pass read.
+fn rate_limit_store(
+    backend: orch_config::SharingRateLimitBackend,
+    redis: Option<(bool, Option<&String>, &String)>,
+    url: Option<&orch_config::Secret>,
+    at: &str,
+) -> Result<RateLimitStoreSettings, ConfigError> {
+    use orch_config::SharingRateLimitBackend;
+    Ok(match backend {
+        SharingRateLimitBackend::Memory => RateLimitStoreSettings::Memory,
+        SharingRateLimitBackend::Postgres => RateLimitStoreSettings::Postgres,
+        SharingRateLimitBackend::Redis => {
+            let (Some((cluster, ca_file, prefix)), Some(url)) = (redis, url) else {
+                return Err(ConfigError::Document(vec![format!(
+                    "{at}.redis.url: required"
+                )]));
             };
-            LeaseRateLimitSettings::Redis(LeaseRateLimitRedis {
+            RateLimitStoreSettings::Redis(RateLimitRedisSettings {
                 url: SecretString::from(url.expose().to_owned()),
-                cluster: redis.cluster,
-                ca_file: redis.ca_file.as_ref().map(|p| p.trim().to_owned()),
-                prefix: redis.prefix.clone(),
+                cluster,
+                ca_file: ca_file.map(|p| p.trim().to_owned()),
+                prefix: prefix.clone(),
             })
         }
     })
