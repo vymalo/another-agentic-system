@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.50.0](https://github.com/vymalo/another-agentic-system/compare/v0.49.0...v0.50.0) (2026-12-19)
+
+
+### Features
+
+* **app:** transcribe a voice note for the agent and keep the file attached ([#1177](https://github.com/vymalo/another-agentic-system/issues/1177)) ([ab85167](https://github.com/vymalo/another-agentic-system/commit/ab85167830f519686249557f77b6203e9e444224))
+* **orchestrator:** add and remove a member of a running team, and say the roster on a thread ([#1180](https://github.com/vymalo/another-agentic-system/issues/1180)) ([7cdb60b](https://github.com/vymalo/another-agentic-system/commit/7cdb60b32c57c4bc43d2f11cba59fd60dadd7ec5))
+* **orchestrator:** comments and pins on a thread, with the agent's comment tools ([#1183](https://github.com/vymalo/another-agentic-system/issues/1183)) ([11893fe](https://github.com/vymalo/another-agentic-system/commit/11893feb779c10d50f7551fd78785f43c1872f65))
+* **orchestrator:** serve a skills catalogue for Kombis ([#1179](https://github.com/vymalo/another-agentic-system/issues/1179)) ([5f943e8](https://github.com/vymalo/another-agentic-system/commit/5f943e8ad77639902df8017085dca1f4ae57fa76))
+* Redis backend for the public limiter; idle push at urgency normal ([#1155](https://github.com/vymalo/another-agentic-system/issues/1155)) ([6b4ae52](https://github.com/vymalo/another-agentic-system/commit/6b4ae520b1802859f16cead1e4b402b1099040ed))
+* **schedules:** per-firing in-flight marks, 45 s lease, missed backfill, named stale limit ([#1156](https://github.com/vymalo/another-agentic-system/issues/1156)) ([1fb1286](https://github.com/vymalo/another-agentic-system/commit/1fb12867ded7c81a1f1d94455289a0a222e8c6f7))
+* **web:** a Linked accounts page for the GitHub link ([#1152](https://github.com/vymalo/another-agentic-system/issues/1152)) ([0ff2e0d](https://github.com/vymalo/another-agentic-system/commit/0ff2e0d72f5766b65e6fbead23c839358eb9c3ce))
+* **web:** upload a file for a file question through uploadAttachment ([#1186](https://github.com/vymalo/another-agentic-system/issues/1186)) ([71fbac3](https://github.com/vymalo/another-agentic-system/commit/71fbac3f6b96353f0bae3a4fda39a585a9472adb))
+
+
+### Bug Fixes
+
+* **api:** a temporary chat is in no thread listing ([#1176](https://github.com/vymalo/another-agentic-system/issues/1176)) ([fa08682](https://github.com/vymalo/another-agentic-system/commit/fa08682678711e98a05f680f751d752cbbd7355d))
+* **config:** pin the marketplace skill cap and drop a key-shaped test literal ([#1181](https://github.com/vymalo/another-agentic-system/issues/1181)) ([99ef712](https://github.com/vymalo/another-agentic-system/commit/99ef7122392bdcdee586e9fac3df00b9a0d8dc8a))
+* **orchestrator:** give voice note transcription its own timeout ([#1178](https://github.com/vymalo/another-agentic-system/issues/1178)) ([76f6bd7](https://github.com/vymalo/another-agentic-system/commit/76f6bd74fcbc931ff0a526f09e388605c0e79351))
+* **orchestrator:** repair every check red on main after [#1164](https://github.com/vymalo/another-agentic-system/issues/1164) and [#1166](https://github.com/vymalo/another-agentic-system/issues/1166) ([#1174](https://github.com/vymalo/another-agentic-system/issues/1174)) ([ce2866f](https://github.com/vymalo/another-agentic-system/commit/ce2866fcac101c43ea0ec1b0a485b51aebae614d))
+* **orchestrator:** say an agent's words once when they follow an approval's answer with no working status ([#1182](https://github.com/vymalo/another-agentic-system/issues/1182)) ([ef77448](https://github.com/vymalo/another-agentic-system/commit/ef774484bad274a09458a59b9cfd9d2e23d59426))
+* **store-sqlite:** read the search rank by name, not by column number ([#1172](https://github.com/vymalo/another-agentic-system/issues/1172)) ([4592fd9](https://github.com/vymalo/another-agentic-system/commit/4592fd97473b1c22a13eb714f1ff8c1824359ec1))
+* **web:** capture stills with animations allowed so a slow runner draws the repainted page ([#1188](https://github.com/vymalo/another-agentic-system/issues/1188)) ([a865ad5](https://github.com/vymalo/another-agentic-system/commit/a865ad5432cec2ee5b74e191e222b3573303ba9b))
+* **web:** the mock lists the skills catalogue routes in the orchestrator's order ([#1184](https://github.com/vymalo/another-agentic-system/issues/1184)) ([d14b968](https://github.com/vymalo/another-agentic-system/commit/d14b968632bb328e210ed77ea42a22d416a510b6))
+
+
+### Documentation
+
+* **roadmap:** correct stale rows on 2026-12-19 ([#1185](https://github.com/vymalo/another-agentic-system/issues/1185)) ([305f18e](https://github.com/vymalo/another-agentic-system/commit/305f18e11735aee23e5c6806b73d7d93d0dc7a5d))
+
+
+### Tests
+
+* **chart:** config-check also renders the links.github features ([#1158](https://github.com/vymalo/another-agentic-system/issues/1158)) ([8fa5c21](https://github.com/vymalo/another-agentic-system/commit/8fa5c21b8eca74a4269e42407d937d5ce117303c))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-1fb1286 ([7705a5e](https://github.com/vymalo/another-agentic-system/commit/7705a5eb24f3c5cdca867ad3cc606f4bc5e1e260))
+* **deploy:** bump orchestrator to sha-6b4ae52 ([30f37f5](https://github.com/vymalo/another-agentic-system/commit/30f37f5bbd7767a92573c72f0a4eeeb07d5b1a74))
+* **deploy:** bump web to sha-1fb1286 ([ed83dc9](https://github.com/vymalo/another-agentic-system/commit/ed83dc917073ee41f4c7dbe3dcd0072965dd8f8a))
+* **deploy:** bump web to sha-71fbac3 ([9aae194](https://github.com/vymalo/another-agentic-system/commit/9aae194606c4d1e3cb15c319827a19184374481d))
+* **deploy:** bump web to sha-d14b968 ([7221a67](https://github.com/vymalo/another-agentic-system/commit/7221a672d6edca3af08c1a3775871d80167c5fa8))
+* **deploy:** bump web to sha-d4fbefa ([f3f962e](https://github.com/vymalo/another-agentic-system/commit/f3f962e533752f969e27a4cf9fb3856f6ec3ed1d))
+
 ## [0.49.0](https://github.com/vymalo/another-agentic-system/compare/v0.48.1...v0.49.0) (2026-12-18)
 
 
