@@ -4,6 +4,7 @@ import * as publicApi from "./generated/public/src/index";
 import { outputShapes as publicShapes } from "./generated/public/src/shapes";
 import { streamCodec } from "./stream-codec";
 import { type Absent, NULLABLE_MEMBERS } from "./types";
+import { uploadCodec } from "./upload-codec";
 
 /*
  * The chat API as the web calls it (ADR 0125): CrateStack RPC, through the clients `pnpm gen:api` generates from
@@ -191,7 +192,7 @@ const STREAMS = [
 /**
  * The procedures that answer a file (ADR 0133): a stream of `FileFrame` (a head, then the pieces, or a redirect), read with
  * `files()`. The uploads are procedures of the schema too, but a file in a call is CBOR (`Bytes` is an array of integers in
- * JSON): the app has no upload of its own, and a client that has one sends CBOR (docs/api/uploads-v1.md).
+ * JSON), so `chatClient` makes `uploadAttachment` as `upload`, with its own codec (docs/api/attachments/request.md).
  */
 const FILE_STREAMS = [
   "exportThread",
@@ -313,6 +314,30 @@ function viaRequests(send: Send, codec: chatApi.CratestackRpcCodec, baseUrl: str
   };
 }
 
+/** A call as an `Outcome`: its answer with the `null` members read as absent, or the refusal it ended in. */
+async function settle(
+  run: () => Promise<unknown>,
+  shape: string | undefined,
+  wire: Readonly<Record<string, Shape>>,
+): Promise<Outcome<unknown>> {
+  try {
+    const value = await run();
+    return {
+      data: absent(value, shape, wire),
+      response: { ok: true, status: 200, headers: new Headers() },
+    };
+  } catch (e) {
+    if (rpcError(e)) {
+      return {
+        error: problemOfBody(e.body, e.status),
+        // only the headers of an answer the edge wrote (a rate limit's `Retry-After`): a handler's are not carried
+        response: { ok: false, status: e.status, headers: e.headers ?? new Headers() },
+      };
+    }
+    throw e;
+  }
+}
+
 function callsOf<P extends object>(
   procedures: P,
   shapes: Readonly<Record<string, string>>,
@@ -324,27 +349,17 @@ function callsOf<P extends object>(
     if (name === "constructor" || NOT_CALLS.includes(name)) continue;
     const method = (procedures as Record<string, unknown>)[name];
     if (typeof method !== "function") continue;
-    out[name] = async (args: unknown, options?: CallOptions): Promise<Outcome<unknown>> => {
-      try {
-        const value: unknown = await method.call(procedures, args, options ?? {});
-        return {
-          data: absent(value, shapes[name], wire),
-          response: { ok: true, status: 200, headers: new Headers() },
-        };
-      } catch (e) {
-        if (rpcError(e)) {
-          return {
-            error: problemOfBody(e.body, e.status),
-            // only the headers of an answer the edge wrote (a rate limit's `Retry-After`): a handler's are not carried
-            response: { ok: false, status: e.status, headers: e.headers ?? new Headers() },
-          };
-        }
-        throw e;
-      }
-    };
+    out[name] = (args: unknown, options?: CallOptions): Promise<Outcome<unknown>> =>
+      settle(() => method.call(procedures, args, options ?? {}), shapes[name], wire);
   }
   return out as Calls<P>;
 }
+
+/** An upload (`uploadAttachment`): a file in CBOR (docs/api/attachments/request.md), answered as every call is. */
+export type Upload = (
+  args: chatApi.UploadAttachmentArgs,
+  options?: CallOptions,
+) => Promise<Outcome<Absent<chatApi.Attachment>>>;
 
 export type ChatCalls = Calls<chatApi.ProceduresApi>;
 export type PublicCalls = Calls<publicApi.ProceduresApi>;
@@ -474,7 +489,7 @@ function framesOf(runtime: chatApi.CratestackRpcRuntime) {
 export function chatClient(
   send: Send,
   baseUrl = "",
-): { calls: ChatCalls; frames: Frames; files: Files } {
+): { calls: ChatCalls; frames: Frames; files: Files; upload: Upload } {
   const json = new chatApi.CratestackRpcRuntime(RPC_ORIGIN, {
     codec: chatApi.jsonRpcCodec,
     fetch: viaRequests(send, chatApi.jsonRpcCodec, baseUrl),
@@ -485,10 +500,22 @@ export function chatClient(
     fetch: viaRequests(send, streamCodec, baseUrl),
     basePath: "",
   });
+  const cbor = new chatApi.CratestackRpcRuntime(RPC_ORIGIN, {
+    codec: uploadCodec,
+    fetch: viaRequests(send, uploadCodec, baseUrl),
+    basePath: "",
+  });
+  const uploads = new chatApi.ChatClient(cbor).procedures;
   return {
     calls: callsOf(new chatApi.ChatClient(json).procedures, chatShapes, chatApi.wireShapes),
     frames: framesOf(seq) as Frames,
     files: framesOf(seq) as Files,
+    upload: (args, options) =>
+      settle(
+        () => uploads.uploadAttachment(args, options ?? {}),
+        chatShapes.uploadAttachment,
+        chatApi.wireShapes,
+      ) as Promise<Outcome<Absent<chatApi.Attachment>>>,
   };
 }
 

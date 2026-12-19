@@ -1,4 +1,4 @@
-import { encode } from "cborg";
+import { decode, encode } from "cborg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { wireShapes } from "./generated/chat/src/models";
 import { absent, chatClient, type Frame, problemOfBody, publicClient, RpcRefusal } from "./rpc";
@@ -522,5 +522,51 @@ describe("a stream", () => {
         expect(state.ended).toBe(false);
       });
     });
+  });
+});
+
+describe("an upload (uploadAttachment, docs/api/attachments/request.md)", () => {
+  it("is a CBOR POST of the file as bytes, and reads the answer's members", async () => {
+    let seenRequest: { path: string; type: string | null; body: unknown } | undefined;
+    const { upload } = chatClient(async (request) => {
+      seenRequest = {
+        path: new URL(request.url).pathname,
+        type: request.headers.get("content-type"),
+        body: decode(new Uint8Array(await request.clone().arrayBuffer())),
+      };
+      return new Response(
+        encode({ sha256: "ab", size: 3, mediaType: "image/png", filename: "dot.png", url: "/u" }),
+        { headers: { "content-type": "application/cbor" } },
+      );
+    }, "http://x");
+    const out = await upload({
+      threadId: "t1",
+      data: Uint8Array.of(1, 2, 3),
+      mediaType: "image/png",
+      filename: "dot.png",
+    });
+    expect(seenRequest?.path).toBe("/rpc/procedure.uploadAttachment");
+    expect(seenRequest?.type).toBe("application/cbor");
+    // the bytes are a CBOR byte string, not an array of integers
+    expect(seenRequest?.body).toEqual({
+      threadId: "t1",
+      data: Uint8Array.of(1, 2, 3),
+      mediaType: "image/png",
+      filename: "dot.png",
+    });
+    expect(out.data).toMatchObject({ sha256: "ab", size: 3, mediaType: "image/png" });
+  });
+
+  it("answers a refusal as its code and words, with the status", async () => {
+    const { upload } = chatClient(
+      async () =>
+        new Response(encode({ code: "invalid_argument", message: "too_large: over 10 MiB" }), {
+          status: 400,
+          headers: { "content-type": "application/cbor" },
+        }),
+      "http://x",
+    );
+    const out = await upload({ threadId: "t1", data: Uint8Array.of(1) });
+    expect(out.error).toMatchObject({ status: 400, code: "too_large", detail: "over 10 MiB" });
   });
 });

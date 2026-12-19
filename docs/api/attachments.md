@@ -4,7 +4,7 @@ sidebarTitle: "Attachments (v1)"
 
 # Attachments (v1): a person's file, from the browser
 
-- **Status:** the upload route is built. **The message side is not**: no message names an uploaded file, and the web has no control ([plan](attachments/the-message-side-planned.md), [not built](attachments/what-is-not-built.md)).
+- **Status:** the upload route is built. **The message side is not**: no message names an uploaded file, and the web uploads only for a `file` question ([plan](attachments/the-message-side-planned.md), [not built](attachments/what-is-not-built.md)).
 - **The decision is not taken.** Question 9 of [ADR 0067](../architecture/09-architecture-decisions.md), "may a browser send files to the orchestrator?", is **open**. This page is its **recommendation**: yes, same origin, at most 10 MiB, kept in the artifact store by hash, **no presigned upload from the browser**. Work proceeds on it until the owner says otherwise.
 - **Not** [`uploads-v1.md`](uploads-v1.md), where an **agent** hands a file over. A browser never gets a presigned URL. Store: [ADR 0032](../architecture/09-architecture-decisions.md).
 

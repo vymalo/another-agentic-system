@@ -295,3 +295,25 @@ export function foldArtifacts(
     .map(([name, versions]) => ({ name, versions }))
     .sort((a, b) => (b.versions.at(-1)?.seq ?? 0) - (a.versions.at(-1)?.seq ?? 0));
 }
+
+/** The files a person uploaded (`uploadAttachment`), by hash: the mock keeps them for the page's life, as the store keeps them by content. */
+export const UPLOADED = new Map<string, MockFile>();
+
+/** The most bytes of an upload (docs/api/attachments/request.md): a hard ceiling. */
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+/** Keeps `bytes` as `uploadAttachment` does: named by its content, the declared type (a generic one is `application/octet-stream`). */
+export function keepUpload(
+  bytes: Buffer,
+  mediaType: string | undefined,
+  filename: string | undefined,
+): MockFile {
+  const declared = (mediaType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const kept = file(
+    bytes,
+    /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(declared) ? declared : "application/octet-stream",
+    filename ?? `artifact-${createHash("sha256").update(bytes).digest("hex").slice(0, 8)}`,
+  );
+  UPLOADED.set(kept.sha256, kept);
+  return kept;
+}
