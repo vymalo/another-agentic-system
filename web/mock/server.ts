@@ -54,7 +54,7 @@ import {
   registerDevice,
   sendTestPush,
 } from "./devices";
-import { FILES, fileHeaders, foldArtifacts } from "./files";
+import { FILES, fileHeaders, foldArtifacts, keepUpload, MAX_UPLOAD_BYTES, UPLOADED } from "./files";
 import {
   AGENTS,
   DEV_USER,
@@ -2926,6 +2926,38 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       });
     }
 
+    // `POST /api/threads/{id}/attachments` (`uploadAttachment`, docs/api/attachments/request.md): the person's file, kept by its hash;
+    // the size is checked before anything is kept, and only the hash and what was kept come back
+    const attachment = /^\/api\/threads\/([^/]+)\/attachments$/.exec(path);
+    if (attachment && method === "POST") {
+      const me = meOf(req);
+      if (!holds(me, "thread.write")) return forbid(res, "thread.write");
+      const thread = threads.get(decodeURIComponent(attachment[1] ?? ""));
+      if (!thread || thread.owner !== me.user) return problem(res, 404, "Not found");
+      const declared = Number(req.headers["content-length"] ?? 0);
+      if (declared > MAX_UPLOAD_BYTES) {
+        return problem(res, 400, "Bad Request", "over the limit of 10 MiB", "too_large");
+      }
+      const bytes = await readBytes(req);
+      if (bytes.length > MAX_UPLOAD_BYTES) {
+        return problem(res, 400, "Bad Request", "over the limit of 10 MiB", "too_large");
+      }
+      if (bytes.length === 0) {
+        return problem(res, 400, "Bad Request", "an empty file is not kept", "empty_body");
+      }
+      const name = /filename="((?:[^"\\]|\\.)*)"/.exec(
+        String(req.headers["content-disposition"] ?? ""),
+      )?.[1];
+      const kept = keepUpload(bytes, req.headers["content-type"], name?.replace(/\\(.)/g, "$1"));
+      return sendJson(res, 200, {
+        sha256: kept.sha256,
+        size: kept.bytes.length,
+        mediaType: kept.mimeType,
+        filename: kept.filename,
+        url: `/api/threads/${thread.id}/artifacts/${kept.sha256}`,
+      });
+    }
+
     // `GET /api/threads/{id}/artifacts` (`listThreadArtifacts`): the files the log names, by name, with their versions
     const artifactList = /^\/api\/threads\/([^/]+)\/artifacts$/.exec(path);
     if (artifactList && method === "GET") {
@@ -2946,7 +2978,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       const me = meOf(req);
       if (!holds(me, "artifact.read")) return forbid(res, "artifact.read");
       const thread = threads.get(decodeURIComponent(artifact[1] ?? ""));
-      const file = FILES.get(decodeURIComponent(artifact[2] ?? ""));
+      const sha = decodeURIComponent(artifact[2] ?? "");
+      const file = FILES.get(sha) ?? UPLOADED.get(sha);
       if (!thread || !file) return problem(res, 404, "Not found");
       if (thread.owner !== me.user) return problem(res, 404, "Not found");
       if (erasedFiles.has(thread.id)) {

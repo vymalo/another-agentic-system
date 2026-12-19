@@ -810,6 +810,51 @@ describe("mock server honours docs/api/chat-api.yaml", () => {
     await expectDocumented("/api/threads/{threadId}/artifacts/{sha256}", "get", bad);
   });
 
+  it("attachment: a person's file is kept by its hash and read back; too large and empty are refused, nothing kept (uploadAttachment)", async () => {
+    const { threadId } = await startThread("hello", "reviewer");
+    const path = `/api/threads/${threadId}/attachments`;
+    const bytes = Buffer.from("hello, file");
+    const res = await fetch(base + path, {
+      method: "POST",
+      headers: {
+        "content-type": "text/plain",
+        "content-disposition": 'attachment; filename="note.txt"',
+      },
+      body: bytes,
+    });
+    expect(res.status).toBe(200);
+    const kept = (await res.json()) as {
+      sha256: string;
+      size: number;
+      mediaType: string;
+      filename: string;
+      url: string;
+    };
+    expect(kept).toMatchObject({
+      size: bytes.length,
+      mediaType: "text/plain",
+      filename: "note.txt",
+    });
+    expect(kept.sha256).toMatch(/^[0-9a-f]{64}$/);
+    // uploading does not widen who reads it, and the owner reads it back
+    const back = await fetch(`${base}/api/threads/${threadId}/artifacts/${kept.sha256}`);
+    expect(Buffer.from(await back.arrayBuffer()).equals(bytes)).toBe(true);
+
+    const big = await fetch(base + path, {
+      method: "POST",
+      body: Buffer.alloc(10 * 1024 * 1024 + 1),
+    });
+    expect(big.status).toBe(400);
+    expect(((await big.json()) as { code?: string }).code).toBe("too_large");
+    const empty = await fetch(base + path, { method: "POST", body: Buffer.alloc(0) });
+    expect(((await empty.json()) as { code?: string }).code).toBe("empty_body");
+    const other = await fetch(`${base}/api/threads/${newId()}/attachments`, {
+      method: "POST",
+      body: bytes,
+    });
+    expect(other.status).toBe(404);
+  });
+
   it("import: an export file becomes a done thread with one thread_imported event (importThread)", async () => {
     const file = {
       format: "another-agentic-system/thread-export",

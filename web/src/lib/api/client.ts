@@ -22,6 +22,9 @@ export const apiFrames = app.frames;
  */
 export const apiFiles = app.files;
 
+/** A person's file into a thread (`uploadAttachment`, docs/api/attachments.md): CBOR, through the same session. */
+export const apiUpload = app.upload;
+
 /**
  * The client of a shared page (ADR 0040): the same API, and a 401 is **not** sent to sign in. A reader who is not signed in
  * is first tried as a public reader, and only when the link is not public is the browser sent to sign in
