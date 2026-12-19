@@ -381,8 +381,8 @@ async fn a_key_that_breaks_a_rule_or_that_the_provider_refuses_is_422_with_its_f
         (422, Some("dailyTokens"))
     );
     for (failure, class) in [
-        (KeyCheckFailure::Auth, "auth"),
-        (KeyCheckFailure::Quota, "quota"),
+        (KeyCheckFailure::Auth, "refused"),
+        (KeyCheckFailure::Quota, "refused"),
         (KeyCheckFailure::Unreachable, "unreachable"),
     ] {
         api.keys.fail_checks(Some(failure));
@@ -451,4 +451,53 @@ async fn a_body_that_is_not_the_request_is_400_in_fixed_words() {
         assert!(!text.contains("SENTINEL"), "{text}");
     }
     assert_eq!(api.keys.writes(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_set_route_is_not_a_bulk_key_checking_oracle() {
+    let api = start(true).await;
+    api.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    for n in 0..10 {
+        let resp = api
+            .call(
+                "ana",
+                "PUT",
+                "/api/me/model-keys/openai",
+                Some(set_body(KEY)),
+            )
+            .await;
+        assert_eq!(resp.status, 422, "offer {n}: {:?}", resp.body);
+        // `refused` and nothing more: the provider's reason is not told
+        assert_eq!(resp.body["class"], "refused");
+    }
+    let limited = api
+        .call(
+            "ana",
+            "PUT",
+            "/api/me/model-keys/openai",
+            Some(set_body(KEY)),
+        )
+        .await;
+    assert_eq!(limited.status, 429, "{:?}", limited.body);
+    assert_eq!(limited.body["code"], "model_key_rate_limited");
+    let writes = api.keys.writes();
+    api.call(
+        "ana",
+        "PUT",
+        "/api/me/model-keys/openai",
+        Some(set_body(KEY)),
+    )
+    .await;
+    assert_eq!(api.keys.writes(), writes);
+    // another person is not limited
+    api.keys.fail_checks(None);
+    let other = api
+        .call(
+            "ben",
+            "PUT",
+            "/api/me/model-keys/openai",
+            Some(set_body(KEY)),
+        )
+        .await;
+    assert_eq!(other.status, 200);
 }

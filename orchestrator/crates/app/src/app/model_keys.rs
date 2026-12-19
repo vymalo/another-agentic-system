@@ -2,7 +2,7 @@
 //! and nothing else. See [`ModelKeyService`](crate::ModelKeyService) for the rules.
 
 use orch_core::UserId;
-use orch_ports::{Clock, Ports, Principal, SecretMaterial};
+use orch_ports::{Clock, IdGen, Ports, Principal, SecretMaterial};
 
 use super::App;
 use crate::error::AppError;
@@ -33,7 +33,10 @@ impl<P: Ports> App<P> {
         key: &SecretMaterial,
     ) -> Result<ModelKeyView, AppError> {
         let now = self.ports().clock().now();
-        self.model_key_service()?.set(who, provider, key, now).await
+        let entropy = self.ports().ids().new_token_bytes();
+        self.model_key_service()?
+            .set(who, provider, key, now, entropy)
+            .await
     }
 
     /// `listMyModelKeyProviders`: every provider of the deployment with the caller's line of each.
@@ -57,7 +60,10 @@ impl<P: Ports> App<P> {
         provider: &str,
     ) -> Result<(), AppError> {
         let now = self.ports().clock().now();
-        self.model_key_service()?.delete(who, provider, now).await
+        let entropy = self.ports().ids().new_token_bytes();
+        self.model_key_service()?
+            .delete(who, provider, now, entropy)
+            .await
     }
 
     /// `setMyModelKeyCap`: sets, or clears with `None`, the day's token cap of the caller's key.
@@ -86,5 +92,64 @@ impl<P: Ports> App<P> {
             Some(service) => service.own_models(owner).await,
             None => Ok(Vec::new()),
         }
+    }
+
+    /// Erases a person's own model keys with the account: the vault, the gateway's memory, the rows and the trail.
+    /// Nothing to do when the deployment offers no own keys.
+    ///
+    /// # Errors
+    /// The failures of the vault and the store; the call can be repeated.
+    pub(crate) async fn erase_model_keys_of(&self, user: &UserId) -> Result<(), AppError> {
+        match &self.cfg.model_keys {
+            Some(service) => {
+                let entropy = self.ports().ids().new_token_bytes();
+                service.erase_person(user, entropy).await
+            }
+            None => Ok(()),
+        }
+    }
+
+    /// The own model ids the gateway served on the person's key: the one fact that prices a line at zero. A
+    /// gateway that cannot be asked gives none, so every line is then counted as platform usage.
+    pub(crate) async fn served_on_own_key(
+        &self,
+        user: &UserId,
+    ) -> std::collections::BTreeSet<String> {
+        let Some(service) = &self.cfg.model_keys else {
+            return std::collections::BTreeSet::new();
+        };
+        match service.served_models(user).await {
+            Ok(served) => served,
+            Err(_) => {
+                tracing::warn!("the gateway could not say what it served on a person's own key");
+                std::collections::BTreeSet::new()
+            }
+        }
+    }
+
+    /// A message to a Kombi whose model is an own model is the owner's alone: nothing falls back to the owner's
+    /// key or to a platform model for another person's run.
+    ///
+    /// # Errors
+    /// [`ModelKeyRefusal::OwnerOnly`] inside [`AppError::ModelKey`].
+    pub(crate) async fn check_own_model_run(
+        &self,
+        sender: &UserId,
+        thread: &orch_core::ThreadRecord,
+    ) -> Result<(), AppError> {
+        let (Some(keys), Some(agents)) = (&self.cfg.model_keys, &self.cfg.cloud_agents) else {
+            return Ok(());
+        };
+        if sender == &thread.owner {
+            return Ok(());
+        }
+        let Some(model) = agents
+            .model_of(&thread.owner, thread.target.agent_id.as_str())
+            .await?
+        else {
+            return Ok(());
+        };
+        keys.check_run(&model, sender, &thread.owner)?;
+        Ok(())
     }
 }

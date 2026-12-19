@@ -67,7 +67,7 @@ pub struct ProblemExt {
     /// `toolServers[websearch]`); `rule` says which.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
-    /// `model_key_refused`: why the provider did not accept the key, `auth`, `quota` or `unreachable`.
+    /// `model_key_refused`: why the provider did not accept the key, `refused` or `unreachable`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub class: Option<String>,
     /// `over_limit`: how much of the limit the person used in its window.
@@ -340,9 +340,18 @@ fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u6
             coded(StatusCode::UNPROCESSABLE_ENTITY).with_field(field, "invalid"),
             None,
         ),
-        R::Refused(class) => (
-            coded(StatusCode::UNPROCESSABLE_ENTITY).with_model_key_class(class.as_str()),
+        // the person is told `refused` or `unreachable` and no more: the provider's reason is no business of a route
+        // that anyone could use to test a key
+        R::Refused(_) => (
+            coded(StatusCode::UNPROCESSABLE_ENTITY)
+                .with_model_key_class(refusal.class_word().unwrap_or("refused")),
             None,
+        ),
+        R::Busy => (coded(StatusCode::CONFLICT), None),
+        R::OwnerOnly => (coded(StatusCode::FORBIDDEN), None),
+        R::RateLimited { retry_after_secs } => (
+            coded(StatusCode::TOO_MANY_REQUESTS),
+            Some(*retry_after_secs),
         ),
         R::Unavailable => (
             coded(StatusCode::SERVICE_UNAVAILABLE),
@@ -389,7 +398,7 @@ fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u6
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, a thread past `threads`, a file past `file_storage_bytes`, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, the turn of the month, or a fixed 60 for `threads` and `file_storage_bytes`) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 404 `skill_marketplace_off` (no `marketplace.skills`) or `skill_marketplace_item_not_found`, 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
-/// | a model key call refused (`AppError::ModelKey`, a person's own model key) | 404 `model_keys_off` (no `cloudAgents.ownKeys` section) or `model_key_not_found`, 422 `model_key_invalid` with `field` (`provider`, `key`, `dailyTokens`), 422 `model_key_refused` with `class` (`auth`, `quota`, `unreachable`), 503 + `Retry-After: 5` when the vault, the gateway or the store is unavailable, 500 when the vault refused the orchestrator |
+/// | a model key call refused (`AppError::ModelKey`, a person's own model key) | 404 `model_keys_off` (no `cloudAgents.ownKeys` section) or `model_key_not_found`, 422 `model_key_invalid` with `field` (`provider`, `key`, `dailyTokens`), 422 `model_key_refused` with `class` (`refused` or `unreachable`), 409 `model_key_busy`, 429 `model_key_rate_limited` + `Retry-After` (ten offers an hour), 403 `model_key_owner_only` (a run that is not the key owner's on a Kombi with an own model), 503 + `Retry-After: 5` when the vault, the gateway or the store is unavailable, 500 when the vault refused the orchestrator |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
 /// | the agent registry cannot say whether an agent exists | 503 "the agent registry is unreachable" + `Retry-After: 5` |

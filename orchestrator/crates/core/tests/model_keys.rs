@@ -109,40 +109,62 @@ fn a_state_has_a_wire_spelling_that_reads_back() {
     assert_eq!(ModelKeyState::parse("checking"), None);
 }
 
-#[test]
-fn a_line_on_the_persons_own_key_costs_nothing_and_is_not_unpriced() {
-    let priced = price_month(
-        None,
-        &totals(vec![line(Some("openai"), "own/openai/gpt-5", 1_000, 500)]),
-    );
-    assert_eq!(priced.models[0].price, LinePrice::Priced(Micros::ZERO));
-    assert_eq!(priced.total.amount, Micros::ZERO);
-    assert!(
-        priced.total.complete,
-        "an own line is priced at zero, not missing"
-    );
-    assert!(priced.total.unpriced.models.is_empty());
+fn served(ids: &[&str]) -> std::collections::BTreeSet<String> {
+    ids.iter().map(|s| (*s).to_owned()).collect()
 }
 
 #[test]
-fn a_platform_line_beside_an_own_line_is_still_unpriced_without_a_price() {
-    let priced = price_month(
-        None,
-        &totals(vec![
-            line(Some("openai"), "own/openai/gpt-5", 10, 10),
-            line(Some("openai"), "gpt-5", 10, 10),
-        ]),
+fn a_line_labelled_own_by_the_agent_alone_is_charged_like_any_other() {
+    // the model string comes from the agent's own usage events, which may lie: with no fact from the gateway
+    // the line is a platform line, unpriced here for want of a price, and counted in the allowance
+    let t = totals(vec![line(Some("openai"), "own/openai/gpt-5", 1_000, 500)]);
+    let priced = price_month(None, &t);
+    assert!(
+        matches!(priced.models[0].price, LinePrice::Unpriced(_)),
+        "{:?}",
+        priced.models[0].price
     );
     assert!(!priced.total.complete);
-    assert_eq!(priced.total.unpriced.models.len(), 1);
-    assert_eq!(priced.total.unpriced.models[0].model, "gpt-5");
+    assert_eq!(platform_tokens(&t, &served(&[])), 1_500);
 }
 
 #[test]
-fn the_tokens_a_person_spent_on_their_own_key_are_not_the_platforms_allowance() {
+fn a_line_the_gateway_served_on_the_persons_key_costs_nothing_and_is_not_unpriced() {
+    let t = totals(vec![line(Some("openai"), "own/openai/gpt-5", 1_000, 500)]);
+    let priced = price_month_served(None, &t, &served(&["own/openai/gpt-5"]));
+    assert_eq!(priced.models[0].price, LinePrice::Priced(Micros::ZERO));
+    assert!(priced.total.complete);
+    assert_eq!(platform_tokens(&t, &served(&["own/openai/gpt-5"])), 0);
+}
+
+#[test]
+fn a_served_fact_covers_the_model_it_names_and_no_other_line() {
     let t = totals(vec![
-        line(Some("openai"), "own/openai/gpt-5", 700, 300),
-        line(Some("p"), "m", 20, 10),
+        line(Some("openai"), "own/openai/gpt-5", 10, 10),
+        line(Some("openai"), "own/openai/other", 7, 3),
+        line(Some("openai"), "gpt-5", 10, 10),
     ]);
-    assert_eq!(platform_tokens(&t), 30);
+    let priced = price_month_served(None, &t, &served(&["own/openai/gpt-5", "gpt-5"]));
+    let price_of = |model: &str| {
+        priced
+            .models
+            .iter()
+            .find(|l| l.usage.model == model)
+            .unwrap()
+            .price
+    };
+    assert_eq!(
+        price_of("own/openai/gpt-5"),
+        LinePrice::Priced(Micros::ZERO)
+    );
+    assert!(matches!(
+        price_of("own/openai/other"),
+        LinePrice::Unpriced(_)
+    ));
+    // a plain platform model name is never zero-priced by a served fact: only an own id can be
+    assert!(matches!(price_of("gpt-5"), LinePrice::Unpriced(_)));
+    assert_eq!(
+        platform_tokens(&t, &served(&["own/openai/gpt-5", "gpt-5"])),
+        10 + 20
+    );
 }

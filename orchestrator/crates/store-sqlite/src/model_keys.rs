@@ -7,11 +7,15 @@
 //! - **Every statement names the owner** (`WHERE owner = ?1`) and binds every value as a parameter: another
 //!   person's row is not there.
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use orch_core::{ModelKeyState, ProviderId, UserId};
 use orch_ports::{
     ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError, StoreError,
 };
 use rusqlite::params;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::SqliteStore;
 use crate::codec::{from_db, to_db};
@@ -66,6 +70,45 @@ fn db_u64(n: u64) -> Result<i64, ModelKeyStoreError> {
 }
 
 impl ModelKeyStore for SqliteStore {
+    type Lock = OwnedMutexGuard<()>;
+
+    async fn lock(&self, owner: &UserId, wait: Duration) -> Result<Self::Lock, ModelKeyStoreError> {
+        // one process writes a SQLite file, so a lock of the process is the lock a replica set takes in Postgres
+        let mutex: Arc<Mutex<()>> = self
+            .inner
+            .owner_locks
+            .with(|locks| Arc::clone(locks.entry(owner.clone()).or_default()));
+        tokio::time::timeout(wait, mutex.lock_owned())
+            .await
+            .map_err(|_| ModelKeyStoreError::Busy)
+    }
+
+    async fn vault_id(
+        &self,
+        owner: &UserId,
+        candidate: &str,
+    ) -> Result<String, ModelKeyStoreError> {
+        let (owner, candidate) = (owner.as_str().to_owned(), candidate.to_owned());
+        self.call(move |conn| {
+            write(conn, |tx| {
+                tx.execute(
+                    "INSERT INTO model_key_people (owner, vault_id) VALUES (?1, ?2) \
+                     ON CONFLICT (owner) DO NOTHING",
+                    params![owner, candidate],
+                )
+                .map_err(store_err)?;
+                tx.query_row(
+                    "SELECT vault_id FROM model_key_people WHERE owner = ?1",
+                    params![owner],
+                    |r| r.get::<_, String>(0),
+                )
+                .map_err(store_err)
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn put(&self, owner: &UserId, row: &ModelKeyRow) -> Result<(), ModelKeyStoreError> {
         let owner = owner.as_str().to_owned();
         let provider = row.provider.as_str().to_owned();
@@ -288,7 +331,13 @@ impl ModelKeyStore for SqliteStore {
                         params![owner],
                     )
                     .map_err(store_err)?;
-                Ok((rows + events) as u64)
+                let people = tx
+                    .execute(
+                        "DELETE FROM model_key_people WHERE owner = ?1",
+                        params![owner],
+                    )
+                    .map_err(store_err)?;
+                Ok((rows + events + people) as u64)
             })
         })
         .await

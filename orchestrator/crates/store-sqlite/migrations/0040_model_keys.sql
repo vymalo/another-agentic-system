@@ -5,7 +5,7 @@
 --   models      the ids of the models the last check listed, as a JSON array of text
 --   *_at        microseconds since the Unix epoch, like every time of this store
 --
--- Additive: two new tables. Never edit an applied migration; add a new one.
+-- Additive: three new tables. Never edit an applied migration; add a new one.
 
 CREATE TABLE model_keys (
     owner            TEXT    NOT NULL CHECK (owner <> ''),
@@ -23,8 +23,14 @@ CREATE TABLE model_key_events (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     owner    TEXT    NOT NULL CHECK (owner <> ''),
     provider TEXT    NOT NULL CHECK (provider <> '' AND length(provider) <= 32),
-    kind     TEXT    NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed')),
+    kind     TEXT    NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed', 'check_failed', 'cleanup_failed')),
     at       INTEGER NOT NULL
 );
+
+-- `model_key_people` names a person to the vault by an opaque id made once and random; see the Postgres migration.
+CREATE TABLE model_key_people (
+    owner    TEXT NOT NULL PRIMARY KEY CHECK (owner <> ''),
+    vault_id TEXT NOT NULL UNIQUE CHECK (length(vault_id) = 32 AND vault_id NOT GLOB '*[^0-9a-f]*')
+) WITHOUT ROWID;
 
 CREATE INDEX model_key_events_owner ON model_key_events (owner, id);

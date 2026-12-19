@@ -355,6 +355,8 @@ impl<P: Ports> App<P> {
         let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
+        // the person's own model keys: the vault, the gateway's memory, the rows and the trail
+        self.erase_model_keys_of(user).await?;
         // the keys, the sign-up invitations, the kill-switch blocks and the limit-profile assignment that name the person: both are rows the person's own account
         // owns, and the count is the one the "nothing to erase" check reads
         let keys = self.erase_api_keys_of(user).await?

@@ -8,7 +8,8 @@ part of "../chat.cstack"
 // hold it, no procedure answers it, and the orchestrator itself cannot read it back from the vault. Only the model gateway
 // reads it, to put it on the call to the provider; the agent and the app never hold it.
 //
-// A call on the person's own key costs no credits (the gateway meters tokens, the orchestrator prices the line at zero).
+// A call on the person's own key costs no credits: the gateway meters the tokens it served on the key, and the orchestrator prices
+// at zero only the lines the gateway reports, never a line an agent merely labels `own/`.
 // There is no daily cap unless the person sets one for a key.
 //
 // The closed codes of the problems, each in the message as `<code>: <detail>`:
@@ -16,8 +17,12 @@ part of "../chat.cstack"
 //   404 model_key_not_found   no key of that provider to change (a cap on a key that is not set)
 //   422 model_key_invalid     `field` says which breaks its rule: `provider` (not in the deployment's list), `key` (not 8 to
 //                             512 printable characters with no space) or `dailyTokens` (not above zero)
-//   422 model_key_refused     the provider did not accept the key; `class` is `auth`, `quota` or `unreachable`. The key was
-//                             not kept, and an earlier key of the provider still serves
+//   422 model_key_refused     the provider did not accept the key; `class` is `refused` or `unreachable` (ask again) and never
+//                             the provider's own reason. The key was not kept, and an earlier key of the provider still serves
+//   409 model_key_busy        the person's other set or delete is running: ask again
+//   429 model_key_rate_limited  ten keys an hour may be offered, those that pass and those that do not; `Retry-After` says when
+//   403 model_key_owner_only  a run that is not the key owner's named the owner's own model (a shared Kombi): it fails, and
+//                             nothing falls back to the owner's key or a platform model
 //   503                       the vault, the gateway or the store is unavailable: ask again
 
 /// The key, once. `key` is 8 to 512 printable ASCII characters with no space. It is in no answer.

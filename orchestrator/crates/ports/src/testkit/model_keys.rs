@@ -3,7 +3,9 @@
 
 use orch_core::{ModelKeyState, ProviderId, Timestamp, UserId};
 
-use crate::{ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore};
+use std::time::Duration;
+
+use crate::{ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError};
 
 /// The person `n`.
 pub fn person(n: u8) -> UserId {
@@ -215,4 +217,50 @@ pub async fn an_erase_removes_the_owners_rows_and_trail_alone<S: ModelKeyStore>(
     assert!(s.events(&person(1)).await.unwrap().is_empty());
     assert_eq!(s.list(&person(2)).await.unwrap().len(), 1);
     assert_eq!(s.events(&person(2)).await.unwrap().len(), 1);
+}
+
+/// A person's vault id is made once from the first candidate, is the same on every later call whatever candidate is
+/// offered, and is another person's own.
+pub async fn a_vault_id_is_made_once_and_is_the_owners_alone<S: ModelKeyStore>(s: S) {
+    let first = s
+        .vault_id(&person(1), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        .await
+        .unwrap();
+    assert_eq!(first, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    let again = s
+        .vault_id(&person(1), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        .await
+        .unwrap();
+    assert_eq!(again, first);
+    let other = s
+        .vault_id(&person(2), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        .await
+        .unwrap();
+    assert_eq!(other, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+}
+
+/// An erase forgets the vault id too: the next one is a new person's.
+pub async fn an_erase_forgets_the_vault_id<S: ModelKeyStore>(s: S) {
+    s.vault_id(&person(1), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        .await
+        .unwrap();
+    assert_eq!(s.erase(&person(1)).await.unwrap(), 1);
+    let fresh = s
+        .vault_id(&person(1), "cccccccccccccccccccccccccccccccc")
+        .await
+        .unwrap();
+    assert_eq!(fresh, "cccccccccccccccccccccccccccccccc");
+}
+
+/// A second lock of one person waits for the first and is `Busy` past the wait; another person's is free.
+pub async fn the_lock_is_one_at_a_time_per_person<S: ModelKeyStore>(s: S) {
+    let wait = Duration::from_millis(300);
+    let one = UserId::new(&format!("lock-{}@test", uuid::Uuid::now_v7().simple()));
+    let two = UserId::new(&format!("lock-{}@test", uuid::Uuid::now_v7().simple()));
+    let first = s.lock(&one, wait).await.unwrap();
+    let err = s.lock(&one, wait).await.err().unwrap();
+    assert!(matches!(err, ModelKeyStoreError::Busy), "{err:?}");
+    drop(s.lock(&two, wait).await.unwrap());
+    drop(first);
+    drop(s.lock(&one, wait).await.unwrap());
 }

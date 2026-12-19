@@ -8,6 +8,8 @@
 //! - **A driver's error that carries a row is not kept as the source**: the failure is the server's message
 //!   and SQLSTATE ([`DbFailure`]).
 
+use std::time::Duration;
+
 use jiff::Timestamp;
 use orch_core::{ModelKeyState, ProviderId, UserId};
 use orch_ports::{
@@ -15,7 +17,20 @@ use orch_ports::{
 };
 
 use crate::error::{DbFailure, SqlError};
-use crate::sql::{PgPool, query, query_as};
+use crate::sql::{PgPool, Tx, query, query_as};
+
+/// The first `int4` of the person's advisory lock, `pg_advisory_xact_lock(int4, int4)` with `hashtext(owner)` second.
+/// No other class of this crate has this value.
+pub const MODEL_KEY_OWNER_LOCK_CLASS: i32 = 0x6d6b_6579;
+
+/// SQLSTATE `55P03`, `lock_not_available`.
+const LOCK_NOT_AVAILABLE: &str = "55P03";
+
+/// The person's lock, held until it is dropped. Dropping rolls its transaction back.
+#[derive(Debug)]
+pub struct ModelKeyLock {
+    _tx: Tx,
+}
 
 /// [`ModelKeyStore`] in the orchestrator's own Postgres. Cheap to clone: clones share the pool.
 #[derive(Clone, Debug)]
@@ -81,6 +96,71 @@ fn db_u64(n: u64) -> Result<i64, ModelKeyStoreError> {
 }
 
 impl ModelKeyStore for PgModelKeys {
+    type Lock = ModelKeyLock;
+
+    async fn lock(
+        &self,
+        owner: &UserId,
+        wait: Duration,
+    ) -> Result<ModelKeyLock, ModelKeyStoreError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await
+            .map_err(db_err)?;
+        let bounded = query(format!(
+            "SET LOCAL lock_timeout = '{}ms'",
+            wait.as_millis().max(1)
+        ))
+        .execute(&mut *tx)
+        .await;
+        if let Err(err) = bounded {
+            let _ = tx.rollback().await;
+            return Err(db_err(err));
+        }
+        let taken = query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
+            .bind(MODEL_KEY_OWNER_LOCK_CLASS)
+            .bind(owner.as_str())
+            .execute(&mut *tx)
+            .await;
+        if let Err(err) = taken {
+            let busy = DbFailure::of(&err).code() == Some(LOCK_NOT_AVAILABLE);
+            let _ = tx.rollback().await;
+            return Err(if busy {
+                ModelKeyStoreError::Busy
+            } else {
+                db_err(err)
+            });
+        }
+        Ok(ModelKeyLock { _tx: tx })
+    }
+
+    async fn vault_id(
+        &self,
+        owner: &UserId,
+        candidate: &str,
+    ) -> Result<String, ModelKeyStoreError> {
+        query(
+            "INSERT INTO model_key_people (owner, vault_id) VALUES ($1, $2) \
+             ON CONFLICT (owner) DO NOTHING",
+        )
+        .bind(owner.as_str())
+        .bind(candidate)
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        let rows: Vec<(String,)> =
+            query_as("SELECT vault_id FROM model_key_people WHERE owner = $1")
+                .bind(owner.as_str())
+                .fetch_all(&self.pool)
+                .await
+                .map_err(db_err)?;
+        rows.into_iter()
+            .next()
+            .map(|(id,)| id)
+            .ok_or_else(|| ModelKeyStoreError::internal("a vault id does not read back"))
+    }
+
     async fn put(&self, owner: &UserId, row: &ModelKeyRow) -> Result<(), ModelKeyStoreError> {
         let models = serde_json::to_value(&row.models)
             .map_err(|_| ModelKeyStoreError::internal("a model list does not encode"))?;
@@ -242,6 +322,11 @@ impl ModelKeyStore for PgModelKeys {
             .execute(&self.pool)
             .await
             .map_err(db_err)?;
-        Ok(rows.rows_affected() + events.rows_affected())
+        let people = query("DELETE FROM model_key_people WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(db_err)?;
+        Ok(rows.rows_affected() + events.rows_affected() + people.rows_affected())
     }
 }

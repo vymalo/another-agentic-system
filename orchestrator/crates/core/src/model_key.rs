@@ -8,6 +8,8 @@
 //! Nothing here holds a key: [`check_key_shape`] looks at a key and keeps no part of it, and its error holds
 //! none.
 
+use std::collections::BTreeSet;
+
 use crate::pricing::{LinePrice, Micros};
 use crate::usage_record::UsageMonthTotals;
 
@@ -142,18 +144,26 @@ impl ModelKeyState {
     }
 }
 
-/// The price of a line on the person's own key: nothing, and not "unpriced" (the person pays the provider).
+/// The price of a line the gateway served on the person's own key: nothing, and not "unpriced" (the person pays the
+/// provider).
 pub(crate) fn own_line_price() -> LinePrice {
     LinePrice::Priced(Micros::ZERO)
 }
 
+/// Whether the line of `model` is one the gateway served on the person's key: an own model id **and** a fact the
+/// gateway gave (`served`). The model string alone comes from the agent's own usage events and proves nothing.
+pub(crate) fn is_served_on_own_key(model: &str, served: &BTreeSet<String>) -> bool {
+    is_own_model(model) && served.contains(model)
+}
+
 /// The tokens of `totals` that count against the person's allowance on the platform: every line except the lines
-/// of an own model, which the person pays the provider for.
-pub fn platform_tokens(totals: &UsageMonthTotals) -> u64 {
+/// the gateway **served on the person's own key** (`served`, the own model ids its own meter reports), which the
+/// person pays the provider for. A line an agent labels `own/...` with no such fact counts as platform usage.
+pub fn platform_tokens(totals: &UsageMonthTotals, served: &BTreeSet<String>) -> u64 {
     totals
         .models
         .iter()
-        .filter(|line| !is_own_model(&line.model))
+        .filter(|line| !is_served_on_own_key(&line.model, served))
         .fold(0_u64, |sum, line| {
             sum.saturating_add(line.tokens.total_tokens)
         })

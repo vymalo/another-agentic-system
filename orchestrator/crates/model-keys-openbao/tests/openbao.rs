@@ -11,8 +11,8 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use axum::routing::{any, post};
-use orch_core::{ProviderId, UserId};
-use orch_model_keys_openbao::{BaoAuth, OpenBaoModelKeys, OpenBaoModelKeysConfig};
+use orch_core::ProviderId;
+use orch_model_keys_openbao::{BaoAuth, BuildError, OpenBaoModelKeys, OpenBaoModelKeysConfig};
 use orch_ports::{ModelKeyVault, ModelKeyVaultError, SecretMaterial};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -114,6 +114,7 @@ async fn vault(address: &str, jwt_file: &std::path::Path) -> OpenBaoModelKeys {
         },
         ca_pem: None,
         timeout: Duration::from_secs(5),
+        allow_insecure: true,
     })
     .unwrap()
 }
@@ -139,8 +140,11 @@ fn key() -> SecretMaterial {
     SecretMaterial::new(KEY.as_bytes()).unwrap()
 }
 
-fn person() -> UserId {
-    UserId::new("sub-0123abcd")
+/// The opaque id of a person: random, kept with them, never their own id.
+const VAULT_ID: &str = "0123456789abcdef0123456789abcdef";
+
+fn person() -> &'static str {
+    VAULT_ID
 }
 
 fn openai() -> ProviderId {
@@ -151,14 +155,14 @@ fn openai() -> ProviderId {
 async fn a_write_posts_the_key_to_the_persons_path_and_answers_the_version() {
     let (address, fake) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
-    let v1 = bao.write(&person(), &openai(), &key()).await.unwrap();
-    let v2 = bao.write(&person(), &openai(), &key()).await.unwrap();
+    let v1 = bao.write(person(), &openai(), &key()).await.unwrap();
+    let v2 = bao.write(person(), &openai(), &key()).await.unwrap();
     assert_eq!((v1, v2), (1, 2));
     let seen = fake.seen.lock().await;
     assert_eq!(seen[0].0, "POST");
     assert_eq!(
         seen[0].1,
-        "secret/data/people/sub-0123abcd/model-keys/openai"
+        "secret/data/people/0123456789abcdef0123456789abcdef/model-keys/openai"
     );
     assert_eq!(seen[0].2, json!({"data": {"key": KEY}}));
     assert_eq!(
@@ -172,19 +176,19 @@ async fn a_write_posts_the_key_to_the_persons_path_and_answers_the_version() {
 async fn a_destroy_names_the_version_and_a_delete_takes_the_metadata() {
     let (address, fake) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
-    bao.destroy(&person(), &openai(), 3).await.unwrap();
-    bao.delete(&person(), &openai()).await.unwrap();
+    bao.destroy(person(), &openai(), 3).await.unwrap();
+    bao.delete(person(), &openai()).await.unwrap();
     let seen = fake.seen.lock().await;
     assert_eq!(seen[0].0, "PUT");
     assert_eq!(
         seen[0].1,
-        "secret/destroy/people/sub-0123abcd/model-keys/openai"
+        "secret/destroy/people/0123456789abcdef0123456789abcdef/model-keys/openai"
     );
     assert_eq!(seen[0].2, json!({"versions": [3]}));
     assert_eq!(seen[1].0, "DELETE");
     assert_eq!(
         seen[1].1,
-        "secret/metadata/people/sub-0123abcd/model-keys/openai"
+        "secret/metadata/people/0123456789abcdef0123456789abcdef/model-keys/openai"
     );
 }
 
@@ -192,9 +196,9 @@ async fn a_destroy_names_the_version_and_a_delete_takes_the_metadata() {
 async fn it_never_reads_and_never_lists() {
     let (address, fake) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
-    bao.write(&person(), &openai(), &key()).await.unwrap();
-    bao.destroy(&person(), &openai(), 1).await.unwrap();
-    bao.delete(&person(), &openai()).await.unwrap();
+    bao.write(person(), &openai(), &key()).await.unwrap();
+    bao.destroy(person(), &openai(), 1).await.unwrap();
+    bao.delete(person(), &openai()).await.unwrap();
     let seen = fake.seen.lock().await;
     assert!(
         seen.iter()
@@ -211,7 +215,7 @@ async fn an_expired_token_is_one_fresh_login_then_the_write() {
     })
     .await;
     let bao = vault(&address, &jwt_file()).await;
-    assert_eq!(bao.write(&person(), &openai(), &key()).await.unwrap(), 1);
+    assert_eq!(bao.write(person(), &openai(), &key()).await.unwrap(), 1);
     assert_eq!(fake.logins.load(Ordering::SeqCst), 2);
 }
 
@@ -224,7 +228,7 @@ async fn a_refusal_is_refused_and_a_failure_is_unavailable_and_neither_holds_the
     .await;
     let err = vault(&address, &jwt_file())
         .await
-        .write(&person(), &openai(), &key())
+        .write(person(), &openai(), &key())
         .await
         .unwrap_err();
     assert!(matches!(err, ModelKeyVaultError::Refused), "{err:?}");
@@ -235,7 +239,7 @@ async fn a_refusal_is_refused_and_a_failure_is_unavailable_and_neither_holds_the
     .await;
     let err = vault(&address, &jwt_file())
         .await
-        .write(&person(), &openai(), &key())
+        .write(person(), &openai(), &key())
         .await
         .unwrap_err();
     assert!(matches!(err, ModelKeyVaultError::Unavailable), "{err:?}");
@@ -249,21 +253,26 @@ async fn a_refusal_is_refused_and_a_failure_is_unavailable_and_neither_holds_the
 #[tokio::test]
 async fn an_unreachable_vault_is_unavailable() {
     let bao = vault("http://127.0.0.1:1", &jwt_file()).await;
-    let err = bao.write(&person(), &openai(), &key()).await.unwrap_err();
+    let err = bao.write(person(), &openai(), &key()).await.unwrap_err();
     assert!(matches!(err, ModelKeyVaultError::Unavailable), "{err:?}");
 }
 
 #[tokio::test]
-async fn a_person_id_that_is_not_a_path_segment_is_refused_before_any_request() {
+async fn an_id_that_is_not_a_vault_id_is_refused_before_any_request() {
     let (address, fake) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
+    // an e-mail address, a path, a `+` and a short id are all refused: the person's own id is never in a path
     for bad in [
-        "../other", "a/b", "", "..", ".", "a b", "a?x=1", "a#b", "a%2fb",
+        "../other",
+        "a/b",
+        "",
+        "..",
+        "ann+tag@example.org",
+        "a b",
+        "0123",
+        "0123456789ABCDEF0123456789ABCDEF",
     ] {
-        let err = bao
-            .write(&UserId::new(bad), &openai(), &key())
-            .await
-            .unwrap_err();
+        let err = bao.write(bad, &openai(), &key()).await.unwrap_err();
         assert!(
             matches!(err, ModelKeyVaultError::Refused),
             "{bad:?}: {err:?}"
@@ -274,10 +283,45 @@ async fn a_person_id_that_is_not_a_path_segment_is_refused_before_any_request() 
 }
 
 #[tokio::test]
+async fn erasing_a_person_deletes_the_path_of_every_provider_named_and_is_idempotent() {
+    let (address, fake) = serve(Fake::default()).await;
+    let bao = vault(&address, &jwt_file()).await;
+    let providers = [openai(), ProviderId::parse("mistral").unwrap()];
+    bao.erase_person(person(), &providers).await.unwrap();
+    bao.erase_person(person(), &providers).await.unwrap();
+    let seen = fake.seen.lock().await;
+    assert_eq!(seen.len(), 4);
+    assert!(seen.iter().all(|(m, p, _)| m == "DELETE"
+        && p.starts_with("secret/metadata/people/0123456789abcdef0123456789abcdef/model-keys/")));
+    assert!(
+        seen.iter()
+            .all(|(_, p, _)| !p.contains("sub-") && !p.contains('@'))
+    );
+}
+
+#[tokio::test]
+async fn an_http_address_is_refused_unless_the_configuration_allows_it() {
+    let cfg = |allow| OpenBaoModelKeysConfig {
+        address: "http://bao.example:8200".to_owned(),
+        mount: "secret".to_owned(),
+        path_prefix: "people".to_owned(),
+        auth: BaoAuth::Token(SecretString::from("t".to_owned())),
+        ca_pem: None,
+        timeout: Duration::from_secs(1),
+        allow_insecure: allow,
+    };
+    assert!(matches!(
+        OpenBaoModelKeys::new(cfg(false)),
+        Err(BuildError::Insecure)
+    ));
+    assert!(OpenBaoModelKeys::new(cfg(true)).is_ok());
+}
+
+#[tokio::test]
 async fn the_debug_of_the_vault_and_its_config_holds_no_token() {
     let (address, _) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
-    bao.write(&person(), &openai(), &key()).await.unwrap();
+    bao.write(person(), &openai(), &key()).await.unwrap();
     let text = format!("{bao:?}");
     assert!(!text.contains(CLIENT_TOKEN) && !text.contains(SA_JWT) && !text.contains(KEY));
     let cfg = format!(

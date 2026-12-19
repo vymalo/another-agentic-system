@@ -306,6 +306,12 @@ trait Erased: Send + Sync {
         &'a self,
         owner: &'a UserId,
     ) -> BoxFuture<'a, Result<CloudAgentOfferView, AppError>>;
+
+    fn model_of<'a>(
+        &'a self,
+        owner: &'a UserId,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, AppError>>;
 }
 
 /// What a create draws from outside: the time and 16 random bytes for the id's suffix.
@@ -384,6 +390,15 @@ impl CloudAgentService {
     /// What the deployment offers a form: a read of the configuration.
     pub fn offer(&self) -> CloudAgentOfferView {
         self.inner.offer()
+    }
+
+    /// The model the form of `owner`'s cloud agent `id` names; `None` for an id that is no cloud agent of the
+    /// owner.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn model_of(&self, owner: &UserId, id: &str) -> Result<Option<String>, AppError> {
+        self.inner.model_of(owner, id).await
     }
 
     /// What the deployment offers `owner`'s form: the offer, and after the platform's models the `own/`
@@ -668,6 +683,17 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         }
     }
 
+    async fn model_of(&self, owner: &UserId, id: &str) -> Result<Option<String>, AppError> {
+        let Ok(id) = CloudAgentId::parse(id) else {
+            return Ok(None);
+        };
+        let rows = self.store.list(owner).await.map_err(store_error)?;
+        Ok(rows
+            .into_iter()
+            .find(|row| row.id == id)
+            .map(|row| row.form.model))
+    }
+
     async fn offer_for(&self, owner: &UserId) -> Result<CloudAgentOfferView, AppError> {
         let mut view = self.offer();
         if let Some(keys) = &self.settings.own_models {
@@ -749,6 +775,14 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         form: &'a CloudAgentForm,
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>> {
         Box::pin(Service::update(self, who, id, form))
+    }
+
+    fn model_of<'a>(
+        &'a self,
+        owner: &'a UserId,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, AppError>> {
+        Box::pin(Service::model_of(self, owner, id))
     }
 
     fn offer_for<'a>(

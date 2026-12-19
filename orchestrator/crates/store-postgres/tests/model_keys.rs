@@ -43,6 +43,9 @@ case!(a_change_reaches_the_owners_row_alone);
 case!(a_delete_is_the_owners_alone_and_the_trail_stays);
 case!(the_trail_is_the_owners_and_oldest_first);
 case!(an_erase_removes_the_owners_rows_and_trail_alone);
+case!(a_vault_id_is_made_once_and_is_the_owners_alone);
+case!(an_erase_forgets_the_vault_id);
+case!(the_lock_is_one_at_a_time_per_person);
 
 /// No column of either table is one a key could be kept in: the names are the ones the migration documents.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -55,7 +58,7 @@ async fn the_tables_have_no_column_for_a_key() {
     let columns: i64 = query_scalar(
         "SELECT count(*) FROM information_schema.columns \
          WHERE table_schema = current_schema() \
-           AND table_name IN ('model_keys', 'model_key_events') \
+           AND table_name IN ('model_keys', 'model_key_events', 'model_key_people') \
            AND column_name IN ('key', 'secret', 'token', 'hash', 'material', 'value')",
     )
     .fetch_one(store.pool())

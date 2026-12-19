@@ -23,19 +23,18 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use orch_core::{ProviderId, UserId};
+use orch_core::ProviderId;
 use orch_ports::{ModelKeyVault, ModelKeyVaultError, SecretMaterial};
 use reqwest::StatusCode;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::Mutex;
 use url::Url;
+use zeroize::Zeroizing;
 
 /// The most an answer of OpenBao may weigh.
 const MAX_BODY: usize = 256 * 1024;
-/// The field the key is written in.
-const FIELD: &str = "key";
 
 /// How the vault gets a token.
 #[derive(Clone)]
@@ -74,6 +73,9 @@ pub struct OpenBaoModelKeysConfig {
     pub ca_pem: Option<String>,
     /// The per-request timeout.
     pub timeout: Duration,
+    /// Allows an `http://` address. **False in a deployment**: a key travels in the body of the write, and only a
+    /// development OpenBao on a loopback address is spoken to without TLS.
+    pub allow_insecure: bool,
 }
 
 /// Why the vault could not be built.
@@ -83,6 +85,9 @@ pub enum BuildError {
     /// The address is not an `http` or `https` URL with a host.
     #[error("the OpenBao address is not usable")]
     BadAddress,
+    /// The address is `http://` and the configuration did not allow it.
+    #[error("the OpenBao address is not https")]
+    Insecure,
     /// The mount, the prefix or the role is not a name.
     #[error("the OpenBao mount, prefix or role is not a name")]
     BadName,
@@ -122,15 +127,10 @@ fn is_name(raw: &str) -> bool {
         })
 }
 
-/// A person's id as one path segment: 1 to 128 of letters, digits, `-`, `_`, `.` and `@`, and not `.` or `..`.
-fn is_person_segment(raw: &str) -> bool {
-    !raw.is_empty()
-        && raw.len() <= 128
-        && raw != "."
-        && raw != ".."
-        && raw
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@'))
+/// The id the vault knows a person by: 32 lower-case hex digits, made at random and kept with the person. It is
+/// never the person's own id, so no e-mail address, no `sub` and nothing a person chose is in a path.
+fn is_vault_id(raw: &str) -> bool {
+    raw.len() == 32 && raw.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[derive(Deserialize)]
@@ -174,6 +174,9 @@ impl OpenBaoModelKeys {
             || base.password().is_some()
         {
             return Err(BuildError::BadAddress);
+        }
+        if base.scheme() == "http" && !cfg.allow_insecure {
+            return Err(BuildError::Insecure);
         }
         if !is_name(&cfg.mount) || !is_name(&cfg.path_prefix) {
             return Err(BuildError::BadName);
@@ -220,13 +223,12 @@ impl OpenBaoModelKeys {
         url
     }
 
-    /// `<prefix>/<person>/model-keys/<provider>`, or `None` for a person that is no safe segment.
-    fn key_path(&self, owner: &UserId, provider: &ProviderId) -> Option<String> {
-        is_person_segment(owner.as_str()).then(|| {
+    /// `<prefix>/<vault id>/model-keys/<provider>`, or `None` for an id that is not a vault id.
+    fn key_path(&self, vault_id: &str, provider: &ProviderId) -> Option<String> {
+        is_vault_id(vault_id).then(|| {
             format!(
-                "{}/{}/model-keys/{}",
+                "{}/{vault_id}/model-keys/{}",
                 self.prefix,
-                owner.as_str(),
                 provider.as_str()
             )
         })
@@ -287,7 +289,7 @@ impl OpenBaoModelKeys {
         &self,
         method: reqwest::Method,
         path: String,
-        body: Option<Value>,
+        body: Option<Zeroizing<Vec<u8>>>,
     ) -> Result<Vec<u8>, ModelKeyVaultError> {
         let url = self.url(&path);
         for fresh in [false, true] {
@@ -297,7 +299,9 @@ impl OpenBaoModelKeys {
                 .request(method.clone(), url.clone())
                 .header("X-Vault-Token", token.expose_secret());
             if let Some(body) = &body {
-                request = request.json(body);
+                request = request
+                    .header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(body.to_vec());
             }
             let response = request
                 .send()
@@ -329,18 +333,36 @@ impl OpenBaoModelKeys {
     }
 }
 
+/// A JSON body in a buffer that is wiped when it is dropped.
+fn body_of(value: &impl serde::Serialize) -> Result<Zeroizing<Vec<u8>>, ModelKeyVaultError> {
+    serde_json::to_vec(value)
+        .map(Zeroizing::new)
+        .map_err(|_| refused("a body does not encode"))
+}
+
+#[derive(serde::Serialize)]
+struct WriteBody<'a> {
+    data: WriteData<'a>,
+}
+#[derive(serde::Serialize)]
+struct WriteData<'a> {
+    key: &'a str,
+}
+
 impl ModelKeyVault for OpenBaoModelKeys {
     async fn write(
         &self,
-        owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
         key: &SecretMaterial,
     ) -> Result<u64, ModelKeyVaultError> {
         let path = self
-            .key_path(owner, provider)
-            .ok_or_else(|| refused("the person is not a path"))?;
+            .key_path(vault_id, provider)
+            .ok_or_else(|| refused("the person is not a vault id"))?;
         let text = std::str::from_utf8(key.expose()).map_err(|_| refused("the key is not text"))?;
-        let body = json!({"data": {FIELD: text}});
+        let body = body_of(&WriteBody {
+            data: WriteData { key: text },
+        })?;
         let answer = self
             .send(
                 reqwest::Method::POST,
@@ -355,17 +377,17 @@ impl ModelKeyVault for OpenBaoModelKeys {
 
     async fn destroy(
         &self,
-        owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
         version: u64,
     ) -> Result<(), ModelKeyVaultError> {
         let path = self
-            .key_path(owner, provider)
-            .ok_or_else(|| refused("the person is not a path"))?;
+            .key_path(vault_id, provider)
+            .ok_or_else(|| refused("the person is not a vault id"))?;
         self.send(
             reqwest::Method::PUT,
             format!("v1/{}/destroy/{path}", self.mount),
-            Some(json!({"versions": [version]})),
+            Some(body_of(&json!({"versions": [version]}))?),
         )
         .await
         .map(|_| ())
@@ -373,12 +395,12 @@ impl ModelKeyVault for OpenBaoModelKeys {
 
     async fn delete(
         &self,
-        owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
     ) -> Result<(), ModelKeyVaultError> {
         let path = self
-            .key_path(owner, provider)
-            .ok_or_else(|| refused("the person is not a path"))?;
+            .key_path(vault_id, provider)
+            .ok_or_else(|| refused("the person is not a vault id"))?;
         self.send(
             reqwest::Method::DELETE,
             format!("v1/{}/metadata/{path}", self.mount),
@@ -386,5 +408,19 @@ impl ModelKeyVault for OpenBaoModelKeys {
         )
         .await
         .map(|_| ())
+    }
+
+    /// KV v2 deletes a path by its name and cannot list under the orchestrator's policy, so the caller names the
+    /// providers: every one the person ever had a key of, not only today's list. A key that is not there is a
+    /// success.
+    async fn erase_person(
+        &self,
+        vault_id: &str,
+        providers: &[ProviderId],
+    ) -> Result<(), ModelKeyVaultError> {
+        for provider in providers {
+            self.delete(vault_id, provider).await?;
+        }
+        Ok(())
     }
 }

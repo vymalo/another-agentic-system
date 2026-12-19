@@ -88,7 +88,10 @@ fn issues(err: AppError) -> Vec<(String, FormRule)> {
 async fn ann_sets_her_key(r: &Rig) {
     let key = SecretMaterial::new(KEY.as_bytes()).unwrap();
     let at = Timestamp::from_second(1_790_000_000).unwrap();
-    r.keys.set(&who("ann"), "openai", &key, at).await.unwrap();
+    r.keys
+        .set(&who("ann"), "openai", &key, at, [7; 16])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -141,7 +144,10 @@ async fn a_model_the_key_does_not_list_or_a_key_that_is_gone_is_own_key_missing(
         .await
         .unwrap();
     let at = Timestamp::from_second(1_790_000_100).unwrap();
-    r.keys.delete(&who("ann"), "openai", at).await.unwrap();
+    r.keys
+        .delete(&who("ann"), "openai", at, [7; 16])
+        .await
+        .unwrap();
     let err = r
         .agents
         .update(&who("ann"), made.id.as_str(), &form("own/openai/gpt-5"))
@@ -180,4 +186,46 @@ async fn the_offer_of_a_person_lists_their_own_models_after_the_platforms_and_no
     let bob = r.agents.offer_for(&UserId::new("bob")).await.unwrap();
     let ids: Vec<&str> = bob.models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["m1"]);
+}
+
+#[tokio::test]
+async fn a_run_that_is_not_the_owners_on_a_kombi_with_an_own_model_is_refused_and_nothing_falls_back()
+ {
+    let r = rig(true);
+    ann_sets_her_key(&r).await;
+    let made = r
+        .agents
+        .create(&who("ann"), None, &form("own/openai/gpt-5"), draw(1))
+        .await
+        .unwrap();
+    // the model of the Kombi, as the run path reads it from the owner's row
+    let model = r
+        .agents
+        .model_of(&UserId::new("ann"), made.id.as_str())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(model, "own/openai/gpt-5");
+    // the owner's own run is fine; anyone else's is refused clearly, with no other key and no platform model
+    r.keys
+        .check_run(&model, &UserId::new("ann"), &UserId::new("ann"))
+        .unwrap();
+    let err = r
+        .keys
+        .check_run(&model, &UserId::new("bob"), &UserId::new("ann"))
+        .unwrap_err();
+    assert_eq!(err, orch_app::ModelKeyRefusal::OwnerOnly);
+    assert_eq!(err.code(), "model_key_owner_only");
+    // a Kombi on a platform model is anybody's
+    r.keys
+        .check_run("m1", &UserId::new("bob"), &UserId::new("ann"))
+        .unwrap();
+    // an id that is not the owner's agent has no model
+    assert_eq!(
+        r.agents
+            .model_of(&UserId::new("bob"), made.id.as_str())
+            .await
+            .unwrap(),
+        None
+    );
 }

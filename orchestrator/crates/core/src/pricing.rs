@@ -427,12 +427,23 @@ pub struct PricedMonth {
 ///
 /// Pure and total: it never fails and never panics, whatever the counts.
 pub fn price_month(table: Option<&PriceTable>, totals: &UsageMonthTotals) -> PricedMonth {
+    price_month_served(table, totals, &std::collections::BTreeSet::new())
+}
+
+/// As [`price_month`], and a line of an `own/` model that the gateway reports it **served on the person's own key**
+/// (`served`: the gateway's own meter, never an agent's usage event) costs nothing. A line that is merely labelled
+/// `own/...` is priced as any other.
+pub fn price_month_served(
+    table: Option<&PriceTable>,
+    totals: &UsageMonthTotals,
+    served: &std::collections::BTreeSet<String>,
+) -> PricedMonth {
     let models: Vec<PricedModel> = totals
         .models
         .iter()
         .map(|line| PricedModel {
             usage: line.clone(),
-            price: if crate::model_key::is_own_model(&line.model) {
+            price: if crate::model_key::is_served_on_own_key(&line.model, served) {
                 // the person's own key: they pay the provider, and the platform charges nothing
                 crate::model_key::own_line_price()
             } else {

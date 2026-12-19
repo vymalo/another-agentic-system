@@ -199,6 +199,7 @@ pub use pricing::{
     Currency, CurrencyError, LinePrice, MAX_PRICE_MICROS, MAX_PRICED_MODELS, MICROS_PER_UNIT,
     Micros, ModelKey, ModelPrice, PriceTable, PriceTableError, PriceTableId, PricedModel,
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
+    price_month_served,
 };
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use questions::{

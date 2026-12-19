@@ -25,6 +25,7 @@ use axum::response::{IntoResponse, Response};
 use orch_app::ModelKeyView;
 use orch_ports::{Ports, Principal, SecretMaterial};
 use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::ApiState;
 use crate::links::{no_store, to_the_end};
@@ -39,7 +40,7 @@ fn bad_request(detail: &str) -> ApiError {
     Problem::bad_request(detail).with_code("bad_request").into()
 }
 
-async fn read_json(request: Request) -> ApiResult<Vec<u8>> {
+async fn read_json(request: Request) -> ApiResult<Zeroizing<Vec<u8>>> {
     let json = request
         .headers()
         .get(CONTENT_TYPE)
@@ -55,15 +56,18 @@ async fn read_json(request: Request) -> ApiResult<Vec<u8>> {
     }
     axum::body::to_bytes(request.into_body(), MAX_BODY_BYTES)
         .await
-        .map(|bytes| bytes.to_vec())
+        .map(|bytes| Zeroizing::new(bytes.to_vec()))
         .map_err(|_| bad_request("the request is too large or could not be read"))
 }
 
 /// The body of `setMyModelKey`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct SetBody {
-    key: String,
+struct SetBody<'a> {
+    /// Borrowed from the body's buffer, which is wiped when it is dropped; a key that holds an escape is owned,
+    /// and wiped by hand below.
+    #[serde(borrow)]
+    key: std::borrow::Cow<'a, str>,
 }
 
 /// The body of `setMyModelKeyCap`.
@@ -125,11 +129,14 @@ pub(crate) async fn set<P: Ports>(
     request: Request,
 ) -> ApiResult<Response> {
     let bytes = read_json(request).await?;
-    let body: SetBody = serde_json::from_slice(&bytes)
+    let body: SetBody<'_> = serde_json::from_slice(&bytes)
         .map_err(|_| bad_request("the body is not the model key request of this route"))?;
-    // the key moves into a buffer that is wiped when it is dropped; the other copies are the body's
-    let key = SecretMaterial::new(body.key.into_bytes())
+    // the key is copied into a buffer that is wiped when it is dropped; the body's own buffer is wiped as well
+    let key = SecretMaterial::new(body.key.as_bytes())
         .map_err(|_| bad_request("the request is too large or could not be read"))?;
+    if let std::borrow::Cow::Owned(mut owned) = body.key {
+        owned.zeroize();
+    }
     drop(bytes);
     let app = Arc::clone(&state.app);
     let line =

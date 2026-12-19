@@ -430,6 +430,7 @@ impl<P: Ports> App<P> {
                 | Input::Approval { .. }
         ) && !self.is_replay_of_key(id, key.as_deref()).await?
         {
+            self.check_own_model_run(who.user(), &thread).await?;
             self.ensure_route(who.user(), &thread).await?;
         }
         // What starts or continues the agent's work for the person is the owner's act: the servers

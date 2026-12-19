@@ -22,6 +22,14 @@ fn who(name: &str) -> Principal {
     Principal::of(UserId::new(name))
 }
 
+fn ent(who: &Principal) -> [u8; 16] {
+    let mut bytes = [0_u8; 16];
+    for (slot, b) in bytes.iter_mut().zip(who.user.as_str().bytes().cycle()) {
+        *slot = b;
+    }
+    bytes
+}
+
 fn at(n: i64) -> Timestamp {
     Timestamp::from_second(1_790_000_000 + n).unwrap()
 }
@@ -37,6 +45,10 @@ struct Rig {
 }
 
 fn rig() -> Rig {
+    rig_with(|_| {})
+}
+
+fn rig_with(tune: impl FnOnce(&mut ModelKeySettings)) -> Rig {
     let store = MemoryModelKeyStore::new();
     let keys = MemoryModelKeys::new();
     keys.accept(KEY);
@@ -47,12 +59,9 @@ fn rig() -> Rig {
         .iter()
         .map(|p| ProviderId::parse(p).unwrap())
         .collect();
-    let service = ModelKeyService::new(
-        store.clone(),
-        keys.clone(),
-        keys.clone(),
-        ModelKeySettings::new(providers),
-    );
+    let mut settings = ModelKeySettings::new(providers);
+    tune(&mut settings);
+    let service = ModelKeyService::new(store.clone(), keys.clone(), keys.clone(), settings);
     Rig {
         service,
         store,
@@ -77,7 +86,7 @@ async fn a_key_is_set_checked_and_listed_with_masked_information_only() {
     let me = who("alice");
     let set = r
         .service
-        .set(&me, "openai", &secret(KEY), at(1))
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
     assert_eq!(set.state, ModelKeyStateView::Ready);
@@ -100,7 +109,7 @@ async fn no_answer_row_event_or_error_holds_the_key() {
     let me = who("alice");
     let set = r
         .service
-        .set(&me, "openai", &secret(KEY), at(1))
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
     let listed = r.service.list(&me).await.unwrap();
@@ -110,18 +119,24 @@ async fn no_answer_row_event_or_error_holds_the_key() {
     r.keys.fail_checks(Some(KeyCheckFailure::Auth));
     let refused = r
         .service
-        .set(&me, "anthropic", &secret(KEY2), at(2))
+        .set(&me, "anthropic", &secret(KEY2), at(2), ent(&me))
         .await
         .unwrap_err();
     r.keys.fail_checks(None);
     let malformed = r
         .service
-        .set(&me, "openai", &secret("has a space inside it"), at(3))
+        .set(
+            &me,
+            "openai",
+            &secret("has a space inside it"),
+            at(3),
+            ent(&me),
+        )
         .await
         .unwrap_err();
     let unknown = r
         .service
-        .set(&me, "nowhere", &secret(KEY), at(3))
+        .set(&me, "nowhere", &secret(KEY), at(3), ent(&me))
         .await
         .unwrap_err();
     let planted = format!(
@@ -143,13 +158,20 @@ async fn a_key_the_provider_refuses_is_destroyed_and_never_kept() {
         r.keys.fail_checks(Some(failure));
         let err = refusal(
             r.service
-                .set(&me, "openai", &secret(KEY), at(1))
+                .set(&me, "openai", &secret(KEY), at(1), ent(&me))
                 .await
                 .unwrap_err(),
         );
         assert_eq!(err, ModelKeyRefusal::Refused(failure), "{class}");
         assert_eq!(err.code(), "model_key_refused");
-        assert_eq!(err.class_word(), Some(class));
+        assert_eq!(
+            err.class_word(),
+            Some(if class == "unreachable" {
+                "unreachable"
+            } else {
+                "refused"
+            })
+        );
     }
     assert_eq!(
         r.keys.versions_held(),
@@ -157,7 +179,14 @@ async fn a_key_the_provider_refuses_is_destroyed_and_never_kept() {
         "the version that failed its check is destroyed"
     );
     assert!(r.store.list(&me.user).await.unwrap().is_empty());
-    assert!(r.store.events(&me.user).await.unwrap().is_empty());
+    // only the offers that failed are in the trail, and they hold nothing of the key
+    let events = r.store.events(&me.user).await.unwrap();
+    assert_eq!(events.len(), 3);
+    assert!(
+        events
+            .iter()
+            .all(|e| e.kind == ModelKeyEventKind::CheckFailed)
+    );
     assert!(!r.keys.serves(&me.user, "openai"));
 }
 
@@ -173,7 +202,7 @@ async fn a_malformed_key_or_an_unknown_provider_never_reaches_the_vault() {
     ] {
         let err = refusal(
             r.service
-                .set(&me, "openai", &secret(bad), at(1))
+                .set(&me, "openai", &secret(bad), at(1), ent(&me))
                 .await
                 .unwrap_err(),
         );
@@ -181,14 +210,14 @@ async fn a_malformed_key_or_an_unknown_provider_never_reaches_the_vault() {
     }
     let err = refusal(
         r.service
-            .set(&me, "nowhere", &secret(KEY), at(1))
+            .set(&me, "nowhere", &secret(KEY), at(1), ent(&me))
             .await
             .unwrap_err(),
     );
     assert_eq!(err, ModelKeyRefusal::Invalid { field: "provider" });
     let err = refusal(
         r.service
-            .set(&me, "OpenAI", &secret(KEY), at(1))
+            .set(&me, "OpenAI", &secret(KEY), at(1), ent(&me))
             .await
             .unwrap_err(),
     );
@@ -201,13 +230,13 @@ async fn a_replacement_that_passes_destroys_the_old_version_and_one_that_fails_k
     let r = rig();
     let me = who("alice");
     r.service
-        .set(&me, "openai", &secret(KEY), at(1))
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
     // a replacement the provider refuses: the old key still serves, the row is as it was
     r.keys.fail_checks(Some(KeyCheckFailure::Auth));
     r.service
-        .set(&me, "openai", &secret(KEY2), at(2))
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
         .await
         .unwrap_err();
     r.keys.fail_checks(None);
@@ -224,7 +253,7 @@ async fn a_replacement_that_passes_destroys_the_old_version_and_one_that_fails_k
     );
     // one that passes: the new key serves and the old version is gone
     r.service
-        .set(&me, "openai", &secret(KEY2), at(3))
+        .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
         .await
         .unwrap();
     assert_eq!(r.keys.versions_held(), 1);
@@ -237,7 +266,14 @@ async fn a_replacement_that_passes_destroys_the_old_version_and_one_that_fails_k
         .iter()
         .map(|e| e.kind)
         .collect();
-    assert_eq!(kinds, [ModelKeyEventKind::Set, ModelKeyEventKind::Replaced]);
+    assert_eq!(
+        kinds,
+        [
+            ModelKeyEventKind::Set,
+            ModelKeyEventKind::CheckFailed,
+            ModelKeyEventKind::Replaced
+        ]
+    );
 }
 
 #[tokio::test]
@@ -245,7 +281,7 @@ async fn a_run_uses_its_own_persons_key_and_no_one_elses() {
     let r = rig();
     let (alice, bob) = (who("alice"), who("bob"));
     r.service
-        .set(&alice, "openai", &secret(KEY), at(1))
+        .set(&alice, "openai", &secret(KEY), at(1), ent(&alice))
         .await
         .unwrap();
     // the person's own run goes out on the person's key
@@ -270,7 +306,13 @@ async fn a_run_uses_its_own_persons_key_and_no_one_elses() {
     // bob sets his own and uses his own
     r.keys.accept("sk-bob-key-0123456789");
     r.service
-        .set(&bob, "openai", &secret("sk-bob-key-0123456789"), at(2))
+        .set(
+            &bob,
+            "openai",
+            &secret("sk-bob-key-0123456789"),
+            at(2),
+            ent(&bob),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -288,7 +330,7 @@ async fn the_list_and_every_change_are_the_owners_alone() {
     let r = rig();
     let (alice, bob) = (who("alice"), who("bob"));
     r.service
-        .set(&alice, "openai", &secret(KEY), at(1))
+        .set(&alice, "openai", &secret(KEY), at(1), ent(&alice))
         .await
         .unwrap();
     assert_eq!(
@@ -296,7 +338,10 @@ async fn the_list_and_every_change_are_the_owners_alone() {
         ModelKeyStateView::None
     );
     // bob's delete of "his" openai key touches nothing of alice's
-    r.service.delete(&bob, "openai", at(2)).await.unwrap();
+    r.service
+        .delete(&bob, "openai", at(2), ent(&bob))
+        .await
+        .unwrap();
     assert_eq!(
         line(&r.service.list(&alice).await.unwrap(), "openai").state,
         ModelKeyStateView::Ready
@@ -321,7 +366,7 @@ async fn a_cap_stops_a_run_and_no_cap_stops_nothing() {
     let r = rig();
     let me = who("alice");
     r.service
-        .set(&me, "openai", &secret(KEY), at(1))
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
     // with no cap, nothing stops a heavy day
@@ -338,13 +383,19 @@ async fn a_cap_stops_a_run_and_no_cap_stops_nothing() {
         .unwrap();
     assert_eq!(view.daily_cap_tokens, Some(100));
     assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(100));
-    // 60 tokens, then 60 more (the day is at its cap after that), then no more
+    // the day never goes past the cap: 60 passes, another 60 would make 120 and is refused whole, 40 fills it
     r.keys.call(&me.user, "own/openai/gpt-5", 60).unwrap();
-    r.keys.call(&me.user, "own/openai/gpt-5", 60).unwrap();
+    assert_eq!(
+        r.keys.call(&me.user, "own/openai/gpt-5", 60),
+        Err(OwnCallRefusal::CapReached)
+    );
+    assert!(r.keys.spent_of(&me.user, "openai") <= 100);
+    r.keys.call(&me.user, "own/openai/gpt-5", 40).unwrap();
     assert_eq!(
         r.keys.call(&me.user, "own/openai/gpt-5", 1),
         Err(OwnCallRefusal::CapReached)
     );
+    assert!(r.keys.spent_of(&me.user, "openai") <= 100);
     // a person clears the cap, and runs go on
     let view = r.service.set_cap(&me, "openai", None, at(3)).await.unwrap();
     assert_eq!(view.daily_cap_tokens, None);
@@ -372,7 +423,7 @@ async fn a_cap_is_a_positive_count_and_survives_a_replacement() {
     let r = rig();
     let me = who("alice");
     r.service
-        .set(&me, "openai", &secret(KEY), at(1))
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
     for bad in [Some(0), Some(u64::MAX)] {
@@ -394,7 +445,7 @@ async fn a_cap_is_a_positive_count_and_survives_a_replacement() {
         .await
         .unwrap();
     r.service
-        .set(&me, "openai", &secret(KEY2), at(3))
+        .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
         .await
         .unwrap();
     assert_eq!(
@@ -409,10 +460,13 @@ async fn a_delete_takes_the_key_from_the_vault_the_gateway_and_the_list_and_is_i
     let r = rig();
     let me = who("alice");
     r.service
-        .set(&me, "openai", &secret(KEY), at(1))
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
-    r.service.delete(&me, "openai", at(2)).await.unwrap();
+    r.service
+        .delete(&me, "openai", at(2), ent(&me))
+        .await
+        .unwrap();
     assert_eq!(r.keys.versions_held(), 0);
     assert!(!r.keys.serves(&me.user, "openai"));
     assert_eq!(
@@ -424,8 +478,14 @@ async fn a_delete_takes_the_key_from_the_vault_the_gateway_and_the_list_and_is_i
         ModelKeyStateView::None
     );
     // deleting again, or a key that was never set, is a success and adds nothing to the trail
-    r.service.delete(&me, "openai", at(3)).await.unwrap();
-    r.service.delete(&me, "mistral", at(3)).await.unwrap();
+    r.service
+        .delete(&me, "openai", at(3), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .delete(&me, "mistral", at(3), ent(&me))
+        .await
+        .unwrap();
     let kinds: Vec<_> = r
         .store
         .events(&me.user)
@@ -445,7 +505,7 @@ async fn a_vault_or_gateway_that_is_down_is_unavailable_and_changes_nothing() {
     assert_eq!(
         refusal(
             r.service
-                .set(&me, "openai", &secret(KEY), at(1))
+                .set(&me, "openai", &secret(KEY), at(1), ent(&me))
                 .await
                 .unwrap_err()
         ),
@@ -456,7 +516,7 @@ async fn a_vault_or_gateway_that_is_down_is_unavailable_and_changes_nothing() {
     assert_eq!(
         refusal(
             r.service
-                .set(&me, "openai", &secret(KEY), at(1))
+                .set(&me, "openai", &secret(KEY), at(1), ent(&me))
                 .await
                 .unwrap_err()
         ),
@@ -470,12 +530,17 @@ async fn a_vault_or_gateway_that_is_down_is_unavailable_and_changes_nothing() {
     );
     assert!(r.store.list(&me.user).await.unwrap().is_empty());
     r.service
-        .set(&me, "openai", &secret(KEY), at(2))
+        .set(&me, "openai", &secret(KEY), at(2), ent(&me))
         .await
         .unwrap();
     r.keys.set_vault_down(true);
     assert_eq!(
-        refusal(r.service.delete(&me, "openai", at(3)).await.unwrap_err()),
+        refusal(
+            r.service
+                .delete(&me, "openai", at(3), ent(&me))
+                .await
+                .unwrap_err()
+        ),
         ModelKeyRefusal::Unavailable
     );
     assert_eq!(
@@ -509,7 +574,7 @@ async fn own_models_are_the_ids_of_the_ready_keys_of_the_person() {
     let r = rig();
     let (alice, bob) = (who("alice"), who("bob"));
     r.service
-        .set(&alice, "openai", &secret(KEY), at(1))
+        .set(&alice, "openai", &secret(KEY), at(1), ent(&alice))
         .await
         .unwrap();
     let mut own = r.service.own_models(&alice.user).await.unwrap();
@@ -554,4 +619,402 @@ async fn own_models_are_the_ids_of_the_ready_keys_of_the_person() {
         line(&r.service.list(&alice).await.unwrap(), "openai").state,
         ModelKeyStateView::Refused
     );
+}
+
+// ---- the security review: a mislabelled line, erase, rate limit, vault path, concurrency, rollback ----------
+
+fn usage_line(model: &str) -> orch_core::ModelTokens {
+    orch_core::ModelTokens {
+        provider: Some("openai".into()),
+        model: model.into(),
+        tokens: orch_core::TokenCounts {
+            input_tokens: 600,
+            output_tokens: 400,
+            total_tokens: 1_000,
+            ..orch_core::TokenCounts::default()
+        },
+    }
+}
+
+fn month_of(lines: Vec<orch_core::ModelTokens>) -> orch_core::UsageMonthTotals {
+    orch_core::UsageMonthTotals::new("2026-10".parse().unwrap(), 1, lines, Vec::new(), Vec::new())
+}
+
+#[tokio::test]
+async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_the_gateway_did_not_use()
+ {
+    let r = rig();
+    let me = who("alice");
+    let lie = month_of(vec![usage_line("own/openai/gpt-5")]);
+    // no key at all: nothing is served on a key, the line is a platform line and counts
+    let served = r.service.served_models(&me.user).await.unwrap();
+    assert!(served.is_empty());
+    let priced = orch_core::price_month_served(None, &lie, &served);
+    assert!(matches!(
+        priced.models[0].price,
+        orch_core::LinePrice::Unpriced(_)
+    ));
+    assert_eq!(orch_core::platform_tokens(&lie, &served), 1_000);
+    // a ready key, and the gateway served nothing on it: the same
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let served = r.service.served_models(&me.user).await.unwrap();
+    assert!(served.is_empty());
+    assert_eq!(orch_core::platform_tokens(&lie, &served), 1_000);
+    // the gateway served the call on the person's key: that line, and only that one, is free
+    r.keys.call(&me.user, "own/openai/gpt-5", 1_000).unwrap();
+    let served = r.service.served_models(&me.user).await.unwrap();
+    assert_eq!(orch_core::platform_tokens(&lie, &served), 0);
+    let mixed = month_of(vec![
+        usage_line("own/openai/gpt-5"),
+        usage_line("own/openai/gpt-5-mini"),
+    ]);
+    assert_eq!(orch_core::platform_tokens(&mixed, &served), 1_000);
+    // another person's served call is not alice's fact
+    let bob = who("bob");
+    assert!(r.service.served_models(&bob.user).await.unwrap().is_empty());
+    // a key the provider has since refused serves nothing, whatever the gateway once served
+    r.store
+        .set_state(
+            &me.user,
+            &ProviderId::parse("openai").unwrap(),
+            orch_core::ModelKeyState::Refused,
+        )
+        .await
+        .unwrap();
+    assert!(r.service.served_models(&me.user).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_erase_leaves_nothing_in_the_vault_the_gateway_the_rows_or_the_trail() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set(&me, "anthropic", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set_cap(&me, "openai", Some(10), at(3))
+        .await
+        .unwrap();
+    let vault_id = r
+        .store
+        .vault_id(&me.user, "ffffffffffffffffffffffffffffffff")
+        .await
+        .unwrap();
+    assert!(r.keys.holds_anything_of(&vault_id));
+    // the deployment dropped a provider since: a service with a shorter list still erases it
+    let shorter = ModelKeyService::new(
+        r.store.clone(),
+        r.keys.clone(),
+        r.keys.clone(),
+        ModelKeySettings::new(
+            ["mistral"]
+                .iter()
+                .map(|p| ProviderId::parse(p).unwrap())
+                .collect(),
+        ),
+    );
+    shorter.erase_person(&me.user, ent(&me)).await.unwrap();
+    assert!(!r.keys.holds_anything_of(&vault_id));
+    assert_eq!(r.keys.versions_held(), 0);
+    assert!(!r.keys.serves(&me.user, "openai") && !r.keys.serves(&me.user, "anthropic"));
+    assert!(r.store.list(&me.user).await.unwrap().is_empty());
+    assert!(r.store.events(&me.user).await.unwrap().is_empty());
+    // even the vault id is gone: the next one offered is taken
+    assert_eq!(
+        r.store
+            .vault_id(&me.user, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee")
+            .await
+            .unwrap(),
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    );
+    // erasing again changes nothing, and nobody else's keys were touched
+    shorter.erase_person(&me.user, ent(&me)).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_erase_does_not_touch_another_persons_keys() {
+    let r = rig();
+    let (alice, bob) = (who("alice"), who("bob"));
+    r.service
+        .set(&alice, "openai", &secret(KEY), at(1), ent(&alice))
+        .await
+        .unwrap();
+    r.keys.accept("sk-bob-key-0123456789");
+    r.service
+        .set(
+            &bob,
+            "openai",
+            &secret("sk-bob-key-0123456789"),
+            at(1),
+            ent(&bob),
+        )
+        .await
+        .unwrap();
+    r.service
+        .erase_person(&alice.user, ent(&alice))
+        .await
+        .unwrap();
+    assert_eq!(
+        r.keys.call(&bob.user, "own/openai/gpt-5", 1).unwrap(),
+        "sk-bob-key-0123456789"
+    );
+    assert_eq!(r.keys.versions_held(), 1);
+}
+
+#[tokio::test]
+async fn the_vault_knows_a_person_by_an_opaque_id_that_survives_an_owner_move() {
+    let r = rig();
+    let me = who("alice@example.org");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = r
+        .store
+        .vault_id(&me.user, "ffffffffffffffffffffffffffffffff")
+        .await
+        .unwrap();
+    assert_eq!(vault_id.len(), 32);
+    assert!(!vault_id.contains("alice") && !vault_id.contains('@'));
+    // the operator's owner move: the person's key becomes their `sub`
+    let moved = who("sub-0123");
+    r.store.move_owner(&me.user, &moved.user);
+    let openai = ProviderId::parse("openai").unwrap();
+    let row = r.store.get(&moved.user, &openai).await.unwrap().unwrap();
+    assert_eq!(
+        r.store
+            .vault_id(&moved.user, "ffffffffffffffffffffffffffffffff")
+            .await
+            .unwrap(),
+        vault_id
+    );
+    // the gateway is told the new owner of the same stored key, and serves it: the key is still usable
+    use orch_ports::ModelKeyGateway;
+    r.keys
+        .check(&moved.user, &vault_id, &openai, row.version)
+        .await
+        .unwrap();
+    assert_eq!(
+        r.keys.call(&moved.user, "own/openai/gpt-5", 1).unwrap(),
+        KEY
+    );
+    // and the person can still delete and erase it under the new owner
+    r.service
+        .delete(&moved, "openai", at(2), ent(&moved))
+        .await
+        .unwrap();
+    assert!(!r.keys.holds_anything_of(&vault_id));
+    r.service
+        .set(&moved, "openai", &secret(KEY2), at(3), ent(&moved))
+        .await
+        .unwrap();
+    r.service
+        .erase_person(&moved.user, ent(&moved))
+        .await
+        .unwrap();
+    assert!(!r.keys.holds_anything_of(&vault_id));
+}
+
+#[tokio::test]
+async fn a_person_may_offer_ten_keys_an_hour_and_a_refused_one_counts() {
+    let r = rig_with(|s| s.offers_per_hour = 3);
+    let me = who("alice");
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    for n in 1..=3 {
+        refusal(
+            r.service
+                .set(&me, "openai", &secret(KEY), at(n), ent(&me))
+                .await
+                .unwrap_err(),
+        );
+    }
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(4), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    let ModelKeyRefusal::RateLimited { retry_after_secs } = err else {
+        panic!("not limited: {err:?}");
+    };
+    assert!(
+        (3_590..=3_600).contains(&retry_after_secs),
+        "{retry_after_secs}"
+    );
+    assert_eq!(err.code(), "model_key_rate_limited");
+    // nothing reached the vault while limited
+    let writes = r.keys.writes();
+    refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(5), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(r.keys.writes(), writes);
+    // another person is not limited by alice, and an hour later alice may offer again
+    let bob = who("bob");
+    r.keys.fail_checks(None);
+    r.service
+        .set(&bob, "openai", &secret(KEY), at(5), ent(&bob))
+        .await
+        .unwrap();
+    r.service
+        .set(&me, "openai", &secret(KEY), at(3_700), ent(&me))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_refused_key_says_refused_and_never_why() {
+    let r = rig();
+    let me = who("alice");
+    for failure in [KeyCheckFailure::Auth, KeyCheckFailure::Quota] {
+        r.keys.fail_checks(Some(failure));
+        let err = refusal(
+            r.service
+                .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+                .await
+                .unwrap_err(),
+        );
+        assert_eq!(err.class_word(), Some("refused"));
+    }
+    r.keys.fail_checks(Some(KeyCheckFailure::Unreachable));
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err.class_word(), Some("unreachable"));
+}
+
+#[tokio::test]
+async fn a_set_and_a_delete_of_one_person_run_one_at_a_time() {
+    let r = rig_with(|s| s.lock_wait = std::time::Duration::from_millis(50));
+    let me = who("alice");
+    let held = r
+        .store
+        .lock(&me.user, std::time::Duration::from_millis(50))
+        .await
+        .unwrap();
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Busy);
+    let err = refusal(
+        r.service
+            .delete(&me, "openai", at(1), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Busy);
+    assert_eq!(
+        r.keys.writes(),
+        0,
+        "a call that waited in vain wrote nothing"
+    );
+    // another person is not held
+    let bob = who("bob");
+    r.service
+        .set(&bob, "openai", &secret(KEY), at(1), ent(&bob))
+        .await
+        .unwrap();
+    drop(held);
+    r.service
+        .set(&me, "openai", &secret(KEY), at(2), ent(&me))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_store_that_fails_after_the_check_destroys_the_version_and_puts_the_gateway_back() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.store.set_put_fails(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    r.store.set_put_fails(false);
+    // only the first key is left, and it is the one that serves
+    assert_eq!(r.keys.versions_held(), 1);
+    assert_eq!(r.keys.call(&me.user, "own/openai/gpt-5", 1).unwrap(), KEY);
+}
+
+#[tokio::test]
+async fn a_destroy_is_retried_and_one_that_cannot_be_done_is_recorded_for_the_cleanup() {
+    let r = rig();
+    let me = who("alice");
+    // two failures and then success: the retry cleans up
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    r.keys.fail_destroys(2);
+    refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(r.keys.versions_held(), 0);
+    // a vault that stays down: the version is left, and the person's trail says so, with no key in it
+    r.keys.fail_destroys(100);
+    refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(r.keys.versions_held(), 1);
+    let kinds: Vec<_> = r
+        .store
+        .events(&me.user)
+        .await
+        .unwrap()
+        .iter()
+        .map(|e| e.kind)
+        .collect();
+    assert!(
+        kinds.contains(&ModelKeyEventKind::CleanupFailed),
+        "{kinds:?}"
+    );
+    assert!(!format!("{:?}", r.store.events(&me.user).await.unwrap()).contains("SENTINEL"));
+}
+
+#[tokio::test]
+async fn a_delete_tells_the_gateway_to_forget_even_when_the_row_is_gone() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    // the row is lost (a restore of an older backup), the gateway still serves and the vault still holds the key
+    r.store
+        .delete(&me.user, &ProviderId::parse("openai").unwrap())
+        .await
+        .unwrap();
+    assert!(r.keys.serves(&me.user, "openai"));
+    r.service
+        .delete(&me, "openai", at(2), ent(&me))
+        .await
+        .unwrap();
+    assert!(!r.keys.serves(&me.user, "openai"));
+    assert_eq!(r.keys.versions_held(), 0);
 }

@@ -15,7 +15,7 @@
 -- `model_key_events` is the trail the person sees beside the key: set, replaced, refused, deleted and
 -- cap_changed, with the time. It outlives a deleted key and goes with the account.
 --
--- Additive: two new tables, no change to a row of another one. Never edit an applied migration; add a new one.
+-- Additive: three new tables, no change to a row of another one. Never edit an applied migration; add a new one.
 
 CREATE TABLE model_keys (
     owner            text        NOT NULL CHECK (owner <> ''),
@@ -33,8 +33,16 @@ CREATE TABLE model_key_events (
     id       bigserial   PRIMARY KEY,
     owner    text        NOT NULL CHECK (owner <> ''),
     provider text        NOT NULL CHECK (provider ~ '^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$'),
-    kind     text        NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed')),
+    kind     text        NOT NULL CHECK (kind IN ('set', 'replaced', 'refused', 'deleted', 'cap_changed', 'check_failed', 'cleanup_failed')),
     at       timestamptz NOT NULL
+);
+
+-- `model_key_people` names a person to the vault by an opaque id made once and random, so that the person's own id
+-- (an e-mail address, or a `sub` that `orch_owner_move()` changes) is never in a vault path or its audit log. The
+-- column is named `owner`, so the owner move carries the row and the id stays the same.
+CREATE TABLE model_key_people (
+    owner    text NOT NULL PRIMARY KEY CHECK (owner <> ''),
+    vault_id text NOT NULL UNIQUE CHECK (vault_id ~ '^[0-9a-f]{32}$')
 );
 
 CREATE INDEX model_key_events_owner ON model_key_events (owner, id);

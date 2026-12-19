@@ -1840,7 +1840,9 @@ macro_rules! model_key_store_conformance {
             a_change_reaches_the_owners_row_alone
             a_delete_is_the_owners_alone_and_the_trail_stays
             the_trail_is_the_owners_and_oldest_first
-            an_erase_removes_the_owners_rows_and_trail_alone);
+            an_erase_removes_the_owners_rows_and_trail_alone
+            a_vault_id_is_made_once_and_is_the_owners_alone
+            an_erase_forgets_the_vault_id the_lock_is_one_at_a_time_per_person);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(

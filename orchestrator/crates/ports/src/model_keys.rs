@@ -15,8 +15,10 @@
 //!
 //! Every method of the store names the owner: another person's row is never reached.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
+use std::time::Duration;
 
 use orch_core::{BoxError, Classify, ErrorClass, ModelKeyState, ProviderId, Timestamp, UserId};
 
@@ -65,6 +67,11 @@ pub enum ModelKeyEventKind {
     Deleted,
     /// The person set, changed or cleared the daily cap.
     CapChanged,
+    /// A key was offered and did not pass its check (the key was not kept). The count of these in the last hour
+    /// is what limits how often a person may offer a key.
+    CheckFailed,
+    /// A version of a key could not be destroyed after a failed set; an operator's sweep finishes it.
+    CleanupFailed,
 }
 
 impl ModelKeyEventKind {
@@ -76,6 +83,8 @@ impl ModelKeyEventKind {
             ModelKeyEventKind::Refused => "refused",
             ModelKeyEventKind::Deleted => "deleted",
             ModelKeyEventKind::CapChanged => "cap_changed",
+            ModelKeyEventKind::CheckFailed => "check_failed",
+            ModelKeyEventKind::CleanupFailed => "cleanup_failed",
         }
     }
 
@@ -87,6 +96,8 @@ impl ModelKeyEventKind {
             "refused" => ModelKeyEventKind::Refused,
             "deleted" => ModelKeyEventKind::Deleted,
             "cap_changed" => ModelKeyEventKind::CapChanged,
+            "check_failed" => ModelKeyEventKind::CheckFailed,
+            "cleanup_failed" => ModelKeyEventKind::CleanupFailed,
             _ => return None,
         })
     }
@@ -107,6 +118,9 @@ pub struct ModelKeyEvent {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ModelKeyStoreError {
+    /// The person's other set or delete held the lock for the whole wait.
+    #[error("the person's other model key change holds the lock")]
+    Busy,
     /// The store could not be reached, or failed in a way that may pass.
     #[error("the model key store is unavailable")]
     Unavailable {
@@ -142,6 +156,7 @@ impl ModelKeyStoreError {
 impl Classify for ModelKeyStoreError {
     fn class(&self) -> ErrorClass {
         match self {
+            ModelKeyStoreError::Busy => ErrorClass::Conflict,
             ModelKeyStoreError::Unavailable { .. } => ErrorClass::Transient,
             ModelKeyStoreError::Internal { .. } => ErrorClass::Internal,
         }
@@ -150,6 +165,32 @@ impl Classify for ModelKeyStoreError {
 
 /// The rows of people's own model keys, and the trail of each. Every method names the owner.
 pub trait ModelKeyStore: Send + Sync + 'static {
+    /// What holds the person's lock. Dropping it frees the lock.
+    type Lock: Send + 'static;
+
+    /// Takes the lock of `owner`, waiting at most `wait`: one set or delete of a person's keys at a time, across
+    /// replicas where the store is shared.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::Busy`] when it was not free within `wait`, and the store's failures.
+    fn lock(
+        &self,
+        owner: &UserId,
+        wait: Duration,
+    ) -> impl Future<Output = Result<Self::Lock, ModelKeyStoreError>> + Send;
+
+    /// The opaque id the vault knows the person by: the owner's id is never in a vault path. It is made once,
+    /// from `candidate` (random, 32 lower-case hex digits), kept with the person (it moves with the owner when
+    /// the owner's key changes) and answered again on every later call, whatever candidate is offered.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn vault_id(
+        &self,
+        owner: &UserId,
+        candidate: &str,
+    ) -> impl Future<Output = Result<String, ModelKeyStoreError>> + Send;
+
     /// Keeps `row` as the owner's key of its provider: a new row, or the replacement of the one there. The
     /// replacement keeps the cap the person set (the row's `daily_cap_tokens` is not used) and the time of
     /// the last use.
@@ -243,7 +284,7 @@ pub trait ModelKeyStore: Send + Sync + 'static {
         owner: &UserId,
     ) -> impl Future<Output = Result<Vec<ModelKeyEvent>, ModelKeyStoreError>> + Send;
 
-    /// Removes every row and every line of the trail of the owner (the account is erased).
+    /// Removes every row, every line of the trail and the vault id of the owner (the account is erased).
     ///
     /// # Errors
     /// The store's failures.
@@ -283,7 +324,7 @@ pub trait ModelKeyVault: Send + Sync + 'static {
     /// [`ModelKeyVaultError`], which holds no part of the key.
     fn write(
         &self,
-        owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
         key: &SecretMaterial,
     ) -> impl Future<Output = Result<u64, ModelKeyVaultError>> + Send;
@@ -294,7 +335,7 @@ pub trait ModelKeyVault: Send + Sync + 'static {
     /// [`ModelKeyVaultError`].
     fn destroy(
         &self,
-        owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
         version: u64,
     ) -> impl Future<Output = Result<(), ModelKeyVaultError>> + Send;
@@ -305,8 +346,20 @@ pub trait ModelKeyVault: Send + Sync + 'static {
     /// [`ModelKeyVaultError`].
     fn delete(
         &self,
-        owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
+    ) -> impl Future<Output = Result<(), ModelKeyVaultError>> + Send;
+
+    /// Deletes everything of one person: the key of each of `providers`, every version and the metadata. The caller
+    /// passes every provider the person ever had a key of (the rows and the trail), not only today's list.
+    /// Idempotent.
+    ///
+    /// # Errors
+    /// [`ModelKeyVaultError`].
+    fn erase_person(
+        &self,
+        vault_id: &str,
+        providers: &[ProviderId],
     ) -> impl Future<Output = Result<(), ModelKeyVaultError>> + Send;
 }
 
@@ -356,7 +409,7 @@ impl Classify for ModelKeyGatewayError {
 /// The model gateway, as the orchestrator speaks to it. The gateway reads the key from the vault and calls the
 /// provider with it; this port carries no key.
 pub trait ModelKeyGateway: Send + Sync + 'static {
-    /// Reads `version` of the owner's key of `provider` from the vault, lists the provider's models with it
+    /// Reads `version` of the key of `provider` at the person's `vault_id` from the vault, lists the provider's models with it
     /// and, when it passes, serves that version from then on. Answers the models' ids at the provider.
     ///
     /// # Errors
@@ -364,6 +417,7 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
     fn check(
         &self,
         owner: &UserId,
+        vault_id: &str,
         provider: &ProviderId,
         version: u64,
     ) -> impl Future<Output = Result<Vec<String>, ModelKeyGatewayError>> + Send;
@@ -377,6 +431,16 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
         owner: &UserId,
         provider: &ProviderId,
     ) -> impl Future<Output = Result<(), ModelKeyGatewayError>> + Send;
+
+    /// The `own/` model ids the gateway **served on the person's key** since the month began: its own meter, the one
+    /// fact that may price a line at zero. An agent's own usage events say nothing here.
+    ///
+    /// # Errors
+    /// [`ModelKeyGatewayError::Unavailable`].
+    fn served(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<BTreeSet<String>, ModelKeyGatewayError>> + Send;
 
     /// Tells the gateway the daily cap of the key (`None`: no cap), which it enforces on every call.
     ///
