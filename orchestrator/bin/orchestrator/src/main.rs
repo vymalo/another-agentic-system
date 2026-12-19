@@ -9,6 +9,7 @@ mod boot;
 mod cloud_agents;
 mod config;
 mod credentials;
+#[cfg(feature = "surface-webhook-github-apps")]
 mod github_apps;
 mod limits;
 mod links;

@@ -8,7 +8,7 @@
 
 ## A private chat, from a client
 
-A client that wants a chat that ends when the person says so (the app's Private chat) needs no new call. It creates the thread with `vymalo.temporary` set, shows no list row for it (the server lists none either), and calls `deleteThread` when the person starts a new chat. The delete erases the thread and its files at once ([ADR 0043](../../architecture/09-architecture-decisions.md)); the day-long sweep is only the backstop if the client never gets to call it. Files uploaded in the chat go with the thread. The server hides a temporary thread from every listing, so a client has nothing to filter.
+A client that wants a chat that ends when the person says so (the app's Private chat) needs no new call. It creates the thread with `vymalo.temporary` set and shows no list row for it, as the server lists none either. It calls `deleteThread` when the person starts a new chat. The delete erases the thread and its files at once ([ADR 0043](../../architecture/09-architecture-decisions.md)). The day-long sweep is only the backstop for a client that never gets to call it. Files uploaded in the chat go with the thread. The server hides a temporary thread from every listing, so a client has nothing to filter.
 
 ## Not promised
 

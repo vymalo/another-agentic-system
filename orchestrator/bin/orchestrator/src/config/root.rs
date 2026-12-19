@@ -109,6 +109,7 @@ pub struct Config {
     pub webhook_github: Option<GithubConfig>,
     /// `webhooks.githubApps` (ADR 0136): the App webhook route and the Kombi an event is for. `None` without the
     /// section (it has no variable).
+    #[cfg(feature = "surface-webhook-github-apps")]
     pub github_apps: Option<crate::github_apps::GithubAppsSettings>,
     /// `AUTH_DEV_USER`: an identity for requests without `X-Auth-Request-Email`. Dev only, and only
     /// with `auth.mode: proxy_header`.
@@ -389,8 +390,9 @@ impl fmt::Debug for Config {
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
             .field("marketplace", &self.marketplace)
-            .field("provisioner", &self.provisioner)
-            .field("github_apps", &self.github_apps);
+            .field("provisioner", &self.provisioner);
+        #[cfg(feature = "surface-webhook-github-apps")]
+        debug.field("github_apps", &self.github_apps);
         #[cfg(feature = "agent-local")]
         debug.field("agent_local_concurrency", &self.agent_local_concurrency);
         #[cfg(feature = "registry-platform")]
@@ -922,6 +924,7 @@ impl Config {
             cloud_agents: resolved.cloud_agents,
             marketplace: resolved.marketplace,
             provisioner: resolved.provisioner,
+            #[cfg(feature = "surface-webhook-github-apps")]
             github_apps: resolved.github_apps,
             #[cfg(feature = "provisioner-dac-plane")]
             dac_plane_provisioner: resolved.dac_plane_provisioner,

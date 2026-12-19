@@ -91,6 +91,7 @@ pub(super) struct Resolved {
     /// `provisioner`, read as the file said it (it has no variable).
     pub(super) provisioner: Option<ProvisionerSettings>,
     /// `webhooks.githubApps` (ADR 0136), read as the file said it (it has no variable).
+    #[cfg(feature = "surface-webhook-github-apps")]
     pub(super) github_apps: Option<crate::github_apps::GithubAppsSettings>,
     #[cfg(feature = "provisioner-dac-plane")]
     pub(super) dac_plane_provisioner: Option<crate::provisioner_dac_plane::Settings>,

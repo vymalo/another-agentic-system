@@ -1704,6 +1704,7 @@ fn project(
             .map_err(document)?,
         marketplace: valid.config.marketplace.clone(),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
+        #[cfg(feature = "surface-webhook-github-apps")]
         github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),
         #[cfg(feature = "provisioner-dac-plane")]
         dac_plane_provisioner: crate::provisioner_dac_plane::Settings::from_file(valid)?,

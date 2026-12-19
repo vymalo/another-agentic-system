@@ -8,4 +8,4 @@
 
 The request: [request and usage](request.md).
 
-`ChatModel::transcribe(&TranscribeRequest)` asks the same endpoint for the words of a recording: one signed `POST {base}/audio/transcriptions` with a `multipart/form-data` body (`model`, `response_format=json` and the WAV as `file`), the answer's `text`. It carries the person's envelope and binding and maps every status as a question does. It is billed by the gateway for each call, and nothing here retries.
+`ChatModel::transcribe(&TranscribeRequest)` asks the same endpoint for the words of a recording and returns the answer's `text`. It sends one signed `POST {base}/audio/transcriptions` with a `multipart/form-data` body: `model`, `response_format=json` and the WAV as `file`. It carries the person's envelope and binding and maps every status as a question does. It is billed by the gateway for each call, and nothing here retries.

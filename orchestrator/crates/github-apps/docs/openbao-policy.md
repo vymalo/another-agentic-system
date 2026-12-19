@@ -13,4 +13,4 @@ path "secret/data/github-apps/+/webhook" {
 
 ## Why only the webhook path
 
-The platform writes the webhook secret alone at `github-apps/<app id>/webhook` and the App's private key and client secret at `github-apps/<app id>/key` (ADR 0136; the platform records the webhook path as the App's `secretPath`). This policy grants the first path and not the second, so the orchestrator cannot read a private key. The registry holds the same line in code: it accepts a recorded path only if it is `<secretsPath>/<app>/webhook`, and refuses the key path and every other path before any secret is read.
+The platform writes the webhook secret alone at `github-apps/<app id>/webhook`. It writes the App's private key and client secret at `github-apps/<app id>/key` (ADR 0136), and records the webhook path as the App's `secretPath`. This policy grants the first path and not the second, so the orchestrator cannot read a private key. The registry holds the same line in code. It accepts a recorded path only if it is `<secretsPath>/<app>/webhook`, and refuses the key path and every other path before it reads any secret.
