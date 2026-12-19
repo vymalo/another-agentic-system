@@ -200,7 +200,7 @@ pub async fn a_claim_advances_the_schedule_and_a_stale_claim_changes_nothing<S: 
         let me = owner();
         let s = schedule(&me, "chat", Some(at(10)));
         store.insert_schedule(&s).await.unwrap();
-        let claimed = store
+        let (claimed, _) = store
             .claim_schedule(&s.id, at(10), Some(at(100)), at(15))
             .await
             .unwrap()
@@ -276,7 +276,7 @@ pub async fn a_claim_with_no_next_spends_the_schedule<S: ScheduleStore>(store: S
         let me = owner();
         let s = schedule(&me, "chat", Some(at(10)));
         store.insert_schedule(&s).await.unwrap();
-        let spent = store
+        let (spent, _) = store
             .claim_schedule(&s.id, at(10), None, at(11))
             .await
             .unwrap()
@@ -419,7 +419,7 @@ pub async fn the_credential_reads_back<S: ScheduleStore>(store: S) {
         let back = store.get_schedule(&me, &keyed.id).await.unwrap().unwrap();
         assert_eq!(back.credential, ScheduleCredential::ApiKey(key_id));
         assert!(back.roles.is_empty());
-        let claimed = store
+        let (claimed, _) = store
             .claim_schedule(&keyed.id, at(60), Some(at(120)), at(61))
             .await
             .unwrap()
@@ -801,7 +801,7 @@ pub async fn a_refusal_of_the_moment_is_recorded_and_a_claim_leaves_it<S: Schedu
                 .await
                 .unwrap()
         );
-        let claimed = store
+        let (claimed, _) = store
             .claim_schedule(&s.id, at(10), Some(at(100)), at(13))
             .await
             .unwrap()
@@ -837,7 +837,7 @@ pub async fn a_claimed_firing_is_in_flight_until_it_ends<S: ScheduleStore>(store
             .record_refusal(&s.id, FiringRefusal::Allowance, at(9))
             .await
             .unwrap();
-        store
+        let (_, first) = store
             .claim_schedule(&s.id, at(10), Some(at(100)), at(11))
             .await
             .unwrap()
@@ -845,12 +845,12 @@ pub async fn a_claimed_firing_is_in_flight_until_it_ends<S: ScheduleStore>(store
         assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 1);
         assert_eq!(store.firings_in_flight(&other, at(12)).await.unwrap(), 0);
         // a firing that failed keeps the refusal
-        assert!(store.end_firing(&s.id, false).await.unwrap());
+        assert!(store.end_firing(&s.id, &first, false).await.unwrap());
         assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 0);
         let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
         assert!(got.last_refusal.is_some());
         // the mark of a worker that never ends it runs out
-        store
+        let (_, second) = store
             .claim_schedule(&s.id, at(100), Some(at(200)), at(101))
             .await
             .unwrap()
@@ -859,11 +859,45 @@ pub async fn a_claimed_firing_is_in_flight_until_it_ends<S: ScheduleStore>(store
         let expired = at(101 + FIRING_LEASE.as_secs() + 1);
         assert_eq!(store.firings_in_flight(&me, expired).await.unwrap(), 0);
         // a firing that succeeded clears the refusal
-        assert!(store.end_firing(&s.id, true).await.unwrap());
+        assert!(store.end_firing(&s.id, &second, true).await.unwrap());
         let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
         assert_eq!(got.last_refusal, None);
         let unknown = ScheduleId::from_entropy([8; 16]);
-        assert!(!store.end_firing(&unknown, true).await.unwrap());
+        assert!(!store.end_firing(&unknown, &second, true).await.unwrap());
+    })
+    .await;
+}
+
+/// Overlapping firings of one schedule (a claim and an import, or two imports) each hold their own mark: the first
+/// to end clears only its own, and the erase's count stays above zero until the last one ends.
+pub async fn overlapping_firings_of_one_schedule_hold_their_own_marks<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let s = schedule(&me, "chat", Some(at(10)));
+        store.insert_schedule(&s).await.unwrap();
+        let (_, claim) = store
+            .claim_schedule(&s.id, at(10), Some(at(100)), at(11))
+            .await
+            .unwrap()
+            .unwrap();
+        let import = store.begin_firing(&s.id, at(12)).await.unwrap().unwrap();
+        let another = store.begin_firing(&s.id, at(13)).await.unwrap().unwrap();
+        assert!(claim != import && import != another);
+        assert_eq!(store.firings_in_flight(&me, at(14)).await.unwrap(), 3);
+        assert!(store.end_firing(&s.id, &import, true).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(14)).await.unwrap(), 2);
+        // ending one twice changes nothing more
+        store.end_firing(&s.id, &import, true).await.unwrap();
+        assert_eq!(store.firings_in_flight(&me, at(14)).await.unwrap(), 2);
+        assert!(store.end_firing(&s.id, &claim, false).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(14)).await.unwrap(), 1);
+        assert!(store.end_firing(&s.id, &another, true).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(14)).await.unwrap(), 0);
+        // a deleted schedule leaves no mark behind
+        let held = store.begin_firing(&s.id, at(20)).await.unwrap();
+        assert!(held.is_some());
+        assert!(store.delete_schedule(&me, &s.id).await.unwrap());
+        assert_eq!(store.firings_in_flight(&me, at(21)).await.unwrap(), 0);
     })
     .await;
 }
@@ -908,27 +942,33 @@ pub async fn a_firing_with_no_claim_is_in_flight_until_it_ends<S: ScheduleStore>
         let me = owner();
         let s = schedule(&me, "chat", Some(at(10)));
         store.insert_schedule(&s).await.unwrap();
-        assert!(store.begin_firing(&s.id, at(11)).await.unwrap());
+        let mark = store.begin_firing(&s.id, at(11)).await.unwrap().unwrap();
         assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 1);
         // the schedule's own time is not touched
         let got = store.get_schedule(&me, &s.id).await.unwrap().unwrap();
         assert_eq!((got.next_due, got.last_fired), (Some(at(10)), None));
-        assert!(store.end_firing(&s.id, true).await.unwrap());
+        assert!(store.end_firing(&s.id, &mark, true).await.unwrap());
         assert_eq!(store.firings_in_flight(&me, at(12)).await.unwrap(), 0);
         // the mark of a worker that never ends it runs out
-        assert!(store.begin_firing(&s.id, at(20)).await.unwrap());
+        let lapsing = store.begin_firing(&s.id, at(20)).await.unwrap().unwrap();
         let expired = at(20 + FIRING_LEASE.as_secs() + 1);
         assert_eq!(store.firings_in_flight(&me, expired).await.unwrap(), 0);
         // a stopped or unknown schedule is not marked: the firing must not be written
-        store.end_firing(&s.id, true).await.unwrap();
+        store.end_firing(&s.id, &lapsing, true).await.unwrap();
         store
             .stop_schedule(&s.id, StoppedReason::PersonErased, at(21))
             .await
             .unwrap();
-        assert!(!store.begin_firing(&s.id, at(22)).await.unwrap());
+        assert!(store.begin_firing(&s.id, at(22)).await.unwrap().is_none());
         assert_eq!(store.firings_in_flight(&me, at(22)).await.unwrap(), 0);
         let unknown = ScheduleId::from_entropy([9; 16]);
-        assert!(!store.begin_firing(&unknown, at(22)).await.unwrap());
+        assert!(
+            store
+                .begin_firing(&unknown, at(22))
+                .await
+                .unwrap()
+                .is_none()
+        );
     })
     .await;
 }

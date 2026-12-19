@@ -217,6 +217,16 @@ describe("how a schedule is told", () => {
     );
     expect(stale?.reason).toContain("key that made it follows your roles");
     expect(stale?.advice).toContain("Sign in");
+    expect(stale?.reason).toContain("has not seen you signed in lately");
+    const named = noticeOf(
+      schedule({ lastRefusal: "roles_stale", credential: { kind: "person" } }),
+      168,
+    );
+    expect(named?.reason).toContain("has not seen you signed in for 7 days");
+    expect(
+      noticeOf(schedule({ lastRefusal: "roles_stale", credential: { kind: "person" } }), 36)
+        ?.reason,
+    ).toContain("for 36 hours");
     expect(noticeOf(schedule({ lastRefusal: "allowance" }))).toMatchObject({ tone: "skipped" });
     // a refusal older than the last firing was answered by it
     expect(

@@ -24,7 +24,7 @@ The thread marks a scheduled message with a **Scheduled** badge, read from `meta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../../web/e2e/__screens__/desktop-dark-schedules-stopped-and-held.png">
-  <img src="../../../web/e2e/__screens__/desktop-light-schedules-stopped-and-held.png" alt="The My schedules page with three notes: a schedule Held because the account is paused, one Held because the app has not seen the person signed in lately, and one Stopped because its API key was revoked, each with what the person can do." width="720">
+  <img src="../../../web/e2e/__screens__/desktop-light-schedules-stopped-and-held.png" alt="The My schedules page with three notes: a schedule Held because the account is paused, one Held because the app has not seen the person signed in for a while, and one Stopped because its API key was revoked, each with what the person can do." width="720">
 </picture>
 
 *Two held schedules and a stopped one with its reason.*

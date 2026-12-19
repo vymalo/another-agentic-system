@@ -11,6 +11,7 @@ import { useAgents } from "@/features/agents/hooks/use-agents";
 import { SCHEDULES_LABEL } from "@/features/session/components/account-menu";
 import { openSignIn } from "@/lib/api/session";
 import type { ApiAgent, ApiCreateSchedule } from "@/lib/api/types";
+import { useFollowLimit } from "../hooks/use-follow-limit";
 import { useSchedules } from "../hooks/use-schedules";
 import { type FormOutcome, ScheduleForm } from "./schedule-form";
 import { ScheduleRow } from "./schedule-row";
@@ -26,6 +27,7 @@ export function SchedulesPage() {
   const [agent, setAgent] = useState("");
   const view = useSchedules(agent);
   const agents = useAgents(true);
+  const followHours = useFollowLimit();
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const { state } = view;
@@ -147,6 +149,7 @@ export function SchedulesPage() {
                     schedule={schedule}
                     agentName={nameOf(schedule.agent)}
                     actions={view}
+                    followHours={followHours}
                   />
                 ))}
               </ul>

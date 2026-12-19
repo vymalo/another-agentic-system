@@ -413,13 +413,13 @@ impl<P: Ports> App<P> {
                     continue;
                 }
             }
-            let claimed = match self
+            let (claimed, firing_id) = match self
                 .ports()
                 .store()
                 .claim_schedule(&schedule.id, armed, next, now)
                 .await
             {
-                Ok(Some(s)) => s,
+                Ok(Some(claim)) => claim,
                 // another worker fired it, the person deleted it, or it was stopped meanwhile
                 Ok(None) => continue,
                 Err(e) => {
@@ -434,7 +434,7 @@ impl<P: Ports> App<P> {
             if let Err(e) = self
                 .ports()
                 .store()
-                .end_firing(&claimed.id, outcome.is_ok())
+                .end_firing(&claimed.id, &firing_id, outcome.is_ok())
                 .await
             {
                 tracing::warn!(schedule = %claimed.id, error = %report(&e), "the end of a firing could not be noted");
@@ -1065,14 +1065,14 @@ impl<P: Ports> App<P> {
                 // This path has no claim, so the in-flight mark is set here, before the thread write: the erase of
                 // an account stops the schedules and then waits for the marks. A schedule stopped since it was read
                 // is not marked: nothing is written for it.
-                match self
+                let mark = match self
                     .ports()
                     .store()
                     .begin_firing(&schedule.id, self.ports().clock().now())
                     .await
                 {
-                    Ok(true) => {}
-                    Ok(false) => continue,
+                    Ok(Some(mark)) => mark,
+                    Ok(None) => continue,
                     Err(e) => {
                         tracing::warn!(
                             schedule = %schedule.id,
@@ -1081,13 +1081,13 @@ impl<P: Ports> App<P> {
                         );
                         continue;
                     }
-                }
+                };
                 let told = self.tell_firing(schedule, firing, &who).await;
                 // the mark ends whatever the outcome; a store that fails leaves it to run out (the lease)
                 if let Err(e) = self
                     .ports()
                     .store()
-                    .end_firing(&schedule.id, matches!(told, Ok(true)))
+                    .end_firing(&schedule.id, &mark, matches!(told, Ok(true)))
                     .await
                 {
                     tracing::warn!(schedule = %schedule.id, error = %report(&e), "the end of a firing could not be noted");

@@ -9,7 +9,7 @@ Part of the [roadmap](../ROADMAP.md).
 | Signed prompts | ports, a statement builder, a test signer; no signing app (ADR 0087) | sys#294 |
 | Agent-team | built on mocks: log kinds and bindings (#994), owner gate (#1025), idle state (#1093), idle push and gate (#1101, #1142, `core/tests/gate.rs`), preset editor (#987), turn header names the member (#1110), replay fix (#1108); examples `dev/team-e2e.sh`, `team-lead-e2e.sh` (#1091, #1112); no live hand-off | [sys#377](https://github.com/vymalo/another-agentic-system/issues/377) |
 | Push notifications | N1 to N4, notifications from the log with the `idle` kind (#1063, #1142, `app/tests/notify_from_log.rs`), web client (#1065), `dev/notify-e2e.sh` (#1092); no real device | [sys#384](https://github.com/vymalo/another-agentic-system/issues/384) |
-| Attachments; memory | server half, no web control; core types and rules only | sys#335 |
+| Attachments; memory | server half; the web uploads a file for a `file` question (answer ids only); no composer control, no message that names a file (needs an ADR); memory: core types and rules only | sys#335 |
 | Orchestrator embedded, on SQLite | store and a killed app resuming, in CI; local agents and targets unfinished (E5) | sys#382 (closed 2026-12-15) |
 | SQL adapters keep rules in the database | P0, P1 merged 2026-11-27 (ADR 0107) | ANR-1149 |
 
