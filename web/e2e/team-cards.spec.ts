@@ -82,18 +82,19 @@ test("an edit sends the person's note and the card says it was edited", async ({
   await expect(handoff(page).locator('[data-slot="handoff-note"]')).toHaveText("only the parser");
 });
 
-test("a redirect to a stranger is refused in words, and to a member it goes", async ({
+test("a redirect is picked from the team's members, and goes to the one picked", async ({
   page,
 }, info) => {
   const person = await aPerson(page, info);
   const { threadId } = await teamThread(person, { members: ["lead", "a", "b", "reviewer"] });
   await page.goto(`/threads/${threadId}`);
   await handoff(page).getByRole("button", { name: "Redirect" }).click();
-  const names = handoff(page).getByLabel("Send it to these members instead");
-  await names.fill("stranger");
-  await handoff(page).getByRole("button", { name: "Redirect" }).click();
-  await expect(handoff(page).getByRole("alert")).toContainText("members of the team");
-  await names.fill("reviewer");
+  const picker = handoff(page).getByRole("group", { name: "Send it to these members instead" });
+  // a stranger cannot be picked, and neither can the member that handed off
+  await expect(picker.getByRole("checkbox", { name: /@stranger/ })).toHaveCount(0);
+  await expect(picker.getByRole("checkbox", { name: /@lead/ })).toHaveCount(0);
+  await expect(handoff(page).getByRole("button", { name: "Redirect" })).toBeDisabled();
+  await picker.getByRole("checkbox", { name: /@reviewer/ }).check();
   await handoff(page).getByRole("button", { name: "Redirect" }).click();
   await expect(handoff(page).locator('[data-slot="handoff-outcome"]')).toHaveText(
     "You sent the hand-off to @reviewer instead",

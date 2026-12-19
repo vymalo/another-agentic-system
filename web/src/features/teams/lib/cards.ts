@@ -14,6 +14,7 @@ import type { ApiActor } from "@/lib/api/types";
 
 export const ACTIVITY_HANDOFF = "vymalo.handoff";
 export const ACTIVITY_CHECKPOINT = "vymalo.checkpoint";
+export const ACTIVITY_TEAM = "vymalo.team";
 
 /** The states a hand-off card says; `pending` is the only one that waits. */
 export const HANDOFF_STATES = [
@@ -61,6 +62,12 @@ export type CheckpointCard = {
   at?: string;
   actor?: ApiActor;
 };
+
+/** One member of the team's list (`vymalo.team`): the name, its agent and the preset's `role` (untrusted text). */
+export type TeamMember = { name: string; agent: string; role: string };
+
+/** `vymalo.team`, the thread's latest list of members (docs/api/team-frame-v1.md). */
+export type TeamCard = { lead?: string; members: TeamMember[]; at?: string };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -132,6 +139,26 @@ export function parseCheckpoint(v: unknown): CheckpointCard | null {
     ...(at ? { at } : {}),
     ...(actor ? { actor } : {}),
   };
+}
+
+/** The longest `role` kept: the orchestrator bounds it to 280 characters. */
+const MAX_ROLE = 280;
+
+/** `vymalo.team`; a payload with no member list, or a member with no name or agent, is nothing. */
+export function parseTeam(v: unknown): TeamCard | null {
+  if (!isRecord(v) || !Array.isArray(v.members) || v.members.length > 64) return null;
+  const members: TeamMember[] = [];
+  for (const m of v.members) {
+    if (!isRecord(m)) return null;
+    const n = name(m.name);
+    const agent = name(m.agent);
+    if (n === undefined || agent === undefined) return null;
+    const role = str(m.role) ?? "";
+    members.push({ name: n, agent, role: role.length <= MAX_ROLE ? role : "" });
+  }
+  const lead = name(v.lead);
+  const at = when(v.at);
+  return { ...(lead ? { lead } : {}), members, ...(at ? { at } : {}) };
 }
 
 /**

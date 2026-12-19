@@ -32,11 +32,14 @@ import { type ShareSource, sharedFileHref } from "@/features/sharing/lib/sharing
 import {
   ACTIVITY_CHECKPOINT,
   ACTIVITY_HANDOFF,
+  ACTIVITY_TEAM,
   type CheckpointCard,
   type HandoffCard,
   newestHandoff,
   parseCheckpoint,
   parseHandoff,
+  parseTeam,
+  type TeamCard,
 } from "@/features/teams/lib/cards";
 import type { SentTiers } from "@/features/tier/lib/sent";
 import { parseTier, TIER_KEY, TIER_PROP, type Tier } from "@/features/tier/lib/tier";
@@ -269,6 +272,8 @@ export type ThreadSnapshot = {
    */
   handoffs: ReadonlyMap<string, HandoffCard>;
   checkpoints: ReadonlyMap<string, CheckpointCard>;
+  /** A team thread's latest list of members (`vymalo.team`, replaced each time it is said); null before it is said. */
+  team: TeamCard | null;
   /** The `vymalo.sessionStart` cards of a person's starts, by request, with the newest state. */
   sessionStarts: ReadonlyMap<string, SessionStartCard>;
   /** On a child thread: its own state, `session-self` (never drawn in the transcript). */
@@ -490,6 +495,7 @@ const NO_CARDS = {
   self: null,
   handoffs: NO_HANDOFFS,
   checkpoints: NO_CHECKPOINTS,
+  team: null,
 };
 
 /** The subagent of a session: `sub-session-<seq>` at its opening, `sub-session-<seq>-<seq of a report>` after one. */
@@ -540,6 +546,7 @@ export class ThreadAgent extends AbstractAgent {
     self: null,
     handoffs: NO_HANDOFFS,
     checkpoints: NO_CHECKPOINTS,
+    team: null,
   };
   /** The team cards this stream (or page) said at least once: the first sight of one is its home, where it is drawn. */
   private readonly teamSeen = new Set<string>();
@@ -962,6 +969,12 @@ export class ThreadAgent extends AbstractAgent {
       if (card.state === "starting") this.runHomes.add(id);
       const home = this.runHomes.has(id);
       return { event: this.marked(event, id, home), quiet: !home };
+    }
+    if (type === ACTIVITY_TEAM) {
+      // the member list feeds the redirect picker and draws nothing of its own
+      const team = parseTeam(event.content);
+      if (team) this.patch({ team });
+      return { event, quiet: true };
     }
     if (type === ACTIVITY_HANDOFF || type === ACTIVITY_CHECKPOINT)
       return this.foldTeamCard(event, type, id);
@@ -1479,6 +1492,7 @@ export class ThreadAgent extends AbstractAgent {
     )
       this.patch({ handoffs });
     if (checkpoints.size !== this.snapshot.checkpoints.size) this.patch({ checkpoints });
+    if (!this.snapshot.team && older.team) this.patch({ team: older.team });
     if (sessionStarts.size !== this.snapshot.sessionStarts.size) this.patch({ sessionStarts });
   }
 

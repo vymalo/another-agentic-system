@@ -7,6 +7,7 @@ import {
   newestHandoff,
   parseCheckpoint,
   parseHandoff,
+  parseTeam,
   secondsLeft,
 } from "./cards";
 
@@ -172,5 +173,43 @@ describe("the words of a refusal", () => {
     expect(answerFailure(404, undefined).message).toMatch(/not yours/);
     expect(answerFailure(500, undefined, "boom").message).toBe("boom");
     expect(answerFailure(500, undefined).message).toMatch(/not sent/);
+  });
+});
+
+describe("parseTeam", () => {
+  it("reads the members, the lead and the time", () => {
+    expect(
+      parseTeam({
+        lead: "lead",
+        members: [{ name: "lead", agent: "a", role: "plans" }],
+        at: "2026-12-19T10:00:00Z",
+      }),
+    ).toEqual({
+      lead: "lead",
+      members: [{ name: "lead", agent: "a", role: "plans" }],
+      at: "2026-12-19T10:00:00Z",
+    });
+  });
+
+  it("drops a role that is too long and takes a missing one as empty", () => {
+    const card = parseTeam({
+      members: [
+        { name: "a", agent: "x", role: "r".repeat(281) },
+        { name: "b", agent: "x" },
+      ],
+    });
+    expect(card?.members.map((m) => m.role)).toEqual(["", ""]);
+  });
+
+  it.each([
+    null,
+    "x",
+    {},
+    { members: "a" },
+    { members: [null] },
+    { members: [{ name: "a" }] },
+    { members: [{ agent: "x" }] },
+  ])("is nothing for a bad shape %j", (bad) => {
+    expect(parseTeam(bad)).toBeNull();
   });
 });

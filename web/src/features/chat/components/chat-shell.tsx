@@ -531,6 +531,7 @@ function Chat({ threadId }: { threadId: string | null }) {
       sessionStarts: snapshot.sessionStarts,
       handoffs: snapshot.handoffs,
       checkpoints: snapshot.checkpoints,
+      team: snapshot.team,
       // only the owner answers a hand-off or a checkpoint; a reader of a shared thread sees them inert
       mayAnswer,
       self: snapshot.self,
@@ -551,6 +552,7 @@ function Chat({ threadId }: { threadId: string | null }) {
       snapshot.sessionStarts,
       snapshot.handoffs,
       snapshot.checkpoints,
+      snapshot.team,
       mayAnswer,
       snapshot.self,
       fillComposer,
