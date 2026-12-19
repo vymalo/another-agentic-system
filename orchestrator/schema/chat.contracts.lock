@@ -2852,6 +2852,1071 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "11f0a5957602fc20c17b96a41d2b45cf04db1f27ee1ed7273e851a8c21a5f8e9": {
+      "closure": {
+        "enums": [
+          {
+            "name": "ArchivedFilter",
+            "variants": [
+              "exclude",
+              "only",
+              "include"
+            ]
+          },
+          {
+            "name": "BranchesFilter",
+            "variants": [
+              "include"
+            ]
+          },
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "SearchField",
+            "variants": [
+              "title",
+              "description",
+              "message"
+            ]
+          },
+          {
+            "name": "SearchRole",
+            "variants": [
+              "person",
+              "agent"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "at",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "field",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "SearchField"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "SearchRole"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "snippet",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "SearchSnippet"
+                }
+              }
+            ],
+            "name": "SearchHit"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "terms",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "SearchQuery"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "cutEnd",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "cutStart",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "matches",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "SnippetMatch"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "text",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "SearchSnippet"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ArchivedFilter"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "branches",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "BranchesFilter"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "cursor",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "limit",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "q",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "SearchThreadsRequest"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "end",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "start",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "SnippetMatch"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "hits",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "SearchHit"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "messageHits",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "rank",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "thread",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Thread"
+                }
+              }
+            ],
+            "name": "ThreadHit"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "next",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "query",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "SearchQuery"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "results",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadHit"
+                }
+              }
+            ],
+            "name": "ThreadSearchPage"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.searchThreads",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "SearchThreadsRequest"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "searchThreads",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "ThreadSearchPage"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
     "123a71c605a47183697ecdb90819bb0cf6a58d6ec41262c99431624291e5bf07": {
       "closure": {
         "enums": [
@@ -8426,6 +9491,753 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "38f7a1cb57f1da78140a45ca4921df060e434b37c98f8d36ec2cbb511defba1b": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.listHookThreads",
+      "kind": "sequence",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "limit",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          },
+          {
+            "name": "before",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "listHookThreads",
+        "return_type": {
+          "arity": "list",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
     "396495b7370268597132225a389e21333a744eba27cd19fa105cb24efdad6c5c": {
       "closure": {
         "enums": [
@@ -12485,6 +14297,743 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "479ba15e08ed4105a34041c5be5fb6f5e4dcbb74d6fb8c30ea32b3f8df06a2db": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.openMainThread",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "agentId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "openMainThread",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
     "4844fcd4502f9c2e917b96f4f499a44c6d0886ffe6664c0a30f7fc34574076a0": {
       "closure": {
         "enums": [],
@@ -14845,6 +17394,802 @@
           "ident_args": [],
           "int_args": [],
           "name": "UserToolAuthorization"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
+    "5392de58ea665b26e4ab656ec81d5d75eaa0303b22c239bc091d2a8eafd1276a": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nested",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "place",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              }
+            ],
+            "name": "ThreadArrangement"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.arrangeThread",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "threadId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "ThreadArrangement"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "arrangeThread",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
         }
       },
       "transport": "rpc",
@@ -21893,6 +25238,887 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "8cd8ba9d27bae559c6e5639fecd92e23f8382a007f1399d3c4d355bdde104143": {
+      "closure": {
+        "enums": [
+          {
+            "name": "AccessTier",
+            "variants": [
+              "plan",
+              "edits",
+              "auto",
+              "bypass"
+            ]
+          },
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "after",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "locale",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "messageId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "replace",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "text",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tier",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AccessTier"
+                }
+              }
+            ],
+            "name": "ForkRequest"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.forkThread",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "threadId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "ForkRequest"
+            }
+          },
+          {
+            "name": "promptUserSignature",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "forkThread",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
     "8e50f81d52e1443c9ef0476725f3d430274d3ca581e4b5de175e1e7f66e957e6": {
       "closure": {
         "enums": [],
@@ -24319,6 +28545,743 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "9cafa9f84de730defa2c687a8f981bf8ce0869ececb81d5a6f79b73fa919e413": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.getThread",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "threadId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "getThread",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
     "9d42fd557fcd00ab4a6bd77d6276d2a58312832b681bc15d9a3cc5dac1108b12": {
       "closure": {
         "enums": [],
@@ -25012,6 +29975,802 @@
       },
       "transport": "rpc",
       "verb": "query"
+    },
+    "a5b9bc8c4334dd6b6aacbbe64e9bb44dad8c93c33f323f774a55c186bbc8dfce": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadPatch"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.patchThread",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "threadId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "ThreadPatch"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "patchThread",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
     },
     "a64d95df198fa37b0da0587eb4a3c7e826eb20f8ae64f32fdcbe9d9ddddb6a6c": {
       "closure": {
@@ -28122,6 +33881,804 @@
       },
       "transport": "rpc",
       "verb": "mutation"
+    },
+    "d0f6d797de6f9815873512a24feed7d31a2f07209b2f95ac06f99dd7cdb42651": {
+      "closure": {
+        "enums": [
+          {
+            "name": "ArchivedFilter",
+            "variants": [
+              "exclude",
+              "only",
+              "include"
+            ]
+          },
+          {
+            "name": "BranchesFilter",
+            "variants": [
+              "include"
+            ]
+          },
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ChildSessionState",
+            "variants": [
+              "working",
+              "idle",
+              "closed"
+            ]
+          },
+          {
+            "name": "ClientKind",
+            "variants": [
+              "phone",
+              "desktop",
+              "web",
+              "agent"
+            ]
+          },
+          {
+            "name": "EffectiveVisibility",
+            "variants": [
+              "private",
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ForkKind",
+            "variants": [
+              "fork",
+              "edit"
+            ]
+          },
+          {
+            "name": "HookEvent",
+            "variants": [
+              "issue",
+              "pull_request",
+              "comment"
+            ]
+          },
+          {
+            "name": "ListOrder",
+            "variants": [
+              "recent",
+              "rail"
+            ]
+          },
+          {
+            "name": "ReasoningEffort",
+            "variants": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closeAsked",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "closing",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "keepOpen",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "session",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildSessionState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ChildOf"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ForkedFrom"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookEvent"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "repository",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HookOrigin"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agent",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "RosterMember"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "members",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "RosterMember"
+                }
+              }
+            ],
+            "name": "TeamRoster"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "archived",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "childOf",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ChildOf"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "clientKind",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ClientKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "forkedFrom",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ForkedFrom"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "hook",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HookOrigin"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "main",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nestedUnder",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "owner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "pinned",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "reasoningEffort",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ReasoningEffort"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "share",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadShare"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "team",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamRoster"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "temporary",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "tools",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "Thread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "effective",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "EffectiveVisibility"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "url",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "ThreadShare"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.listThreads",
+      "kind": "sequence",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "limit",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          },
+          {
+            "name": "before",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "branches",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "BranchesFilter"
+            }
+          },
+          {
+            "name": "order",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "ListOrder"
+            }
+          },
+          {
+            "name": "archived",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "ArchivedFilter"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "listThreads",
+        "return_type": {
+          "arity": "list",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "Thread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
     },
     "d47e1149786fbd2b23e45bf6ef274d36a497c5d5f7142069605500dd5a3658fc": {
       "closure": {
@@ -33314,13 +39871,13 @@
       }
     },
     {
-      "client_contract": "38c5ce0fdcfcb550d50c44cd3e1fe7c55cd7486062ff5376ab16773091ba6774",
+      "client_contract": "1be1ee03d44c1c9ed5673b6db258f83eb3ff8a74e0cddde2690c4cacf989c636",
       "locked_at": "2026-12-19",
       "note": "recorded by tests/contract_lock.rs",
       "ops": {
         "procedure.addTeamMember": "04c682379e6bb3034e9edeb134a74c7883f63bae1ab4f51a0ffedc52ec48fdff",
         "procedure.answerApproval": "98971594a7b1967c760fd4c840f74434627225e56b4161cbfaf2871bd2a6717e",
-        "procedure.arrangeThread": "eb3b8c07aa2a500dd413556727d162c1f94dff890fe33aae6274233578683c71",
+        "procedure.arrangeThread": "5392de58ea665b26e4ab656ec81d5d75eaa0303b22c239bc091d2a8eafd1276a",
         "procedure.assignProfile": "ce7e86ba3ddc015c6425baf5ced6a7e2c80a359c9855df676a4616a68d2b11b3",
         "procedure.authorizeUserToolServer": "52e7ef1dd8cb2d0be0c9d9d58842736e73603682a7d03b7ac5f56c41f66ba82e",
         "procedure.blockPerson": "fb1334bb8ceacf215c0665c2212e248c3c55d1d7aecc1bfb6b318a77413d874b",
@@ -33356,7 +39913,7 @@
         "procedure.deleteUserToolServer": "87fe7c9bbaf20d1d36df7cf3514090a49fe4b5ea3afb6b3a1f3b4b6f95e99dfd",
         "procedure.editMyMemory": "dcbb5903dd0cb1669ee9c7c5f4a632643580c6ebbc218b4a806cbb9c2e0ea5cb",
         "procedure.exportThread": "5c4d99f7b0d9e46c0af6236b542ddd5be1785536297e922b101cad4028190a3b",
-        "procedure.forkThread": "91bbabe79346e729d16ca6ebe77ae006d10c19a7f13d1be5823cf4908d1d8721",
+        "procedure.forkThread": "8cd8ba9d27bae559c6e5639fecd92e23f8382a007f1399d3c4d355bdde104143",
         "procedure.getAgentCapabilities": "3b0b314a1086ecb769cc1a395a6946f2251126ad91bc8baf98791a85d59a0724",
         "procedure.getCloudAgentOffer": "8716d94df8a1148380f43ac5d415932f35eddf92c933e420060555b763b11f22",
         "procedure.getConfig": "f1a8a95aae4a59be77a2c81e3cdc1b905dc532787b2cce8cf3e788361aef7836",
@@ -33373,7 +39930,7 @@
         "procedure.getSharedThreadHistory": "e3684ab9ffc7947bc42b44f1a565abf8147c12f53f0d620f727ae4475693886c",
         "procedure.getSkillMarketplaceItem": "d47e1149786fbd2b23e45bf6ef274d36a497c5d5f7142069605500dd5a3658fc",
         "procedure.getTeam": "f70a31fa0da62b24c693673f50f997088dfcc46cff3c1d3bbb4dce027cd4c2af",
-        "procedure.getThread": "7a6c0ba6adb8cf3a7fb5156a8fffb432383580b88d9b57d8099862f2ff00d900",
+        "procedure.getThread": "9cafa9f84de730defa2c687a8f981bf8ce0869ececb81d5a6f79b73fa919e413",
         "procedure.getThreadHistory": "6f97955b12ac70cbb8e0d7207c40d3855d64f63d194976063d6c719a0236c467",
         "procedure.getThreadNotifications": "667e5526a9046825ebe599fa4dea9f05b2c275b27e985f7894c28653fef54442",
         "procedure.importThread": "4bb7a43d0146a9cfbcaa25242cb72d83e2b5165b6c73ada00faeaceaee95776d",
@@ -33381,6 +39938,7 @@
         "procedure.listBlocks": "6ec256e690db0ce2251af0b051994c0bf5f1561a7e65b1c85948cad0eec6d21b",
         "procedure.listBranches": "6aa6a0bfdb92a8aaa8c0bf4537d6894bf5db7538513f1f42ba310f71934212df",
         "procedure.listComments": "53f0d1a955052931d9e24413a090ff85e4d7b0ddf5510b72b4e05110ac617563",
+        "procedure.listHookThreads": "38f7a1cb57f1da78140a45ca4921df060e434b37c98f8d36ec2cbb511defba1b",
         "procedure.listInvitations": "e2f331696e66be8d5b3e68996ef7629ec38798aa4bb0840ef4213e657e0faf03",
         "procedure.listMyApiKeys": "905da83f5e16d9173f18f2e4ff32cac39735792069e7bf5ece358ece8695a364",
         "procedure.listMyCloudAgents": "77664d3846216664dee279e093d15c7f1f5d1b66f77d29d94ed8726571ca7f95",
@@ -33396,11 +39954,11 @@
         "procedure.listSkillMarketplace": "c7b6a5ab137c64bd686d62d18b1fa572dbfa3445e7e342bd85821e4a97d16183",
         "procedure.listTeams": "228ce2a7df545bbc29eb838c8ed91585343c0ed84b607b8e9ed9f84af0c806ea",
         "procedure.listThreadArtifacts": "9845da3df101b53b8d1af3c1617578496cef9c5ba2f4face15dc0bf6d6f27dd3",
-        "procedure.listThreads": "84e6aff726e54b54eadbe6e1b337aeed47a1341a69c9802907af02ae96012a42",
+        "procedure.listThreads": "d0f6d797de6f9815873512a24feed7d31a2f07209b2f95ac06f99dd7cdb42651",
         "procedure.listToolServers": "bd2b45cb794aca4335507a115c4d5bdd1a74863fe35c7e799e8a7aba92ade708",
         "procedure.listUserToolServers": "5c0ed6f768830a9a34c3d6a5b0642d2c89394d9aee5ec12a5f34ed63a1eff823",
-        "procedure.openMainThread": "0d364b61c9ba4ce680d4e9b87c7e6af34ab4070c4f8d3ed6feb1d8273139e8c4",
-        "procedure.patchThread": "9b08c071cad5329d658b685c2c8d16eb6f70a9275081df5915c853f3dd663528",
+        "procedure.openMainThread": "479ba15e08ed4105a34041c5be5fb6f5e4dcbb74d6fb8c30ea32b3f8df06a2db",
+        "procedure.patchThread": "a5b9bc8c4334dd6b6aacbbe64e9bb44dad8c93c33f323f774a55c186bbc8dfce",
         "procedure.pinMessage": "a956c6a0dc5ac4f3f34e9c99672e5c2b3223b104cd47bfbd9ed745b1110d18d6",
         "procedure.putMyMemorySettings": "4774198efbedf51f9eb3dfd497f39e31b3b8dd2b44593a7c9ed249f0583047ed",
         "procedure.putNotificationSettings": "396495b7370268597132225a389e21333a744eba27cd19fa105cb24efdad6c5c",
@@ -33420,7 +39978,7 @@
         "procedure.revokeInvitation": "7f656fc06061aea9e1a849c802ab111df571784b6da8d7b2188d542f0619debe",
         "procedure.rotateThreadShare": "1e373e2de6a09e4207f4e497cd1dc2091c9d9c2246a5d66ff103e886d213f7f5",
         "procedure.runAgent": "4212212401e190be9cab1f6749cb372fed3e2c5156d7b457547c27396945687c",
-        "procedure.searchThreads": "25c32053c6312989ce8d6a82f46e30e4b8d428a8a3746e3daab97acea15f32e5",
+        "procedure.searchThreads": "11f0a5957602fc20c17b96a41d2b45cf04db1f27ee1ed7273e851a8c21a5f8e9",
         "procedure.sendTestPush": "16eae44b50992e2bf069b7257ce049fa03b092c353b1209fd297a677c84904e8",
         "procedure.setMyModelKey": "35d91fc425e0388320411e0cea6cfb4125b68c67d418a58438df8784453d3cbd",
         "procedure.setMyModelKeyCap": "9d42fd557fcd00ab4a6bd77d6276d2a58312832b681bc15d9a3cc5dac1108b12",
