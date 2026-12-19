@@ -30,8 +30,8 @@
 //! writes once.
 
 use orch_core::{
-    AgentTarget, Input, Origin, ThreadId, UserId, WatchKey, is_commit_hash, quote_untrusted,
-    repo_key,
+    AgentTarget, HookEvent, HookOrigin, Input, Origin, ThreadId, UserId, WatchKey, is_commit_hash,
+    quote_untrusted, repo_key,
 };
 use orch_ports::{Decision, GithubEvent, GithubTarget, Ports, ThreadStore};
 use sha2::{Digest, Sha256};
@@ -98,6 +98,14 @@ impl<P: Ports> App<P> {
             origin: Origin::default(),
             key: Some(key.clone()),
             team,
+            // a run an App delivery started is always a hook thread, whatever the repository name looked like
+            hook: Some(HookOrigin {
+                repository: safe_repository(&event.repository)
+                    .unwrap_or("unknown")
+                    .to_owned(),
+                number: event.number.and_then(|n| i64::try_from(n).ok()),
+                event: HookEvent::of_github_event(&event.event),
+            }),
             ..Inbound::default()
         };
         match self.create_thread_as(&owner, id, req, inbound).await? {

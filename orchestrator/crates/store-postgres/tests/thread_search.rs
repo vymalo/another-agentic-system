@@ -64,6 +64,7 @@ fn new_thread(n: u128, title: &str) -> NewThreadRecord {
         now: t0(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 

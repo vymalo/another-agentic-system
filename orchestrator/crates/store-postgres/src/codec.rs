@@ -20,7 +20,7 @@ macro_rules! thread_cols {
     () => {
         "id, owner, title, description, agent_id, release, state, job, version, last_seq, \
          created_at, updated_at, forked_from, forked_at, fork_kind, visibility, share_nonce, \
-         shared_at, pinned_at, archived_at, rail_parent, rail_rank, child_of, child_session, temporary, main"
+         shared_at, pinned_at, archived_at, rail_parent, rail_rank, child_of, child_session, temporary, main, hook_origin"
     };
 }
 
@@ -140,10 +140,21 @@ pub(crate) fn thread_from_row(row: &PgRow) -> Result<ThreadRecord, StoreError> {
         rail_rank: get(row, "rail_rank")?,
         temporary: get(row, "temporary")?,
         main: get(row, "main")?,
+        hook: hook_from(get::<Option<String>>(row, "hook_origin")?)?,
         last_seq: get(row, "last_seq")?,
         created_at: get_ts(row, "created_at")?,
         updated_at: get_ts(row, "updated_at")?,
     })
+}
+
+/// The `hook_origin` of a thread row: none for a thread no webhook started; a text that is not an origin is a
+/// corrupt row, never a thread that is listed as an ordinary one.
+fn hook_from(text: Option<String>) -> Result<Option<orch_core::HookOrigin>, StoreError> {
+    text.map(|t| {
+        orch_core::HookOrigin::from_text(&t)
+            .ok_or_else(|| StoreError::corrupt("a thread row has a hook_origin that is not one"))
+    })
+    .transpose()
 }
 
 /// The share a thread row holds (ADR 0040): none while it is private, and for a shared thread the

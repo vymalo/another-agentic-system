@@ -89,6 +89,7 @@ fn record(n: u128, owner: &str, child_of: Option<u128>) -> ThreadRecord {
         updated_at: "2026-11-18T10:00:00Z".parse().unwrap(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 

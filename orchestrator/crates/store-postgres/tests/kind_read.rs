@@ -199,6 +199,7 @@ async fn a_long_thread_costs_its_messages_and_not_its_log() {
                 now: t0(),
                 temporary: false,
                 main: false,
+                hook: None,
             },
             Commit {
                 new_state: ThreadState::Done,

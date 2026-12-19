@@ -163,6 +163,7 @@ async fn thread_watching(
                 now: at,
                 temporary: false,
                 main: false,
+                hook: None,
             },
             Commit {
                 new_state: state,

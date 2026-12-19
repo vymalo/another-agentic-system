@@ -220,6 +220,7 @@ fn record(share: Option<ThreadShare>) -> ThreadRecord {
         updated_at: Timestamp::from_second(1_790_000_000).unwrap(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 

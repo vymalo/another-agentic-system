@@ -11,8 +11,8 @@ use futures::future::BoxFuture;
 use jiff::Timestamp;
 use orch_app::{App, AppConfig, InboxConfig, InboxWorker, NewThread};
 use orch_core::{
-    AgentId, AgentUpdate, CheckSource, CiPolicy, EventBody, EventKind, GatePolicy, Input, ThreadId,
-    ThreadRecord, UserId, WatchKey,
+    AgentId, AgentUpdate, CheckSource, CiPolicy, EventBody, EventKind, GatePolicy, HookEvent,
+    HookOrigin, Input, ThreadId, ThreadRecord, UserId, WatchKey,
 };
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{
@@ -147,11 +147,25 @@ impl Rig {
             .unwrap();
     }
 
+    /// Every thread of the person's, hook threads too (the person's own list leaves those out).
     async fn threads(&self, who: &UserId) -> Vec<ThreadRecord> {
+        self.store
+            .list_threads(who, ThreadListing::recent(None, 50, false).with_temporary())
+            .await
+            .unwrap()
+    }
+
+    /// The person's own list, as a client reads it.
+    async fn listed(&self, who: &UserId) -> Vec<ThreadRecord> {
         self.store
             .list_threads(who, ThreadListing::recent(None, 50, false))
             .await
             .unwrap()
+    }
+
+    /// The person's hook threads.
+    async fn hooks(&self, who: &UserId) -> Vec<ThreadRecord> {
+        self.app.list_hook_threads(who, None, 50).await.unwrap()
     }
 
     async fn texts(&self, id: ThreadId) -> Vec<String> {
@@ -253,6 +267,104 @@ async fn a_mention_starts_a_run_on_the_kombi_of_the_app() {
     let threads = rig.threads(&alice()).await;
     assert_eq!(threads.len(), 1, "the issue has one run");
     assert_eq!(rig.texts(threads[0].id).await.len(), 2);
+}
+
+#[tokio::test]
+async fn a_run_an_app_started_is_a_hook_thread_and_no_row_of_the_list() {
+    let rig = Rig::new();
+    rig.deliver(
+        "d-1",
+        comment(
+            Decision::Start,
+            "gh-issue:77#5",
+            "@bot please fix the build",
+        ),
+    )
+    .await;
+    assert_eq!(rig.worker.tick().await, 1);
+
+    // the run is in no list a client reads, and in the person's own list of hook threads
+    assert!(rig.listed(&alice()).await.is_empty());
+    let hooks = rig.hooks(&alice()).await;
+    assert_eq!(hooks.len(), 1);
+    assert_eq!(hooks[0].target.agent_id, AgentId::new("plain"));
+    assert_eq!(
+        hooks[0].hook,
+        Some(HookOrigin {
+            repository: "o/r".to_owned(),
+            number: Some(5),
+            event: HookEvent::Comment,
+        })
+    );
+    // it reads as any thread does, and the owner alone sees it
+    let read = rig.app.get_thread(&alice(), hooks[0].id).await.unwrap();
+    assert_eq!(read.id, hooks[0].id);
+    assert!(rig.hooks(&bob()).await.is_empty());
+    assert!(rig.app.get_thread(&bob(), hooks[0].id).await.is_err());
+
+    // a second message on the issue goes to the same hook thread: still one, still hidden
+    let mut next = comment(Decision::Start, "gh-issue:77#5", "@bot and the lint too");
+    next.delivery = "d-2".to_owned();
+    rig.deliver("d-2", next).await;
+    assert_eq!(rig.worker.tick().await, 1);
+    assert_eq!(rig.hooks(&alice()).await.len(), 1);
+    assert!(rig.listed(&alice()).await.is_empty());
+
+    // an issue and a pull request start their own, with their own kind
+    let mut issue = comment(Decision::Start, "gh-issue:77#6", "@bot look");
+    issue.delivery = "d-3".to_owned();
+    issue.event = "issues".to_owned();
+    issue.number = Some(6);
+    rig.deliver("d-3", issue).await;
+    assert_eq!(rig.worker.tick().await, 1);
+    let hooks = rig.hooks(&alice()).await;
+    assert_eq!(hooks.len(), 2);
+    let mut kinds: Vec<_> = hooks
+        .iter()
+        .map(|h| h.hook.as_ref().map(|h| (h.event, h.number)))
+        .collect();
+    kinds.sort_by_key(|k| k.map(|(_, n)| n));
+    assert_eq!(
+        kinds,
+        vec![
+            Some((HookEvent::Comment, Some(5))),
+            Some((HookEvent::Issue, Some(6)))
+        ]
+    );
+    // paged: the cursor is the last thread of the page before
+    let first = rig.app.list_hook_threads(&alice(), None, 1).await.unwrap();
+    let second = rig
+        .app
+        .list_hook_threads(&alice(), Some(first[0].id), 1)
+        .await
+        .unwrap();
+    assert_eq!((first.len(), second.len()), (1, 1));
+    assert_ne!(first[0].id, second[0].id);
+}
+
+#[tokio::test]
+async fn the_run_a_person_started_is_not_a_hook_thread_when_a_review_wakes_it() {
+    let rig = Rig::new();
+    let mine = rig
+        .app
+        .create_thread(
+            &alice(),
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: "fix it".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+    let id = mine.id;
+    rig.push_branch(id).await;
+    rig.deliver("d-1", review("gh-pr:77#9", SHA, "please rename this"))
+        .await;
+    assert_eq!(rig.worker.tick().await, 1);
+    // the person's own run, woken by a review: in the list, and no hook thread
+    assert_eq!(rig.listed(&alice()).await.len(), 1);
+    assert!(rig.hooks(&alice()).await.is_empty());
 }
 
 #[tokio::test]

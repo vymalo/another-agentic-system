@@ -340,7 +340,7 @@ fn page_sql(terms: usize) -> String {
            SELECT {cols}, CASE WHEN {title} THEN 2 WHEN {description} THEN 1 ELSE 0 END AS hit_rank \
            FROM threads t \
            WHERE t.owner = ?{owner} AND (?{edits} OR t.fork_kind IS NOT 'edit') \
-             AND t.temporary = 0 \
+             AND t.temporary = 0 AND t.hook_origin IS NULL \
              AND ((?{archived} = 'include') \
                OR ((?{archived} = 'only') = (t.archived_at IS NOT NULL))) \
              AND t.search_fold = ?{fold} \

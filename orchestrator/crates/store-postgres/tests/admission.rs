@@ -116,6 +116,7 @@ async fn idle_thread(store: &PgStore, owner: &UserId) -> ThreadId {
                 now: t0(),
                 temporary: false,
                 main: false,
+                hook: None,
             },
             commit(ThreadState::Done, Vec::new(), Vec::new()),
         )

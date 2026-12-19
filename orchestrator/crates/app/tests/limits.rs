@@ -340,6 +340,7 @@ async fn spend(w: &World, owner: &UserId, total: u64) {
                 now,
                 temporary: false,
                 main: false,
+                hook: None,
             },
             Commit {
                 new_state: ThreadState::Done,
