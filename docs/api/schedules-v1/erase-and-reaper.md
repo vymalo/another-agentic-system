@@ -6,7 +6,7 @@ Part of [a person's schedules (v1)](../schedules-v1.md), [stopping](stopping.md)
 
 `eraseAccount` stops every schedule of the person (`person_erased`) before it erases anything. If the store cannot stop them, the erase stops with nothing erased.
 
-A firing that read its schedule earlier loses its claim (it wins only while `active`) and makes no thread. A claim marks a firing in flight until its message is written, or two minutes if its worker dies. After the stop the erase checks the marks. While one is left, it is refused as busy (`account_busy`) with nothing erased. The person retries, and the erase then deletes the thread that firing wrote. An agent-kept schedule has no claim: its import sets the same mark before it writes the thread, and writes nothing once the schedule is stopped. Step 3 deletes the schedules.
+A firing that read its schedule earlier loses its claim (it wins only while `active`) and makes no thread. A claim marks a firing in flight until its message is written, or 45 seconds if its worker dies. Each firing holds its own mark. After the stop the erase checks the marks. While one is left, it is refused as busy (`account_busy`) with nothing erased. The person retries, and the erase then deletes the thread that firing wrote. An agent-kept schedule has no claim: its import sets the same mark before it writes the thread, and writes nothing once the schedule is stopped. Step 3 deletes the schedules.
 
 ## A stopped schedule the agent keeps
 

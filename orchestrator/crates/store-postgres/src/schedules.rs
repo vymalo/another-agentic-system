@@ -22,7 +22,7 @@ use orch_core::{
     ScheduleId, ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason, ThreadId, Timestamp,
     Timetable, UserId,
 };
-use orch_ports::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
+use orch_ports::{FIRING_LEASE, FiringId, ScheduleStore, ScheduleStoreError};
 
 /// The `classid` of the owner's advisory lock: `schd`.
 pub const SCHEDULE_OWNER_LOCK_CLASS: i32 = 0x7363_6864;
@@ -232,34 +232,45 @@ impl ScheduleStore for PgStore {
         armed: Timestamp,
         next: Option<Timestamp>,
         fired: Timestamp,
-    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+    ) -> Result<Option<(Schedule, FiringId)>, ScheduleStoreError> {
+        // One statement: the claim, the sweep of this schedule's lapsed marks, and the firing's own mark, so a firing
+        // is either refused by a stop or counted by the erase's check.
+        let firing = FiringId::generate();
         let row: Option<ScheduleRow> = query_as(format!(
-            "UPDATE schedules SET next_due = $3, last_fired = $4, firing_until = $5 \
-             WHERE id = $1 AND next_due = $2 AND state = 'active' RETURNING {COLUMNS}"
+            "WITH c AS (UPDATE schedules SET next_due = $3, last_fired = $4 \
+                 WHERE id = $1 AND next_due = $2 AND state = 'active' RETURNING {COLUMNS}), \
+             s AS (DELETE FROM schedule_firings WHERE schedule_id = $1 AND until <= $4), \
+             m AS (INSERT INTO schedule_firings (id, schedule_id, owner, until) \
+                 SELECT $6, c.id, c.owner, $5 FROM c) \
+             SELECT {COLUMNS} FROM c"
         ))
         .bind(id.as_str())
         .bind(to_db(armed))
         .bind(next.map(to_db))
         .bind(to_db(fired))
         .bind(to_db(fired.checked_add(FIRING_LEASE).unwrap_or(fired)))
+        .bind(firing.as_uuid())
         .fetch_optional(self.pool())
         .await
         .map_err(db_err)?;
-        row.map(schedule_of).transpose()
+        Ok(row.map(schedule_of).transpose()?.map(|s| (s, firing)))
     }
 
     async fn end_firing(
         &self,
         id: &ScheduleId,
+        firing: &FiringId,
         succeeded: bool,
     ) -> Result<bool, ScheduleStoreError> {
         let done = query(
-            "UPDATE schedules SET firing_until = NULL, \
+            "WITH d AS (DELETE FROM schedule_firings WHERE id = $3) \
+             UPDATE schedules SET \
              last_refusal = CASE WHEN $2 THEN NULL ELSE last_refusal END, \
              last_refusal_at = CASE WHEN $2 THEN NULL ELSE last_refusal_at END WHERE id = $1",
         )
         .bind(id.as_str())
         .bind(succeeded)
+        .bind(firing.as_uuid())
         .execute(self.pool())
         .await
         .map_err(db_err)?;
@@ -272,7 +283,7 @@ impl ScheduleStore for PgStore {
         now: Timestamp,
     ) -> Result<u64, ScheduleStoreError> {
         let held: i64 =
-            query_scalar("SELECT count(*) FROM schedules WHERE owner = $1 AND firing_until > $2")
+            query_scalar("SELECT count(*) FROM schedule_firings WHERE owner = $1 AND until > $2")
                 .bind(owner.as_str())
                 .bind(to_db(now))
                 .fetch_one(self.pool())
@@ -285,15 +296,21 @@ impl ScheduleStore for PgStore {
         &self,
         id: &ScheduleId,
         now: Timestamp,
-    ) -> Result<bool, ScheduleStoreError> {
-        let done =
-            query("UPDATE schedules SET firing_until = $2 WHERE id = $1 AND state = 'active'")
-                .bind(id.as_str())
-                .bind(to_db(now.checked_add(FIRING_LEASE).unwrap_or(now)))
-                .execute(self.pool())
-                .await
-                .map_err(db_err)?;
-        Ok(done.rows_affected() > 0)
+    ) -> Result<Option<FiringId>, ScheduleStoreError> {
+        let firing = FiringId::generate();
+        let done = query(
+            "WITH s AS (DELETE FROM schedule_firings WHERE schedule_id = $1 AND until <= $2) \
+             INSERT INTO schedule_firings (id, schedule_id, owner, until) \
+             SELECT $4, id, owner, $3 FROM schedules WHERE id = $1 AND state = 'active'",
+        )
+        .bind(id.as_str())
+        .bind(to_db(now))
+        .bind(to_db(now.checked_add(FIRING_LEASE).unwrap_or(now)))
+        .bind(firing.as_uuid())
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok((done.rows_affected() > 0).then_some(firing))
     }
 
     async fn spend_unfired(

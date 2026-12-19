@@ -101,6 +101,33 @@ describe("SchedulesPage, state and reason", () => {
   });
 });
 
+describe("SchedulesPage, the stale-sign-in note", () => {
+  const held = row({
+    lastRefusal: "roles_stale",
+    lastRefusalAt: "2026-12-07T08:00:00Z",
+  });
+
+  it("names the limit that the API keys list serves", async () => {
+    client.GET.mockImplementation(async (path: string) =>
+      path.includes("keys") ? ok({ keys: [], followRolesMaxAgeHours: 168 }) : listing([held]),
+    );
+    render(<SchedulesPage />);
+    const note = await screen.findByRole("note");
+    await waitFor(() =>
+      expect(note.textContent).toContain("has not seen you signed in for 7 days"),
+    );
+  });
+
+  it("names no number when the limit is not served", async () => {
+    client.GET.mockImplementation(async (path: string) =>
+      path.includes("keys") ? refused(404, {}) : listing([held]),
+    );
+    render(<SchedulesPage />);
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toContain("has not seen you signed in lately");
+  });
+});
+
 describe("SchedulesPage", () => {
   it("lists the schedules with how many of how many, the agent's name and the timetable", async () => {
     render(<SchedulesPage />);
