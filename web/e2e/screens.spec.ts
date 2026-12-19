@@ -126,14 +126,14 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
     }
   });
   await page.waitForTimeout(250);
-  // A finished one-shot animation with a forwards fill (the 160 ms `turn-in` of a turn that has just replaced the
-  // optimistic one) keeps its element in the animation state until it is cancelled, and the screenshot's own
-  // `animations: "disabled"` cancels it at the instant of capture. On a slow runner the capture can then come before the repaint:
-  // the text is about 5 % lighter in ink (`mobile-light-follow-up`). Cancel them here and let
-  // two frames paint, so the still is of the repainted page however slow the runner is.
+  // The screenshot's own `animations: "disabled"` would act at the instant of capture, and on a slow runner the capture
+  // can come before the page has repainted (`mobile-light-follow-up`: the text of a turn that has just replaced the
+  // optimistic one, about 5 % lighter in ink). So the endless animations are cancelled here, two frames are let to
+  // paint, and the finished one-shot ones, which hold their end state (a `turn-in` fill), are left as they are: the
+  // committed stills are of that state, and cancelling them changed a later still by a pixel (`description-open`).
   await page.evaluate(async () => {
     for (const a of document.getAnimations()) {
-      if (a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY) a.cancel();
+      if (a.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY) a.cancel();
     }
     await new Promise((resolve) =>
       requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
@@ -152,7 +152,7 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
   expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0);
   await page.screenshot({
     path: `${DIR}/${device}-${scheme}-${name}.png`,
-    animations: "disabled",
+    animations: "allow",
     fullPage: full,
     caret: "hide",
     // one pixel per CSS pixel keeps the files small; the phone renders at 2x and is scaled down
