@@ -9,6 +9,7 @@ mod ports;
 mod private_names;
 mod projection_digests;
 pub mod release_version;
+mod schema_compat;
 mod sqlx_out;
 
 use std::path::PathBuf;
@@ -60,6 +61,14 @@ pub enum Cmd {
         /// The ref to compare with (CI: origin/<base branch>)
         base: String,
     },
+    /// An incompatible change to the chat API schema or the AG-UI goldens needs a `BREAKING CHANGE:` footer or a `!`
+    SchemaCompat {
+        /// The ref to compare with (CI: origin/<base branch>)
+        base: String,
+        /// The PR title, read for a `!` (CI: the pull request's title)
+        #[arg(long)]
+        title: Option<String>,
+    },
     /// Every release-please version file is listed and marked; with a version, all are that version
     ReleaseVersion {
         /// X.Y.Z, without a leading v
@@ -80,6 +89,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::PrivateNames => private_names::run(),
         Cmd::SqlxOut { lock } => sqlx_out::run(lock.as_deref()),
         Cmd::ProjectionDigests { base } => projection_digests::run(&base),
+        Cmd::SchemaCompat { base, title } => schema_compat::run(&base, title.as_deref()),
         Cmd::ReleaseVersion { version } => release_version::run(version.as_deref()),
     }
 }

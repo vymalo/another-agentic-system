@@ -48,6 +48,7 @@ cargo xtask check no-shell                # (also in CI) no bash script that too
 cargo xtask check commit-lint --message "<subject>"   # the local hook and the Commit Lint workflow run it: a Conventional Commit subject
 cargo xtask check sqlx-out                # (also in CI) no sqlx package in orchestrator/Cargo.lock
 cargo xtask check projection-digests origin/main   # (also in CI) a pinned digest line changes only with the projection's version
+cargo xtask check schema-compat origin/main [--title T]   # (also in CI) a removed or changed schema or AG-UI golden field needs a `BREAKING CHANGE:` footer or a `!`
 cargo xtask check release-version [X.Y.Z] # (also in CI) every release-please version file is listed and marked, and is X.Y.Z when given
 cargo xtask ci docs-prose [BASE]          # (also in CI) the agent guide is in budget and the Markdown a change touched is plain, read against BASE (default origin/main)
 cargo xtask ci compose-project            # (also in CI, compose.yml; needs docker) two checkouts get two compose project names

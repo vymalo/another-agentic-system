@@ -157,6 +157,16 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: cargo xtask check projection-digests "origin/${BASE_REF}"
+      - name: An incompatible schema or golden change needs a version note
+        # Owner decision of 2026-12-19 (roadmap/r1-more.md): a removed or renamed procedure, argument or field, an
+        # optional made required, a changed type, or a removed or changed AG-UI frame kind or field fails unless a
+        # commit has a `BREAKING CHANGE:` footer or the PR title (or a commit subject) has a `!`. Additions pass.
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: cargo xtask check schema-compat "origin/${BASE_REF}" --title "$PR_TITLE"
       - name: sqlx stays out of the workspace
         # ADR 0076, sys#382 E1: every Postgres crate is on tokio-postgres; a package named sqlx or sqlx-* in
         # the lockfile, a dev-dependency's included, brings it back.
