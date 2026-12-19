@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 // the worker is a plain module in `public/`: it is served as it is, and tested as it is
 // @ts-expect-error a JavaScript file with no declarations
@@ -7,8 +8,15 @@ import * as worker from "../../../../public/push-sw.js";
  * The service worker (ADR 0077): what it draws from a push, and what it refuses to. The payload is untrusted: nothing of
  * it reaches the notification but a closed kind, a count and a checked thread id.
  */
-const { readPayload, notificationOf, onPush, onClick, onSubscriptionChange, SUBSCRIPTION_CHANGED } =
-  worker;
+const {
+  TITLES,
+  readPayload,
+  notificationOf,
+  onPush,
+  onClick,
+  onSubscriptionChange,
+  SUBSCRIPTION_CHANGED,
+} = worker;
 
 const text = (o: unknown) => JSON.stringify(o);
 const THREAD = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
@@ -226,5 +234,17 @@ describe("pushsubscriptionchange", () => {
       clients,
     );
     expect(w.postMessage).toHaveBeenCalledWith({ type: SUBSCRIPTION_CHANGED, resubscribed: false });
+  });
+});
+
+describe("the titles of the contract", () => {
+  it("are the ones docs/api/notifications-v1/kinds.md gives to Android and ntfy", () => {
+    const page = readFileSync(
+      new URL("../../../../../docs/api/notifications-v1/kinds.md", import.meta.url),
+      "utf8",
+    );
+    const rows = [...page.matchAll(/^\| `(\w+)` \| (?:`\w+`|none) \| ([^|]+) \|/gm)];
+    const documented = Object.fromEntries(rows.map((m) => [m[1], (m[2] ?? "").trim()]));
+    expect(documented).toEqual(TITLES);
   });
 });
