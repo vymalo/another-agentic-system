@@ -181,6 +181,29 @@ impl CloudAgentStore for PgCloudAgents {
             .collect()
     }
 
+    async fn find(
+        &self,
+        id: &CloudAgentId,
+    ) -> Result<Option<(UserId, CloudAgentForm)>, CloudAgentStoreError> {
+        let rows: Vec<(String, serde_json::Value)> =
+            query_as("SELECT owner, form FROM cloud_agents WHERE id = $1")
+                .bind(id.as_str())
+                .fetch_all(&self.pool)
+                .await
+                .map_err(db_err)?;
+        rows.into_iter()
+            .next()
+            .map(|(owner, form)| {
+                Ok((
+                    UserId::new(&owner),
+                    serde_json::from_value(form).map_err(|_| {
+                        CloudAgentStoreError::internal("a row of the cloud agents does not decode")
+                    })?,
+                ))
+            })
+            .transpose()
+    }
+
     async fn delete(
         &self,
         owner: &UserId,

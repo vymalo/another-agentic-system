@@ -36,6 +36,9 @@ impl<P: Ports> App<P> {
         agent: &AgentId,
         recorded: Option<&AgentId>,
     ) -> Result<Option<AgentId>, AppError> {
+        // every run of a person on an agent comes through here: a thread made, a message sent, a helper session
+        // started, a fork, an import, a hook's run, a schedule's. A Kombi on an own model is its owner's alone.
+        self.check_own_model_run(user, agent).await?;
         let names = self.agent_names(agent);
         if let Some(private) = self.private_provisioner_for(user, recorded) {
             if let Some(recorded) = recorded

@@ -189,9 +189,9 @@ pub(crate) async fn list<P: Ports>(
 /// `GET /api/cloud-agents/offer` (`getCloudAgentOffer`): what a form may name. 404 `cloud_agents_off`.
 pub(crate) async fn offer<P: Ports>(
     State(state): State<ApiState<P>>,
-    Extension(_principal): Extension<Principal>,
+    Extension(principal): Extension<Principal>,
 ) -> ApiResult<Response> {
-    let offer = state.app.cloud_agent_offer()?;
+    let offer = state.app.cloud_agent_offer_for(&principal.user).await?;
     Ok(no_store(StatusCode::OK, OfferView::of(&offer)))
 }
 

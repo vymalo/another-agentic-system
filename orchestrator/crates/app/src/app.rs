@@ -76,6 +76,7 @@ mod identity;
 mod limits;
 mod links;
 mod memory;
+mod model_keys;
 mod notify;
 mod person_roles;
 mod settings;
@@ -309,6 +310,10 @@ pub struct AppConfig {
     /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
     /// answer `cloud_agents_off`.
     pub cloud_agents: Option<crate::CloudAgentService>,
+    /// A person's own model key (`cloudAgents.ownKeys` of the configuration): the service that sets, lists
+    /// and deletes the keys. `None` (the default) offers none; the four procedures then answer
+    /// `model_keys_off`.
+    pub model_keys: Option<crate::ModelKeyService>,
     /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
@@ -419,6 +424,7 @@ impl Default for AppConfig {
             limits: None,
             account_erase: None,
             cloud_agents: None,
+            model_keys: None,
             skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,

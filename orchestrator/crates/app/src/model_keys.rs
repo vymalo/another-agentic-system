@@ -1,0 +1,899 @@
+//! A person's own model key, as the application serves it: the service behind `setMyModelKey`,
+//! `listMyModelKeyProviders`, `deleteMyModelKey` and `setMyModelKeyCap`.
+//!
+//! # What it does
+//!
+//! - **Off by default.** An application with no [`ModelKeyService`] answers [`ModelKeyRefusal::Off`]
+//!   (`model_keys_off`) to every call.
+//! - **The key is written once and never read.** [`set`](ModelKeyService::set) checks the shape, writes the key to
+//!   the vault ([`ModelKeyVault`], which has no read), asks the model gateway to check that version against the
+//!   provider and, on a pass, keeps a row (the version, the state, the models the check listed). On a failure it
+//!   destroys the version it wrote, and an earlier key keeps serving. No answer, row, event or error holds the
+//!   key, a part of it or a hash.
+//! - **The gateway is the one reader**, for the person's own Kombis and own chats. What it does with a call on the
+//!   key (whose run may use it, the daily cap, the tokens it meters at no fee) is its own; this service tells it
+//!   which version to serve, which cap to hold and when to forget.
+//! - **Every call names the person**: another person's key is never listed, changed or used.
+//! - **A person's own models** (`own/{provider}/{model}`) are the models of the keys that are `ready`
+//!   ([`own_models`](ModelKeyService::own_models)); a Kombi's form may name one only for its owner.
+//!
+//! The ports are erased once, at the composition root, as the cloud agent service erases its own.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::future::BoxFuture;
+use orch_core::{
+    ErrorClass, ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId, check_daily_cap,
+    check_key_shape, is_own_model, own_model_id, parse_own_model,
+};
+use orch_ports::{
+    KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
+    ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError, Principal,
+    SecretMaterial,
+};
+
+use crate::error::AppError;
+
+/// What a deployment sets for its people's own model keys.
+#[derive(Debug, Clone)]
+pub struct ModelKeySettings {
+    /// The closed list of providers a key may be set for. Each is a provider the gateway has an adapter and a
+    /// fixed host for; there is no address a person may name.
+    pub providers: BTreeSet<ProviderId>,
+    /// How long a set or a delete waits for the person's other one.
+    pub lock_wait: Duration,
+    /// The most keys a person may offer in an hour, those that pass and those that do not. Offering keys is how a
+    /// stranger's key would be tested, so it is limited.
+    pub offers_per_hour: u32,
+}
+
+/// The default of [`ModelKeySettings::offers_per_hour`].
+pub const DEFAULT_OFFERS_PER_HOUR: u32 = 10;
+
+impl ModelKeySettings {
+    /// Settings over `providers`, with a 5 second wait for the lock and [`DEFAULT_OFFERS_PER_HOUR`].
+    pub fn new(providers: BTreeSet<ProviderId>) -> Self {
+        ModelKeySettings {
+            providers,
+            lock_wait: Duration::from_secs(5),
+            offers_per_hour: DEFAULT_OFFERS_PER_HOUR,
+        }
+    }
+}
+
+/// Why a model key call was refused. Each is the caller's to act on; none holds a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ModelKeyRefusal {
+    /// The deployment has no `ownKeys` section (`model_keys_off`).
+    #[error("this deployment does not offer your own model key")]
+    Off,
+    /// A field breaks its rule (`model_key_invalid`): `provider`, `key` or `dailyTokens`.
+    #[error("a field of the model key request breaks its rule")]
+    Invalid {
+        /// The field, in the wire's spelling.
+        field: &'static str,
+    },
+    /// The provider did not accept the key (`model_key_refused`), with the class.
+    #[error("the provider did not accept the key")]
+    Refused(KeyCheckFailure),
+    /// The person has no key of that provider (`model_key_not_found`).
+    #[error("no such model key")]
+    NotFound,
+    /// The vault, the gateway or the store could not be reached; the call may be repeated.
+    #[error("the model key service is unavailable")]
+    Unavailable,
+    /// The person's other set or delete holds the lock (`model_key_busy`).
+    #[error("another change of your model keys is running")]
+    Busy,
+    /// The person offered too many keys in the last hour (`model_key_rate_limited`).
+    #[error("too many keys offered in the last hour")]
+    RateLimited {
+        /// Whole seconds after which one more may be offered.
+        retry_after_secs: u64,
+    },
+    /// A run that is not the key owner's named the owner's own model (`model_key_owner_only`): only the
+    /// person's own runs may use the person's key, and nothing falls back to another key or a platform model.
+    #[error("this Kombi runs on its owner's own key, and only the owner may run it")]
+    OwnerOnly,
+    /// The vault refused the orchestrator, or failed in a way retrying does not fix: the deployment's fault.
+    #[error("the model key vault refused the orchestrator")]
+    VaultRefused,
+}
+
+impl ModelKeyRefusal {
+    /// The closed code of the refusal, as the wire spells it; a failure of the deployment has none.
+    pub fn code(&self) -> &'static str {
+        match self {
+            ModelKeyRefusal::Off => "model_keys_off",
+            ModelKeyRefusal::Invalid { .. } => "model_key_invalid",
+            ModelKeyRefusal::Refused(_) => "model_key_refused",
+            ModelKeyRefusal::NotFound => "model_key_not_found",
+            ModelKeyRefusal::Busy => "model_key_busy",
+            ModelKeyRefusal::RateLimited { .. } => "model_key_rate_limited",
+            ModelKeyRefusal::OwnerOnly => "model_key_owner_only",
+            ModelKeyRefusal::Unavailable | ModelKeyRefusal::VaultRefused => "",
+        }
+    }
+
+    /// What the person is told of a [`Refused`](Self::Refused) key: `refused` or `unreachable` (the provider
+    /// could not be asked, ask again). The provider's own reason (a wrong key, no quota) is never told, so the
+    /// route is no oracle on a key's account.
+    pub fn class_word(&self) -> Option<&'static str> {
+        match self {
+            ModelKeyRefusal::Refused(KeyCheckFailure::Unreachable) => Some("unreachable"),
+            ModelKeyRefusal::Refused(_) => Some("refused"),
+            _ => None,
+        }
+    }
+
+    /// The class a caller decides from.
+    pub fn class(&self) -> ErrorClass {
+        match self {
+            ModelKeyRefusal::Off => ErrorClass::Unsupported,
+            ModelKeyRefusal::Invalid { .. } => ErrorClass::Invalid,
+            ModelKeyRefusal::Refused(_) => ErrorClass::Rejected,
+            ModelKeyRefusal::NotFound => ErrorClass::NotFound,
+            ModelKeyRefusal::Busy => ErrorClass::Conflict,
+            ModelKeyRefusal::RateLimited { .. } => ErrorClass::Rejected,
+            ModelKeyRefusal::OwnerOnly => ErrorClass::Forbidden,
+            ModelKeyRefusal::Unavailable => ErrorClass::Transient,
+            ModelKeyRefusal::VaultRefused => ErrorClass::Internal,
+        }
+    }
+}
+
+impl From<ModelKeyRefusal> for AppError {
+    fn from(refusal: ModelKeyRefusal) -> Self {
+        AppError::ModelKey(refusal)
+    }
+}
+
+/// Where a provider's line is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModelKeyStateView {
+    /// The person set no key of this provider.
+    None,
+    /// The gateway checked the key and serves it.
+    Ready,
+    /// The provider refused a call on the key: the person sees "Your key stopped working".
+    Refused,
+}
+
+impl ModelKeyStateView {
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ModelKeyStateView::None => "none",
+            ModelKeyStateView::Ready => "ready",
+            ModelKeyStateView::Refused => "refused",
+        }
+    }
+}
+
+/// A provider's line as its person sees it: masked information only. There is no field that could hold a key.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ModelKeyView {
+    /// The provider.
+    pub provider: String,
+    /// Where the key is.
+    pub state: ModelKeyStateView,
+    /// When the key was set, when there is one.
+    pub set_at: Option<Timestamp>,
+    /// When a call last used it.
+    pub last_used_at: Option<Timestamp>,
+    /// The ids of the models the key unlocks (`own/{provider}/{model}`).
+    pub models: Vec<String>,
+    /// The day's cap in tokens; `None`: no cap.
+    pub daily_cap_tokens: Option<u64>,
+}
+
+impl fmt::Debug for ModelKeyView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ModelKeyView")
+            .field("provider", &self.provider)
+            .field("state", &self.state)
+            .finish_non_exhaustive()
+    }
+}
+
+impl ModelKeyView {
+    fn none(provider: &ProviderId) -> Self {
+        ModelKeyView {
+            provider: provider.to_string(),
+            state: ModelKeyStateView::None,
+            set_at: None,
+            last_used_at: None,
+            models: Vec::new(),
+            daily_cap_tokens: None,
+        }
+    }
+
+    fn of(row: &ModelKeyRow) -> Self {
+        ModelKeyView {
+            provider: row.provider.to_string(),
+            state: match row.state {
+                ModelKeyState::Ready => ModelKeyStateView::Ready,
+                ModelKeyState::Refused => ModelKeyStateView::Refused,
+            },
+            set_at: Some(row.set_at),
+            last_used_at: row.last_used_at,
+            models: row
+                .models
+                .iter()
+                .map(|m| own_model_id(row.provider.as_str(), m))
+                .collect(),
+            daily_cap_tokens: row.daily_cap_tokens,
+        }
+    }
+}
+
+/// The service behind the four procedures. Cheap to clone.
+#[derive(Clone)]
+pub struct ModelKeyService {
+    inner: Arc<dyn Erased>,
+}
+
+impl fmt::Debug for ModelKeyService {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ModelKeyService").finish_non_exhaustive()
+    }
+}
+
+trait Erased: Send + Sync {
+    fn set<'a>(
+        &'a self,
+        who: &'a Principal,
+        provider: &'a str,
+        key: &'a SecretMaterial,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> BoxFuture<'a, Result<ModelKeyView, AppError>>;
+
+    fn list<'a>(&'a self, who: &'a Principal)
+    -> BoxFuture<'a, Result<Vec<ModelKeyView>, AppError>>;
+
+    fn delete<'a>(
+        &'a self,
+        who: &'a Principal,
+        provider: &'a str,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> BoxFuture<'a, Result<(), AppError>>;
+
+    fn set_cap<'a>(
+        &'a self,
+        who: &'a Principal,
+        provider: &'a str,
+        cap: Option<u64>,
+        at: Timestamp,
+    ) -> BoxFuture<'a, Result<ModelKeyView, AppError>>;
+
+    fn own_models<'a>(&'a self, owner: &'a UserId) -> BoxFuture<'a, Result<Vec<String>, AppError>>;
+
+    fn served_models<'a>(
+        &'a self,
+        owner: &'a UserId,
+        month: UsageMonth,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, u64>, AppError>>;
+
+    fn erase_person<'a>(
+        &'a self,
+        owner: &'a UserId,
+        entropy: [u8; 16],
+    ) -> BoxFuture<'a, Result<u64, AppError>>;
+}
+
+struct Service<S, V, G> {
+    store: S,
+    vault: V,
+    gateway: G,
+    settings: ModelKeySettings,
+}
+
+impl ModelKeyService {
+    /// The service over a store of rows, the vault (write only) and the gateway.
+    pub fn new<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway>(
+        store: S,
+        vault: V,
+        gateway: G,
+        settings: ModelKeySettings,
+    ) -> Self {
+        ModelKeyService {
+            inner: Arc::new(Service {
+                store,
+                vault,
+                gateway,
+                settings,
+            }),
+        }
+    }
+
+    /// Sets, or replaces, `who`'s key of `provider`: checks the shape, writes it to the vault, has the gateway
+    /// check it and keeps the row.
+    ///
+    /// # Errors
+    /// [`ModelKeyRefusal::Invalid`] for a provider that is not in the deployment's list or a key that is not
+    /// 8 to 512 printable characters, [`ModelKeyRefusal::Refused`] when the provider does not accept it, and
+    /// the failures of the vault, the gateway and the store.
+    pub async fn set(
+        &self,
+        who: &Principal,
+        provider: &str,
+        key: &SecretMaterial,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> Result<ModelKeyView, AppError> {
+        self.inner.set(who, provider, key, at, entropy).await
+    }
+
+    /// Every provider of the deployment, with the person's line of each.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn list(&self, who: &Principal) -> Result<Vec<ModelKeyView>, AppError> {
+        self.inner.list(who).await
+    }
+
+    /// Deletes `who`'s key of `provider`: the vault, the gateway and the row. Deleting a key that is not
+    /// there is a success.
+    ///
+    /// # Errors
+    /// [`ModelKeyRefusal::Invalid`] for a provider that is not in the list, and the failures of the vault and
+    /// the store.
+    pub async fn delete(
+        &self,
+        who: &Principal,
+        provider: &str,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> Result<(), AppError> {
+        self.inner.delete(who, provider, at, entropy).await
+    }
+
+    /// Sets, or clears with `None`, the day's token cap of `who`'s key of `provider`.
+    ///
+    /// # Errors
+    /// [`ModelKeyRefusal::Invalid`] for a cap that is not above zero, [`ModelKeyRefusal::NotFound`] when the
+    /// person has no key of the provider, and the failures of the gateway and the store.
+    pub async fn set_cap(
+        &self,
+        who: &Principal,
+        provider: &str,
+        cap: Option<u64>,
+        at: Timestamp,
+    ) -> Result<ModelKeyView, AppError> {
+        self.inner.set_cap(who, provider, cap, at).await
+    }
+
+    /// The ids of the models the person's `ready` keys unlock, `own/{provider}/{model}`.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn own_models(&self, owner: &UserId) -> Result<Vec<String>, AppError> {
+        self.inner.own_models(owner).await
+    }
+
+    /// The tokens the gateway **served on the person's key** in `month`, per own model id, for the models the person's
+    /// ready keys list: the one fact that prices tokens at zero (`orch_core::price_month_served`). An agent's own
+    /// usage events are not.
+    ///
+    /// # Errors
+    /// The store's failures; a gateway that cannot be asked says [`ModelKeyRefusal::Unavailable`].
+    pub async fn served_models(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+    ) -> Result<BTreeMap<String, u64>, AppError> {
+        self.inner.served_models(owner, month).await
+    }
+
+    /// Erases everything of the person's own model keys: the vault (every provider the person ever had, from the
+    /// rows and the trail, and today's list), the gateway's memory of them, the rows, the trail and the vault id.
+    ///
+    /// # Errors
+    /// The failures of the vault and the store. Nothing is erased from the store while the vault could not be
+    /// erased, so the call can be repeated. It answers how many rows and trail lines it removed. A person who
+    /// never had a key costs no call to the vault or the gateway.
+    pub async fn erase_person(&self, owner: &UserId, entropy: [u8; 16]) -> Result<u64, AppError> {
+        self.inner.erase_person(owner, entropy).await
+    }
+
+    /// Checks that a run may use `model`: an own model is its owner's alone. A run started by anyone but the
+    /// owner of the Kombi that names an own model is [`ModelKeyRefusal::OwnerOnly`], and nothing falls back to
+    /// the owner's key or a platform model.
+    ///
+    /// # Errors
+    /// [`ModelKeyRefusal::OwnerOnly`].
+    pub fn check_run(
+        &self,
+        model: &str,
+        run_person: &UserId,
+        kombi_owner: &UserId,
+    ) -> Result<(), ModelKeyRefusal> {
+        if is_own_model(model) && run_person != kombi_owner {
+            return Err(ModelKeyRefusal::OwnerOnly);
+        }
+        Ok(())
+    }
+
+    /// Whether `model` is an own model the person's `ready` keys unlock. No one else's key unlocks it.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn owns_model(&self, owner: &UserId, model: &str) -> Result<bool, AppError> {
+        if parse_own_model(model).is_none() {
+            return Ok(false);
+        }
+        Ok(self.own_models(owner).await?.iter().any(|m| m == model))
+    }
+}
+
+fn store_error(error: ModelKeyStoreError) -> AppError {
+    match error {
+        ModelKeyStoreError::Busy => ModelKeyRefusal::Busy.into(),
+        ModelKeyStoreError::Unavailable { .. } => ModelKeyRefusal::Unavailable.into(),
+        other => AppError::from(orch_ports::StoreError::internal(other.to_string())),
+    }
+}
+
+fn vault_error(error: ModelKeyVaultError) -> AppError {
+    match error {
+        ModelKeyVaultError::Unavailable => ModelKeyRefusal::Unavailable.into(),
+        _ => ModelKeyRefusal::VaultRefused.into(),
+    }
+}
+
+fn gateway_error(error: ModelKeyGatewayError) -> AppError {
+    match error {
+        ModelKeyGatewayError::Check(class) => ModelKeyRefusal::Refused(class).into(),
+        _ => ModelKeyRefusal::Unavailable.into(),
+    }
+}
+
+/// How many times a version that was written and will not be served is destroyed before it is given up.
+const DESTROY_ATTEMPTS: u32 = 3;
+
+/// The 32 lower-case hex digits of `entropy`: the vault's opaque id of a person, if they have none yet.
+fn candidate_of(entropy: [u8; 16]) -> String {
+    entropy.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
+    fn provider(&self, text: &str) -> Result<ProviderId, ModelKeyRefusal> {
+        ProviderId::parse(text)
+            .ok()
+            .filter(|p| self.settings.providers.contains(p))
+            .ok_or(ModelKeyRefusal::Invalid { field: "provider" })
+    }
+
+    async fn event(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        kind: ModelKeyEventKind,
+        at: Timestamp,
+    ) {
+        let event = ModelKeyEvent {
+            provider: provider.clone(),
+            kind,
+            at,
+        };
+        if self.store.record(owner, &event).await.is_err() {
+            tracing::warn!(
+                kind = kind.as_str(),
+                "a line of the model key trail was not kept"
+            );
+        }
+    }
+
+    /// Destroys a version that was written and will not be served: tried [`DESTROY_ATTEMPTS`] times. One that
+    /// still cannot be destroyed is an error in the log (without the key) and a `cleanup_failed` line in the
+    /// person's trail, which an operator's sweep reads.
+    async fn drop_version(
+        &self,
+        owner: &UserId,
+        vault_id: &str,
+        provider: &ProviderId,
+        version: u64,
+        at: Timestamp,
+    ) {
+        for attempt in 0..DESTROY_ATTEMPTS {
+            if self
+                .vault
+                .destroy(vault_id, provider, version)
+                .await
+                .is_ok()
+            {
+                return;
+            }
+            // a vault that is down for a moment gets a moment
+            tokio::time::sleep(Duration::from_millis(50 * u64::from(attempt + 1))).await;
+        }
+        tracing::error!(
+            version,
+            provider = provider.as_str(),
+            "a version of a model key could not be destroyed and is left for the cleanup"
+        );
+        self.event(owner, provider, ModelKeyEventKind::CleanupFailed, at)
+            .await;
+    }
+
+    /// The offers of the last hour, and when the oldest leaves the window.
+    async fn check_rate(&self, owner: &UserId, at: Timestamp) -> Result<(), AppError> {
+        let hour = jiff::SignedDuration::from_hours(1);
+        let since = at.checked_sub(hour).unwrap_or(at);
+        let recent: Vec<Timestamp> = self
+            .store
+            .events(owner)
+            .await
+            .map_err(store_error)?
+            .iter()
+            .filter(|e| e.at > since && e.kind == ModelKeyEventKind::Offered)
+            .map(|e| e.at)
+            .collect();
+        if recent.len() >= self.settings.offers_per_hour as usize
+            && let Some(oldest) = recent.iter().min()
+        {
+            let frees = oldest.checked_add(hour).unwrap_or(at);
+            let wait = frees.as_second().saturating_sub(at.as_second()).max(1);
+            return Err(ModelKeyRefusal::RateLimited {
+                retry_after_secs: u64::try_from(wait).unwrap_or(1),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    async fn set(
+        &self,
+        who: &Principal,
+        provider: &str,
+        key: &SecretMaterial,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> Result<ModelKeyView, AppError> {
+        let provider = self.provider(provider)?;
+        let sound = std::str::from_utf8(key.expose())
+            .ok()
+            .is_some_and(|text| check_key_shape(text).is_ok());
+        if !sound {
+            return Err(ModelKeyRefusal::Invalid { field: "key" }.into());
+        }
+        let owner = &who.user;
+        // a person over the limit is turned away before anything waits for a lock or holds a connection
+        self.check_rate(owner, at).await?;
+        // one set or delete of the person at a time, across replicas; held to the end of this function
+        let _lock = self
+            .store
+            .lock(owner, self.settings.lock_wait)
+            .await
+            .map_err(store_error)?;
+        // the lock was waited for: the count is read again, and the offer is written down before the vault and the
+        // provider are called, so that hanging up cannot make an offer free
+        self.check_rate(owner, at).await?;
+        self.store
+            .record(
+                owner,
+                &ModelKeyEvent {
+                    provider: provider.clone(),
+                    kind: ModelKeyEventKind::Offered,
+                    at,
+                },
+            )
+            .await
+            .map_err(store_error)?;
+        let vault_id = self
+            .store
+            .vault_id(owner, &candidate_of(entropy))
+            .await
+            .map_err(store_error)?;
+        let previous = self
+            .store
+            .get(owner, &provider)
+            .await
+            .map_err(store_error)?;
+        let version = self
+            .vault
+            .write(&vault_id, &provider, key)
+            .await
+            .map_err(vault_error)?;
+        let models = match self
+            .gateway
+            .check(owner, &vault_id, &provider, version)
+            .await
+        {
+            Ok(models) => models,
+            Err(error) => {
+                // the key did not pass: the version goes, and an earlier key keeps serving
+                self.drop_version(owner, &vault_id, &provider, version, at)
+                    .await;
+                return Err(gateway_error(error));
+            }
+        };
+        let row = ModelKeyRow {
+            provider: provider.clone(),
+            version,
+            state: ModelKeyState::Ready,
+            set_at: at,
+            last_used_at: None,
+            models,
+            daily_cap_tokens: None,
+        };
+        if let Err(error) = self.store.put(owner, &row).await {
+            self.drop_version(owner, &vault_id, &provider, version, at)
+                .await;
+            // the gateway now serves a version the orchestrator did not keep: take it back to the old one
+            let restored = match &previous {
+                Some(old) => self
+                    .gateway
+                    .check(owner, &vault_id, &provider, old.version)
+                    .await
+                    .is_ok(),
+                None => self.gateway.forget(owner, &provider).await.is_ok(),
+            };
+            if !restored {
+                tracing::error!("the gateway could not be put back after a model key was not kept");
+            }
+            return Err(store_error(error));
+        }
+        if let Some(old) = &previous
+            && old.version != version
+        {
+            self.drop_version(owner, &vault_id, &provider, old.version, at)
+                .await;
+        }
+        let kind = if previous.is_some() {
+            ModelKeyEventKind::Replaced
+        } else {
+            ModelKeyEventKind::Set
+        };
+        self.event(owner, &provider, kind, at).await;
+        let row = self
+            .store
+            .get(owner, &provider)
+            .await
+            .map_err(store_error)?
+            .unwrap_or(row);
+        Ok(ModelKeyView::of(&row))
+    }
+
+    async fn list(&self, who: &Principal) -> Result<Vec<ModelKeyView>, AppError> {
+        let rows = self.store.list(&who.user).await.map_err(store_error)?;
+        Ok(self
+            .settings
+            .providers
+            .iter()
+            .map(|provider| {
+                rows.iter()
+                    .find(|row| &row.provider == provider)
+                    .map_or_else(|| ModelKeyView::none(provider), ModelKeyView::of)
+            })
+            .collect())
+    }
+
+    async fn delete(
+        &self,
+        who: &Principal,
+        provider: &str,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> Result<(), AppError> {
+        let provider = self.provider(provider)?;
+        let owner = &who.user;
+        let _lock = self
+            .store
+            .lock(owner, self.settings.lock_wait)
+            .await
+            .map_err(store_error)?;
+        let had = self
+            .store
+            .get(owner, &provider)
+            .await
+            .map_err(store_error)?;
+        // the vault first, also when there is no row (a version a failed cleanup left): while a version is there,
+        // nothing says it is gone
+        let vault_id = self
+            .store
+            .vault_id(owner, &candidate_of(entropy))
+            .await
+            .map_err(store_error)?;
+        self.vault
+            .delete(&vault_id, &provider)
+            .await
+            .map_err(vault_error)?;
+        if had.is_some() {
+            self.store
+                .delete(owner, &provider)
+                .await
+                .map_err(store_error)?;
+        }
+        // the gateway forgets in every case: its cache ends within a minute on its own, and this ends it now
+        if self.gateway.forget(owner, &provider).await.is_err() {
+            tracing::warn!("the gateway was not told to forget a deleted model key");
+        }
+        if had.is_some() {
+            self.event(owner, &provider, ModelKeyEventKind::Deleted, at)
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn set_cap(
+        &self,
+        who: &Principal,
+        provider: &str,
+        cap: Option<u64>,
+        at: Timestamp,
+    ) -> Result<ModelKeyView, AppError> {
+        let provider = self.provider(provider)?;
+        let cap = check_daily_cap(cap).map_err(|_| ModelKeyRefusal::Invalid {
+            field: "dailyTokens",
+        })?;
+        let owner = &who.user;
+        let _lock = self
+            .store
+            .lock(owner, self.settings.lock_wait)
+            .await
+            .map_err(store_error)?;
+        if self
+            .store
+            .get(owner, &provider)
+            .await
+            .map_err(store_error)?
+            .is_none()
+        {
+            return Err(ModelKeyRefusal::NotFound.into());
+        }
+        // the gateway enforces it, so it learns it first: a gateway that cannot be told leaves the old cap
+        self.gateway
+            .set_cap(owner, &provider, cap)
+            .await
+            .map_err(gateway_error)?;
+        self.store
+            .set_cap(owner, &provider, cap)
+            .await
+            .map_err(store_error)?;
+        self.event(owner, &provider, ModelKeyEventKind::CapChanged, at)
+            .await;
+        let row = self
+            .store
+            .get(owner, &provider)
+            .await
+            .map_err(store_error)?
+            .ok_or(ModelKeyRefusal::NotFound)?;
+        Ok(ModelKeyView::of(&row))
+    }
+
+    async fn own_models(&self, owner: &UserId) -> Result<Vec<String>, AppError> {
+        let rows = self.store.list(owner).await.map_err(store_error)?;
+        Ok(rows
+            .iter()
+            .filter(|row| row.state == ModelKeyState::Ready)
+            .flat_map(|row| {
+                row.models
+                    .iter()
+                    .map(|m| own_model_id(row.provider.as_str(), m))
+            })
+            .collect())
+    }
+
+    async fn served_models(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+    ) -> Result<BTreeMap<String, u64>, AppError> {
+        let ready: BTreeSet<String> = self.own_models(owner).await?.into_iter().collect();
+        let served = self
+            .gateway
+            .served(owner, month)
+            .await
+            .map_err(gateway_error)?;
+        // tokens are served on the person's key only for a model that a ready key of theirs lists
+        Ok(served
+            .into_iter()
+            .filter(|(model, _)| ready.contains(model))
+            .collect())
+    }
+
+    async fn erase_person(&self, owner: &UserId, entropy: [u8; 16]) -> Result<u64, AppError> {
+        let _lock = self
+            .store
+            .lock(owner, self.settings.lock_wait)
+            .await
+            .map_err(store_error)?;
+        let rows = self.store.list(owner).await.map_err(store_error)?;
+        let events = self.store.events(owner).await.map_err(store_error)?;
+        // a person who never had a key has nothing in the vault or the gateway: an outage of either must not stop
+        // their account from being erased
+        if rows.is_empty() && events.is_empty() {
+            self.store.erase(owner).await.map_err(store_error)?;
+            return Ok(0);
+        }
+        // every provider the person ever had a key of: the rows and the trail, and today's list, so a provider
+        // the deployment dropped since is erased too
+        let mut providers: BTreeSet<ProviderId> = self.settings.providers.clone();
+        providers.extend(rows.into_iter().map(|row| row.provider));
+        providers.extend(events.into_iter().map(|event| event.provider));
+        let providers: Vec<ProviderId> = providers.into_iter().collect();
+        let vault_id = self
+            .store
+            .vault_id(owner, &candidate_of(entropy))
+            .await
+            .map_err(store_error)?;
+        // the vault first: while it holds a key, the row that names it stays, so a retry finds it
+        self.vault
+            .erase_person(&vault_id, &providers)
+            .await
+            .map_err(vault_error)?;
+        for provider in &providers {
+            if self.gateway.forget(owner, provider).await.is_err() {
+                tracing::warn!("the gateway was not told to forget an erased model key");
+            }
+        }
+        self.store.erase(owner).await.map_err(store_error)
+    }
+}
+
+impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Erased for Service<S, V, G> {
+    fn set<'a>(
+        &'a self,
+        who: &'a Principal,
+        provider: &'a str,
+        key: &'a SecretMaterial,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> BoxFuture<'a, Result<ModelKeyView, AppError>> {
+        Box::pin(Service::set(self, who, provider, key, at, entropy))
+    }
+
+    fn list<'a>(
+        &'a self,
+        who: &'a Principal,
+    ) -> BoxFuture<'a, Result<Vec<ModelKeyView>, AppError>> {
+        Box::pin(Service::list(self, who))
+    }
+
+    fn delete<'a>(
+        &'a self,
+        who: &'a Principal,
+        provider: &'a str,
+        at: Timestamp,
+        entropy: [u8; 16],
+    ) -> BoxFuture<'a, Result<(), AppError>> {
+        Box::pin(Service::delete(self, who, provider, at, entropy))
+    }
+
+    fn set_cap<'a>(
+        &'a self,
+        who: &'a Principal,
+        provider: &'a str,
+        cap: Option<u64>,
+        at: Timestamp,
+    ) -> BoxFuture<'a, Result<ModelKeyView, AppError>> {
+        Box::pin(Service::set_cap(self, who, provider, cap, at))
+    }
+
+    fn own_models<'a>(&'a self, owner: &'a UserId) -> BoxFuture<'a, Result<Vec<String>, AppError>> {
+        Box::pin(Service::own_models(self, owner))
+    }
+
+    fn served_models<'a>(
+        &'a self,
+        owner: &'a UserId,
+        month: UsageMonth,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, u64>, AppError>> {
+        Box::pin(Service::served_models(self, owner, month))
+    }
+
+    fn erase_person<'a>(
+        &'a self,
+        owner: &'a UserId,
+        entropy: [u8; 16],
+    ) -> BoxFuture<'a, Result<u64, AppError>> {
+        Box::pin(Service::erase_person(self, owner, entropy))
+    }
+}

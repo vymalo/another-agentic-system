@@ -847,3 +847,157 @@ async fn erasing_an_account_erases_the_sealed_addresses_of_its_devices() {
             .is_empty()
     );
 }
+
+// ---- a person's own model keys go with the account ----------------------------------------------------
+
+mod model_keys {
+    use super::*;
+    use orch_app::{ModelKeyService, ModelKeySettings};
+    use orch_core::ProviderId;
+    use orch_ports::memory::{MemoryModelKeyStore, MemoryModelKeys};
+    use orch_ports::{ModelKeyStore, SecretMaterial};
+
+    const KEY_TEXT: &str = "sk-SENTINEL-ERASE-0123456789";
+
+    struct KeyRig {
+        rig: Rig,
+        keys: MemoryModelKeys,
+        key_store: MemoryModelKeyStore,
+        service: ModelKeyService,
+    }
+
+    fn key_rig() -> KeyRig {
+        let keys = MemoryModelKeys::new();
+        keys.accept(KEY_TEXT);
+        keys.list_models("openai", &["gpt-5"]);
+        let key_store = MemoryModelKeyStore::new();
+        let service = ModelKeyService::new(
+            key_store.clone(),
+            keys.clone(),
+            keys.clone(),
+            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
+        );
+        let store = MemoryStore::new();
+        let files = MemoryArtifacts::new();
+        let clock = FixedClock::new(NOW.parse().unwrap());
+        let directory = directory();
+        let app = Arc::new(
+            App::new(
+                PortSet {
+                    artifacts: files.clone(),
+                    store: store.clone(),
+                    wakeup: MemoryWakeup::new(),
+                    agents: ScriptedAgent::new(),
+                    clock: clock.clone(),
+                    ids: SeqIds::default(),
+                    model: orch_ports::NoModel,
+                    auth: RefuseAll,
+                    registry: directory.fixed_registry(),
+                    user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
+                },
+                directory,
+                AppConfig {
+                    policy: policy(),
+                    account_erase: Some(settings()),
+                    model_keys: Some(service.clone()),
+                    ..AppConfig::default()
+                },
+            )
+            .expect("a valid configuration"),
+        );
+        KeyRig {
+            rig: Rig {
+                clock,
+                store,
+                files,
+                app,
+            },
+            keys,
+            key_store,
+            service,
+        }
+    }
+
+    async fn ana_sets_a_key(k: &KeyRig) {
+        let key = SecretMaterial::new(KEY_TEXT.as_bytes()).unwrap();
+        k.service
+            .set(&ana(), "openai", &key, at(NOW), [3; 16])
+            .await
+            .unwrap();
+        assert_eq!(k.keys.versions_held(), 1);
+    }
+
+    #[tokio::test]
+    async fn erasing_an_account_erases_its_model_keys() {
+        let k = key_rig();
+        ana_sets_a_key(&k).await;
+        k.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+        assert_eq!(k.keys.versions_held(), 0, "the vault holds nothing of her");
+        assert!(!k.keys.serves(&UserId::new(ANA), "openai"));
+        assert!(
+            k.key_store
+                .list(&UserId::new(ANA))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            k.key_store
+                .events(&UserId::new(ANA))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_vault_that_is_down_stops_the_erase_before_any_content_goes_and_a_retry_finishes() {
+        let k = key_rig();
+        ana_sets_a_key(&k).await;
+        let id = thread(
+            &k.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        k.keys.set_vault_down(true);
+        let err = k.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Transient);
+        assert!(alive(&k.rig.store, id).await, "no thread was erased");
+        assert_eq!(
+            k.key_store.list(&UserId::new(ANA)).await.unwrap().len(),
+            1,
+            "the row that names the key stays, so the retry finds it"
+        );
+        k.keys.set_vault_down(false);
+        let done = k.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+        assert_eq!(done.threads_erased, 1);
+        assert_eq!(k.keys.versions_held(), 0);
+        assert!(
+            k.key_store
+                .list(&UserId::new(ANA))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_person_who_never_had_a_key_is_erased_while_the_vault_and_the_gateway_are_down() {
+        let k = key_rig();
+        let id = thread(
+            &k.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        k.keys.set_vault_down(true);
+        k.keys.set_gateway_down(true);
+        let done = k.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+        assert_eq!(done.threads_erased, 1);
+        assert!(!alive(&k.rig.store, id).await);
+    }
+}

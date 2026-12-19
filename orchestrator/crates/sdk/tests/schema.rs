@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
 /// The 113 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 114] = [
+const CHAT: [&str; 118] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -57,6 +57,10 @@ const CHAT: [&str; 114] = [
     "createCloudAgent",
     "updateCloudAgent",
     "deleteCloudAgent",
+    "listMyModelKeyProviders",
+    "setMyModelKey",
+    "deleteMyModelKey",
+    "setMyModelKeyCap",
     "listSkillMarketplace",
     "getSkillMarketplaceItem",
     "listToolServers",
@@ -343,6 +347,7 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "listProfileAssignments",
         "listMyCloudAgents",
         "getCloudAgentOffer",
+        "listMyModelKeyProviders",
         "listSkillMarketplace",
         "getSkillMarketplaceItem",
         "listToolServers",
@@ -404,4 +409,41 @@ fn a_client_with_compact_keys_is_built() {
     // must be valid for both schemas.
     let _chat = chat::client::Client::with_compact_keys(runtime());
     let _public = public::client::Client::with_compact_keys(runtime());
+}
+
+/// A person's own model key is write only: the key is a field of the request that sets it, and of no other type, so
+/// no answer of any procedure can hold it.
+#[test]
+fn the_model_key_is_a_field_of_its_request_and_of_no_answer() {
+    let (_, text) = chat::SCHEMA_FILES
+        .iter()
+        .find(|(name, _)| name.ends_with("model_keys.cstack"))
+        .expect("the model key schema is part of the chat schema");
+    let mut current = String::new();
+    let mut fields: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("type ") {
+            current = rest
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+        } else if line == "}" {
+            current.clear();
+        } else if !current.is_empty() && !line.starts_with("//") && !line.is_empty() {
+            let field = line.split_whitespace().next().unwrap_or_default();
+            fields.push((current.clone(), field.to_owned()));
+        }
+    }
+    assert!(!fields.is_empty());
+    let holders: Vec<&str> = fields
+        .iter()
+        .filter(|(_, field)| {
+            let field = field.to_ascii_lowercase();
+            ["key", "secret", "token", "apikey", "material"].contains(&field.as_str())
+        })
+        .map(|(ty, _)| ty.as_str())
+        .collect();
+    assert_eq!(holders, ["SetModelKeyRequest"], "{fields:?}");
 }

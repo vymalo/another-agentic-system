@@ -1,0 +1,598 @@
+//! In-memory model key ports: [`MemoryModelKeyStore`] (the rows and the trail) and [`MemoryModelKeys`], one fake
+//! that is both the vault and the model gateway (`ModelKeyVault` and `ModelKeyGateway`) over one shared state.
+//!
+//! The fake keeps the shape of the real pair. The vault side **only writes**: nothing public reads a key back.
+//! The gateway side is the one reader, and it answers what the real gateway owes:
+//!
+//! - a check reads the version from the vault and passes only when the "provider" accepts the key;
+//! - [`call`](MemoryModelKeys::call) is a run's call on an `own/` model: it uses the key of the **run's person
+//!   and no one else's** (another person's run gets `model_not_found`), never falls back to a platform
+//!   model, and stops at the day's cap.
+
+use orch_cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+use std::time::Duration;
+
+use tokio::sync::{Mutex, OwnedMutexGuard};
+
+use orch_core::{ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId, parse_own_model};
+
+use crate::secrets::SecretMaterial;
+use crate::{
+    KeyCheckFailure, ModelKeyEvent, ModelKeyGateway, ModelKeyGatewayError, ModelKeyRow,
+    ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
+};
+
+#[derive(Debug, Default)]
+struct StoreState {
+    rows: BTreeMap<(UserId, ProviderId), ModelKeyRow>,
+    events: Vec<(UserId, ModelKeyEvent)>,
+    people: BTreeMap<UserId, String>,
+    locks: HashMap<UserId, Arc<Mutex<()>>>,
+    unavailable: bool,
+    fail_puts: bool,
+}
+
+/// An in-memory [`ModelKeyStore`]. Clones share the state.
+#[derive(Debug, Clone, Default)]
+pub struct MemoryModelKeyStore {
+    state: Arc<Cell<StoreState>>,
+}
+
+impl MemoryModelKeyStore {
+    /// An empty store.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Takes the store down (`true`) or brings it back.
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.state.with(|s| s.unavailable = unavailable);
+    }
+
+    /// The owner's key changes (`orch_owner_move`): every row, every line of the trail and the vault id are the
+    /// new owner's.
+    pub fn move_owner(&self, from: &UserId, to: &UserId) {
+        self.state.with(|s| {
+            let rows: Vec<_> = s.rows.keys().filter(|(o, _)| o == from).cloned().collect();
+            for key in rows {
+                if let Some(row) = s.rows.remove(&key) {
+                    s.rows.insert((to.clone(), key.1), row);
+                }
+            }
+            for (o, _) in &mut s.events {
+                if o == from {
+                    *o = to.clone();
+                }
+            }
+            if let Some(id) = s.people.remove(from) {
+                s.people.insert(to.clone(), id);
+            }
+        });
+    }
+
+    /// Makes `put` fail (`true`) while everything else works, as a store that goes down between two calls does.
+    pub fn set_put_fails(&self, fails: bool) {
+        self.state.with(|s| s.fail_puts = fails);
+    }
+
+    fn up(&self) -> Result<(), ModelKeyStoreError> {
+        if self.state.with(|s| s.unavailable) {
+            Err(ModelKeyStoreError::unavailable("the store is down"))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl ModelKeyStore for MemoryModelKeyStore {
+    type Lock = OwnedMutexGuard<()>;
+
+    async fn lock(&self, owner: &UserId, wait: Duration) -> Result<Self::Lock, ModelKeyStoreError> {
+        self.up()?;
+        let mutex = self
+            .state
+            .with(|s| Arc::clone(s.locks.entry(owner.clone()).or_default()));
+        tokio::time::timeout(wait, mutex.lock_owned())
+            .await
+            .map_err(|_| ModelKeyStoreError::Busy)
+    }
+
+    async fn vault_id(
+        &self,
+        owner: &UserId,
+        candidate: &str,
+    ) -> Result<String, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.people
+                .entry(owner.clone())
+                .or_insert_with(|| candidate.to_owned())
+                .clone()
+        }))
+    }
+
+    async fn put(&self, owner: &UserId, row: &ModelKeyRow) -> Result<(), ModelKeyStoreError> {
+        self.up()?;
+        if self.state.with(|s| s.fail_puts) {
+            return Err(ModelKeyStoreError::unavailable("a put fails"));
+        }
+        self.state.with(|s| {
+            let key = (owner.clone(), row.provider.clone());
+            let mut next = row.clone();
+            if let Some(old) = s.rows.get(&key) {
+                next.daily_cap_tokens = old.daily_cap_tokens;
+                next.last_used_at = old.last_used_at;
+            }
+            s.rows.insert(key, next);
+        });
+        Ok(())
+    }
+
+    async fn get(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<Option<ModelKeyRow>, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self
+            .state
+            .with(|s| s.rows.get(&(owner.clone(), provider.clone())).cloned()))
+    }
+
+    async fn list(&self, owner: &UserId) -> Result<Vec<ModelKeyRow>, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.rows
+                .iter()
+                .filter(|((o, _), _)| o == owner)
+                .map(|(_, row)| row.clone())
+                .collect()
+        }))
+    }
+
+    async fn set_state(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        state: ModelKeyState,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.rows
+                .get_mut(&(owner.clone(), provider.clone()))
+                .map(|row| row.state = state)
+                .is_some()
+        }))
+    }
+
+    async fn set_cap(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        daily_cap_tokens: Option<u64>,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.rows
+                .get_mut(&(owner.clone(), provider.clone()))
+                .map(|row| row.daily_cap_tokens = daily_cap_tokens)
+                .is_some()
+        }))
+    }
+
+    async fn touch(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.rows
+                .get_mut(&(owner.clone(), provider.clone()))
+                .map(|row| row.last_used_at = Some(at))
+                .is_some()
+        }))
+    }
+
+    async fn delete(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self
+            .state
+            .with(|s| s.rows.remove(&(owner.clone(), provider.clone())).is_some()))
+    }
+
+    async fn record(
+        &self,
+        owner: &UserId,
+        event: &ModelKeyEvent,
+    ) -> Result<(), ModelKeyStoreError> {
+        self.up()?;
+        self.state
+            .with(|s| s.events.push((owner.clone(), event.clone())));
+        Ok(())
+    }
+
+    async fn events(&self, owner: &UserId) -> Result<Vec<ModelKeyEvent>, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.events
+                .iter()
+                .filter(|(o, _)| o == owner)
+                .map(|(_, e)| e.clone())
+                .collect()
+        }))
+    }
+
+    async fn erase(&self, owner: &UserId) -> Result<u64, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            let before = s.rows.len() + s.events.len() + s.people.len();
+            s.rows.retain(|(o, _), _| o != owner);
+            s.events.retain(|(o, _)| o != owner);
+            s.people.remove(owner);
+            (before - s.rows.len() - s.events.len() - s.people.len()) as u64
+        }))
+    }
+}
+
+/// Why a run's call on an own model was not made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OwnCallRefusal {
+    /// The model is not one of the run's person's keys: `404 model_not_found`.
+    ModelNotFound,
+    /// The key is at its daily cap: no call goes to the provider.
+    CapReached,
+}
+
+#[derive(Debug, Default)]
+struct VaultState {
+    /// (vault id, provider) -> version -> key. Only the gateway side reads it.
+    versions: BTreeMap<(String, ProviderId), BTreeMap<u64, String>>,
+    counters: BTreeMap<(String, ProviderId), u64>,
+    /// the key values the "provider" accepts
+    accepted: BTreeSet<String>,
+    /// the models the "provider" lists, per provider
+    models: BTreeMap<ProviderId, Vec<String>>,
+    /// what the gateway serves: the person's vault id and the version of each key that passed its check
+    serving: BTreeMap<(UserId, ProviderId), (String, u64)>,
+    caps: BTreeMap<(UserId, ProviderId), Option<u64>>,
+    /// tokens spent today, per key
+    spent: BTreeMap<(UserId, ProviderId), u64>,
+    /// the tokens the gateway served on a person's key, per own model id and month: its own meter
+    served: BTreeMap<(UserId, UsageMonth), BTreeMap<String, u64>>,
+    /// the month the fake's calls are in
+    month: Option<UsageMonth>,
+    fail_check: Option<KeyCheckFailure>,
+    vault_down: bool,
+    gateway_down: bool,
+    /// `destroy` fails this many more times
+    destroy_fails: u32,
+    writes: u64,
+}
+
+/// One fake that is the vault (write only) and the gateway (the one reader). Clones share the state.
+///
+/// It is the gateway's executable specification, not the gateway: a test that runs on it proves the orchestrator's
+/// side of the contract and says nothing of how the production gateway enforces isolation or the cap.
+#[derive(Debug, Clone, Default)]
+pub struct MemoryModelKeys {
+    state: Arc<Cell<VaultState>>,
+}
+
+impl MemoryModelKeys {
+    /// An empty vault and a gateway that knows no provider.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The "provider" accepts `key` from now on.
+    pub fn accept(&self, key: &str) {
+        self.state.with(|s| {
+            s.accepted.insert(key.to_owned());
+        });
+    }
+
+    /// The "provider" lists `models` for any good key.
+    pub fn list_models(&self, provider: &str, models: &[&str]) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.models
+                .insert(provider, models.iter().map(|m| (*m).to_owned()).collect());
+        });
+    }
+
+    /// The next checks fail with `failure` (`None`: they pass again).
+    pub fn fail_checks(&self, failure: Option<KeyCheckFailure>) {
+        self.state.with(|s| s.fail_check = failure);
+    }
+
+    /// Takes the vault down (`true`) or brings it back.
+    pub fn set_vault_down(&self, down: bool) {
+        self.state.with(|s| s.vault_down = down);
+    }
+
+    /// Takes the gateway down (`true`) or brings it back.
+    pub fn set_gateway_down(&self, down: bool) {
+        self.state.with(|s| s.gateway_down = down);
+    }
+
+    /// The UTC month the fake's next calls are in (the default is 2026-12).
+    pub fn set_month(&self, month: UsageMonth) {
+        self.state.with(|s| s.month = Some(month));
+    }
+
+    /// The next `n` destroys fail, as a vault that is down for a moment does.
+    pub fn fail_destroys(&self, n: u32) {
+        self.state.with(|s| s.destroy_fails = n);
+    }
+
+    /// How many versions of keys the vault holds, of everybody.
+    pub fn versions_held(&self) -> usize {
+        self.state
+            .with(|s| s.versions.values().map(BTreeMap::len).sum())
+    }
+
+    /// How many writes the vault took.
+    pub fn writes(&self) -> u64 {
+        self.state.with(|s| s.writes)
+    }
+
+    /// Whether the vault holds anything at all under `vault_id`.
+    pub fn holds_anything_of(&self, vault_id: &str) -> bool {
+        self.state
+            .with(|s| s.versions.keys().any(|(id, _)| id == vault_id))
+    }
+
+    /// The cap the gateway holds for a key.
+    pub fn cap_of(&self, owner: &UserId, provider: &str) -> Option<u64> {
+        let provider = ProviderId::parse(provider).ok()?;
+        self.state
+            .with(|s| s.caps.get(&(owner.clone(), provider)).copied().flatten())
+    }
+
+    /// The tokens a key spent in the day.
+    pub fn spent_of(&self, owner: &UserId, provider: &str) -> u64 {
+        let Ok(provider) = ProviderId::parse(provider) else {
+            return 0;
+        };
+        self.state.with(|s| {
+            s.spent
+                .get(&(owner.clone(), provider))
+                .copied()
+                .unwrap_or(0)
+        })
+    }
+
+    /// Starts the key's day again: the tokens it spent so far no longer count (the UTC day turned).
+    pub fn forget_spent(&self, owner: &UserId, provider: &str) {
+        if let Ok(provider) = ProviderId::parse(provider) {
+            self.state.with(|s| {
+                s.spent.remove(&(owner.clone(), provider));
+            });
+        }
+    }
+
+    /// Whether the gateway serves the person's key of `provider`.
+    pub fn serves(&self, owner: &UserId, provider: &str) -> bool {
+        ProviderId::parse(provider).is_ok_and(|p| {
+            self.state
+                .with(|s| s.serving.contains_key(&(owner.clone(), p)))
+        })
+    }
+
+    /// A run of `person` calls the own model `model_id` and spends `tokens`: the gateway side. It answers the
+    /// key the call went out with, as the provider would see it, so a test can see whose it was. A call that
+    /// would take the day past the key's cap is refused whole: the day never goes past the cap.
+    ///
+    /// # Errors
+    /// [`OwnCallRefusal::ModelNotFound`] when `person` holds no served key that lists the model, and
+    /// [`OwnCallRefusal::CapReached`] when the call would take the day past the key's cap.
+    pub fn call(
+        &self,
+        person: &UserId,
+        model_id: &str,
+        tokens: u64,
+    ) -> Result<String, OwnCallRefusal> {
+        let (provider, model) = parse_own_model(model_id).ok_or(OwnCallRefusal::ModelNotFound)?;
+        let provider = ProviderId::parse(provider).map_err(|_| OwnCallRefusal::ModelNotFound)?;
+        self.state.with(|s| {
+            let key = (person.clone(), provider);
+            let (vault_id, version) = s
+                .serving
+                .get(&key)
+                .cloned()
+                .ok_or(OwnCallRefusal::ModelNotFound)?;
+            let lists = s
+                .models
+                .get(&key.1)
+                .is_some_and(|models| models.iter().any(|m| m == model));
+            if !lists {
+                return Err(OwnCallRefusal::ModelNotFound);
+            }
+            let spent = s.spent.get(&key).copied().unwrap_or(0);
+            let after = spent.saturating_add(tokens);
+            if let Some(Some(cap)) = s.caps.get(&key)
+                && after > *cap
+            {
+                return Err(OwnCallRefusal::CapReached);
+            }
+            let used = s
+                .versions
+                .get(&(vault_id, key.1.clone()))
+                .and_then(|versions| versions.get(&version))
+                .cloned()
+                .ok_or(OwnCallRefusal::ModelNotFound)?;
+            s.spent.insert(key, after);
+            let month = s
+                .month
+                .unwrap_or_else(|| "2026-12".parse().unwrap_or_else(|_| unreachable!()));
+            *s.served
+                .entry((person.clone(), month))
+                .or_default()
+                .entry(model_id.to_owned())
+                .or_insert(0) += tokens;
+            Ok(used)
+        })
+    }
+}
+
+impl ModelKeyVault for MemoryModelKeys {
+    async fn write(
+        &self,
+        vault_id: &str,
+        provider: &ProviderId,
+        key: &SecretMaterial,
+    ) -> Result<u64, ModelKeyVaultError> {
+        let text =
+            String::from_utf8(key.expose().to_vec()).map_err(|_| ModelKeyVaultError::Refused)?;
+        self.state.with(|s| {
+            if s.vault_down {
+                return Err(ModelKeyVaultError::Unavailable);
+            }
+            let id = (vault_id.to_owned(), provider.clone());
+            let counter = s.counters.entry(id.clone()).or_insert(0);
+            *counter += 1;
+            let version = *counter;
+            s.versions.entry(id).or_default().insert(version, text);
+            s.writes += 1;
+            Ok(version)
+        })
+    }
+
+    async fn destroy(
+        &self,
+        vault_id: &str,
+        provider: &ProviderId,
+        version: u64,
+    ) -> Result<(), ModelKeyVaultError> {
+        self.state.with(|s| {
+            if s.vault_down || s.destroy_fails > 0 {
+                s.destroy_fails = s.destroy_fails.saturating_sub(1);
+                return Err(ModelKeyVaultError::Unavailable);
+            }
+            if let Some(versions) = s.versions.get_mut(&(vault_id.to_owned(), provider.clone())) {
+                versions.remove(&version);
+            }
+            s.versions.retain(|_, v| !v.is_empty());
+            Ok(())
+        })
+    }
+
+    async fn delete(
+        &self,
+        vault_id: &str,
+        provider: &ProviderId,
+    ) -> Result<(), ModelKeyVaultError> {
+        self.state.with(|s| {
+            if s.vault_down {
+                return Err(ModelKeyVaultError::Unavailable);
+            }
+            s.versions.remove(&(vault_id.to_owned(), provider.clone()));
+            Ok(())
+        })
+    }
+
+    async fn erase_person(
+        &self,
+        vault_id: &str,
+        providers: &[ProviderId],
+    ) -> Result<(), ModelKeyVaultError> {
+        // as KV v2 does, it deletes only the paths it is named
+        self.state.with(|s| {
+            if s.vault_down {
+                return Err(ModelKeyVaultError::Unavailable);
+            }
+            s.versions
+                .retain(|(id, p), _| !(id == vault_id && providers.contains(p)));
+            Ok(())
+        })
+    }
+}
+
+impl ModelKeyGateway for MemoryModelKeys {
+    async fn check(
+        &self,
+        owner: &UserId,
+        vault_id: &str,
+        provider: &ProviderId,
+        version: u64,
+    ) -> Result<Vec<String>, ModelKeyGatewayError> {
+        self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            if let Some(failure) = s.fail_check {
+                return Err(ModelKeyGatewayError::Check(failure));
+            }
+            let key = s
+                .versions
+                .get(&(vault_id.to_owned(), provider.clone()))
+                .and_then(|versions| versions.get(&version))
+                .ok_or(ModelKeyGatewayError::Check(KeyCheckFailure::Auth))?;
+            if !s.accepted.contains(key) {
+                return Err(ModelKeyGatewayError::Check(KeyCheckFailure::Auth));
+            }
+            s.serving.insert(
+                (owner.clone(), provider.clone()),
+                (vault_id.to_owned(), version),
+            );
+            Ok(s.models.get(provider).cloned().unwrap_or_default())
+        })
+    }
+
+    async fn forget(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<(), ModelKeyGatewayError> {
+        self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            let id = (owner.clone(), provider.clone());
+            s.serving.remove(&id);
+            s.caps.remove(&id);
+            s.spent.remove(&id);
+            Ok(())
+        })
+    }
+
+    async fn served(
+        &self,
+        owner: &UserId,
+        month: UsageMonth,
+    ) -> Result<BTreeMap<String, u64>, ModelKeyGatewayError> {
+        self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            Ok(s.served
+                .get(&(owner.clone(), month))
+                .cloned()
+                .unwrap_or_default())
+        })
+    }
+
+    async fn set_cap(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        daily_cap_tokens: Option<u64>,
+    ) -> Result<(), ModelKeyGatewayError> {
+        self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.caps
+                .insert((owner.clone(), provider.clone()), daily_cap_tokens);
+            Ok(())
+        })
+    }
+}

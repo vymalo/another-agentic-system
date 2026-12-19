@@ -67,6 +67,9 @@ pub struct ProblemExt {
     /// `toolServers[websearch]`); `rule` says which.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// `model_key_refused`: why the provider did not accept the key, `refused` or `unreachable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub class: Option<String>,
     /// `over_limit`: how much of the limit the person used in its window.
     #[serde(rename = "inUse", skip_serializing_if = "Option::is_none")]
     pub in_use: Option<u64>,
@@ -134,6 +137,16 @@ impl Problem {
         self.ext = Some(Box::new(ProblemExt {
             at: Some(at.to_owned()),
             offset,
+            ..ProblemExt::default()
+        }));
+        self
+    }
+
+    /// The same problem saying why the provider did not accept the key (`model_key_refused`).
+    #[must_use]
+    pub fn with_model_key_class(mut self, class: &str) -> Self {
+        self.ext = Some(Box::new(ProblemExt {
+            class: Some(class.to_owned()),
             ..ProblemExt::default()
         }));
         self
@@ -309,6 +322,50 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
     }
 }
 
+/// The problem of a refusal of the model key procedures (a person's own model key). The sentences hold no key, no
+/// provider's word and no other person's data; a failure of the deployment is no code of the person's.
+fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u64>) {
+    use orch_app::ModelKeyRefusal as R;
+    let detail = refusal.to_string();
+    let coded = |status: StatusCode| {
+        let problem = Problem::new(status, detail.clone());
+        match refusal.code() {
+            "" => problem,
+            code => problem.with_code(code),
+        }
+    };
+    match refusal {
+        R::Off | R::NotFound => (coded(StatusCode::NOT_FOUND), None),
+        R::Invalid { field } => (
+            coded(StatusCode::UNPROCESSABLE_ENTITY).with_field(field, "invalid"),
+            None,
+        ),
+        // the person is told `refused` or `unreachable` and no more: the provider's reason is no business of a route
+        // that anyone could use to test a key
+        R::Refused(_) => (
+            coded(StatusCode::UNPROCESSABLE_ENTITY)
+                .with_model_key_class(refusal.class_word().unwrap_or("refused")),
+            None,
+        ),
+        R::Busy => (coded(StatusCode::CONFLICT), None),
+        R::OwnerOnly => (coded(StatusCode::FORBIDDEN), None),
+        R::RateLimited { retry_after_secs } => (
+            coded(StatusCode::TOO_MANY_REQUESTS),
+            Some(*retry_after_secs),
+        ),
+        R::Unavailable => (
+            coded(StatusCode::SERVICE_UNAVAILABLE),
+            Some(RETRY_AFTER_UNAVAILABLE),
+        ),
+        // the vault refused the orchestrator, or a refusal added later: the deployment's fault, in fixed
+        // words
+        _ => (
+            Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
+            None,
+        ),
+    }
+}
+
 /// The problem an application failure becomes, and the `Retry-After` it carries.
 ///
 /// The status follows the error's class (the design's table):
@@ -341,6 +398,7 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
 /// | a refusal to erase an account (`AppError::Account`, ADR 0098) | 400 `confirmation_mismatch` (nothing was touched), 409 `account_busy` (a thread of the person works) |
 /// | a rule of the `limits` section (`AppError::LimitReached`, ADR 0081, issue #282): a message over `messages_per_minute`, `messages_per_hour` or `messages_per_day`, a job past `runs_at_once` after its wait, a thread past `threads`, a file past `file_storage_bytes`, or tokens held with `onExceed: pause` (`tokens_per_month` until the month turns) | 429 with `Retry-After` (the seconds until the oldest message leaves the window, the rule's wait, the turn of the month, or a fixed 60 for `threads` and `file_storage_bytes`) and `code: over_limit`, `limit`, `inUse`, `max`; nothing is written and no job fails |
 /// | a cloud-agent call refused (`AppError::CloudAgent`, ADR 0131) | 404 `cloud_agents_off` (no `cloudAgents` section) or `cloud_agent_not_found` (another person's id included), 404 `skill_marketplace_off` (no `marketplace.skills`) or `skill_marketplace_item_not_found`, 422 `cloud_agent_invalid` with `field` and `rule`, 409 `cloud_agent_limit` with `limit` and `inUse` or `cloud_agent_busy` (the person's other create or delete held the lock for 30 s), 503 + `Retry-After: 5` when the platform is unavailable, 500 when it refused the orchestrator |
+/// | a model key call refused (`AppError::ModelKey`, a person's own model key) | 404 `model_keys_off` (no `cloudAgents.ownKeys` section) or `model_key_not_found`, 422 `model_key_invalid` with `field` (`provider`, `key`, `dailyTokens`), 422 `model_key_refused` with `class` (`refused` or `unreachable`), 409 `model_key_busy`, 429 `model_key_rate_limited` + `Retry-After` (ten offers an hour), 403 `model_key_owner_only` (a run that is not the key owner's on a Kombi with an own model), 503 + `Retry-After: 5` when the vault, the gateway or the store is unavailable, 500 when the vault refused the orchestrator |
 /// | `Conflict` | 503 + `Retry-After: 1` |
 /// | `Transient` (the store) | 503 + `Retry-After: 5` |
 /// | the agent registry cannot say whether an agent exists | 503 "the agent registry is unreachable" + `Retry-After: 5` |
@@ -537,6 +595,10 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
     // a form and no id; a failure of the platform is no code of the person's.
     if let AppError::CloudAgent(refusal) = err {
         return cloud_agent_problem(refusal);
+    }
+    // A person's own model key: the closed codes. The sentences hold no key.
+    if let AppError::ModelKey(refusal) = err {
+        return model_key_problem(refusal);
     }
     // A person's own push devices (ADR 0077): a code of their own, and sentences that hold no address, key or
     // label.
@@ -1238,6 +1300,40 @@ mod tests {
         assert_eq!(
             problem.detail.as_deref(),
             Some("this deployment shares at most internal")
+        );
+    }
+}
+
+#[cfg(test)]
+mod model_key_problem_tests {
+    use super::*;
+    use orch_app::ModelKeyRefusal as R;
+    use orch_ports::KeyCheckFailure;
+
+    /// The in-process call of a procedure drops headers, so the `Retry-After` of the problem is read here, where it
+    /// is made.
+    #[test]
+    fn a_person_over_the_limit_is_told_when_to_ask_again() {
+        let (problem, retry) = model_key_problem(&R::RateLimited {
+            retry_after_secs: 1_234,
+        });
+        assert_eq!(problem.status, 429);
+        assert_eq!(problem.code.as_deref(), Some("model_key_rate_limited"));
+        assert_eq!(retry, Some(1_234));
+    }
+
+    #[test]
+    fn an_unavailable_service_is_a_503_with_retry_after_and_a_refused_key_is_a_422_with_no_wait() {
+        let (problem, retry) = model_key_problem(&R::Unavailable);
+        assert_eq!(
+            (problem.status, retry),
+            (503, Some(RETRY_AFTER_UNAVAILABLE))
+        );
+        let (problem, retry) = model_key_problem(&R::Refused(KeyCheckFailure::Quota));
+        assert_eq!((problem.status, retry), (422, None));
+        assert_eq!(
+            problem.ext.as_ref().and_then(|e| e.class.as_deref()),
+            Some("refused")
         );
     }
 }

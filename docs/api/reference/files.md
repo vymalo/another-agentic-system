@@ -1,4 +1,4 @@
-# A person's files and imports
+# Files and imports
 
 [Index](../reference.md).
 

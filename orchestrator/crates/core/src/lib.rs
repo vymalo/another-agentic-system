@@ -33,6 +33,7 @@ mod locale;
 mod memory;
 mod mention;
 mod mission;
+mod model_key;
 mod notify;
 mod parts;
 mod pick;
@@ -175,6 +176,12 @@ pub use mission::{
     MAX_MISSION_ROLE_CHARS, MIN_MISSION_MEMBERS, Mission, MissionActor, MissionEvent, MissionLimit,
     MissionMember, MissionRefusal, MissionState, MissionTeam, StopReason, WaitReason,
 };
+pub use model_key::{
+    CapError, KeyShapeError, MAX_DAILY_CAP_TOKENS, MAX_KEY_BYTES, MAX_PROVIDER_BYTES,
+    MIN_KEY_BYTES, ModelKeyState, OWN_MODEL_PREFIX, ProviderError, ProviderId, check_daily_cap,
+    check_key_shape, free_tokens, is_own_model, own_model_id, parse_own_model, platform_part,
+    platform_tokens,
+};
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,
     collapse as collapse_notifications, fold as fold_notifications,
@@ -193,6 +200,7 @@ pub use pricing::{
     Currency, CurrencyError, LinePrice, MAX_PRICE_MICROS, MAX_PRICED_MODELS, MICROS_PER_UNIT,
     Micros, ModelKey, ModelPrice, PriceTable, PriceTableError, PriceTableId, PricedModel,
     PricedMonth, PricedSandbox, PricedTotal, SandboxPrice, Unpriced, UnpricedSummary, price_month,
+    price_month_served,
 };
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use questions::{

@@ -239,6 +239,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         description: "hook_threads",
         sql: include_str!("../migrations/0040_hook_threads.sql"),
     },
+    Migration {
+        version: 41,
+        description: "model_keys",
+        sql: include_str!("../migrations/0041_model_keys.sql"),
+    },
 ];
 
 /// The SHA-256 of a migration's text, lowercase hex: the `checksum` column.

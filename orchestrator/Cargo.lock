@@ -3944,6 +3944,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -4313,6 +4314,26 @@ dependencies = [
  "orch-cell",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "orch-model-keys-openbao"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "orch-core",
+ "orch-ports",
+ "reqwest",
+ "rustls",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,0 +1,70 @@
+part of "../chat.cstack"
+
+// A person's own model key: the key of a model provider (OpenAI, Anthropic, ...) a person keeps with the deployment so
+// that their own Kombis and their own chats call the provider on it, at their own cost. NOT WIRED YET: no deployment
+// can set `cloudAgents.ownKeys` until the gateway slice lands, so every procedure answers 404 `model_keys_off`.
+//
+// THE KEY IS WRITE ONLY. It is an argument of `setMyModelKey` and of nothing else: no type below has a field that could
+// hold it, no procedure answers it, and the orchestrator itself cannot read it back from the vault. Only the model gateway
+// reads it, to put it on the call to the provider; the agent and the app never hold it.
+//
+// A call on the person's own key costs no credits: the gateway meters the tokens it served on the key, and the orchestrator prices
+// at zero only the lines the gateway reports, never a line an agent merely labels `own/`.
+// There is no daily cap unless the person sets one for a key.
+//
+// The closed codes of the problems, each in the message as `<code>: <detail>`:
+//   404 model_keys_off        the deployment has no `cloudAgents.ownKeys` section
+//   404 model_key_not_found   no key of that provider to change (a cap on a key that is not set)
+//   422 model_key_invalid     `field` says which breaks its rule: `provider` (not in the deployment's list), `key` (not 8 to
+//                             512 printable characters with no space) or `dailyTokens` (not above zero)
+//   422 model_key_refused     the provider did not accept the key; `class` is `refused` or `unreachable` (ask again) and never
+//                             the provider's own reason. The key was not kept, and an earlier key of the provider still serves
+//   409 model_key_busy        the person's other set or delete is running: ask again
+//   429 model_key_rate_limited  ten keys an hour may be offered, those that pass and those that do not; `Retry-After` says when
+//   403 model_key_owner_only  a run that is not the key owner's named the owner's own model (a shared Kombi): it fails, and
+//                             nothing falls back to the owner's key or a platform model
+//   503                       the vault, the gateway or the store is unavailable: ask again
+
+/// The key, once. `key` is 8 to 512 printable ASCII characters with no space. It is in no answer.
+type SetModelKeyRequest {
+  key String
+}
+
+/// `dailyTokens` is the most tokens the key may spend in a UTC day, 1 to 9007199254740991; absent clears the cap.
+type SetModelKeyCapRequest {
+  dailyTokens Int?
+}
+
+/// One provider of the deployment, as its person sees it: masked information only. `state` is `none` (no key set), `ready` (the
+/// gateway checked it and serves it) or `refused` (the provider answered 401 to a call on it). `setAt` and `lastUsedAt` are RFC 3339
+/// text, absent until there is a key and until a call used it. `models` are the ids of the models the key unlocks,
+/// `own/{provider}/{model}`; they are the ids a Kombi's form may name and the chat model picker lists. `dailyTokens` is the cap, absent
+/// when there is none (the default).
+type ModelKeyLine {
+  provider String
+  state String
+  setAt String?
+  lastUsedAt String?
+  models String[]
+  dailyTokens Int?
+}
+
+// GET /api/me/model-keys. Every provider of the deployment, by name, with the caller's line of each. 404 `model_keys_off`.
+procedure listMyModelKeyProviders(): ModelKeyLine[]
+  @allow(auth() != null)
+
+// PUT /api/me/model-keys/{provider}. Sets the caller's key of the provider, or replaces it: the key is written to the vault, the
+// gateway checks it against the provider, and the line is answered with `state` `ready`. A key that does not pass is not kept, and
+// the earlier one keeps serving. The notice before saving: "Your prompts go to this provider, and it bills you."
+mutation procedure setMyModelKey(provider: String, body: SetModelKeyRequest): ModelKeyLine
+  @allow(auth() != null)
+
+// DELETE /api/me/model-keys/{provider} (204). Removes every version of the key and its models. A key that is not there is a success.
+// A Kombi whose model is gone keeps its form; its next message says the key is missing.
+mutation procedure deleteMyModelKey(provider: String): NoContent
+  @allow(auth() != null)
+
+// PUT /api/me/model-keys/{provider}/cap. Sets the day's token cap of the caller's key, or clears it. The gateway stops a run that
+// would go past it. 404 `model_key_not_found` for a provider with no key.
+mutation procedure setMyModelKeyCap(provider: String, body: SetModelKeyCapRequest): ModelKeyLine
+  @allow(auth() != null)

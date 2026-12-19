@@ -19,6 +19,7 @@ orch-rpc.workspace = true
 orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-svg-clean.workspace = true
 futures.workspace = true
+bytes.workspace = true
 tokio = { workspace = true, features = ["time"] }
 axum.workspace = true
 tower.workspace = true
@@ -33,6 +34,7 @@ sha2.workspace = true
 percent-encoding.workspace = true
 url.workspace = true
 uuid.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 # The client of the tests: the calls of the old REST routes, sent as the procedures that replaced them.

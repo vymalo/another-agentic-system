@@ -1,0 +1,266 @@
+//! `ModelKeyStore` conformance cases: the rows of people's own model keys and the trail of each. Each case takes
+//! a fresh, empty store; [`model_key_store_conformance!`](crate::model_key_store_conformance) runs them all.
+
+use orch_core::{ModelKeyState, ProviderId, Timestamp, UserId};
+
+use std::time::Duration;
+
+use crate::{ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError};
+
+/// The person `n`.
+pub fn person(n: u8) -> UserId {
+    UserId::new(&format!("person-{n}@test"))
+}
+
+/// The provider `name`.
+pub fn provider(name: &str) -> ProviderId {
+    ProviderId::parse(name).unwrap()
+}
+
+/// A time `n` seconds after a fixed instant.
+pub fn at(n: i64) -> Timestamp {
+    Timestamp::from_second(1_790_000_000 + n).unwrap()
+}
+
+/// A sound row of `name` at vault version `version`.
+pub fn row(name: &str, version: u64, set: i64) -> ModelKeyRow {
+    ModelKeyRow {
+        provider: provider(name),
+        version,
+        state: ModelKeyState::Ready,
+        set_at: at(set),
+        last_used_at: None,
+        models: vec!["gpt-5".to_owned(), "vendor/odd model".to_owned()],
+        daily_cap_tokens: None,
+    }
+}
+
+/// A row reads back as it was put, by provider, and only for its owner.
+pub async fn a_row_reads_back_for_its_owner_alone<S: ModelKeyStore>(s: S) {
+    s.put(&person(1), &row("openai", 3, 1)).await.unwrap();
+    s.put(&person(1), &row("anthropic", 1, 2)).await.unwrap();
+    s.put(&person(2), &row("openai", 9, 3)).await.unwrap();
+    let rows = s.list(&person(1)).await.unwrap();
+    let names: Vec<&str> = rows.iter().map(|r| r.provider.as_str()).collect();
+    assert_eq!(names, ["anthropic", "openai"]);
+    assert_eq!(
+        s.get(&person(1), &provider("openai")).await.unwrap(),
+        Some(row("openai", 3, 1))
+    );
+    assert_eq!(
+        s.get(&person(2), &provider("openai"))
+            .await
+            .unwrap()
+            .unwrap()
+            .version,
+        9
+    );
+    assert_eq!(s.get(&person(3), &provider("openai")).await.unwrap(), None);
+    assert!(s.list(&person(3)).await.unwrap().is_empty());
+}
+
+/// A second put of a provider replaces the row, and keeps the cap and the last use the person had.
+pub async fn a_put_replaces_the_row_and_keeps_the_cap_and_the_last_use<S: ModelKeyStore>(s: S) {
+    s.put(&person(1), &row("openai", 1, 1)).await.unwrap();
+    assert!(
+        s.set_cap(&person(1), &provider("openai"), Some(50_000))
+            .await
+            .unwrap()
+    );
+    assert!(
+        s.touch(&person(1), &provider("openai"), at(5))
+            .await
+            .unwrap()
+    );
+    let mut next = row("openai", 2, 10);
+    next.models = vec!["o9".to_owned()];
+    s.put(&person(1), &next).await.unwrap();
+    let got = s
+        .get(&person(1), &provider("openai"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(got.version, 2);
+    assert_eq!(got.set_at, at(10));
+    assert_eq!(got.models, ["o9"]);
+    assert_eq!(got.daily_cap_tokens, Some(50_000));
+    assert_eq!(got.last_used_at, Some(at(5)));
+    assert_eq!(s.list(&person(1)).await.unwrap().len(), 1);
+}
+
+/// A change of state, cap or last use is the owner's row alone, and says whether there was one.
+pub async fn a_change_reaches_the_owners_row_alone<S: ModelKeyStore>(s: S) {
+    s.put(&person(1), &row("openai", 1, 1)).await.unwrap();
+    let openai = provider("openai");
+    assert!(
+        !s.set_state(&person(2), &openai, ModelKeyState::Refused)
+            .await
+            .unwrap()
+    );
+    assert!(!s.set_cap(&person(2), &openai, Some(1)).await.unwrap());
+    assert!(!s.touch(&person(2), &openai, at(1)).await.unwrap());
+    assert!(
+        !s.set_state(&person(1), &provider("mistral"), ModelKeyState::Refused)
+            .await
+            .unwrap()
+    );
+    let still = s.get(&person(1), &openai).await.unwrap().unwrap();
+    assert_eq!(still.state, ModelKeyState::Ready);
+    assert_eq!(still.daily_cap_tokens, None);
+    assert!(
+        s.set_state(&person(1), &openai, ModelKeyState::Refused)
+            .await
+            .unwrap()
+    );
+    assert!(s.set_cap(&person(1), &openai, Some(7)).await.unwrap());
+    let got = s.get(&person(1), &openai).await.unwrap().unwrap();
+    assert_eq!(
+        (got.state, got.daily_cap_tokens),
+        (ModelKeyState::Refused, Some(7))
+    );
+    assert!(s.set_cap(&person(1), &openai, None).await.unwrap());
+    assert_eq!(
+        s.get(&person(1), &openai)
+            .await
+            .unwrap()
+            .unwrap()
+            .daily_cap_tokens,
+        None
+    );
+}
+
+/// A delete removes the owner's row and says whether there was one; another person's delete removes nothing.
+/// The trail stays.
+pub async fn a_delete_is_the_owners_alone_and_the_trail_stays<S: ModelKeyStore>(s: S) {
+    let openai = provider("openai");
+    s.put(&person(1), &row("openai", 1, 1)).await.unwrap();
+    s.record(
+        &person(1),
+        &ModelKeyEvent {
+            provider: openai.clone(),
+            kind: ModelKeyEventKind::Set,
+            at: at(1),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!s.delete(&person(2), &openai).await.unwrap());
+    assert!(s.get(&person(1), &openai).await.unwrap().is_some());
+    assert!(s.delete(&person(1), &openai).await.unwrap());
+    assert!(!s.delete(&person(1), &openai).await.unwrap());
+    assert_eq!(s.get(&person(1), &openai).await.unwrap(), None);
+    assert_eq!(s.events(&person(1)).await.unwrap().len(), 1);
+}
+
+/// The trail is the owner's, the oldest first, and holds the kind and the time.
+pub async fn the_trail_is_the_owners_and_oldest_first<S: ModelKeyStore>(s: S) {
+    let openai = provider("openai");
+    for (kind, n) in [
+        (ModelKeyEventKind::Set, 1),
+        (ModelKeyEventKind::Replaced, 2),
+        (ModelKeyEventKind::CapChanged, 3),
+        (ModelKeyEventKind::Refused, 4),
+        (ModelKeyEventKind::Deleted, 5),
+    ] {
+        s.record(
+            &person(1),
+            &ModelKeyEvent {
+                provider: openai.clone(),
+                kind,
+                at: at(n),
+            },
+        )
+        .await
+        .unwrap();
+    }
+    s.record(
+        &person(2),
+        &ModelKeyEvent {
+            provider: openai.clone(),
+            kind: ModelKeyEventKind::Set,
+            at: at(0),
+        },
+    )
+    .await
+    .unwrap();
+    let events = s.events(&person(1)).await.unwrap();
+    let kinds: Vec<&str> = events.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["set", "replaced", "cap_changed", "refused", "deleted"]
+    );
+    assert_eq!(events[0].at, at(1));
+    assert_eq!(events[0].provider, openai);
+    assert_eq!(s.events(&person(2)).await.unwrap().len(), 1);
+    assert!(s.events(&person(3)).await.unwrap().is_empty());
+}
+
+/// An erase removes the rows and the trail of the owner, and of no one else.
+pub async fn an_erase_removes_the_owners_rows_and_trail_alone<S: ModelKeyStore>(s: S) {
+    let openai = provider("openai");
+    for n in [1, 2] {
+        s.put(&person(n), &row("openai", 1, 1)).await.unwrap();
+        s.record(
+            &person(n),
+            &ModelKeyEvent {
+                provider: openai.clone(),
+                kind: ModelKeyEventKind::Set,
+                at: at(1),
+            },
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(s.erase(&person(1)).await.unwrap(), 2);
+    assert_eq!(s.erase(&person(1)).await.unwrap(), 0);
+    assert!(s.list(&person(1)).await.unwrap().is_empty());
+    assert!(s.events(&person(1)).await.unwrap().is_empty());
+    assert_eq!(s.list(&person(2)).await.unwrap().len(), 1);
+    assert_eq!(s.events(&person(2)).await.unwrap().len(), 1);
+}
+
+/// A person's vault id is made once from the first candidate, is the same on every later call whatever candidate is
+/// offered, and is another person's own.
+pub async fn a_vault_id_is_made_once_and_is_the_owners_alone<S: ModelKeyStore>(s: S) {
+    let first = s
+        .vault_id(&person(1), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        .await
+        .unwrap();
+    assert_eq!(first, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    let again = s
+        .vault_id(&person(1), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        .await
+        .unwrap();
+    assert_eq!(again, first);
+    let other = s
+        .vault_id(&person(2), "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        .await
+        .unwrap();
+    assert_eq!(other, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+}
+
+/// An erase forgets the vault id too: the next one is a new person's.
+pub async fn an_erase_forgets_the_vault_id<S: ModelKeyStore>(s: S) {
+    s.vault_id(&person(1), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        .await
+        .unwrap();
+    assert_eq!(s.erase(&person(1)).await.unwrap(), 1);
+    let fresh = s
+        .vault_id(&person(1), "cccccccccccccccccccccccccccccccc")
+        .await
+        .unwrap();
+    assert_eq!(fresh, "cccccccccccccccccccccccccccccccc");
+}
+
+/// A second lock of one person waits for the first and is `Busy` past the wait; another person's is free.
+pub async fn the_lock_is_one_at_a_time_per_person<S: ModelKeyStore>(s: S) {
+    let wait = Duration::from_millis(300);
+    let one = UserId::new(&format!("lock-{}@test", uuid::Uuid::now_v7().simple()));
+    let two = UserId::new(&format!("lock-{}@test", uuid::Uuid::now_v7().simple()));
+    let first = s.lock(&one, wait).await.unwrap();
+    let err = s.lock(&one, wait).await.err().unwrap();
+    assert!(matches!(err, ModelKeyStoreError::Busy), "{err:?}");
+    drop(s.lock(&two, wait).await.unwrap());
+    drop(first);
+    drop(s.lock(&one, wait).await.unwrap());
+}
