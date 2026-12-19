@@ -2398,6 +2398,18 @@ impl Checker<'_> {
                     None
                 }
             });
+        // The CA file of the lease Redis is read and checked like `provisioner.credentials.caFile`; an empty path is the
+        // shape rule's (`limit_redis_shape`), so it is not read twice.
+        if let Some(path) = cfg
+            .links
+            .as_ref()
+            .and_then(|links| links.github.as_ref())
+            .and_then(|github| github.lease_rate_limit.redis.as_ref())
+            .and_then(|redis| redis.ca_file.as_deref())
+            .filter(|path| !path.trim().is_empty())
+        {
+            let _ = self.pem_file(Some(path), "links.github.leaseRateLimit.redis.caFile");
+        }
         let sharing_rate_limit_redis_url = cfg
             .sharing
             .rate_limit

@@ -432,6 +432,23 @@ data:
         stepIo: {{ .Values.sharing.public.stepIo }}
         files: {{ .Values.sharing.public.files }}
       {{- end }}
+      {{- /* Only when a backend is named: the default render has no `rateLimit` key (the orchestrator's own limits and memory stand). */}}
+      {{- with (include "agentic.sharing.backend" .) }}
+      rateLimit:
+        backend: {{ . }}
+        {{- if include "agentic.sharing.redis" $ }}
+        {{- $r := $.Values.sharing.rateLimit.redis }}
+        redis:
+          url: { file: /run/secrets/orchestrator/sharing-rate-limit-redis-url }
+          cluster: {{ $r.cluster }}
+          {{- with $r.prefix }}
+          prefix: {{ . | quote }}
+          {{- end }}
+          {{- if $r.caConfigMap.name }}
+          caFile: {{ printf "/run/secrets/sharing-redis-ca/%s" $r.caConfigMap.key | quote }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
     {{- end }}
     auth:
       mode: {{ .Values.auth.mode }}

@@ -1041,6 +1041,46 @@ refused "sharing on naming a role that does not exist" --set sharing.mode=intern
 refused "public reader options without the public cap (the orchestrator refuses a key that does nothing)" --set sharing.mode=internal --set sharing.public.stepIo=true
 refused "public reader options while sharing is disabled" --set sharing.public.files=true
 refused "sharing and a role that reads any thread" --set sharing.mode=public --set auth.roles.admin.scope=any
+
+# `sharing.rateLimit` (sys#1084, Q206): the store of the public routes' buckets. No key while `backend` is empty; the section is the golden's, byte for byte.
+sharing_section() { awk '/^sharing:$/ { on = 1; print; next } on && /^[^ ]/ { on = 0 } on' "$cfg"; }
+golden_sharing() {
+  if [ -n "${UPDATE_GOLDEN:-}" ]; then sharing_section > "$chart/tests/golden/sharing-rate-limit-redis.yaml"; else sharing_section | cmp -s - "$chart/tests/golden/sharing-rate-limit-redis.yaml"; fi
+}
+sr_values="$chart/tests/sharing-redis.values.yaml"
+render --set sharing.mode=public
+config_of config.yaml "$cfg"
+check "sharing public, no backend: no rateLimit key (the orchestrator's limits and memory stand)" cfg_lacks 'rateLimit|redis'
+check "sharing public, no backend: no Redis URL file, no CA volume" lacks 'sharing-rate-limit-redis-url|sharing-redis-ca'
+render --set sharing.mode=public --set sharing.rateLimit.backend=postgres
+config_of config.yaml "$cfg"
+check "sharing public, backend postgres: the backend alone" cfg_all '^  rateLimit:$' '^    backend: postgres$'
+check "sharing public, backend postgres: no redis key" cfg_lacks 'redis'
+render -f "$chart/tests/sharing.values.yaml" -f "$sr_values"
+config_of config.yaml "$cfg"
+check "sharing public, redis: the section is the golden's, byte for byte (tests/golden/sharing-rate-limit-redis.yaml)" golden_sharing
+check "sharing public, redis: the URL is a { file } reference, with cluster, prefix and the CA file" cfg_all '^    backend: redis$' '^      url: \{ file: /run/secrets/orchestrator/sharing-rate-limit-redis-url \}$' '^      cluster: true$' '^      prefix: "share:"$' '^      caFile: "/run/secrets/sharing-redis-ca/ca.pem"$'
+check "sharing public, redis: every secret key of the configuration is still a reference" test -z "$(plain_secret_in_config)"
+doc ExternalSecret another-agentic-orchestrator > "$sec"
+check "sharing public, redis: the URL is read from its AWS property" sec_all '^    - secretKey: sharing-rate-limit-redis-url$' '^        property: sharing_redis_url$'
+doc Deployment another-agentic-orchestrator > "$sec"
+check "sharing public, redis: the orchestrator mounts the URL and the CA ConfigMap" sec_all '^              - key: sharing-rate-limit-redis-url$' '^            - name: sharing-redis-ca$' '^              mountPath: /run/secrets/sharing-redis-ca$' '^            name: "redis-ca"$' '^              - key: "ca.pem"$'
+sr_redis="--set sharing.rateLimit.backend=redis --set sharing.rateLimit.redis.urlProperty=sharing_redis_url"
+# shellcheck disable=SC2086
+render --set sharing.mode=public $sr_redis
+config_of config.yaml "$cfg"
+check "sharing public, redis without a CA or a prefix: neither key is written" cfg_lacks 'caFile|prefix'
+refused "sharing.rateLimit.backend that is not memory, postgres or redis" --set sharing.mode=public --set sharing.rateLimit.backend=etcd
+refused "sharing.rateLimit.backend without the public cap" --set sharing.mode=internal --set sharing.rateLimit.backend=postgres
+refused "sharing.rateLimit.backend redis and no URL property" --set sharing.mode=public --set sharing.rateLimit.backend=redis
+refused "sharing.rateLimit.redis URL property and a backend that is not redis" --set sharing.mode=public --set sharing.rateLimit.backend=postgres --set sharing.rateLimit.redis.urlProperty=p
+# shellcheck disable=SC2086
+refused "sharing.rateLimit.redis prefix that has a space" --set sharing.mode=public $sr_redis --set 'sharing.rateLimit.redis.prefix=a b'
+# shellcheck disable=SC2086
+refused "sharing.rateLimit.redis CA with a bad ConfigMap name" --set sharing.mode=public $sr_redis --set 'sharing.rateLimit.redis.caConfigMap.name=Bad Name'
+# shellcheck disable=SC2086
+refused "sharing.rateLimit.redis CA with a key that has a slash" --set sharing.mode=public $sr_redis --set sharing.rateLimit.redis.caConfigMap.name=redis-ca --set sharing.rateLimit.redis.caConfigMap.key=a/b
+refused "sharing.rateLimit.redis CA with a backend that is not redis" --set sharing.mode=public --set sharing.rateLimit.backend=postgres --set sharing.rateLimit.redis.caConfigMap.name=redis-ca
 check "sharing on with ExternalSecrets off needs no property name (the Secrets are the deployment's)" renders --set sharing.mode=internal --set externalSecrets.enabled=false --set externalSecrets.properties.sharingSecret=
 refused "the chat agent with no AWS property for its database password" --set externalSecrets.properties.agentDbPassword=
 refused "the coder's database with no AWS property for its password" --set sharedDatabase.coder.enabled=true --set externalSecrets.properties.coderDbPassword=
@@ -3856,6 +3896,8 @@ refused "person with a lifetime under 60" -f "$lg_values" -f "$person_values" --
 refused "person with an issuer with a trailing slash" -f "$lg_values" -f "$person_values" --set orchestrator.person.issuer=https://beacon.example.org/
 refused "person with a claim that is not github" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents.coder.claims=["email"]'
 refused "person with a claim listed twice" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents.coder.claims=["github","github"]'
+refused "person naming an agent that is not one of the chart's agents (Q204)" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents={"ghost":{}}'
+refused_says "is not one of the chart's agents (coder, chat)" "person naming an unknown agent: the message names the agent ids" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents={"ghost":{}}'
 refused "person with a lease key and no links.github" -f "$person_values" --set orchestrator.userSecrets.enabled=true
 
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------

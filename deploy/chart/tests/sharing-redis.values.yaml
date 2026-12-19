@@ -1,0 +1,10 @@
+# Layered over examples/netcup.values.yaml and tests/sharing.values.yaml by render-check.sh: the public routes' limiter in a Redis. Placeholders only.
+sharing:
+  rateLimit:
+    backend: redis
+    redis:
+      urlProperty: sharing_redis_url
+      cluster: true
+      prefix: "share:"
+      caConfigMap:
+        name: redis-ca
