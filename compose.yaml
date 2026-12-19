@@ -239,7 +239,10 @@ x-orchestrator-env: &orchestrator-env
 # (`Say`), turn chaining only while the gateway echoes `previous_response_id`, `current_time` in every agent's tools, and `adam_workspace`'s GitHub types and `github` feature moved to
 # `adam-code-host-github`. Two vendored coder files changed (a sentence each). *Verified 2026-12-10* against the anonymous ghcr API: `sha-618a832` answers 200 and its `linux/amd64` image config says
 # `org.opencontainers.image.revision=618a832f6b2eae4b65f5dbe4340a6962260a206a`.
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-618a832@sha256:ea7afa51ca3d18beb6cb640187006a608480bdfca7268fa693a1dd104b88b909
+# `01f72a4` is adam-rs v0.40.0 (the release commit; it holds the group-kill ESRCH fix, adam-rs 09fe38c6). Its coder image is built and its `linux/amd64`
+# image config says `org.opencontainers.image.revision=01f72a4ef62ec87471778fb2d02dffb6c7d8289e`. *Verified 2026-12-19* against the anonymous ghcr API:
+# `sha-01f72a4` answers 200 with the digest below. The files under dev/coder/ are re-vendored from that commit (dev/coder/UPSTREAM).
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-01f72a4@sha256:121c8b808ecc216cdb4684059e68122b46bde8a796a8456c2fac9e1f8b0f15b3
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.
