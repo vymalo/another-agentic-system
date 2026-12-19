@@ -1,6 +1,6 @@
 //! `ModelKeyStore` over SQLite: the row of each person's own model key and the trail of what happened to it, the
 //! SQLite form of `store-postgres/src/model_keys.rs`. The tables are `model_keys` and `model_key_events`
-//! (migration `0040`).
+//! (migration `0041`).
 //!
 //! - **No key is here**: not the key, not a part of it, not a hash. The row names the version of the key in the
 //!   vault.

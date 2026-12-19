@@ -291,6 +291,7 @@ async fn thread(
                 now: at(NOW),
                 temporary: false,
                 main: false,
+                hook: None,
             },
             Commit {
                 new_state: state,

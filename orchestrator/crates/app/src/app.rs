@@ -609,6 +609,9 @@ pub struct Inbound {
     /// #335): erased 24 hours after its last activity, its usage kept, and the memory feature off
     /// in it. It applies only when the request creates the thread; a thread's flag is fixed then.
     pub temporary: bool,
+    /// The GitHub App delivery that makes the thread, when one does (the kind `hook`): the thread is made
+    /// with this origin and has no row in the person's list.
+    pub hook: Option<orch_core::HookOrigin>,
 }
 
 /// Result of [`App::create_thread_as`].

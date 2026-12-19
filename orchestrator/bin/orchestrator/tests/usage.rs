@@ -241,6 +241,7 @@ async fn it_folds_in_the_logs_the_ledger_has_not_been_through_and_a_second_run_f
                     now: t0(),
                     temporary: false,
                     main: false,
+                    hook: None,
                 },
                 commit(vec![
                     NewEvent {

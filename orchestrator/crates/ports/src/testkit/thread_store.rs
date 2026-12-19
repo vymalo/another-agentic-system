@@ -73,6 +73,7 @@ fn new_thread(owner: &UserId, n: u128) -> NewThreadRecord {
         now: t0(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 
@@ -6328,6 +6329,140 @@ pub async fn a_temporary_chat_is_in_no_listing<S: ThreadStore>(store: S) {
     let mut all = listed(&store, &alice(), all).await;
     all.sort_unstable();
     assert_eq!(all, vec![1, 2, 3, 4]);
+}
+
+fn hook_origin(event: orch_core::HookEvent, number: Option<i64>) -> orch_core::HookOrigin {
+    orch_core::HookOrigin {
+        repository: "acme/site".to_owned(),
+        number,
+        event,
+    }
+}
+
+/// A hook thread, the run a GitHub App webhook started, is no row of the owner's list in either order and with any
+/// archived filter, and no cursor of it; `list_hook_threads` lists those, and only those, newest first, in
+/// pages, for their owner. A listing that asks for the hidden ones (the erase of an account) names them.
+pub async fn a_hook_thread_is_in_no_listing_and_in_its_own<S: ThreadStore>(store: S) {
+    for (n, hook) in [
+        (1, None),
+        (2, Some(hook_origin(orch_core::HookEvent::Issue, Some(7)))),
+        (3, None),
+        (4, Some(hook_origin(orch_core::HookEvent::Comment, Some(7)))),
+        (
+            5,
+            Some(hook_origin(orch_core::HookEvent::PullRequest, None)),
+        ),
+    ] {
+        let mut new = new_thread(&alice(), n);
+        new.hook = hook;
+        // made in the order 2, 5, 4: the list follows the clock, not the ids (a hook thread's id is a hash)
+        new.now = at(match n {
+            2 => 10,
+            5 => 20,
+            4 => 30,
+            _ => 0,
+        });
+        store
+            .create_thread(new, commit(ThreadState::Queued, vec![], vec![]))
+            .await
+            .unwrap();
+    }
+    // somebody else's hook thread is theirs alone
+    let mut theirs = new_thread(&bob(), 6);
+    theirs.hook = Some(hook_origin(orch_core::HookEvent::Issue, Some(1)));
+    store
+        .create_thread(theirs, commit(ThreadState::Queued, vec![], vec![]))
+        .await
+        .unwrap();
+    for archived in [
+        crate::ArchivedFilter::Exclude,
+        crate::ArchivedFilter::Include,
+    ] {
+        let recent = crate::ThreadListing::recent(None, 50, true).archived(archived);
+        let mut both = listed(&store, &alice(), recent).await;
+        both.sort_unstable();
+        let mut rail = listed(&store, &alice(), recent.in_rail_order()).await;
+        rail.sort_unstable();
+        assert_eq!(both, vec![1, 3], "recent, {archived:?}");
+        assert_eq!(rail, vec![1, 3], "rail, {archived:?}");
+    }
+    // not a cursor of the rail either
+    let after = crate::ThreadListing::recent(Some(thread_id(2)), 50, true).in_rail_order();
+    assert!(listed(&store, &alice(), after).await.is_empty());
+    // the ones that ask for the hidden name them
+    let all = crate::ThreadListing::recent(None, 50, true)
+        .archived(crate::ArchivedFilter::Include)
+        .with_temporary();
+    let mut all = listed(&store, &alice(), all).await;
+    all.sort_unstable();
+    assert_eq!(all, vec![1, 2, 3, 4, 5]);
+
+    // the own list: only the hook threads, newest first, in pages
+    let ids_of = |rows: Vec<orch_core::ThreadRecord>| rows.iter().map(|r| r.id).collect::<Vec<_>>();
+    let page = store.list_hook_threads(&alice(), None, 2).await.unwrap();
+    assert_eq!(ids_of(page), vec![thread_id(4), thread_id(5)]);
+    let next = store
+        .list_hook_threads(&alice(), Some(thread_id(5)), 2)
+        .await
+        .unwrap();
+    assert_eq!(ids_of(next.clone()), vec![thread_id(2)]);
+    assert_eq!(
+        next[0].hook,
+        Some(hook_origin(orch_core::HookEvent::Issue, Some(7)))
+    );
+    // an unknown thread and somebody else's are no cursors
+    for cursor in [99, 6] {
+        assert!(
+            store
+                .list_hook_threads(&alice(), Some(thread_id(cursor)), 10)
+                .await
+                .unwrap()
+                .is_empty(),
+            "cursor {cursor}"
+        );
+    }
+    assert_eq!(
+        ids_of(store.list_hook_threads(&bob(), None, 10).await.unwrap()),
+        vec![thread_id(6)]
+    );
+    assert!(
+        store
+            .list_hook_threads(&UserId::new("nobody@example.test"), None, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The origin of a hook thread is kept as it was given, with and without a number, and is on the thread's read.
+pub async fn a_hook_origin_is_kept_as_given<S: ThreadStore>(store: S) {
+    for (n, origin) in [
+        (1, hook_origin(orch_core::HookEvent::Issue, Some(12))),
+        (2, hook_origin(orch_core::HookEvent::PullRequest, None)),
+    ] {
+        let mut new = new_thread(&alice(), n);
+        new.hook = Some(origin.clone());
+        let (made, _) = store
+            .create_thread(new, commit(ThreadState::Queued, vec![], vec![]))
+            .await
+            .unwrap();
+        assert_eq!(made.hook.as_ref(), Some(&origin));
+        let read = store
+            .get_thread(Some(&alice()), thread_id(n))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(read.hook.as_ref(), Some(&origin));
+        let wire = serde_json::to_value(&read).unwrap();
+        assert_eq!(wire["hook"]["repository"], "acme/site");
+    }
+    let plain = new_thread(&alice(), 3);
+    let (plain, _) = store
+        .create_thread(plain, commit(ThreadState::Queued, vec![], vec![]))
+        .await
+        .unwrap();
+    assert!(plain.hook.is_none());
+    assert!(serde_json::to_value(&plain).unwrap().get("hook").is_none());
 }
 
 /// A temporary chat (issue #335): the flag is kept as given, read back on the thread, and the sweep's

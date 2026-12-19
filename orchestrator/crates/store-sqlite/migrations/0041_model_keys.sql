@@ -1,6 +1,6 @@
--- A person's own model keys, the SQLite form of Postgres migration 0087: the row of each key and the trail of
+-- A person's own model keys, the SQLite form of Postgres migration 0088: the row of each key and the trail of
 -- what happened to it. The key itself is never here, nor a part of it, nor a hash. See
--- `store-postgres/migrations/0087_model_keys.sql` for what each column means.
+-- `store-postgres/migrations/0088_model_keys.sql` for what each column means.
 --
 --   models      the ids of the models the last check listed, as a JSON array of text
 --   *_at        microseconds since the Unix epoch, like every time of this store

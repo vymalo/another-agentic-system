@@ -821,7 +821,7 @@ impl orch_ports::GithubTargets for ToCoder {
 async fn a_signed_mention_starts_a_run_of_the_owner_and_a_stranger_starts_nothing() {
     use orch_app::{AgentDirectory, AgentEntry, AppConfig, InboxConfig, InboxWorker};
     use orch_core::{AgentId, EventBody, UserId};
-    use orch_ports::{AgentEndpoint, ThreadListing, ThreadStore};
+    use orch_ports::{AgentEndpoint, ThreadStore};
 
     let directory = AgentDirectory::new(vec![AgentEntry {
         endpoint: AgentEndpoint::a2a(
@@ -886,11 +886,7 @@ async fn a_signed_mention_starts_a_run_of_the_owner_and_a_stranger_starts_nothin
     assert_eq!(worker.tick().await, 2, "both rows are claimed and finished");
 
     let alice = UserId::new("alice");
-    let threads = rig
-        .store
-        .list_threads(&alice, ThreadListing::recent(None, 10, false))
-        .await
-        .unwrap();
+    let threads = rig.store.list_hook_threads(&alice, None, 10).await.unwrap();
     assert_eq!(
         threads.len(),
         1,

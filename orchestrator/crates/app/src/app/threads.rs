@@ -230,6 +230,7 @@ impl<P: Ports> App<P> {
             child_of: None,
             temporary: inbound.temporary,
             main: false,
+            hook: inbound.hook.clone(),
             now,
         };
         // A brand-new thread's first message is a job like any other (ADR 0081, decision 3): the
@@ -356,6 +357,7 @@ impl<P: Ports> App<P> {
             child_of: None,
             temporary: false,
             main: true,
+            hook: None,
             now,
         };
         match self.ports.store().open_main_thread(new, commit).await? {
@@ -432,6 +434,29 @@ impl<P: Ports> App<P> {
             return Err(AppError::missing_permission(Permission::ThreadRead));
         }
         Ok(self.ports.store().list_threads(who.user(), listing).await?)
+    }
+
+    /// The person's own hook threads, newest first: the runs that GitHub App webhooks started for them
+    /// (ADR 0136), which the list of [`list_threads`](Self::list_threads) never holds. `before` is the id of
+    /// the last thread of the page before; an unknown or foreign one yields an empty page.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`] when the person's roles do not hold `thread.read`.
+    pub async fn list_hook_threads(
+        &self,
+        who: &impl Requester,
+        before: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadRecord>, AppError> {
+        let access = self.access(who);
+        if !access.has(Permission::ThreadRead) {
+            return Err(AppError::missing_permission(Permission::ThreadRead));
+        }
+        Ok(self
+            .ports
+            .store()
+            .list_hook_threads(who.user(), before, limit)
+            .await?)
     }
 
     /// Searches the person's own threads (ADR 0068), and nobody else's: a thread is a hit only when its

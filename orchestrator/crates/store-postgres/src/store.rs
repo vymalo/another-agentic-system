@@ -124,7 +124,8 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0084_main_thread.sql",
         "0085_comments.sql",
         "0086_schedule_firings.sql",
-        "0087_model_keys.sql",
+        "0087_hook_threads.sql",
+        "0088_model_keys.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -497,9 +498,9 @@ impl PgStore {
             "INSERT INTO threads (id, owner, title, description, agent_id, release, state, job, \
              version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, \
              rail_parent, rail_rank, title_terms, description_terms, child_of, child_session, \
-             temporary, main) \
+             temporary, main, hook_origin) \
              VALUES ($1, $2, $3, $13, $4, $5, $6, $7, 1, $9, $8, $8, $10, $11, $12, $14, $15, \
-             array_to_tsvector($16::text[]), array_to_tsvector($17::text[]), $18, $19, $20, $21)",
+             array_to_tsvector($16::text[]), array_to_tsvector($17::text[]), $18, $19, $20, $21, $22)",
         )
         .bind(new.id.0)
         .bind(new.owner.as_str())
@@ -524,6 +525,7 @@ impl PgStore {
         .bind(new.child_of.as_ref().map(|of| of.session.as_str()))
         .bind(new.temporary)
         .bind(new.main)
+        .bind(hook_json(new.hook.as_ref())?)
         .execute(&mut *tx)
         .await;
         if let Err(e) = inserted {
@@ -706,7 +708,7 @@ macro_rules! units {
             listed!(),
             " AND ",
             $filter,
-            " AND ($8 OR NOT t.temporary)) u WHERE u.owner = $1 ",
+            " AND ($8 OR (NOT t.temporary AND t.hook_origin IS NULL))) u WHERE u.owner = $1 ",
             $cursor,
             " ORDER BY u.sec, CASE WHEN u.sec < 2 THEN u.rail_rank END, \
              u.archived_at DESC NULLS LAST, u.id DESC LIMIT $3"
@@ -744,7 +746,7 @@ macro_rules! cursor_position {
             listed!(),
             " AND ",
             $filter,
-            " AND ($4 OR NOT t.temporary) AND t.id = $3"
+            " AND ($4 OR (NOT t.temporary AND t.hook_origin IS NULL)) AND t.id = $3"
         )
     };
 }
@@ -772,7 +774,7 @@ impl PgStore {
             " FROM threads WHERE owner = $1 AND ($2::uuid IS NULL OR id < $2) \
              AND ($4 OR fork_kind IS DISTINCT FROM 'edit') \
              AND (($5 = 'include') OR (($5 = 'only') = (archived_at IS NOT NULL))) \
-             AND ($6 OR NOT temporary) \
+             AND ($6 OR (NOT temporary AND hook_origin IS NULL)) \
              ORDER BY id DESC LIMIT $3"
         ))
         .bind(owner.as_str())
@@ -860,7 +862,7 @@ impl PgStore {
             thread_cols!(),
             " FROM threads WHERE owner = $1 AND rail_parent = ANY($2) \
              AND ($3 OR fork_kind IS DISTINCT FROM 'edit') AND ($4 OR archived_at IS NULL) \
-             AND ($5 OR NOT temporary) \
+             AND ($5 OR (NOT temporary AND hook_origin IS NULL)) \
              ORDER BY id DESC"
         ))
         .bind(owner.as_str())
@@ -1496,6 +1498,10 @@ async fn finish_outbox_row(
 /// `outbox.attempts` is an `integer`; a lease past `i32::MAX` matches no row.
 fn attempt(lease: &Lease) -> i32 {
     i32::try_from(lease.attempt).unwrap_or(i32::MAX)
+}
+
+fn hook_json(hook: Option<&orch_core::HookOrigin>) -> Result<Option<String>, StoreError> {
+    Ok(hook.map(orch_core::HookOrigin::to_text))
 }
 
 fn job_json(job: &Job) -> Result<serde_json::Value, StoreError> {
@@ -2195,6 +2201,33 @@ impl ThreadStore for PgStore {
             ListOrder::Recent => self.list_recent(owner, &listing).await,
             ListOrder::Rail => self.list_rail(owner, &listing).await,
         }
+    }
+
+    async fn list_hook_threads(
+        &self,
+        owner: &UserId,
+        before: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadRecord>, StoreError> {
+        // The cursor's own place in the order is the sub-select: an unknown or foreign cursor selects no row, the
+        // comparison is NULL, and there is no page after it.
+        query(concat!(
+            "SELECT ",
+            thread_cols!(),
+            " FROM threads WHERE owner = $1 AND hook_origin IS NOT NULL \
+             AND ($2::uuid IS NULL OR (created_at, id) < ( \
+               SELECT c.created_at, c.id FROM threads c WHERE c.id = $2 AND c.owner = $1)) \
+             ORDER BY created_at DESC, id DESC LIMIT $3"
+        ))
+        .bind(owner.as_str())
+        .bind(before.map(|b| b.0))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?
+        .iter()
+        .map(thread_from_row)
+        .collect()
     }
 
     async fn arrange_thread(
@@ -3506,7 +3539,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 87);
+        assert_eq!(migrator.migrations().len(), 88);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

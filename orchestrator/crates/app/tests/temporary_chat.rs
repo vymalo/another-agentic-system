@@ -137,6 +137,7 @@ fn record(owner: &UserId, id: ThreadId, temporary: bool, at: Timestamp) -> NewTh
         child_of: None,
         temporary,
         main: false,
+        hook: None,
         now: at,
     }
 }

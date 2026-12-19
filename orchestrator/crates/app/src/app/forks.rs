@@ -336,6 +336,7 @@ impl<P: Ports> App<P> {
             // what was said in a temporary chat does not outlive it in an edit or a fork of it
             temporary: parent.temporary,
             main: false,
+            hook: None,
             now,
         };
         let origin = ForkOrigin {

@@ -2861,6 +2861,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
 
     if (path === "/api/threads" && method === "GET") return listThreads(req, res, url);
+    if (path === "/api/hook-threads" && method === "GET") return listHookThreads(req, res);
     if (path === "/api/search/threads" && method === "POST") return searchThreadsRoute(req, res);
 
     const run = /^\/agui\/agents\/([^/]+)$/.exec(path);
@@ -3187,6 +3188,16 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       "Cache-Control": "no-store",
     });
     res.end(JSON.stringify(document, null, 2));
+  }
+
+  /**
+   * `GET /api/hook-threads` (`listHookThreads`): the caller's own hook threads, the runs GitHub App webhooks started. This mock has
+   * no webhook, so it lists none; the route is here so the table matches the orchestrator's.
+   */
+  function listHookThreads(req: http.IncomingMessage, res: http.ServerResponse) {
+    const me = meOf(req);
+    if (!holds(me, "thread.read")) return forbid(res, "thread.read");
+    sendJson(res, 200, []);
   }
 
   /**

@@ -1,5 +1,5 @@
 //! `ModelKeyStore` over Postgres: the row of each person's own model key and the trail of what happened to it.
-//! The tables are `model_keys` and `model_key_events` (migration `0087`), beside the log.
+//! The tables are `model_keys` and `model_key_events` (migration `0088`), beside the log.
 //!
 //! - **No key is here**: not the key, not a part of it, not a hash. The row names the version of the key in the
 //!   vault, and the vault is another system.

@@ -8,7 +8,7 @@ A person may keep a key of a model provider with the deployment. Their own Kombi
 |---|---|
 | `ModelKeyVault` | Holds the key. **Write only**: `write`, `destroy` a version, `delete` the path, `erase_person`. It has no read. Adapter: `orch-model-keys-openbao`. |
 | `ModelKeyGateway` | The model gateway, the one reader of the key. The service asks it to `check` a version against the provider. It answers the models the key unlocks, or a class. The service also asks it to `forget` a key, to `set_cap` and to say what it `served`. |
-| `ModelKeyStore` | A row per person and provider: the vault version, the state, the models, the cap and the last use. It also holds the trail (`set`, `replaced`, `refused`, `deleted`, `cap_changed`, `check_failed`, `cleanup_failed`). No key, part of one or hash is in it. Adapters: `orch-store-postgres` (migration 0087) and `orch-store-sqlite` (migration 0040). |
+| `ModelKeyStore` | A row per person and provider: the vault version, the state, the models, the cap and the last use. It also holds the trail (`set`, `replaced`, `refused`, `deleted`, `cap_changed`, `check_failed`, `cleanup_failed`). No key, part of one or hash is in it. Adapters: `orch-store-postgres` (migration 0088) and `orch-store-sqlite` (migration 0041). |
 
 **Setting a key.** The service checks the provider against a closed list of the deployment, so no address is a person's to name. It checks the key's shape: 8 to 512 printable characters, no space. It writes the key to the vault and asks the gateway to check that version. On a pass it keeps the row, destroys the version it replaces and records the line. On a failure it destroys the version it wrote and answers `model_key_refused`. An earlier key keeps serving.
 
