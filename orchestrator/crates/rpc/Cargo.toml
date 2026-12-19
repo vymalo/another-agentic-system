@@ -37,6 +37,11 @@ ciborium = { workspace = true, optional = true }
 
 [dev-dependencies]
 ciborium.workspace = true
+# the contract lock test (tests/contract_lock.rs): the framework's own lock type, parser and compact-key codec, at the
+# version the macros use, so a test reads the lock the way the server does
+cratestack-core = { version = "=0.25.0", default-features = false }
+cratestack-parser = "=0.25.0"
+cratestack-codec-json = { version = "=0.25.0", default-features = false }
 orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-core.workspace = true
 orch-ports.workspace = true

@@ -1,0 +1,941 @@
+{
+  "format": 1,
+  "domain": "cratestack/op-contract/v1",
+  "contracts": {
+    "4e09a6a5a0a62003ab88643015966916f7a017da257a2bfb6031a5c87cbbda70": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CheckSource",
+            "variants": [
+              "ci",
+              "agent_checks",
+              "verifier"
+            ]
+          },
+          {
+            "name": "ShareVisibility",
+            "variants": [
+              "internal",
+              "public"
+            ]
+          },
+          {
+            "name": "ThreadState",
+            "variants": [
+              "queued",
+              "working",
+              "verifying",
+              "blocked",
+              "idle",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "release",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "AgentTarget"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "agentName",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "createdAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "isOwner",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "job",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadJob"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lastSeq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ThreadState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "target",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AgentTarget"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "visibility",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "ShareVisibility"
+                }
+              }
+            ],
+            "name": "SharedThread"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "attempt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "gate",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CheckSource"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "maxAttempts",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "number",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "sha",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "ThreadJob"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.getPublicSharedThread",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "token",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "getPublicSharedThread",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "SharedThread"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
+    "6739a27ff453b31a389e18088134622930f1858747a2f7f711575e7dc005f724": {
+      "closure": {
+        "enums": [
+          {
+            "name": "AguiFrameKind",
+            "variants": [
+              "event",
+              "cursor",
+              "keepalive"
+            ]
+          },
+          {
+            "name": "ConnectMode",
+            "variants": [
+              "run"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AguiFrameKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "AguiFrame"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.connectPublicSharedThread",
+      "kind": "sequence",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "token",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "lastEventId",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          },
+          {
+            "name": "mode",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "ConnectMode"
+            }
+          }
+        ],
+        "attributes": [
+          "@stream"
+        ],
+        "kind": "query",
+        "name": "connectPublicSharedThread",
+        "return_type": {
+          "arity": "list",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "AguiFrame"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
+    "78862079c25ea46cf63ec39c53a96d817a0038e41a796aa6362961d27701e7f2": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "runId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "seq",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "HistoryAnchor"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "files",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "turns",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "usage",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              }
+            ],
+            "name": "HistoryCarry"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "event",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "HistoryFrame"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "anchor",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HistoryAnchor"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "carry",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HistoryCarry"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "earlier",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "end",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "frames",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "HistoryFrame"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "head",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "projection",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "start",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "threadId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "HistoryPage"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.getPublicSharedThreadHistory",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "token",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "before",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          },
+          {
+            "name": "limit",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          },
+          {
+            "name": "since",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          },
+          {
+            "name": "after",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Int"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "getPublicSharedThreadHistory",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "HistoryPage"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
+    "951688884ddcd4704471310d1778c54b61f04de75286f1df4e1f0505561a892f": {
+      "closure": {
+        "enums": [
+          {
+            "name": "FileFrameKind",
+            "variants": [
+              "head",
+              "data",
+              "redirect"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "cacheControl",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "contentDisposition",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "data",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Bytes"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "etag",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "FileFrameKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "location",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "mediaType",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "size",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              }
+            ],
+            "name": "FileFrame"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.readPublicSharedArtifact",
+      "kind": "sequence",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "token",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "sha256",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "download",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Boolean"
+            }
+          }
+        ],
+        "attributes": [
+          "@stream"
+        ],
+        "kind": "query",
+        "name": "readPublicSharedArtifact",
+        "return_type": {
+          "arity": "list",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "FileFrame"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
+    "a470ef10edc62f9cd7f52ee29e4154c1ad3bf1dd788d4266f30a95ed12b5e340": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "clientId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "issuer",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "scope",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "BrowserAuth"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.getPublicAuth",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [],
+        "attributes": [],
+        "kind": "query",
+        "name": "getPublicAuth",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "BrowserAuth"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    }
+  },
+  "generations": [
+    {
+      "client_contract": "7fb14b0cb2ba76afe2e0ad742f3679ebd6f150d4f2b02aa171340109d922996a",
+      "locked_at": "2026-12-16",
+      "note": "v0.45.0, v0.46.2, v0.47.0, v0.48.0, v0.48.1, 6f1f73ca, v0.49.0, v0.50.0",
+      "ops": {
+        "procedure.connectPublicSharedThread": "6739a27ff453b31a389e18088134622930f1858747a2f7f711575e7dc005f724",
+        "procedure.getPublicAuth": "a470ef10edc62f9cd7f52ee29e4154c1ad3bf1dd788d4266f30a95ed12b5e340",
+        "procedure.getPublicSharedThread": "4e09a6a5a0a62003ab88643015966916f7a017da257a2bfb6031a5c87cbbda70",
+        "procedure.getPublicSharedThreadHistory": "78862079c25ea46cf63ec39c53a96d817a0038e41a796aa6362961d27701e7f2",
+        "procedure.readPublicSharedArtifact": "951688884ddcd4704471310d1778c54b61f04de75286f1df4e1f0505561a892f"
+      }
+    }
+  ]
+}

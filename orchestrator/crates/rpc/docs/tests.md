@@ -16,3 +16,12 @@ The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words
 - JSON and CBOR answer the same value.
 
 `tests/stack_headroom.rs` runs a call whose handler uses 700 KiB of stack on a 1.25 MiB thread. A forwarder that stacked the handler on the dispatcher aborts there, not in production. Do not raise that stack.
+
+`tests/contract_lock.rs` guards the [contract lock](contract-lock.md).
+
+- Each schema is in its lock.
+- Every recorded release's procedure is one the compiled server accepts.
+- Over the real router, an installed app of an older release is served and reads an answer that carries newer fields.
+- A made-up digest is still refused.
+
+The generator lives in the same file: `ORCH_UPDATE_CONTRACT_LOCK`, and the ignored test `record_released_contracts`.
