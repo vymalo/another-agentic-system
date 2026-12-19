@@ -1,10 +1,10 @@
 # Large files by a presigned upload (`uploads/v1`, docs/api/uploads-v1.md): the stack with an orchestrator whose artifact store is the
-# compose `rustfs` (S3) and whose `artifacts.upload` is on, for dev/upload-e2e.sh (parity gap 10).
+# compose `rustfs` (S3) and whose `artifacts.upload` is on, for cargo xtask ci upload-e2e (parity gap 10).
 #
 #   export COMPOSE_PROFILES=app,s3
 #   docker compose -f compose.yaml -f dev/compose.upload.yaml run --rm rustfs-bucket        # starts RustFS, waits for it, makes the bucket
 #   docker compose -f compose.yaml -f dev/compose.upload.yaml up -d --build --wait          # then the rest
-#   dev/upload-e2e.sh
+#   cargo xtask ci upload-e2e
 #
 # (`up --wait` counts the bucket job's exit as a failure, so the job is a `run`, never part of an `up`.) Without this file the stack is what it was: the directory store, no `artifacts.upload`, no slot.
 #
