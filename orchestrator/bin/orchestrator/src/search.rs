@@ -475,6 +475,7 @@ mod tests {
                         now,
                         temporary: false,
                         main: false,
+                        hook: None,
                     },
                     Commit {
                         new_state: ThreadState::Done,

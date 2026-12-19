@@ -286,6 +286,7 @@ fn new_thread(
         now: t0(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 

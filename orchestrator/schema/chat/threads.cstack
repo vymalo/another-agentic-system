@@ -57,6 +57,21 @@ enum SearchRole {
   agent
 }
 
+/// What kind of GitHub event started a hook thread.
+enum HookEvent {
+  issue
+  pull_request
+  comment
+}
+
+/// Where a hook thread came from: the repository (`owner/name`), the number of the issue or pull request when the
+/// event has one, and the kind of event. The App's own id is never here: it is part of a webhook address.
+type HookOrigin {
+  repository String
+  number Int?
+  event HookEvent
+}
+
 /// The share of a thread, as the owner sees it. `url` is absent while the link is not effective.
 type ThreadShare {
   visibility ShareVisibility
@@ -82,7 +97,8 @@ type ForkedFrom {
 
 /// `tools` is a list of tool server ids, absent when there are none. `pinned` and `archived` are
 /// present only when true, and so is `temporary` (a temporary chat, erased 24 hours after its last activity)
-/// and so is `main` (the person's one long chat with this agent; see `openMainThread`).
+/// and so is `main` (the person's one long chat with this agent; see `openMainThread`) and so is `hook` (the run a GitHub
+/// App webhook started: the kind `hook`, listed by `listHookThreads` and by nothing else).
 /// Timestamps are RFC 3339 text. `model` and `reasoningEffort` are the thread's
 /// default pick (ADR 0086), in the words the request used; only the answer of a `patchThread` that
 /// names one carries them, as the REST answer did. `team` is the roster of a team thread (ADR 0074), folded from its
@@ -106,6 +122,7 @@ type Thread {
   clientKind ClientKind?
   temporary Boolean?
   main Boolean?
+  hook HookOrigin?
   childOf ChildOf?
   forkedFrom ForkedFrom?
   model String?
@@ -238,6 +255,13 @@ type ThreadSearchPage {
 
 // GET /api/threads (a JSON array on the REST side: a list answer here)
 procedure listThreads(limit: Int?, before: String?, branches: BranchesFilter?, order: ListOrder?, archived: ArchivedFilter?): Thread[]
+  @allow(auth() != null)
+
+// GET /api/hook-threads (a JSON array on the REST side: a list answer here). The person's own hook threads, the runs that
+// GitHub App webhooks started for them (ADR 0136), newest first; each is a `Thread` with `hook` set. They are no row of
+// `listThreads` or of the search. `before` is the id of the last thread of the page before, and a page shorter than
+// `limit` is the last. Read one with `getThread`, as any thread.
+procedure listHookThreads(limit: Int?, before: String?): Thread[]
   @allow(auth() != null)
 
 // POST /api/agents/{agentId}/main-thread (the handler says 201 for the thread it made and 200 for the one the person had; the procedure transport answers 200 in both). The person's

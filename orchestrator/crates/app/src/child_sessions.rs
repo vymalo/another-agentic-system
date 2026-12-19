@@ -433,6 +433,7 @@ impl<P: Ports> App<P> {
             // a helper of a temporary chat is as temporary as it: it goes with its parent
             temporary: parent.temporary,
             main: false,
+            hook: None,
             now,
         };
         match self.ports.store().open_child_thread(new, commit).await {

@@ -206,6 +206,42 @@ pub(crate) async fn list_threads<P: Ports>(
     ))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct ListHookThreadsQuery {
+    limit: Option<i64>,
+    before: Option<String>,
+}
+
+/// `GET /api/hook-threads` (`listHookThreads`): the caller's own hook threads, the runs GitHub App webhooks
+/// started for them, newest first. A hook thread is no row of `GET /api/threads`; it is read with `getThread`.
+pub(crate) async fn list_hook_threads<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    ApiQuery(q): ApiQuery<ListHookThreadsQuery>,
+) -> ApiResult<Json<Vec<serde_json::Value>>> {
+    let limit = q.limit.unwrap_or(50);
+    if !(1..=100).contains(&limit) {
+        return Err(Problem::bad_request("limit must be between 1 and 100").into());
+    }
+    let before = q
+        .before
+        .map(|b| {
+            b.parse::<ThreadId>()
+                .map_err(|_| Problem::bad_request("before must be a thread id"))
+        })
+        .transpose()?;
+    let threads = state
+        .app
+        .list_hook_threads(&principal, before, u32::try_from(limit).unwrap_or(50))
+        .await?;
+    Ok(Json(
+        threads
+            .iter()
+            .map(|thread| thread_json(&state, thread, false))
+            .collect(),
+    ))
+}
+
 /// The thread as the contract's `Thread`, with the `share` of its owner's view when it is shared
 /// (ADR 0040): what it is stored as, what is served now and, when `with_url`, the link. Only the
 /// owner ever gets the link, and these routes are the owner's.

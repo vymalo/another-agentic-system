@@ -198,14 +198,14 @@ pub(crate) fn archived_name(filter: ArchivedFilter) -> &'static str {
 /// listed.
 const LISTED: &str = "t.owner = ?1 AND (?2 OR t.fork_kind IS NOT 'edit')";
 
-/// The condition that keeps a temporary chat out of a listing (`temporary-chat-v1`: no list row),
+/// The condition that keeps a temporary chat, and a hook thread, out of a listing (`temporary-chat-v1`: no list row),
 /// for a table aliased `alias`; a static text, so it is no parameter. Only the erase of an
 /// account lists them ([`ThreadListing::include_temporary`]).
 pub(crate) fn not_temporary(alias: &str, include_temporary: bool) -> String {
     if include_temporary {
         "1".to_owned()
     } else {
-        format!("{alias}temporary = 0")
+        format!("({alias}temporary = 0 AND {alias}hook_origin IS NULL)")
     }
 }
 
@@ -931,9 +931,9 @@ fn insert_thread_in(
     let inserted = tx.execute(
         "INSERT INTO threads (id, owner, title, description, agent_id, release, state, job, \
              version, last_seq, created_at, updated_at, forked_from, forked_at, fork_kind, \
-             rail_parent, rail_rank, child_of, child_session, search_fold, temporary, main) \
+             rail_parent, rail_rank, child_of, child_session, search_fold, temporary, main, hook_origin) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 1, ?9, ?10, ?10, ?11, ?12, ?13, ?14, ?15, \
-             ?16, ?17, ?18, ?19, ?20)",
+             ?16, ?17, ?18, ?19, ?20, ?21)",
         params![
             thread,
             owner,
@@ -955,6 +955,7 @@ fn insert_thread_in(
             orch_core::search::FOLD_VERSION,
             i64::from(new.temporary),
             i64::from(new.main),
+            new.hook.as_ref().map(orch_core::HookOrigin::to_text),
         ],
     );
     if let Err(e) = inserted {
@@ -1857,6 +1858,36 @@ impl ThreadStore for SqliteStore {
                     "SELECT {THREAD_COLS} FROM threads WHERE id = ?1 AND (?2 IS NULL OR owner = ?2)"
                 ),
                 &[&id, &owner.as_deref()],
+                thread_from_row,
+            )
+        })
+        .await
+    }
+
+    async fn list_hook_threads(
+        &self,
+        owner: &UserId,
+        before: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadRecord>, StoreError> {
+        let owner = owner.as_str().to_owned();
+        self.call(move |conn| {
+            // The cursor's own place in the order is the sub-select: an unknown or foreign cursor selects no
+            // row, the comparison is NULL, and there is no page after it.
+            rows(
+                conn,
+                &format!(
+                    "SELECT {THREAD_COLS} FROM threads \
+                     WHERE owner = ?1 AND hook_origin IS NOT NULL \
+                       AND (?2 IS NULL OR (created_at, id) < ( \
+                         SELECT c.created_at, c.id FROM threads c WHERE c.id = ?2 AND c.owner = ?1)) \
+                     ORDER BY created_at DESC, id DESC LIMIT ?3"
+                ),
+                &[
+                    &owner,
+                    &before.map(|b| b.0.to_string()).as_deref(),
+                    &i64::from(limit),
+                ],
                 thread_from_row,
             )
         })

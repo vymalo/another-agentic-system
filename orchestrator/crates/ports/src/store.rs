@@ -64,6 +64,10 @@ pub struct NewThreadRecord {
     /// it ([`StoreError::Refused`] `main`), so a second main thread for one owner and agent cannot
     /// be made.
     pub main: bool,
+    /// The run a GitHub App webhook started ([`ThreadRecord::hook`](orch_core::ThreadRecord::hook)): set at
+    /// creation by [`ThreadStore::create_thread`] and kept for the life of the thread. A thread that sets
+    /// it is no row of the owner's list or of the search.
+    pub hook: Option<orch_core::HookOrigin>,
     /// Creation time.
     pub now: Timestamp,
 }
@@ -158,9 +162,10 @@ pub struct ThreadListing {
     pub order: ListOrder,
     /// What of the archived to list.
     pub archived: ArchivedFilter,
-    /// Also list the temporary chats. `false` for every listing a client sees: a temporary chat
-    /// has no list row (`temporary-chat-v1`) and is reached only by its id. `true` is for the
-    /// erase of an account, which must name every thread of the owner.
+    /// Also list the temporary chats and the hook threads. `false` for every listing a client sees: a
+    /// temporary chat has no list row (`temporary-chat-v1`), nor has a hook thread
+    /// ([`ThreadStore::list_hook_threads`] lists those), and both are reached only by their id. `true` is
+    /// for the erase of an account, which must name every thread of the owner.
     pub include_temporary: bool,
 }
 
@@ -1214,6 +1219,17 @@ pub trait ThreadStore:
         &self,
         owner: &UserId,
         listing: ThreadListing,
+    ) -> impl Future<Output = Result<Vec<ThreadRecord>, StoreError>> + Send;
+
+    /// The owner's hook threads, the runs GitHub App webhooks started ([`ThreadRecord::hook`](orch_core::ThreadRecord::hook)),
+    /// newest first by creation (ties by id descending: a hook thread's id is a hash, no clock), and only
+    /// those. `before` is an exclusive cursor: any thread of the owner's; an unknown or foreign one yields an
+    /// empty list. Archived hook threads are listed too: nothing archives one.
+    fn list_hook_threads(
+        &self,
+        owner: &UserId,
+        before: Option<ThreadId>,
+        limit: u32,
     ) -> impl Future<Output = Result<Vec<ThreadRecord>, StoreError>> + Send;
 
     /// Changes how the owner's list shows `id` (ADR 0042): one row update, in no event, with no

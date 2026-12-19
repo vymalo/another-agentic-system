@@ -1024,6 +1024,7 @@ async fn attempt<P: Ports>(
                 parts: std::mem::take(&mut parted),
                 team: team_request(input)?,
                 temporary,
+                hook: None,
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)

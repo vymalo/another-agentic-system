@@ -112,6 +112,7 @@ fn a_thread() -> NewThreadRecord {
         now: t0(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 
