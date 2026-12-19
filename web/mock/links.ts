@@ -22,6 +22,9 @@ export type AccountLinkView = components["schemas"]["AccountLinkView"];
 export const REDIRECT_URIS = [
   "https://chat.example.test/settings/connections/github",
   "http://127.0.0.1:41731/callback",
+  // the web's own page, which finishes a flow (`/links`)
+  "https://chat.example.test/links",
+  "http://127.0.0.1:3000/links",
 ];
 
 /** How long a flow lasts (ms): a `complete` after it finds nothing. */
@@ -33,6 +36,8 @@ export type LinksConfig = {
   available: boolean;
   /** True: GitHub cannot be reached, so an unlink without `force` is a 503 and the link stays. */
   githubDown: boolean;
+  /** An instant (ISO 8601) the mock reads as the time of a link, so a screen has no date that moves; null: the clock. */
+  now: string | null;
 };
 
 /** One session's link and flows. */
@@ -46,7 +51,7 @@ export type Links = {
 };
 
 export const newLinks = (): Links => ({
-  config: { available: true, githubDown: false },
+  config: { available: true, githubDown: false, now: null },
   link: null,
   flows: new Map(),
   calls: [],
@@ -73,9 +78,15 @@ export function configure(links: Links, body: unknown): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return "a JSON object";
   const set = body as Record<string, unknown>;
   for (const key of Object.keys(set)) {
-    if (key !== "available" && key !== "githubDown" && key !== "link") {
+    if (key !== "available" && key !== "githubDown" && key !== "link" && key !== "now") {
       return `unknown member ${key}`;
     }
+  }
+  if ("now" in set) {
+    if (set.now === null) links.config.now = null;
+    else if (typeof set.now !== "string" || Number.isNaN(Date.parse(set.now))) {
+      return "now must be an ISO 8601 instant or null";
+    } else links.config.now = new Date(set.now).toISOString();
   }
   for (const key of ["available", "githubDown"] as const) {
     if (key in set) {
@@ -85,7 +96,13 @@ export function configure(links: Links, body: unknown): string | null {
   }
   if ("link" in set) {
     if (set.link === null) links.link = null;
-    else links.link = { id: 583231, login: "octocat", linkedAt: new Date().toISOString() };
+    else {
+      links.link = {
+        id: 583231,
+        login: "octocat",
+        linkedAt: links.config.now ?? new Date().toISOString(),
+      };
+    }
   }
   return null;
 }
@@ -205,7 +222,11 @@ export function completeGithubLink(links: Links, body: unknown, now: number): Re
         { "Retry-After": "5" },
       );
     default:
-      links.link = { id: 583231, login: "octocat", linkedAt: new Date(now).toISOString() };
+      links.link = {
+        id: 583231,
+        login: "octocat",
+        linkedAt: links.config.now ?? new Date(now).toISOString(),
+      };
       return { status: 200, body: view(links) };
   }
 }

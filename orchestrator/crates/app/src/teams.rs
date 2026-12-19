@@ -135,6 +135,34 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// Whether `who` may use `agent` for a member that joins a running team (`addTeamMember`): the
+    /// roles let them invoke it, and its audience does not leave them out. The refusal is
+    /// `member_agent_refused` at `agentId`, as for a member of a preset.
+    pub(crate) async fn check_joining_agent(
+        &self,
+        who: &impl Requester,
+        agent: &AgentId,
+    ) -> Result<(), AppError> {
+        let access = self.access(who);
+        let id: AgentId = self.canonical_agent(agent);
+        let refused = || {
+            AppError::from(TeamPresetRefusal::AgentRefused {
+                at: "agentId".to_owned(),
+            })
+        };
+        if access.check_scope(Permission::AgentInvoke, &id).is_err() {
+            return Err(refused());
+        }
+        if self
+            .visible_agent(&access, Permission::AgentInvoke, &id)
+            .await?
+            .is_none()
+        {
+            return Err(refused());
+        }
+        Ok(())
+    }
+
     /// Whether every member's agent is one `who` may use; the first that is not is refused by
     /// position.
     async fn check_member_agents(

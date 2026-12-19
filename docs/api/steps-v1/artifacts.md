@@ -1,6 +1,6 @@
 # Steps: the files a run changed and the sources of an answer
 
-Two artifacts an agent may send beside its steps, so that the steps view can say what the run changed and what an answer rests on. Each is an ordinary A2A artifact with a data part, read by name, as `branch` and `checks` are. The orchestrator logs it as an `artifact` event and says it as a `vymalo.artifact` activity with a `kind` ([typed artifacts](../agui/steps/typed-artifacts.md)). The gate has no opinion on either.
+An agent may send two artifacts beside its steps. With them, the steps view can say what the run changed and what an answer rests on. Each is an ordinary A2A artifact with a data part, read by name, as `branch` and `checks` are. The orchestrator logs it as an `artifact` event and says it as a `vymalo.artifact` activity with a `kind` ([typed artifacts](../agui/steps/typed-artifacts.md)). The gate has no opinion on either.
 
 **Status:** built in the orchestrator. No agent sends them yet.
 

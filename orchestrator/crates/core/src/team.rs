@@ -94,7 +94,7 @@ pub use presets::{
     BadTeamPresetId, CheckpointRules, DEFAULT_PUSH_TOKENS, HandoffApproval, MAX_APPROVAL_SECONDS,
     MAX_CHARTER_BYTES, MAX_PUSH_TOKENS, MAX_TEAM_PRESETS, MAX_TEAM_TITLE_CHARS,
     MIN_APPROVAL_SECONDS, MIN_PUSH_TOKENS, MemberHistory, PAGE, TeamMember, TeamMemberInput,
-    TeamPreset, TeamPresetError, TeamPresetId, TeamPresetInput, validate,
+    TeamPreset, TeamPresetError, TeamPresetId, TeamPresetInput, check_new_member, validate,
 };
 
 /// The hand-offs one person's message allows when a preset says nothing (ADR 0074 decision 8).

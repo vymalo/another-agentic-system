@@ -247,6 +247,14 @@ pub mod chat_table {
         unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
         unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
         unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
+        unary create_comment = "createComment" Post "/api/threads/{threadId}/comments" query [] headers [] body true;
+        unary list_comments = "listComments" Get "/api/threads/{threadId}/comments" query ["cursor", "state"] headers [] body false;
+        unary resolve_comment = "resolveComment" Post "/api/threads/{threadId}/comments/{commentId}/resolve" query [] headers [] body true;
+        unary delete_comment = "deleteComment" Delete "/api/threads/{threadId}/comments/{commentId}" query [] headers [] body false;
+        unary pin_message = "pinMessage" Post "/api/threads/{threadId}/pins/{messageId}" query [] headers [] body true;
+        unary list_pins = "listPins" Get "/api/threads/{threadId}/pins" query [] headers [] body false;
+        unary add_team_member = "addTeamMember" Post "/api/threads/{threadId}/members" query [] headers [] body true;
+        unary remove_team_member = "removeTeamMember" Delete "/api/threads/{threadId}/members/{name}" query [] headers [] body false;
         unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;
         unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
         unary report_answer = "reportAnswer" Post "/api/answer-reports" query [] headers [] body true;
@@ -257,6 +265,8 @@ pub mod chat_table {
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
         unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
         unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
+        unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
+        unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
         unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
         unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
         unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;

@@ -1637,6 +1637,46 @@
       ],
       "type": "string"
     },
+    "Marketplace": {
+      "additionalProperties": false,
+      "description": "The skills catalogue (`marketplace`): skills a person may browse and add to their own Kombi. Read only.",
+      "properties": {
+        "skills": {
+          "description": "The skills, at most 1000. Each is a folder in the Agent Skills format: a `SKILL.md` whose frontmatter has the skill's `name` and `description` and whose body is the skill's text, and optional `references/` and `assets/` folders of text files. The orchestrator reads them once, at start, and refuses to start when one breaks the rules of a skill in a Kombi's form (`cloudAgents.skills` sizes included). The folders are the deployment's: bake them into the image or mount them.",
+          "items": {
+            "$ref": "#/$defs/MarketplaceSkill"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "skills"
+      ],
+      "type": "object"
+    },
+    "MarketplaceSkill": {
+      "additionalProperties": false,
+      "description": "One skill of the catalogue.",
+      "properties": {
+        "id": {
+          "description": "The id a call names: 1 to 64 of `a-z`, `0-9` and `-`, unique. It need not be the skill's name.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "path": {
+          "description": "The skill's folder, absolute or relative to the working directory of the process.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ],
+      "type": "object"
+    },
     "Mcp": {
       "additionalProperties": false,
       "description": "The MCP server surface.",
@@ -2821,6 +2861,10 @@
         "title": {
           "$ref": "#/$defs/TitleTask",
           "description": "The thread title. Absent: titles are off."
+        },
+        "transcription": {
+          "$ref": "#/$defs/TranscriptionTask",
+          "description": "The voice note task: when a person sends a message that carries a voice note (an Ogg Opus or Vorbis file, `audio/ogg`), the orchestrator decodes it to WAV, asks the model gateway's transcription for the words and tells the agent them, marked as the person's dictated words, beside the file, which stays attached. **On by default**, and each call is billed: it runs for the endpoint `default` with the model `whisper-1` when this key is absent. A failure to transcribe never fails the run: the agent gets the file alone, with a note."
         }
       },
       "type": "object"
@@ -3049,6 +3093,54 @@
         "key",
         "audience"
       ],
+      "type": "object"
+    },
+    "TranscriptionTask": {
+      "additionalProperties": false,
+      "description": "The voice note task (see [`Tasks::transcription`]). Every key has a default, so `transcription: {}` is the task as it is when the key is absent.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "The switch: `false` sends a voice note to the agent as the file alone, and no call is made or billed (default `true`).",
+          "type": "boolean"
+        },
+        "endpoint": {
+          "default": "default",
+          "description": "The name of an endpoint in `models.endpoints` whose gateway has `POST {baseUrl}/audio/transcriptions` (default `default`). The call's own `timeoutSecs`, not the endpoint's, bounds it.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxBytes": {
+          "default": 10485760,
+          "description": "The largest voice note that is transcribed, in bytes, 1 to 10485760 (10 MiB, the largest file the app sends; default 10485760). A larger one is sent as the file alone.",
+          "format": "uint64",
+          "maximum": 10485760,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxSeconds": {
+          "default": 120,
+          "description": "The longest voice note that is transcribed, in seconds, 1 to 600 (default 120). A longer one is sent as the file alone; the check is made while it is decoded.",
+          "format": "uint32",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "model": {
+          "default": "whisper-1",
+          "description": "The speech model's name at the endpoint (default `whisper-1`).",
+          "minLength": 1,
+          "type": "string"
+        },
+        "timeoutSecs": {
+          "default": 90,
+          "description": "Seconds the call may take, upload included, 1 to 600 (default 90). It is the call's own bound, apart from the endpoint's `timeoutSecs`, which a chat call keeps: a long note takes longer than a title.",
+          "format": "uint64",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
       "type": "object"
     },
     "Ui": {
@@ -3676,6 +3768,10 @@
         "format": "json"
       },
       "description": "Logging."
+    },
+    "marketplace": {
+      "$ref": "#/$defs/Marketplace",
+      "description": "What the app offers a person to add to their own Kombi. Absent: nothing, and `listSkillMarketplace` and `getSkillMarketplaceItem` answer `skill_marketplace_off`."
     },
     "mcp": {
       "$ref": "#/$defs/Mcp",

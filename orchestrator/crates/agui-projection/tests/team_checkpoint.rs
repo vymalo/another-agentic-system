@@ -219,6 +219,7 @@ fn a_message_of_the_person_a_later_checkpoint_and_a_hand_off_each_supersede_the_
             note: None,
             auto_after: None,
             expires_after: None,
+            used: 0,
         }),
     ));
     let said = cards(&project(&log));

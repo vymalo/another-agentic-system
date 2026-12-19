@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
-/// The 103 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 103] = [
+/// The 113 operations of `chat.cstack`, behind the identity layer.
+const CHAT: [&str; 113] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -57,6 +57,8 @@ const CHAT: [&str; 103] = [
     "createCloudAgent",
     "updateCloudAgent",
     "deleteCloudAgent",
+    "listSkillMarketplace",
+    "getSkillMarketplaceItem",
     "listToolServers",
     "listUserToolServers",
     "createUserToolServer",
@@ -73,6 +75,14 @@ const CHAT: [&str; 103] = [
     "replaceTeam",
     "deleteTeam",
     "decideHandoff",
+    "createComment",
+    "listComments",
+    "resolveComment",
+    "deleteComment",
+    "pinMessage",
+    "listPins",
+    "addTeamMember",
+    "removeTeamMember",
     "decideCheckpoint",
     "listPrompts",
     "createPrompt",
@@ -332,6 +342,8 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "listProfileAssignments",
         "listMyCloudAgents",
         "getCloudAgentOffer",
+        "listSkillMarketplace",
+        "getSkillMarketplaceItem",
         "listToolServers",
         "listUserToolServers",
         "listSchedules",
@@ -342,6 +354,8 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "getPrompt",
         "listThreads",
         "getThread",
+        "listComments",
+        "listPins",
         "listPendingApprovals",
         "listBranches",
         "getSharedThread",

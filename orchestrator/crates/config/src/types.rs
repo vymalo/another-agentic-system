@@ -168,6 +168,10 @@ pub struct Config {
     /// every procedure answers `cloud_agents_off`. Needs `provisioner`, whose connection it uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud_agents: Option<CloudAgents>,
+    /// What the app offers a person to add to their own Kombi. Absent: nothing, and `listSkillMarketplace`
+    /// and `getSkillMarketplaceItem` answer `skill_marketplace_off`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marketplace: Option<Marketplace>,
     /// Optional dac-plane backend for the person's own coding agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dac_plane_provisioner: Option<DacPlaneProvisioner>,
@@ -386,6 +390,31 @@ pub struct CloudAgents {
     /// for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<CloudAgentSkills>,
+}
+
+/// The skills catalogue (`marketplace`): skills a person may browse and add to their own Kombi. Read only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Marketplace {
+    /// The skills, at most 1000. Each is a folder in the Agent Skills format: a `SKILL.md` whose frontmatter
+    /// has the skill's `name` and `description` and whose body is the skill's text, and optional
+    /// `references/` and `assets/` folders of text files. The orchestrator reads them once, at start, and
+    /// refuses to start when one breaks the rules of a skill in a Kombi's form (`cloudAgents.skills`
+    /// sizes included). The folders are the deployment's: bake them into the image or mount them.
+    #[schemars(length(max = 1000))]
+    pub skills: Vec<MarketplaceSkill>,
+}
+
+/// One skill of the catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MarketplaceSkill {
+    /// The id a call names: 1 to 64 of `a-z`, `0-9` and `-`, unique. It need not be the skill's name.
+    #[schemars(length(min = 1, max = 64))]
+    pub id: String,
+    /// The skill's folder, absolute or relative to the working directory of the process.
+    #[schemars(length(min = 1))]
+    pub path: String,
 }
 
 /// The sizes of a Kombi's skills. The size of one skill is an open question of ADR 0131
@@ -1995,6 +2024,88 @@ pub struct Tasks {
     /// The suggestions offered under a job's finished answer. Absent: none are offered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestions: Option<SuggestionsTask>,
+    /// The voice note task: when a person sends a message that carries a voice note (an Ogg Opus
+    /// or Vorbis file, `audio/ogg`), the orchestrator decodes it to WAV, asks the model gateway's
+    /// transcription for the words and tells the agent them, marked as the person's dictated
+    /// words, beside the file, which stays attached. **On by default**, and each call is billed: it
+    /// runs for the endpoint `default` with the model `whisper-1` when this key is absent. A
+    /// failure to transcribe never fails the run: the agent gets the file alone, with a note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcription: Option<TranscriptionTask>,
+}
+
+/// The voice note task (see [`Tasks::transcription`]). Every key has a default, so `transcription: {}`
+/// is the task as it is when the key is absent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TranscriptionTask {
+    /// The switch: `false` sends a voice note to the agent as the file alone, and no call is made
+    /// or billed (default `true`).
+    #[serde(default = "default_transcription_enabled")]
+    pub enabled: bool,
+    /// The name of an endpoint in `models.endpoints` whose gateway has `POST
+    /// {baseUrl}/audio/transcriptions` (default `default`). The call's own `timeoutSecs`, not the
+    /// endpoint's, bounds it.
+    #[serde(default = "default_transcription_endpoint")]
+    #[schemars(length(min = 1))]
+    pub endpoint: String,
+    /// The speech model's name at the endpoint (default `whisper-1`).
+    #[serde(default = "default_transcription_model")]
+    #[schemars(length(min = 1))]
+    pub model: String,
+    /// The largest voice note that is transcribed, in bytes, 1 to 10485760 (10 MiB, the largest
+    /// file the app sends; default 10485760). A larger one is sent as the file alone.
+    #[serde(default = "default_transcription_max_bytes")]
+    #[schemars(range(min = 1, max = 10_485_760))]
+    pub max_bytes: u64,
+    /// The longest voice note that is transcribed, in seconds, 1 to 600 (default 120). A longer one is
+    /// sent as the file alone; the check is made while it is decoded.
+    #[serde(default = "default_transcription_max_seconds")]
+    #[schemars(range(min = 1, max = 600))]
+    pub max_seconds: u32,
+    /// Seconds the call may take, upload included, 1 to 600 (default 90). It is the call's own bound,
+    /// apart from the endpoint's `timeoutSecs`, which a chat call keeps: a long note takes longer
+    /// than a title.
+    #[serde(default = "default_transcription_timeout_secs")]
+    #[schemars(range(min = 1, max = 600))]
+    pub timeout_secs: u64,
+}
+
+fn default_transcription_timeout_secs() -> u64 {
+    90
+}
+
+fn default_transcription_enabled() -> bool {
+    true
+}
+
+fn default_transcription_endpoint() -> String {
+    "default".to_owned()
+}
+
+fn default_transcription_model() -> String {
+    "whisper-1".to_owned()
+}
+
+fn default_transcription_max_bytes() -> u64 {
+    10 * 1024 * 1024
+}
+
+fn default_transcription_max_seconds() -> u32 {
+    120
+}
+
+impl Default for TranscriptionTask {
+    fn default() -> Self {
+        TranscriptionTask {
+            enabled: default_transcription_enabled(),
+            endpoint: default_transcription_endpoint(),
+            model: default_transcription_model(),
+            max_bytes: default_transcription_max_bytes(),
+            max_seconds: default_transcription_max_seconds(),
+            timeout_secs: default_transcription_timeout_secs(),
+        }
+    }
 }
 
 /// The title task: after the agent's first reply, the model is asked for a 3 to 6 word title.

@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.49.0](https://github.com/vymalo/another-agentic-system/compare/v0.48.1...v0.49.0) (2026-12-18)
+
+
+### Features
+
+* **agui:** say a run that waits on a busy model as a vymalo.limit activity ([#1167](https://github.com/vymalo/another-agentic-system/issues/1167)) ([3c5604a](https://github.com/vymalo/another-agentic-system/commit/3c5604a27adb0aec6d1aa634d971e054703b631e))
+* **agui:** the steps view's fields: canWrite, a message's sources, the files a run changed ([#1169](https://github.com/vymalo/another-agentic-system/issues/1169)) ([d689476](https://github.com/vymalo/another-agentic-system/commit/d68947674a1d1161263be54c59ad64f89715d07a))
+* **api:** one main thread for each person and agent, opened by openMainThread ([#1164](https://github.com/vymalo/another-agentic-system/issues/1164)) ([d4fbefa](https://github.com/vymalo/another-agentic-system/commit/d4fbefa8598bff9748ea8301fd065fafe9e31c5e))
+* **chart:** render person, refuse memory lease limit with replicas, mount the lease Redis CA ([#1157](https://github.com/vymalo/another-agentic-system/issues/1157)) ([c4b288b](https://github.com/vymalo/another-agentic-system/commit/c4b288b40b9a6fe93106aa295cc484a77616d2c8))
+* **files:** a voice note is audio/ogg, read from its Ogg page ([#1168](https://github.com/vymalo/another-agentic-system/issues/1168)) ([ca65add](https://github.com/vymalo/another-agentic-system/commit/ca65add2e1e74331145678f73e028ba695bcd506))
+* **webhook:** a GitHub App's webhooks, checked, deduped, limited and stored in the inbox ([#1162](https://github.com/vymalo/another-agentic-system/issues/1162)) ([5caa0aa](https://github.com/vymalo/another-agentic-system/commit/5caa0aaade0bae26a7883856cfe03ae8100615ae))
+* **webhook:** mount the GitHub App webhooks and route each event to its owner's Kombi ([#1166](https://github.com/vymalo/another-agentic-system/issues/1166)) ([e846fe1](https://github.com/vymalo/another-agentic-system/commit/e846fe1027a49e9e621372ac4a78d7975e4fde62))
+
+
+### Bug Fixes
+
+* **orchestrator:** commit the lockfile of the cratestack 0.25.0 move, and make cbor-field-paths an orch-sdk feature ([#1161](https://github.com/vymalo/another-agentic-system/issues/1161)) ([6f1f73c](https://github.com/vymalo/another-agentic-system/commit/6f1f73cadb68d3ad2c1ebb9f0cd6aff84137495f))
+
+
+### Documentation
+
+* **roadmap:** re-read the milestone epic counts ([#1153](https://github.com/vymalo/another-agentic-system/issues/1153)) ([e347873](https://github.com/vymalo/another-agentic-system/commit/e347873ac4be20bd265a21f19d4813a434c92e64))
+* the webhooks ADR is 0136, not 0135 ([#1165](https://github.com/vymalo/another-agentic-system/issues/1165)) ([356dd32](https://github.com/vymalo/another-agentic-system/commit/356dd3237a6f7400a01d34568cfab8f2de6e813b))
+
 ## [0.48.1](https://github.com/vymalo/another-agentic-system/compare/v0.48.0...v0.48.1) (2026-12-18)
 
 

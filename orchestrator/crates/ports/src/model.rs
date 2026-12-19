@@ -36,6 +36,36 @@ pub struct ChatRequest {
     pub signed_prompt: Option<orch_core::SignedPrompt>,
 }
 
+/// What a transcription asks for (`POST {base}/audio/transcriptions`, the OpenAI shape): a speech
+/// model is asked for the words of a short recording, and each call is billed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TranscribeRequest {
+    /// The endpoint to ask: its name in the configuration (`models.endpoints.<name>`).
+    pub endpoint: String,
+    /// The speech model's name at the endpoint.
+    pub model: String,
+    /// The recording as a WAV file (16-bit PCM). The gateway reads WAV only.
+    pub wav: Vec<u8>,
+    /// The person's signed prompt of the message the call serves, as for [`ChatRequest`]. A call
+    /// with none is not made.
+    pub signed_prompt: Option<orch_core::SignedPrompt>,
+    /// How long the call may take, upload included. `None`: the endpoint's own timeout. A long
+    /// recording takes longer than a chat call, so the caller sets its own.
+    pub timeout: Option<std::time::Duration>,
+}
+
+impl std::fmt::Debug for TranscribeRequest {
+    /// The endpoint and the model, and the size of the recording: never its bytes, never the
+    /// signed prompt.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TranscribeRequest")
+            .field("endpoint", &self.endpoint)
+            .field("model", &self.model)
+            .field("wav_bytes", &self.wav.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// The model's answer: its text and, when the endpoint said, the tokens the call spent.
 ///
 /// The tokens are what the endpoint reported for this one call, checked (`total_tokens` is the sum
@@ -82,6 +112,22 @@ pub trait ChatModel: Send + Sync + 'static {
         request: &ChatRequest,
     ) -> impl Future<Output = Result<ChatAnswer, ModelError>> + Send {
         async move { self.complete(request).await.map(ChatAnswer::without_tokens) }
+    }
+
+    /// Asks the speech model for the words of a recording. The default holds no such endpoint:
+    /// [`ModelError::NotConfigured`]; an adapter that reaches a gateway overrides it. Nothing is
+    /// stored and nothing is retried here, as for [`complete`](Self::complete).
+    ///
+    /// # Errors
+    /// [`ModelError`]; its class says whether asking again can help.
+    fn transcribe(
+        &self,
+        request: &TranscribeRequest,
+    ) -> impl Future<Output = Result<String, ModelError>> + Send {
+        async move {
+            let _ = request;
+            Err(ModelError::NotConfigured)
+        }
     }
 }
 

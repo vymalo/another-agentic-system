@@ -564,3 +564,20 @@ fn a_refused_save_is_invalid_and_holds_no_value_of_the_preset() {
     assert!(!error.to_string().contains("SHIP"));
     assert!(!format!("{error:?}").contains("SHIP"));
 }
+
+#[test]
+fn a_member_joining_a_running_team_is_checked_by_the_rules_of_a_preset_member() {
+    let joined = check_new_member(&member("reviewer")).unwrap();
+    assert_eq!(joined.name.as_str(), "reviewer");
+    assert_eq!(joined.agent.as_str(), "coder");
+    assert_eq!(joined.role, "writes it");
+    // the same refusals as a save, at a member that is the body's own
+    let mut bad = member("Not A Name");
+    assert_eq!(check_new_member(&bad).unwrap_err().code, "bad_member_name");
+    bad = member("ok");
+    bad.role = "x".repeat(crate::MAX_ROLE_CHARS + 1);
+    assert_eq!(check_new_member(&bad).unwrap_err().code, "bad_member_role");
+    bad = member("ok");
+    bad.target.agent_id = crate::ids::AgentId::new("Bad Agent!");
+    assert_eq!(check_new_member(&bad).unwrap_err().code, "bad_member_agent");
+}

@@ -15,6 +15,7 @@ mod child_sessions;
 pub mod client_version;
 pub mod cloud_agent;
 mod commands;
+mod comment;
 mod delete;
 mod description;
 mod edge_client;
@@ -102,9 +103,14 @@ pub use cloud_agent::{
     CloudAgentOffer, CloudAgentSkill, CloudAgentState, DEFAULT_MAX_SKILL_BYTES,
     DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS,
     MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS, MAX_SKILLS, SkillLimits,
-    SkillSummary, Tier, TierLimits, ZeroLimit, check_form,
+    SkillSummary, Tier, TierLimits, ZeroLimit, check_form, check_skill,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
+pub use comment::{
+    COMMENT_PAGE, CommentAnchor, CommentChange, CommentChangedData, CommentRefusal, CommentScope,
+    Commenter, MAX_COMMENT_BYTES, MAX_COMMENTS, MAX_ID_CHARS, MAX_PINS, MAX_PLACE_BYTES,
+    check_text, may_comment, may_delete,
+};
 pub use delete::{NotDeletable, deletable};
 pub use description::{
     DEFAULT_DESCRIPTION_CHARS, DEFAULT_MIN_NEW_MESSAGES, DescribedBy, DescriptionError,
@@ -255,8 +261,8 @@ pub use team::{
     TeamMemberAddedData, TeamMemberInput, TeamMemberRemovedData, TeamPreset, TeamPresetError,
     TeamPresetId, TeamPresetInput, TeamRefusal, TeamRoster, TeamState, TeamSummaryData, TurnEnd,
     TurnFinishedData, TurnOutcome, TurnRefusal, TurnStartedData, WrittenEvent, WrittenTurn,
-    cut_summary, fan_in_results, fan_out_branches, member_branch, member_results, page_steps,
-    read_scope, routed_note, routed_turns, summary_prompt, summary_range, summary_text,
+    check_new_member, cut_summary, fan_in_results, fan_out_branches, member_branch, member_results,
+    page_steps, read_scope, routed_note, routed_turns, summary_prompt, summary_range, summary_text,
     trailing_checkpoint, trailing_handoff, turn_checkpoint, turn_handoff,
     validate as validate_team_preset, window_start, window_start_of,
 };

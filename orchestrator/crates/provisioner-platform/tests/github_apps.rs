@@ -26,13 +26,13 @@ async fn by_hook(Path(hook): Path<String>, headers: HeaderMap) -> Response {
         "person-hook" => axum::Json(json!({
             "person": "alice", "scope": {"kind": "person"}, "hook": "person-hook",
             "appId": 4242, "slug": "another-alice", "ownerLogin": "alice",
-            "secretPath": "github-apps/4242"
+            "secretPath": "github-apps/4242/webhook"
         }))
         .into_response(),
         "kombi-hook" => axum::Json(json!({
             "person": "alice", "scope": {"kind": "kombi", "kombi": "coder-1"}, "hook": "kombi-hook",
             "appId": 7, "slug": "another-alice-coder", "ownerLogin": "alice-org",
-            "secretPath": "github-apps/7"
+            "secretPath": "github-apps/7/webhook"
         }))
         .into_response(),
         "broken" => axum::Json(json!({"hook": "broken"})).into_response(),
@@ -80,7 +80,7 @@ async fn a_persons_app_and_a_kombis_app_are_read() {
         (4242, "alice", None)
     );
     assert_eq!(person.slug, "another-alice");
-    assert_eq!(person.secret_path, "github-apps/4242");
+    assert_eq!(person.secret_path, "github-apps/4242/webhook");
     let kombi = p.find_by_hook("kombi-hook").await.unwrap().unwrap();
     assert_eq!(kombi.kombi.as_deref(), Some("coder-1"));
 }

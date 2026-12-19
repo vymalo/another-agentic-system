@@ -85,7 +85,8 @@ type ForkedFrom {
 /// and so is `main` (the person's one long chat with this agent; see `openMainThread`).
 /// Timestamps are RFC 3339 text. `model` and `reasoningEffort` are the thread's
 /// default pick (ADR 0086), in the words the request used; only the answer of a `patchThread` that
-/// names one carries them, as the REST answer did.
+/// names one carries them, as the REST answer did. `team` is the roster of a team thread (ADR 0074), folded from its
+/// log, and only `getThread` says it: a listing and the answer of any other procedure leave it out.
 type Thread {
   id String
   owner String
@@ -109,6 +110,7 @@ type Thread {
   forkedFrom ForkedFrom?
   model String?
   reasoningEffort ReasoningEffort?
+  team TeamRoster?
 }
 
 /// In the REST body `model` and `reasoningEffort` may be null, which clears the thread's default;

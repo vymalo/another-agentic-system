@@ -109,6 +109,7 @@ pub struct Config {
     pub webhook_github: Option<GithubConfig>,
     /// `webhooks.githubApps` (ADR 0136): the App webhook route and the Kombi an event is for. `None` without the
     /// section (it has no variable).
+    #[cfg(feature = "surface-webhook-github-apps")]
     pub github_apps: Option<crate::github_apps::GithubAppsSettings>,
     /// `AUTH_DEV_USER`: an identity for requests without `X-Auth-Request-Email`. Dev only, and only
     /// with `auth.mode: proxy_header`.
@@ -224,6 +225,9 @@ pub struct Config {
     /// `cloudAgents` of the configuration file (ADR 0131): the offer of the forms, the labels and the
     /// optional limit by tier. `None` without the section: every procedure answers `cloud_agents_off`.
     pub cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
+    /// `marketplace` of the configuration file: the skills catalogue, read from its folders at boot. `None`
+    /// without the section: both procedures answer `skill_marketplace_off`.
+    pub marketplace: Option<orch_config::Marketplace>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
@@ -385,8 +389,10 @@ impl fmt::Debug for Config {
             .field("memory", &self.memory)
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
-            .field("provisioner", &self.provisioner)
-            .field("github_apps", &self.github_apps);
+            .field("marketplace", &self.marketplace)
+            .field("provisioner", &self.provisioner);
+        #[cfg(feature = "surface-webhook-github-apps")]
+        debug.field("github_apps", &self.github_apps);
         #[cfg(feature = "agent-local")]
         debug.field("agent_local_concurrency", &self.agent_local_concurrency);
         #[cfg(feature = "registry-platform")]
@@ -916,7 +922,9 @@ impl Config {
             memory: resolved.memory,
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
+            marketplace: resolved.marketplace,
             provisioner: resolved.provisioner,
+            #[cfg(feature = "surface-webhook-github-apps")]
             github_apps: resolved.github_apps,
             #[cfg(feature = "provisioner-dac-plane")]
             dac_plane_provisioner: resolved.dac_plane_provisioner,
@@ -1014,6 +1022,7 @@ impl Config {
             record_step_io: self.steps_record_io,
             asks: self.asks,
             tasks: self.models.tasks.clone(),
+            transcription: self.models.transcription.clone(),
             public: self.public_config(),
             history: self.history,
             teams: self.teams,

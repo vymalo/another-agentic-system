@@ -75,6 +75,7 @@ mod api_keys;
 mod blocks;
 mod cloud_agents;
 mod codec;
+mod comments;
 mod error;
 mod notifications;
 mod pending_authorizations;

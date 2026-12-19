@@ -6,6 +6,7 @@ import {
   ChartNoAxesColumnIcon,
   ChevronsUpDownIcon,
   KeyRoundIcon,
+  LinkIcon,
   LogOutIcon,
   ScrollTextIcon,
   Trash2Icon,
@@ -29,6 +30,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLanguages, usePromptsConfig } from "@/features/chat/hooks/use-ui-config";
 import { KEYS_LABEL } from "@/features/keys/lib/keys";
+import { LINKS_LABEL } from "@/features/links/lib/links";
 import { useMe } from "@/features/me/hooks/use-me";
 import { holds } from "@/features/me/lib/access";
 import { canSignOut, signOutNow } from "@/lib/api/session";
@@ -203,6 +205,13 @@ export function AccountMenu() {
             <Link href="/keys" className="text-foreground no-underline">
               <KeyRoundIcon aria-hidden="true" />
               {KEYS_LABEL}
+            </Link>
+          </DropdownMenuItem>
+          {/* no permission gates the page: unlinking needs none, and a deployment that links no accounts answers in words; starting a link is the one thing `account.link` gates, on the page */}
+          <DropdownMenuItem asChild>
+            <Link href="/links" className="text-foreground no-underline">
+              <LinkIcon aria-hidden="true" />
+              {LINKS_LABEL}
             </Link>
           </DropdownMenuItem>
           {/* a deployment that sends no push answers the page in words */}
