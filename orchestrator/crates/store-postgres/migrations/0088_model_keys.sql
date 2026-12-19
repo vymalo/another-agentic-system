@@ -47,10 +47,11 @@ CREATE TABLE model_key_people (
 
 -- `model_key_locks` is the lease that makes one set or delete of a person run at a time. It is a row and not a
 -- database lock, so that no pooled connection sits idle in a transaction while the vault and the gateway are
--- called. A holder deletes its row when it is done; a holder that dies leaves a row that ends by itself (`until`).
+-- called. `holder` is a random id of the holder, never a secret. A holder deletes its row when it is done; a
+-- holder that dies leaves a row that ends by itself (`until`).
 CREATE TABLE model_key_locks (
     owner text        NOT NULL PRIMARY KEY CHECK (owner <> ''),
-    token text        NOT NULL,
+    holder text       NOT NULL,
     until timestamptz NOT NULL
 );
 
