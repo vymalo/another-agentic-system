@@ -2414,6 +2414,18 @@ impl Checker<'_> {
                     None
                 }
             });
+        // The CA file of the public limiter's Redis is read and checked like `provisioner.credentials.caFile`; an empty
+        // path is the shape rule's (`limit_redis_shape`), so it is not read twice.
+        if let Some(path) = cfg
+            .sharing
+            .rate_limit
+            .as_ref()
+            .and_then(|limit| limit.redis.as_ref())
+            .and_then(|redis| redis.ca_file.as_deref())
+            .filter(|path| !path.trim().is_empty())
+        {
+            let _ = self.pem_file(Some(path), "sharing.rateLimit.redis.caFile");
+        }
         let (internal_token, internal_agent_tokens, internal_meter_token, internal_injector_token) =
             self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
