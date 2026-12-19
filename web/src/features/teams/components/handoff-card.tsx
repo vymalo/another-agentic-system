@@ -8,7 +8,13 @@ import { Input } from "@/components/ui/input";
 import { useThreadView } from "@/features/chat/components/thread-view";
 import { cn } from "@/lib/utils";
 import { type HandoffAnswer, useAnswer } from "../hooks/use-answer";
-import { type HandoffCard, handoffOutcome, parseHandoff } from "../lib/cards";
+import {
+  type HandoffCard,
+  handoffOutcome,
+  parseHandoff,
+  type TeamCard,
+  type TeamMember,
+} from "../lib/cards";
 import { Countdown } from "./countdown";
 
 /** A note longer than this is cut to this many characters, with "Show all". */
@@ -28,13 +34,13 @@ const bytes = (text: string) => new TextEncoder().encode(text).length;
  * Said again at each change, the card is drawn in the run that first said it and reads its state from the thread.
  */
 export function HandoffCardView({ data }: { data: unknown }) {
-  const { handoffs, threadId, mayAnswer } = useThreadView();
+  const { handoffs, threadId, mayAnswer, team } = useThreadView();
   const said = parseHandoff(data);
   const marks = isRecord(data) ? data : {};
   if (!said || marks.home === false) return null;
   const id = typeof marks.card === "string" ? marks.card : undefined;
   const card = (id ? handoffs?.get(id) : undefined) ?? said;
-  return <Body card={card} threadId={threadId} mayAnswer={mayAnswer === true} />;
+  return <Body card={card} threadId={threadId} mayAnswer={mayAnswer === true} team={team} />;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -46,10 +52,12 @@ function Body({
   card,
   threadId,
   mayAnswer,
+  team,
 }: {
   card: HandoffCard;
   threadId: string | null | undefined;
   mayAnswer: boolean;
+  team: TeamCard | null | undefined;
 }) {
   const waiting = card.state === "pending";
   const title = `Hand-off ${card.proposal}`;
@@ -139,6 +147,8 @@ function Body({
               />
             ) : mode === "redirect" ? (
               <RedirectForm
+                from={card.from}
+                members={team?.members}
                 pending={answer.pending}
                 onCancel={() => setMode("idle")}
                 onSend={(names) => send({ decision: "redirect", to: names })}
@@ -257,7 +267,103 @@ function EditForm({
   );
 }
 
+/**
+ * The redirect field. While the thread's `vymalo.team` card is known, the person picks members from its list (the members
+ * but the one that handed off; the orchestrator refuses a stranger with `bad_redirect`, so the list is every name it
+ * accepts). Before that card is said, as in a thread an older orchestrator wrote, the names are typed.
+ */
 function RedirectForm({
+  from,
+  members,
+  pending,
+  onCancel,
+  onSend,
+}: {
+  from: string;
+  members: readonly TeamMember[] | undefined;
+  pending: boolean;
+  onCancel: () => void;
+  onSend: (names: string[]) => void;
+}) {
+  const choices = members?.filter((m) => m.name !== from) ?? [];
+  return choices.length > 0 ? (
+    <PickForm choices={choices} pending={pending} onCancel={onCancel} onSend={onSend} />
+  ) : (
+    <TypedRedirectForm pending={pending} onCancel={onCancel} onSend={onSend} />
+  );
+}
+
+function PickForm({
+  choices,
+  pending,
+  onCancel,
+  onSend,
+}: {
+  choices: readonly TeamMember[];
+  pending: boolean;
+  onCancel: () => void;
+  onSend: (names: string[]) => void;
+}) {
+  const field = useId();
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (n: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (!next.delete(n)) next.add(n);
+      return next;
+    });
+  const names = choices.map((m) => m.name).filter((n) => picked.has(n));
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (names.length > 0 && !pending) onSend(names);
+  };
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2">
+      <fieldset
+        data-slot="member-picker"
+        aria-describedby={`${field}-hint`}
+        className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0"
+      >
+        <legend className="mb-1 text-xs font-medium">Send it to these members instead</legend>
+        {choices.map((m, i) => (
+          <label
+            key={m.name}
+            htmlFor={`${field}-${i}`}
+            className="flex min-w-0 items-start gap-2 text-sm"
+          >
+            <input
+              id={`${field}-${i}`}
+              type="checkbox"
+              checked={picked.has(m.name)}
+              disabled={pending}
+              onChange={() => toggle(m.name)}
+              className="mt-1 size-4 shrink-0 accent-brand"
+            />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              @{m.name}
+              {m.role ? (
+                <span className="block text-xs text-muted-foreground">{m.role}</span>
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p id={`${field}-hint`} className="text-xs text-muted-foreground">
+        Members of the team, not the one that handed off.
+      </p>
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={pending || names.length === 0}>
+          Redirect
+        </Button>
+        <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function TypedRedirectForm({
   pending,
   onCancel,
   onSend,

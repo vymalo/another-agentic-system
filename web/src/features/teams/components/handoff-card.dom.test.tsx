@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadViewProvider } from "@/features/chat/components/thread-view";
-import type { HandoffCard } from "../lib/cards";
+import type { HandoffCard, TeamCard } from "../lib/cards";
 
 const api = vi.hoisted(() => ({ decideHandoff: vi.fn(), decideCheckpoint: vi.fn() }));
 vi.mock("@/lib/api/client", async () => ({
@@ -35,7 +35,7 @@ const refused = (status: number, error: object) => ({
   error: { status, ...error },
 });
 
-function view(data: unknown, live?: HandoffCard, mayAnswer = true) {
+function view(data: unknown, live?: HandoffCard, mayAnswer = true, team?: TeamCard) {
   return render(
     <ThreadViewProvider
       value={{
@@ -44,6 +44,7 @@ function view(data: unknown, live?: HandoffCard, mayAnswer = true) {
         agentId: "adam",
         threadId: THREAD,
         mayAnswer,
+        ...(team ? { team } : {}),
         ...(live ? { handoffs: new Map([["handoff-1", live]]) } : {}),
       }}
     >
@@ -237,5 +238,53 @@ describe("the hand-off card", () => {
     expect(view(content({ home: false })).container.innerHTML).toBe("");
     cleanup();
     expect(view(content({ state: "weird" })).container.innerHTML).toBe("");
+  });
+
+  describe("the member picker (the `vymalo.team` card)", () => {
+    const team: TeamCard = {
+      lead: "lead",
+      members: [
+        { name: "lead", agent: "a-lead", role: "plans" },
+        { name: "reviewer", agent: "a-rev", role: "checks <i>everything</i>" },
+        { name: "writer", agent: "a-wri", role: "" },
+      ],
+    };
+
+    it("lists the members but the proposer, as labelled checkboxes, and sends the ones ticked", async () => {
+      const { container } = view(content(), undefined, true, team);
+      fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+      expect(screen.getByRole("group", { name: /Send it to these members instead/ })).toBeTruthy();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.queryByRole("checkbox", { name: /@lead/ })).toBeNull();
+      // a role is text, never markup
+      expect(container.querySelector("i")).toBeNull();
+      const send = screen.getByRole("button", { name: "Redirect" }) as HTMLButtonElement;
+      expect(send.disabled).toBe(true);
+      fireEvent.click(screen.getByRole("checkbox", { name: /@writer/ }));
+      fireEvent.click(screen.getByRole("checkbox", { name: /@reviewer/ }));
+      expect(send.disabled).toBe(false);
+      fireEvent.click(send);
+      await waitFor(() => expect(api.decideHandoff).toHaveBeenCalledTimes(1));
+      expect(api.decideHandoff.mock.calls[0]?.[0]).toMatchObject({
+        body: { decision: "redirect", to: ["reviewer", "writer"] },
+      });
+    });
+
+    it("unticking the last member disables the button again", () => {
+      view(content(), undefined, true, team);
+      fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+      const box = screen.getByRole("checkbox", { name: /@reviewer/ });
+      fireEvent.click(box);
+      fireEvent.click(box);
+      expect((screen.getByRole("button", { name: "Redirect" }) as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    });
+
+    it("types the names when the card is not known, or lists no one else", () => {
+      view(content(), undefined, true, { members: [team.members[0] as TeamCard["members"][0]] });
+      fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+      expect(screen.getByRole("textbox")).toBeTruthy();
+    });
   });
 });

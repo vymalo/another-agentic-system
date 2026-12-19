@@ -8,7 +8,7 @@ While it waits, the owner has four buttons. Each calls `decideHandoff` with the 
 
 - **Approve** and **Stop** send the answer as it is.
 - **Edit** opens the note, which starts as the member's. It is 8 KiB at most and not blank.
-- **Redirect** takes member names, each once.
+- **Redirect** offers the members of the team as checkboxes, from the `vymalo.team` card. It leaves out the member that handed off, and shows each member's role as text. Until that card is said, the field takes member names as text, separated by commas.
 
 The card counts down `autoAfter` and `expiresAfter` from the `at` of the proposing card. The count is words only: the orchestrator's timer decides, and the card changes when the stream says so.
 
@@ -24,5 +24,4 @@ The header of each turn names the member, then the agent: `planner · mock-team-
 
 ## Not drawn yet
 
-- The `vymalo.team` card: the redirect field takes member names as text.
 - Adding or removing a member of a running team: no route does it.
