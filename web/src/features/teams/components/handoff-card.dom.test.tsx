@@ -198,6 +198,34 @@ describe("the hand-off card", () => {
     expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
   });
 
+  it("says in words that a redirect to a stranger was refused (bad_redirect), in the typed fallback", async () => {
+    api.decideHandoff.mockResolvedValue(refused(422, { code: "bad_redirect" }));
+    view(content());
+    fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+    fireEvent.change(screen.getByLabelText("Send it to these members instead"), {
+      target: { value: "stranger" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/members of the team/);
+    expect(api.decideHandoff).toHaveBeenCalledTimes(1);
+    // the form stays open so the person can correct it
+    expect(screen.getByLabelText("Send it to these members instead")).toBeTruthy();
+  });
+
+  it("says the same when a picked member of a stale team card is refused", async () => {
+    api.decideHandoff.mockResolvedValue(refused(422, { code: "bad_redirect" }));
+    view(content(), undefined, true, {
+      members: [
+        { name: "lead", agent: "a", role: "" },
+        { name: "gone", agent: "b", role: "" },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /@gone/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Redirect" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/members of the team/);
+  });
+
   it("holds the buttons while an answer is on its way, and sends one answer", async () => {
     let finish: (v: unknown) => void = () => {};
     api.decideHandoff.mockReturnValue(new Promise((r) => (finish = r)));
