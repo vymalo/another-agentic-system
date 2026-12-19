@@ -4,13 +4,13 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { KeptFile } from "@/features/chat/lib/files";
 
 /*
- * A PDF and a spreadsheet are previewed by the web from the bytes of the file route (ADR 0133): the API names no preview
- * for them, so `preview` is `null` and the card draws the first pages or rows by itself.
+ * A PDF is previewed by the web from the bytes of the file route (ADR 0133): the API names no preview
+ * for them, so `preview` is `null` and the card draws the first pages by itself.
  */
 const files = vi.hoisted(() => ({ apiFiles: vi.fn(), publicFiles: vi.fn() }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
@@ -41,10 +41,6 @@ const file = (over: Partial<KeptFile>): KeptFile => ({
   ...over,
 });
 const pdf = file({ filename: "report.pdf", mimeType: "application/pdf" });
-const sheet = file({
-  filename: "stock.xlsx",
-  mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-});
 
 beforeEach(() => {
   files.apiFiles.mockReset();
@@ -96,39 +92,17 @@ describe("a PDF", () => {
 });
 
 describe("a spreadsheet", () => {
-  it("shows the first rows of the first sheet as a table", async () => {
-    files.apiFiles.mockImplementation(() => fileFrames(bytes("stock.xlsx")));
-    render(<KeptFileCard file={sheet} />);
-    const table = await screen.findByRole("table", { name: "Stock" });
-    const rows = within(table).getAllByRole("row");
-    expect(rows).toHaveLength(8);
-    expect(
-      within(rows[1] as HTMLElement)
-        .getAllByRole("cell")
-        .map((c) => c.textContent),
-    ).toEqual(["item 1", "1", "2"]);
-    expect(document.querySelector('[data-slot="file-preview-truncated"]')).toBeNull();
-  });
-
-  it("says 'first N of M' when the sheet is longer than the cap", async () => {
-    files.apiFiles.mockImplementation(() => fileFrames(bytes("stock.xlsx")));
-    render(<KeptFileCard file={sheet} previewLimits={{ maxRows: 3 }} />);
-    const table = await screen.findByRole("table", { name: "Stock" });
-    expect(within(table).getAllByRole("row")).toHaveLength(3);
-    expect(screen.getByText(/Showing the first 3 of 8 rows/)).toBeTruthy();
-  });
-
-  it("puts text from the file in cells as text, never as markup", async () => {
-    const XLSX = await import("xlsx");
-    const ws = XLSX.utils.aoa_to_sheet([['<img src=x onerror="alert(1)">']]);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "S");
-    const data = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
-    files.apiFiles.mockImplementation(() => fileFrames(data));
-    render(<KeptFileCard file={sheet} />);
-    const table = await screen.findByRole("table");
-    expect(table.querySelector("img")).toBeNull();
-    expect(table.textContent).toContain('<img src=x onerror="alert(1)">');
+  it("is the card alone: the file is not read", async () => {
+    render(
+      <KeptFileCard
+        file={file({
+          filename: "stock.xlsx",
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        })}
+      />,
+    );
+    expect(document.querySelector('[data-slot="file-preview"]')).toBeNull();
+    expect(files.apiFiles).not.toHaveBeenCalled();
   });
 });
 

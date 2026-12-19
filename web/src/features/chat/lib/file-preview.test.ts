@@ -8,7 +8,6 @@ import {
   binaryPreviewKindOf,
   openPdfPreview,
   readFileBytes,
-  readSheetPreview,
 } from "@/features/chat/lib/file-preview";
 import { fileFrames, redirectedFile } from "@/features/chat/lib/file-testing";
 
@@ -26,16 +25,10 @@ const fixture = (name: string) =>
 const base = { sha256: "a".repeat(64), href: "/h", name: "f", preview: null, size: 1024 };
 
 describe("binaryPreviewKindOf", () => {
-  it("names a PDF and a spreadsheet by the sniffed type, else by the extension", () => {
+  it("names a PDF by the sniffed type, else by the extension", () => {
     expect(binaryPreviewKindOf({ ...base, mimeType: "application/pdf" })).toBe("pdf");
     expect(binaryPreviewKindOf({ ...base, filename: "Report.PDF" })).toBe("pdf");
-    expect(
-      binaryPreviewKindOf({
-        ...base,
-        mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      }),
-    ).toBe("sheet");
-    expect(binaryPreviewKindOf({ ...base, filename: "stock.ods" })).toBe("sheet");
+    expect(binaryPreviewKindOf({ ...base, filename: "stock.xlsx" })).toBeUndefined();
   });
 
   it("leaves CSV, text, images and unknown types to what they have today", () => {
@@ -72,51 +65,6 @@ describe("readFileBytes", () => {
     const bytes = await readFileBytes(redirectedFile("https://bucket.test/f"), fetcher);
     expect(bytes).toEqual(fixture("two-pages.pdf"));
     expect(calls[0]?.[1]?.credentials).toBe("omit");
-  });
-});
-
-describe("readSheetPreview", () => {
-  it("returns the first rows of the first sheet and how many there are", async () => {
-    const sheet = await readSheetPreview(fixture("stock.xlsx"), { maxRows: 3 });
-    expect(sheet.sheetName).toBe("Stock");
-    expect(sheet.totalRows).toBe(8);
-    expect(sheet.rows).toEqual([
-      ["name", "qty", "total"],
-      ["item 1", "1", "2"],
-      ["item 2", "2", "4"],
-    ]);
-  });
-
-  it("shows every row of a short sheet", async () => {
-    const sheet = await readSheetPreview(fixture("stock.xlsx"));
-    expect(sheet.rows).toHaveLength(8);
-  });
-
-  it("reads an ODS file the same way", async () => {
-    const sheet = await readSheetPreview(fixture("stock.ods"), { maxRows: 2 });
-    expect(sheet.rows[1]).toEqual(["item 1", "1", "2"]);
-  });
-
-  it("shows the stored value of a formula and never evaluates it", async () => {
-    // the file says B2*2 = 2 for the first row, but a cached value of 99 is what it holds
-    const XLSX = await import("xlsx");
-    const ws = XLSX.utils.aoa_to_sheet([["x"]]);
-    ws.A2 = { t: "n", f: "1+1", v: 99 };
-    ws["!ref"] = "A1:A2";
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "S");
-    const bytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "xlsx" }));
-    expect((await readSheetPreview(bytes)).rows[1]).toEqual(["99"]);
-  });
-
-  it("cuts the columns too", async () => {
-    const sheet = await readSheetPreview(fixture("stock.xlsx"), { maxColumns: 2 });
-    expect(sheet.rows[0]).toEqual(["name", "qty"]);
-    expect(sheet.totalColumns).toBe(3);
-  });
-
-  it("throws on bytes that are no spreadsheet", async () => {
-    await expect(readSheetPreview(new TextEncoder().encode("\u0000\u0001 nope"))).rejects.toThrow();
   });
 });
 

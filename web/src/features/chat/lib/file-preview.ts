@@ -2,29 +2,22 @@ import type { KeptFile } from "@/features/chat/lib/files";
 import type { FileFrame } from "@/lib/api/rpc";
 
 /*
- * The preview of a PDF and of a spreadsheet, drawn by the web from the bytes it reads through the file's `href` (ADR 0133)
+ * The preview of a PDF, drawn by the web from the bytes it reads through the file's `href` (ADR 0133)
  * and from nothing else: the API has no preview kind for them (`preview` stays `null`), so this adds no route, field or
- * media type. Both parsers are loaded on demand, so the main bundle does not carry them. Nothing in the file runs:
- * a PDF has no scripting, no eval and no annotation layer, and a spreadsheet's formulas are never evaluated (the
- * value the file stored is shown). A file over `BINARY_PREVIEW_MAX_BYTES` is not read, and keeps the card alone.
+ * media type. The parser is loaded on demand, so the main bundle does not carry it. Nothing in the file runs:
+ * a PDF has no scripting, no eval and no annotation layer. A file over `BINARY_PREVIEW_MAX_BYTES` is not read, and keeps the card alone.
  */
 
-/** The longest file read whole for a preview: neither format can be read from its first bytes alone. */
+/** The longest file read whole for a preview: a PDF cannot be read from its first bytes alone. */
 export const BINARY_PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
 /** How many pages of a PDF are drawn. */
 export const PDF_PREVIEW_PAGES = 3;
-/** How many rows and columns of a sheet are shown. */
-export const SHEET_PREVIEW_ROWS = 20;
-export const SHEET_PREVIEW_COLUMNS = 12;
 
-export type BinaryPreviewKind = "pdf" | "sheet";
-
-const SHEET_MIME =
-  /^application\/(vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.oasis\.opendocument\.spreadsheet)$/;
+export type BinaryPreviewKind = "pdf";
 
 /**
- * Whether a file has a client-side preview, and which: a PDF or an xlsx/ods sheet (by the type the worker sniffed, else
- * by the extension) that the API gave no preview of and that is not over the size limit. CSV and text keep their own.
+ * Whether a file has a client-side preview, and which: a PDF (by the type the worker sniffed, else
+ * by the extension) that the API gave no preview of and that is not over the size limit. CSV, text and spreadsheets keep what they had.
  */
 export function binaryPreviewKindOf(
   file: Pick<KeptFile, "mimeType" | "preview" | "name" | "size"> & {
@@ -34,10 +27,8 @@ export function binaryPreviewKindOf(
   if (file.preview !== null || file.size > BINARY_PREVIEW_MAX_BYTES) return undefined;
   const type = file.mimeType?.split(";")[0]?.trim().toLowerCase() ?? "";
   if (type === "application/pdf") return "pdf";
-  if (SHEET_MIME.test(type)) return "sheet";
   const extension = (file.filename ?? file.name).toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
   if (extension === "pdf") return "pdf";
-  if (extension === "xlsx" || extension === "ods") return "sheet";
   return undefined;
 }
 
@@ -81,53 +72,6 @@ export async function readFileBytes(
     at += chunk.length;
   }
   return all;
-}
-
-export type SheetPreview = {
-  sheetName: string;
-  /** The cells as text, the first `maxRows` rows and `maxColumns` columns. */
-  rows: string[][];
-  totalRows: number;
-  totalColumns: number;
-};
-
-/**
- * The first rows of the first sheet. SheetJS reads the file's stored values and never evaluates a formula; HTML and
- * formula text are not produced. Throws on bytes that are no spreadsheet.
- */
-export async function readSheetPreview(
-  bytes: Uint8Array,
-  options: { maxRows?: number; maxColumns?: number } = {},
-): Promise<SheetPreview> {
-  const maxRows = options.maxRows ?? SHEET_PREVIEW_ROWS;
-  const maxColumns = options.maxColumns ?? SHEET_PREVIEW_COLUMNS;
-  // xlsx and ods are zip files; SheetJS would read anything else as CSV or HTML, which is not what the card promises
-  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error("the file is not a spreadsheet");
-  const XLSX = await import("xlsx");
-  const book = XLSX.read(bytes, {
-    type: "array",
-    cellFormula: false,
-    cellHTML: false,
-    cellStyles: false,
-    bookVBA: false,
-  });
-  const sheetName = book.SheetNames[0];
-  const sheet = sheetName === undefined ? undefined : book.Sheets[sheetName];
-  if (sheetName === undefined || !sheet) throw new Error("the file holds no sheet");
-  const ref = sheet["!ref"];
-  const range = ref ? XLSX.utils.decode_range(ref) : undefined;
-  const totalRows = range ? range.e.r - range.s.r + 1 : 0;
-  const totalColumns = range ? range.e.c - range.s.c + 1 : 0;
-  const all = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    raw: false,
-    defval: "",
-    blankrows: true,
-  });
-  const rows = all
-    .slice(0, maxRows)
-    .map((row) => row.slice(0, maxColumns).map((cell) => (cell == null ? "" : String(cell))));
-  return { sheetName, rows, totalRows, totalColumns };
 }
 
 export type PdfPreview = {

@@ -2,22 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fileRefOf, framesOfFile } from "@/features/chat/lib/file-access";
-import {
-  type BinaryPreviewKind,
-  openPdfPreview,
-  type PdfPreview,
-  readFileBytes,
-  readSheetPreview,
-  type SheetPreview,
-} from "@/features/chat/lib/file-preview";
+import { openPdfPreview, type PdfPreview, readFileBytes } from "@/features/chat/lib/file-preview";
 import { fileTitle, type KeptFile } from "@/features/chat/lib/files";
 
 /*
- * The first pages of a PDF and the first rows of a spreadsheet, drawn from the bytes the card reads through the file's
- * `href` (`lib/file-preview.ts`). The parsers load on demand. Cells are text nodes; a page is a canvas.
+ * The first pages of a PDF, drawn from the bytes the card reads through the file's
+ * `href` (`lib/file-preview.ts`). The parsers load on demand. A page is a canvas.
  */
 
-export type PreviewLimits = { maxPages?: number; maxRows?: number };
+export type PreviewLimits = { maxPages?: number };
 
 const NOTE = "text-xs text-muted-foreground";
 const PAGE_WIDTH = 560;
@@ -133,71 +126,10 @@ function PdfPages({
   );
 }
 
-function SheetRows({ bytes, maxRows }: { bytes: Uint8Array; maxRows?: number }) {
-  const [sheet, setSheet] = useState<SheetPreview | "error" | null>(null);
-  useEffect(() => {
-    let gone = false;
-    readSheetPreview(bytes, maxRows === undefined ? {} : { maxRows }).then(
-      (s) => {
-        if (!gone) setSheet(s);
-      },
-      () => {
-        if (!gone) setSheet("error");
-      },
-    );
-    return () => {
-      gone = true;
-    };
-  }, [bytes, maxRows]);
-
-  if (sheet === "error") return <PreviewError />;
-  if (!sheet) return <p className={NOTE}>Loading the preview…</p>;
-  return (
-    <div data-slot="file-preview" data-preview-kind="sheet" className="flex flex-col gap-2">
-      <section
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
-        tabIndex={0}
-        aria-label={`${sheet.sheetName}, first rows`}
-        className="max-h-96 overflow-auto rounded-lg bg-muted/60"
-      >
-        <table className="w-max min-w-full border-collapse text-left font-mono text-xs">
-          <caption className="sr-only">{sheet.sheetName}</caption>
-          <tbody>
-            {sheet.rows.map((row, r) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a row is its place in the sheet
-              <tr key={r} className="border-b last:border-b-0">
-                {row.map((cell, c) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a cell is its place in the row
-                  <td key={c} className="max-w-64 truncate px-2 py-1 whitespace-nowrap">
-                    {cell}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      <Truncated shown={sheet.rows.length} total={sheet.totalRows} unit="rows" />
-    </div>
-  );
-}
-
-/** The preview of a PDF or a spreadsheet inside a file card: the file is read once, drawn by the kind. */
-export function BinaryPreview({
-  file,
-  kind,
-  limits = {},
-}: {
-  file: KeptFile;
-  kind: BinaryPreviewKind;
-  limits?: PreviewLimits;
-}) {
+/** The preview of a PDF inside a file card. */
+export function BinaryPreview({ file, limits = {} }: { file: KeptFile; limits?: PreviewLimits }) {
   const loaded = useFileBytes(file);
   if (loaded.state === "loading") return <p className={NOTE}>Loading the preview…</p>;
   if (loaded.state === "error") return <PreviewError />;
-  return kind === "pdf" ? (
-    <PdfPages file={file} bytes={loaded.bytes} maxPages={limits.maxPages} />
-  ) : (
-    <SheetRows bytes={loaded.bytes} maxRows={limits.maxRows} />
-  );
+  return <PdfPages file={file} bytes={loaded.bytes} maxPages={limits.maxPages} />;
 }

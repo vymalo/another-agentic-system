@@ -36,7 +36,7 @@ import { BinaryPreview, type PreviewLimits } from "./binary-preview";
  * The bytes are read through the file's `href` and from nothing else (ADR 0133: a file is a procedure of
  * the API, so no link can carry it): an image is an `<img src>` of an object URL (never inline markup,
  * so an SVG runs nothing and loads nothing), a text file is read (the first 64 KiB) and drawn in a
- * `<pre>`, a PDF or an xlsx/ods sheet is drawn by the web itself (`binary-preview.tsx`), any other type is the card alone, and the download is a read that is saved
+ * `<pre>`, a PDF is drawn by the web itself (`binary-preview.tsx`), any other type is the card alone, and the download is a read that is saved
  * (`lib/file-access.ts`).
  */
 
@@ -202,7 +202,7 @@ export function KeptFileCard({
   previewLimits,
 }: {
   file: KeptFile;
-  /** How much of a PDF or a sheet is drawn (tests set it; the defaults are in `lib/file-preview.ts`). */
+  /** How much of a PDF is drawn (tests set it; the defaults are in `lib/file-preview.ts`). */
   previewLimits?: PreviewLimits;
 }) {
   const title = fileTitle(file);
@@ -238,7 +238,7 @@ export function KeptFileCard({
       </div>
       {file.preview === "image" ? <FileImage file={file} /> : null}
       {file.preview === "text" ? <FileText file={file} /> : null}
-      {binary ? <BinaryPreview file={file} kind={binary} limits={previewLimits} /> : null}
+      {binary ? <BinaryPreview file={file} limits={previewLimits} /> : null}
     </div>
   );
 }
