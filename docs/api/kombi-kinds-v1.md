@@ -46,7 +46,7 @@ A Kombi that is not the caller's is `read_only` for the caller. A call that star
 
 ## A webhook's thread is hidden by default
 
-A thread whose first message carries the key of a GitHub App delivery (`github-app:`) and that names no hook origin is made a hook thread of the origin `unknown`. It is then out of the chat list. Only a request that says it is a chat (the `chat` setting above) shows. No such thread exists today, so no data changes.
+Say a thread's first message carries the key of a GitHub App delivery (`github-app:`), and the thread names no hook origin. The orchestrator then makes it a hook thread of the origin `unknown`, so it stays out of the chat list. Only a request that says it is a chat (the `chat` setting above) shows. No such thread exists today, so no data changes.
 
 ## No migration
 
