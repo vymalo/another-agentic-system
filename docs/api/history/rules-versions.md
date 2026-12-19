@@ -7,6 +7,7 @@ Part of [thread history pages](../history.md).
 - A table (`orchestrator/crates/agui-projection/tests/projection-digests.txt`) pins, per golden over a fixed `ThreadMeta`, the SHA-256 of its frames. Its first line is the version.
 - A test fails when an existing line differs from the frames. A new golden adds a line and changes nothing else.
 - A CI check (`cargo xtask check projection-digests`, in `orchestrator.yml`) fails a change to an existing line that does not also raise the version.
+- A second CI check (`cargo xtask check schema-compat`) fails a breaking change to the chat schema or to a golden's frame kinds and fields. A `BREAKING CHANGE:` footer or a `!` in the PR title lets it pass. Additions pass.
 - A client that stored frames of another version discards them ([ADR 0060](../../architecture/09-architecture-decisions.md)).
 
 **8. The anchor** of a catch-up makes a stored copy checkable. A thread restored from a backup and written to again can reach a `lastSeq` above a copy's last event while telling a different story. The copy keeps the `runId` of its last settled run. A catch-up whose `anchor.runId` is not that one drops the copy.
