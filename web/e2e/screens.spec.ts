@@ -126,6 +126,19 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
     }
   });
   await page.waitForTimeout(250);
+  // A finished one-shot animation with a forwards fill (the 160 ms `turn-in` of a turn that has just replaced the
+  // optimistic one) keeps its element in the animation state until it is cancelled, and the screenshot's own
+  // `animations: "disabled"` cancels it at the instant of capture. On a slow runner the capture can then come before the repaint:
+  // the text is about 5 % lighter in ink (`mobile-light-follow-up`). Cancel them here and let
+  // two frames paint, so the still is of the repainted page however slow the runner is.
+  await page.evaluate(async () => {
+    for (const a of document.getAnimations()) {
+      if (a.effect?.getComputedTiming().iterations !== Number.POSITIVE_INFINITY) a.cancel();
+    }
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
+    );
+  });
   // A scroll position is fractional when the content's height is, and a glyph drawn at a fractional offset is one
   // rasterisation step away from the next run's: a still is of a whole-pixel scroll position.
   await page.evaluate(() => {
