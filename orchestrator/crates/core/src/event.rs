@@ -159,6 +159,9 @@ pub enum EventKind {
     /// A limit held a run: it was deferred to the turn of its window, or stopped mid-run
     /// (`docs/api/limits.md`, [`RunLimitedData`]).
     RunLimited,
+    /// A comment on a message was written, resolved, reopened or deleted (`comments`): ids and counts, never
+    /// the text.
+    CommentChanged,
 }
 
 impl EventKind {
@@ -217,6 +220,7 @@ impl EventKind {
             EventKind::TeamCheckpoint => "team_checkpoint",
             EventKind::TeamSummary => "team_summary",
             EventKind::RunLimited => "run_limited",
+            EventKind::CommentChanged => "comment_changed",
         }
     }
 }
@@ -788,6 +792,8 @@ pub enum EventBody {
     TeamCapped(TeamCappedData),
     /// See [`RunLimitedData`].
     RunLimited(crate::run_limit::RunLimitedData),
+    /// See [`CommentChangedData`](crate::CommentChangedData).
+    CommentChanged(crate::comment::CommentChangedData),
     /// See [`TeamCheckpointData`].
     TeamCheckpoint(TeamCheckpointData),
     /// See [`TeamSummaryData`].
@@ -850,6 +856,7 @@ impl EventBody {
             EventBody::TeamCheckpoint(_) => EventKind::TeamCheckpoint,
             EventBody::TeamSummary(_) => EventKind::TeamSummary,
             EventBody::RunLimited(_) => EventKind::RunLimited,
+            EventBody::CommentChanged(_) => EventKind::CommentChanged,
         }
     }
 
@@ -908,6 +915,7 @@ impl EventBody {
             EventBody::TeamCheckpoint(d) => serde_json::to_value(d),
             EventBody::TeamSummary(d) => serde_json::to_value(d),
             EventBody::RunLimited(d) => serde_json::to_value(d),
+            EventBody::CommentChanged(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -990,6 +998,7 @@ impl EventBody {
             EventKind::TeamCheckpoint => EventBody::TeamCheckpoint(serde_json::from_value(data)?),
             EventKind::TeamSummary => EventBody::TeamSummary(serde_json::from_value(data)?),
             EventKind::RunLimited => EventBody::RunLimited(serde_json::from_value(data)?),
+            EventKind::CommentChanged => EventBody::CommentChanged(serde_json::from_value(data)?),
         })
     }
 }

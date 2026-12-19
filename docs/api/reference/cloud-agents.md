@@ -11,3 +11,5 @@ A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A for
 | `createCloudAgent` | mutation | Makes a cloud agent with its skills; it starts at once. | `body`: `CloudAgentForm` | `CloudAgent` |
 | `updateCloudAgent` | mutation | Changes a cloud agent and replaces its skills; it keeps its id. | `id`: `String`, `body`: `CloudAgentForm` | `CloudAgent` |
 | `deleteCloudAgent` | mutation | Deletes a cloud agent. | `id`: `String` | `NoContent` (`{}`) |
+| `listSkillMarketplace` | query | Lists the skills catalogue, by id, with a query and pages. | `query?`: `String`, `limit?`: `Int`, `offset?`: `Int` | `SkillMarketplaceList` |
+| `getSkillMarketplaceItem` | query | Reads one catalogue skill, in the shape a form's skills take. | `id`: `String` | `CloudAgentSkill` |

@@ -304,6 +304,8 @@ impl<P: Ports> App<P> {
             | Input::CloseSession { .. }
             | Input::SessionCloseFailed { .. }
             | Input::RoundSent { .. }
+            // a comment is the comment procedures', which write the rows first
+            | Input::CommentChanged { .. }
             // an agent's firing is told by the schedule worker, from the agent's own task
             | Input::ScheduleFired { .. }
             | Input::TimerFired(_) => {

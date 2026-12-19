@@ -163,3 +163,43 @@ type CheckpointDecided {
 // 400 for a body that is not an answer. The answer is logged as a `team_checkpoint` with a `decision`, by the caller.
 mutation procedure decideCheckpoint(threadId: String, checkpoint: Int, body: CheckpointAnswer): CheckpointDecided
   @allow(auth() != null)
+
+// The members of a team thread that runs (ADR 0074 decision 14). A thread starts as a team from a preset, and the
+// person may add a member or take one off while it runs. The log keeps each change as `team_member_added` and
+// `team_member_removed`; the roster is a fold of it, and `Thread.team` says it for a thread nobody streamed.
+
+/// A member to add: the same fields as a member of a saved team. `target` is the agent and its optional release,
+/// which the caller must be allowed to use; `history` stays text because of the hyphens.
+type TeamMemberInput {
+  name String
+  target AgentTarget
+  role String
+  history String?
+}
+
+/// One member of a thread's team. `role` is the person's text: show it as plain text.
+type RosterMember {
+  name String
+  agent String
+  role String
+}
+
+/// Who is on a team thread: the member an unaddressed message goes to, and the members in the order the log named
+/// them. The same list the `vymalo.team` activity says on the thread's stream.
+type TeamRoster {
+  lead String?
+  members RosterMember[]
+}
+
+// POST /api/threads/{threadId}/members. The thread's owner only: 404 for a thread that is not the caller's. 422
+// `not_team_thread`, and `member_agent_refused` for an agent the caller may not use; 400 with the preset's codes
+// (`bad_member_name`, `bad_member_agent`, `bad_member_release`, `bad_member_role`) for a member the rules refuse;
+// 409 `member_taken` for a name that is on the team and `team_full` for a team of eight. 200 with the roster.
+mutation procedure addTeamMember(threadId: String, body: TeamMemberInput): TeamRoster
+  @allow(auth() != null)
+
+// DELETE /api/threads/{threadId}/members/{name}. The thread's owner only. 422 `not_team_thread`; 409
+// `no_such_member` for a name that is not on the team, `lead_member` for the lead and `team_too_small` when two
+// members are left. 200 with the roster.
+mutation procedure removeTeamMember(threadId: String, name: String): TeamRoster
+  @allow(auth() != null)

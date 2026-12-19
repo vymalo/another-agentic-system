@@ -122,7 +122,8 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0082_notification_idle.sql",
         "0083_github_deliveries.sql",
         "0084_main_thread.sql",
-        "0085_schedule_firings.sql",
+        "0085_comments.sql",
+        "0086_schedule_firings.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -704,7 +705,7 @@ macro_rules! units {
             listed!(),
             " AND ",
             $filter,
-            ") u WHERE u.owner = $1 ",
+            " AND ($8 OR NOT t.temporary)) u WHERE u.owner = $1 ",
             $cursor,
             " ORDER BY u.sec, CASE WHEN u.sec < 2 THEN u.rail_rank END, \
              u.archived_at DESC NULLS LAST, u.id DESC LIMIT $3"
@@ -742,7 +743,7 @@ macro_rules! cursor_position {
             listed!(),
             " AND ",
             $filter,
-            " AND t.id = $3"
+            " AND ($4 OR NOT t.temporary) AND t.id = $3"
         )
     };
 }
@@ -770,6 +771,7 @@ impl PgStore {
             " FROM threads WHERE owner = $1 AND ($2::uuid IS NULL OR id < $2) \
              AND ($4 OR fork_kind IS DISTINCT FROM 'edit') \
              AND (($5 = 'include') OR (($5 = 'only') = (archived_at IS NOT NULL))) \
+             AND ($6 OR NOT temporary) \
              ORDER BY id DESC LIMIT $3"
         ))
         .bind(owner.as_str())
@@ -777,6 +779,7 @@ impl PgStore {
         .bind(i64::from(listing.limit))
         .bind(listing.include_edits)
         .bind(archived_name(listing.archived))
+        .bind(listing.include_temporary)
         .fetch_all(&self.pool)
         .await
         .map_err(store_err)?
@@ -805,6 +808,7 @@ impl PgStore {
                     .bind(owner.as_str())
                     .bind(listing.include_edits)
                     .bind(id.0)
+                    .bind(listing.include_temporary)
                     .fetch_optional(&self.pool)
                     .await
                     .map_err(store_err)?;
@@ -839,6 +843,7 @@ impl PgStore {
             .bind(rank)
             .bind(at.map(to_db))
             .bind(id)
+            .bind(listing.include_temporary)
             .fetch_all(&self.pool)
             .await
             .map_err(store_err)?
@@ -854,12 +859,14 @@ impl PgStore {
             thread_cols!(),
             " FROM threads WHERE owner = $1 AND rail_parent = ANY($2) \
              AND ($3 OR fork_kind IS DISTINCT FROM 'edit') AND ($4 OR archived_at IS NULL) \
+             AND ($5 OR NOT temporary) \
              ORDER BY id DESC"
         ))
         .bind(owner.as_str())
         .bind(&ids)
         .bind(listing.include_edits)
         .bind(listing.archived != ArchivedFilter::Exclude)
+        .bind(listing.include_temporary)
         .fetch_all(&self.pool)
         .await
         .map_err(store_err)?
@@ -3498,7 +3505,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 85);
+        assert_eq!(migrator.migrations().len(), 86);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and
