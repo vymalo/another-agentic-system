@@ -13,6 +13,7 @@
 #    dev/git-server, dev/coder-agent and crates/adam-coder/agent upstream at that commit. The mappings themselves are a deliberate subset
 #    (the scripted coder run only); a mapping the coder starts to need upstream shows up as an
 #    unmatched request in dev/coder-e2e.sh.
+#    dev/coder/wiremock/mock-github/mappings holds every mapping of the mock GitHub upstream (the other mocks are a subset).
 # 3. compose.yaml must pin the adam image to the tag sha-<first 7 characters of that commit>, with a digest, so
 #    the image, the mocks and the agent folder are always the same upstream commit. The pin is written once
 #    (`x-adam-image`) and the coder and the agents that are only a folder (`adam-agent` ships in the same image)
@@ -114,6 +115,8 @@ else
   same_files dev/coder/git-server dev/git-server
   same_files dev/coder/coder-agent dev/coder-agent
   same_files dev/coder/agent crates/adam-coder/agent
+  # The mock GitHub is vendored whole (a mapping it lacks answers 404 to a call the coder makes, as git-data.json did for the signed publish).
+  same_files dev/coder/wiremock/mock-github/mappings dev/wiremock/mock-github/mappings
 fi
 
 short=$(printf '%s' "$commit" | cut -c1-7)
