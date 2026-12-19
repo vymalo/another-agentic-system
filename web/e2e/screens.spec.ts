@@ -126,6 +126,19 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
     }
   });
   await page.waitForTimeout(250);
+  // The screenshot's own `animations: "disabled"` would act at the instant of capture, and on a slow runner the capture
+  // can come before the page has repainted (`mobile-light-follow-up`: the text of a turn that has just replaced the
+  // optimistic one, about 5 % lighter in ink). So the endless animations are cancelled here, two frames are let to
+  // paint, and the finished one-shot ones, which hold their end state (a `turn-in` fill), are left as they are: the
+  // committed stills are of that state, and cancelling them changed a later still by a pixel (`description-open`).
+  await page.evaluate(async () => {
+    for (const a of document.getAnimations()) {
+      if (a.effect?.getComputedTiming().iterations === Number.POSITIVE_INFINITY) a.cancel();
+    }
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))),
+    );
+  });
   // A scroll position is fractional when the content's height is, and a glyph drawn at a fractional offset is one
   // rasterisation step away from the next run's: a still is of a whole-pixel scroll position.
   await page.evaluate(() => {
@@ -139,7 +152,7 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
   expect(await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0)).toBe(0);
   await page.screenshot({
     path: `${DIR}/${device}-${scheme}-${name}.png`,
-    animations: "disabled",
+    animations: "allow",
     fullPage: full,
     caret: "hide",
     // one pixel per CSS pixel keeps the files small; the phone renders at 2x and is scaled down
