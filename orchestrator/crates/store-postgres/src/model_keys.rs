@@ -40,7 +40,7 @@ impl Drop for ModelKeyLock {
         let (pool, owner, token) = (self.pool.clone(), self.owner.clone(), self.token.clone());
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
-                let _ = query("DELETE FROM model_key_locks WHERE owner = $1 AND token = $2")
+                let _ = query("DELETE FROM model_key_locks WHERE owner = $1 AND holder = $2")
                     .bind(owner)
                     .bind(token)
                     .execute(&pool)
@@ -126,9 +126,9 @@ impl ModelKeyStore for PgModelKeys {
         loop {
             // one statement: take the row when there is none, or when the one there has ended
             let taken = query(format!(
-                "INSERT INTO model_key_locks (owner, token, until) \
+                "INSERT INTO model_key_locks (owner, holder, until) \
                  VALUES ($1, $2, now() + interval '{LEASE_SECS} seconds') \
-                 ON CONFLICT (owner) DO UPDATE SET token = EXCLUDED.token, until = EXCLUDED.until \
+                 ON CONFLICT (owner) DO UPDATE SET holder = EXCLUDED.holder, until = EXCLUDED.until \
                  WHERE model_key_locks.until < now()"
             ))
             .bind(owner.as_str())
