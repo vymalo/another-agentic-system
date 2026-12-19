@@ -634,6 +634,13 @@ pub fn run(base: &str, title: Option<&str>) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("goldens at {base}: {e}"))?;
     let new_goldens = golden_shapes(&disk_files(GOLDEN_DIR, ".agui.json")?)
         .map_err(|e| anyhow::anyhow!("goldens in the working tree: {e}"))?;
+    // Both sides: a schema or golden folder that moved at the merge base would read as empty there,
+    // and an empty base would let every removal pass.
+    if old_schema.procs.is_empty() || old_goldens.is_empty() {
+        bail!(
+            "schema compat: no procedure or no golden frame was read at the merge base; the guard would pass on nothing"
+        );
+    }
     if new_schema.procs.is_empty() || new_goldens.is_empty() {
         bail!(
             "schema compat: no procedure or no golden frame was read; the guard would pass on nothing"
