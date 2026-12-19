@@ -257,6 +257,7 @@ mod tests {
             updated_at: "2026-09-30T10:05:00Z".parse().unwrap(),
             temporary: false,
             main: false,
+            hook: None,
         }
     }
 

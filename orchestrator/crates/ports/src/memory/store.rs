@@ -738,6 +738,7 @@ fn insert_thread(
         rail_rank,
         temporary: new.temporary,
         main: new.main,
+        hook: new.hook.clone(),
         last_seq: fork.map_or(0, |o| o.cut),
         created_at: new.now,
         updated_at: new.now,
@@ -1163,7 +1164,7 @@ fn list_recent(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Th
         .values()
         .map(|e| &e.record)
         .filter(|r| &r.owner == owner)
-        .filter(|r| listing.include_temporary || !r.temporary)
+        .filter(|r| listing.include_temporary || (!r.temporary && r.hook.is_none()))
         .filter(|r| listing.include_edits || !is_edit(r))
         .filter(|r| match listing.archived {
             ArchivedFilter::Exclude => r.archived_at.is_none(),
@@ -1177,6 +1178,28 @@ fn list_recent(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Th
         .take(listing.limit as usize)
         .cloned()
         .collect()
+}
+
+/// The owner's hook threads, newest first by creation (ties by id), after `before`'s place in that order.
+fn list_hooks(
+    inner: &Inner,
+    owner: &UserId,
+    before: Option<ThreadId>,
+    limit: u32,
+) -> Vec<ThreadRecord> {
+    let place = |r: &ThreadRecord| (r.created_at, r.id);
+    let cursor = before
+        .and_then(|b| inner.threads.get(&b))
+        .map(|e| place(&e.record));
+    let mut all: Vec<&ThreadRecord> = inner
+        .threads
+        .values()
+        .map(|e| &e.record)
+        .filter(|r| &r.owner == owner && r.hook.is_some())
+        .filter(|r| cursor.is_none_or(|c| place(r) < c))
+        .collect();
+    all.sort_by_key(|r| std::cmp::Reverse(place(r)));
+    all.into_iter().take(limit as usize).cloned().collect()
 }
 
 /// The owner's list in their own order: pages of top-level rows, each with its children.
@@ -1203,7 +1226,7 @@ fn list_rail(inner: &Inner, owner: &UserId, listing: &ThreadListing) -> Vec<Thre
         .values()
         .map(|e| &e.record)
         .filter(|r| &r.owner == owner)
-        .filter(|r| listing.include_temporary || !r.temporary)
+        .filter(|r| listing.include_temporary || (!r.temporary && r.hook.is_none()))
         .filter(|r| listing.include_edits || !is_edit(r))
         .collect();
     let archived_root = |id: ThreadId| {
@@ -1497,6 +1520,25 @@ impl ThreadStore for MemoryStore {
                 .get(&id)
                 .filter(|e| owner.is_none_or(|o| &e.record.owner == o))
                 .map(|e| e.record.clone()))
+        })
+    }
+
+    async fn list_hook_threads(
+        &self,
+        owner: &UserId,
+        before: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadRecord>, StoreError> {
+        self.inner.with(|inner| {
+            if let Some(cursor) = before
+                && inner
+                    .threads
+                    .get(&cursor)
+                    .is_none_or(|e| &e.record.owner != owner)
+            {
+                return Ok(Vec::new());
+            }
+            Ok(list_hooks(inner, owner, before, limit))
         })
     }
 
@@ -2816,6 +2858,7 @@ impl ThreadSearch for MemoryStore {
                         || entry.search_fold != search::FOLD_VERSION
                         || (entry.search_through == 0 && r.last_seq > 0)
                         || r.temporary
+                        || r.hook.is_some()
                         || (is_edit(r) && !request.include_edits)
                         || match request.archived {
                             ArchivedFilter::Exclude => r.archived_at.is_some(),

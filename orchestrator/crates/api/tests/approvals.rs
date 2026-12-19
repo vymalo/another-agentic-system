@@ -200,6 +200,7 @@ impl Api {
                     child_of: None,
                     temporary: false,
                     main: false,
+                    hook: None,
                     now: at,
                 },
                 Commit {

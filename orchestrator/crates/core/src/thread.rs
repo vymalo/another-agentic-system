@@ -119,6 +119,76 @@ impl Releases {
     }
 }
 
+/// What kind of GitHub event started a hook thread (contract `HookEvent`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HookEvent {
+    /// An issue was opened or labelled.
+    Issue,
+    /// A pull request, or a review of one.
+    PullRequest,
+    /// A comment on an issue or on a pull request.
+    Comment,
+}
+
+impl HookEvent {
+    /// The word the store keeps.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Issue => "issue",
+            Self::PullRequest => "pull_request",
+            Self::Comment => "comment",
+        }
+    }
+
+    /// The reading of a stored word.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "issue" => Some(Self::Issue),
+            "pull_request" => Some(Self::PullRequest),
+            "comment" => Some(Self::Comment),
+            _ => None,
+        }
+    }
+
+    /// The kind of an `X-GitHub-Event` name: `issues` is an issue, a comment event a comment, the rest a pull
+    /// request.
+    pub fn of_github_event(event: &str) -> Self {
+        match event {
+            "issues" => Self::Issue,
+            "issue_comment" | "pull_request_review_comment" => Self::Comment,
+            _ => Self::PullRequest,
+        }
+    }
+}
+
+/// Where a hook thread came from (contract `HookOrigin`): the repository and the number of the issue or pull
+/// request, and the kind of event that started it. The App's own id is never here: it is part of a webhook
+/// address.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HookOrigin {
+    /// `owner/name`.
+    pub repository: String,
+    /// The issue or pull request number, when the event has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
+    /// The kind of event.
+    pub event: HookEvent,
+}
+
+impl HookOrigin {
+    /// The text a store keeps in `hook_origin`.
+    pub fn to_text(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    /// The reading of [`to_text`](Self::to_text); `None` for a text that is not one.
+    pub fn from_text(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
+    }
+}
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -179,6 +249,10 @@ pub struct ThreadRecord {
     /// at most one for each owner and agent (the store's rule), made by
     /// `ThreadStore::open_main_thread` and never changed. Serialised as `main`, only when true.
     pub main: bool,
+    /// What a GitHub App webhook asked for, when this thread is the run it started (the kind `hook`): fixed
+    /// when the thread is created and never changed. A hook thread has no row in the owner's list or in the
+    /// search, and `listHookThreads` is the one place that lists it. Serialised as `hook`, only when set.
+    pub hook: Option<HookOrigin>,
     /// Sequence number of the last event, 0 when empty.
     pub last_seq: i64,
     /// Creation time.
@@ -219,6 +293,8 @@ impl Serialize for ThreadRecord {
             temporary: bool,
             #[serde(skip_serializing_if = "is_false")]
             main: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            hook: Option<&'a HookOrigin>,
             last_seq: i64,
             created_at: Timestamp,
             updated_at: Timestamp,
@@ -268,6 +344,7 @@ impl Serialize for ThreadRecord {
             client_kind: self.job.thread_edge_client.as_ref().and_then(|c| c.kind),
             temporary: self.temporary,
             main: self.main,
+            hook: self.hook.as_ref(),
             last_seq: self.last_seq,
             created_at: self.created_at,
             updated_at: self.updated_at,

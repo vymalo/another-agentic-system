@@ -326,6 +326,7 @@ impl Api {
                     now: at,
                     temporary: false,
                     main: false,
+                    hook: None,
                 },
                 Commit {
                     new_state: state,

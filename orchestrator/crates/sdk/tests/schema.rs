@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
 /// The 113 operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 113] = [
+const CHAT: [&str; 114] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -91,6 +91,7 @@ const CHAT: [&str; 113] = [
     "deletePrompt",
     "renderPrompt",
     "listThreads",
+    "listHookThreads",
     "openMainThread",
     "getThread",
     "patchThread",
@@ -353,6 +354,7 @@ fn a_write_is_a_mutation_and_a_read_is_not() {
         "listPrompts",
         "getPrompt",
         "listThreads",
+        "listHookThreads",
         "getThread",
         "listComments",
         "listPins",

@@ -151,6 +151,7 @@ async fn nothing_of_a_query_is_in_any_log_line() {
                 now: Timestamp::UNIX_EPOCH,
                 temporary: false,
                 main: false,
+                hook: None,
             },
             commit(vec![NewEvent {
                 at: Timestamp::UNIX_EPOCH,

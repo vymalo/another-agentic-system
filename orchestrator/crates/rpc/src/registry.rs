@@ -306,6 +306,7 @@ pub mod chat_table {
         unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query ["revision"] headers [] body false;
         unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
         unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
+        unary list_hook_threads = "listHookThreads" Get "/api/hook-threads" query ["limit", "before"] headers [] body false;
         unary open_main_thread = "openMainThread" Post "/api/agents/{agentId}/main-thread" query [] headers [] body false;
         unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;
         unary patch_thread = "patchThread" Patch "/api/threads/{threadId}" query [] headers [] body true;

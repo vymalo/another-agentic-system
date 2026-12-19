@@ -294,6 +294,7 @@ impl Harness {
                     now: NOW.parse().unwrap(),
                     temporary: false,
                     main: false,
+                    hook: None,
                 },
                 Commit {
                     new_state: state,

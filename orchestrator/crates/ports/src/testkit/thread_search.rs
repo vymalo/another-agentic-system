@@ -58,6 +58,7 @@ fn new_thread(owner: &UserId, n: u128, title: &str, description: Option<&str>) -
         now: t0(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 
@@ -168,6 +169,34 @@ pub async fn a_temporary_chat_is_never_a_search_hit<S: LogAndIndex>(store: S) {
     hidden.temporary = true;
     store
         .create_thread(hidden, commit(vec![say(&alice(), "the report is secret")]))
+        .await
+        .unwrap();
+    let rows = find(&store, &alice(), "report").await;
+    assert_eq!(ids(&rows), vec![thread_id(1)]);
+}
+
+/// A hook thread (the run a GitHub App webhook started) has no list row, and no search hit either.
+pub async fn a_hook_thread_is_never_a_search_hit<S: LogAndIndex>(store: S) {
+    open(
+        &store,
+        &alice(),
+        1,
+        "Plain report",
+        None,
+        vec![say(&alice(), "hello")],
+    )
+    .await;
+    let mut hook = new_thread(&alice(), 2, "acme/site#7", Some("the report"));
+    hook.hook = Some(orch_core::HookOrigin {
+        repository: "acme/site".to_owned(),
+        number: Some(7),
+        event: orch_core::HookEvent::Issue,
+    });
+    store
+        .create_thread(
+            hook,
+            commit(vec![say(&alice(), "the report is for a hook")]),
+        )
         .await
         .unwrap();
     let rows = find(&store, &alice(), "report").await;

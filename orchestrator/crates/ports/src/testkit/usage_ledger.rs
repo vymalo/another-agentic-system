@@ -87,6 +87,7 @@ fn new_thread(owner: &UserId, n: u128) -> NewThreadRecord {
         now: t0(),
         temporary: false,
         main: false,
+        hook: None,
     }
 }
 

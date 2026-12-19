@@ -153,6 +153,7 @@ async fn thread(store: &MemoryStore, owner: &UserId, events: Vec<NewEvent>) -> T
                 now: NOW.parse().unwrap(),
                 temporary: false,
                 main: false,
+                hook: None,
             },
             Commit {
                 new_state: ThreadState::Working,

@@ -192,6 +192,7 @@ async fn it_indexes_the_logs_the_index_has_not_been_through_and_a_second_run_fin
                     now: t0(),
                     temporary: false,
                     main: false,
+                    hook: None,
                 },
                 commit(vec![NewEvent {
                     at: t0(),
