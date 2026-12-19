@@ -3248,6 +3248,38 @@ fn the_public_limiter_can_keep_its_buckets_in_a_redis_read_by_reference() {
 }
 
 #[test]
+fn the_public_limiter_redis_ca_file_is_read_and_must_hold_a_certificate() {
+    let public = "sharing:\n  mode: public\n  secret: { env: SHARING }\n  rateLimit:\n";
+    let fake = minimal_env()
+        .env("SHARING", LONG)
+        .env("SHARE_REDIS", "rediss://redis.example.test:6380")
+        .file(
+            "/run/secrets/share-redis-ca",
+            "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+        )
+        .file(
+            "/run/secrets/not-a-ca",
+            "-----BEGIN PRIVATE KEY-----\nSECRETBODY\n-----END PRIVATE KEY-----\n",
+        );
+    let text = |path: &str| {
+        format!(
+            "{SHARING_BASE}{public}    backend: redis\n    redis: {{ url: {{ env: SHARE_REDIS }}, caFile: {path} }}\n"
+        )
+    };
+    assert!(load(&text("/run/secrets/share-redis-ca"), &fake).is_ok());
+    assert_eq!(
+        lines(load(&text("/nope/ca.crt"), &fake)),
+        ["sharing.rateLimit.redis.caFile: the file /nope/ca.crt cannot be read"]
+    );
+    assert_eq!(
+        lines(load(&text("/run/secrets/not-a-ca"), &fake)),
+        [
+            "sharing.rateLimit.redis.caFile: the file holds no PEM certificate (-----BEGIN CERTIFICATE-----)"
+        ]
+    );
+}
+
+#[test]
 fn every_refusal_of_the_sharing_section_names_the_key() {
     let fake = minimal_env()
         .env("S", LONG)
