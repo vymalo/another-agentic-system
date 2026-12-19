@@ -1,0 +1,38 @@
+part of "../identity.cstack"
+
+// GENERATED from chat/account.cstack. Do not edit it here.
+
+// Erasing a person's own account (ADR 0098). Served as a procedure, not as REST (the owner's decision of
+// 2026-12-12: the orchestrator serves no REST route, ADR 0125 and 0133). The key is a person's e-mail and
+// is in no log: the request log writes the path and the query of this route as `…`.
+
+enum AccountEraseStatus {
+  erasing
+}
+
+/// What an account erase says it did and cannot do. `threadsErased` counts every thread of the person,
+/// edits and child sessions included. `filesPending` counts the erased threads whose files the purge sweep
+/// still has to erase (the answer does not wait for it). `keptUntil` is RFC 3339 text: when the counts of
+/// the usage ledger, kept without a name, are deleted; it is absent when the person had none. `notErased`
+/// names what no call of this system can erase, in closed words: `backups` (until the operator's retention
+/// ends), `agent_store` (the agent's own store of its context), `model_provider` (the provider that saw the
+/// conversations) and `identity_provider` (the account there is the operator's). `identityNote` is the
+/// operator's own words about where to delete that account; it is absent when the operator said none.
+type AccountErased {
+  status AccountEraseStatus
+  threadsErased Int
+  filesPending Int
+  keptUntil String?
+  notErased String[]
+  identityNote String?
+}
+
+// DELETE /api/accounts/{account}?confirm= (202). `account` is the caller's own key (`getMe` `user`) and
+// `confirm` is the same key again. The permission `account.delete`, which no role holds by default (403
+// `forbidden`). 400 `confirmation_mismatch` (nothing was touched). 404 for every account that is not the
+// caller's, an administrator's included, for a deployment that does not erase accounts, and for an account
+// with nothing left (the second call). 409 `account_busy` while a thread of the caller works: stop it, wait
+// for it to end, ask again. 503 when GitHub, the credential broker, an agent or a store cannot be reached:
+// nothing of the person's content was erased, ask again.
+mutation procedure deleteAccount(account: String, confirm: String): AccountErased
+  @allow(auth() != null)

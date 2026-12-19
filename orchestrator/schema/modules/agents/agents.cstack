@@ -1,0 +1,66 @@
+part of "../agents.cstack"
+
+// GENERATED from chat/agents.cstack. Do not edit it here.
+
+// The agents a person may target, and where the list comes from.
+
+enum AgentSource {
+  static
+  registry
+}
+
+enum RegistryState {
+  ok
+  unavailable
+}
+
+type ReleaseChannels {
+  defaultChannel String
+  channels Json
+  revisions Json?
+}
+
+/// `models` and `efforts` are lists, absent when the card lists none. Each `models` item is
+/// `{id, label, efforts?}`. `defaultModel` is the agent's own model, which `models` leaves out, and
+/// `defaultEfforts` its levels.
+type AgentPick {
+  models Json?
+  modelDefault String?
+  defaultModel String?
+  defaultEfforts Json?
+  efforts Json?
+  effortDefault ReasoningEffort?
+}
+
+/// `aliases` and `tags` are lists of text, absent when there are none. `inputModes` is a list of
+/// media types, present only for an agent that takes a file by id (its card lists `file-refs/v1`).
+type Agent {
+  id String
+  name String
+  aliases Json?
+  description String?
+  source AgentSource?
+  tags Json?
+  cardUrl String?
+  releases ReleaseChannels?
+  pick AgentPick?
+  inputModes Json?
+}
+
+type RegistrySource {
+  name String
+  status RegistryState
+  detail String?
+}
+
+type Registry {
+  sources RegistrySource[]
+}
+
+// GET /api/agents (a JSON array on the REST side: a list answer here)
+procedure listAgents(): Agent[]
+  @allow(auth() != null)
+
+// GET /api/registry
+procedure getRegistry(): Registry
+  @allow(auth() != null)

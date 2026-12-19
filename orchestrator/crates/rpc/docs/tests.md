@@ -17,7 +17,11 @@ The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words
 
 `tests/stack_headroom.rs` runs a call whose handler uses 700 KiB of stack on a 1.25 MiB thread. A forwarder that stacked the handler on the dispatcher aborts there, not in production. Do not raise that stack.
 
-`tests/dispatcher_stack.rs` runs one call of each schema module (`chat`, `public`) on a 1 MiB thread. A generated dispatcher whose frame grows past that aborts the test. Do not raise the budget; split the schema.
+`tests/dispatcher_stack.rs` runs one call of each module (`conversation`, `collab`, `agents`, `identity`, `public`) on a 1 MiB thread. A generated dispatcher whose frame grows past that aborts the test. Do not raise the budget; split the module.
+
+`tests/schema_modules.rs` keeps the [four modules](modules.md) equal to `chat.cstack`: every part in one module, the files as the generator writes them, the same procedures with the same contract digests, route tables that match, at most 40 procedures a module.
+
+`tests/front.rs` runs the front router: a call reaches its module, an unknown op gets the `404` of CrateStack, a batch of one module is served and a batch of two is refused.
 
 `tests/contract_lock.rs` guards the [contract lock](contract-lock.md).
 

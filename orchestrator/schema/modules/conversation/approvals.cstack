@@ -1,0 +1,52 @@
+part of "../conversation.cstack"
+
+// GENERATED from chat/approvals.cstack. Do not edit it here.
+
+// A tool call the agent holds until the person decides (`approvals/v1`, ADR 0135). The agent asks as the event
+// `tool_approval_asked` (the AG-UI custom event `vymalo.approval`); these two procedures read what waits and answer
+// it. Only the thread's owner reads or answers: a thread that is not the caller's is a 404, a shared reader's included.
+
+enum ApprovalChoice {
+  allow
+  refuse
+}
+
+/// `decision` is `allow` or `refuse`. `reason` goes with `refuse` only, at most 500 characters; a refusal needs none,
+/// and the run goes on without the call. A `reason` with `allow` is a 422.
+type ApprovalAnswerRequest {
+  decision ApprovalChoice
+  reason String?
+}
+
+/// What was written: the call, the decision and the `seq` of the logged `tool_approval_answered` event.
+type ApprovalAnswered {
+  callId String
+  decision ApprovalChoice
+  seq Int
+}
+
+/// A call that waits. `arguments` is what the call runs with, or absent when the agent sent none or the deployment
+/// does not record step input; `argumentsCut` says they are cut or missing, so a client does not offer Allow on
+/// arguments it never saw. `run` is the run the call belongs to, when the agent names it.
+type PendingApproval {
+  callId String
+  tool String
+  question String
+  arguments Json?
+  argumentsCut Boolean
+  run String?
+  seq Int
+  at String
+}
+
+// POST /api/threads/{threadId}/approvals/{callId} (200). 404 for a thread that is not the caller's; 422 for a
+// `reason` with `allow`, or over 500 characters, or a `callId` out of bounds; 409 `approval_answered` (the text says
+// by whom), `approval_not_waiting`, `approval_of_helper`. The decision reaches the agent typed, by call id, and the
+// call runs at most once. No idempotency key: a retry after a lost reply is `approval_answered`.
+mutation procedure answerApproval(threadId: String, callId: String, body: ApprovalAnswerRequest): ApprovalAnswered
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}/approvals: the calls that wait, at most one today (the job holds one), as a list.
+// 404 for a thread that is not the caller's.
+procedure listPendingApprovals(threadId: String): PendingApproval[]
+  @allow(auth() != null)

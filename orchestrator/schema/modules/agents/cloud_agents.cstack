@@ -1,0 +1,165 @@
+part of "../agents.cstack"
+
+// GENERATED from chat/cloud_agents.cstack. Do not edit it here.
+
+// A person's own cloud agents (ADR 0131, with its amendment of 2026-12-12): the person makes, lists, edits and
+// deletes their own agents on the platform through the orchestrator. The app calls a cloud agent a Kombi; the
+// code, the API and the schema say cloud agent. Off unless the deployment has a `cloudAgents` section: every
+// procedure then answers 404 `cloud_agents_off`.
+//
+// The argument convention (ADR 0125) names the JSON body `body`, so the form of the ADR is `body` here.
+//
+// The closed codes of the problems (ADR 0131, decision 6), each in the message as `<code>: <detail>`:
+//   404 cloud_agents_off          the deployment has no `cloudAgents` section
+//   404 cloud_agent_not_found     no such agent of the caller (another person's id included)
+//   422 cloud_agent_invalid       a field breaks its rule: `field` and `rule` (empty, too_long, control_character,
+//                                 line_break, not_offered, too_many, frontmatter, format, duplicate) say which;
+//                                 a skill's field reads `skills[<index>].name`, `.description`, `.text`,
+//                                 `.files[<path>]`, or `skills[<index>]` for its size (ADR 0131, amendment 14)
+//   409 cloud_agent_limit         the platform refused at the limit: `limit` and `inUse`
+//   409 cloud_agent_busy          the person's other create, edit or delete held the lock for 30 seconds: ask again
+//   503                           the platform is unavailable: ask again
+
+/// The kinds of cloud agent a person may make. The deployment offers a subset (`getCloudAgentOffer`).
+enum CloudAgentKind {
+  folder
+  coder
+}
+
+/// Where a cloud agent is. `starting` is being made or waking; `sleeping` is scaled to zero and a message wakes
+/// it; `failed` is blocked for a reason that waiting does not fix, or has no agent on the platform, and the
+/// person can delete it.
+enum CloudAgentState {
+  starting
+  ready
+  sleeping
+  failed
+  deleting
+}
+
+/// One skill of a cloud agent, in the Agent Skills format (ADR 0131, amendment 14). `name` is 1 to 64 of a-z, 0-9
+/// and `-`, not opening or closing with `-`, no `--`, and unique in the form. `description` is one line of 1 to
+/// 1024 characters: when to use the skill. `text` is the Markdown body of its `SKILL.md`; it may not open a
+/// frontmatter block (`---` on the first line), so a skill grants no tool and sets no model or setting: the
+/// orchestrator writes the frontmatter itself from `name` and `description`. `files` maps a path under
+/// `references/` or `assets/` (at most 4 segments, at most 32 files) to its text. One skill, its description,
+/// text and files together, is at most `maxSkillBytes` of the offer; all of an agent's skills, at most
+/// `maxTotalBytes`. The agent loads a skill's text only when it uses the skill.
+type CloudAgentSkill {
+  name String
+  description String
+  text String
+  files Json?
+}
+
+/// What a person fills to make or change a cloud agent. `title` is 1 to 80 characters, `description` one line of
+/// 1 to 160, `instructions` Markdown of 1 byte to 32 KiB, `model` the id of one model of the offer, and
+/// `toolServers` at most 8 ids of the offer. `skills` is at most `maxSkills` skills (1000); send `[]` for none, and an
+/// edit replaces the whole list. The `kind` of an agent never changes: an edit that names another kind is 422
+/// `cloud_agent_invalid` on `kind`.
+type CloudAgentForm {
+  kind CloudAgentKind
+  title String
+  description String
+  instructions String
+  model String
+  toolServers String[]
+  skills CloudAgentSkill[]
+}
+
+/// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
+/// so an edit opens from the entry. The list is the owner's alone. `id` is its name on the platform. A member of a
+/// shared Kombi will read a skill's name and description only, never its text (ADR 0131, amendment 14).
+type CloudAgent {
+  id String
+  kind CloudAgentKind
+  title String
+  description String
+  instructions String
+  model String
+  toolServers String[]
+  skills CloudAgentSkill[]
+  state CloudAgentState
+}
+
+type CloudAgentOfferModel {
+  id String
+  label String
+}
+
+type CloudAgentOfferToolServer {
+  id String
+  name String
+}
+
+/// What a form's skills may weigh: the most skills (1000), the most bytes of one skill and the most bytes of all
+/// the skills of one agent. The size of one skill is not decided by the owner: a deployment sets it, and 262144
+/// (256 KiB) is the default.
+type CloudAgentOfferSkills {
+  maxSkills Int
+  maxSkillBytes Int
+  maxTotalBytes Int
+}
+
+/// What the deployment offers a form: a read of the configuration, with no call to the platform.
+type CloudAgentOffer {
+  kinds CloudAgentKind[]
+  models CloudAgentOfferModel[]
+  toolServers CloudAgentOfferToolServer[]
+  skills CloudAgentOfferSkills
+}
+
+/// One line of the skills catalogue: what a person reads before they open a skill. `id` is the catalogue's own
+/// (1 to 64 of a-z, 0-9 and `-`). `size` is the bytes the skill weighs in a form (its description, text and
+/// files together, the unit of `maxSkillBytes`), so the app can say so before it adds the skill.
+type SkillMarketplaceItem {
+  id String
+  name String
+  description String
+  size Int
+}
+
+/// A page of the skills catalogue, ordered by id. `total` is how many skills match the query, whatever the page;
+/// `nextOffset` is absent on the last page.
+type SkillMarketplaceList {
+  items SkillMarketplaceItem[]
+  total Int
+  nextOffset Int?
+}
+
+// GET /api/cloud-agents
+procedure listMyCloudAgents(): CloudAgent[]
+  @allow(auth() != null)
+
+// GET /api/cloud-agents/offer
+procedure getCloudAgentOffer(): CloudAgentOffer
+  @allow(auth() != null)
+
+// POST /api/cloud-agents (201). Checks the form, makes the agent on the platform and answers it at once, in
+// state `starting`. One create or delete of a person at a time.
+mutation procedure createCloudAgent(body: CloudAgentForm): CloudAgent
+  @allow(auth() != null)
+
+// PUT /api/cloud-agents/{id}. Checks the form as a create does and changes the caller's agent: it keeps its id,
+// its row and its threads.
+mutation procedure updateCloudAgent(id: String, body: CloudAgentForm): CloudAgent
+  @allow(auth() != null)
+
+// DELETE /api/cloud-agents/{id} (204). Another person's id is 404 `cloud_agent_not_found`.
+mutation procedure deleteCloudAgent(id: String): NoContent
+  @allow(auth() != null)
+
+// The skills catalogue (read only): the skills a deployment offers to add to a person's own Kombi. It is the
+// deployment's `marketplace.skills`; with none, both procedures answer 404 `skill_marketplace_off`. Any signed-in
+// person may read; the catalogue is the same for everyone.
+//
+// GET /api/skill-marketplace. `query` keeps the skills whose id, name or description holds it (case ignored; blank:
+// all). `limit` is 1 to 100 (default 50) and `offset` from 0, as `listMyMemories` pages. 400 for another member or a
+// number that is not one.
+procedure listSkillMarketplace(query: String?, limit: Int?, offset: Int?): SkillMarketplaceList
+  @allow(auth() != null)
+
+// GET /api/skill-marketplace/{id}. The skill as a Kombi holds it: send it as one entry of a form's `skills`. 404
+// `skill_marketplace_item_not_found` for an id the catalogue does not hold.
+procedure getSkillMarketplaceItem(id: String): CloudAgentSkill
+  @allow(auth() != null)

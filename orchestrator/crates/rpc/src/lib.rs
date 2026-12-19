@@ -1,7 +1,7 @@
 //! The chat API as CrateStack RPC (ADR 0125).
 //!
 //! The orchestrator serves the chat API **only** as procedures: `/rpc/...` for
-//! [`chat.cstack`](../../../schema/chat.cstack), behind the identity layer, and `/public/rpc/...`
+//! [`chat.cstack`](../../../schema/chat.cstack), served as four modules, behind the identity layer, and `/public/rpc/...`
 //! for [`public.cstack`](../../../schema/public.cstack), behind the public routes' rate limit and
 //! with no identity. The handlers of `orch-api` and `orch-surface-agui` are still the
 //! implementation: each procedure builds the request that handler serves, sends it in process to
@@ -27,6 +27,7 @@
 mod auth;
 mod error;
 pub mod forward;
+mod front;
 pub mod registry;
 pub mod route;
 
@@ -45,8 +46,12 @@ use cratestack::CodecSet;
 
 pub use auth::{ChatAuth, PRINCIPAL_KEY, PublicAuth, context_of, principal_of};
 pub use forward::{FileItem, Forwarder, Frame};
-pub use registry::chat_table::{CHAT, ChatProcedures};
+pub use registry::agents_table::{AGENTS, AgentsProcedures};
+pub use registry::collab_table::{COLLAB, CollabProcedures};
+pub use registry::conversation_table::{CONVERSATION, ConversationProcedures};
+pub use registry::identity_table::{IDENTITY, IdentityProcedures};
 pub use registry::public_table::{PUBLIC, PublicProcedures};
+pub use registry::{CHAT, Module};
 pub use route::{Route, Verb};
 
 /// The largest request body of `/rpc`: 16 MiB, room for a file of the most a deployment keeps (10 MiB,
@@ -77,12 +82,51 @@ async fn small_calls(request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// The operations behind the identity layer: every procedure of `schema/chat.cstack`.
-pub mod chat {
+/// The `conversation` module of the signed-in schema: threads, the AG-UI binding, prompts, approvals, comments and answer reports.
+pub mod conversation {
     #![allow(missing_docs, clippy::all)]
 
     cratestack::include_server_schema!(
-        "../../schema/chat.cstack",
+        "../../schema/modules/conversation.cstack",
+        db = None,
+        contracts = "../../schema/chat.contracts.lock"
+    );
+
+    pub use cratestack_schema::*;
+}
+
+/// The `collab` module of the signed-in schema: teams, sharing, files and devices.
+pub mod collab {
+    #![allow(missing_docs, clippy::all)]
+
+    cratestack::include_server_schema!(
+        "../../schema/modules/collab.cstack",
+        db = None,
+        contracts = "../../schema/chat.contracts.lock"
+    );
+
+    pub use cratestack_schema::*;
+}
+
+/// The `agents` module of the signed-in schema: agents, tool servers, cloud agents, limit profiles and schedules.
+pub mod agents {
+    #![allow(missing_docs, clippy::all)]
+
+    cratestack::include_server_schema!(
+        "../../schema/modules/agents.cstack",
+        db = None,
+        contracts = "../../schema/chat.contracts.lock"
+    );
+
+    pub use cratestack_schema::*;
+}
+
+/// The `identity` module of the signed-in schema: the caller, accounts, sign-up, blocks, API keys, links, memories and model keys.
+pub mod identity {
+    #![allow(missing_docs, clippy::all)]
+
+    cratestack::include_server_schema!(
+        "../../schema/modules/identity.cstack",
         db = None,
         contracts = "../../schema/chat.contracts.lock"
     );
@@ -136,6 +180,10 @@ async fn no_store(mut response: Response) -> Response {
 
 /// The router of `schema/chat.cstack`, mounted at `/rpc/...` (nested wherever the caller wants).
 ///
+/// `chat.cstack` is served as four modules (`schema/modules/`, [`Module`]), each its own CrateStack schema with its own
+/// dispatcher, behind one front router that hands a call to the module that holds its op (`front.rs`). The wire is the
+/// one `chat.cstack` states: the same paths, codecs and errors.
+///
 /// `internal` is the router of the handlers **in front of** the identity layer: a procedure sends
 /// it the request a handler serves, with the caller's `Principal` in its extensions. The router this
 /// returns must itself sit **behind** the identity layer, which puts that principal in the call's
@@ -144,15 +192,25 @@ async fn no_store(mut response: Response) -> Response {
 /// Both CBOR and JSON are served, and compact field keys to a client that offers them. Every answer
 /// is `Cache-Control: private, no-store`.
 pub fn chat_router(internal: Router) -> Router {
-    let db = chat::Cratestack::builder().build();
-    let registry = ChatProcedures::new(Forwarder::new(internal, true));
-    chat::axum::rpc_router(
-        db,
-        registry,
-        (),
-        CodecSet::new(cratestack::CborCodec, cratestack::JsonCodec),
-        ChatAuth,
-        MAX_BODY_BYTES,
+    let forwarder = Forwarder::new(internal, true);
+    // one module router: its schema's own `Cratestack`, a registry over the shared forwarder, and the identity reader
+    macro_rules! module {
+        ($module:ident, $registry:ident) => {
+            $module::axum::rpc_router(
+                $module::Cratestack::builder().build(),
+                $registry::new(forwarder.clone()),
+                (),
+                CodecSet::new(cratestack::CborCodec, cratestack::JsonCodec),
+                ChatAuth,
+                MAX_BODY_BYTES,
+            )
+        };
+    }
+    front::front(
+        module!(conversation, ConversationProcedures),
+        module!(collab, CollabProcedures),
+        module!(agents, AgentsProcedures),
+        module!(identity, IdentityProcedures),
     )
     .layer(axum::middleware::map_response(no_store))
     .layer(axum::middleware::from_fn(small_calls))

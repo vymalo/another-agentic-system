@@ -1,0 +1,48 @@
+part of "../conversation.cstack"
+
+// GENERATED from chat/answer_reports.cstack. Do not edit it here.
+
+// A person's report on an answer they found bad. Served as a procedure, not as REST (ADR 0133).
+//
+// A report always carries the question and the answer text, a reason and, optionally, a note: the person sees both
+// texts before they send it. It is kept 90 days and then deleted. Support staff read it through the staff console,
+// each read audited; it is not training data and not an analytics event.
+
+enum ReportHome {
+  cloud
+  device
+}
+
+enum ReportKind {
+  wrong
+  harmful
+  unhelpful
+  other
+}
+
+/// `home` is `cloud` for a thread of the orchestrator, which `threadId` names and the caller must own, or `device` for
+/// a thread on the person's own computer, which names none. `seq`, `runId`, `model` and `billingId` name the answer
+/// when the client knows them (each at most 200 characters). `note` is at most 500 characters. `questionText` and
+/// `answerText` are required, at most 64 KiB each.
+type ReportAnswerRequest {
+  home ReportHome
+  threadId String?
+  seq Int?
+  runId String?
+  model String?
+  billingId String?
+  kind ReportKind
+  note String?
+  questionText String
+  answerText String
+}
+
+type ReportedAnswer {
+  id String
+}
+
+// POST /api/answer-reports (201 {id}). The permission `thread.read`. 404 for a `cloud` thread that is not the caller's,
+// 422 for a note over 500 characters, a text that is empty or too long, an unknown `home` or `kind`, a `cloud` report
+// with no thread or a `device` report that names one.
+mutation procedure reportAnswer(body: ReportAnswerRequest): ReportedAnswer
+  @allow(auth() != null)
