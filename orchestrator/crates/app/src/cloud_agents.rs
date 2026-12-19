@@ -30,7 +30,7 @@ use futures::future::BoxFuture;
 use orch_core::{
     AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
     CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS,
-    SkillLimits, SkillSummary, TierLimits, Timestamp, check_form, report,
+    SkillLimits, SkillSummary, TierLimits, Timestamp, UserId, check_form, is_own_model, report,
 };
 use orch_ports::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError, CloudAgents,
@@ -38,6 +38,7 @@ use orch_ports::{
 };
 
 use crate::error::AppError;
+use crate::model_keys::ModelKeyService;
 use crate::provisioning::Provisioning;
 
 /// What a deployment sets for its people's cloud agents.
@@ -53,6 +54,9 @@ pub struct CloudAgentSettings {
     pub model_labels: BTreeMap<String, String>,
     /// The name of each tool server, by id; one with none is shown by its id.
     pub tool_server_names: BTreeMap<String, String>,
+    /// A person's own model keys, when the deployment offers them: a form may then name an `own/` model of
+    /// its owner's key, and the offer of that person lists those models. `None`: no own model is offered.
+    pub own_models: Option<ModelKeyService>,
 }
 
 /// A model of the offer.
@@ -96,6 +100,7 @@ impl CloudAgentSettings {
             lock_wait: CLOUD_AGENT_LOCK_WAIT,
             model_labels: BTreeMap::new(),
             tool_server_names: BTreeMap::new(),
+            own_models: None,
         }
     }
 }
@@ -296,6 +301,11 @@ trait Erased: Send + Sync {
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>>;
 
     fn offer(&self) -> CloudAgentOfferView;
+
+    fn offer_for<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> BoxFuture<'a, Result<CloudAgentOfferView, AppError>>;
 }
 
 /// What a create draws from outside: the time and 16 random bytes for the id's suffix.
@@ -374,6 +384,15 @@ impl CloudAgentService {
     /// What the deployment offers a form: a read of the configuration.
     pub fn offer(&self) -> CloudAgentOfferView {
         self.inner.offer()
+    }
+
+    /// What the deployment offers `owner`'s form: the offer, and after the platform's models the `own/`
+    /// models of the person's ready model keys. No one else's key adds a model.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn offer_for(&self, owner: &UserId) -> Result<CloudAgentOfferView, AppError> {
+        self.inner.offer_for(owner).await
     }
 
     /// Deletes the agent `id` of `who`.
@@ -455,7 +474,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         form: &CloudAgentForm,
         draw: CloudAgentDraw,
     ) -> Result<CloudAgentView, AppError> {
-        check_form(form, &self.settings.offer).map_err(CloudAgentRefusal::Invalid)?;
+        self.check(who, form).await?;
         let owner = Provisioning::owner_of(&who.user);
         let account = AccountId::of_user(&who.user).map_err(|_| AppError::Provisioning {
             kind: "cloud agent",
@@ -584,7 +603,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .ok()
             .filter(|id| id.owner() == owner.as_str())
             .ok_or(CloudAgentRefusal::NotFound)?;
-        check_form(form, &self.settings.offer).map_err(CloudAgentRefusal::Invalid)?;
+        self.check(who, form).await?;
         let _lock = self
             .store
             .lock(&who.user, self.settings.lock_wait)
@@ -617,6 +636,49 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .await
             .map_err(store_error)?;
         Ok(CloudAgentView::of(id, form, state))
+    }
+
+    /// The form against the offer, once. A form that names an `own/` model passes for the person whose ready
+    /// key unlocks it; for anyone else, or for a key that is gone, the issue is `own_key_missing`.
+    async fn check(&self, who: &Principal, form: &CloudAgentForm) -> Result<(), AppError> {
+        if !is_own_model(&form.model) {
+            return check_form(form, &self.settings.offer)
+                .map_err(|issues| CloudAgentRefusal::Invalid(issues).into());
+        }
+        let unlocked = match &self.settings.own_models {
+            Some(keys) => keys.owns_model(&who.user, &form.model).await?,
+            None => false,
+        };
+        if unlocked {
+            let mut offer = self.settings.offer.clone();
+            offer.models.insert(form.model.clone());
+            return check_form(form, &offer)
+                .map_err(|issues| CloudAgentRefusal::Invalid(issues).into());
+        }
+        match check_form(form, &self.settings.offer) {
+            Ok(()) => Ok(()),
+            Err(mut issues) => {
+                for issue in &mut issues {
+                    if issue.field == "model" {
+                        issue.rule = FormRule::OwnKeyMissing;
+                    }
+                }
+                Err(CloudAgentRefusal::Invalid(issues).into())
+            }
+        }
+    }
+
+    async fn offer_for(&self, owner: &UserId) -> Result<CloudAgentOfferView, AppError> {
+        let mut view = self.offer();
+        if let Some(keys) = &self.settings.own_models {
+            let mut own = keys.own_models(owner).await?;
+            own.sort();
+            view.models.extend(own.into_iter().map(|id| OfferedModel {
+                label: id.clone(),
+                id,
+            }));
+        }
+        Ok(view)
     }
 
     fn offer(&self) -> CloudAgentOfferView {
@@ -687,6 +749,13 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         form: &'a CloudAgentForm,
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>> {
         Box::pin(Service::update(self, who, id, form))
+    }
+
+    fn offer_for<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> BoxFuture<'a, Result<CloudAgentOfferView, AppError>> {
+        Box::pin(Service::offer_for(self, owner))
     }
 
     fn offer(&self) -> CloudAgentOfferView {

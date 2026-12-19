@@ -432,12 +432,17 @@ pub fn price_month(table: Option<&PriceTable>, totals: &UsageMonthTotals) -> Pri
         .iter()
         .map(|line| PricedModel {
             usage: line.clone(),
-            price: match table {
-                None => LinePrice::Unpriced(Unpriced::NoTable),
-                Some(table) => match table.model_price(line) {
-                    None => LinePrice::Unpriced(Unpriced::NoModelPrice),
-                    Some(price) => token_cost(&line.tokens, price),
-                },
+            price: if crate::model_key::is_own_model(&line.model) {
+                // the person's own key: they pay the provider, and the platform charges nothing
+                crate::model_key::own_line_price()
+            } else {
+                match table {
+                    None => LinePrice::Unpriced(Unpriced::NoTable),
+                    Some(table) => match table.model_price(line) {
+                        None => LinePrice::Unpriced(Unpriced::NoModelPrice),
+                        Some(price) => token_cost(&line.tokens, price),
+                    },
+                }
             },
         })
         .collect();

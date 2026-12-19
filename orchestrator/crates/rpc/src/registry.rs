@@ -265,6 +265,10 @@ pub mod chat_table {
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
         unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
         unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
+        unary list_my_model_key_providers = "listMyModelKeyProviders" Get "/api/me/model-keys" query [] headers [] body false;
+        unary set_my_model_key = "setMyModelKey" Put "/api/me/model-keys/{provider}" query [] headers [] body true;
+        unary delete_my_model_key = "deleteMyModelKey" Delete "/api/me/model-keys/{provider}" query [] headers [] body false;
+        unary set_my_model_key_cap = "setMyModelKeyCap" Put "/api/me/model-keys/{provider}/cap" query [] headers [] body true;
         unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
         unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
         unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;

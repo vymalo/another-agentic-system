@@ -35,6 +35,7 @@ pub mod entitlement;
 pub mod key_prover;
 pub mod memory_notes;
 pub mod meters;
+pub mod model_keys;
 pub mod notifications;
 pub mod pending_authorizations;
 pub mod person_files;
@@ -1823,6 +1824,29 @@ macro_rules! cloud_agent_store_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agent_store::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ModelKeyStore` conformance case. `$make` is a `fn() -> S` that returns a
+/// fresh, empty store.
+#[macro_export]
+macro_rules! model_key_store_conformance {
+    ($make:path) => {
+        $crate::model_key_store_conformance!(@cases $make;
+            a_row_reads_back_for_its_owner_alone
+            a_put_replaces_the_row_and_keeps_the_cap_and_the_last_use
+            a_change_reaches_the_owners_row_alone
+            a_delete_is_the_owners_alone_and_the_trail_stays
+            the_trail_is_the_owners_and_oldest_first
+            an_erase_removes_the_owners_rows_and_trail_alone);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::model_keys::$case($make()).await;
             }
         )*
     };

@@ -94,6 +94,7 @@ mod links;
 mod lookup;
 mod meter;
 mod model;
+mod model_keys;
 mod notes;
 mod notifications;
 mod pending;
@@ -210,6 +211,10 @@ pub use meter::{
     Usage,
 };
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
+pub use model_keys::{
+    KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
+    ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
+};
 pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 pub use notifications::{
     AddressDigest, BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel,

@@ -9,6 +9,7 @@ use orch_ports::{
 
 use crate::app::{AccountRefusal, AttachmentRefusal};
 use crate::cloud_agents::CloudAgentRefusal;
+use crate::model_keys::ModelKeyRefusal;
 use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
@@ -134,6 +135,10 @@ pub enum AppError {
     /// [`CloudAgentRefusal`].
     #[error(transparent)]
     CloudAgent(CloudAgentRefusal),
+    /// A call about a person's own model key is refused: the deployment offers none, a field breaks its
+    /// rule, the provider did not accept the key, no such key. See [`ModelKeyRefusal`]. None holds a key.
+    #[error(transparent)]
+    ModelKey(ModelKeyRefusal),
     /// A request about a person's own push devices is refused (ADR 0077): the deployment sends no push, a
     /// channel it does not take, an endpoint the egress guard refuses, ten devices already. None holds an
     /// address, a key or a label. See [`DeviceRefusal`](crate::DeviceRefusal).
@@ -453,6 +458,7 @@ impl Classify for AppError {
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
             },
             AppError::CloudAgent(refusal) => refusal.class(),
+            AppError::ModelKey(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
                 PromptRefusal::NotFound => ErrorClass::NotFound,
                 PromptRefusal::Invalid(_) => ErrorClass::Invalid,
@@ -535,6 +541,7 @@ impl Classify for AppError {
             | AppError::Limits(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
+            | AppError::ModelKey(_)
             | AppError::Prompt(_)
             | AppError::TeamPreset(_)
             | AppError::Schedule(_)
@@ -644,6 +651,11 @@ mod tests {
             AppError::Account(AccountRefusal::ConfirmationMismatch),
             AppError::Account(AccountRefusal::Busy { running: 2 }),
             AppError::CloudAgent(CloudAgentRefusal::Off),
+            AppError::ModelKey(ModelKeyRefusal::Off),
+            AppError::ModelKey(ModelKeyRefusal::Invalid { field: "key" }),
+            AppError::ModelKey(ModelKeyRefusal::NotFound),
+            AppError::ModelKey(ModelKeyRefusal::Unavailable),
+            AppError::ModelKey(ModelKeyRefusal::VaultRefused),
             AppError::CloudAgent(CloudAgentRefusal::Invalid(Vec::new())),
             AppError::CloudAgent(CloudAgentRefusal::Limit {
                 limit: 2,
@@ -761,6 +773,7 @@ mod tests {
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,
                 },
                 AppError::CloudAgent(refusal) => refusal.class(),
+                AppError::ModelKey(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {
                     PromptRefusal::NotFound => ErrorClass::NotFound,
                     PromptRefusal::Invalid(_) => ErrorClass::Invalid,

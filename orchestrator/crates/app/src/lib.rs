@@ -13,6 +13,7 @@ mod gate_config;
 mod inbox;
 pub mod locale;
 pub mod mentions;
+mod model_keys;
 pub mod parts;
 pub mod pick;
 mod prompts;
@@ -109,6 +110,9 @@ pub use inbox::{
 };
 pub use locale::THREAD_LOCALE_KEY;
 pub use mentions::{THREAD_MENTIONS_KEY, THREAD_TEAM_KEY, THREAD_TEMPORARY_KEY};
+pub use model_keys::{
+    ModelKeyRefusal, ModelKeyService, ModelKeySettings, ModelKeyStateView, ModelKeyView,
+};
 pub use orch_authz::{
     Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,
     Scope, built_in_roles,

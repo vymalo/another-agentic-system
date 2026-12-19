@@ -1,0 +1,29 @@
+[package]
+name = "orch-model-keys-openbao"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The ModelKeyVault of a person's own model key: a write-only adapter over OpenBao KV v2. It writes a key, destroys a version and deletes the path. It has no read."
+readme = "README.md"
+
+[dependencies]
+orch-core.workspace = true
+orch-ports.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["fs", "macros", "net", "rt-multi-thread", "sync", "time", "test-util"] }
+
+[lints]
+workspace = true

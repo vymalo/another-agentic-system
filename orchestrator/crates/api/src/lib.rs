@@ -50,6 +50,7 @@ pub mod limiter;
 mod links;
 mod memory;
 mod metrics;
+mod model_keys;
 mod oauth;
 mod problem;
 mod profiles;
@@ -679,6 +680,21 @@ pub fn router_with_surfaces<P: Ports>(
                 .route(
                     "/api/cloud-agents/{id}",
                     put(cloud_agents::update::<P>).delete(cloud_agents::delete::<P>),
+                )
+                .with_state(state.clone()),
+        )
+        .merge(
+            // A person's own model key: 404 `model_keys_off` for every route while the deployment has no
+            // `cloudAgents.ownKeys` section, never kept by a cache, and no key is ever logged or answered.
+            Router::new()
+                .route("/api/me/model-keys", get(model_keys::list::<P>))
+                .route(
+                    "/api/me/model-keys/{provider}",
+                    put(model_keys::set::<P>).delete(model_keys::delete::<P>),
+                )
+                .route(
+                    "/api/me/model-keys/{provider}/cap",
+                    put(model_keys::set_cap::<P>),
                 )
                 .with_state(state.clone()),
         )

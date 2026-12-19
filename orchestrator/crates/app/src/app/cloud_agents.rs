@@ -78,6 +78,18 @@ impl<P: Ports> App<P> {
         Ok(self.cloud_agent_service()?.offer())
     }
 
+    /// `getCloudAgentOffer` for `owner`: what the deployment offers a form, and after the platform's models
+    /// the `own/` models of the person's ready model keys.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::Off`] with no section, and the store's failures.
+    pub async fn cloud_agent_offer_for(
+        &self,
+        owner: &orch_core::UserId,
+    ) -> Result<CloudAgentOfferView, AppError> {
+        self.cloud_agent_service()?.offer_for(owner).await
+    }
+
     /// `deleteCloudAgent`: deletes the caller's agent `id`. Another person's id is
     /// [`CloudAgentRefusal::NotFound`].
     ///

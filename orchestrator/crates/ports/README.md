@@ -20,6 +20,6 @@ Each port ships `*_conformance!` testkit macros and `Memory*` doubles. A new met
 - [Account links and the link flow](docs/links.md)
 - [Usage and limits](docs/usage-limits.md)
 - [Teams, sign-up, blocks](docs/team-signup-blocks.md)
-- [API keys and seen roles](api-keys.md), [a person's cloud agents](cloud-agents.md)
+- [API keys and seen roles](api-keys.md), [a person's cloud agents](cloud-agents.md), [a person's own model key](model-keys.md)
 
 **GitHub App webhooks (ADR 0136).** `GithubAppRegistry` finds an App from its `{hook}`. `GithubDeliveryLedger` records a delivery, answers a duplicate, applies the hourly limits from stored rows and writes the inbox row in one step. `MemoryGithubApps` and `MemoryGithubLedger` are the memory adapters. `InboxPayload::GithubEvent` carries a typed part and, apart, the untrusted text. `GithubAppDirectory` is the platform's registry read by hook (it holds ids and a secret path, never a secret), and `GithubTargets` says which Kombi, or which team's lead, an event of an App's owner goes to.

@@ -156,9 +156,9 @@ impl<S: ThreadStore> Meter<S> for TokensMeter {
         }
         let month = UsageMonth::of(now);
         let totals = crate::UsageLedger::month(store, person, month).await?;
-        let used = totals.models.iter().fold(0_u64, |sum, line| {
-            sum.saturating_add(line.tokens.total_tokens)
-        });
+        // The lines of a person's own model key are not the platform's tokens: the person pays the
+        // provider, and the allowance of their roles is not spent by them.
+        let used = orch_core::platform_tokens(&totals);
         Ok(Some(Usage {
             used,
             frees_at: month_end(month, now),

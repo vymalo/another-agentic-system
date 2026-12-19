@@ -33,6 +33,7 @@ mod locale;
 mod memory;
 mod mention;
 mod mission;
+mod model_key;
 mod notify;
 mod parts;
 mod pick;
@@ -174,6 +175,11 @@ pub use mission::{
     DoneCheck, DraftError, MAX_DONE_CHECKS, MAX_MISSION_GOAL_BYTES, MAX_MISSION_MEMBERS,
     MAX_MISSION_ROLE_CHARS, MIN_MISSION_MEMBERS, Mission, MissionActor, MissionEvent, MissionLimit,
     MissionMember, MissionRefusal, MissionState, MissionTeam, StopReason, WaitReason,
+};
+pub use model_key::{
+    CapError, KeyShapeError, MAX_DAILY_CAP_TOKENS, MAX_KEY_BYTES, MAX_PROVIDER_BYTES,
+    MIN_KEY_BYTES, ModelKeyState, OWN_MODEL_PREFIX, ProviderError, ProviderId, check_daily_cap,
+    check_key_shape, is_own_model, own_model_id, parse_own_model, platform_tokens,
 };
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,

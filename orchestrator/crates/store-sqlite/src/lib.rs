@@ -77,6 +77,7 @@ mod cloud_agents;
 mod codec;
 mod comments;
 mod error;
+mod model_keys;
 mod notifications;
 mod pending_authorizations;
 mod person_roles;
