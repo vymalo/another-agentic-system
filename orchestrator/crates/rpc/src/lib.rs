@@ -13,6 +13,14 @@
 //!   ADR 0118 and its frames leave as they arrive.
 //! - The codecs are CBOR and JSON; the server answers compact field keys to a client that asks.
 //!
+//! **The contract lock.** A client binds the digest of its own contract to every call, and the server answers 415 to a
+//! digest it does not hold, so a field added to a type reachable from a call would refuse every installed app on that
+//! call. `schema/chat.contracts.lock` and `schema/public.contracts.lock` record the contract of each release that served
+//! it; the macros read them (`contracts = ...`), the server accepts, per procedure, the current digest and the recorded
+//! older ones that are still compatible, and answers an older client in its own compact keys. A change that is not
+//! compatible is a compile error that names the procedure; a schema that is not in its lock fails
+//! `tests/contract_lock.rs`, which says how to record it. See `docs/contract-lock.md`.
+//!
 //! What a row of the tables in [`registry`] holds is the whole mapping: the verb and path of the
 //! handler, which arguments are query parameters and headers, and whether there is a body.
 
@@ -73,7 +81,11 @@ async fn small_calls(request: Request, next: Next) -> Response {
 pub mod chat {
     #![allow(missing_docs, clippy::all)]
 
-    cratestack::include_server_schema!("../../schema/chat.cstack", db = None);
+    cratestack::include_server_schema!(
+        "../../schema/chat.cstack",
+        db = None,
+        contracts = "../../schema/chat.contracts.lock"
+    );
 
     pub use cratestack_schema::*;
 }
@@ -82,7 +94,11 @@ pub mod chat {
 pub mod public {
     #![allow(missing_docs, clippy::all)]
 
-    cratestack::include_server_schema!("../../schema/public.cstack", db = None);
+    cratestack::include_server_schema!(
+        "../../schema/public.cstack",
+        db = None,
+        contracts = "../../schema/public.contracts.lock"
+    );
 
     pub use cratestack_schema::*;
 }
