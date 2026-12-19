@@ -12,6 +12,7 @@ mod keycloak_import;
 mod release_source;
 mod scan_image;
 mod screens;
+mod upload_e2e;
 mod wait_for_image;
 mod web_image_smoke;
 
@@ -49,6 +50,8 @@ pub enum Cmd {
     },
     /// Imports every Keycloak export of deploy/keycloak into a real Keycloak (KC_URL, KC_ADMIN, KC_PASSWORD) and reads back what matters
     KeycloakImportCheck,
+    /// A large file by reference: the real coder shares 11 MiB through an upload slot to RustFS (needs curl, jq and the stack of dev/compose.upload.yaml)
+    UploadE2e,
     /// The web image serves the static export as the chart runs it, with its headers and policy (needs docker and curl)
     WebImageSmoke {
         /// The image to run
@@ -93,6 +96,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::Dashboards => dashboards::run(),
         Cmd::DocsProse { base } => docs_prose::run(base.as_deref()),
         Cmd::KeycloakImportCheck => keycloak_import::run(),
+        Cmd::UploadE2e => upload_e2e::run(),
         Cmd::WebImageSmoke { image } => web_image_smoke::run(&image),
         Cmd::Screens { mode } => screens::run(&mode),
         Cmd::ComposeProject => compose_project::run(),
