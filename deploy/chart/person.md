@@ -10,6 +10,7 @@ Off by default: no `person` key and no property asked of the AWS secret. Every k
 | `subjectKeyProperty` | `subjectKey` |
 | `signing.keys` (`id`, `property`), `signing.current` | `signing` |
 | `assertionTtlSecs` | `assertionTtlSecs`. `null` is not written |
+| `agents.<id>` | An id of the chart's `agents`. Another id stops the render |
 | `agents.<id>.claims` | `agents.<id>.claims`. Only `github` |
 | `agents.<id>.leaseKeyProperty` | `agents.<id>.leaseKey`. Needs `links.github` |
 

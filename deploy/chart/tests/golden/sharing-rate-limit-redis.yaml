@@ -1,0 +1,13 @@
+sharing:
+  mode: public
+  secret: { file: /run/secrets/orchestrator/sharing-secret }
+  public:
+    stepIo: false
+    files: false
+  rateLimit:
+    backend: redis
+    redis:
+      url: { file: /run/secrets/orchestrator/sharing-rate-limit-redis-url }
+      cluster: true
+      prefix: "share:"
+      caFile: "/run/secrets/sharing-redis-ca/ca.pem"

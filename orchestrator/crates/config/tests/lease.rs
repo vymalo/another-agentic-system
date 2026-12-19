@@ -384,3 +384,46 @@ fn a_redis_url_that_is_not_a_redis_url_is_refused_without_its_text() {
     );
     assert!(!errors[0].contains("test-only-pw"));
 }
+
+#[test]
+fn the_redis_ca_file_is_read_and_must_hold_a_certificate() {
+    let ca = |path: &str| {
+        links(&format!(
+            "    leaseRateLimit: {{ backend: redis, redis: {{ url: {{ env: LEASE_REDIS }}, caFile: {path} }} }}\n"
+        ))
+    };
+    let env = env()
+        .env("LEASE_REDIS", "rediss://redis.example.test:6380")
+        .file(
+            "/run/secrets/lease-redis-ca",
+            "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+        )
+        .file(
+            "/run/secrets/not-a-ca",
+            "-----BEGIN PRIVATE KEY-----\nSECRETBODY\n-----END PRIVATE KEY-----\n",
+        );
+    assert!(
+        load(
+            &file(&ca("/run/secrets/lease-redis-ca"), BOTH_LEASING),
+            &env
+        )
+        .is_ok()
+    );
+
+    let missing = lines(load(&file(&ca("/nope/ca.crt"), BOTH_LEASING), &env));
+    assert_eq!(
+        missing,
+        ["links.github.leaseRateLimit.redis.caFile: the file /nope/ca.crt cannot be read"]
+    );
+
+    let junk = lines(load(
+        &file(&ca("/run/secrets/not-a-ca"), BOTH_LEASING),
+        &env,
+    ));
+    assert_eq!(
+        junk,
+        [
+            "links.github.leaseRateLimit.redis.caFile: the file holds no PEM certificate (-----BEGIN CERTIFICATE-----)"
+        ]
+    );
+}

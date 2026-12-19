@@ -1034,9 +1034,16 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (has $pe.signing.current $pids) -}}
 {{- fail "orchestrator.person.signing.current must name the id of one of signing.keys" -}}
 {{- end -}}
+{{- $aids := list -}}
+{{- range $.Values.agents -}}
+{{- $aids = append $aids (toString .id) -}}
+{{- end -}}
 {{- range $id, $a := $pe.agents -}}
 {{- if not (regexMatch "^[A-Za-z0-9._-]{1,64}$" (toString $id)) -}}
 {{- fail (printf "orchestrator.person.agents: the id %q must be 1 to 64 characters of A-Z, a-z, 0-9, . _ and -" (toString $id)) -}}
+{{- end -}}
+{{- if not (has (toString $id) $aids) -}}
+{{- fail (printf "orchestrator.person.agents.%s is not one of the chart's agents (%s): name the id of an entry of `agents`, or take it out" (toString $id) (join ", " $aids)) -}}
 {{- end -}}
 {{- $cl := default list $a.claims -}}
 {{- if not (kindIs "slice" $cl) -}}
@@ -1071,6 +1078,36 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and .Values.externalSecrets.enabled (not .Values.externalSecrets.properties.sharingSecret) -}}
 {{- fail "sharing.mode needs externalSecrets.properties.sharingSecret: the property of the AWS secret that holds the HMAC key of the share links (sharing_secret)" -}}
 {{- end -}}
+{{- end -}}
+{{- /* `sharing.rateLimit`: the rules of `links.github.leaseRateLimit`, and only with `mode: public` (the orchestrator refuses it otherwise). */ -}}
+{{- $srl := .Values.sharing.rateLimit -}}
+{{- $sbe := include "agentic.sharing.backend" . -}}
+{{- if not (has $sbe (list "" "memory" "postgres" "redis")) -}}
+{{- fail (printf "sharing.rateLimit.backend must be memory, postgres or redis (or empty), got %q" $sbe) -}}
+{{- end -}}
+{{- if and $sbe (not (include "agentic.sharing.public" .)) -}}
+{{- fail "sharing.rateLimit.backend only applies with sharing.mode public (the orchestrator refuses a key that does nothing)" -}}
+{{- end -}}
+{{- if eq $sbe "redis" -}}
+{{- if and .Values.externalSecrets.enabled (not $srl.redis.urlProperty) -}}
+{{- fail "sharing.rateLimit.backend redis needs redis.urlProperty: the property of the AWS secret that holds the Redis URL" -}}
+{{- end -}}
+{{- if not (kindIs "bool" $srl.redis.cluster) -}}
+{{- fail (printf "sharing.rateLimit.redis.cluster must be true or false, got %v" $srl.redis.cluster) -}}
+{{- end -}}
+{{- if and (not (kindIs "invalid" $srl.redis.prefix)) (not (and (kindIs "string" $srl.redis.prefix) (regexMatch "^[^[:space:][:cntrl:]{}]{1,100}$" $srl.redis.prefix))) -}}
+{{- fail "sharing.rateLimit.redis.prefix must be 1 to 100 characters with no space, control character or brace" -}}
+{{- end -}}
+{{- if $srl.redis.caConfigMap.name -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" (toString $srl.redis.caConfigMap.name)) -}}
+{{- fail "sharing.rateLimit.redis.caConfigMap.name must be a ConfigMap name" -}}
+{{- end -}}
+{{- if not (regexMatch "^[-._a-zA-Z0-9]{1,253}$" (toString $srl.redis.caConfigMap.key)) -}}
+{{- fail "sharing.rateLimit.redis.caConfigMap.key must be a ConfigMap key (letters, digits, -, _ and .)" -}}
+{{- end -}}
+{{- end -}}
+{{- else if or $srl.redis.urlProperty $srl.redis.cluster (not (kindIs "invalid" $srl.redis.prefix)) $srl.redis.caConfigMap.name -}}
+{{- fail "sharing.rateLimit.redis only goes with backend redis: take it out, or set the backend (the orchestrator refuses it)" -}}
 {{- end -}}
 {{- if and (not (include "agentic.sharing.public" .)) (or .Values.sharing.public.stepIo .Values.sharing.public.files) -}}
 {{- fail "sharing.public.stepIo and sharing.public.files only apply with sharing.mode public (the orchestrator refuses a key that does nothing)" -}}
