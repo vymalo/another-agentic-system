@@ -140,6 +140,20 @@ sharing:
     stepIo: false
     # A public reader cannot open the thread's files.
     files: false
+  # Where the public routes' request buckets are kept (`sharing.rateLimit` of the configuration, docs/api/config/data/sharing-limits.md). Only with
+  # `mode: public` (the orchestrator refuses it otherwise, so does this chart). Empty `backend`: no key is written, and the orchestrator's own limits
+  # and `memory` stand (each replica counts for itself). `postgres`: one count in the orchestrator's database. `redis` needs `redis.urlProperty`: the
+  # AWS property that holds the Redis URL, mounted as a file, never a value here. Same shape as `orchestrator.links.github.leaseRateLimit`.
+  rateLimit:
+    backend: ""
+    redis:
+      urlProperty: ""
+      cluster: false
+      prefix: null
+      # A ConfigMap key with the PEM CA of a `rediss://` server's certificate (`redis.caFile`), beside the default roots. Empty `name`: none.
+      caConfigMap:
+        name: ""
+        key: ca.pem
 
 # The orchestrator's own model calls (thread titles and descriptions, ADR 0035) and the chat agent's.
 # One OpenAI-compatible endpoint with streaming (ADR 0005). No model is named by the chart.

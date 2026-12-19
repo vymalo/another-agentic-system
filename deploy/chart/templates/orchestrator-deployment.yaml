@@ -211,6 +211,11 @@ spec:
               mountPath: /run/secrets/lease-redis-ca
               readOnly: true
             {{- end }}
+            {{- if include "agentic.sharing.redisCA" . }}
+            - name: sharing-redis-ca
+              mountPath: /run/secrets/sharing-redis-ca
+              readOnly: true
+            {{- end }}
             {{- if not (include "agentic.artifactsS3" .) }}
             - name: artifacts
               mountPath: /var/lib/orchestrator/artifacts
@@ -263,6 +268,10 @@ spec:
               {{- if include "agentic.sharing" . }}
               - key: sharing-secret
                 path: sharing-secret
+              {{- if include "agentic.sharing.redis" . }}
+              - key: sharing-rate-limit-redis-url
+                path: sharing-rate-limit-redis-url
+              {{- end }}
               {{- end }}
               {{- if .Values.orchestrator.agents.registry.url }}
               - key: agent-registry-token
@@ -350,6 +359,14 @@ spec:
             items:
               - key: {{ .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.key | quote }}
                 path: {{ .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.key | quote }}
+        {{- end }}
+        {{- if include "agentic.sharing.redisCA" . }}
+        - name: sharing-redis-ca
+          configMap:
+            name: {{ .Values.sharing.rateLimit.redis.caConfigMap.name | quote }}
+            items:
+              - key: {{ .Values.sharing.rateLimit.redis.caConfigMap.key | quote }}
+                path: {{ .Values.sharing.rateLimit.redis.caConfigMap.key | quote }}
         {{- end }}
         {{- if include "agentic.agentListener.tlsSecret" . }}
         - name: agent-tls

@@ -505,6 +505,12 @@ appendonly no
 
 {{/* "true" or nothing: whether the lease Redis has a CA file to mount (`leaseRateLimit.redis.caConfigMap.name`, with the redis backend). */}}
 {{- define "agentic.links.leaseRedisCA" -}}{{- if and (include "agentic.links.github" .) (eq (include "agentic.links.backend" .) "redis") .Values.orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name -}}true{{- end -}}{{- end -}}
+{{/* The store of the public routes' request buckets (`sharing.rateLimit.backend`): the value, or empty (the orchestrator's own default, memory; nothing is written). */}}
+{{- define "agentic.sharing.backend" -}}{{- $rl := .Values.sharing.rateLimit | default dict -}}{{- if $rl.backend -}}{{- $rl.backend -}}{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the public routes' limiter keeps its buckets in a Redis. */}}
+{{- define "agentic.sharing.redis" -}}{{- if eq (include "agentic.sharing.backend" .) "redis" -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether that Redis has a CA file to mount (`sharing.rateLimit.redis.caConfigMap.name`). */}}
+{{- define "agentic.sharing.redisCA" -}}{{- if and (include "agentic.sharing.redis" .) .Values.sharing.rateLimit.redis.caConfigMap.name -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether the configuration has a `person` section (`orchestrator.person.enabled`, ADR 0064). */}}
 {{- define "agentic.person" -}}{{- if .Values.orchestrator.person.enabled -}}true{{- end -}}{{- end -}}
 {{/* The Secret key and file of a person key: `person-<kind>-<id>`. */}}
