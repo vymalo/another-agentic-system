@@ -3203,6 +3203,51 @@ fn a_public_sharing_section_is_read_with_its_defaults() {
 }
 
 #[test]
+fn the_public_limiter_can_keep_its_buckets_in_a_redis_read_by_reference() {
+    let public = "sharing:\n  mode: public\n  secret: { env: SHARING }\n  rateLimit:\n";
+    let fake = minimal_env().env("SHARING", LONG).env(
+        "SHARE_REDIS",
+        "rediss://u:test-only-pw@redis.example.test:6379",
+    );
+    let text = format!(
+        "{SHARING_BASE}{public}    backend: redis\n    redis: {{ url: {{ env: SHARE_REDIS }}, cluster: true }}\n"
+    );
+    let valid = load(&text, &fake).unwrap_or_else(|e| panic!("{}", render(&e)));
+    let limit = valid.config.sharing.rate_limit.as_ref().unwrap();
+    assert_eq!(limit.backend, orch_config::SharingRateLimitBackend::Redis);
+    let redis = limit.redis.as_ref().unwrap();
+    assert!(redis.cluster);
+    assert_eq!(redis.prefix, "orchestrator:share:");
+    assert_eq!(
+        valid
+            .secrets
+            .sharing_rate_limit_redis_url
+            .as_ref()
+            .unwrap()
+            .expose(),
+        "rediss://u:test-only-pw@redis.example.test:6379"
+    );
+    assert!(!format!("{:?}", valid.secrets).contains("test-only-pw"));
+    for (extra, want) in [
+        (
+            "    backend: redis\n",
+            "sharing.rateLimit.redis: required with backend `redis`: name the URL of the Redis",
+        ),
+        (
+            "    backend: postgres\n    redis: { url: { env: SHARE_REDIS } }\n",
+            "sharing.rateLimit.redis: only with backend `redis`: take it out, or set the backend",
+        ),
+        (
+            "    backend: redis\n    redis: { url: { env: SHARE_REDIS }, prefix: 'a b' }\n",
+            "sharing.rateLimit.redis.prefix: 1 to 100 characters with no space, control character or brace, like `orchestrator:lease:`",
+        ),
+    ] {
+        let text = format!("{SHARING_BASE}{public}{extra}");
+        assert_eq!(lines(load(&text, &fake)), [want], "{extra}");
+    }
+}
+
+#[test]
 fn every_refusal_of_the_sharing_section_names_the_key() {
     let fake = minimal_env()
         .env("S", LONG)

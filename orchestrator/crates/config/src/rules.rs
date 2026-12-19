@@ -31,8 +31,9 @@ use crate::types::{
     MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
     MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
     Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
-    RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, Signup, Surface,
-    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers, WebhookGithubApps,
+    RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit,
+    SharingRateLimitBackend, Signup, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
+    UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -124,6 +125,9 @@ pub struct Secrets {
     /// `links.github.leaseRateLimit.redis.url`: the Redis of the lease routes' buckets, with its credentials. `None`
     /// unless the backend is `redis`.
     pub lease_rate_limit_redis_url: Option<Secret>,
+    /// `sharing.rateLimit.redis.url`: the Redis of the public routes' buckets, with its credentials. `None` unless the
+    /// backend is `redis`.
+    pub sharing_rate_limit_redis_url: Option<Secret>,
     /// `server.agentListener.verify.redis.url`: the identity provider's Redis, with its credentials (ADR 0126). `None` without the section.
     pub agent_verify_redis_url: Option<Secret>,
     /// `server.internal.token`: the orchestrator's own bearer token on the run routes (ADR 0084).
@@ -875,6 +879,9 @@ impl Checker<'_> {
                     );
                 }
             }
+        }
+        if let Some(limit) = &sharing.rate_limit {
+            self.sharing_rate_limit(limit);
         }
 
         // mcp
@@ -2391,6 +2398,22 @@ impl Checker<'_> {
                     None
                 }
             });
+        let sharing_rate_limit_redis_url = cfg
+            .sharing
+            .rate_limit
+            .as_ref()
+            .and_then(|limit| limit.redis.as_ref())
+            .and_then(|redis| {
+                let at = "sharing.rateLimit.redis.url";
+                let url = self.resolve(&redis.url, at, true)?;
+                // never the value in the message: it holds the password
+                if url.expose().starts_with("redis://") || url.expose().starts_with("rediss://") {
+                    Some(url)
+                } else {
+                    self.invalid(at, "not a `redis://` or `rediss://` URL");
+                    None
+                }
+            });
         let (internal_token, internal_agent_tokens, internal_meter_token, internal_injector_token) =
             self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
@@ -2621,6 +2644,7 @@ impl Checker<'_> {
             model_base_urls,
             agent_verify_redis_url,
             lease_rate_limit_redis_url,
+            sharing_rate_limit_redis_url,
             internal_token,
             internal_agent_tokens,
             internal_meter_token,
@@ -3962,7 +3986,32 @@ impl Checker<'_> {
         let Some(redis) = &limit.redis else {
             return;
         };
-        let prefix = redis.prefix.as_str();
+        self.limit_redis_shape(at, &redis.prefix, redis.ca_file.as_deref());
+    }
+
+    /// `sharing.rateLimit`: the Redis goes with the `redis` backend and with no other, as for the lease routes.
+    fn sharing_rate_limit(&mut self, limit: &SharingRateLimit) {
+        let at = "sharing.rateLimit";
+        match (limit.backend, &limit.redis) {
+            (SharingRateLimitBackend::Redis, None) => self.invalid(
+                format!("{at}.redis"),
+                "required with backend `redis`: name the URL of the Redis",
+            ),
+            (SharingRateLimitBackend::Memory | SharingRateLimitBackend::Postgres, Some(_)) => self
+                .invalid(
+                    format!("{at}.redis"),
+                    "only with backend `redis`: take it out, or set the backend",
+                ),
+            _ => {}
+        }
+        let Some(redis) = &limit.redis else {
+            return;
+        };
+        self.limit_redis_shape(at, &redis.prefix, redis.ca_file.as_deref());
+    }
+
+    /// The prefix and the CA file of a rate limit's Redis (`{at}.redis`).
+    fn limit_redis_shape(&mut self, at: &str, prefix: &str, ca_file: Option<&str>) {
         if prefix.is_empty()
             || prefix.len() > 100
             || prefix
@@ -3973,11 +4022,7 @@ impl Checker<'_> {
                 "1 to 100 characters with no space, control character or brace, like `orchestrator:lease:`",
             );
         }
-        if redis
-            .ca_file
-            .as_deref()
-            .is_some_and(|p| p.trim().is_empty())
-        {
+        if ca_file.is_some_and(|p| p.trim().is_empty()) {
             self.invalid(
                 format!("{at}.redis.caFile"),
                 "an empty path: name the PEM file or leave the key out",
@@ -4416,7 +4461,7 @@ fn is_client_metadata_url(raw: &str) -> bool {
 /// serve at the same origin (the edge's probe, the well-known documents, the web's pages, its
 /// runtime configuration and its files). A test of the binary reads the chart's and the dev stack's
 /// Caddyfiles and the web's routes, and fails when one of their paths is missing here.
-pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 35] = [
+pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 36] = [
     // the orchestrator, and oauth2-proxy's own routes
     "/api",
     "/agui",
@@ -4445,6 +4490,7 @@ pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 35] = [
     "/prompts",
     "/schedules",
     "/keys",
+    "/links",
     "/teams",
     "/_next",
     "/_not-found",

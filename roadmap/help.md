@@ -6,8 +6,7 @@ Part of the [roadmap](../ROADMAP.md). No good first issue is open today.
 
 Anyone may comment in the issue or pull request; the owner decides.
 
-- [sys#282](https://github.com/vymalo/another-agentic-system/issues/282) (M2): the limits the check enforces.
-- ADRs still proposed on 2026-10-18: 0037, 0042, 0043, 0047, 0059, 0060, 0061.
+- ADRs still proposed on 2026-10-18: 0037, 0042, 0043, 0047, 0059, 0060, 0061. Not re-read since.
 
 ## How to help
 

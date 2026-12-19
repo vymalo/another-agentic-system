@@ -1019,11 +1019,11 @@ type LeaseLimiter = Option<Arc<dyn orch_ports::RateLimiter>>;
 
 /// The name of a store, for the log line that says what is served.
 #[cfg(feature = "surface-thread-tools")]
-fn lease_rate_limit_name(settings: &crate::config::LeaseRateLimitSettings) -> &'static str {
+fn lease_rate_limit_name(settings: &crate::config::RateLimitStoreSettings) -> &'static str {
     match settings {
-        crate::config::LeaseRateLimitSettings::Memory => "memory",
-        crate::config::LeaseRateLimitSettings::Postgres => "postgres",
-        crate::config::LeaseRateLimitSettings::Redis(_) => "redis",
+        crate::config::RateLimitStoreSettings::Memory => "memory",
+        crate::config::RateLimitStoreSettings::Postgres => "postgres",
+        crate::config::RateLimitStoreSettings::Redis(_) => "redis",
     }
 }
 
@@ -1033,8 +1033,7 @@ fn lease_rate_limit_name(settings: &crate::config::LeaseRateLimitSettings) -> &'
 /// # Errors
 /// A configuration error (exit 78) naming the key, never a value, when the Redis cannot be reached or its CA file read.
 async fn lease_limiter(cfg: &Config, store: &PgStore) -> anyhow::Result<LeaseLimiter> {
-    use crate::config::LeaseRateLimitSettings;
-    use secrecy::ExposeSecret as _;
+    use crate::config::RateLimitStoreSettings;
     let Some(person) = cfg
         .person
         .as_ref()
@@ -1043,51 +1042,70 @@ async fn lease_limiter(cfg: &Config, store: &PgStore) -> anyhow::Result<LeaseLim
         return Ok(None);
     };
     Ok(match &person.lease_rate_limit {
-        LeaseRateLimitSettings::Memory => None,
-        LeaseRateLimitSettings::Postgres => Some(Arc::new(
+        RateLimitStoreSettings::Memory => None,
+        RateLimitStoreSettings::Postgres => Some(Arc::new(
             orch_store_postgres::PgRateLimiter::from_pool(store.pool().clone()),
         )),
-        LeaseRateLimitSettings::Redis(redis) => {
-            let ca = redis
-                .ca_file
-                .as_ref()
-                .map(|path| {
-                    std::fs::read(path).map_err(|e| {
-                        ConfigError::Document(vec![format!(
-                            "links.github.leaseRateLimit.redis.caFile: cannot read {path}: {e}"
-                        )])
-                    })
-                })
-                .transpose()?;
-            let limiter = orch_rate_limit_redis::RedisRateLimiter::connect(
-                redis.url.expose_secret(),
-                &redis.prefix,
-                Duration::from_secs(2),
-                ca,
-                redis.cluster,
-            )
-            .await
-            .map_err(|_| {
-                ConfigError::Document(vec![
-                    "links.github.leaseRateLimit.redis.url: cannot connect to the Redis".to_owned(),
-                ])
-            })?;
-            Some(Arc::new(limiter))
-        }
+        RateLimitStoreSettings::Redis(redis) => Some(Arc::new(
+            connect_redis_limiter(redis, "links.github.leaseRateLimit").await?,
+        )),
+    })
+}
+
+/// The Redis a rate limit keeps its buckets in, connected once.
+///
+/// # Errors
+/// A configuration error (exit 78) naming the key `at`, never a value, when the CA file cannot be read or the Redis cannot be reached.
+async fn connect_redis_limiter(
+    redis: &crate::config::RateLimitRedisSettings,
+    at: &str,
+) -> Result<orch_rate_limit_redis::RedisRateLimiter, ConfigError> {
+    use secrecy::ExposeSecret as _;
+    let ca = redis
+        .ca_file
+        .as_ref()
+        .map(|path| {
+            std::fs::read(path).map_err(|e| {
+                ConfigError::Document(vec![format!("{at}.redis.caFile: cannot read {path}: {e}")])
+            })
+        })
+        .transpose()?;
+    orch_rate_limit_redis::RedisRateLimiter::connect(
+        redis.url.expose_secret(),
+        &redis.prefix,
+        Duration::from_secs(2),
+        ca,
+        redis.cluster,
+    )
+    .await
+    .map_err(|_| {
+        ConfigError::Document(vec![format!("{at}.redis.url: cannot connect to the Redis")])
     })
 }
 
 /// The store of the public routes' request buckets (`sharing.rateLimit.backend`, sys#1084): `None` is the memory of each
-/// process, which the limiter builds itself; `postgres` is the orchestrator's own pool, shared by every replica.
-fn public_limit_store(cfg: &Config, store: &PgStore) -> Option<orch_api::PublicLimitStore> {
-    match cfg.public_limit_backend {
-        orch_config::SharingRateLimitBackend::Memory => None,
-        orch_config::SharingRateLimitBackend::Postgres => {
+/// process, which the limiter builds itself; `postgres` is the orchestrator's own pool and `redis` a Redis, each shared by
+/// every replica.
+///
+/// # Errors
+/// A configuration error (exit 78) naming the key, never a value, when the Redis cannot be reached or its CA file read.
+async fn public_limit_store(
+    cfg: &Config,
+    store: &PgStore,
+) -> anyhow::Result<Option<orch_api::PublicLimitStore>> {
+    use crate::config::RateLimitStoreSettings;
+    Ok(match &cfg.public_limit_backend {
+        RateLimitStoreSettings::Memory => None,
+        RateLimitStoreSettings::Postgres => Some(orch_api::PublicLimitStore::new(Arc::new(
+            orch_store_postgres::PgRateLimiter::from_pool(store.pool().clone()),
+        ))),
+        RateLimitStoreSettings::Redis(redis) if cfg.role.runs_control_plane() => {
             Some(orch_api::PublicLimitStore::new(Arc::new(
-                orch_store_postgres::PgRateLimiter::from_pool(store.pool().clone()),
+                connect_redis_limiter(redis, "sharing.rateLimit").await?,
             )))
         }
-    }
+        RateLimitStoreSettings::Redis(_) => None,
+    })
 }
 
 /// The agents' listener and its router (ADR 0122), when the configuration has
@@ -1656,7 +1674,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // Where the lease routes keep their count (`links.github.leaseRateLimit`): connected here, so that a Redis that cannot
     // be reached stops the process naming the key, and not at the first agent's call.
     let lease_limiter = lease_limiter(&cfg, &store).await?;
-    let public_limit_store = public_limit_store(&cfg, &store);
+    let public_limit_store = public_limit_store(&cfg, &store).await?;
     let agent_routes = agent_routes(&cfg, &app, &lease_limiter).await?;
     let grace = Some(cfg.shutdown_grace);
     let host = Host::new(cfg.role)

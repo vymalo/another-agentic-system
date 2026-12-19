@@ -2631,7 +2631,7 @@
         "backend": {
           "$ref": "#/$defs/SharingRateLimitBackend",
           "default": "memory",
-          "description": "Where the request buckets are kept (default `memory`: each replica counts for itself). `postgres` shares one count between replicas, in the orchestrator's own database. Open streams are always counted per process. A store that cannot answer makes the public routes answer `503`."
+          "description": "Where the request buckets are kept (default `memory`: each replica counts for itself). `postgres` shares one count between replicas, in the orchestrator's own database; `redis` does it in the Redis of `redis`. Open streams are always counted per process. A store that cannot answer makes the public routes answer `503`."
         },
         "perLinkPerSecond": {
           "default": 10,
@@ -2640,6 +2640,10 @@
           "maximum": 1000,
           "minimum": 1,
           "type": "integer"
+        },
+        "redis": {
+          "$ref": "#/$defs/SharingRateLimitRedis",
+          "description": "The Redis the buckets are kept in. Needed with `backend: redis`, refused with another backend."
         },
         "streamsPerLink": {
           "default": 5,
@@ -2672,9 +2676,38 @@
       "description": "The store `sharing.rateLimit.backend` names.",
       "enum": [
         "memory",
-        "postgres"
+        "postgres",
+        "redis"
       ],
       "type": "string"
+    },
+    "SharingRateLimitRedis": {
+      "additionalProperties": false,
+      "description": "`sharing.rateLimit.redis`: the Redis of the buckets, in the shape of `links.github.leaseRateLimit.redis`.",
+      "properties": {
+        "caFile": {
+          "description": "The path of a PEM file with the CA a `rediss://` server's certificate is checked against, beside the default roots. Absent: the default roots.",
+          "type": "string"
+        },
+        "cluster": {
+          "default": false,
+          "description": "The URL is a seed node of a Redis cluster (default false).",
+          "type": "boolean"
+        },
+        "prefix": {
+          "default": "orchestrator:share:",
+          "description": "The prefix of the keys (default `orchestrator:share:`), no space. Give the Redis user of this process write access to it.",
+          "type": "string"
+        },
+        "url": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The URL, `redis://` or `rediss://`, with the user and password: a reference, never a value."
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
     },
     "Signup": {
       "additionalProperties": false,

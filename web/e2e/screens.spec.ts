@@ -938,6 +938,34 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "keys-revoke");
     });
 
+    // the person's linked GitHub account (ADR 0064): not linked yet, then linked, then the unlink dialog; the mock's clock is pinned
+    // (the day a link was made), and so is the page's, so no still depends on the day it is taken
+    test("links: not linked, linked, and the unlink dialog", async ({ page, context }, info) => {
+      const person = await aPerson(page, info, { me: "linker" });
+      const headers = { "Content-Type": "application/json", Cookie: person.cookie };
+      const post = (path: string, body: unknown) =>
+        rest(`${MOCK_URL}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+      expect((await post("/__mock/links", { now: PINNED_AT })).status).toBe(204);
+      await context.addCookies([
+        {
+          name: "mock-registry",
+          value: person.cookie.split("=")[1] ?? "",
+          url: "http://127.0.0.1:3000",
+        },
+      ]);
+      await page.clock.setFixedTime(PINNED_AT);
+      await page.goto("/links");
+      await expect(page.getByText("Not linked.")).toBeVisible();
+      await shot(page, "links-page-unlinked", { full: true });
+      expect((await post("/__mock/links", { link: {} })).status).toBe(204);
+      await page.reload();
+      await expect(page.getByText("octocat")).toBeVisible();
+      await shot(page, "links-page", { full: true });
+      await page.getByRole("button", { name: "Unlink GitHub" }).click();
+      await expect(page.getByRole("alertdialog")).toBeVisible();
+      await shot(page, "links-unlink");
+    });
+
     // the person's team presets (ADR 0074): two saved teams, and the form; the dates are fixed, so the stills do not move
     async function teamsSession(context: BrowserContext, items: unknown[]) {
       const session = `screens-teams-${uuidv7()}`;
