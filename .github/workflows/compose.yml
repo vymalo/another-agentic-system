@@ -103,6 +103,9 @@ jobs:
           # the chat with the browser agent as a remote sub-agent (dev/compose.chat-browser.yaml; the Coder E2E workflow runs it)
           docker compose -f compose.yaml -f dev/compose.chat-browser.yaml --profile '*' config -q
           cargo xtask check dev-config browser-auth
+          # large files by a presigned upload: the S3 store and `artifacts.upload` (dev/compose.upload.yaml; the Coder E2E workflow runs it)
+          docker compose -f compose.yaml -f dev/compose.upload.yaml --profile '*' config -q
+          cargo xtask check dev-config upload
           # a person's own agent on the message path: a platform stand-in and an orchestrator with a `provisioner` section (dev/compose.provisioner.yaml; the Coder E2E workflow runs it)
           docker compose -f compose.yaml -f dev/compose.provisioner.yaml --profile '*' config -q
           cargo xtask check dev-config provisioner

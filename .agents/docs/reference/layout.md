@@ -24,6 +24,6 @@ Scenario scripts, one per scenario, each asserting the chain end to end against 
 - **Platform and access** — `registry`, `rbac`.
 - **People's own MCP servers** — `user-tools`, `user-tools-relay`.
 - **The window tools** — `windows`.
-- **The coder** — `agent-folder`, `coder`, `workspace`, `artifact`, `kagent`.
+- **The coder** — `agent-folder`, `coder`, `workspace`, `artifact`, `upload`, `kagent`.
 - **Runners** — `e2e-all.sh`, `verify`, `verifier`, `ci`, `mcp`, `split`, `check-mocks`, `check-agent-mocks`, `export-thread`; CI runs them in `coder-e2e.yml`.
 

@@ -1036,6 +1036,27 @@ else
     _t=$((_t + 1))
   done
 
+  # The `[mock:upload]` script (dev/wiremock/coder-upload, dev/upload-e2e.sh): start_scratch, run (makes big.bin, 11 MiB), share_file, an answer.
+  upload_user=$(ruser '[mock:upload] make an 11 MiB file and share it with me')
+  upload_history() { rhistory uc-call "$upload_user" "$1"; }
+  uturn() { rturn "$(upload_history "$1")"; }
+  check "mock-coder [mock:upload]: the first turn starts a scratch project (uc-call-1)" "$(uturn 0 | tool_of)" "function_call | uc-call-1 | start_scratch"
+  check "mock-coder [mock:upload]: then it makes big.bin with a command (run, uc-call-2)" "$(uturn 1 | tool_of)" "function_call | uc-call-2 | run"
+  # The command writes the bytes the scenario computes the hash of: 11 MiB of 0xff.
+  check "mock-coder [mock:upload]: the command is the one dev/upload-e2e.sh repeats (11534336 bytes of 0xff)" \
+    "$(uturn 1 | jq -r '.arguments | fromjson | .command')" "head -c 11534336 /dev/zero | tr '\\0' '\\377' > big.bin"
+  check "mock-coder [mock:upload]: then it shares big.bin as Big file (uc-call-3)" \
+    "$(uturn 2 | jq -r '[.call_id, .name, (.arguments | fromjson | .path + " " + .name)] | join(" | ")')" \
+    "uc-call-3 | share_file | big.bin Big file"
+  check "mock-coder [mock:upload]: then it answers in words, naming the file" "$(uturn 3 | jq -r '[.type, (.content[0].text | contains("big.bin") | tostring)] | join(" | ")')" "message | true"
+  check "mock-coder [mock:upload]: a conversation without the keyword never gets this script" \
+    "$(rcode "$(rbody "[$(ruser 'something nobody scripted'), $(rcall uc-call-1 x), $(rresult uc-call-1 ok)]")")" "404"
+  _t=0
+  while [ "$_t" -le 3 ]; do
+    rtwin "mock-coder [mock:upload], turn $_t" "$(upload_history "$_t")"
+    _t=$((_t + 1))
+  done
+
   # The `[mock:commands]` script (dev/wiremock/coder-commands, ours): one plain answer to a first turn, for dev/commands-e2e.sh.
   commands_user=$(ruser '/explain acme/app [mock:commands] nonce')
   check "mock-coder [mock:commands]: a first turn is answered in words and stops, no tool is called" \

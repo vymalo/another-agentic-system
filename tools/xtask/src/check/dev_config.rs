@@ -1,4 +1,4 @@
-//! `check dev-config <orchestrator|browser-auth|provisioner>`: the dev stack's configuration files.
+//! `check dev-config <orchestrator|browser-auth|provisioner|upload>`: the dev stack's configuration files.
 //!
 //! `orchestrator`: `orchestrator --check` on the file `compose.yaml` mounts (`dev/orchestrator.yaml`):
 //! its `{ env }` and `{ file }` references are resolved against the stack's dummy values and every
@@ -6,10 +6,12 @@
 //! `ORCH_BIN` names the binary (exit 77 when it is missing). The dummies are `compose.yaml`'s own,
 //! repeated here so the check runs without docker; they are secrets of local development only.
 //!
-//! `browser-auth`, `provisioner`: the derived file (`dev/orchestrator.browser-auth.yaml`,
-//! `dev/orchestrator.provisioner.yaml`) is `dev/orchestrator.yaml` and nothing else but the blocks
-//! between its `<name>:begin` and `<name>:end` markers; those blocks hold what the scenario reads;
-//! the default file has none of it. No docker needed. Exit 0 when the files agree, 1 otherwise.
+//! `browser-auth`, `provisioner`, `upload`: the derived file (`dev/orchestrator.browser-auth.yaml`,
+//! `dev/orchestrator.provisioner.yaml`, `dev/orchestrator.upload.yaml`) is `dev/orchestrator.yaml` and
+//! nothing else but the blocks between its `<name>:begin` and `<name>:end` markers; those blocks hold
+//! what the scenario reads; the default file has none of it. A block may replace default lines: the
+//! derived file keeps each one as a comment `# <name>:was <line>`, which is read back as the line.
+//! No docker needed. Exit 0 when the files agree, 1 otherwise.
 
 use std::fs;
 use std::path::Path;
@@ -27,6 +29,8 @@ pub enum Which {
     BrowserAuth,
     /// dev/orchestrator.provisioner.yaml is the default file plus its marked blocks
     Provisioner,
+    /// dev/orchestrator.upload.yaml is the default file with an S3 store and `artifacts.upload` (parity gap 10)
+    Upload,
 }
 
 /// The dummies of `compose.yaml`, one per `{ env: NAME }` and per `tokenEnv` the two files name.
@@ -83,6 +87,7 @@ pub fn run(which: Which) -> Result<()> {
         Which::Orchestrator => orchestrator(),
         Which::BrowserAuth => derived(&BROWSER_AUTH),
         Which::Provisioner => derived(&PROVISIONER),
+        Which::Upload => derived(&UPLOAD),
     }
 }
 
@@ -157,10 +162,29 @@ const PROVISIONER: Derived = Derived {
     bad_default: "orchestrator.yaml has a provisioner section: the default stack has no platform to ask (then delete the derived file, this script and the override's orchestrator entry)",
 };
 
-/// The file without the lines between its begin and end markers, and without the marker lines.
+const UPLOAD: Derived = Derived {
+    marker: "upload",
+    file: "orchestrator.upload.yaml",
+    noun: "the upload file",
+    keys: &[
+        "  store: s3",
+        "    bucket: orch-test",
+        "    endpoint: http://rustfs:9000",
+        "    publicEndpoint: http://rustfs:9000",
+        "  upload:",
+        "    maxBytes: 67108864",
+    ],
+    forbidden: &["  upload:", "  s3:"],
+    ok_default: "orchestrator.yaml has neither artifacts.s3 nor artifacts.upload",
+    bad_default: "orchestrator.yaml has artifacts.s3 or artifacts.upload: the default stack would need a bucket (then delete the upload file, this script and the override's orchestrator entry)",
+};
+
+/// The file without the lines between its begin and end markers, and without the marker lines. A
+/// line `# <marker>:was <text>` outside a block is `<text>`: a default line the block replaced.
 fn strip_marked(text: &str, marker: &str) -> String {
     let begin = format!("# {marker}:begin");
     let end = format!("# {marker}:end");
+    let was = format!("# {marker}:was ");
     let mut skip = false;
     let mut out = String::new();
     for line in text.split_terminator('\n') {
@@ -169,6 +193,11 @@ fn strip_marked(text: &str, marker: &str) -> String {
         } else if line.contains(&end) {
             skip = false;
         } else if !skip {
+            if let Some(original) = line.strip_prefix(&was) {
+                out.push_str(original);
+                out.push('\n');
+                continue;
+            }
             out.push_str(line);
             out.push('\n');
         }
@@ -261,6 +290,15 @@ mod tests {
     }
 
     #[test]
+    fn a_was_line_is_the_default_line_it_replaced() {
+        let text = "artifacts:\n# upload:begin\n  store: s3\n# upload:end\n# upload:was   store: fs\nb: 2\n";
+        assert_eq!(
+            strip_marked(text, "upload"),
+            "artifacts:\n  store: fs\nb: 2\n"
+        );
+    }
+
+    #[test]
     fn a_derived_file_with_every_key_and_matching_markers_passes() {
         let derived = "x: 1\n# provisioner:begin\nprovisioner:\n  url: http://mock-platform:8080\n  kinds: [coder]\n  readyTimeoutSecs: 6\n    userClaim: sub\n# provisioner:end\n";
         let all = findings(&PROVISIONER, "x: 1\n", derived);
@@ -303,7 +341,7 @@ mod tests {
     fn the_committed_derived_files_agree_with_the_default() {
         let dev = root().join("dev");
         let default = fs::read_to_string(dev.join("orchestrator.yaml")).unwrap();
-        for spec in [&BROWSER_AUTH, &PROVISIONER] {
+        for spec in [&BROWSER_AUTH, &PROVISIONER, &UPLOAD] {
             let text = fs::read_to_string(dev.join(spec.file)).unwrap();
             assert_eq!(strip_marked(&text, spec.marker), default, "{}", spec.file);
             let all = findings(spec, &default, &text);
