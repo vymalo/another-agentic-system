@@ -16,6 +16,6 @@ It depends on [`orch-ports`](../ports/README.md) (the `Principal`), [`orch-agui-
 - [Streams and files](docs/streams-files.md)
 - [What the old routes had](docs/old-routes.md)
 - [The contract lock](docs/contract-lock.md): why an added field does not refuse installed apps, and when to record a generation
-- [Testing feature and tests](docs/tests.md), [build profile](docs/build-profile.md)
+- [Testing feature and tests](docs/tests.md)
 
 The generated client against the real router is `orch-api`'s `tests/sdk_parity.rs`.
