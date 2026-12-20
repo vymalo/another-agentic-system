@@ -17,6 +17,8 @@ The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words
 
 `tests/stack_headroom.rs` runs a call whose handler uses 700 KiB of stack on a 1.25 MiB thread. A forwarder that stacked the handler on the dispatcher aborts there, not in production. Do not raise that stack.
 
+`tests/dispatcher_stack.rs` runs one call of each schema module (`chat`, `public`) on a 1 MiB thread. A generated dispatcher whose frame grows past that aborts the test. Do not raise the budget; split the schema.
+
 `tests/contract_lock.rs` guards the [contract lock](contract-lock.md).
 
 - Each schema is in its lock.
