@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.52.0](https://github.com/vymalo/another-agentic-system/compare/v0.51.0...v0.52.0) (2026-12-20)
+
+
+### Features
+
+* **api:** a role and a GitHub-call setting for a person's cloud agent ([#1209](https://github.com/vymalo/another-agentic-system/issues/1209)) ([82a627a](https://github.com/vymalo/another-agentic-system/commit/82a627a3f403c433b0f0dabb36ede3e0f0145978))
+* **orchestrator:** a person's own model key, write only ([#1201](https://github.com/vymalo/another-agentic-system/issues/1201)) ([13c1804](https://github.com/vymalo/another-agentic-system/commit/13c18047ae6ffe3d36f87adca32de531947c3fe0))
+* **web:** preview a PDF in the file card ([#1187](https://github.com/vymalo/another-agentic-system/issues/1187)) ([fd310b8](https://github.com/vymalo/another-agentic-system/commit/fd310b8225980f85ee98dbf4a8987f9c46a82a95))
+
+
+### Bug Fixes
+
+* **coder:** vendor adam's git-data mock-github mapping and check the mock whole ([#1205](https://github.com/vymalo/another-agentic-system/issues/1205)) ([5db457b](https://github.com/vymalo/another-agentic-system/commit/5db457b1d0992c638517aed5c4d77b24f4e34cff))
+* **orchestrator:** rename the model key lock column so the no-key-column test passes ([#1206](https://github.com/vymalo/another-agentic-system/issues/1206)) ([557a427](https://github.com/vymalo/another-agentic-system/commit/557a427f036da0585b9fff4911f431fc6b9d895a))
+
+
+### Refactoring
+
+* **tools:** port the upload e2e to cargo xtask ([#1207](https://github.com/vymalo/another-agentic-system/issues/1207)) ([231e290](https://github.com/vymalo/another-agentic-system/commit/231e290aefe3979b82c82dd0d88d887064465fc4))
+
+
+### Tests
+
+* **dev:** upload e2e, the real coder shares an 11 MiB file by an upload slot to RustFS ([#1197](https://github.com/vymalo/another-agentic-system/issues/1197)) ([37b67cb](https://github.com/vymalo/another-agentic-system/commit/37b67cb5a0bdf97a914e8d4333614f6e76d1ff69))
+* **rpc:** keep each dispatcher module's stack under 1 MiB ([#1208](https://github.com/vymalo/another-agentic-system/issues/1208)) ([3e55956](https://github.com/vymalo/another-agentic-system/commit/3e5595629783821a4d1f119068f56890c7438b49))
+
+
+### Chores
+
+* **coder:** move the coder image and the vendored mocks to adam v0.40.0 ([#1203](https://github.com/vymalo/another-agentic-system/issues/1203)) ([120442d](https://github.com/vymalo/another-agentic-system/commit/120442d392563ad47f1e8b084be8ce0259a56e31))
+* **deploy:** bump web to sha-fd310b8 ([85d21cb](https://github.com/vymalo/another-agentic-system/commit/85d21cbf0353c5da7e5f7bf827b297f4bfc464c7))
+
 ## [0.51.0](https://github.com/vymalo/another-agentic-system/compare/v0.50.0...v0.51.0) (2026-12-19)
 
 
