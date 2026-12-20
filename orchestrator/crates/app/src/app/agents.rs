@@ -297,15 +297,28 @@ impl<P: Ports> App<P> {
             tracing::warn!(source = %source.name, detail = ?source.detail, "a source of agents could not be read; its agents are not listed");
         }
         let AgentListing { entries, sources } = listing;
-        let entries = entries.into_iter().filter(|entry| {
-            access.allows(
-                Permission::AgentRead,
-                &Resource::Agent {
-                    id: &entry.endpoint.id,
-                    audience: &entry.audience,
-                },
-            )
-        });
+        // The person's assistants (the Kombis of the role `assistant`) are no choice of the picker: each is one
+        // chat, pinned in the app. A deployment without cloud agents has none.
+        let assistants = match &self.cfg.cloud_agents {
+            Some(service) => service.assistants_of(who.user()).await.unwrap_or_else(|e| {
+                // a choice of the picker, no secret: the list is served whole rather than not at all
+                tracing::warn!(error = %report(&e), "the person's assistants could not be read; the picker lists them");
+                std::collections::BTreeSet::new()
+            }),
+            None => std::collections::BTreeSet::new(),
+        };
+        let entries = entries
+            .into_iter()
+            .filter(|entry| !assistants.contains(entry.endpoint.id.as_str()))
+            .filter(|entry| {
+                access.allows(
+                    Permission::AgentRead,
+                    &Resource::Agent {
+                        id: &entry.endpoint.id,
+                        audience: &entry.audience,
+                    },
+                )
+            });
         let lookups = entries.map(|entry| async move {
             let (description, releases, pick, input_modes) =
                 match self.live_card(&entry.endpoint).await {
