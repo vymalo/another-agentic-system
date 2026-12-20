@@ -5,7 +5,7 @@ sidebarTitle: "Message kinds (v1)"
 # Message kinds (v1): what a person typed and what came in the background
 
 - **Status:** built in the orchestrator.
-- **Covers:** the kind and the source of a message, where a client reads them, how an old log is read, and the kind of a thread.
+- **Covers:** the kind and the source of a message, and where a client reads them. It also covers how an old log reads and the kind of a thread.
 
 ## The rule
 
@@ -29,7 +29,7 @@ On the `TEXT_MESSAGE_START` of the message, in `metadata`:
 | `vymalo.kind` | `background`. The key is absent for a `user` message: no key reads as `user`, as no `vymalo.origin` reads as the chat. |
 | `vymalo.source` | `notification`, `actor` or `task_result`. Present for a `background` message only. |
 
-The log's `user_message` event carries `source` in its `data` when the message is background. Its absence means the source is derived as below.
+The log's `user_message` event carries `source` in its `data` when the message is background. Without it, the reader derives the source as below.
 
 ## Old logs: no migration
 

@@ -5,7 +5,7 @@ sidebarTitle: "Kombi roles (v1)"
 # Kombi roles (v1): an assistant or a cloud agent
 
 - **Status:** built in the orchestrator. The app shows it behind a capability flag until this release is in production.
-- **Covers:** the field `role` of a cloud agent, what the picker offers, where a GitHub run goes, the removed field `githubCall`, and why no migration is needed.
+- **Covers:** the field `role` of a cloud agent and what the picker offers. It also covers where a GitHub run goes, the removed field `githubCall` and why it needs no migration.
 
 ## The field
 
@@ -38,7 +38,7 @@ Each message a delivery writes is a background message of the source `notificati
 
 ## The removed field `githubCall`
 
-Release 0.52.0 added a second field, `githubCall` (`read_only` or `chat`), which let a Kombi take a GitHub call in its chat. It is removed, and `CloudAgent` and `CloudAgentForm` no longer hold it. A body that still names it is read and the word is dropped, and an answer never holds it. A row that a 0.52.0 server wrote with it reads as before, and the key is gone at its next write. This changes the contract of `createCloudAgent`, `updateCloudAgent` and `listMyCloudAgents`: an app built with the 0.52.0 contract is refused (`415`) on those three calls until it updates.
+Release 0.52.0 added a second field, `githubCall` (`read_only` or `chat`), which let a Kombi take a GitHub call in its chat. We removed it, and `CloudAgent` and `CloudAgentForm` no longer hold it. The server reads a body that still names it and drops the word. An answer never holds it. A row that a 0.52.0 server wrote with it reads as before, and the key goes at its next write. This changes the contract of `createCloudAgent`, `updateCloudAgent` and `listMyCloudAgents`. The server refuses an app built with the 0.52.0 contract (`415`) on those three calls until it updates.
 
 ## A webhook's thread is hidden by default
 
