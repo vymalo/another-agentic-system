@@ -123,35 +123,14 @@ impl CloudAgentRole {
     }
 }
 
-/// What a call from GitHub (a mention or a label on a GitHub App's repository) does for a cloud agent. Closed.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum GithubCall {
-    /// The run is a thread of its own, the kind `hook`: out of the chat list, in the list of GitHub runs.
-    #[default]
-    ReadOnly,
-    /// The call is posted in the agent's chat (the main thread of an assistant, a new thread of an agent), and the
-    /// person is told. It is no GitHub run.
-    Chat,
-}
+/// A key of a form that release 0.52.0 wrote and later releases ignore. It reads from a stored row or a request and
+/// is never written back, so a row that holds it, or a client that still sends it, keeps working.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IgnoredKey;
 
-impl GithubCall {
-    /// Every setting.
-    pub const ALL: [GithubCall; 2] = [GithubCall::ReadOnly, GithubCall::Chat];
-
-    /// The wire spelling.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            GithubCall::ReadOnly => "read_only",
-            GithubCall::Chat => "chat",
-        }
-    }
-
-    /// The setting `name` spells exactly.
-    pub fn parse(name: &str) -> Option<GithubCall> {
-        GithubCall::ALL.into_iter().find(|c| c.as_str() == name)
+impl<'de> Deserialize<'de> for IgnoredKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        serde::de::IgnoredAny::deserialize(deserializer).map(|_| IgnoredKey)
     }
 }
 
@@ -259,9 +238,10 @@ pub struct CloudAgentForm {
     /// that holds the default writes no key, so a row of a person who never set it reads as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<CloudAgentRole>,
-    /// What a call from GitHub does. Absent: read only on a create, and the agent's own setting on an update.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub github_call: Option<GithubCall>,
+    /// The setting `githubCall` of release 0.52.0, removed: every call from GitHub is a GitHub run now. A form that
+    /// names it is read and the word is dropped; it is never written.
+    #[serde(default, rename = "githubCall", skip_serializing)]
+    pub removed_github_call: IgnoredKey,
 }
 
 impl CloudAgentForm {
@@ -270,17 +250,11 @@ impl CloudAgentForm {
         self.role.unwrap_or_default()
     }
 
-    /// What a call from GitHub does, [`GithubCall::ReadOnly`] when the form names none.
-    pub fn github_call(&self) -> GithubCall {
-        self.github_call.unwrap_or_default()
-    }
-
     /// The form to keep: a field that holds its default is left out, so the stored text stays what a replica without
     /// the field reads.
     #[must_use]
     pub fn normalized(mut self) -> Self {
         self.role = self.role.filter(|r| *r != CloudAgentRole::default());
-        self.github_call = self.github_call.filter(|c| *c != GithubCall::default());
         self
     }
 
@@ -289,7 +263,6 @@ impl CloudAgentForm {
     #[must_use]
     pub fn over(mut self, current: &CloudAgentForm) -> Self {
         self.role = self.role.or(current.role);
-        self.github_call = self.github_call.or(current.github_call);
         self
     }
 }
@@ -900,7 +873,7 @@ mod tests {
             tool_servers: ["websearch".to_owned()].into(),
             skills: Vec::new(),
             role: None,
-            github_call: None,
+            removed_github_call: IgnoredKey,
         }
     }
 

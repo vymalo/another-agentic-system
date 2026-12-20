@@ -315,6 +315,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             tier_cap: None,
             locale: None,
             pick: None,
+            source: None,
         }),
         idempotency_key: None,
     };
@@ -333,6 +334,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             tier_cap: Some(orch_core::AccessTier::Plan),
             locale: None,
             pick: None,
+            source: None,
         }),
         ..user_event("unused", None)
     };

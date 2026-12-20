@@ -249,6 +249,16 @@ pub const TIER_KEY: &str = "vymalo.tier";
 /// written before the field existed.
 pub const ORIGIN_KEY: &str = "vymalo.origin";
 
+/// `"background"` (`MessageKind`): on the `TEXT_MESSAGE_START` of a message nobody typed in the thread, a GitHub
+/// delivery, a message from another agent or the result of a background task. A message a person typed has no member:
+/// no `vymalo.kind` reads as `user`, as no `vymalo.origin` reads as the chat. A log written before the member existed
+/// reads the same way: the kind is derived on read.
+pub const KIND_KEY: &str = "vymalo.kind";
+
+/// `"notification"`, `"actor"` or `"task_result"` (`MessageSource`): on the `TEXT_MESSAGE_START` of a `background`
+/// message only. No member for a `user` message.
+pub const SOURCE_KEY: &str = "vymalo.source";
+
 /// `SUBAGENT_ERROR.code` of a sub-agent step that ended `failed`.
 pub const CODE_STEP_FAILED: &str = "step_failed";
 /// `SUBAGENT_ERROR.code` of an asked agent that ended `failed` or `rejected`.
@@ -315,6 +325,15 @@ pub(crate) fn user_message_metadata(
     }
     if !message.origin.is_default() {
         metadata.insert(ORIGIN_KEY.to_owned(), Value::from(message.origin.as_str()));
+    }
+    // A message the log does not mark is derived from its actor (the store read the idempotency key). Like the
+    // origin, the default is no member: a message with no `vymalo.kind` is a `user` message.
+    if let Some(source) = message.source_of(actor, None) {
+        metadata.insert(
+            KIND_KEY.to_owned(),
+            Value::from(orch_core::MessageKind::Background.as_str()),
+        );
+        metadata.insert(SOURCE_KEY.to_owned(), Value::from(source.as_str()));
     }
     metadata
 }

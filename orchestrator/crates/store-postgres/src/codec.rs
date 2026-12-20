@@ -186,10 +186,17 @@ pub(crate) fn event_from_row(thread: ThreadId, row: &PgRow) -> Result<Event, Sto
     let kind: String = get(row, "kind")?;
     let actor: serde_json::Value = get(row, "actor")?;
     let data: serde_json::Value = get(row, "data")?;
-    let body = EventBody::from_parts(parse_enum("event kind", &kind)?, data)
+    let mut body = EventBody::from_parts(parse_enum("event kind", &kind)?, data)
         .map_err(|e| StoreError::corrupt_with("event data", e))?;
     let actor: Actor =
         serde_json::from_value(actor).map_err(|e| StoreError::corrupt_with("event actor", e))?;
+    if let EventBody::UserMessage(m) = &mut body {
+        // A user message the log does not mark, written under a GitHub delivery's key, reads as a background
+        // notification: derived on read, nothing is rewritten. A query that does not select the key (a search, a
+        // usage read) leaves the message as written.
+        let key: Option<String> = row.try_get("idempotency_key").ok().flatten();
+        m.source = m.source_of(&actor, key.as_deref());
+    }
     Ok(Event {
         seq: get(row, "seq")?,
         thread_id: thread,

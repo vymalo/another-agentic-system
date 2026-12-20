@@ -204,15 +204,22 @@ fn share_from_row(row: &Row<'_>) -> Result<Option<ThreadShare>, StoreError> {
     }
 }
 
-/// An event row, read from `seq, at, kind, actor, data`.
+/// An event row, read from `seq, at, kind, actor, data` and, when the query names it, `idempotency_key` (the sixth
+/// column): a `user_message` the log does not mark, written under a GitHub delivery's key, reads as a background
+/// notification (derived on read, nothing is rewritten).
 pub(crate) fn event_from_row(thread: ThreadId, row: &Row<'_>) -> Result<Event, StoreError> {
     let kind = get_text(row, 2)?;
     let actor = get_json(row, 3)?;
     let data = get_json(row, 4)?;
-    let body = EventBody::from_parts(parse_enum::<EventKind>("event kind", &kind)?, data)
+    let mut body = EventBody::from_parts(parse_enum::<EventKind>("event kind", &kind)?, data)
         .map_err(|e| StoreError::corrupt_with("event data", e))?;
     let actor: Actor =
         serde_json::from_value(actor).map_err(|e| StoreError::corrupt_with("event actor", e))?;
+    if let EventBody::UserMessage(m) = &mut body {
+        // a query that does not select the key (a search, a usage read) leaves the message as written
+        let key: Option<String> = row.get(5).ok().flatten();
+        m.source = m.source_of(&actor, key.as_deref());
+    }
     Ok(Event {
         seq: row.get(0).map_err(store_err)?,
         thread_id: thread,

@@ -19,7 +19,9 @@ A run that a GitHub App delivery starts (a mention, a label, a comment, a review
 | What is `hook`? | `repository` (`owner/name`), `number` (the issue or pull request, when the event has one) and `event`: `issue`, `pull_request` or `comment`. It never holds the App's id: that is part of a webhook address. |
 | Which Kombi? | The thread's `target.agentId`, as for any thread. |
 | What does a later delivery do? | The message goes to the same thread. One issue or pull request has one hook thread for each person and App. |
-| Does every call start one? | No. A Kombi whose `githubCall` is `chat` takes the call in its chat instead, and no hook thread is made ([Kombi roles](kombi-kinds-v1.md)). |
+| Does every call start one? | Yes. Every GitHub trigger makes a GitHub run, whatever the Kombi is ([Kombi roles](kombi-kinds-v1.md)). |
+| What kind is the thread? | `github-run` when `hook` is set, `direct` otherwise. `hook` is the marker: a client reads `hook != null` as a GitHub run. |
+| What are its messages? | Each delivery is a background message of the source `notification` ([message kinds](message-kinds-v1.md)). |
 | What about threads made before this? | They stay as they were, in the person's list: no row is rewritten. |
 
 ## `listHookThreads`

@@ -102,9 +102,9 @@ pub use child_sessions::{
 pub use cloud_agent::{
     BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind,
     CloudAgentOffer, CloudAgentRole, CloudAgentSkill, CloudAgentState, DEFAULT_MAX_SKILL_BYTES,
-    DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, GithubCall, ID_OWNER_CHARS,
-    ID_SUFFIX_CHARS, MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS,
-    MAX_SKILLS, SkillLimits, SkillSummary, Tier, TierLimits, ZeroLimit, check_form, check_skill,
+    DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS,
+    IgnoredKey, MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS, MAX_SKILLS,
+    SkillLimits, SkillSummary, Tier, TierLimits, ZeroLimit, check_form, check_skill,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use comment::{
@@ -122,8 +122,9 @@ pub use edge_client::{ClientKind, DeviceId, EdgeClient, MAX_DEVICE_ID_BYTES, Not
 pub use error::{BoxError, Classify, ErrorClass, report};
 pub use event::{
     Actor, ActorType, AgentMessageData, AgentStatus, AgentStatusData, AnswerVia, ArtifactData,
-    Delivery, ErrorData, Event, EventBody, EventKind, FileRef, JobRound, JobStartedData,
-    MessagePurpose, Origin, Preview, ThreadStateData, UserMessageData,
+    Delivery, ErrorData, Event, EventBody, EventKind, FileRef, GITHUB_APP_KEY_PREFIX, JobRound,
+    JobStartedData, MessageKind, MessagePurpose, MessageSource, Origin, Preview, ThreadStateData,
+    UserMessageData,
 };
 pub use extension::{
     APPROVALS_EXTENSION, FILE_REFS_EXTENSION, KnownExtension, MENTIONS_EXTENSION,

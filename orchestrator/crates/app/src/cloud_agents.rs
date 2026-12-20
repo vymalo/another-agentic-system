@@ -29,7 +29,7 @@ use std::time::Duration;
 use futures::future::BoxFuture;
 use orch_core::{
     AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
-    CloudAgentRole, CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue, FormRule, GithubCall,
+    CloudAgentRole, CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue, FormRule,
     ID_SUFFIX_CHARS, SkillLimits, SkillSummary, TierLimits, Timestamp, UserId, check_form,
     is_own_model, report,
 };
@@ -203,19 +203,8 @@ pub struct CloudAgentView {
     pub skills: Vec<CloudAgentSkill>,
     /// What the person uses it for: an agent made from a template, or an assistant with one long chat.
     pub role: CloudAgentRole,
-    /// What a call from GitHub does for it.
-    pub github_call: GithubCall,
     /// Where it is.
     pub state: CloudAgentState,
-}
-
-/// What a run needs to know of a person's cloud agent: whose it is and how it takes a call from GitHub.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KombiSettings {
-    /// What the person uses it for.
-    pub role: CloudAgentRole,
-    /// What a call from GitHub does for it.
-    pub github_call: GithubCall,
 }
 
 /// A cloud agent as a member of a shared Kombi sees it (ADR 0131, amendments 13 and 14): the title,
@@ -263,7 +252,6 @@ impl CloudAgentView {
             tool_servers: form.tool_servers.clone(),
             skills: form.skills.clone(),
             role: form.role(),
-            github_call: form.github_call(),
             state,
         }
     }
@@ -327,12 +315,6 @@ trait Erased: Send + Sync {
         &'a self,
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>>;
-
-    fn settings_of<'a>(
-        &'a self,
-        owner: &'a UserId,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<KombiSettings>, AppError>>;
 
     fn assistants_of<'a>(
         &'a self,
@@ -424,19 +406,6 @@ impl CloudAgentService {
     /// The store's failures.
     pub async fn kombi_of(&self, id: &str) -> Result<Option<(UserId, String)>, AppError> {
         self.inner.kombi_of(id).await
-    }
-
-    /// The role and the GitHub-call setting of the Kombi `id` of `owner`; `None` for an id that is no Kombi of
-    /// theirs (another person's included).
-    ///
-    /// # Errors
-    /// The store's failures.
-    pub async fn settings_of(
-        &self,
-        owner: &UserId,
-        id: &str,
-    ) -> Result<Option<KombiSettings>, AppError> {
-        self.inner.settings_of(owner, id).await
     }
 
     /// The ids of the owner's Kombis that are assistants: they are no choice of the agent picker.
@@ -745,26 +714,6 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .map(|(owner, form)| (owner, form.model)))
     }
 
-    async fn settings_of(
-        &self,
-        owner: &UserId,
-        id: &str,
-    ) -> Result<Option<KombiSettings>, AppError> {
-        let Ok(id) = CloudAgentId::parse(id) else {
-            return Ok(None);
-        };
-        Ok(self
-            .store
-            .find(&id)
-            .await
-            .map_err(store_error)?
-            .filter(|(row_owner, _)| row_owner == owner)
-            .map(|(_, form)| KombiSettings {
-                role: form.role(),
-                github_call: form.github_call(),
-            }))
-    }
-
     async fn assistants_of(&self, owner: &UserId) -> Result<BTreeSet<String>, AppError> {
         Ok(self
             .store
@@ -865,14 +814,6 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>> {
         Box::pin(Service::kombi_of(self, id))
-    }
-
-    fn settings_of<'a>(
-        &'a self,
-        owner: &'a UserId,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<KombiSettings>, AppError>> {
-        Box::pin(Service::settings_of(self, owner, id))
     }
 
     fn assistants_of<'a>(

@@ -24,17 +24,10 @@
 //!
 //! # Where a started run goes
 //!
-//! The Kombi's GitHub-call setting decides ([`GithubCall`]); a Kombi that is not the owner's, or has none, is
-//! `read_only`.
-//!
-//! | Setting | A new run is |
-//! |---|---|
-//! | `read_only` | a thread of its own of the kind `hook`: out of the chat list, in the list of GitHub runs |
-//! | `chat`, an assistant | a message in its main thread (opened if the person has none); no hook thread |
-//! | `chat`, a cloud agent | a new chat of the person's, one for each issue or pull request; no hook thread |
-//!
-//! A later delivery for the same issue or pull request goes to the thread the first made. The person is told by
-//! the notices every chat has when its run ends.
+//! Every call from GitHub makes a GitHub run: a thread of its own of the kind `hook`, out of the chat list and in
+//! the list of GitHub runs, whatever the Kombi is (an agent or an assistant). A later delivery for the same issue or
+//! pull request goes to the thread the first made. Each message a delivery writes is a background notification
+//! (`MessageSource::Notification`), never a message the person typed.
 //!
 //! # What the agent is told
 //!
@@ -44,8 +37,8 @@
 //! writes once.
 
 use orch_core::{
-    AgentTarget, CloudAgentRole, GithubCall, HookEvent, HookOrigin, Input, Origin, ThreadId,
-    UserId, WatchKey, is_commit_hash, quote_untrusted, repo_key,
+    AgentTarget, HookEvent, HookOrigin, Input, Origin, ThreadId, UserId, WatchKey, is_commit_hash,
+    quote_untrusted, repo_key,
 };
 use orch_ports::{Decision, GithubEvent, GithubTarget, Ports, ThreadStore};
 use sha2::{Digest, Sha256};
@@ -53,8 +46,7 @@ use sha2::{Digest, Sha256};
 use super::{App, ApplyOutcome, Creation, Inbound, NewThread};
 use crate::AppError;
 
-/// The start of the idempotency key of every message an App delivery writes: `github-app:<hook>:<delivery>`.
-pub(crate) const GITHUB_APP_KEY_PREFIX: &str = "github-app:";
+pub(crate) use orch_core::GITHUB_APP_KEY_PREFIX;
 
 /// What was done with an App delivery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,18 +95,6 @@ impl<P: Ports> App<P> {
             ));
         };
         let id = github_thread_id(&owner, &event.hook, &event.key);
-        let settings = match &self.cfg.cloud_agents {
-            Some(service) => service.settings_of(&owner, agent.as_str()).await?,
-            None => None,
-        };
-        // a team's lead is told in a hook thread, whatever the Kombi says: the team is formed in that thread's start
-        let chat = team.is_none() && settings.is_some_and(|s| s.github_call == GithubCall::Chat);
-        if chat && settings.is_some_and(|s| s.role == CloudAgentRole::Assistant) {
-            // the assistant's one long chat takes the call: no thread is made for it
-            let (main, _) = self.open_main_thread(&owner, &agent).await?;
-            self.send_github(&owner, main.id, text, key).await?;
-            return Ok(GithubRouted::Delivered);
-        }
         let req = NewThread {
             title: github_title(event),
             target: AgentTarget {
@@ -127,16 +107,14 @@ impl<P: Ports> App<P> {
             origin: Origin::default(),
             key: Some(key.clone()),
             team,
-            // a run an App delivery started is a hook thread, whatever the repository name looked like, unless the
-            // Kombi takes GitHub's calls in its chat
-            hook: (!chat).then(|| HookOrigin {
+            // a run an App delivery started is a hook thread (a GitHub run), whatever the repository name looked like
+            hook: Some(HookOrigin {
                 repository: safe_repository(&event.repository)
                     .unwrap_or("unknown")
                     .to_owned(),
                 number: event.number.and_then(|n| i64::try_from(n).ok()),
                 event: HookEvent::of_github_event(&event.event),
             }),
-            webhook_chat: chat,
             ..Inbound::default()
         };
         match self.create_thread_as(&owner, id, req, inbound).await? {

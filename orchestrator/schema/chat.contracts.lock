@@ -6926,177 +6926,7 @@
       "transport": "rpc",
       "verb": "mutation"
     },
-    "228ce2a7df545bbc29eb838c8ed91585343c0ed84b607b8e9ed9f84af0c806ea": {
-      "closure": {
-        "enums": [],
-        "models": [],
-        "types": [
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "held",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "Int"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "items",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "TeamSummary"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "limit",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "Int"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "nextCursor",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "TeamList"
-          },
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "id",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "lead",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "memberCount",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "Int"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "name",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "revision",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "title",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "updatedAt",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "TeamSummary"
-          }
-        ],
-        "views": []
-      },
-      "events": null,
-      "key": "procedure.listTeams",
-      "kind": "unary",
-      "model": null,
-      "procedure": {
-        "args": [
-          {
-            "name": "cursor",
-            "ty": {
-              "arity": "optional",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "String"
-            }
-          }
-        ],
-        "attributes": [],
-        "kind": "query",
-        "name": "listTeams",
-        "return_type": {
-          "arity": "required",
-          "generic_args": [],
-          "ident_args": [],
-          "int_args": [],
-          "name": "TeamList"
-        }
-      },
-      "transport": "rpc",
-      "verb": "query"
-    },
-    "231ab525b5215ec8693481e85c36b58930e99b2db2c5b039c742371f18da9b82": {
+    "20b840cb0e48dee2c8adf63510f07f0086219ff50c370ec429f4189450534bf3": {
       "closure": {
         "enums": [
           {
@@ -7122,13 +6952,6 @@
               "failed",
               "deleting"
             ]
-          },
-          {
-            "name": "GithubCall",
-            "variants": [
-              "read_only",
-              "chat"
-            ]
           }
         ],
         "models": [],
@@ -7144,17 +6967,6 @@
                   "ident_args": [],
                   "int_args": [],
                   "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "githubCall",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "GithubCall"
                 }
               },
               {
@@ -7330,6 +7142,497 @@
       },
       "transport": "rpc",
       "verb": "query"
+    },
+    "228ce2a7df545bbc29eb838c8ed91585343c0ed84b607b8e9ed9f84af0c806ea": {
+      "closure": {
+        "enums": [],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "held",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "items",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "TeamSummary"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "limit",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "nextCursor",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "TeamList"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "lead",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "memberCount",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Int"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "revision",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "updatedAt",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "TeamSummary"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.listTeams",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "cursor",
+            "ty": {
+              "arity": "optional",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "query",
+        "name": "listTeams",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "TeamList"
+        }
+      },
+      "transport": "rpc",
+      "verb": "query"
+    },
+    "23c544b8fda099224fbeae979505db6c6c827a623c1e3db38482b1493a833535": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CloudAgentKind",
+            "variants": [
+              "folder",
+              "coder"
+            ]
+          },
+          {
+            "name": "CloudAgentRole",
+            "variants": [
+              "agent",
+              "assistant"
+            ]
+          },
+          {
+            "name": "CloudAgentState",
+            "variants": [
+              "starting",
+              "ready",
+              "sleeping",
+              "failed",
+              "deleting"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "instructions",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentRole"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "skills",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentSkill"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "toolServers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "CloudAgent"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "instructions",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentRole"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "skills",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentSkill"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "toolServers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "CloudAgentForm"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "files",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "text",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "CloudAgentSkill"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.createCloudAgent",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "CloudAgentForm"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "createCloudAgent",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "CloudAgent"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
     },
     "2479a35f1f3270037cd97ee054eaf3fa0c35efd177e3235815a32b29cf1139b9": {
       "closure": {
@@ -9130,6 +9433,337 @@
           "ident_args": [],
           "int_args": [],
           "name": "CreatedApiKey"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
+    "32b4c03df8a1cea143eb18014373e658dbd45696509bcb1b5cc067c147a9d1cc": {
+      "closure": {
+        "enums": [
+          {
+            "name": "CloudAgentKind",
+            "variants": [
+              "folder",
+              "coder"
+            ]
+          },
+          {
+            "name": "CloudAgentRole",
+            "variants": [
+              "agent",
+              "assistant"
+            ]
+          },
+          {
+            "name": "CloudAgentState",
+            "variants": [
+              "starting",
+              "ready",
+              "sleeping",
+              "failed",
+              "deleting"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "id",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "instructions",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentRole"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "skills",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentSkill"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "state",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentState"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "toolServers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "CloudAgent"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "instructions",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "kind",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentKind"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "model",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "role",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentRole"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "skills",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "CloudAgentSkill"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "title",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "toolServers",
+                "ty": {
+                  "arity": "list",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "CloudAgentForm"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "description",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "files",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Json"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "name",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "text",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              }
+            ],
+            "name": "CloudAgentSkill"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.updateCloudAgent",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "id",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "CloudAgentForm"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "updateCloudAgent",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "CloudAgent"
         }
       },
       "transport": "rpc",
@@ -22205,356 +22839,6 @@
       "transport": "rpc",
       "verb": "query"
     },
-    "7352aa4994fa2e94286a004edc266b14a31332c9638771c563a82282718556f2": {
-      "closure": {
-        "enums": [
-          {
-            "name": "CloudAgentKind",
-            "variants": [
-              "folder",
-              "coder"
-            ]
-          },
-          {
-            "name": "CloudAgentRole",
-            "variants": [
-              "agent",
-              "assistant"
-            ]
-          },
-          {
-            "name": "CloudAgentState",
-            "variants": [
-              "starting",
-              "ready",
-              "sleeping",
-              "failed",
-              "deleting"
-            ]
-          },
-          {
-            "name": "GithubCall",
-            "variants": [
-              "read_only",
-              "chat"
-            ]
-          }
-        ],
-        "models": [],
-        "types": [
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "description",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "githubCall",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "GithubCall"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "id",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "instructions",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "kind",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentKind"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "model",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "role",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentRole"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "skills",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentSkill"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "state",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentState"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "title",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "toolServers",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "CloudAgent"
-          },
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "description",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "githubCall",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "GithubCall"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "instructions",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "kind",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentKind"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "model",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "role",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentRole"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "skills",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentSkill"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "title",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "toolServers",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "CloudAgentForm"
-          },
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "description",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "files",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "Json"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "name",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "text",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "CloudAgentSkill"
-          }
-        ],
-        "views": []
-      },
-      "events": null,
-      "key": "procedure.createCloudAgent",
-      "kind": "unary",
-      "model": null,
-      "procedure": {
-        "args": [
-          {
-            "name": "body",
-            "ty": {
-              "arity": "required",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "CloudAgentForm"
-            }
-          }
-        ],
-        "attributes": [],
-        "kind": "mutation",
-        "name": "createCloudAgent",
-        "return_type": {
-          "arity": "required",
-          "generic_args": [],
-          "ident_args": [],
-          "int_args": [],
-          "name": "CloudAgent"
-        }
-      },
-      "transport": "rpc",
-      "verb": "mutation"
-    },
     "738acc0a5dad5b42c120a65676e4e55fb5d10caaa4d1fe98819b86feee06efbb": {
       "closure": {
         "enums": [
@@ -24679,366 +24963,6 @@
       },
       "transport": "rpc",
       "verb": "query"
-    },
-    "81d8bdfe1a88bd6f10ee24b64b0ee7878de3f3660b6d4cdd38833a31053b13c2": {
-      "closure": {
-        "enums": [
-          {
-            "name": "CloudAgentKind",
-            "variants": [
-              "folder",
-              "coder"
-            ]
-          },
-          {
-            "name": "CloudAgentRole",
-            "variants": [
-              "agent",
-              "assistant"
-            ]
-          },
-          {
-            "name": "CloudAgentState",
-            "variants": [
-              "starting",
-              "ready",
-              "sleeping",
-              "failed",
-              "deleting"
-            ]
-          },
-          {
-            "name": "GithubCall",
-            "variants": [
-              "read_only",
-              "chat"
-            ]
-          }
-        ],
-        "models": [],
-        "types": [
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "description",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "githubCall",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "GithubCall"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "id",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "instructions",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "kind",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentKind"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "model",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "role",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentRole"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "skills",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentSkill"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "state",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentState"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "title",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "toolServers",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "CloudAgent"
-          },
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "description",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "githubCall",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "GithubCall"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "instructions",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "kind",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentKind"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "model",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "role",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentRole"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "skills",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "CloudAgentSkill"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "title",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "toolServers",
-                "ty": {
-                  "arity": "list",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "CloudAgentForm"
-          },
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "description",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "files",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "Json"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "name",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "text",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              }
-            ],
-            "name": "CloudAgentSkill"
-          }
-        ],
-        "views": []
-      },
-      "events": null,
-      "key": "procedure.updateCloudAgent",
-      "kind": "unary",
-      "model": null,
-      "procedure": {
-        "args": [
-          {
-            "name": "id",
-            "ty": {
-              "arity": "required",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "String"
-            }
-          },
-          {
-            "name": "body",
-            "ty": {
-              "arity": "required",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "CloudAgentForm"
-            }
-          }
-        ],
-        "attributes": [],
-        "kind": "mutation",
-        "name": "updateCloudAgent",
-        "return_type": {
-          "arity": "required",
-          "generic_args": [],
-          "ident_args": [],
-          "int_args": [],
-          "name": "CloudAgent"
-        }
-      },
-      "transport": "rpc",
-      "verb": "mutation"
     },
     "84e6aff726e54b54eadbe6e1b337aeed47a1341a69c9802907af02ae96012a42": {
       "closure": {
@@ -41062,8 +40986,8 @@
       }
     },
     {
-      "client_contract": "0ffd9961164d59e5a0a76028ebff5a63ee4ec094958302f6807cc303a0455089",
-      "locked_at": "2026-12-19",
+      "client_contract": "44834427eb4a6d069fa675e831fcfbdea444462dc1c6753d13f8debdb7fb14da",
+      "locked_at": "2026-12-20",
       "note": "recorded by tests/contract_lock.rs",
       "ops": {
         "procedure.addTeamMember": "04c682379e6bb3034e9edeb134a74c7883f63bae1ab4f51a0ffedc52ec48fdff",
@@ -41078,7 +41002,7 @@
         "procedure.connectSharedThread": "975fe5d06a4e3d6cda4a85df694586d6b7735769a1a444bd91b0a5eebdf21c6c",
         "procedure.connectThread": "7f6ac7e79af6346e95285f3b7944c49fbbcb9ad0c924dbb2e8ae59b083ba2a08",
         "procedure.createApiKey": "30879dc3f362d59161cdc4b35702325821faf640c9c18ec53b694e497306c977",
-        "procedure.createCloudAgent": "7352aa4994fa2e94286a004edc266b14a31332c9638771c563a82282718556f2",
+        "procedure.createCloudAgent": "23c544b8fda099224fbeae979505db6c6c827a623c1e3db38482b1493a833535",
         "procedure.createComment": "4a510074295d793bde480bf5e1a8277ecee92e486e4c36368c2b05bb008f0517",
         "procedure.createInvitation": "6d239df618ecaf834bb615434e98973701ca5317ddded72dd1420759e9d98b3c",
         "procedure.createMyMemory": "b6d29a6aa142160d4d195432e7bea53531d11a843109affb3b6e5bd540dc4915",
@@ -41132,7 +41056,7 @@
         "procedure.listHookThreads": "38f7a1cb57f1da78140a45ca4921df060e434b37c98f8d36ec2cbb511defba1b",
         "procedure.listInvitations": "e2f331696e66be8d5b3e68996ef7629ec38798aa4bb0840ef4213e657e0faf03",
         "procedure.listMyApiKeys": "905da83f5e16d9173f18f2e4ff32cac39735792069e7bf5ece358ece8695a364",
-        "procedure.listMyCloudAgents": "231ab525b5215ec8693481e85c36b58930e99b2db2c5b039c742371f18da9b82",
+        "procedure.listMyCloudAgents": "20b840cb0e48dee2c8adf63510f07f0086219ff50c370ec429f4189450534bf3",
         "procedure.listMyDevices": "a8f910ada09f29083544419935956b82ee54196eeef32092a206b57c74440ad6",
         "procedure.listMyLinks": "1af50eef4edeec8c56a6e94ffda4c2170ac005e8711fc77b1f413cd7df89e12a",
         "procedure.listMyMemories": "e36b125ca7c95099fdc722d889d98f0b7b35c833d30b9e4287ffb3a3c6ee3fd2",
@@ -41179,7 +41103,7 @@
         "procedure.unassignProfile": "666fc5e791d257e20b605a444469844ee5b7e0da404d323aa13aabf382d34d21",
         "procedure.unblockPerson": "0a697f6848bec1ea16cd2ba8d49998e6d47ce9e221928d79fed97c099877b5fb",
         "procedure.unshareThread": "f03a8591210ba5b5788ec74780726c4ea5c887999ae45bf2091ba34988af49bd",
-        "procedure.updateCloudAgent": "81d8bdfe1a88bd6f10ee24b64b0ee7878de3f3660b6d4cdd38833a31053b13c2",
+        "procedure.updateCloudAgent": "32b4c03df8a1cea143eb18014373e658dbd45696509bcb1b5cc067c147a9d1cc",
         "procedure.updatePrompt": "e40b2408a84a8ccfaec40b8c9921bac797fbce70dedb35b2d0c455f9a39c4796",
         "procedure.updateUserToolServer": "be9e63d402e7e0101a15ad3f8c9ccad0ddb0b8630f6632655654a29969a1127d",
         "procedure.uploadAttachment": "8af591b136aa8808bae2a4a101ae7cea0d41469f16e437c2536a7a7eb0e67c26",
