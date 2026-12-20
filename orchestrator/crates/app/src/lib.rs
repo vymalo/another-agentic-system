@@ -92,7 +92,8 @@ pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agents::{
     CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,
-    CloudAgentService, CloudAgentSettings, CloudAgentView, OfferedModel, OfferedToolServer,
+    CloudAgentService, CloudAgentSettings, CloudAgentView, KombiSettings, OfferedModel,
+    OfferedToolServer,
 };
 pub use directory::{AgentDirectory, AgentEntry};
 pub use dispatcher::{

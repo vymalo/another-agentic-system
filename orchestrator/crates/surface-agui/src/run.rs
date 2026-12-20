@@ -1025,6 +1025,7 @@ async fn attempt<P: Ports>(
                 team: team_request(input)?,
                 temporary,
                 hook: None,
+                webhook_chat: false,
             };
             match app
                 .create_thread_as(principal, thread, new, inbound)
