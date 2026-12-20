@@ -26,6 +26,24 @@ enum CloudAgentKind {
   coder
 }
 
+/// What a person uses a cloud agent for (the app's Kombi kind; not `CloudAgentKind`, which says what runs on the
+/// platform). `agent` is a cloud agent made from a template: each new chat is a new thread, and it is a choice of the
+/// agent picker. `assistant` keeps one long chat with memory, its main thread (`openMainThread`); it is no choice of the
+/// picker (`listAgents` leaves it out), and the app pins its chat.
+enum CloudAgentRole {
+  agent
+  assistant
+}
+
+/// What a call from GitHub does for a cloud agent (a mention or a label on a repository of a GitHub App the person
+/// made for it). `read_only` runs it as a thread of the kind `hook`: out of the chat list, in the list of GitHub runs
+/// (`listHookThreads`). `chat` posts the call in the agent's chat (the main thread of an assistant, a new thread of an
+/// agent, one for each issue or pull request) and the person is told as for any chat; it is then no GitHub run.
+enum GithubCall {
+  read_only
+  chat
+}
+
 /// Where a cloud agent is. `starting` is being made or waking; `sleeping` is scaled to zero and a message wakes
 /// it; `failed` is blocked for a reason that waiting does not fix, or has no agent on the platform, and the
 /// person can delete it.
@@ -56,7 +74,8 @@ type CloudAgentSkill {
 /// 1 to 160, `instructions` Markdown of 1 byte to 32 KiB, `model` the id of one model of the offer, and
 /// `toolServers` at most 8 ids of the offer. `skills` is at most `maxSkills` skills (1000); send `[]` for none, and an
 /// edit replaces the whole list. The `kind` of an agent never changes: an edit that names another kind is 422
-/// `cloud_agent_invalid` on `kind`.
+/// `cloud_agent_invalid` on `kind`. `role` and `githubCall` may be left out: a create then makes an `agent` that is
+/// `read_only`, and an edit keeps what the agent has. An edit that names one changes it.
 type CloudAgentForm {
   kind CloudAgentKind
   title String
@@ -65,6 +84,8 @@ type CloudAgentForm {
   model String
   toolServers String[]
   skills CloudAgentSkill[]
+  role CloudAgentRole?
+  githubCall GithubCall?
 }
 
 /// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
@@ -79,6 +100,8 @@ type CloudAgent {
   model String
   toolServers String[]
   skills CloudAgentSkill[]
+  role CloudAgentRole
+  githubCall GithubCall
   state CloudAgentState
 }
 
