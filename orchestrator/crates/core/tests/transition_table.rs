@@ -177,6 +177,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                     delivery: matches!(s, Queued | Working).then_some(Delivery::Steer),
                     mentions: Vec::new(),
                     tier: None,
+                    source: None,
                 })
             ),
             other => panic!("unexpected {other:?}"),

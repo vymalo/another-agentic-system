@@ -322,6 +322,7 @@ mod tests {
                 tier: None,
                 locale: None,
                 pick: None,
+                source: None,
             }),
         )
     }

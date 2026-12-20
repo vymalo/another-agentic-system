@@ -40,7 +40,7 @@ fn form(model: &str) -> CloudAgentForm {
         tool_servers: BTreeSet::new(),
         skills: Vec::new(),
         role: None,
-        github_call: None,
+        removed_github_call: orch_core::IgnoredKey,
     }
 }
 

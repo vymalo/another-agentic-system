@@ -375,6 +375,56 @@ impl Delivery {
     }
 }
 
+/// The start of the idempotency key of every message a GitHub App delivery writes: `github-app:<hook>:<delivery>`.
+pub const GITHUB_APP_KEY_PREFIX: &str = "github-app:";
+
+/// What a message of a thread is to the person reading it. Closed.
+///
+/// A message a person typed is [`MessageKind::User`]. Every other message is [`MessageKind::Background`], and its
+/// [`MessageSource`] says where it came from. A client shows a user message as the person's own and a background
+/// message discreetly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageKind {
+    /// A message a person typed.
+    User,
+    /// A message nobody typed in this thread: it has a [`MessageSource`].
+    Background,
+}
+
+impl MessageKind {
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            MessageKind::User => "user",
+            MessageKind::Background => "background",
+        }
+    }
+}
+
+/// Where a background message came from. Closed: a new source of messages adds a variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageSource {
+    /// A notification, such as a GitHub delivery.
+    Notification,
+    /// A message from another actor, such as another agent.
+    Actor,
+    /// The result of a background task or a sub-agent.
+    TaskResult,
+}
+
+impl MessageSource {
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            MessageSource::Notification => "notification",
+            MessageSource::Actor => "actor",
+            MessageSource::TaskResult => "task_result",
+        }
+    }
+}
+
 /// `data` of a `user_message`.
 ///
 /// `message_id` and `run_id` are set when the message came from a surface that names them (an
@@ -452,9 +502,35 @@ pub struct UserMessageData {
         deserialize_with = "crate::edge_client::lenient_kind"
     )]
     pub client_kind: Option<ClientKind>,
+    /// Where a background message came from ([`MessageSource`]); absent for a message a person typed, and in every
+    /// log written before the field existed, which [`UserMessageData::source_of`] reads by the actor and the
+    /// idempotency key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<MessageSource>,
 }
 
 impl UserMessageData {
+    /// The source of this message, derived when the log does not say: the one it names, else `notification` for a
+    /// message written under a GitHub delivery's `key`, else `actor` for a message whose actor is an agent, else
+    /// none (a message a person typed). Nothing is rewritten: an old log reads the same way.
+    pub fn source_of(&self, actor: &Actor, key: Option<&str>) -> Option<MessageSource> {
+        self.source
+            .or_else(|| {
+                key.is_some_and(|k| k.starts_with(GITHUB_APP_KEY_PREFIX))
+                    .then_some(MessageSource::Notification)
+            })
+            .or_else(|| (actor.r#type == ActorType::Agent).then_some(MessageSource::Actor))
+    }
+
+    /// The kind of this message: `background` when it has a source, else `user`.
+    pub fn kind_of(&self, actor: &Actor, key: Option<&str>) -> MessageKind {
+        if self.source_of(actor, key).is_some() {
+            MessageKind::Background
+        } else {
+            MessageKind::User
+        }
+    }
+
     /// A message from the chat with no surface-assigned ids.
     pub fn new(text: impl Into<String>) -> Self {
         UserMessageData {
@@ -470,6 +546,7 @@ impl UserMessageData {
             locale: None,
             pick: None,
             client_kind: None,
+            source: None,
         }
     }
 }

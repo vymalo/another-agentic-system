@@ -2189,7 +2189,7 @@ impl ThreadStore for SqliteStore {
         self.call(move |conn| {
             rows(
                 conn,
-                "SELECT seq, at, kind, actor, data FROM events \
+                "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
                  WHERE thread_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
                 &[&thread.0.to_string(), &after, &i64::from(limit)],
                 |row| event_from_row(thread, row),
@@ -2212,7 +2212,7 @@ impl ThreadStore for SqliteStore {
         self.call(move |conn| {
             rows(
                 conn,
-                "SELECT seq, at, kind, actor, data FROM events \
+                "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
                  WHERE thread_id = ?1 AND kind = ?2 AND seq > ?3 ORDER BY seq LIMIT ?4",
                 &[&thread.0.to_string(), &kind, &after, &i64::from(limit)],
                 |row| event_from_row(thread, row),
@@ -2231,7 +2231,7 @@ impl ThreadStore for SqliteStore {
         self.call(move |conn| {
             rows(
                 conn,
-                "SELECT seq, at, kind, actor, data FROM events \
+                "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
                  WHERE thread_id = ?1 AND kind = ?2 ORDER BY seq DESC LIMIT ?3",
                 &[&thread.0.to_string(), &kind, &i64::from(limit)],
                 |row| event_from_row(thread, row),
@@ -2250,7 +2250,7 @@ impl ThreadStore for SqliteStore {
         self.call(move |conn| {
             rows(
                 conn,
-                "SELECT seq, at, kind, actor, data FROM events \
+                "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
                  WHERE thread_id = ?1 AND kind = 'user_message' AND seq > ?2 ORDER BY seq LIMIT ?3",
                 &[&thread.0.to_string(), &after, &i64::from(limit)],
                 |row| event_from_row(thread, row),
@@ -2303,7 +2303,7 @@ impl ThreadStore for SqliteStore {
         self.call(move |conn| {
             row_opt(
                 conn,
-                "SELECT seq, at, kind, actor, data FROM events \
+                "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
                  WHERE thread_id = ?1 AND kind = 'ui_catalog' \
                    AND json_extract(data, '$.digest') = ?2 \
                  ORDER BY seq DESC LIMIT 1",

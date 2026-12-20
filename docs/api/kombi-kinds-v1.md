@@ -2,30 +2,28 @@
 sidebarTitle: "Kombi roles (v1)"
 ---
 
-# Kombi roles (v1): an assistant or a cloud agent, and what a call from GitHub does
+# Kombi roles (v1): an assistant or a cloud agent
 
 - **Status:** built in the orchestrator. The app shows it behind a capability flag until this release is in production.
-- **Covers:** the fields `role` and `githubCall` of a cloud agent, what the picker offers, where a GitHub run goes, and why no migration is needed.
+- **Covers:** the field `role` of a cloud agent, what the picker offers, where a GitHub run goes, the removed field `githubCall`, and why no migration is needed.
 
-## The two fields
+## The field
 
-A Kombi is a person's own cloud agent. It has two settings, both on `CloudAgentForm` and `CloudAgent`. Neither is the field `kind` (`folder` or `coder`), which says what runs on the platform.
+A Kombi is a person's own cloud agent. It has one setting besides its text, `role`, on `CloudAgentForm` and `CloudAgent`. It is not the field `kind` (`folder` or `coder`), which says what runs on the platform.
 
 | Field | Value | What it means |
 |---|---|---|
 | `role` | `agent` (default) | A cloud agent made from a template. Each new chat is a new thread. The picker offers it like any agent. |
 | `role` | `assistant` | One long chat with memory: the main thread of [`openMainThread`](main-thread-v1.md). The app pins that chat. The picker does not offer it. |
-| `githubCall` | `read_only` (default) | A call from GitHub starts a [hook thread](hook-threads-v1.md). It is out of the chat list and in the list of GitHub runs. |
-| `githubCall` | `chat` | The call is a message in the Kombi's chat. The person gets the notices every chat has. It is no GitHub run. |
 
-A form may leave both out. A create then makes an `agent` that is `read_only`, so a client that predates the fields changes nothing. An edit that leaves one out keeps what the Kombi has. An edit that names one changes it. A word that is not in the table is a body that is not the form (`400`).
+A form may leave `role` out. A create then makes an `agent`, so a client that predates the field changes nothing. An edit that leaves it out keeps what the Kombi has. An edit that names it changes it. A word that is not in the table is a body that is not the form (`400`).
 
 ## What each call changes
 
 | Procedure | Change |
 |---|---|
-| `createCloudAgent`, `updateCloudAgent` | The form takes `role` and `githubCall`. The answer holds both, always. |
-| `listMyCloudAgents` | Each entry holds `role` and `githubCall`. |
+| `createCloudAgent`, `updateCloudAgent` | The form takes `role`. The answer holds it, always. |
+| `listMyCloudAgents` | Each entry holds `role`. |
 | `listAgents` | Leaves out the caller's own assistants. Every other agent is listed as before. |
 | `openMainThread` | Unchanged. The app calls it for an assistant, and for any Kombi it opens as one chat. |
 | `listHookThreads`, `listThreads` | Unchanged. |
@@ -34,20 +32,18 @@ No policy changes: every procedure above keeps `auth() != null`, and a person re
 
 ## Where a call from GitHub goes
 
-The webhook decides whether a delivery starts a run. The Kombi's settings decide where the run goes.
+The webhook decides whether a delivery starts a run. A run always goes to a thread of its own: a GitHub run, which is a [hook thread](hook-threads-v1.md). The role does not change that. The run is out of the chat list and in the list of `listHookThreads`. A later delivery for the same issue or pull request goes to the thread the first made.
 
-| `githubCall` | Role | A new run is |
-|---|---|---|
-| `read_only` | any | A hook thread, as before. |
-| `chat` | `assistant` | A message in the main thread, which the call opens if the person has none. |
-| `chat` | `agent` | A new chat of the person's, one for each issue or pull request. A later delivery for the same issue goes to it. |
+Each message a delivery writes is a background message of the source `notification` ([message kinds](message-kinds-v1.md)).
 
-A Kombi that is not the caller's is `read_only` for the caller. A call that starts a team goes to a hook thread. A delivery for an issue that already has a thread goes to that thread, whatever the setting is now.
+## The removed field `githubCall`
+
+Release 0.52.0 added a second field, `githubCall` (`read_only` or `chat`), which let a Kombi take a GitHub call in its chat. It is removed, and `CloudAgent` and `CloudAgentForm` no longer hold it. A body that still names it is read and the word is dropped, and an answer never holds it. A row that a 0.52.0 server wrote with it reads as before, and the key is gone at its next write. This changes the contract of `createCloudAgent`, `updateCloudAgent` and `listMyCloudAgents`: an app built with the 0.52.0 contract is refused (`415`) on those three calls until it updates.
 
 ## A webhook's thread is hidden by default
 
-Say a thread's first message carries the key of a GitHub App delivery (`github-app:`), and the thread names no hook origin. The orchestrator then makes it a hook thread of the origin `unknown`, so it stays out of the chat list. Only a request that says it is a chat (the `chat` setting above) shows. No such thread exists today, so no data changes.
+Say a thread's first message carries the key of a GitHub App delivery (`github-app:`), and the thread names no hook origin. The orchestrator then makes it a hook thread of the origin `unknown`, so it stays out of the chat list.
 
 ## No migration
 
-The orchestrator keeps a Kombi's form as JSON. Both fields are optional in that JSON and a form that holds a default writes no key. A row written before this change reads as an `agent` that is `read_only`. A replica that predates the fields reads every row of a person who never set them. No row is rewritten.
+The orchestrator keeps a Kombi's form as JSON. `role` is optional in that JSON and a form that holds the default writes no key. A row written before `role` existed reads as an `agent`. No row is rewritten.

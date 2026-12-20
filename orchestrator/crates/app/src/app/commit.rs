@@ -56,10 +56,16 @@ impl<P: Ports> App<P> {
                         0 => k.to_owned(),
                         n => format!("{k}#{n}"),
                     });
+                    let mut body = draft.body;
+                    // A message written under a GitHub delivery's key is a background notification: the log
+                    // says so, so a reader needs no key.
+                    if let (orch_core::EventBody::UserMessage(m), Some(k)) = (&mut body, key) {
+                        m.source = m.source_of(&draft.actor, Some(k));
+                    }
                     events.push(NewEvent {
                         at: now,
                         actor: draft.actor,
-                        body: draft.body,
+                        body,
                         idempotency_key,
                     });
                 }

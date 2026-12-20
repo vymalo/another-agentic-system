@@ -2578,7 +2578,7 @@ impl ThreadStore for PgStore {
         limit: u32,
     ) -> Result<Vec<Event>, StoreError> {
         query(
-            "SELECT seq, at, kind, actor, data FROM events \
+            "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
              WHERE thread_id = $1 AND seq > $2 ORDER BY seq LIMIT $3",
         )
         .bind(thread.0)
@@ -2602,7 +2602,7 @@ impl ThreadStore for PgStore {
         // `events_thread_kind_seq` (migration 0045) is `(thread_id, kind, seq DESC)`: this reads
         // the asked kind's rows alone, forward along that index, and stops at `limit`.
         query(
-            "SELECT seq, at, kind, actor, data FROM events \
+            "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
              WHERE thread_id = $1 AND kind = $2 AND seq > $3 ORDER BY seq LIMIT $4",
         )
         .bind(thread.0)
@@ -2623,7 +2623,7 @@ impl ThreadStore for PgStore {
         digest: &str,
     ) -> Result<Option<Event>, StoreError> {
         query(
-            "SELECT seq, at, kind, actor, data FROM events \
+            "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
              WHERE thread_id = $1 AND kind = 'ui_catalog' AND data ->> 'digest' = $2 \
              ORDER BY seq DESC LIMIT 1",
         )
@@ -2644,7 +2644,7 @@ impl ThreadStore for PgStore {
         limit: u32,
     ) -> Result<Vec<Event>, StoreError> {
         query(
-            "SELECT seq, at, kind, actor, data FROM events \
+            "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
              WHERE thread_id = $1 AND kind = $2 ORDER BY seq DESC LIMIT $3",
         )
         .bind(thread.0)
@@ -2666,7 +2666,7 @@ impl ThreadStore for PgStore {
     ) -> Result<Vec<Event>, StoreError> {
         // the index `events_thread_kind_seq` (migration 0045) is this statement
         query(
-            "SELECT seq, at, kind, actor, data FROM events \
+            "SELECT seq, at, kind, actor, data, idempotency_key FROM events \
              WHERE thread_id = $1 AND kind = 'user_message' AND seq > $2 ORDER BY seq LIMIT $3",
         )
         .bind(thread.0)

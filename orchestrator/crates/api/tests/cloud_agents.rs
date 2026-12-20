@@ -258,26 +258,26 @@ async fn a_person_makes_lists_edits_and_deletes_their_own_agent() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_agent_says_its_role_and_github_call_and_a_body_without_them_gets_the_defaults() {
+async fn an_agent_says_its_role_and_a_body_without_it_gets_the_default_and_the_removed_github_call_is_ignored()
+ {
     let api = start(true, false).await;
-    // a body of a client that predates the fields
+    // a body of a client that predates the field
     let plain = api.create("ana", form("Plain")).await;
     assert_eq!(plain.status, 200, "{:?}", plain.body);
     assert_eq!(plain.body["role"], "agent");
-    assert_eq!(plain.body["githubCall"], "read_only");
+    assert!(plain.body.get("githubCall").is_none(), "{:?}", plain.body);
 
+    // a client of release 0.52.0 still sends the setting that was removed: it is ignored, never answered
     let mut body = form("Helper");
     body["role"] = json!("assistant");
     body["githubCall"] = json!("chat");
     let made = api.create("ana", body).await;
     assert_eq!(made.status, 200, "{:?}", made.body);
-    assert_eq!(
-        (made.body["role"].as_str(), made.body["githubCall"].as_str()),
-        (Some("assistant"), Some("chat"))
-    );
+    assert_eq!(made.body["role"], "assistant");
+    assert!(made.body.get("githubCall").is_none(), "{:?}", made.body);
     let id = made.body["id"].as_str().unwrap().to_owned();
 
-    // an edit that names neither keeps both, and one that names one changes that one
+    // an edit that names no role keeps it, and one that names it changes it
     let kept = api
         .call(
             "ana",
@@ -287,31 +287,22 @@ async fn an_agent_says_its_role_and_github_call_and_a_body_without_them_gets_the
         )
         .await;
     assert_eq!(kept.status, 200, "{:?}", kept.body);
-    assert_eq!(
-        (kept.body["role"].as_str(), kept.body["githubCall"].as_str()),
-        (Some("assistant"), Some("chat"))
-    );
+    assert_eq!(kept.body["role"], "assistant");
     let mut edit = form("Renamed");
-    edit["githubCall"] = json!("read_only");
+    edit["role"] = json!("agent");
     let changed = api
         .call("ana", "PUT", &format!("/api/cloud-agents/{id}"), Some(edit))
         .await;
-    assert_eq!(
-        (
-            changed.body["role"].as_str(),
-            changed.body["githubCall"].as_str()
-        ),
-        (Some("assistant"), Some("read_only"))
-    );
+    assert_eq!(changed.body["role"], "agent");
+    assert!(changed.body.get("githubCall").is_none());
     let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
-    let roles: Vec<_> = list
-        .body
-        .as_array()
-        .unwrap()
+    let entries = list.body.as_array().unwrap();
+    assert!(entries.iter().all(|a| a.get("githubCall").is_none()));
+    let roles: Vec<_> = entries
         .iter()
         .map(|a| a["role"].as_str().unwrap())
         .collect();
-    assert_eq!(roles, ["agent", "assistant"]);
+    assert_eq!(roles, ["agent", "agent"]);
 
     // a word that is not one is a body that is not the form
     let mut bad = form("Bad");

@@ -1292,6 +1292,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
                 tier: None,
                 locale: None,
                 pick: None,
+                source: None,
             }),
         ),
         ev(
@@ -1357,6 +1358,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
             tier: None,
             locale: None,
             pick: None,
+            source: None,
         }),
     ));
     // ... and a retry of the same POST attaches instead of answering twice.

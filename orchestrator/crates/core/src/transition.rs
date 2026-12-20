@@ -1493,6 +1493,7 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
             locale: said.locale.clone(),
             pick: said.pick.clone(),
             client_kind: said.edge.and_then(|e| e.kind),
+            source: None,
         }),
     )
 }

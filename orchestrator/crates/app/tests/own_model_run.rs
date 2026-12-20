@@ -96,7 +96,7 @@ async fn rig() -> App<Ports> {
             tool_servers: BTreeSet::new(),
             skills: Vec::new(),
             role: None,
-            github_call: None,
+            removed_github_call: orch_core::IgnoredKey,
         },
         at(),
     )

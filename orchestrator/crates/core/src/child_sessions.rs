@@ -968,6 +968,7 @@ pub fn start_child_for(
                     // the request of a session start is not a message the edge stamped a client on
                     // for this thread: its client is the parent's
                     client_kind: None,
+                    source: None,
                 }),
             )
         })
