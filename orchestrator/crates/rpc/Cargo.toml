@@ -13,7 +13,7 @@ default = []
 # `testing`: a client with the shape of `reqwest::Client` that sends the calls the REST API used to
 # take (`GET /api/threads`) as the procedure calls that replaced them, and answers as the REST API
 # did. For the tests of the crates that serve or drive the API; never enabled in a build.
-testing = ["dep:reqwest", "dep:ciborium"]
+testing = ["dep:reqwest"]
 
 [dependencies]
 # The server facade of CrateStack for a schema with no database (`db = None`): the macro, the axum
@@ -33,10 +33,9 @@ serde_json.workspace = true
 tracing.workspace = true
 tokio.workspace = true
 reqwest = { workspace = true, features = ["stream"], optional = true }
-ciborium = { workspace = true, optional = true }
+ciborium.workspace = true
 
 [dev-dependencies]
-ciborium.workspace = true
 # the contract lock test (tests/contract_lock.rs): the framework's own lock type, parser and compact-key codec, at the
 # version the macros use, so a test reads the lock the way the server does
 cratestack-core = { version = "=0.25.0", default-features = false }

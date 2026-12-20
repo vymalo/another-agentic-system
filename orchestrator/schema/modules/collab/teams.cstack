@@ -1,0 +1,193 @@
+part of "../collab.cstack"
+
+// GENERATED from chat/teams.cstack. Do not edit it here.
+
+// A person's saved team presets: several agents that work on one thread.
+
+/// `history` is `agent-keeps` or `orchestrator-sends`; it stays text because of the hyphens.
+type TeamMember {
+  name String
+  target AgentTarget
+  role String
+  history String?
+}
+
+/// `after` is a list of member names, absent when there are none.
+type TeamCheckpoints {
+  after Json?
+  beforePullRequest Boolean?
+}
+
+/// `handoffApproval` is `"ask"`, `"auto"` or `{"after": {"seconds": n}}`, so it stays JSON.
+type TeamInput {
+  name String
+  title String
+  lead String
+  members TeamMember[]
+  charter String
+  maxHandoffs Int
+  handoffApproval Json?
+  checkpoints TeamCheckpoints?
+  pushTokens Int
+  summary Boolean?
+}
+
+/// The members of `TeamInput`, and the revision the replacement is based on.
+type ReplaceTeamRequest {
+  name String
+  title String
+  lead String
+  members TeamMember[]
+  charter String
+  maxHandoffs Int
+  handoffApproval Json?
+  checkpoints TeamCheckpoints?
+  pushTokens Int
+  summary Boolean?
+  revision String
+}
+
+/// The members of `TeamInput`, and the id, revision and time of the last write.
+type Team {
+  name String
+  title String
+  lead String
+  members TeamMember[]
+  charter String
+  maxHandoffs Int
+  handoffApproval Json?
+  checkpoints TeamCheckpoints?
+  pushTokens Int
+  summary Boolean?
+  id String
+  revision String
+  updatedAt String
+}
+
+type TeamSummary {
+  id String
+  name String
+  title String
+  lead String
+  memberCount Int
+  revision String
+  updatedAt String
+}
+
+type TeamList {
+  limit Int
+  held Int
+  items TeamSummary[]
+  nextCursor String?
+}
+
+// GET /api/teams
+procedure listTeams(cursor: String?): TeamList
+  @allow(auth() != null)
+
+// POST /api/teams (201)
+mutation procedure createTeam(body: TeamInput): Team
+  @allow(auth() != null)
+
+// GET /api/teams/{teamId}
+procedure getTeam(teamId: String): Team
+  @allow(auth() != null)
+
+// PUT /api/teams/{teamId}
+mutation procedure replaceTeam(teamId: String, body: ReplaceTeamRequest): Team
+  @allow(auth() != null)
+
+// DELETE /api/teams/{teamId} (204)
+mutation procedure deleteTeam(teamId: String, revision: String?): NoContent
+  @allow(auth() != null)
+
+// A hand-off a team's member proposes waits for the person (ADR 0074 decision 10, amended 2026-12-12). The
+// person is the thread's owner and nobody else. `proposal` is the number the card `vymalo.handoff` and the
+// interrupt with reason `handoff` name; the person answers the one that waits.
+
+enum HandoffChoice {
+  approve
+  edit
+  redirect
+  stop
+}
+
+/// `decision` is the person's answer. `to` is a list of member names, so it stays JSON. `edit` takes `note`: the words the receiving members are given in
+/// place of the member's own, at most 8 KiB, not blank. `redirect` takes `to`: member names, each once,
+/// not the member that proposed it. `stop` refuses the hand-off and gives the floor back to the person.
+/// Any other member is a 400, and so is a note with `approve` or `stop`.
+type HandoffAnswer {
+  decision HandoffChoice
+  note String?
+  to Json?
+}
+
+/// What was written. `to` holds the members the hand-off goes to now: the proposal's, the redirect's, none for
+/// `stop` and none when `capped`. `capped` is true when a redirect to more members went over `maxHandoffs`:
+/// nothing is routed and the floor is the person's.
+type HandoffDecided {
+  proposal Int
+  decision HandoffChoice
+  to String[]
+  capped Boolean
+}
+
+// POST /api/threads/{threadId}/handoffs/{proposal}. 404 for a thread that is not the caller's; 422
+// `not_team_thread` and `bad_redirect`; 409 `no_pending_handoff` (it was answered, expired or a message of the
+// person ended it) and `stale_handoff` (`proposal` is not the one that waits, or somebody answered first);
+// 400 for an answer a person cannot give. The answer is logged as `handoff_decided`, by the caller.
+mutation procedure decideHandoff(threadId: String, proposal: Int, body: HandoffAnswer): HandoffDecided
+  @allow(auth() != null)
+
+// A checkpoint a team's member asks for, or a preset rule makes, waits for the person (ADR 0074 decision 11,
+// amended 2026-12-13). The person is the thread's owner and nobody else. `checkpoint` is the number the card
+// `vymalo.checkpoint` and the interrupt with reason `checkpoint` name; the person answers the one that waits.
+
+enum CheckpointChoice {
+  continue
+}
+
+/// `decision` is `continue`: the pause ends and the floor is the person's. No other member is allowed, and no
+/// answer starts a turn or names an access tier.
+type CheckpointAnswer {
+  decision CheckpointChoice
+}
+
+/// What was written: the number answered and the answer.
+type CheckpointDecided {
+  checkpoint Int
+  decision CheckpointChoice
+}
+
+// POST /api/threads/{threadId}/checkpoints/{checkpoint}. 404 for a thread that is not the caller's; 422
+// `not_team_thread`; 409 `no_pending_checkpoint` (it was answered, a hand-off replaced it, or a message of the
+// person ended it) and `stale_checkpoint` (`checkpoint` is not the one that waits, or somebody answered first);
+// 400 for a body that is not an answer. The answer is logged as a `team_checkpoint` with a `decision`, by the caller.
+mutation procedure decideCheckpoint(threadId: String, checkpoint: Int, body: CheckpointAnswer): CheckpointDecided
+  @allow(auth() != null)
+
+// The members of a team thread that runs (ADR 0074 decision 14). A thread starts as a team from a preset, and the
+// person may add a member or take one off while it runs. The log keeps each change as `team_member_added` and
+// `team_member_removed`; the roster is a fold of it, and `Thread.team` says it for a thread nobody streamed.
+
+/// A member to add: the same fields as a member of a saved team. `target` is the agent and its optional release,
+/// which the caller must be allowed to use; `history` stays text because of the hyphens.
+type TeamMemberInput {
+  name String
+  target AgentTarget
+  role String
+  history String?
+}
+
+// POST /api/threads/{threadId}/members. The thread's owner only: 404 for a thread that is not the caller's. 422
+// `not_team_thread`, and `member_agent_refused` for an agent the caller may not use; 400 with the preset's codes
+// (`bad_member_name`, `bad_member_agent`, `bad_member_release`, `bad_member_role`) for a member the rules refuse;
+// 409 `member_taken` for a name that is on the team and `team_full` for a team of eight. 200 with the roster.
+mutation procedure addTeamMember(threadId: String, body: TeamMemberInput): TeamRoster
+  @allow(auth() != null)
+
+// DELETE /api/threads/{threadId}/members/{name}. The thread's owner only. 422 `not_team_thread`; 409
+// `no_such_member` for a name that is not on the team, `lead_member` for the lead and `team_too_small` when two
+// members are left. 200 with the roster.
+mutation procedure removeTeamMember(threadId: String, name: String): TeamRoster
+  @allow(auth() != null)

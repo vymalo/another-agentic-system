@@ -41,7 +41,7 @@ use http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
 use percent_encoding::percent_decode_str;
 use serde_json::{Map, Value, json};
 
-use crate::registry::{chat_table::CHAT, public_table::PUBLIC};
+use crate::registry::{CHAT, public_table::PUBLIC};
 use crate::route::Route;
 
 /// Drops the `null` members of a value, as a procedure's answer reaches a test (see the module's notes).
@@ -1013,7 +1013,7 @@ fn item_of(value: ciborium::Value) -> Item {
 }
 
 /// Asserts that `value` reads as the schema's type `component` (`Me`, `Thread`, ...): the shape the
-/// generated types of `schema/chat.cstack` give a procedure's answer. It is what the tests check of
+/// generated types of the modules of `schema/chat.cstack` give a procedure's answer. It is what the tests check of
 /// an answer, in place of the OpenAPI document that described the REST routes.
 ///
 /// # Panics
@@ -1021,10 +1021,10 @@ fn item_of(value: ciborium::Value) -> Item {
 /// When `component` is not one the helper knows, or `value` does not read as it.
 pub fn conforms(component: &str, value: &Value) {
     macro_rules! reads {
-        ($($name:literal => $ty:ident),* $(,)?) => {
+        ($($name:literal => $module:ident::$ty:ident),* $(,)?) => {
             match component {
                 $($name => {
-                    if let Err(error) = serde_json::from_value::<crate::chat::$ty>(value.clone()) {
+                    if let Err(error) = serde_json::from_value::<crate::$module::$ty>(value.clone()) {
                         panic!("not a {}: {error}\n{value}", $name);
                     }
                 })*
@@ -1033,18 +1033,18 @@ pub fn conforms(component: &str, value: &Value) {
         };
     }
     reads! {
-        "Me" => Me,
-        "Thread" => Thread,
-        "ThreadShareLink" => ThreadShareLink,
-        "SharedThread" => SharedThread,
-        "HistoryPage" => HistoryPage,
-        "MyUsage" => MyUsage,
-        "MyUsageBreakdown" => MyUsageBreakdown,
-        "ThreadSearchPage" => ThreadSearchPage,
-        "Prompt" => Prompt,
-        "Team" => Team,
-        "PublicConfig" => PublicConfig,
-        "UserToolServer" => UserToolServer,
+        "Me" => identity::Me,
+        "Thread" => conversation::Thread,
+        "ThreadShareLink" => collab::ThreadShareLink,
+        "SharedThread" => collab::SharedThread,
+        "HistoryPage" => conversation::HistoryPage,
+        "MyUsage" => identity::MyUsage,
+        "MyUsageBreakdown" => identity::MyUsageBreakdown,
+        "ThreadSearchPage" => conversation::ThreadSearchPage,
+        "Prompt" => conversation::Prompt,
+        "Team" => collab::Team,
+        "PublicConfig" => identity::PublicConfig,
+        "UserToolServer" => agents::UserToolServer,
     }
 }
 

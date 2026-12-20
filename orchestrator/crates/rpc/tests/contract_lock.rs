@@ -241,6 +241,9 @@ fn the_public_schema_is_in_its_lock() {
 
 // ------------------------------------------------------------------ every released contract is accepted
 
+/// What a compiled schema accepts, per op, and the size of its key tables.
+type Accepted = (&'static [(&'static str, &'static [[u8; 32]])], usize);
+
 fn accepted_by_the_server(table: &[(&str, &[[u8; 32]])], op: &str, hex: &str) -> bool {
     table
         .iter()
@@ -255,29 +258,41 @@ fn accepted_by_the_server(table: &[(&str, &[[u8; 32]])], op: &str, hex: &str) ->
 fn every_released_contract_is_still_accepted() {
     let mut refused = Vec::new();
     let mut checked = 0;
-    for (name, table, tables) in [
+    // the chat schema is served as four modules: a procedure is accepted by the module that holds it
+    let chat: [Accepted; 4] = [
         (
-            "chat",
-            orch_rpc::chat::ACCEPTED_CONTRACTS,
-            orch_rpc::chat::KEY_TABLES,
+            orch_rpc::conversation::ACCEPTED_CONTRACTS,
+            orch_rpc::conversation::KEY_TABLES.len(),
         ),
         (
-            "public",
-            orch_rpc::public::ACCEPTED_CONTRACTS,
-            orch_rpc::public::KEY_TABLES,
+            orch_rpc::collab::ACCEPTED_CONTRACTS,
+            orch_rpc::collab::KEY_TABLES.len(),
         ),
-    ] {
+        (
+            orch_rpc::agents::ACCEPTED_CONTRACTS,
+            orch_rpc::agents::KEY_TABLES.len(),
+        ),
+        (
+            orch_rpc::identity::ACCEPTED_CONTRACTS,
+            orch_rpc::identity::KEY_TABLES.len(),
+        ),
+    ];
+    let public: [Accepted; 1] = [(
+        orch_rpc::public::ACCEPTED_CONTRACTS,
+        orch_rpc::public::KEY_TABLES.len(),
+    )];
+    for (name, modules) in [("chat", &chat[..]), ("public", &public[..])] {
         let lock = read_lock(name);
         assert!(
             !lock.generations.is_empty(),
             "the {name} lock records no release"
         );
-        // what the lock adds to the binary: the key tables of the older contracts, embedded once
+        // what the lock adds to the binary: the key tables of the older contracts, embedded once per module
         eprintln!(
             "{name}: {} generations, {} contracts, key tables {} bytes",
             lock.generations.len(),
             lock.contracts.len(),
-            tables.len()
+            modules.iter().map(|(_, bytes)| bytes).sum::<usize>()
         );
         let current = read_schema(&schema_dir(), name);
         let current_ops: BTreeSet<String> = cratestack_core::op_contract_digests(&current)
@@ -290,7 +305,10 @@ fn every_released_contract_is_still_accepted() {
                     continue; // a procedure that is gone has no row to accept on
                 }
                 checked += 1;
-                if !accepted_by_the_server(table, op, hex) {
+                if !modules
+                    .iter()
+                    .any(|(table, _)| accepted_by_the_server(table, op, hex))
+                {
                     refused.push(format!(
                         "{name} {} ({}): {}",
                         generation.note,

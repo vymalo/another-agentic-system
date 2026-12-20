@@ -1,10 +1,11 @@
-//! The generated dispatcher of each schema module fits a small stack.
+//! The generated dispatcher of each module of the chat schema, and of the public schema, fits a small stack.
 //!
 //! `rpc_dispatch_inner` is one `match` arm per procedure, so its frame grows with the procedures of a
 //! module. One worker of the production runtime has 2 MiB. This test runs one call of each module on a
 //! thread with a stack of `BUDGET_BYTES`, half of that, on a current-thread runtime, with a handler
 //! that uses almost no stack. A dispatcher whose frame passes the budget overflows the thread and
-//! aborts the test process. Do not raise `BUDGET_BYTES`; split the schema (ADR 0125) instead.
+//! aborts the test process. Do not raise `BUDGET_BYTES`; split the module (ADR 0125) instead: `tests/schema_modules.rs`
+//! keeps each at 40 procedures or fewer.
 //! `tests/stack_headroom.rs` is the other guard: the handler's frames are not stacked on these.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -82,8 +83,30 @@ async fn answer(router: Router, method: Method, uri: &str, body: Body) -> (Statu
     (status, value)
 }
 
+/// One call of a procedure of a chat module, answered by a handler that returns `answer`, on the budget thread.
+fn chat_call(
+    procedure: &str,
+    route: &'static str,
+    args: Value,
+    answer_with: Value,
+) -> (StatusCode, Value) {
+    let uri = format!("/rpc/procedure.{procedure}");
+    on_the_budget(move || async move {
+        let internal = Router::new().route(
+            route,
+            any(move || {
+                let value = answer_with.clone();
+                async move { axum::Json(value) }
+            }),
+        );
+        let router = orch_rpc::chat_router(internal).layer(from_fn(identity));
+        let json = serde_json::to_vec(&args).unwrap();
+        answer(router, Method::POST, &uri, Body::from(json)).await
+    })
+}
+
 #[test]
-fn the_chat_dispatcher_fits_the_budget() {
+fn the_conversation_dispatcher_fits_the_budget() {
     let (status, body) = on_the_budget(|| async {
         let internal = Router::new().route("/api/threads/{id}", any(light));
         let router = orch_rpc::chat_router(internal).layer(from_fn(identity));
@@ -98,6 +121,37 @@ fn the_chat_dispatcher_fits_the_budget() {
     });
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["id"], "t1");
+}
+
+#[test]
+fn the_collab_dispatcher_fits_the_budget() {
+    let (status, body) = chat_call(
+        "listTeams",
+        "/api/teams",
+        json!({}),
+        json!({"limit": 8, "held": 0, "items": []}),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["limit"], 8);
+}
+
+#[test]
+fn the_agents_dispatcher_fits_the_budget() {
+    let (status, body) = chat_call("listAgents", "/api/agents", json!({}), json!([]));
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!([]));
+}
+
+#[test]
+fn the_identity_dispatcher_fits_the_budget() {
+    let (status, body) = chat_call(
+        "listBlocks",
+        "/api/admin/blocks",
+        json!({}),
+        json!({"blocks": []}),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["blocks"], json!([]));
 }
 
 #[test]

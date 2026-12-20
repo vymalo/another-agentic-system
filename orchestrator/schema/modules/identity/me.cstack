@@ -1,0 +1,242 @@
+part of "../identity.cstack"
+
+// GENERATED from chat/me.cstack. Do not edit it here.
+
+// The caller, their usage, and the public subset of the configuration.
+
+enum SharingMode {
+  disabled
+  internal
+  public
+}
+
+enum PermissionScope {
+  own
+}
+
+/// `permission` is one of agent.read, agent.invoke, thread.read, thread.write, thread.share,
+/// thread.delete, artifact.read, admin, tools.user.add, prompts.share, account.link, account.delete, apikey.create. It stays text because the
+/// names hold dots.
+type Permission {
+  permission String
+  scope PermissionScope?
+}
+
+type MeAgents {
+  read String[]
+  invoke String[]
+}
+
+type Me {
+  sharing SharingMode?
+  user String
+  email String?
+  name String?
+  roles String[]
+  permissions Permission[]
+  agents MeAgents
+  maxTier AccessTier?
+}
+
+enum SandboxEnvironment {
+  kubernetes
+  local
+  devcontainer
+}
+
+enum UsageClient {
+  unknown
+  phone
+  desktop
+  web
+  agent
+}
+
+/// Money is a string with six decimals (millionths of the currency unit); `price` is null when
+/// the table does not price the line.
+type UsageModelLine {
+  provider String?
+  model String
+  inputTokens Int
+  outputTokens Int
+  totalTokens Int
+  reasoningTokens Int?
+  cachedInputTokens Int?
+  cacheWriteInputTokens Int?
+  price String?
+}
+
+type UsageSandboxLine {
+  environment SandboxEnvironment
+  cpuMillis Int?
+  memoryBytes Int?
+  commands Int
+  milliseconds Int
+  price String?
+}
+
+type UsageClientLine {
+  client UsageClient
+  tasks Int
+  inputTokens Int
+  outputTokens Int
+  totalTokens Int
+  reasoningTokens Int?
+  cachedInputTokens Int?
+  cacheWriteInputTokens Int?
+}
+
+type UsageUnmeasured {
+  environment SandboxEnvironment
+  tasks Int
+}
+
+type UnpricedModel {
+  provider String?
+  model String
+}
+
+type UsageUnpriced {
+  models UnpricedModel[]
+  sandbox Int
+  unmeasured Int
+}
+
+type UsageTotal {
+  amount String
+  currency String?
+  complete Boolean
+  unpriced UsageUnpriced
+}
+
+type MyUsage {
+  month String
+  currency String?
+  prices String?
+  tasks Int
+  models UsageModelLine[]
+  sandbox UsageSandboxLine[]
+  unmeasured UsageUnmeasured[]
+  clients UsageClientLine[]
+  total UsageTotal
+}
+
+/// The thread a conversation group is of. `title` is read from the thread itself, and is absent for a thread that
+/// no longer exists.
+type UsageConversation {
+  id String
+  title String?
+}
+
+/// One group of a breakdown: exactly one of `day` (`YYYY-MM-DD`, UTC), `kind`, `conversation` and `agent` is set, the
+/// one `by` names, except that the tasks of erased threads are the one conversation group with none of them set.
+/// The sandbox time is counted apart from `unmeasuredTasks`: a sandbox that was not measured is not zero.
+type UsageGroup {
+  day String?
+  kind String?
+  conversation UsageConversation?
+  agent String?
+  tasks Int
+  inputTokens Int
+  outputTokens Int
+  totalTokens Int
+  reasoningTokens Int?
+  cachedInputTokens Int?
+  cacheWriteInputTokens Int?
+  sandboxCommands Int
+  sandboxMilliseconds Int
+  unmeasuredTasks Int
+}
+
+/// A month of the caller's usage cut by `day`, `kind`, `conversation` or `agent`. The groups of any cut add up to the
+/// month of `getMyUsage`. At most `limit` groups are returned; `more` says whether others exist.
+type MyUsageBreakdown {
+  month String
+  by String
+  groups UsageGroup[]
+  more Boolean
+}
+
+type SearchConfig {
+  maxQueryLength Int
+  maxTerms Int
+}
+
+type PromptsConfig {
+  limit Int
+  maxVariables Int
+  maxBodyBytes Int
+  maxRenderedBytes Int
+}
+
+type TeamsConfig {
+  limit Int
+  minMembers Int
+  maxMembers Int
+  maxCharterBytes Int
+  minMaxHandoffs Int
+  maxMaxHandoffs Int
+  defaultMaxHandoffs Int
+  minPushTokens Int
+  maxPushTokens Int
+  defaultPushTokens Int
+}
+
+type WindowsConfig {
+  adapters String[]
+}
+
+type HistoryConfig {
+  initialTurns Int
+  pageTurns Int
+  maxTurns Int
+  projection Int
+  windowed Boolean
+}
+
+/// `languages` is a list of at most 32 tags, absent when none.
+type UiConfig {
+  showDescriptions Boolean?
+  languages Json?
+  history HistoryConfig?
+}
+
+/// `enabled` is whether this deployment has people's own tool servers on: when it is false every
+/// `/api/user-tool-servers` route is a 404.
+type UserToolServersConfig {
+  enabled Boolean
+}
+
+/// Push notifications (ADR 0077), present only when the deployment sends push. `channels` are the channels it takes
+/// devices of. `vapidPublicKey` is the `applicationServerKey` of `PushManager.subscribe`, base64url; present when a
+/// Web Push channel is.
+type NotificationsConfig {
+  channels DeviceChannel[]
+  vapidPublicKey String?
+}
+
+type PublicConfig {
+  search SearchConfig?
+  prompts PromptsConfig?
+  teams TeamsConfig?
+  windows WindowsConfig?
+  userToolServers UserToolServersConfig?
+  notifications NotificationsConfig?
+  ui UiConfig
+}
+
+// GET /api/me
+procedure getMe(): Me
+  @allow(auth() != null)
+
+// GET /api/me/usage
+procedure getMyUsage(month: String?): MyUsage
+  @allow(auth() != null)
+
+// GET /api/me/usage/breakdown
+procedure getMyUsageBreakdown(month: String?, by: String, limit: Int?): MyUsageBreakdown
+  @allow(auth() != null)
+
+// GET /api/config
+procedure getConfig(): PublicConfig
+  @allow(auth() != null)

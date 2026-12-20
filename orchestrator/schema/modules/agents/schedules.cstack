@@ -1,0 +1,84 @@
+part of "../agents.cstack"
+
+// GENERATED from chat/schedules.cstack. Do not edit it here.
+
+// A person's schedules: send a prompt to an agent at chosen times, in one thread of the person's.
+
+/// `kind` is `cron` (with `cron` and `zone`, which defaults to `UTC`) or `at` (with `at`, an RFC 3339
+/// instant in the future).
+type ScheduleTimetable {
+  kind String
+  cron String?
+  zone String?
+  at String?
+}
+
+/// What a schedule was made with. `kind` is `person` (the person's own credential; the schedule is allowed what
+/// their roles of that day are allowed) or `api_key` (the schedule is never wider than the key: each firing reads the
+/// key again, its roles, scopes and expiry). `id` is the key's id, for `api_key` only.
+type ScheduleCredential {
+  kind String
+  id String?
+}
+
+/// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
+/// `schedules/v1`; its `nextDue` and `lastFired` are the agent's own, read when the schedule is).
+/// `nextDue` is absent once the schedule is spent, `threadId` until its first firing.
+/// `state` is `active` (the schedule fires when it is due; an `at` schedule that fired is `active` with no `nextDue`) or
+/// `stopped` (it ended for a reason of authority, or it is an `at` schedule that could not fire, and it never fires again; it stays listed until the person deletes it).
+/// `stoppedReason` and `stoppedAt` are set exactly when `stopped`: `key_gone` (the API key was revoked), `key_expired`,
+/// `permission_lost` (the credential no longer holds `thread.write` or `agent.invoke` over the agent) or
+/// `person_erased` or `missed` (an `at` schedule that was held more than a day, or whose time fell in a block: nothing was sent). `lastRefusal` and `lastRefusalAt` say why the last firing did not happen for a reason of the
+/// moment, which never stops a schedule: `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`.
+/// `pausedByBlock` is `true` while the kill switch holds the person: the schedule is `active` and does not send until the
+/// block is lifted; a time that comes due in the block is not sent late. Absent otherwise.
+type Schedule {
+  id String
+  source String
+  agent String
+  prompt String
+  timetable ScheduleTimetable
+  createdAt String
+  nextDue String?
+  lastFired String?
+  threadId String?
+  credential ScheduleCredential
+  state String
+  stoppedReason String?
+  stoppedAt String?
+  lastRefusal String?
+  lastRefusalAt String?
+  pausedByBlock Boolean?
+}
+
+type ScheduleList {
+  limit Int
+  held Int
+  items Schedule[]
+}
+
+/// `source` is optional: absent, the agent keeps the schedule when its live card lists
+/// `schedules/v1`, and the orchestrator otherwise. `agent` of an agent that does not list it is a
+/// 422 `agent_schedules_not_offered`.
+type CreateScheduleRequest {
+  agent String
+  prompt String
+  timetable ScheduleTimetable
+  source String?
+}
+
+// GET /api/schedules
+procedure listSchedules(agent: String?): ScheduleList
+  @allow(auth() != null)
+
+// POST /api/schedules (201)
+mutation procedure createSchedule(body: CreateScheduleRequest): Schedule
+  @allow(auth() != null)
+
+// GET /api/schedules/{scheduleId}
+procedure getSchedule(scheduleId: String): Schedule
+  @allow(auth() != null)
+
+// DELETE /api/schedules/{scheduleId} (204)
+mutation procedure deleteSchedule(scheduleId: String): NoContent
+  @allow(auth() != null)

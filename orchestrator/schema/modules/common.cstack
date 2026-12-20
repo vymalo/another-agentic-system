@@ -1,0 +1,51 @@
+// GENERATED from schema/chat/*.cstack by tests/schema_modules.rs. Do not edit.
+//
+// The types that parts of more than one module use, which a part cannot hold: every module imports this file.
+
+/// An answer with no body (a 202 or a 204 of the REST API).
+type NoContent {
+}
+
+enum AccessTier {
+  plan
+  edits
+  auto
+  bypass
+}
+
+enum DeviceChannel {
+  webpush
+  unifiedpush
+  ntfy
+  apns
+}
+
+enum EffectiveVisibility {
+  private
+  internal
+  public
+}
+
+enum ReasoningEffort {
+  none
+  minimal
+  low
+  medium
+  high
+  xhigh
+  max
+}
+
+/// One member of a thread's team. `role` is the person's text: show it as plain text.
+type RosterMember {
+  name String
+  agent String
+  role String
+}
+
+/// Who is on a team thread: the member an unaddressed message goes to, and the members in the order the log named
+/// them. The same list the `vymalo.team` activity says on the thread's stream.
+type TeamRoster {
+  lead String?
+  members RosterMember[]
+}

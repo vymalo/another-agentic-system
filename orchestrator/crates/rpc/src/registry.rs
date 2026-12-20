@@ -1,4 +1,4 @@
-//! The procedures of both schemas, from one table each.
+//! The procedures of the chat schema's four modules and of the public schema, from one table each.
 //!
 //! A row says how a procedure is served by the handlers behind it ([`Route`]); the macro writes the
 //! method of the generated `ProcedureRegistry` trait for it, so what is written by hand is the
@@ -209,72 +209,69 @@ macro_rules! procedures {
     (@is_file upload) => { false };
 }
 
-/// The routes of `chat.cstack`: behind the identity layer.
-pub mod chat_table {
+/// The routes of the `conversation` module of `chat.cstack` (`schema/modules/conversation.cstack`): behind the identity layer.
+pub mod conversation_table {
     use super::*;
 
     procedures! {
-        ChatProcedures, CHAT, chat;
-        unary list_agents = "listAgents" Get "/api/agents" query [] headers [] body false;
-        unary get_registry = "getRegistry" Get "/api/registry" query [] headers [] body false;
+        ConversationProcedures, CONVERSATION, conversation;
         stream run_agent = "runAgent" Post "/agui/agents/{agentId}" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
         stream connect_thread = "connectThread" Get "/agui/threads/{threadId}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID", "deviceId" => "X-Vymalo-Device"] body false;
         stream connect_shared_thread = "connectSharedThread" Get "/agui/shared/{token}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
         unary get_thread_history = "getThreadHistory" Get "/agui/threads/{threadId}/history" query ["before", "limit", "since", "after"] headers [] body false;
         unary get_shared_thread_history = "getSharedThreadHistory" Get "/agui/shared/{token}/history" query ["before", "limit", "since", "after"] headers [] body false;
         unary get_agent_capabilities = "getAgentCapabilities" Get "/agui/agents/{agentId}/capabilities" query [] headers [] body false;
-        unary get_me = "getMe" Get "/api/me" query [] headers [] body false;
-        unary get_my_usage = "getMyUsage" Get "/api/me/usage" query ["month"] headers [] body false;
-        unary get_my_usage_breakdown = "getMyUsageBreakdown" Get "/api/me/usage/breakdown" query ["month", "by", "limit"] headers [] body false;
-        unary get_config = "getConfig" Get "/api/config" query [] headers [] body false;
         unary list_prompts = "listPrompts" Get "/api/prompts" query ["scope", "cursor"] headers [] body false;
         unary create_prompt = "createPrompt" Post "/api/prompts" query [] headers [] body true;
         unary get_prompt = "getPrompt" Get "/api/prompts/{promptId}" query [] headers [] body false;
         unary update_prompt = "updatePrompt" Patch "/api/prompts/{promptId}" query [] headers [] body true;
         unary delete_prompt = "deletePrompt" Delete "/api/prompts/{promptId}" query ["revision"] headers [] body false;
         unary render_prompt = "renderPrompt" Post "/api/prompts/{promptId}/render" query [] headers [] body true;
-        unary share_thread = "shareThread" Put "/api/threads/{threadId}/share" query [] headers [] body true;
-        unary unshare_thread = "unshareThread" Delete "/api/threads/{threadId}/share" query [] headers [] body false;
-        unary rotate_thread_share = "rotateThreadShare" Post "/api/threads/{threadId}/share/rotate" query [] headers [] body false;
-        unary get_shared_thread = "getSharedThread" Get "/api/shared/{token}" query [] headers [] body false;
-        unary list_schedules = "listSchedules" Get "/api/schedules" query ["agent"] headers [] body false;
-        unary create_schedule = "createSchedule" Post "/api/schedules" query [] headers [] body true;
-        unary get_schedule = "getSchedule" Get "/api/schedules/{scheduleId}" query [] headers [] body false;
-        unary delete_schedule = "deleteSchedule" Delete "/api/schedules/{scheduleId}" query [] headers [] body false;
-        unary list_teams = "listTeams" Get "/api/teams" query ["cursor"] headers [] body false;
-        unary create_team = "createTeam" Post "/api/teams" query [] headers [] body true;
-        unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;
-        unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
-        unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
-        unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
         unary create_comment = "createComment" Post "/api/threads/{threadId}/comments" query [] headers [] body true;
         unary list_comments = "listComments" Get "/api/threads/{threadId}/comments" query ["cursor", "state"] headers [] body false;
         unary resolve_comment = "resolveComment" Post "/api/threads/{threadId}/comments/{commentId}/resolve" query [] headers [] body true;
         unary delete_comment = "deleteComment" Delete "/api/threads/{threadId}/comments/{commentId}" query [] headers [] body false;
         unary pin_message = "pinMessage" Post "/api/threads/{threadId}/pins/{messageId}" query [] headers [] body true;
         unary list_pins = "listPins" Get "/api/threads/{threadId}/pins" query [] headers [] body false;
-        unary add_team_member = "addTeamMember" Post "/api/threads/{threadId}/members" query [] headers [] body true;
-        unary remove_team_member = "removeTeamMember" Delete "/api/threads/{threadId}/members/{name}" query [] headers [] body false;
-        unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;
-        unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
         unary report_answer = "reportAnswer" Post "/api/answer-reports" query [] headers [] body true;
         unary answer_approval = "answerApproval" Post "/api/threads/{threadId}/approvals/{callId}" query [] headers [] body true;
         unary list_pending_approvals = "listPendingApprovals" Get "/api/threads/{threadId}/approvals" query [] headers [] body false;
-        unary list_my_cloud_agents = "listMyCloudAgents" Get "/api/cloud-agents" query [] headers [] body false;
-        unary get_cloud_agent_offer = "getCloudAgentOffer" Get "/api/cloud-agents/offer" query [] headers [] body false;
-        unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
-        unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
-        unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
-        unary list_my_model_key_providers = "listMyModelKeyProviders" Get "/api/me/model-keys" query [] headers [] body false;
-        unary set_my_model_key = "setMyModelKey" Put "/api/me/model-keys/{provider}" query [] headers [] body true;
-        unary delete_my_model_key = "deleteMyModelKey" Delete "/api/me/model-keys/{provider}" query [] headers [] body false;
-        unary set_my_model_key_cap = "setMyModelKeyCap" Put "/api/me/model-keys/{provider}/cap" query [] headers [] body true;
-        unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
-        unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
-        unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
-        unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
-        unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;
-        unary delete_github_link = "deleteGithubLink" Delete "/api/me/links/github" query ["force"] headers [] body false;
+        unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
+        unary list_hook_threads = "listHookThreads" Get "/api/hook-threads" query ["limit", "before"] headers [] body false;
+        unary open_main_thread = "openMainThread" Post "/api/agents/{agentId}/main-thread" query [] headers [] body false;
+        unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;
+        unary patch_thread = "patchThread" Patch "/api/threads/{threadId}" query [] headers [] body true;
+        unary delete_thread = "deleteThread" Delete "/api/threads/{threadId}" query [] headers [] body false;
+        unary arrange_thread = "arrangeThread" Patch "/api/threads/{threadId}/rail" query [] headers [] body true;
+        unary put_thread_tools = "putThreadTools" Put "/api/threads/{threadId}/tools" query [] headers [] body true;
+        unary cancel_thread = "cancelThread" Post "/api/threads/{threadId}/cancel" query [] headers [] body false;
+        unary close_child_session = "closeChildSession" Post "/api/threads/{threadId}/session/close" query [] headers [] body true;
+        unary start_child_session = "startChildSession" Post "/api/threads/{threadId}/sessions" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
+        unary fork_thread = "forkThread" Post "/api/threads/{threadId}/fork" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
+        unary list_branches = "listBranches" Get "/api/threads/{threadId}/branches" query [] headers [] body false;
+        unary search_threads = "searchThreads" Post "/api/search/threads" query [] headers [] body true;
+    }
+}
+
+/// The routes of the `collab` module of `chat.cstack` (`schema/modules/collab.cstack`): behind the identity layer.
+pub mod collab_table {
+    use super::*;
+
+    procedures! {
+        CollabProcedures, COLLAB, collab;
+        unary share_thread = "shareThread" Put "/api/threads/{threadId}/share" query [] headers [] body true;
+        unary unshare_thread = "unshareThread" Delete "/api/threads/{threadId}/share" query [] headers [] body false;
+        unary rotate_thread_share = "rotateThreadShare" Post "/api/threads/{threadId}/share/rotate" query [] headers [] body false;
+        unary get_shared_thread = "getSharedThread" Get "/api/shared/{token}" query [] headers [] body false;
+        unary list_teams = "listTeams" Get "/api/teams" query ["cursor"] headers [] body false;
+        unary create_team = "createTeam" Post "/api/teams" query [] headers [] body true;
+        unary get_team = "getTeam" Get "/api/teams/{teamId}" query [] headers [] body false;
+        unary replace_team = "replaceTeam" Put "/api/teams/{teamId}" query [] headers [] body true;
+        unary delete_team = "deleteTeam" Delete "/api/teams/{teamId}" query ["revision"] headers [] body false;
+        unary decide_handoff = "decideHandoff" Post "/api/threads/{threadId}/handoffs/{proposal}" query [] headers [] body true;
+        unary add_team_member = "addTeamMember" Post "/api/threads/{threadId}/members" query [] headers [] body true;
+        unary remove_team_member = "removeTeamMember" Delete "/api/threads/{threadId}/members/{name}" query [] headers [] body false;
+        unary decide_checkpoint = "decideCheckpoint" Post "/api/threads/{threadId}/checkpoints/{checkpoint}" query [] headers [] body true;
         unary list_my_devices = "listMyDevices" Get "/api/me/devices" query [] headers [] body false;
         unary register_device = "registerDevice" Post "/api/me/devices" query [] headers [] body true;
         unary delete_device = "deleteDevice" Delete "/api/me/devices/{deviceId}" query [] headers [] body false;
@@ -284,6 +281,69 @@ pub mod chat_table {
         unary get_notification = "getNotification" Get "/api/me/notifications/{notificationId}" query [] headers [] body false;
         unary get_thread_notifications = "getThreadNotifications" Get "/api/threads/{threadId}/notifications" query [] headers [] body false;
         unary put_thread_notifications = "putThreadNotifications" Put "/api/threads/{threadId}/notifications" query [] headers [] body true;
+        file export_thread = "exportThread" Get "/api/threads/{threadId}/export" query [] headers ["webRevision" => "X-Web-Revision"] body false;
+        unary list_thread_artifacts = "listThreadArtifacts" Get "/api/threads/{threadId}/artifacts" query [] headers [] body false;
+        file read_artifact = "readArtifact" Get "/api/threads/{threadId}/artifacts/{sha256}" query ["download"] headers [] body false;
+        file read_shared_artifact = "readSharedArtifact" Get "/api/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
+        upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;
+        upload import_thread = "importThread" Post "/api/thread-imports" query ["agentId", "title"] headers [] body false;
+        upload upload_file = "uploadFile" Post "/api/files/{threadId}" query [] headers [] body false;
+        file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
+        unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;
+        unary delete_thread_files = "deleteThreadFiles" Delete "/api/files/{threadId}" query [] headers [] body false;
+    }
+}
+
+/// The routes of the `agents` module of `chat.cstack` (`schema/modules/agents.cstack`): behind the identity layer.
+pub mod agents_table {
+    use super::*;
+
+    procedures! {
+        AgentsProcedures, AGENTS, agents;
+        unary list_agents = "listAgents" Get "/api/agents" query [] headers [] body false;
+        unary get_registry = "getRegistry" Get "/api/registry" query [] headers [] body false;
+        unary list_schedules = "listSchedules" Get "/api/schedules" query ["agent"] headers [] body false;
+        unary create_schedule = "createSchedule" Post "/api/schedules" query [] headers [] body true;
+        unary get_schedule = "getSchedule" Get "/api/schedules/{scheduleId}" query [] headers [] body false;
+        unary delete_schedule = "deleteSchedule" Delete "/api/schedules/{scheduleId}" query [] headers [] body false;
+        unary list_my_cloud_agents = "listMyCloudAgents" Get "/api/cloud-agents" query [] headers [] body false;
+        unary get_cloud_agent_offer = "getCloudAgentOffer" Get "/api/cloud-agents/offer" query [] headers [] body false;
+        unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
+        unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
+        unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
+        unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
+        unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
+        unary assign_profile = "assignProfile" Post "/api/admin/limit-profiles/assign" query [] headers [] body true;
+        unary unassign_profile = "unassignProfile" Post "/api/admin/limit-profiles/unassign" query [] headers [] body true;
+        unary list_profile_assignments = "listProfileAssignments" Get "/api/admin/limit-profiles" query [] headers [] body false;
+        unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
+        unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
+        unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
+        unary update_user_tool_server = "updateUserToolServer" Patch "/api/user-tool-servers/{serverId}" query [] headers [] body true;
+        unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query ["revision"] headers [] body false;
+        unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
+    }
+}
+
+/// The routes of the `identity` module of `chat.cstack` (`schema/modules/identity.cstack`): behind the identity layer.
+pub mod identity_table {
+    use super::*;
+
+    procedures! {
+        IdentityProcedures, IDENTITY, identity;
+        unary get_me = "getMe" Get "/api/me" query [] headers [] body false;
+        unary get_my_usage = "getMyUsage" Get "/api/me/usage" query ["month"] headers [] body false;
+        unary get_my_usage_breakdown = "getMyUsageBreakdown" Get "/api/me/usage/breakdown" query ["month", "by", "limit"] headers [] body false;
+        unary get_config = "getConfig" Get "/api/config" query [] headers [] body false;
+        unary delete_account = "deleteAccount" Delete "/api/accounts/{account}" query ["confirm"] headers [] body false;
+        unary list_my_model_key_providers = "listMyModelKeyProviders" Get "/api/me/model-keys" query [] headers [] body false;
+        unary set_my_model_key = "setMyModelKey" Put "/api/me/model-keys/{provider}" query [] headers [] body true;
+        unary delete_my_model_key = "deleteMyModelKey" Delete "/api/me/model-keys/{provider}" query [] headers [] body false;
+        unary set_my_model_key_cap = "setMyModelKeyCap" Put "/api/me/model-keys/{provider}/cap" query [] headers [] body true;
+        unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
+        unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
+        unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;
+        unary delete_github_link = "deleteGithubLink" Delete "/api/me/links/github" query ["force"] headers [] body false;
         unary list_my_api_keys = "listMyApiKeys" Get "/api/me/api-keys" query [] headers [] body false;
         unary create_api_key = "createApiKey" Post "/api/me/api-keys" query [] headers [] body true;
         unary revoke_api_key = "revokeApiKey" Delete "/api/me/api-keys/{keyId}" query [] headers [] body false;
@@ -300,39 +360,94 @@ pub mod chat_table {
         unary delete_my_memory = "deleteMyMemory" Delete "/api/me/memories/{memoryId}" query [] headers [] body false;
         unary get_my_memory_settings = "getMyMemorySettings" Get "/api/me/memory-settings" query [] headers [] body false;
         unary put_my_memory_settings = "putMyMemorySettings" Put "/api/me/memory-settings" query [] headers [] body true;
-        unary assign_profile = "assignProfile" Post "/api/admin/limit-profiles/assign" query [] headers [] body true;
-        unary unassign_profile = "unassignProfile" Post "/api/admin/limit-profiles/unassign" query [] headers [] body true;
-        unary list_profile_assignments = "listProfileAssignments" Get "/api/admin/limit-profiles" query [] headers [] body false;
-        unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
-        unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
-        unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
-        unary update_user_tool_server = "updateUserToolServer" Patch "/api/user-tool-servers/{serverId}" query [] headers [] body true;
-        unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query ["revision"] headers [] body false;
-        unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
-        unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
-        unary list_hook_threads = "listHookThreads" Get "/api/hook-threads" query ["limit", "before"] headers [] body false;
-        unary open_main_thread = "openMainThread" Post "/api/agents/{agentId}/main-thread" query [] headers [] body false;
-        unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;
-        unary patch_thread = "patchThread" Patch "/api/threads/{threadId}" query [] headers [] body true;
-        unary delete_thread = "deleteThread" Delete "/api/threads/{threadId}" query [] headers [] body false;
-        unary arrange_thread = "arrangeThread" Patch "/api/threads/{threadId}/rail" query [] headers [] body true;
-        unary put_thread_tools = "putThreadTools" Put "/api/threads/{threadId}/tools" query [] headers [] body true;
-        unary cancel_thread = "cancelThread" Post "/api/threads/{threadId}/cancel" query [] headers [] body false;
-        unary close_child_session = "closeChildSession" Post "/api/threads/{threadId}/session/close" query [] headers [] body true;
-        unary start_child_session = "startChildSession" Post "/api/threads/{threadId}/sessions" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
-        unary fork_thread = "forkThread" Post "/api/threads/{threadId}/fork" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
-        unary list_branches = "listBranches" Get "/api/threads/{threadId}/branches" query [] headers [] body false;
-        unary search_threads = "searchThreads" Post "/api/search/threads" query [] headers [] body true;
-        file export_thread = "exportThread" Get "/api/threads/{threadId}/export" query [] headers ["webRevision" => "X-Web-Revision"] body false;
-        unary list_thread_artifacts = "listThreadArtifacts" Get "/api/threads/{threadId}/artifacts" query [] headers [] body false;
-        file read_artifact = "readArtifact" Get "/api/threads/{threadId}/artifacts/{sha256}" query ["download"] headers [] body false;
-        file read_shared_artifact = "readSharedArtifact" Get "/api/shared/{token}/artifacts/{sha256}" query ["download"] headers [] body false;
-        upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;
-        upload import_thread = "importThread" Post "/api/thread-imports" query ["agentId", "title"] headers [] body false;
-        upload upload_file = "uploadFile" Post "/api/files/{threadId}" query [] headers [] body false;
-        file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
-        unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;
-        unary delete_thread_files = "deleteThreadFiles" Delete "/api/files/{threadId}" query [] headers [] body false;
+    }
+}
+
+/// How many procedures `chat.cstack` has: the sum of its four modules.
+const CHAT_LEN: usize = conversation_table::CONVERSATION.len()
+    + collab_table::COLLAB.len()
+    + agents_table::AGENTS.len()
+    + identity_table::IDENTITY.len();
+
+/// The routes of the four modules, one after the other.
+const fn chat_routes() -> [Route; CHAT_LEN] {
+    let modules: [&[Route]; 4] = [
+        conversation_table::CONVERSATION,
+        collab_table::COLLAB,
+        agents_table::AGENTS,
+        identity_table::IDENTITY,
+    ];
+    let mut out = [modules[0][0]; CHAT_LEN];
+    let mut written = 0;
+    let mut module = 0;
+    while module < modules.len() {
+        let mut row = 0;
+        while row < modules[module].len() {
+            out[written] = modules[module][row];
+            written += 1;
+            row += 1;
+        }
+        module += 1;
+    }
+    out
+}
+
+const CHAT_ROUTES: [Route; CHAT_LEN] = chat_routes();
+
+/// The routes of `chat.cstack`, which the four modules add up to: one per procedure, behind the identity layer.
+pub const CHAT: &[Route] = &CHAT_ROUTES;
+
+/// The module of `chat.cstack` that serves a procedure (ADR 0125, amended 2026-12-19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Module {
+    /// Threads, the AG-UI binding, prompts, approvals, comments and answer reports.
+    Conversation,
+    /// Teams, sharing, files and devices.
+    Collab,
+    /// Agents, tool servers, cloud agents, limit profiles and schedules.
+    Agents,
+    /// The caller, accounts, sign-up, blocks, API keys, links, memories and model keys.
+    Identity,
+}
+
+impl Module {
+    /// Every module, in the order of [`Module::routes`].
+    pub const ALL: [Module; 4] = [
+        Module::Conversation,
+        Module::Collab,
+        Module::Agents,
+        Module::Identity,
+    ];
+
+    /// The module's name, as its schema file is named (`schema/modules/<name>.cstack`).
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Module::Conversation => "conversation",
+            Module::Collab => "collab",
+            Module::Agents => "agents",
+            Module::Identity => "identity",
+        }
+    }
+
+    /// The routes of the module's procedures.
+    #[must_use]
+    pub const fn routes(self) -> &'static [Route] {
+        match self {
+            Module::Conversation => conversation_table::CONVERSATION,
+            Module::Collab => collab_table::COLLAB,
+            Module::Agents => agents_table::AGENTS,
+            Module::Identity => identity_table::IDENTITY,
+        }
+    }
+
+    /// The module that serves an op id (`procedure.getThread`), or `None` for a name no module holds.
+    #[must_use]
+    pub fn of_op(op_id: &str) -> Option<Module> {
+        let name = op_id.strip_prefix("procedure.")?;
+        Module::ALL
+            .into_iter()
+            .find(|module| module.routes().iter().any(|route| route.name == name))
     }
 }
 
