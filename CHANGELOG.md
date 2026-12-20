@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.53.0](https://github.com/vymalo/another-agentic-system/compare/v0.52.0...v0.53.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** `githubCall` and the enum `GithubCall` are removed from `CloudAgent` and `CloudAgentForm`. An app built with the 0.52.0 contract is refused (415) on `createCloudAgent`, `updateCloudAgent` and `listMyCloudAgents` until it updates; its generation is pruned from the contract lock.
+
+### Features
+
+* **api:** a kind and a source on every message, and every GitHub trigger makes a GitHub run ([#1213](https://github.com/vymalo/another-agentic-system/issues/1213)) ([df210dc](https://github.com/vymalo/another-agentic-system/commit/df210dc1f15559bf4a1ccf40a76e6efc82d39640))
+
+
+### Refactoring
+
+* **rpc:** serve chat.cstack as four transport modules behind one front router ([#1210](https://github.com/vymalo/another-agentic-system/issues/1210)) ([89ba5fa](https://github.com/vymalo/another-agentic-system/commit/89ba5fa8c6e4a3274d9c62b12886ae090814d42f))
+
+
+### Build System
+
+* **rpc:** drop the opt-level 1 override now that the dispatchers are split ([#1212](https://github.com/vymalo/another-agentic-system/issues/1212)) ([77bc19d](https://github.com/vymalo/another-agentic-system/commit/77bc19dea599c880ea3527d0f7b638191d597212))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-77bc19d ([48e025b](https://github.com/vymalo/another-agentic-system/commit/48e025b0b127f4c3c3556917a172104f733afd73))
+* **deploy:** bump orchestrator to sha-89ba5fa ([5cd5a73](https://github.com/vymalo/another-agentic-system/commit/5cd5a73d2571af9b247937a2f66430603cc06e07))
+* **deploy:** bump web to sha-89ba5fa ([22d1e28](https://github.com/vymalo/another-agentic-system/commit/22d1e2878347caaf69d4ec509e9f9ffc92228321))
+
 ## [0.52.0](https://github.com/vymalo/another-agentic-system/compare/v0.51.0...v0.52.0) (2026-12-20)
 
 
