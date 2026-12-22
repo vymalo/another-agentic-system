@@ -59,31 +59,65 @@ fn a_provider_is_a_lower_case_name() {
 }
 
 #[test]
-fn an_own_model_id_names_its_provider_and_its_model() {
-    assert_eq!(own_model_id("openai", "gpt-5"), "own/openai/gpt-5");
+fn an_own_model_name_carries_its_provider_and_is_a_chat_model_id() {
+    let openai = ProviderId::parse("openai").unwrap();
+    assert_eq!(own_model_provider("own.openai.gpt-4.1"), Some("openai"));
     assert_eq!(
-        parse_own_model("own/openai/gpt-5"),
-        Some(("openai", "gpt-5"))
-    );
-    // the model may hold a slash of its own (OpenRouter names its models `vendor/name`)
-    assert_eq!(
-        parse_own_model("own/openrouter/vendor/name"),
-        Some(("openrouter", "vendor/name"))
+        own_model_provider("own.openrouter.x-1a2b3c4d"),
+        Some("openrouter")
     );
     for not in [
         "gpt-5",
-        "own/",
-        "own/openai",
-        "own/openai/",
-        "own//x",
-        "Own/openai/x",
+        "own.",
+        "own.openai",
+        "own.openai.",
+        "own..x",
+        "Own.openai.x",
+        "own/openai/gpt-5",
         "org-acme/x",
     ] {
-        assert_eq!(parse_own_model(not), None, "{not:?}");
-        assert!(!is_own_model(not) || not.starts_with("own/"), "{not:?}");
+        assert_eq!(own_model_provider(not), None, "{not:?}");
     }
-    assert!(is_own_model("own/openai/gpt-5"));
+    assert!(is_own_model("own.openai.gpt-4.1"));
+    assert!(!is_own_model("own/openai/gpt-4.1"));
     assert!(!is_own_model("org-acme/gpt-5"));
+    // a name the gateway minted is kept as it is, with the provider's exact id and the label beside it
+    let kept = OwnModel::new(&openai, "own.openai.gpt-4.1", "gpt-4.1", "GPT 4.1").unwrap();
+    assert_eq!(kept.name(), "own.openai.gpt-4.1");
+    assert_eq!(kept.provider_model(), "gpt-4.1");
+    assert_eq!(kept.label(), "GPT 4.1");
+    // the exact provider id may hold any character: it is never read back out of the name
+    let odd = OwnModel::new(
+        &openai,
+        "own.openai.accounts-x-1a2b3c4d",
+        "accounts/x:v1",
+        "X",
+    )
+    .unwrap();
+    assert_eq!(odd.provider_model(), "accounts/x:v1");
+    // a blank label falls back to the provider's id
+    assert_eq!(
+        OwnModel::new(&openai, "own.openai.a", "a/b", " ")
+            .unwrap()
+            .label(),
+        "a/b"
+    );
+    // a name that is not a chat model id, or not under its own provider, is not kept
+    let long = format!("own.openai.{}", "a".repeat(60));
+    for bad in [
+        "own.openai.GPT",
+        "own.openai.a/b",
+        "own.openai.a:b",
+        "own.openai.",
+        "own.anthropic.claude",
+        "gpt-4.1",
+        "own/openai/gpt-4.1",
+        long.as_str(),
+    ] {
+        assert!(OwnModel::new(&openai, bad, "x", "x").is_none(), "{bad:?}");
+    }
+    assert!(OwnModel::new(&openai, "own.openai.ok", "", "x").is_none());
+    assert!(OwnModel::new(&openai, "own.openai.ok", "x\n", "x").is_none());
 }
 
 #[test]
@@ -118,7 +152,7 @@ fn priced_table() -> PriceTable {
         Currency::new("EUR").unwrap(),
         vec![ModelPrice {
             provider: Some("openai".into()),
-            model: "own/openai/gpt-5".into(),
+            model: "own.openai.gpt-5".into(),
             input: Micros::new(1_000_000),
             cached_input: Micros::new(1_000_000),
             output: Micros::new(2_000_000),
@@ -132,7 +166,7 @@ fn priced_table() -> PriceTable {
 fn a_line_labelled_own_by_the_agent_alone_is_charged_like_any_other() {
     // the model string comes from the agent's own usage events, which may lie: with no fact from the gateway
     // the line is a platform line, unpriced here for want of a price, and counted in the allowance
-    let t = totals(vec![line(Some("openai"), "own/openai/gpt-5", 1_000, 500)]);
+    let t = totals(vec![line(Some("openai"), "own.openai.gpt-5", 1_000, 500)]);
     let priced = price_month(None, &t);
     assert!(
         matches!(priced.models[0].price, LinePrice::Unpriced(_)),
@@ -145,8 +179,8 @@ fn a_line_labelled_own_by_the_agent_alone_is_charged_like_any_other() {
 
 #[test]
 fn a_line_the_gateway_served_in_full_on_the_persons_key_costs_nothing_and_is_not_unpriced() {
-    let t = totals(vec![line(Some("openai"), "own/openai/gpt-5", 1_000, 500)]);
-    let s = served(&[("own/openai/gpt-5", 1_500)]);
+    let t = totals(vec![line(Some("openai"), "own.openai.gpt-5", 1_000, 500)]);
+    let s = served(&[("own.openai.gpt-5", 1_500)]);
     let priced = price_month_served(None, &t, &s);
     assert_eq!(priced.models[0].price, LinePrice::Priced(Micros::ZERO));
     assert!(priced.total.complete);
@@ -158,11 +192,11 @@ fn one_real_call_does_not_make_a_million_labelled_tokens_free() {
     // the gateway served 100 tokens; the agent reports a million on the same model
     let t = totals(vec![line(
         Some("openai"),
-        "own/openai/gpt-5",
+        "own.openai.gpt-5",
         600_000,
         400_000,
     )]);
-    let s = served(&[("own/openai/gpt-5", 100)]);
+    let s = served(&[("own.openai.gpt-5", 100)]);
     assert_eq!(platform_tokens(&t, &s), 999_900);
     let table = priced_table();
     let all = price_month_served(Some(&table), &t, &served(&[]));
@@ -183,12 +217,12 @@ fn one_real_call_does_not_make_a_million_labelled_tokens_free() {
 #[test]
 fn what_the_gateway_served_is_shared_by_the_lines_that_name_the_model_in_order() {
     let t = totals(vec![
-        line(Some("openai"), "own/openai/gpt-5", 100, 0),
-        line(None, "own/openai/gpt-5", 100, 0),
+        line(Some("openai"), "own.openai.gpt-5", 100, 0),
+        line(None, "own.openai.gpt-5", 100, 0),
     ]);
     // 150 served: one line is free, the other is half free
     assert_eq!(
-        platform_tokens(&t, &served(&[("own/openai/gpt-5", 150)])),
+        platform_tokens(&t, &served(&[("own.openai.gpt-5", 150)])),
         50
     );
 }
@@ -196,11 +230,11 @@ fn what_the_gateway_served_is_shared_by_the_lines_that_name_the_model_in_order()
 #[test]
 fn a_served_fact_covers_the_model_it_names_and_no_other_line() {
     let t = totals(vec![
-        line(Some("openai"), "own/openai/gpt-5", 10, 10),
-        line(Some("openai"), "own/openai/other", 7, 3),
+        line(Some("openai"), "own.openai.gpt-5", 10, 10),
+        line(Some("openai"), "own.openai.other", 7, 3),
         line(Some("openai"), "gpt-5", 10, 10),
     ]);
-    let s = served(&[("own/openai/gpt-5", 20), ("gpt-5", 20)]);
+    let s = served(&[("own.openai.gpt-5", 20), ("gpt-5", 20)]);
     let priced = price_month_served(None, &t, &s);
     let price_of = |model: &str| {
         priced
@@ -211,11 +245,11 @@ fn a_served_fact_covers_the_model_it_names_and_no_other_line() {
             .price
     };
     assert_eq!(
-        price_of("own/openai/gpt-5"),
+        price_of("own.openai.gpt-5"),
         LinePrice::Priced(Micros::ZERO)
     );
     assert!(matches!(
-        price_of("own/openai/other"),
+        price_of("own.openai.other"),
         LinePrice::Unpriced(_)
     ));
     // a plain platform model name is never zero-priced by a served fact: only an own id can be

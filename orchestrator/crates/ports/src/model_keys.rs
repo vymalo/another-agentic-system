@@ -21,7 +21,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use orch_core::{
-    BoxError, Classify, ErrorClass, ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId,
+    BoxError, Classify, ErrorClass, ModelKeyState, OwnModel, ProviderId, Timestamp, UsageMonth,
+    UserId,
 };
 
 use crate::secrets::SecretMaterial;
@@ -39,8 +40,9 @@ pub struct ModelKeyRow {
     pub set_at: Timestamp,
     /// When a call last used it, when one has.
     pub last_used_at: Option<Timestamp>,
-    /// The ids of the models the last check listed, at the provider (without the `own/{provider}/` prefix).
-    pub models: Vec<String>,
+    /// The models the last check listed: each with the chat name the gateway minted (`own.{provider}.{slug}`), the
+    /// provider's exact id and a label.
+    pub models: Vec<OwnModel>,
     /// The most tokens the key may spend in a UTC day; `None`: no cap (the default).
     pub daily_cap_tokens: Option<u64>,
 }
@@ -412,7 +414,9 @@ impl Classify for ModelKeyGatewayError {
 /// provider with it; this port carries no key.
 pub trait ModelKeyGateway: Send + Sync + 'static {
     /// Reads `version` of the key of `provider` at the person's `vault_id` from the vault, lists the provider's models with it
-    /// and, when it passes, serves that version from then on. Answers the models' ids at the provider.
+    /// and, when it passes, serves that version from then on. Answers the models, each with the chat name the
+    /// gateway minted for it, the provider's exact id and a label. The orchestrator keeps the three as they come and
+    /// never reads the provider's id out of the name.
     ///
     /// # Errors
     /// [`ModelKeyGatewayError::Check`] with the class, or `Unavailable`.
@@ -422,9 +426,9 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
         vault_id: &str,
         provider: &ProviderId,
         version: u64,
-    ) -> impl Future<Output = Result<Vec<String>, ModelKeyGatewayError>> + Send;
+    ) -> impl Future<Output = Result<Vec<OwnModel>, ModelKeyGatewayError>> + Send;
 
-    /// Drops what the gateway holds of the key: its cache and the provider's `own/` models of the owner.
+    /// Drops what the gateway holds of the key: its cache and the provider's `own.` models of the owner.
     ///
     /// # Errors
     /// [`ModelKeyGatewayError::Unavailable`].
@@ -434,7 +438,7 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
         provider: &ProviderId,
     ) -> impl Future<Output = Result<(), ModelKeyGatewayError>> + Send;
 
-    /// The tokens the gateway **served on the person's key** in `month`, per `own/` model id: its own meter, the one
+    /// The tokens the gateway **served on the person's key** in `month`, per `own.` model name: its own meter, the one
     /// fact that may price tokens at zero. An agent's own usage events say nothing here.
     ///
     /// # Errors

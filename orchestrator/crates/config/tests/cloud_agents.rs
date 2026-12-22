@@ -185,6 +185,11 @@ fn each_mistake_is_named_by_its_key() {
             "leave it out",
         ),
         (
+            with(JWT_SUB, &GOOD.replace("id: m1", "id: own.openai.gpt-5")),
+            "cloudAgents.models[0].id",
+            "own.",
+        ),
+        (
             with(JWT_SUB, &GOOD.replace("id: m1", "id: M1")),
             "cloudAgents.models[0].id",
             "a-z",

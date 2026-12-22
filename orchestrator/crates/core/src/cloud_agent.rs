@@ -411,7 +411,7 @@ pub enum FormRule {
     Format,
     /// Names something another item of the form already names: a skill's name.
     Duplicate,
-    /// Names an `own/` model of a key the person has not set, or whose key does not list that model (a
+    /// Names an `own.` model of a key the person has not set, or whose key does not list that model (a
     /// person's own model key). The key is the person's alone: another person's model is the same answer.
     OwnKeyMissing,
 }

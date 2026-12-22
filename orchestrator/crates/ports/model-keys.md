@@ -10,6 +10,6 @@ Three ports, one per kind of work. The service that uses them is [`ModelKeyServi
 
 The in-memory adapters (`memory::MemoryModelKeyStore`, `memory::MemoryModelKeys`) are the fakes for tests above the ports. `MemoryModelKeys` is the vault and the gateway over one state.
 
-It also plays the gateway's duties. A call on an `own/` model uses the key of the run's person and no one else's. Another person gets `model_not_found`, and nothing falls back to a platform model. The call also stops before the day passes the cap. These duties are a specification. They show the orchestrator's side of the contract and prove nothing about the production gateway.
+It also plays the gateway's duties. A call on an `own.` model uses the key of the run's person and no one else's. Another person gets `model_not_found`, and nothing falls back to a platform model. The call also stops before the day passes the cap. These duties are a specification. They show the orchestrator's side of the contract and prove nothing about the production gateway.
 
 The store's conformance cases are `testkit::model_keys`. The macro `model_key_store_conformance!` runs them.
