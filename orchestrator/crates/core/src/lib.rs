@@ -167,9 +167,9 @@ pub use locale::{
     LOCALE_EXTENSION, LocaleError, LocaleHint, LocaleListing, LocaleOffer, MAX_LOCALE_LEN,
 };
 pub use memory::{
-    ForgetInput, Grant, InvalidSettings, MAX_NOTE_BYTES, MAX_NOTES, MAX_QUERY_BYTES,
-    MAX_READ_NOTES, Memory, MemoryError, MemorySettings, MemoryTool, Note, ReadInput, ReadResult,
-    Refusal, SaveInput, ThreadSwitch, check_call, listed,
+    ForgetInput, Grant, InvalidSettings, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES,
+    MAX_QUERY_BYTES, MAX_READ_NOTES, Memory, MemoryError, MemorySettings, MemoryTool, Note,
+    ReadInput, ReadResult, Refusal, SaveInput, ThreadSwitch, check_call, listed,
 };
 pub use mention::{MAX_MENTION_LABEL_UNITS, MAX_MENTIONS, Mention, utf16_len};
 pub use mission::{
