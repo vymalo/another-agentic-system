@@ -256,10 +256,26 @@ impl ModelKeyView {
     }
 }
 
+/// When a payment was last tried, and the newest debt line it saw.
+type Tried = (Timestamp, Option<u64>);
+
 /// The service behind the four procedures. Cheap to clone.
 #[derive(Clone)]
 pub struct ModelKeyService {
     inner: Arc<dyn Erased>,
+    /// the people whose list work runs now: one task each at a time (a list that finds one running asks nothing)
+    running: Arc<orch_cell::Cell<BTreeSet<UserId>>>,
+}
+
+/// Takes a person off the running set when the list work ends, however it ends.
+struct Running(Arc<orch_cell::Cell<BTreeSet<UserId>>>, UserId);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.with(|set| {
+            set.remove(&self.1);
+        });
+    }
 }
 
 impl fmt::Debug for ModelKeyService {
@@ -329,7 +345,7 @@ struct Service<S, V, G> {
     settings: ModelKeySettings,
     /// when a list last tried to pay the debt of a person's provider (this process): an unpaid debt is not tried on
     /// every list
-    tried: orch_cell::Cell<std::collections::BTreeMap<(UserId, ProviderId), Timestamp>>,
+    tried: orch_cell::Cell<std::collections::BTreeMap<(UserId, ProviderId), Tried>>,
 }
 
 impl ModelKeyService {
@@ -348,6 +364,7 @@ impl ModelKeyService {
                 settings,
                 tried: orch_cell::Cell::new(std::collections::BTreeMap::new()),
             }),
+            running: Arc::new(orch_cell::Cell::new(BTreeSet::new())),
         }
     }
 
@@ -385,7 +402,25 @@ impl ModelKeyService {
     /// A `ready` row the gateway no longer lists (it lost it) is checked once more, with the version the row holds.
     /// A check that fails leaves the row as it is.
     pub async fn sync_status(&self, owner: &UserId, at: Timestamp, entropy: [u8; 16]) {
-        self.inner.sync_status(owner, at, entropy).await;
+        // One task per person at a time: a list that finds the person's work running asks the vault and the gateway nothing.
+        // The work is its own task: it keeps the person's lease until it ends, so the list may stop waiting without a
+        // call it began landing after another change took the lock. A process that stops drops it, and the lease (60 s)
+        // ends by itself; every call is cut at the vault's and the gateway's own timeouts, so none outlives it.
+        let taken = self.running.with(|set| set.insert(owner.clone()));
+        if !taken {
+            return;
+        }
+        let guard = Running(self.running.clone(), owner.clone());
+        let (inner, owner) = (self.inner.clone(), owner.clone());
+        let work = tokio::spawn(async move {
+            let _guard = guard;
+            inner.sync_status(&owner, at, entropy).await;
+        });
+        if tokio::time::timeout(SYNC_BUDGET, work).await.is_err() {
+            tracing::warn!(
+                "a list of model keys answers before the vault and the gateway are done"
+            );
+        }
     }
 
     /// Deletes `who`'s key of `provider`: the vault, the gateway and the row. Deleting a key that is not
@@ -543,8 +578,9 @@ fn gateway_error(error: ModelKeyGatewayError) -> AppError {
     }
 }
 
-/// The most versions a set or a payment destroys looking for strays. A bound above it leaves the debt.
-const MAX_VERSIONS: u64 = 32;
+/// How many versions below the newest one a destroy names: the vault keeps ten by default, so the request stays small
+/// however many keys a person replaced.
+const DESTROY_WINDOW: u64 = 64;
 
 /// How long a list leaves an unpaid debt alone after a try: judged when a list comes in, with no timer.
 const PAY_AGAIN_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(10);
@@ -656,7 +692,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
     /// is only forgotten), and the versions above the row's that nothing names are destroyed. There is no way to ask the
     /// vault which versions it holds, so the search is bounded by what the trail knows: every write follows an `offered`
     /// line, so the vault holds at most as many versions above the row's as offers were made since the row was set. A bound
-    /// above [`MAX_VERSIONS`] is not searched to its end, and the debt stays. With no row: the vault path goes and the
+    /// above [`DESTROY_WINDOW`] is not searched to its end, and the debt stays. With no row: the vault path goes and the
     /// gateway forgets.
     async fn pay(
         &self,
@@ -689,30 +725,33 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
                 if !served {
                     return false;
                 }
+                let since = row
+                    .set_at
+                    .checked_sub(jiff::SignedDuration::from_mins(1))
+                    .unwrap_or(row.set_at);
                 let offers = events
                     .iter()
                     .filter(|e| {
                         e.kind == ModelKeyEventKind::Offered
                             && &e.provider == provider
-                            && e.at >= row.set_at
+                            && e.at >= since
                     })
                     .count() as u64;
                 // an offer writes at most one version, and the one that made the row is among them
-                let top = row.version.saturating_add(offers);
-                let limit = row.version.saturating_add(MAX_VERSIONS);
-                for stray in row.version + 1..=top.min(limit) {
-                    if !self.lease_ok(lock)
-                        || self
-                            .vault
-                            .destroy(&vault_id, provider, stray)
-                            .await
-                            .is_err()
-                    {
-                        return false;
-                    }
-                }
-                // a bound past the limit was not searched to its end
-                top <= limit
+                let top = row.version.saturating_add(offers.saturating_sub(1));
+                // One call names the versions of the window below `top`, the row's left out: the request stays small however
+                // many keys were replaced, and what is older was destroyed by the change that made the row, or the vault's
+                // `max_versions` reaped it. More offers than the window leave the debt.
+                let lowest = top.saturating_sub(DESTROY_WINDOW - 1).max(1);
+                let others: Vec<u64> = (lowest..=top).filter(|v| *v != row.version).collect();
+                offers <= DESTROY_WINDOW
+                    && (others.is_empty()
+                        || (self.lease_ok(lock)
+                            && self
+                                .vault
+                                .destroy(&vault_id, provider, &others)
+                                .await
+                                .is_ok()))
             }
             None => {
                 self.lease_ok(lock)
@@ -764,21 +803,25 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         }
     }
 
-    /// Destroys a version that this change wrote and that will not be served: tried [`DESTROY_ATTEMPTS`] times. `false` when one still cannot be destroyed: an error in the log (without the key), and the
+    /// Destroys `versions` in one call: tried [`DESTROY_ATTEMPTS`] times, each only while the lease is the caller's. `false` when one still cannot be destroyed: an error in the log (without the key), and the
     /// debt stays on the trail, where the person's next list or set pays it.
     async fn drop_version(
         &self,
-        _lock: &S::Lock,
+        lock: &S::Lock,
         vault_id: &str,
         provider: &ProviderId,
-        version: u64,
+        versions: &[u64],
     ) -> bool {
-        // The version is this change's own (the vault counts upward, so no other change holds or names it): it may go
-        // whatever the lease says. A payment, which destroys versions it did not write, checks the lease before each.
+        // Each try starts only while the lease is the caller's: the vault numbers a new key from 1 after a delete, so a
+        // retry that came after another change took the lock could destroy that change's key. A change that stops for
+        // its lease leaves its debt line, and the next list pays it.
         for attempt in 0..DESTROY_ATTEMPTS {
+            if !self.lease_ok(lock) {
+                return false;
+            }
             if self
                 .vault
-                .destroy(vault_id, provider, version)
+                .destroy(vault_id, provider, versions)
                 .await
                 .is_ok()
             {
@@ -788,7 +831,6 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             tokio::time::sleep(Duration::from_millis(50 * u64::from(attempt + 1))).await;
         }
         tracing::error!(
-            version,
             provider = provider.as_str(),
             "a version of a model key could not be destroyed and is left for the cleanup"
         );
@@ -924,6 +966,8 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
                     && self.vault.delete(&vault_id, &provider).await.is_ok()
                 {
                     self.clear(&lock, owner, &[own]).await;
+                } else if !self.lease_ok(&lock) {
+                    let _ = self.owe(owner, &provider, at).await;
                 }
                 return Err(vault_error(error));
             }
@@ -933,8 +977,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         // leave the gateway on a version this change then destroys. Nothing was asked of the gateway yet, so the version
         // goes and the lines this change wrote are cleared (only while the lease allows it).
         if !self.lease_ok(&lock) {
-            self.drop_version(&lock, &vault_id, &provider, version)
-                .await;
+            let _ = self.owe(owner, &provider, at).await;
             return Err(ModelKeyRefusal::Busy.into());
         }
         // the cap the person set stays with the key: the check carries it, so the gateway never holds it uncapped
@@ -948,7 +991,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             Err(error) => {
                 // the key did not pass: the version goes, and an earlier key keeps serving
                 let mut whole = self
-                    .drop_version(&lock, &vault_id, &provider, version)
+                    .drop_version(&lock, &vault_id, &provider, &[version])
                     .await;
                 // A check that did not answer, or answered `unreachable` (the gateway could not reach the provider after it
                 // had stored the version), may have been stored by the gateway all the same. The vault version it would
@@ -984,7 +1027,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         // after the lease ran out wins, and nothing here overwrites it
         if let Err(error) = self.store.put_held(&lock, owner, &row).await {
             let dropped = self
-                .drop_version(&lock, &vault_id, &provider, version)
+                .drop_version(&lock, &vault_id, &provider, &[version])
                 .await;
             if matches!(error, ModelKeyStoreError::LeaseLost) {
                 // The lease ended during the check, and the gateway may hold the version that was just destroyed. The
@@ -1001,31 +1044,16 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             }
             return Err(store_error(error));
         }
-        let mut whole = true;
-        if let Some(old) = &previous
-            && old.version != version
-        {
-            whole &= self
-                .drop_version(&lock, &vault_id, &provider, old.version)
-                .await;
-        }
-        // Versions between the earlier one and this one that no row names were written by a call whose answer was lost:
-        // they are destroyed now, counting down from the new version and never touching the one in use (a version already
-        // gone is a success). More than [`MAX_VERSIONS`] of them are not all searched, and the debts stay.
-        let first_stray = previous.as_ref().map_or(1, |old| old.version + 1);
-        let lowest = first_stray.max(version.saturating_sub(MAX_VERSIONS));
-        for stray in lowest..version {
-            if !self.lease_ok(&lock) {
-                whole = false;
-                break;
-            }
-            whole &= self
-                .vault
-                .destroy(&vault_id, &provider, stray)
-                .await
-                .is_ok();
-        }
-        whole &= lowest == first_stray;
+        // Every version but the new one, in one call: the old key, and what a write whose answer was lost left. The window
+        // keeps the request small; what is older was destroyed by the change that made the earlier row.
+        let lowest = version.saturating_sub(DESTROY_WINDOW).max(1);
+        let others: Vec<u64> = (lowest..version).collect();
+        let first_stray = previous.as_ref().map_or(1, |old| old.version);
+        let whole = lowest <= first_stray
+            && (others.is_empty()
+                || self
+                    .drop_version(&lock, &vault_id, &provider, &others)
+                    .await);
         if whole {
             // vault, gateway and row agree: this change's line is paid, and so are the ones that were there when it began
             let mut paid = inherited;
@@ -1121,28 +1149,24 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             .vault_id(owner, &candidate_of(entropy))
             .await
             .map_err(store_error)?;
-        self.vault
-            .delete(&vault_id, &provider)
-            .await
-            .map_err(vault_error)?;
+        let own = self.owe(owner, &provider, at).await?;
         if had.is_some() {
             self.store
                 .delete_held(&lock, owner, &provider)
                 .await
                 .map_err(store_error)?;
-        }
-        // the gateway forgets in every case: its cache ends within a minute on its own, and this ends it now. A forget
-        // that is lost, or that the lease does not allow, is a debt: the person's next list tells the gateway again.
-        if self.lease_ok(&lock) && self.gateway.forget(owner, &provider).await.is_ok() {
-            // the vault path is gone and the gateway forgot: what was owed on this provider is paid
-            self.clear(&lock, owner, &inherited).await;
-        } else {
-            tracing::warn!("the gateway was not told to forget a deleted model key");
-            let _ = self.owe(owner, &provider, at).await;
-        }
-        if had.is_some() {
             self.event(owner, &provider, ModelKeyEventKind::Deleted, at)
                 .await;
+        }
+        let gone = self.vault.delete(&vault_id, &provider).await;
+        let forgot = self.lease_ok(&lock) && self.gateway.forget(owner, &provider).await.is_ok();
+        gone.map_err(vault_error)?;
+        if forgot {
+            let mut paid = inherited;
+            paid.push(own);
+            self.clear(&lock, owner, &paid).await;
+        } else {
+            tracing::warn!("the gateway was not told to forget a deleted model key");
         }
         Ok(())
     }
@@ -1229,17 +1253,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
     }
 
     async fn sync_status(&self, owner: &UserId, at: Timestamp, entropy: [u8; 16]) {
-        // The list answers from the rows within a few seconds, whatever the vault, the gateway or a debt does: what is not
-        // finished in the budget is left for the next list. Everything this does is safe to cut off, since a debt is
-        // cleared only after it is paid.
-        if tokio::time::timeout(SYNC_BUDGET, self.sync_body(owner, at, entropy))
-            .await
-            .is_err()
-        {
-            tracing::warn!(
-                "a list of model keys left the vault and the gateway unfinished: its budget is over"
-            );
-        }
+        self.sync_body(owner, at, entropy).await;
     }
 
     async fn sync_body(&self, owner: &UserId, at: Timestamp, entropy: [u8; 16]) {
@@ -1272,14 +1286,16 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         for (provider, ids) in &by_provider {
             let key = (owner.clone(), provider.clone());
             let last = self.tried.with(|tried| tried.get(&key).copied());
-            if last.is_some_and(|last| at.duration_since(last) < PAY_AGAIN_AFTER) {
+            if last.is_some_and(|(last, newest)| {
+                at.duration_since(last) < PAY_AGAIN_AFTER && newest == ids.iter().max().copied()
+            }) {
                 continue;
             }
             if !self.lease_ok(&lock) {
                 return;
             }
             self.tried.with(|tried| {
-                tried.insert(key.clone(), at);
+                tried.insert(key.clone(), (at, ids.iter().max().copied()));
             });
             let row = rows.iter().find(|row| &row.provider == provider);
             if self

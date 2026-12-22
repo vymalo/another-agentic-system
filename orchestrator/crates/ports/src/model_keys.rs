@@ -482,7 +482,7 @@ pub trait ModelKeyVault: Send + Sync + 'static {
         &self,
         vault_id: &str,
         provider: &ProviderId,
-        version: u64,
+        versions: &[u64],
     ) -> impl Future<Output = Result<(), ModelKeyVaultError>> + Send;
 
     /// Deletes every version and the metadata of the key. Idempotent.

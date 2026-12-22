@@ -546,6 +546,10 @@ struct VaultState {
     on_check: Hook,
     chaos: Chaos,
     steps: u64,
+    /// moves with every store and forget of a person: a check that read before one stores nothing, as the gateway's epoch
+    moved: u64,
+    /// the most versions one destroy named
+    largest_destroy: usize,
     vault_down: bool,
     gateway_down: bool,
     /// `destroy` fails this many more times
@@ -619,6 +623,11 @@ impl MemoryModelKeys {
         self.state.with(|s| {
             s.models.insert(id, models);
         });
+    }
+
+    /// The most versions one destroy named so far: the request stays as small as the window of the service allows.
+    pub fn largest_destroy(&self) -> usize {
+        self.state.with(|s| s.largest_destroy)
     }
 
     /// `hook` runs at the start of **every** call of the vault and the gateway (`vault.write`, `gateway.check`, and so on,
@@ -894,8 +903,12 @@ impl ModelKeyVault for MemoryModelKeys {
         &self,
         vault_id: &str,
         provider: &ProviderId,
-        version: u64,
+        gone: &[u64],
     ) -> Result<(), ModelKeyVaultError> {
+        // KV v2 answers 400 to a destroy that names no version
+        if gone.is_empty() {
+            return Err(ModelKeyVaultError::Refused);
+        }
         let fault = self.chaos("vault.destroy").await;
         if fault == Fault::Fail {
             return Err(ModelKeyVaultError::Unavailable);
@@ -905,8 +918,9 @@ impl ModelKeyVault for MemoryModelKeys {
                 s.destroy_fails = s.destroy_fails.saturating_sub(1);
                 return Err(ModelKeyVaultError::Unavailable);
             }
+            s.largest_destroy = s.largest_destroy.max(gone.len());
             if let Some(versions) = s.versions.get_mut(&(vault_id.to_owned(), provider.clone())) {
-                versions.remove(&version);
+                versions.retain(|v, _| !gone.contains(v));
             }
             s.versions.retain(|_, v| !v.is_empty());
             Ok(())
@@ -931,6 +945,7 @@ impl ModelKeyVault for MemoryModelKeys {
                 return Err(ModelKeyVaultError::Unavailable);
             }
             s.versions.remove(&(vault_id.to_owned(), provider.clone()));
+            s.counters.remove(&(vault_id.to_owned(), provider.clone()));
             Ok(())
         });
         if fault == Fault::LoseAnswer && out.is_ok() {
@@ -973,6 +988,14 @@ impl ModelKeyGateway for MemoryModelKeys {
         version: u64,
         daily_cap_tokens: Option<u64>,
     ) -> Result<Vec<OwnModel>, ModelKeyGatewayError> {
+        // the gateway reads the vault first and stores last: what happens meanwhile happens between the two
+        let moved = self.state.with(|s| s.moved);
+        let read = self.state.with(|s| {
+            s.versions
+                .get(&(vault_id.to_owned(), provider.clone()))
+                .and_then(|versions| versions.get(&version))
+                .cloned()
+        });
         let fault = self.chaos("gateway.check").await;
         if fault == Fault::Fail {
             return Err(ModelKeyGatewayError::Unavailable);
@@ -987,10 +1010,8 @@ impl ModelKeyGateway for MemoryModelKeys {
             if let Some(failure) = s.fail_check {
                 return Err(ModelKeyGatewayError::Check(failure));
             }
-            let key = s
-                .versions
-                .get(&(vault_id.to_owned(), provider.clone()))
-                .and_then(|versions| versions.get(&version))
+            let key = read
+                .as_ref()
                 .ok_or(ModelKeyGatewayError::Check(KeyCheckFailure::Auth))?;
             if !s.accepted.contains(key) {
                 return Err(ModelKeyGatewayError::Check(KeyCheckFailure::Auth));
@@ -1002,6 +1023,10 @@ impl ModelKeyGateway for MemoryModelKeys {
             {
                 return Err(ModelKeyGatewayError::Stale);
             }
+            if s.moved != moved {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.moved += 1;
             s.serving.insert(
                 (owner.clone(), provider.clone()),
                 (vault_id.to_owned(), version),
@@ -1037,6 +1062,7 @@ impl ModelKeyGateway for MemoryModelKeys {
             return Err(ModelKeyGatewayError::Unavailable);
         }
         let out = self.state.with(|s| {
+            s.moved += 1;
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
             }

@@ -2927,9 +2927,9 @@ impl Checker<'_> {
         if section
             .vault
             .timeout_secs
-            .is_some_and(|n| !(1..=60).contains(&n))
+            .is_some_and(|n| !(1..=10).contains(&n))
         {
-            self.invalid("ownKeys.vault.timeoutSecs", "1 to 60");
+            self.invalid("ownKeys.vault.timeoutSecs", "1 to 10");
         }
     }
 

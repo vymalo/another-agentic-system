@@ -11,7 +11,7 @@ No key is in this file. The orchestrator writes a person's key to the vault and 
 | `vault.caFile` | a file of PEM certificates the vault's certificate is checked against, besides the system's roots. Read at start |
 | `vault.mount`, `vault.pathPrefix` | the KV v2 mount (default `secret`) and the path under it (default `people`) |
 | `vault.kubernetesMount`, `vault.authRole` | the Kubernetes auth method's mount (default `kubernetes`) and the role the pod logs in as. The role may write and delete, and may not read or list |
-| `vault.serviceAccountTokenFile`, `vault.timeoutSecs` | the token file read at each login, and the seconds a request may take (default 10) |
+| `vault.serviceAccountTokenFile`, `vault.timeoutSecs` | the token file read at each login, and the seconds a request may take (1 to 10, default 10). The limit keeps one call of a list shorter than the lease it holds |
 | `gateway.url` | the gateway's internal listener, an `http` or `https` URL with a host and no user name, password, query or fragment. It follows the rule of the connection of a model call: the internal API carries no key, every call is signed, and the network policy limits the port |
 | `gateway.audience` | **required.** The name every signed call is bound to. It must equal the gateway's own `identity.signedAgents.audience`: the gateway refuses a call that names another, and the address does not say it |
 | `gateway.caFile` | PEM certificates the gateway's certificate is checked against. Read at start |
