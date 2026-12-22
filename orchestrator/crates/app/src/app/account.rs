@@ -9,9 +9,9 @@
 //! |---|---|---|
 //! | 0 | the permission, the account, the confirmation, whether a job works | nothing is touched before the person has been told no |
 //! | 1 | the person's cloud agents: deleted at the platform, then here (ADR 0131) | the same; first, so that a platform that fails stops the erase before anything is gone |
-//! | 1 | the GitHub link: revoked at GitHub, then removed | what lives elsewhere goes first, so no credential is left that nobody can name (ADR 0064) |
-//! | 2 | the person's own MCP servers: revoked at the broker, then deleted | the same (ADR 0046) |
-//! | 3 | the person's schedules: deleted at the agent that keeps them, then here | nothing fires into a thread that is about to go (ADR 0074) |
+//! | 2 | the GitHub link: revoked at GitHub, then removed | what lives elsewhere goes first, so no credential is left that nobody can name (ADR 0064) |
+//! | 3a | the person's own MCP servers: revoked at the broker, then deleted | the same (ADR 0046) |
+//! | 3b | the person's schedules: deleted at the agent that keeps them, then here | nothing fires into a thread that is about to go (ADR 0074) |
 //! | 4 | every thread, in **batches** of one transaction each, a thread with its edits and children in one batch, then its files | ADR 0043's erase |
 //! | 5 | the person's files of the account, prompts and their shares, memory notes and grants, team presets, devices and settings | rows keyed by the person |
 //! | 6 | the counts of the usage ledger: owner replaced by a pseudonym, `keep_until` set | the only thing kept (decision 4) |
@@ -540,7 +540,7 @@ impl<P: Ports> App<P> {
         Err(AppError::Contended)
     }
 
-    /// Step 1: the links. GitHub's grant is revoked at GitHub and then removed (ADR 0064); a provider that
+    /// Step 2: the links. GitHub's grant is revoked at GitHub and then removed (ADR 0064); a provider that
     /// cannot be reached stops the erase (503), so a grant is never left that nobody can name. A
     /// deployment that links nothing has none to revoke. Returns how many links there were.
     async fn erase_links(&self, owner: &UserId) -> Result<u64, AppError> {
@@ -566,7 +566,7 @@ impl<P: Ports> App<P> {
         Ok(found)
     }
 
-    /// Step 2: the person's own MCP servers, each revoked at the broker and then deleted (ADR 0046).
+    /// Step 3a: the person's own MCP servers, each revoked at the broker and then deleted (ADR 0046).
     async fn erase_servers(&self, who: &impl Requester) -> Result<u64, AppError> {
         let servers = match self.list_own_tool_servers(who).await? {
             OwnServers::Listed(servers) => servers,
@@ -600,7 +600,7 @@ impl<P: Ports> App<P> {
         Ok(found)
     }
 
-    /// Step 3: the person's schedules, deleted at the agent that keeps them and then here.
+    /// Step 3b: the person's schedules, deleted at the agent that keeps them and then here.
     async fn erase_schedules(&self, who: &impl Requester) -> Result<u64, AppError> {
         let owner = who.user();
         let schedules = match self.ports.store().list_schedules(owner, None).await {
