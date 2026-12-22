@@ -15,8 +15,9 @@ tracing.workspace = true
 
 [dev-dependencies]
 ring = "0.17.14"
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 tower.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

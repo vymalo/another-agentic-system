@@ -162,7 +162,9 @@ pub async fn require_agent_signature(
         Plan::Stream(_) | Plan::Message(_) => return refuse(Reason::UnsupportedMediaType),
     };
     if identity.kind != AGENT_KIND {
-        return refuse(Reason::Revoked);
+        // Not a `Reason` of the verifier: the signature is good and nothing is revoked. The caller gets the same bare 401.
+        tracing::info!(reason = "wrong_kind", kind = %identity.kind, "an agent's call was refused");
+        return StatusCode::UNAUTHORIZED.into_response();
     }
     let mut request = Request::from_parts(parts, Body::from(bytes));
     request.extensions_mut().insert(VerifiedAgent {
