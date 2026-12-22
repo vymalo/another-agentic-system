@@ -1871,7 +1871,8 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     outcome.map_err(Into::into)
 }
 
-#[cfg(test)]
+// They configure a roles claim, which only a build that verifies tokens accepts.
+#[cfg(all(test, feature = "auth-jwt"))]
 mod role_tests;
 
 #[cfg(test)]
