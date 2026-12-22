@@ -914,10 +914,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // An agent that runs on an own model key runs for its owner's threads alone, and only while the owner's key is
         // there. This is checked for every row that goes to an agent, whatever put it there: a message queued before the
         // key was deleted, an approval, a card action, a helper session. A Kombi thread has no route, so the wake below
-        // never asks. A stop and a follow go to a task that already runs and send nothing new.
+        // never asks. A stop, a follow and the close of a helper session go to a task that already runs and send nothing new.
         if !matches!(
             row.payload,
-            OutboxPayload::Cancel { .. } | OutboxPayload::Observe { .. }
+            OutboxPayload::Cancel { .. }
+                | OutboxPayload::Observe { .. }
+                | OutboxPayload::SessionClose { .. }
         ) {
             match self
                 .app

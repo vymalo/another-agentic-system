@@ -3064,7 +3064,12 @@ check "own keys on: the section is the value as given, and holds no secret" cfg_
 check "own keys on: it does not need cloudAgents, and every secret key of the configuration is still a reference" sh -c "! grep -Eq '^cloudAgents:' '$cfg' && test -z \"\$(plain_secret_in_config)\""
 refused_says "orchestrator.ownKeys.allowInsecure is not allowed" "an insecure own-keys address" -f "$ok_values" --set orchestrator.ownKeys.allowInsecure=true
 refused_says "orchestrator.ownKeys.vault.address must be an https:// URL" "an own-keys vault over http" -f "$ok_values" --set orchestrator.ownKeys.vault.address=http://bao.example:8200
-renders -f "$ok_values" --set orchestrator.ownKeys.gateway.url=http://gateway.example:8443 && echo "ok   own keys: the gateway's internal API follows the model connection's rule, http or https (no key crosses it)" || { echo "FAIL own keys: an http gateway address"; fail=1; }
+if renders -f "$ok_values" --set orchestrator.ownKeys.gateway.url=http://gateway.example:8443; then
+  echo "ok   own keys: the gateway's internal API follows the model connection's rule, http or https (no key crosses it)"
+else
+  echo "FAIL own keys: an http gateway address"
+  fail=1
+fi
 refused_says "orchestrator.ownKeys.gateway.url must be an http:// or https:// URL" "an own-keys gateway address that is neither" -f "$ok_values" --set orchestrator.ownKeys.gateway.url=ftp://gateway.example
 # a private CA for the vault and the gateway: mounted from provisioner.caBundles, with the provisioner off
 ca_values="$chart/tests/own-keys-ca.values.yaml"

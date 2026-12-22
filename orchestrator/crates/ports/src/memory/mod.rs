@@ -55,7 +55,7 @@ pub use fixtures::{FixedClock, SeqIds, sample_releases};
 pub use github_apps::{MemoryGithubApps, MemoryGithubLedger};
 pub use links::MemoryAccountLinks;
 pub use model::{ModelStep, ScriptedModel};
-pub use model_keys::{MemoryModelKeyStore, MemoryModelKeys, OwnCallRefusal};
+pub use model_keys::{ChaosHook, Fault, MemoryModelKeyStore, MemoryModelKeys, OwnCallRefusal};
 pub use notifications::{MemoryNotificationStore, MemoryPushSender};
 pub use pending::MemoryPendingAuthorizations;
 pub use person_files::MemoryPersonFiles;

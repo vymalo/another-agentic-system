@@ -2233,4 +2233,101 @@ mod own_model {
         );
         run.shutdown().await;
     }
+
+    /// A row of the person's own that is not a message either: the answer to a tool call the agent holds (an approval),
+    /// the person's action on a card. Each is sent to the agent, so each is refused plainly once the key is gone. Closing a
+    /// helper session is a stop, and is not refused.
+    #[tokio::test]
+    async fn an_approval_and_a_card_action_are_refused_once_the_key_is_gone_and_a_close_is_not() {
+        use orch_core::{ToolApprovalDecision, UiActionData, UiVersion};
+        use orch_ports::{NewOutbox, OutboxId, OutboxPayload};
+        for kind in ["approval", "action", "close"] {
+            let w = World::new();
+            let app = app_with_bobs_kombi(&w).await;
+            let thread = app
+                .create_thread(
+                    &bob(),
+                    NewThread {
+                        title: None,
+                        target: target(KOMBI),
+                        text: "hello".to_owned(),
+                    },
+                )
+                .await
+                .unwrap()
+                .id;
+            // the first message is not what this is about
+            w.store
+                .skip_unsent_delegates(thread, SystemClock.now())
+                .await
+                .unwrap();
+            app.delete_my_model_key(&Principal::of(bob()), "openai")
+                .await
+                .unwrap();
+            let payload = match kind {
+                "approval" => OutboxPayload::Approval {
+                    call_id: "call-1".to_owned(),
+                    decision: ToolApprovalDecision::Allow,
+                    release: None,
+                    tier: None,
+                    tier_cap: None,
+                },
+                "action" => OutboxPayload::Action {
+                    action: UiActionData {
+                        surface_id: "s".to_owned(),
+                        name: "go".to_owned(),
+                        source_component_id: "c".to_owned(),
+                        context: serde_json::Map::new(),
+                        version: UiVersion::V1_0,
+                        run_id: None,
+                        tier: None,
+                        tier_cap: None,
+                    },
+                    at: SystemClock.now(),
+                    release: None,
+                    ui_catalog: None,
+                    tier: None,
+                    tier_cap: None,
+                },
+                _ => OutboxPayload::SessionClose { cancel: false },
+            };
+            let row = OutboxId(uuid::Uuid::now_v7());
+            w.store
+                .enqueue_outbox(
+                    thread,
+                    vec![NewOutbox { id: row, payload }],
+                    SystemClock.now(),
+                )
+                .await
+                .unwrap();
+            let run = spawn_dispatcher(&app, fast(), "d1");
+            // a row that is refused ends; a close of a thread with no helper may never end, and is given a moment
+            let mut ended = None;
+            for _ in 0..40 {
+                let item = w.store.get_outbox(row).await.unwrap().unwrap();
+                if !item.status.is_open() {
+                    ended = Some(item.status);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let refused = events(&app, &bob(), thread).await.iter().any(
+                |e| matches!(&e.body, EventBody::Error(d) if d.message.contains("own model key")),
+            );
+            assert!(
+                sends_to(&w, KOMBI).is_empty(),
+                "{kind}: the Kombi was sent nothing"
+            );
+            if kind == "close" {
+                assert!(
+                    !refused,
+                    "{kind}: a stop is not refused for the key: {:?}",
+                    ended
+                );
+            } else {
+                assert!(refused, "{kind}: refused plainly: {:?}", ended);
+            }
+            run.shutdown().await;
+        }
+    }
 }

@@ -13,7 +13,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use orch_core::{ModelKeyState, ProviderId, UserId};
 use orch_ports::{
-    ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError,
+    Debt, ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError,
 };
 
 use crate::error::{DbFailure, SqlError};
@@ -469,17 +469,80 @@ impl ModelKeyStore for PgModelKeys {
         Ok(())
     }
 
-    async fn clear_cleanup(
+    async fn owe_debt(
         &self,
         owner: &UserId,
         provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<u64, ModelKeyStoreError> {
+        let rows: Vec<(i64,)> = query_as(
+            "INSERT INTO model_key_events (owner, provider, kind, at) VALUES ($1, $2, 'cleanup_failed', $3) RETURNING id",
+        )
+        .bind(owner.as_str())
+        .bind(provider.as_str())
+        .bind(crate::codec::to_db(at))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        rows.into_iter()
+            .next()
+            .and_then(|(id,)| u64::try_from(id).ok())
+            .ok_or_else(|| ModelKeyStoreError::internal("a debt's id does not read back"))
+    }
+
+    async fn debts(&self, owner: &UserId) -> Result<Vec<Debt>, ModelKeyStoreError> {
+        let rows: Vec<(i64, String)> = query_as(
+            "SELECT id, provider FROM model_key_events WHERE owner = $1 AND kind = 'cleanup_failed' ORDER BY id",
+        )
+        .bind(owner.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        rows.into_iter()
+            .map(|(id, provider)| {
+                Ok(Debt {
+                    id: u64::try_from(id).map_err(|_| undecodable())?,
+                    provider: ProviderId::parse(&provider).map_err(|_| undecodable())?,
+                })
+            })
+            .collect()
+    }
+
+    async fn clear_debts(&self, owner: &UserId, ids: &[u64]) -> Result<(), ModelKeyStoreError> {
+        for id in ids.iter().filter_map(|id| i64::try_from(*id).ok()) {
+            query("DELETE FROM model_key_events WHERE owner = $1 AND id = $2 AND kind = 'cleanup_failed'")
+                .bind(owner.as_str())
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
+    async fn clear_debts_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        ids: &[u64],
     ) -> Result<(), ModelKeyStoreError> {
-        query("DELETE FROM model_key_events WHERE owner = $1 AND provider = $2 AND kind = 'cleanup_failed'")
+        // each clear names the lease, in the statement that clears: a change that outlived its lease clears nothing
+        for id in ids.iter().filter_map(|id| i64::try_from(*id).ok()) {
+            let done = query(format!(
+                "DELETE FROM model_key_events WHERE owner = $1 AND id = $2 AND kind = 'cleanup_failed' AND {}",
+                held(3)
+            ))
             .bind(owner.as_str())
-            .bind(provider.as_str())
+            .bind(id)
+            .bind(lock.token.as_str())
             .execute(&self.pool)
             .await
             .map_err(db_err)?;
+            self.applied(lock, owner, done.rows_affected()).await?;
+        }
+        if ids.is_empty() {
+            self.applied(lock, owner, 0).await?;
+        }
         Ok(())
     }
 

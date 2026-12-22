@@ -1847,7 +1847,7 @@ macro_rules! model_key_store_conformance {
             an_erase_removes_the_owners_rows_and_trail_alone
             a_vault_id_is_made_once_and_is_the_owners_alone
             an_erase_forgets_the_vault_id the_lock_is_one_at_a_time_per_person
-            settling_a_clean_up_removes_its_lines_and_no_other);
+            a_debt_has_an_id_and_only_the_ids_named_are_cleared);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(

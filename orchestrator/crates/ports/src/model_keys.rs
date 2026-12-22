@@ -58,6 +58,15 @@ impl fmt::Debug for ModelKeyRow {
     }
 }
 
+/// A clean-up owed: a `cleanup_failed` line of the trail with an id of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Debt {
+    /// The line's id: stable, never reused for another line of the owner.
+    pub id: u64,
+    /// The provider the clean-up is owed on.
+    pub provider: ProviderId,
+}
+
 /// What happened to a key, for the trail the person sees beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ModelKeyEventKind {
@@ -173,7 +182,7 @@ impl Classify for ModelKeyStoreError {
 /// The rows of people's own model keys, and the trail of each. Every method names the owner.
 pub trait ModelKeyStore: Send + Sync + 'static {
     /// What holds the person's lock. Dropping it frees the lock.
-    type Lock: Send + 'static;
+    type Lock: Send + Sync + 'static;
 
     /// Takes the lock of `owner`, waiting at most `wait`: one set or delete of a person's keys at a time, across
     /// replicas where the store is shared.
@@ -360,17 +369,56 @@ pub trait ModelKeyStore: Send + Sync + 'static {
         event: &ModelKeyEvent,
     ) -> impl Future<Output = Result<(), ModelKeyStoreError>> + Send;
 
-    /// Settles the clean-up owed on `provider`: removes the owner's `cleanup_failed` lines of it, and nothing else of the
-    /// trail. A line of that kind is the debt itself, written before a change calls the vault and the gateway and removed
-    /// once both agree with the rows again, so a change that dies half-way leaves it. Removing none is a success.
+    /// Writes a debt: a `cleanup_failed` line of `provider` on the owner's trail, and answers its id. A change writes one
+    /// before it calls the vault and the gateway, so that a change that dies half-way leaves it. **Every line has an id
+    /// of its own**, and a change clears only the lines it wrote or has paid (see
+    /// [`clear_debts_held`](Self::clear_debts_held)).
     ///
     /// # Errors
     /// The store's failures.
-    fn clear_cleanup(
+    fn owe_debt(
         &self,
         owner: &UserId,
         provider: &ProviderId,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<u64, ModelKeyStoreError>> + Send;
+
+    /// The debts the owner has: each line's id and its provider, the oldest first.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn debts(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<Vec<Debt>, ModelKeyStoreError>> + Send;
+
+    /// Clears the debts with these `ids` (of the owner; an id that is not one, or not there, is nothing) and no other line
+    /// of the trail. Used by a caller that has no lease to name, for a store whose lock cannot end.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn clear_debts(
+        &self,
+        owner: &UserId,
+        ids: &[u64],
     ) -> impl Future<Output = Result<(), ModelKeyStoreError>> + Send;
+
+    /// [`clear_debts`](Self::clear_debts), applied only while the caller still holds `lock`, checked in the same
+    /// statement as the clear. A change that ran past its lease clears nothing, and the debts stay for whoever holds the
+    /// lock now.
+    ///
+    /// The default is for a store whose lock cannot end by itself.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::LeaseLost`] when the lease is gone, and the store's failures.
+    fn clear_debts_held(
+        &self,
+        _lock: &Self::Lock,
+        owner: &UserId,
+        ids: &[u64],
+    ) -> impl Future<Output = Result<(), ModelKeyStoreError>> + Send {
+        self.clear_debts(owner, ids)
+    }
 
     /// The owner's trail, the oldest first.
     ///
@@ -492,13 +540,19 @@ pub enum ModelKeyGatewayError {
     /// The gateway could not be reached.
     #[error("the model gateway is unavailable")]
     Unavailable,
+    /// The gateway holds a newer version of the key than the one asked for (`409 stale_version`): it refuses to go back.
+    /// A `forget` of the provider first, and the check again, puts it back.
+    #[error("the model gateway holds a newer version of the key")]
+    Stale,
 }
 
 impl Classify for ModelKeyGatewayError {
     fn class(&self) -> ErrorClass {
         match self {
             ModelKeyGatewayError::Check(_) => ErrorClass::Rejected,
-            ModelKeyGatewayError::Unavailable => ErrorClass::Transient,
+            ModelKeyGatewayError::Unavailable | ModelKeyGatewayError::Stale => {
+                ErrorClass::Transient
+            }
         }
     }
 }

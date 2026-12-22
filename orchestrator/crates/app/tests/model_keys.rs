@@ -1963,7 +1963,12 @@ async fn a_gateway_that_goes_away_in_the_middle_of_a_replacement_is_repaired_onc
         "the gateway was still gone: still owed"
     );
     r.keys.set_gateway_down(false);
+    // a debt that was tried is left alone for ten minutes: a list a moment later does not try again
     r.service.sync_status(&me.user, at(8), ent(&me)).await;
+    assert!(r.store.owes_now(&me.user), "tried a moment ago: left alone");
+    r.service
+        .sync_status(&me.user, at(8 + 11 * 60), ent(&me))
+        .await;
     assert!(!r.store.owes_now(&me.user));
 }
 
@@ -2102,4 +2107,602 @@ async fn the_debt_is_written_before_the_vault_is_asked_and_a_delete_that_finds_n
         .await
         .unwrap();
     assert!(!r.store.owes_now(&me.user));
+}
+
+// ---- the third review: a debt has an owner, a payment is bound to its lease, and a list is quick -----------
+
+use orch_ports::memory::Fault;
+
+fn chaos_when(
+    pick: impl Fn(&'static str, u64) -> Fault + Send + Sync + 'static,
+) -> orch_ports::memory::ChaosHook {
+    std::sync::Arc::new(move |call, step| {
+        let fault = pick(call, step);
+        Box::pin(async move { fault })
+    })
+}
+
+fn late(n: i64) -> Timestamp {
+    // far enough from every other time of a test that no unpaid debt is "tried a moment ago"
+    at(100_000 * n)
+}
+
+async fn debts_of(r: &Rig, who: &Principal) -> usize {
+    r.store.debts(&who.user).await.unwrap().len()
+}
+
+#[tokio::test]
+async fn a_refused_offer_clears_its_own_line_and_never_the_debt_another_change_left() {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    // a write whose answer was lost: version 2 is live and owed
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap_err();
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1, 2]);
+    assert_eq!(debts_of(&r, &me).await, 1);
+    // then a mistyped key: the gateway refuses it. Its own line goes, the other change's debt stays, version 2 is still live
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    let _ = r
+        .service
+        .set(
+            &me,
+            "openai",
+            &secret("sk-typo-0123456789"),
+            at(3),
+            ent(&me),
+        )
+        .await
+        .unwrap_err();
+    r.keys.fail_checks(None);
+    assert_eq!(
+        debts_of(&r, &me).await,
+        1,
+        "the lost write's debt is still there"
+    );
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1, 2]);
+    // the next list pays it
+    r.service.sync_status(&me.user, late(1), ent(&me)).await;
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1]);
+    assert_eq!(debts_of(&r, &me).await, 0);
+}
+
+#[tokio::test]
+async fn a_lost_write_with_no_row_and_a_path_delete_that_fails_leaves_a_debt_a_mistyped_key_cannot_clear()
+ {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    // the path delete fails after the write was lost
+    r.keys.set_chaos(Some(chaos_when(|call, _| {
+        if call == "vault.delete" {
+            Fault::Fail
+        } else {
+            Fault::Ok
+        }
+    })));
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap_err();
+    let vault_id = vault_id_of(&r, &me);
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1], "a live key");
+    assert_eq!(debts_of(&r, &me).await, 1);
+    // a refused offer clears its own line only
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    let _ = r
+        .service
+        .set(
+            &me,
+            "openai",
+            &secret("sk-typo-0123456789"),
+            at(2),
+            ent(&me),
+        )
+        .await
+        .unwrap_err();
+    r.keys.fail_checks(None);
+    assert_eq!(debts_of(&r, &me).await, 1);
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1]);
+    // the vault is back: the list pays it
+    r.keys.set_chaos(None);
+    r.service.sync_status(&me.user, late(1), ent(&me)).await;
+    assert!(r.keys.versions_of(&vault_id, "openai").is_empty());
+    assert_eq!(debts_of(&r, &me).await, 0);
+}
+
+#[tokio::test]
+async fn a_payment_starts_no_call_without_the_lease_and_stops_when_another_change_takes_the_lock() {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap_err();
+    // too little of the lease for the longest call: nothing is destroyed, nothing is cleared
+    r.store.set_lease_left(Some(Duration::from_secs(5)));
+    r.service.sync_status(&me.user, late(1), ent(&me)).await;
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1, 2]);
+    assert_eq!(debts_of(&r, &me).await, 1);
+    r.store.set_lease_left(None);
+    // a payment in progress when the lease ends and another change takes the lock stops: it destroys nothing the other
+    // change wrote and clears nothing
+    let (service, store, owner) = (r.service.clone(), r.store.clone(), me.clone());
+    let ran = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = ran.clone();
+    r.keys.set_chaos(Some(std::sync::Arc::new(move |call, _| {
+        let (service, store, owner, flag) =
+            (service.clone(), store.clone(), owner.clone(), flag.clone());
+        Box::pin(async move {
+            if call == "vault.destroy" && !flag.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                // the lease ends, and a set takes the lock, writes version 3 and makes it the row's
+                store.steal_lease(&owner.user);
+                service
+                    .set(&owner, "openai", &secret(KEY), at(50), ent(&owner))
+                    .await
+                    .unwrap();
+            }
+            Fault::Ok
+        })
+    })));
+    r.service.sync_status(&me.user, late(2), ent(&me)).await;
+    r.keys.set_chaos(None);
+    let row = r
+        .store
+        .get(&me.user, &ProviderId::parse("openai").unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.version, 3);
+    assert_eq!(
+        r.keys.versions_of(&vault_id, "openai"),
+        [3],
+        "the version the other change stored is alive"
+    );
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(3));
+}
+
+#[tokio::test]
+async fn a_set_whose_lease_ended_before_its_check_never_asks_the_gateway() {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    // the vault write is slow: when it answers, little of the lease is left
+    let store = r.store.clone();
+    r.keys.set_chaos(Some(chaos_when(move |call, _| {
+        if call == "vault.write" {
+            store.set_lease_left(Some(Duration::from_secs(1)));
+        }
+        Fault::Ok
+    })));
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    r.keys.set_chaos(None);
+    r.store.set_lease_left(None);
+    assert_eq!(err, ModelKeyRefusal::Busy);
+    assert_eq!(
+        r.keys.served_version(&me.user, "openai"),
+        Some(1),
+        "the gateway was not asked"
+    );
+    assert!(r.keys.versions_of(&vault_id, "openai").contains(&1));
+}
+
+#[tokio::test]
+async fn a_set_that_lost_its_lease_during_the_check_leaves_a_debt_that_remains() {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    // during the check the lease ends and another change takes the lock
+    let (store, owner) = (r.store.clone(), me.clone());
+    let once = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    r.keys.set_chaos(Some(std::sync::Arc::new(move |call, _| {
+        let (store, owner, once) = (store.clone(), owner.clone(), once.clone());
+        Box::pin(async move {
+            if call == "gateway.check" && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                store.steal_lease(&owner.user);
+            }
+            Fault::Ok
+        })
+    })));
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    r.keys.set_chaos(None);
+    assert_eq!(err, ModelKeyRefusal::Busy);
+    // the gateway holds the version that was destroyed, and a debt says so
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(2));
+    assert!(
+        debts_of(&r, &me).await >= 1,
+        "a debt stays after the lease was lost"
+    );
+    r.service.sync_status(&me.user, late(2), ent(&me)).await;
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(1));
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1]);
+    assert_eq!(debts_of(&r, &me).await, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_debt_that_cannot_be_paid_never_slows_a_list_stops_a_working_key_or_is_tried_on_every_list()
+ {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap_err();
+    // the vault hangs on a destroy; the calls are counted
+    let destroys = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let forgets = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let (d, f) = (destroys.clone(), forgets.clone());
+    r.keys.set_chaos(Some(std::sync::Arc::new(move |call, _| {
+        let (d, f) = (d.clone(), f.clone());
+        Box::pin(async move {
+            match call {
+                "vault.destroy" => {
+                    d.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_secs(3600)).await;
+                }
+                "gateway.forget" => {
+                    f.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                _ => {}
+            }
+            Fault::Ok
+        })
+    })));
+    let started = tokio::time::Instant::now();
+    r.service.sync_status(&me.user, late(1), ent(&me)).await;
+    assert!(
+        started.elapsed() <= Duration::from_secs(6),
+        "a list answers in a few seconds: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        forgets.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "the working key was not forgotten: the check came first"
+    );
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(1));
+    assert_eq!(destroys.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // a list a minute later does not try again; one past ten minutes does
+    r.service
+        .sync_status(
+            &me.user,
+            Timestamp::from_second(late(1).as_second() + 60).unwrap(),
+            ent(&me),
+        )
+        .await;
+    assert_eq!(destroys.load(std::sync::atomic::Ordering::SeqCst), 1);
+    r.service
+        .sync_status(
+            &me.user,
+            Timestamp::from_second(late(1).as_second() + 11 * 60).unwrap(),
+            ent(&me),
+        )
+        .await;
+    assert_eq!(destroys.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(debts_of(&r, &me).await, 1, "unpaid, so owed");
+}
+
+#[tokio::test]
+async fn only_a_gateway_that_answers_stale_is_made_to_forget_before_the_check_of_the_row() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let forgets = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let f = forgets.clone();
+    r.keys.set_chaos(Some(chaos_when(move |call, _| {
+        if call == "gateway.forget" {
+            f.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        Fault::Ok
+    })));
+    // a debt on a gateway that holds the row's version: no forget
+    r.store
+        .record(
+            &me.user,
+            &orch_ports::ModelKeyEvent {
+                provider: ProviderId::parse("openai").unwrap(),
+                kind: ModelKeyEventKind::CleanupFailed,
+                at: at(2),
+            },
+        )
+        .await
+        .unwrap();
+    r.service.sync_status(&me.user, late(1), ent(&me)).await;
+    assert_eq!(forgets.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(debts_of(&r, &me).await, 0);
+    // one that holds a newer version (stale for the row): forget, then the check
+    r.keys.check_stores_then_times_out(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
+        .await;
+    r.keys.check_stores_then_times_out(false);
+    r.service.sync_status(&me.user, late(2), ent(&me)).await;
+    assert!(forgets.load(std::sync::atomic::Ordering::SeqCst) >= 1);
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(1));
+}
+
+#[tokio::test]
+async fn the_search_for_strays_covers_every_offer_since_the_row_and_a_bound_past_the_limit_leaves_the_debt()
+ {
+    // nine refused offers and a lost write: version 11 is live, and the payment finds it
+    let r = rig_with(|s| s.offers_per_hour = 1000);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    for n in 0..9 {
+        let _ = r
+            .service
+            .set(&me, "openai", &secret(KEY2), at(10 + n), ent(&me))
+            .await
+            .unwrap_err();
+    }
+    r.keys.fail_checks(None);
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(30), ent(&me))
+        .await
+        .unwrap_err();
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1, 11]);
+    r.service.sync_status(&me.user, late(1), ent(&me)).await;
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1]);
+    assert_eq!(
+        debts_of(&r, &me).await,
+        0,
+        "paid: the search reached the top"
+    );
+    // forty refused offers and a lost write: the bound is past the limit, the search stops there and the debt stays
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    for n in 0..40 {
+        let _ = r
+            .service
+            .set(&me, "openai", &secret(KEY2), at(100 + n), ent(&me))
+            .await
+            .unwrap_err();
+    }
+    r.keys.fail_checks(None);
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(200), ent(&me))
+        .await
+        .unwrap_err();
+    assert_eq!(r.keys.versions_of(&vault_id, "openai").len(), 2);
+    r.service.sync_status(&me.user, late(2), ent(&me)).await;
+    assert_eq!(
+        debts_of(&r, &me).await,
+        1,
+        "the search stopped at its limit: still owed"
+    );
+    assert_eq!(
+        r.keys.versions_of(&vault_id, "openai").len(),
+        2,
+        "the stray above the limit is still live"
+    );
+}
+
+/// A seeded generator for the randomised test (xorshift, no dependency). The state is one atomic so a hook can share it.
+struct Dice(std::sync::atomic::AtomicU64);
+
+impl Dice {
+    fn new(seed: u64) -> std::sync::Arc<Dice> {
+        std::sync::Arc::new(Dice(std::sync::atomic::AtomicU64::new(
+            seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1,
+        )))
+    }
+
+    fn next(&self) -> u64 {
+        use std::sync::atomic::Ordering::SeqCst;
+        let mut x = self.0.load(SeqCst);
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0.store(x, SeqCst);
+        x
+    }
+
+    fn below(&self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+/// Set, a refused set, delete and list, run in a seeded order with answers lost, calls failed and leases that end at any
+/// step. After everything comes back and one more list has run: the vault holds only the row's version, the gateway serves
+/// exactly that version, and nothing is owed. A failed delete is asked again once, as a person does.
+#[tokio::test]
+async fn whatever_fails_and_whenever_a_lease_ends_everything_agrees_after_one_more_list() {
+    for seed in 1..=120u64 {
+        let outcome = tokio::spawn(one_seed(seed)).await;
+        assert!(
+            outcome.is_ok(),
+            "the run of seed {seed} did not hold: {outcome:?}"
+        );
+    }
+}
+
+async fn one_seed(seed: u64) {
+    let r = rig_with(|s| s.offers_per_hour = 10_000);
+    let me = who("alice");
+    let owner = me.user.clone();
+    let dice = Dice::new(seed);
+    let (hook_dice, store) = (dice.clone(), r.store.clone());
+    r.keys
+        .set_chaos(Some(std::sync::Arc::new(move |_call, _step| {
+            let (dice, store, owner) = (hook_dice.clone(), store.clone(), owner.clone());
+            Box::pin(async move {
+                // a lease ends at one call in twelve; a call fails at one in six, and its answer is lost at one in six
+                if dice.below(12) == 0 {
+                    store.steal_lease(&owner);
+                }
+                match dice.below(6) {
+                    0 => Fault::Fail,
+                    1 => Fault::LoseAnswer,
+                    _ => Fault::Ok,
+                }
+            })
+        })));
+    let mut clock = 1_000_i64;
+    let mut delete_failed = false;
+    for _ in 0..(4 + dice.below(8)) {
+        clock += 700;
+        let now = at(clock);
+        match dice.below(6) {
+            0 | 1 => {
+                let _ = r
+                    .service
+                    .set(&me, "openai", &secret(KEY), now, ent(&me))
+                    .await;
+            }
+            2 => {
+                r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+                let _ = r
+                    .service
+                    .set(&me, "openai", &secret(KEY2), now, ent(&me))
+                    .await;
+                r.keys.fail_checks(None);
+            }
+            3 => {
+                delete_failed |= r
+                    .service
+                    .delete(&me, "openai", now, ent(&me))
+                    .await
+                    .is_err();
+            }
+            _ => r.service.sync_status(&me.user, now, ent(&me)).await,
+        }
+    }
+    // everything comes back
+    r.keys.set_chaos(None);
+    r.keys.set_vault_down(false);
+    r.keys.set_gateway_down(false);
+    r.keys.fail_checks(None);
+    r.store.set_lease_left(None);
+    clock += 700;
+    if delete_failed {
+        let _ = r.service.delete(&me, "openai", at(clock), ent(&me)).await;
+    }
+    clock += 700;
+    r.service.sync_status(&me.user, at(clock), ent(&me)).await;
+    let provider = ProviderId::parse("openai").unwrap();
+    let row = r.store.get(&me.user, &provider).await.unwrap();
+    let vault_id = r.store.vault_id(&me.user, "x").await.unwrap();
+    let live = r.keys.versions_of(&vault_id, "openai");
+    let served = r.keys.served_version(&me.user, "openai");
+    let owed = r.store.debts(&me.user).await.unwrap().len();
+    match row.as_ref() {
+        Some(row) => {
+            assert_eq!(
+                live,
+                [row.version],
+                "seed {seed}: the vault holds only the row's version"
+            );
+            assert_eq!(
+                served,
+                Some(row.version),
+                "seed {seed}: the gateway serves the row's version"
+            );
+        }
+        None => {
+            assert!(
+                live.is_empty(),
+                "seed {seed}: no row, so no live version: {live:?}"
+            );
+            assert_eq!(served, None, "seed {seed}: no row, so nothing served");
+        }
+    }
+    assert_eq!(
+        owed, 0,
+        "seed {seed}: nothing is owed once everything agrees"
+    );
+}
+
+#[tokio::test]
+async fn a_set_that_lost_its_lease_writes_a_new_debt_when_a_list_paid_its_line_meanwhile() {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let (store, owner) = (r.store.clone(), me.clone());
+    let once = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    r.keys.set_chaos(Some(std::sync::Arc::new(move |call, _| {
+        let (store, owner, once) = (store.clone(), owner.clone(), once.clone());
+        Box::pin(async move {
+            if call == "gateway.check" {
+                // the lease ends during the check
+                store.steal_lease(&owner.user);
+            }
+            if call == "vault.destroy" && !once.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                // the set is cleaning up after its lost lease: a list takes the lock and pays the set's line
+                let ids: Vec<u64> = store
+                    .debts(&owner.user)
+                    .await
+                    .unwrap()
+                    .iter()
+                    .map(|d| d.id)
+                    .collect();
+                store.clear_debts(&owner.user, &ids).await.unwrap();
+            }
+            Fault::Ok
+        })
+    })));
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap_err();
+    r.keys.set_chaos(None);
+    assert!(
+        debts_of(&r, &me).await >= 1,
+        "a line written after the lease was lost remains"
+    );
 }

@@ -212,7 +212,7 @@ pub use meter::{
 };
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
 pub use model_keys::{
-    KeyCheckFailure, KeyStatus, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway,
+    Debt, KeyCheckFailure, KeyStatus, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway,
     ModelKeyGatewayError, ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault,
     ModelKeyVaultError,
 };

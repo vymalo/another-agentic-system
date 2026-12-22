@@ -213,6 +213,7 @@ async fn every_golden_file_is_sent_as_written_and_read_as_written() {
                 Err(ModelKeyGatewayError::Check(KeyCheckFailure::Unreachable)),
                 "{name}"
             ),
+            (409, _) => assert_eq!(outcome, Err(ModelKeyGatewayError::Stale), "{name}"),
             _ => assert_eq!(outcome, Err(ModelKeyGatewayError::Unavailable), "{name}"),
         }
         let seen = seen.get();

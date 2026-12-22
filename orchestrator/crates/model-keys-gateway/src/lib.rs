@@ -337,6 +337,8 @@ impl ModelKeyGateway for HttpModelKeyGateway {
                 };
                 Err(ModelKeyGatewayError::Check(class))
             }
+            // the gateway holds a newer version than the one asked for: `forget` and the check again puts it back
+            StatusCode::CONFLICT => Err(ModelKeyGatewayError::Stale),
             other => Err(refused(other, "the check was not answered")),
         }
     }

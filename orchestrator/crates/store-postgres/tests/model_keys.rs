@@ -46,7 +46,7 @@ case!(an_erase_removes_the_owners_rows_and_trail_alone);
 case!(a_vault_id_is_made_once_and_is_the_owners_alone);
 case!(an_erase_forgets_the_vault_id);
 case!(the_lock_is_one_at_a_time_per_person);
-case!(settling_a_clean_up_removes_its_lines_and_no_other);
+case!(a_debt_has_an_id_and_only_the_ids_named_are_cleared);
 
 /// No column of either table is one a key could be kept in: the names are the ones the migration documents.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -139,8 +139,14 @@ async fn a_write_of_a_lease_that_ran_out_is_refused_in_the_statement_that_would_
     .execute(store.pool())
     .await
     .unwrap();
+    let debt = store.owe_debt(&ann, &openai, kit::at(6)).await.unwrap();
     let second = store.lock(&ann, Duration::from_secs(1)).await.unwrap();
-    // the first changes nothing, whichever write it tries
+    // the first changes nothing, whichever write it tries: a debt it read is not cleared by a change without the lease
+    assert!(matches!(
+        store.clear_debts_held(&first, &ann, &[debt]).await,
+        Err(orch_ports::ModelKeyStoreError::LeaseLost)
+    ));
+    assert_eq!(store.debts(&ann).await.unwrap().len(), 1);
     fn lost<T>(r: Result<T, orch_ports::ModelKeyStoreError>) -> bool {
         matches!(r, Err(orch_ports::ModelKeyStoreError::LeaseLost))
     }
@@ -181,6 +187,11 @@ async fn a_write_of_a_lease_that_ran_out_is_refused_in_the_statement_that_would_
             .unwrap()
     );
     assert!(store.delete_held(&second, &ann, &openai).await.unwrap());
+    store
+        .clear_debts_held(&second, &ann, &[debt])
+        .await
+        .unwrap();
+    assert!(store.debts(&ann).await.unwrap().is_empty());
     // and the first one's drop must not end the second's lease
     drop(first);
     tokio::time::sleep(Duration::from_millis(200)).await;
