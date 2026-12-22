@@ -428,7 +428,7 @@ orchestrator:
   # ownKeys:
   #   providers: [openai, anthropic]
   #   vault: { address: "https://bao.example:8200", authRole: orchestrator-model-keys, caFile: /etc/orchestrator-ca/openbao/ca.crt }
-  #   gateway: { url: "https://gateway.example:8443", caFile: /etc/orchestrator-ca/gateway/ca.crt }
+  #   gateway: { url: "https://gateway.example:8443", audience: "gateway.example", caFile: /etc/orchestrator-ca/gateway/ca.crt }  # audience: the gateway's identity.signedAgents.audience
   #   offersPerHour: 10
   ownKeys: {}
   # A person's own `coder` on dac-plane (ADR 0124; docs/api/config/platform/dac-plane.md). OFF with an empty `surfaceUrl`: nothing is

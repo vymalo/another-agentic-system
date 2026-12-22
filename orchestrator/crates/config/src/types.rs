@@ -473,10 +473,10 @@ pub struct OwnKeysGateway {
     /// carries no key (a vault id and a version), every call is signed, and the network policy limits the port.
     #[schemars(length(min = 1, max = 2048))]
     pub url: String,
-    /// The name a `Request-Signature` is bound to, which the gateway checks (default: the address's origin).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The name every signed call is bound to. **It must equal the gateway's own `identity.signedAgents.audience`**: the
+    /// gateway refuses a call that names another. There is no default, because the address does not say it.
     #[schemars(length(min = 1, max = 253))]
-    pub audience: Option<String>,
+    pub audience: String,
     /// A file of PEM certificates the gateway's certificate is checked against, besides the system's roots. Relative to
     /// the configuration file's directory, read at start.
     #[serde(default, skip_serializing_if = "Option::is_none")]

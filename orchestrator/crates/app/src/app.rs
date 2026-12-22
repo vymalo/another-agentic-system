@@ -314,6 +314,13 @@ pub struct AppConfig {
     /// and deletes the keys. `None` (the default) offers none; the four procedures then answer
     /// `model_keys_off`.
     pub model_keys: Option<crate::ModelKeyService>,
+    /// Which Kombi an agent id is, and what model it runs on, read from the rows alone: a process that serves no routes
+    /// (a worker) builds no `cloud_agents` service, and still must know that a run is on an own model. `None`: the
+    /// `cloud_agents` service answers where there is one.
+    pub kombi_models: Option<crate::KombiModels>,
+    /// What a person's own model keys left in the store, read without the key service: an account is erased only when
+    /// none is left, also when the deployment has turned `ownKeys` off since. `None`: nothing is read.
+    pub model_key_traces: Option<crate::ModelKeyTraces>,
     /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
@@ -425,6 +432,8 @@ impl Default for AppConfig {
             account_erase: None,
             cloud_agents: None,
             model_keys: None,
+            kombi_models: None,
+            model_key_traces: None,
             skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,

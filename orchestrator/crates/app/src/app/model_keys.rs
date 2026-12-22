@@ -111,7 +111,22 @@ impl<P: Ports> App<P> {
                 let entropy = self.ports().ids().new_token_bytes();
                 service.erase_person(user, entropy).await
             }
-            None => Ok(0),
+            None => {
+                // The deployment turned `ownKeys` off, or never had it. A person who has keys, or a clean-up owed on a
+                // version of one, cannot be erased here: nothing can reach the vault or the gateway, and the rows that
+                // name the keys must stay for the retry. A person with neither is erased as ever.
+                let Some(traces) = &self.cfg.model_key_traces else {
+                    return Ok(0);
+                };
+                if traces.owes(user).await? {
+                    tracing::error!(
+                        "an account holds model keys or an unfinished clean-up of one, and ownKeys is off: the erase \
+                         stops and can be repeated once ownKeys is on again"
+                    );
+                    return Err(ModelKeyRefusal::Unavailable.into());
+                }
+                Ok(0)
+            }
         }
     }
 
@@ -160,16 +175,30 @@ impl<P: Ports> App<P> {
         run_person: &UserId,
         agent: &orch_core::AgentId,
     ) -> Result<(), AppError> {
-        let (Some(keys), Some(agents)) = (&self.cfg.model_keys, &self.cfg.cloud_agents) else {
+        // which Kombi it is: from the rows alone where the process has them, else from the cloud agents service
+        let found = match (&self.cfg.kombi_models, &self.cfg.cloud_agents) {
+            (Some(rows), _) => rows.model_of(agent.as_str()).await?,
+            (None, Some(agents)) => agents.kombi_of(agent.as_str()).await?,
+            (None, None) => return Ok(()),
+        };
+        let Some((owner, model)) = found else {
             return Ok(());
         };
-        let Some((owner, model)) = agents.kombi_of(agent.as_str()).await? else {
+        if !orch_core::is_own_model(&model) {
             return Ok(());
+        }
+        // An own model with no key service in this process is refused, never skipped: nothing here can say the key is
+        // still the owner's, and nothing falls back to a platform model.
+        let Some(keys) = &self.cfg.model_keys else {
+            tracing::error!(
+                "a run on an own model reached a process that has no model key service: it is refused"
+            );
+            return Err(ModelKeyRefusal::Off.into());
         };
         keys.check_run(&model, run_person, &owner)?;
         // the owner's key must still list the model: a key that was deleted, refused or replaced by one that does not
         // list it leaves no own model to run on, and nothing falls back to a platform model
-        if orch_core::is_own_model(&model) && !keys.owns_model(&owner, &model).await? {
+        if !keys.owns_model(&owner, &model).await? {
             return Err(ModelKeyRefusal::NotFound.into());
         }
         Ok(())

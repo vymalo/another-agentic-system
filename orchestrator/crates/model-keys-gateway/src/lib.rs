@@ -134,6 +134,18 @@ fn unavailable(what: &'static str) -> ModelKeyGatewayError {
     ModelKeyGatewayError::Unavailable
 }
 
+/// A call the gateway refused or did not take: the status is the only thing of its answer that is logged, at `warn`, so
+/// that an operator sees a wrong audience (401), a wrong caller (403) or an address that is not the gateway's (404).
+/// Never the body, a name or a key.
+fn refused(status: StatusCode, what: &'static str) -> ModelKeyGatewayError {
+    tracing::warn!(
+        status = status.as_u16(),
+        what,
+        "the model gateway did not take a call"
+    );
+    ModelKeyGatewayError::Unavailable
+}
+
 fn cbor<T: Serialize>(value: &T) -> Result<Vec<u8>, ModelKeyGatewayError> {
     let mut out = Vec::new();
     ciborium::into_writer(value, &mut out)
@@ -288,7 +300,8 @@ fn expect(answer: &Answer, wanted: StatusCode) -> Result<(), ModelKeyGatewayErro
     if answer.status == wanted {
         Ok(())
     } else {
-        Err(unavailable(
+        Err(refused(
+            answer.status,
             "the gateway answered with a status that was not expected",
         ))
     }
@@ -324,7 +337,7 @@ impl ModelKeyGateway for HttpModelKeyGateway {
                 };
                 Err(ModelKeyGatewayError::Check(class))
             }
-            _ => Err(unavailable("the check was not answered")),
+            other => Err(refused(other, "the check was not answered")),
         }
     }
 

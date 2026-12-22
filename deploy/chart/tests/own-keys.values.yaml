@@ -7,3 +7,4 @@ orchestrator:
       authRole: orchestrator-model-keys
     gateway:
       url: https://gateway.example:8443
+      audience: gateway.example

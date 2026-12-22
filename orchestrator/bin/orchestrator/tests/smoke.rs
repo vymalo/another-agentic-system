@@ -5490,3 +5490,84 @@ fn a_build_without_the_stores_cannot_migrate_and_says_which_features() {
         out.stderr
     );
 }
+
+/// `ownKeys` with no leaf: every call to the gateway is signed with the orchestrator's own leaf, so the file is refused
+/// before anything connects, naming the key and what it needs.
+#[test]
+fn own_keys_with_no_leaf_exit_78_naming_the_key() {
+    let scratch = Scratch::new();
+    write_agents(&scratch, &agents_yaml("https://a.example.com/card"));
+    let config = write_config(
+        &scratch,
+        &format!("{CONFIG}auth: {{ mode: edge }}\n{OWN_KEYS}"),
+    );
+    let out = run_to_end(
+        &["--check"],
+        &[
+            ("ORCH_CONFIG_FILE", path_str(&config)),
+            ("DATABASE_URL", "postgres://nobody@127.0.0.1:1/none"),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(78), "EX_CONFIG: {}", out.stderr);
+    assert!(
+        out.stderr.contains("ownKeys") && out.stderr.contains("leaf.source"),
+        "{}",
+        out.stderr
+    );
+}
+
+const OWN_KEYS: &str = "\
+ownKeys:
+  providers: [openai, anthropic]
+  allowInsecure: true
+  vault: { address: 'http://127.0.0.1:1', authRole: orchestrator }
+  gateway: { url: 'http://127.0.0.1:1', audience: gateway.test }
+";
+
+/// The binary boots with `ownKeys` set, against a real database and with its own leaf: the composition root builds the
+/// service (the log says so), in a deployment that has no `cloudAgents`. And with the section absent it says nothing.
+/// (The vault and the gateway are not asked: nothing is, until a person adds a key.)
+#[tokio::test]
+async fn the_root_builds_the_own_keys_service_when_the_section_is_set_and_not_when_it_is_absent() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let leaf = orch_leaf::testkit::TestLeaf::new();
+    for (name, with) in [("own-keys-on.log", true), ("own-keys-off.log", false)] {
+        let scratch = Scratch::new();
+        let agents = write_agents(&scratch, &agents_yaml("https://a.example.com/card"));
+        let (chain, key) = leaf.write(&scratch.0, -60, 3600);
+        let section = if with { OWN_KEYS } else { "" };
+        let config = write_config(
+            &scratch,
+            &format!(
+                "{CONFIG}auth: {{ mode: edge }}\nleaf: {{ source: files, chainFile: {}, keyFile: {} }}\n{section}",
+                path_str(&chain),
+                path_str(&key)
+            ),
+        );
+        let database_url = database_url_of(&db);
+        let run = std::cell::RefCell::new(spawn_with_args(
+            &scratch,
+            name,
+            &["--listen-addr", ANY_PORT],
+            &[
+                ("ORCH_CONFIG_FILE", path_str(&config)),
+                ("DATABASE_URL", &database_url),
+                ("AGENTS_FILE", path_str(&agents)),
+                ("SMOKE_AGENT_TOKEN", TOKEN),
+                ("NO_PROXY", "127.0.0.1,localhost"),
+            ],
+        ));
+        let _ = bound(&run).await;
+        let log = run.borrow().log();
+        assert_eq!(
+            log.contains("people may keep their own model keys"),
+            with,
+            "{log}"
+        );
+        // no key, token or address of a vault is in the log either way
+        assert!(!log.contains("127.0.0.1:1"), "{log}");
+    }
+}

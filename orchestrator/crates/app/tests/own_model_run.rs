@@ -64,6 +64,11 @@ fn at() -> Timestamp {
 }
 
 async fn rig() -> App<Ports> {
+    rig_with(true).await
+}
+
+/// `with_keys: false` is a process that has the Kombi rows and no model key service (a worker of a deployment).
+async fn rig_with(with_keys: bool) -> App<Ports> {
     let bao = MemoryModelKeys::new();
     bao.accept(KEY);
     bao.list_models("openai", &["gpt-5"]);
@@ -145,7 +150,7 @@ async fn rig() -> App<Ports> {
         directory,
         AppConfig {
             cloud_agents: Some(agents),
-            model_keys: Some(keys),
+            model_keys: with_keys.then_some(keys),
             github_targets: Some(Arc::new(ByKombi)),
             ..AppConfig::default()
         },
@@ -232,4 +237,51 @@ async fn a_kombi_whose_owner_no_longer_has_the_key_does_not_run_and_falls_back_t
         matches!(err, AppError::ModelKey(ModelKeyRefusal::NotFound)),
         "{err:?}"
     );
+}
+
+#[tokio::test]
+async fn a_message_in_a_thread_on_a_kombi_whose_owner_lost_the_key_is_refused_too() {
+    let app = rig().await;
+    let thread = app
+        .create_thread(
+            &bob(),
+            NewThread {
+                title: None,
+                target: target(KOMBI),
+                text: "hi".to_owned(),
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+    app.delete_my_model_key(&orch_ports::Principal::of(bob()), "openai")
+        .await
+        .unwrap();
+    // a message a person posts, and a message a schedule fires (both go through `submit`): neither runs on the Kombi
+    let err = app
+        .post_message(&bob(), thread, "again".to_owned(), None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, AppError::ModelKey(ModelKeyRefusal::NotFound)),
+        "{err:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_process_with_no_key_service_refuses_an_own_model_run_and_runs_the_others() {
+    let app = rig_with(false).await;
+    let req = |agent: &str| NewThread {
+        title: None,
+        target: target(agent),
+        text: "hi".to_owned(),
+    };
+    // not skipped: not even the owner's run goes out on a key nobody here can vouch for
+    let err = app.create_thread(&bob(), req(KOMBI)).await.unwrap_err();
+    assert!(
+        matches!(err, AppError::ModelKey(ModelKeyRefusal::Off)),
+        "{err:?}"
+    );
+    // an agent on a platform model is as it was
+    app.create_thread(&bob(), req("coder")).await.unwrap();
 }

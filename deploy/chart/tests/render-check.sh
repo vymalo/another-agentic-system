@@ -3066,6 +3066,13 @@ refused_says "orchestrator.ownKeys.allowInsecure is not allowed" "an insecure ow
 refused_says "orchestrator.ownKeys.vault.address must be an https:// URL" "an own-keys vault over http" -f "$ok_values" --set orchestrator.ownKeys.vault.address=http://bao.example:8200
 renders -f "$ok_values" --set orchestrator.ownKeys.gateway.url=http://gateway.example:8443 && echo "ok   own keys: the gateway's internal API follows the model connection's rule, http or https (no key crosses it)" || { echo "FAIL own keys: an http gateway address"; fail=1; }
 refused_says "orchestrator.ownKeys.gateway.url must be an http:// or https:// URL" "an own-keys gateway address that is neither" -f "$ok_values" --set orchestrator.ownKeys.gateway.url=ftp://gateway.example
+# a private CA for the vault and the gateway: mounted from provisioner.caBundles, with the provisioner off
+ca_values="$chart/tests/own-keys-ca.values.yaml"
+render -f "$ok_values" -f "$ca_values"
+check "own keys with private CAs: the files are mounted from caBundles and the configuration names them" sh -c "grep -q 'mountPath: \"/etc/orchestrator-ca/gateway/ca.crt\"' '$out' && grep -q 'mountPath: \"/etc/orchestrator-ca/openbao/ca.crt\"' '$out' && grep -q 'caFile: /etc/orchestrator-ca/gateway/ca.crt' '$out'"
+refused_says "orchestrator.ownKeys.gateway.caFile is" "an own-keys CA file that no caBundles entry mounts" -f "$ok_values" --set orchestrator.ownKeys.gateway.caFile=/etc/orchestrator-ca/gateway/ca.crt
+refused_says "unless orchestrator.ownKeys names the file" "a CA bundle that nothing reads" -f "$ok_values" -f "$ca_values" --set orchestrator.ownKeys.vault.caFile=null
+refused_says "orchestrator.ownKeys.gateway.audience is required" "own keys with no gateway audience" -f "$ok_values" --set-json 'orchestrator.ownKeys.gateway={"url":"https://gateway.example:8443"}'
 refused_says "orchestrator.ownKeys.providers must be a list" "own keys with no provider" -f "$ok_values" --set-json 'orchestrator.ownKeys.providers=[]'
 refused_says "orchestrator.ownKeys must be a map" "own keys that are not a map" --set 'orchestrator.ownKeys=on'
 # ---- The orchestrator's own service account and signing leaf (ADR 0126) ---------------------------------------------------------

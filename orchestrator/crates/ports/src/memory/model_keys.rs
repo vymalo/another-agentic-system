@@ -32,6 +32,9 @@ struct StoreState {
     events: Vec<(UserId, ModelKeyEvent)>,
     people: BTreeMap<UserId, String>,
     locks: HashMap<UserId, Arc<Mutex<()>>>,
+    /// the generation of each person's lease: a lease is held while its generation is the current one
+    leases: HashMap<UserId, u64>,
+    lease_left: Option<Duration>,
     unavailable: bool,
     fail_puts: bool,
 }
@@ -74,6 +77,49 @@ impl MemoryModelKeyStore {
         });
     }
 
+    /// The person's lease ends while its holder goes on, and another change may take the lock: what the holder writes
+    /// with the `_held` methods is refused ([`ModelKeyStoreError::LeaseLost`]). What a lock that ran out does in Postgres.
+    pub fn lose_lease(&self, owner: &UserId) {
+        self.state
+            .with(|s| *s.leases.entry(owner.clone()).or_insert(0) += 1);
+    }
+
+    /// The owner's row of `provider` is deleted at once, as a competing delete does. A test helper: it takes no lock.
+    pub fn delete_now(&self, owner: &UserId, provider: &ProviderId) {
+        self.state.with(|s| {
+            s.rows.remove(&(owner.clone(), provider.clone()));
+        });
+    }
+
+    /// What the next leases report as left (`None`: they never run out, as the lock of one process does).
+    pub fn set_lease_left(&self, left: Option<Duration>) {
+        self.state.with(|s| s.lease_left = left);
+    }
+
+    fn held(&self, lock: &MemoryLease) -> Result<(), ModelKeyStoreError> {
+        let current = self
+            .state
+            .with(|s| s.leases.get(&lock.owner).copied().unwrap_or(0));
+        if current == lock.generation {
+            Ok(())
+        } else {
+            Err(ModelKeyStoreError::LeaseLost)
+        }
+    }
+
+    /// Takes every row, line of the trail and vault id of `other` into this store, as two processes of one deployment
+    /// read one database. A test helper.
+    pub fn copy_from(&self, other: &MemoryModelKeyStore) {
+        let (rows, events, people) = other
+            .state
+            .with(|s| (s.rows.clone(), s.events.clone(), s.people.clone()));
+        self.state.with(|s| {
+            s.rows = rows;
+            s.events = events;
+            s.people = people;
+        });
+    }
+
     /// Makes `put` fail (`true`) while everything else works, as a store that goes down between two calls does.
     pub fn set_put_fails(&self, fails: bool) {
         self.state.with(|s| s.fail_puts = fails);
@@ -88,17 +134,93 @@ impl MemoryModelKeyStore {
     }
 }
 
+/// What [`MemoryModelKeyStore::lock`] holds: the person's mutex and the generation of the lease.
+#[derive(Debug)]
+pub struct MemoryLease {
+    _guard: OwnedMutexGuard<()>,
+    owner: UserId,
+    generation: u64,
+}
+
 impl ModelKeyStore for MemoryModelKeyStore {
-    type Lock = OwnedMutexGuard<()>;
+    type Lock = MemoryLease;
 
     async fn lock(&self, owner: &UserId, wait: Duration) -> Result<Self::Lock, ModelKeyStoreError> {
         self.up()?;
         let mutex = self
             .state
             .with(|s| Arc::clone(s.locks.entry(owner.clone()).or_default()));
-        tokio::time::timeout(wait, mutex.lock_owned())
+        let guard = tokio::time::timeout(wait, mutex.lock_owned())
             .await
-            .map_err(|_| ModelKeyStoreError::Busy)
+            .map_err(|_| ModelKeyStoreError::Busy)?;
+        // a new holder is a new generation
+        let generation = self.state.with(|s| {
+            let g = s.leases.entry(owner.clone()).or_insert(0);
+            *g += 1;
+            *g
+        });
+        Ok(MemoryLease {
+            _guard: guard,
+            owner: owner.clone(),
+            generation,
+        })
+    }
+
+    fn lease_left(&self, _lock: &Self::Lock) -> Duration {
+        self.state.with(|s| s.lease_left).unwrap_or(Duration::MAX)
+    }
+
+    async fn put_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        row: &ModelKeyRow,
+    ) -> Result<(), ModelKeyStoreError> {
+        self.held(lock)?;
+        self.put(owner, row).await
+    }
+
+    async fn set_state_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        state: ModelKeyState,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.set_state(owner, provider, state).await
+    }
+
+    async fn set_cap_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        daily_cap_tokens: Option<u64>,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.set_cap(owner, provider, daily_cap_tokens).await
+    }
+
+    async fn touch_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.touch(owner, provider, at).await
+    }
+
+    async fn delete_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.delete(owner, provider).await
     }
 
     async fn vault_id(
@@ -253,6 +375,16 @@ pub enum OwnCallRefusal {
     CapReached,
 }
 
+/// A function the test hands to the fake; it has no `Debug`.
+#[derive(Default)]
+struct Hook(Option<Arc<dyn Fn() + Send + Sync>>);
+
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hook")
+    }
+}
+
 #[derive(Debug, Default)]
 struct VaultState {
     /// (vault id, provider) -> version -> key. Only the gateway side reads it.
@@ -279,6 +411,10 @@ struct VaultState {
     fail_check: Option<KeyCheckFailure>,
     /// the next check stores what it was asked and then does not answer (a timeout the gateway outlived)
     store_then_hang: bool,
+    /// the next write lands, and its answer is lost
+    lose_write_answer: bool,
+    /// runs once at the start of the next check, as a competing change does while a slow check goes on
+    on_check: Hook,
     vault_down: bool,
     gateway_down: bool,
     /// `destroy` fails this many more times
@@ -352,6 +488,30 @@ impl MemoryModelKeys {
         self.state.with(|s| {
             s.models.insert(id, models);
         });
+    }
+
+    /// `hook` runs once when the next check starts (a competing change while a slow check goes on).
+    pub fn on_check(&self, hook: impl Fn() + Send + Sync + 'static) {
+        self.state.with(|s| s.on_check = Hook(Some(Arc::new(hook))));
+    }
+
+    /// The next write to the vault lands and its answer is lost: the caller gets `Unavailable` and a live version nobody
+    /// recorded.
+    pub fn lose_next_write_answer(&self, on: bool) {
+        self.state.with(|s| s.lose_write_answer = on);
+    }
+
+    /// The versions of the person's key of `provider` that the vault holds, whoever it is for.
+    pub fn versions_of(&self, vault_id: &str, provider: &str) -> Vec<u64> {
+        let Ok(provider) = ProviderId::parse(provider) else {
+            return Vec::new();
+        };
+        self.state.with(|s| {
+            s.versions
+                .get(&(vault_id.to_owned(), provider))
+                .map(|v| v.keys().copied().collect())
+                .unwrap_or_default()
+        })
     }
 
     /// The next check stores the version it is asked to serve, and then answers `Unavailable`: the caller timed out
@@ -552,6 +712,10 @@ impl ModelKeyVault for MemoryModelKeys {
             let version = *counter;
             s.versions.entry(id).or_default().insert(version, text);
             s.writes += 1;
+            if s.lose_write_answer {
+                s.lose_write_answer = false;
+                return Err(ModelKeyVaultError::Unavailable);
+            }
             Ok(version)
         })
     }
@@ -615,6 +779,9 @@ impl ModelKeyGateway for MemoryModelKeys {
         version: u64,
         daily_cap_tokens: Option<u64>,
     ) -> Result<Vec<OwnModel>, ModelKeyGatewayError> {
+        if let Some(hook) = self.state.with(|s| s.on_check.0.take()) {
+            hook();
+        }
         self.state.with(|s| {
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
@@ -629,6 +796,13 @@ impl ModelKeyGateway for MemoryModelKeys {
                 .ok_or(ModelKeyGatewayError::Check(KeyCheckFailure::Auth))?;
             if !s.accepted.contains(key) {
                 return Err(ModelKeyGatewayError::Check(KeyCheckFailure::Auth));
+            }
+            // the gateway refuses a version below the one it holds (`409 stale_version`); the same version again repeats
+            if s.serving
+                .get(&(owner.clone(), provider.clone()))
+                .is_some_and(|(_, held)| *held > version)
+            {
+                return Err(ModelKeyGatewayError::Unavailable);
             }
             s.serving.insert(
                 (owner.clone(), provider.clone()),

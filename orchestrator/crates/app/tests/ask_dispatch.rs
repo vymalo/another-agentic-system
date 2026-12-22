@@ -2039,3 +2039,159 @@ async fn a_worker_that_lost_its_claim_writes_nothing() {
 
 #[allow(dead_code)]
 fn unused(_: AgentError) {}
+
+// ---- an asked agent that runs on an own model key ---------------------------------------------
+
+mod own_model {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    use orch_app::{KombiModels, ModelKeyService, ModelKeySettings};
+    use orch_core::{
+        CloudAgentForm, CloudAgentId, CloudAgentKind, ProviderId, SkillLimits, Timestamp, UserId,
+    };
+    use orch_ports::memory::{MemoryCloudAgentStore, MemoryModelKeyStore, MemoryModelKeys};
+    use orch_ports::{CloudAgentStore, Principal, SecretMaterial};
+
+    const KOMBI: &str = "k-000000000000000000000001-abcdef";
+    const KEY: &str = "sk-bob-key-0123456789";
+
+    fn at() -> Timestamp {
+        "2026-12-19T10:00:00Z".parse().unwrap()
+    }
+
+    /// Bob's Kombi, on bob's own model, in the directory beside `coder` and `plain`; alice's thread mentions it.
+    async fn app_with_bobs_kombi(w: &World) -> Arc<TestApp> {
+        let bao = MemoryModelKeys::new();
+        bao.accept(KEY);
+        bao.list_models("openai", &["gpt-5"]);
+        let keys = ModelKeyService::new(
+            MemoryModelKeyStore::new(),
+            bao.clone(),
+            bao,
+            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
+        );
+        keys.set(
+            &Principal::of(bob()),
+            "openai",
+            &SecretMaterial::new(KEY.as_bytes()).unwrap(),
+            at(),
+            [5; 16],
+        )
+        .await
+        .unwrap();
+        let rows = MemoryCloudAgentStore::new();
+        rows.insert(
+            &bob(),
+            &CloudAgentId::parse(KOMBI).unwrap(),
+            &CloudAgentForm {
+                kind: CloudAgentKind::Folder,
+                title: "T".to_owned(),
+                description: "One line".to_owned(),
+                instructions: "You help.\n".to_owned(),
+                model: "own.openai.gpt-5".to_owned(),
+                tool_servers: BTreeSet::new(),
+                skills: Vec::new(),
+                role: None,
+                removed_github_call: orch_core::IgnoredKey,
+            },
+            at(),
+        )
+        .await
+        .unwrap();
+        let _ = (SkillLimits::default(), UserId::new("x"));
+        let directory = AgentDirectory::new(vec![
+            entry("coder", "Coder"),
+            entry("plain", "Plain"),
+            entry(KOMBI, "Bob's Kombi"),
+        ]);
+        Arc::new(
+            App::new(
+                PortSet {
+                    artifacts: orch_ports::NoArtifacts,
+                    store: w.store.clone(),
+                    wakeup: w.wakeup.clone(),
+                    agents: w.agent.clone(),
+                    clock: SystemClock,
+                    ids: w.ids.clone(),
+                    model: w.model.clone(),
+                    auth: orch_ports::RefuseAll,
+                    registry: directory.fixed_registry(),
+                    user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
+                },
+                directory,
+                AppConfig {
+                    stream_poll: Duration::from_millis(100),
+                    model_keys: Some(keys),
+                    kombi_models: Some(KombiModels::new(rows)),
+                    ..AppConfig::default()
+                },
+            )
+            .expect("a valid gate"),
+        )
+    }
+
+    async fn thread_that_mentions_the_kombi(app: &TestApp, store: &impl ThreadStore) -> ThreadId {
+        let id = ThreadId(uuid::Uuid::now_v7());
+        let text = "ask @coder and @kombi to help";
+        let mention = |agent: &str, label: &str, start, end| Mention {
+            tier_cap: None,
+            agent_id: AgentId::new(agent),
+            label: label.to_owned(),
+            start,
+            end,
+            card_url: None,
+        };
+        app.create_thread_as(
+            &alice(),
+            id,
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: text.to_owned(),
+            },
+            Inbound {
+                mentions: vec![
+                    mention("coder", "@coder", 4, 10),
+                    mention(KOMBI, "@kombi", 15, 21),
+                ],
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        store
+            .skip_unsent_delegates(id, SystemClock.now())
+            .await
+            .unwrap();
+        app.apply(
+            id,
+            plain_says(status(AgentTaskState::Working)),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        id
+    }
+
+    /// A person's thread that mentions another person's Kombi on an own model does not borrow its key: the ask fails
+    /// and nothing is sent to the Kombi. An ask of an agent on a platform model is as ever.
+    #[tokio::test]
+    async fn an_asked_agent_on_another_persons_own_model_is_not_sent_the_ask() {
+        let w = World::new();
+        let app = app_with_bobs_kombi(&w).await;
+        let thread = thread_that_mentions_the_kombi(&app, &w.store).await;
+        put(&*app, &w.store, thread, ask_of(KOMBI, "echo hi", "k1")).await;
+        put(&*app, &w.store, thread, ask_of("coder", "echo hi", "k2")).await;
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        let (done, _) = finished(&app, thread, 1).await;
+        assert_eq!(done.state, AskOutcome::Failed);
+        let (other, _) = finished(&app, thread, 2).await;
+        assert_eq!(other.state, AskOutcome::Completed);
+        assert!(sends_to(&w, KOMBI).is_empty(), "the Kombi was never asked");
+        run.shutdown().await;
+    }
+}

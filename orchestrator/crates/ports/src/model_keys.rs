@@ -125,6 +125,9 @@ pub enum ModelKeyStoreError {
     /// The person's other set or delete held the lock for the whole wait.
     #[error("the person's other model key change holds the lock")]
     Busy,
+    /// The caller's lease on the person's lock ran out and another change may have taken it: nothing was written.
+    #[error("the person's model key change lost its lease")]
+    LeaseLost,
     /// The store could not be reached, or failed in a way that may pass.
     #[error("the model key store is unavailable")]
     Unavailable {
@@ -160,7 +163,7 @@ impl ModelKeyStoreError {
 impl Classify for ModelKeyStoreError {
     fn class(&self) -> ErrorClass {
         match self {
-            ModelKeyStoreError::Busy => ErrorClass::Conflict,
+            ModelKeyStoreError::Busy | ModelKeyStoreError::LeaseLost => ErrorClass::Conflict,
             ModelKeyStoreError::Unavailable { .. } => ErrorClass::Transient,
             ModelKeyStoreError::Internal { .. } => ErrorClass::Internal,
         }
@@ -182,6 +185,84 @@ pub trait ModelKeyStore: Send + Sync + 'static {
         owner: &UserId,
         wait: Duration,
     ) -> impl Future<Output = Result<Self::Lock, ModelKeyStoreError>> + Send;
+
+    /// How long the caller still holds `lock`. A change that calls the vault and the gateway one after another stops
+    /// starting new calls when little is left, so that it never writes past its lease. A store whose lock cannot end
+    /// by itself (a lock of one process) answers [`Duration::MAX`].
+    fn lease_left(&self, _lock: &Self::Lock) -> Duration {
+        Duration::MAX
+    }
+
+    /// [`put`](Self::put), applied only while the caller still holds `lock`: the check and the write are one step in
+    /// the store, so a change that outlived its lease and lost the person's lock to another writes nothing.
+    ///
+    /// The default is for a store whose lock cannot end by itself, as the lock of one process cannot.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::LeaseLost`] when the lease is gone, and the store's failures.
+    fn put_held(
+        &self,
+        _lock: &Self::Lock,
+        owner: &UserId,
+        row: &ModelKeyRow,
+    ) -> impl Future<Output = Result<(), ModelKeyStoreError>> + Send {
+        self.put(owner, row)
+    }
+
+    /// [`set_state`](Self::set_state) while the caller still holds `lock`.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::LeaseLost`], and the store's failures.
+    fn set_state_held(
+        &self,
+        _lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        state: ModelKeyState,
+    ) -> impl Future<Output = Result<bool, ModelKeyStoreError>> + Send {
+        self.set_state(owner, provider, state)
+    }
+
+    /// [`set_cap`](Self::set_cap) while the caller still holds `lock`.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::LeaseLost`], and the store's failures.
+    fn set_cap_held(
+        &self,
+        _lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        daily_cap_tokens: Option<u64>,
+    ) -> impl Future<Output = Result<bool, ModelKeyStoreError>> + Send {
+        self.set_cap(owner, provider, daily_cap_tokens)
+    }
+
+    /// [`touch`](Self::touch) while the caller still holds `lock`.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::LeaseLost`], and the store's failures.
+    fn touch_held(
+        &self,
+        _lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> impl Future<Output = Result<bool, ModelKeyStoreError>> + Send {
+        self.touch(owner, provider, at)
+    }
+
+    /// [`delete`](Self::delete) while the caller still holds `lock`.
+    ///
+    /// # Errors
+    /// [`ModelKeyStoreError::LeaseLost`], and the store's failures.
+    fn delete_held(
+        &self,
+        _lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> impl Future<Output = Result<bool, ModelKeyStoreError>> + Send {
+        self.delete(owner, provider)
+    }
 
     /// The opaque id the vault knows the person by: the owner's id is never in a vault path. It is made once,
     /// from `candidate` (random, 32 lower-case hex digits), kept with the person (it moves with the owner when

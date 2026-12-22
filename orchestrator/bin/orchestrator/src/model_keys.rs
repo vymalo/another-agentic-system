@@ -9,7 +9,9 @@
 //! | `ModelKeyVault` (write only) | [`OpenBaoModelKeys`](orch_model_keys_openbao::OpenBaoModelKeys) |
 //! | `ModelKeyGateway` | [`HttpModelKeyGateway`](orch_model_keys_gateway::HttpModelKeyGateway), signed with the orchestrator's own leaf |
 //!
-//! **Which roles build it.** Only a process that serves routes (`all`, `control-plane`).
+//! **Which roles build it.** Every role: the procedures are the control plane's, but every run goes out through the check
+//! that an own model is its owner's alone, and a process with no key service could only skip it. The adapters are built
+//! once and ask nothing until used.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -76,7 +78,7 @@ fn invalid(reason: &str) -> ConfigError {
     }
 }
 
-/// The service for `settings`, or `None` when the section is absent or this process serves no routes.
+/// The service for `settings`, or `None` when the section is absent.
 ///
 /// # Errors
 /// A configuration error naming the key, for what the adapters refuse (an address, a name, a certificate) and for a
@@ -90,14 +92,7 @@ pub fn build_for_role(
     let Some(settings) = settings else {
         return Ok(None);
     };
-    if !role.runs_control_plane() {
-        tracing::info!(
-            role = %role,
-            "ownKeys is configured, and this process serves no routes: the control plane serves them, so it builds \
-             nothing for them"
-        );
-        return Ok(None);
-    }
+    tracing::debug!(role = %role, "ownKeys is configured: the service is built for this role");
     let section = &settings.section;
     let signing = signing.ok_or_else(|| {
         invalid("needs the orchestrator's own leaf (leaf.source): every call to the model gateway is signed with it")
@@ -128,18 +123,10 @@ pub fn build_for_role(
         allow_insecure: section.allow_insecure,
     })
     .map_err(|e| invalid(&format!("vault: {e}")))?;
-    let audience = match &section.gateway.audience {
-        Some(audience) => audience.clone(),
-        None => {
-            let url = url::Url::parse(section.gateway.url.trim())
-                .map_err(|_| invalid("gateway.url: not a URL"))?;
-            url.origin().ascii_serialization()
-        }
-    };
     let gateway = HttpModelKeyGateway::new(
         &GatewayConfig {
             base_url: section.gateway.url.clone(),
-            audience,
+            audience: section.gateway.audience.clone(),
             ca_pem: settings.gateway_ca.clone(),
         },
         Some(signing),

@@ -26,6 +26,14 @@ A person may keep a key of a model provider with the deployment. Their own Kombi
 
 **The status.** Each time a person lists their keys, the service asks the gateway for its `status`. A key the provider refused becomes `refused` and writes a `refused` line to the trail. A later last use is kept, an earlier one is ignored. A gateway that does not answer, or a change in progress, leaves the stored rows as they are, so the list never fails. A `ready` row the gateway no longer lists is checked once more with the version the row holds.
 
+**A lease that runs out.** The person's lock is a lease of 60 s in Postgres. Each write that follows a call to the vault or the gateway names the lease. These are the row of a set, a state, a last use, a cap and a delete. The store applies the write, in the same statement, only while the lease is the caller's and has not ended. A delete that took the lock after a slow set's lease ran out wins: the set writes nothing and answers `model_key_busy`. A list stops asking the gateway when less than 30 s of the lease is left. A store whose lock is a lock of one process (SQLite, memory) cannot run out.
+
+**A gateway put back.** A check that did not answer may have been stored by the gateway. The gateway refuses a version below the one it holds. So the orchestrator makes it `forget` the provider, which also drops the cap and the day's token counter. Then it checks the earlier version again, with the earlier cap. A gateway that holds nothing after that is repaired by the next list: the row says `ready` and the provider is missing from the status.
+
+**A write that was lost.** A vault write that landed and whose answer was lost leaves a live version nothing records. With no earlier key the whole path is deleted. With one, the trail gets a `cleanup_failed` line. The next set destroys the versions between the old one and its own. A delete or an erase takes the path.
+
+**A provider dropped.** A provider no longer in the deployment's list shows as `off` in the person's list, offers no model, and may be deleted.
+
 **Deleting.** The vault goes first, then the row. The gateway then forgets, even when no row exists. A key that is not there counts as a success.
 
 **The cap.** There is none by default. A person may set one per key (`setMyModelKeyCap`). The gateway learns it first, and then the row keeps it. A replacement of the key keeps it. The gateway stops a run that would pass the day's cap.

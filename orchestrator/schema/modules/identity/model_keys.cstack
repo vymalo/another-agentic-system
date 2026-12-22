@@ -3,8 +3,8 @@ part of "../identity.cstack"
 // GENERATED from chat/model_keys.cstack. Do not edit it here.
 
 // A person's own model key: the key of a model provider (OpenAI, Anthropic, ...) a person keeps with the deployment so
-// that their own Kombis and their own chats call the provider on it, at their own cost. NOT WIRED YET: no deployment
-// can set `cloudAgents.ownKeys` until the gateway slice lands, so every procedure answers 404 `model_keys_off`.
+// that their own Kombis and their own chats call the provider on it, at their own cost. OFF UNLESS THE DEPLOYMENT SETS
+// the top-level `ownKeys` (it does not depend on `cloudAgents`): without it every procedure answers 404 `model_keys_off`.
 //
 // THE KEY IS WRITE ONLY. It is an argument of `setMyModelKey` and of nothing else: no type below has a field that could
 // hold it, no procedure answers it, and the orchestrator itself cannot read it back from the vault. Only the model gateway
@@ -15,7 +15,7 @@ part of "../identity.cstack"
 // There is no daily cap unless the person sets one for a key.
 //
 // The closed codes of the problems, each in the message as `<code>: <detail>`:
-//   404 model_keys_off        the deployment has no `cloudAgents.ownKeys` section
+//   404 model_keys_off        the deployment has no `ownKeys` section
 //   404 model_key_not_found   no key of that provider to change (a cap on a key that is not set)
 //   422 model_key_invalid     `field` says which breaks its rule: `provider` (not in the deployment's list), `key` (not 8 to
 //                             512 printable characters with no space) or `dailyTokens` (not above zero)
@@ -45,7 +45,7 @@ type ModelKeyModel {
 }
 
 /// One provider of the deployment, as its person sees it: masked information only. `state` is `none` (no key set), `ready` (the
-/// gateway checked it and serves it) or `refused` (the provider answered 401 to a call on it). `setAt` and `lastUsedAt` are RFC 3339
+/// gateway checked it and serves it), `refused` (the provider answered 401 to a call on it) or `off` (the deployment no longer offers the provider: the key serves no model and may be deleted). `setAt` and `lastUsedAt` are RFC 3339
 /// text, absent until there is a key and until a call used it. `models` are the models the key unlocks, each with the
 /// name a Kombi's form may name and the chat model picker lists, and its label. `dailyTokens` is the cap, absent
 /// when there is none (the default).

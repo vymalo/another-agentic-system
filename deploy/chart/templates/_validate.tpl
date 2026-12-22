@@ -328,6 +328,9 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (and (kindIs "map" $ok.gateway) (kindIs "string" $ok.gateway.url) (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" $ok.gateway.url)) -}}
 {{- fail "orchestrator.ownKeys.gateway.url must be an http:// or https:// URL with a host" -}}
 {{- end -}}
+{{- if not (and (kindIs "map" $ok.gateway) (kindIs "string" $ok.gateway.audience) $ok.gateway.audience) -}}
+{{- fail "orchestrator.ownKeys.gateway.audience is required: it must equal the gateway's identity.signedAgents.audience" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655): the two halves go together, the kinds are the closed set the
@@ -458,6 +461,22 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- $paths = append $paths $b.path -}}
 {{- end -}}
 {{- $named := list -}}
+{{- /* a file the model keys' vault or gateway names is read by the same orchestrator, from the same list of mounts */ -}}
+{{- $ownCas := list -}}
+{{- if kindIs "map" .Values.orchestrator.ownKeys -}}
+{{- range $where := list "vault" "gateway" -}}
+{{- $section := index $.Values.orchestrator.ownKeys $where -}}
+{{- if and (kindIs "map" $section) $section.caFile -}}
+{{- $ownCas = append $ownCas $section.caFile -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $f := $ownCas -}}
+{{- if not (has $f $paths) -}}
+{{- fail (printf "orchestrator.ownKeys names the CA file %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $f) -}}
+{{- end -}}
+{{- $named = append $named $f -}}
+{{- end -}}
 {{- range $key := list "caFile" "serverCaFile" -}}
 {{- $f := index $cred $key -}}
 {{- if $f -}}
@@ -479,8 +498,39 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if or $prov.kinds (not (empty $prov.forms)) -}}
 {{- fail "orchestrator.provisioner.url is empty but kinds or forms are set: nothing is provisioned without a platform to ask" -}}
 {{- end -}}
+{{- $bundlePaths := list -}}
+{{- range $prov.caBundles -}}
+{{- if kindIs "map" . -}}
+{{- $bundlePaths = append $bundlePaths .path -}}
+{{- end -}}
+{{- end -}}
+{{- if kindIs "map" .Values.orchestrator.ownKeys -}}
+{{- range $where := list "vault" "gateway" -}}
+{{- $section := index $.Values.orchestrator.ownKeys $where -}}
+{{- if and (kindIs "map" $section) $section.caFile (not (has $section.caFile $bundlePaths)) -}}
+{{- fail (printf "orchestrator.ownKeys.%s.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $where $section.caFile) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if $prov.caBundles -}}
-{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask" -}}
+{{- /* no platform to ask: the bundles are read by the model keys' vault and gateway alone, and every entry must be a file one of them names */ -}}
+{{- $ownNamed := list -}}
+{{- if kindIs "map" .Values.orchestrator.ownKeys -}}
+{{- range $where := list "vault" "gateway" -}}
+{{- $section := index $.Values.orchestrator.ownKeys $where -}}
+{{- if and (kindIs "map" $section) $section.caFile -}}
+{{- $ownNamed = append $ownNamed $section.caFile -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $i, $b := $prov.caBundles -}}
+{{- if not (and (kindIs "map" $b) (ne (empty $b.configMap) (empty $b.secret)) (kindIs "string" $b.key) (kindIs "string" $b.path) (hasPrefix "/" $b.path) (not (contains ".." $b.path))) -}}
+{{- fail (printf "orchestrator.provisioner.caBundles[%d] must be a map of one of configMap or secret, a key and an absolute path with no '..'" $i) -}}
+{{- end -}}
+{{- if not (has $b.path $ownNamed) -}}
+{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask, unless orchestrator.ownKeys names the file" -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* A person's own `coder` on dac-plane (ADR 0124, docs/api/config/platform/dac-plane.md). On with `surfaceUrl`; the binary must be built with the Cargo

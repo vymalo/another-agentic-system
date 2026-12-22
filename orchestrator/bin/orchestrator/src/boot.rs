@@ -886,6 +886,17 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         signing.clone(),
     )?;
     app_config.model_keys = model_keys.clone();
+    // What the check of an own-model run reads, in every role: which Kombi an agent is, from the rows alone, so that a
+    // worker that serves no routes still knows a run is on an own model. And what an account erase reads when `ownKeys`
+    // was turned off while people still held keys.
+    if cfg.cloud_agents.is_some() {
+        app_config.kombi_models = Some(orch_app::KombiModels::new(
+            orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
+        ));
+    }
+    app_config.model_key_traces = Some(orch_app::ModelKeyTraces::new(
+        orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
+    ));
     app_config.cloud_agents = crate::cloud_agents::build_for_role(
         cfg.role,
         cfg.cloud_agents.as_ref(),

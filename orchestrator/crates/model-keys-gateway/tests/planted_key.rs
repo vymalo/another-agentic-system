@@ -9,6 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 
 use orch_cell::Cell;
+
+/// Tests that capture the log take turns: the interest of a callsite is cached across threads, so two capturing
+/// subscribers at once can hide an event from one of them.
+static CAPTURING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 use std::time::Duration;
 
 use axum::Router;
@@ -203,6 +207,7 @@ fn ent() -> [u8; 16] {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_planted_key_is_in_no_log_error_row_trail_or_request_to_the_gateway_in_any_path() {
+    let _serial = CAPTURING.lock().await;
     let log = Log::default();
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::TRACE)
@@ -355,6 +360,7 @@ async fn a_planted_key_is_in_no_log_error_row_trail_or_request_to_the_gateway_in
 
 #[tokio::test(start_paused = true)]
 async fn a_gateway_that_hangs_leaves_nothing_half_done_and_no_key_anywhere() {
+    let _serial = CAPTURING.lock().await;
     let log = Log::default();
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::TRACE)

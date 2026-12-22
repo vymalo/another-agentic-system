@@ -206,6 +206,21 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 .await;
         };
         let agent = entry.agent.clone();
+        // a member that runs on an own model runs for its owner's thread alone, as any agent does
+        match self.app.check_own_model_run(&thread.owner, &agent).await {
+            Ok(()) => {}
+            Err(AppError::ModelKey(refusal)) => {
+                tracing::warn!(id = %row.id, %agent, code = ?refusal.code(), "a team member runs on an own model key that is not this person's");
+                return self
+                    .fail_turn(
+                        &row,
+                        &member,
+                        "this agent runs on its owner's own model key".to_owned(),
+                    )
+                    .await;
+            }
+            Err(e) => return Err(e.into()),
+        }
         let endpoint = match self.app.resolve_agent(&agent).await {
             Ok(Some(entry)) => entry.endpoint,
             Ok(None) => {

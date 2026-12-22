@@ -491,6 +491,24 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => return Err(e.into()),
         };
+        // an agent that runs on an own model runs for its owner alone: a person's thread that mentions another
+        // person's Kombi does not borrow its key, and nothing falls back to a platform model
+        match self.app.check_own_model_run(&thread.owner, &agent).await {
+            Ok(()) => {}
+            Err(crate::AppError::ModelKey(refusal)) => {
+                tracing::warn!(id = %row.id, %agent, code = ?refusal.code(), "an asked agent runs on an own model key that is not this person's");
+                return self
+                    .ask_failed(
+                        &row,
+                        job,
+                        ask,
+                        "this agent runs on its owner's own model key".to_owned(),
+                        "own model key: not the owner's".to_owned(),
+                    )
+                    .await;
+            }
+            Err(e) => return Err(e.into()),
+        }
         let a = Asking {
             context: send_context(
                 row.thread_id,

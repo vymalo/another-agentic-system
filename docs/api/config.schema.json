@@ -1794,7 +1794,7 @@
       "description": "The model gateway's internal listener, which the orchestrator calls about people's keys. Each call is signed with the orchestrator's own leaf.",
       "properties": {
         "audience": {
-          "description": "The name a `Request-Signature` is bound to, which the gateway checks (default: the address's origin).",
+          "description": "The name every signed call is bound to. **It must equal the gateway's own `identity.signedAgents.audience`**: the gateway refuses a call that names another. There is no default, because the address does not say it.",
           "maxLength": 253,
           "minLength": 1,
           "type": "string"
@@ -1813,7 +1813,8 @@
         }
       },
       "required": [
-        "url"
+        "url",
+        "audience"
       ],
       "type": "object"
     },

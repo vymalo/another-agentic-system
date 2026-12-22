@@ -21,15 +21,19 @@ const GOOD: &str = "\
 ownKeys:
   providers: [openai, anthropic]
   vault: { address: 'https://bao.internal:8200', authRole: orchestrator }
-  gateway: { url: 'https://gateway.internal:8443' }
+  gateway: { url: 'https://gateway.internal:8443', audience: 'https://gateway.internal' }
 ";
 
 fn env() -> Fake {
     Fake::default().env("DATABASE_URL", "postgres://u:pw@db/orch")
 }
 
+/// The orchestrator's own leaf, which every call to the gateway is signed with: `ownKeys` needs one.
+const LEAF: &str =
+    "leaf: { source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }\n";
+
 fn file(extra: &str, section: &str) -> String {
-    format!("{BARE}{JWT_SUB}{extra}{section}")
+    format!("{BARE}{JWT_SUB}{LEAF}{extra}{section}")
 }
 
 fn mistake(extra: &str, section: &str, key: &str, words: &str) {
@@ -164,20 +168,87 @@ fn a_key_belongs_to_the_sub_and_nothing_else() {
 }
 
 #[test]
-fn the_section_holds_no_secret_and_its_debug_shows_none() {
+fn the_section_holds_no_secret_and_refuses_a_field_that_could() {
+    // a key, a token, a password or a bearer is not a field of any part of the section: each is refused where it is
+    // written, and the message names the field and never its value
+    for field in [
+        "key",
+        "apiKey",
+        "secret",
+        "token",
+        "password",
+        "bearer",
+        "clientSecret",
+    ] {
+        for (anchor, at) in [
+            ("ownKeys:\n", "ownKeys"),
+            ("  vault: { ", "vault"),
+            ("  gateway: { ", "gateway"),
+        ] {
+            let planted = match at {
+                "ownKeys" => GOOD.replacen(
+                    anchor,
+                    &format!("{anchor}  {field}: PLANTED-sk-0123456789\n"),
+                    1,
+                ),
+                _ => GOOD.replacen(
+                    anchor,
+                    &format!("{anchor}{field}: PLANTED-sk-0123456789, "),
+                    1,
+                ),
+            };
+            let got = lines(load(&file("", &planted), &env()));
+            assert!(
+                got.iter().any(|l| l.contains(field)),
+                "{field} in {at}: {got:#?}"
+            );
+            assert!(
+                got.iter().all(|l| !l.contains("PLANTED")),
+                "{field} in {at}: {got:#?}"
+            );
+        }
+    }
+    // and what a good section holds is addresses and names
     let ok = load(&file("", GOOD), &env()).unwrap();
     let text = format!("{:?}", ok.config.own_keys);
     assert!(
-        !text.to_lowercase().contains("token") || text.contains("serviceAccountTokenFile") || true
+        text.contains("bao.internal") && !text.contains("PLANTED"),
+        "{text}"
     );
-    // a key, a token or a password is not a field of the section: the file refuses one
+}
+
+#[test]
+fn the_gateways_audience_is_required_and_is_the_name_the_gateway_checks() {
+    // no default: the gateway checks `identity.signedAgents.audience`, which the address does not say
+    let without = GOOD.replace(", audience: 'https://gateway.internal'", "");
+    let got = lines(load(&file("", &without), &env()));
+    assert!(
+        got.iter()
+            .any(|l| l.contains("ownKeys.gateway") && l.contains("audience")),
+        "{got:#?}"
+    );
     mistake(
         "",
-        &GOOD.replace(
-            "authRole: orchestrator",
-            "authRole: orchestrator, token: abc",
-        ),
-        "token",
+        &GOOD.replace("audience: 'https://gateway.internal'", "audience: ''"),
+        "ownKeys.gateway.audience",
         "",
     );
+    let ok = load(&file("", GOOD), &env()).unwrap();
+    assert_eq!(
+        ok.config.own_keys.unwrap().gateway.audience,
+        "https://gateway.internal"
+    );
+}
+
+#[test]
+fn the_section_needs_the_orchestrators_own_leaf_because_every_call_to_the_gateway_is_signed_with_it()
+ {
+    let without = format!("{BARE}{JWT_SUB}{GOOD}");
+    let got = lines(load(&without, &env()));
+    assert!(
+        got.iter()
+            .any(|l| l.contains("ownKeys") && l.contains("leaf.source")),
+        "{got:#?}"
+    );
+    load(&file("", GOOD), &env()).unwrap();
 }

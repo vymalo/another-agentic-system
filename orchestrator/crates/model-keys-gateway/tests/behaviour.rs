@@ -7,6 +7,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use orch_cell::Cell;
+
+/// Tests that capture the log take turns: the interest of a callsite is cached across threads, so two capturing
+/// subscribers at once can hide an event from one of them.
+static CAPTURING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 use std::time::Duration;
 
 use axum::Router;
@@ -189,6 +193,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
 
 #[tokio::test]
 async fn the_gateways_words_reach_no_error_and_no_log() {
+    let _serial = CAPTURING.lock().await;
     let captured = Captured::default();
     let subscriber = tracing_subscriber::fmt()
         .with_max_level(tracing::Level::TRACE)
@@ -284,4 +289,43 @@ async fn an_error_class_it_does_not_know_and_an_answer_it_cannot_read_are_unavai
             Err(ModelKeyGatewayError::Unavailable)
         );
     }
+}
+
+#[tokio::test]
+async fn a_refused_call_logs_its_status_at_warn_and_nothing_of_the_body() {
+    let _serial = CAPTURING.lock().await;
+    let captured = Captured::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(captured.clone())
+        .with_ansi(false)
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+    for status in [
+        StatusCode::FORBIDDEN,
+        StatusCode::UNAUTHORIZED,
+        StatusCode::NOT_FOUND,
+    ] {
+        let (base, _) = serve(status, false).await;
+        let gateway = adapter(&base);
+        let _ = gateway.status(&person()).await;
+        let _ = gateway
+            .check(
+                &person(),
+                "0123456789abcdef0123456789abcdef",
+                &openai(),
+                1,
+                None,
+            )
+            .await;
+    }
+    let log = String::from_utf8(captured.0.get()).unwrap();
+    for code in ["403", "401", "404"] {
+        assert!(log.contains(code), "{code} is in the log: {log}");
+    }
+    assert!(log.contains("WARN"), "{log}");
+    assert!(
+        !log.contains("PLANTED") && !log.contains("ana@example.com"),
+        "{log}"
+    );
 }

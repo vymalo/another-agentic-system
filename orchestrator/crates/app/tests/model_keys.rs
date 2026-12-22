@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use orch_app::{
     AppError, ModelKeyRefusal, ModelKeyService, ModelKeySettings, ModelKeyStateView, ModelKeyView,
@@ -1581,4 +1582,327 @@ async fn a_check_that_timed_out_while_the_gateway_went_on_is_put_back_to_the_old
     );
     assert_eq!(err, ModelKeyRefusal::Unavailable);
     assert_eq!(r.store.list(&me.user).await.unwrap().len(), 1);
+}
+
+fn vault_id_of(r: &Rig, who: &Principal) -> String {
+    futures::executor::block_on(
+        r.store
+            .vault_id(&who.user, "ffffffffffffffffffffffffffffffff"),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_gateway_that_refuses_an_older_version_is_put_back_by_a_forget_and_the_old_check() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set_cap(&me, "openai", Some(55), at(2))
+        .await
+        .unwrap();
+    let old = r.keys.served_version(&me.user, "openai").unwrap();
+    // a replacement whose check the gateway stored (a higher version), and whose answer was lost
+    r.keys.check_stores_then_times_out(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    r.keys.check_stores_then_times_out(false);
+    assert_eq!(
+        r.keys.served_version(&me.user, "openai"),
+        Some(old),
+        "the gateway points at the old version again"
+    );
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(55));
+    // a failed row write after a good check is put back the same way
+    r.store.set_put_fails(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(4), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    r.store.set_put_fails(false);
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(old));
+}
+
+#[tokio::test]
+async fn a_gateway_that_holds_nothing_after_a_failed_put_back_is_repaired_by_the_next_status() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set_cap(&me, "openai", Some(9), at(2))
+        .await
+        .unwrap();
+    let old = r.keys.served_version(&me.user, "openai").unwrap();
+    r.keys.check_stores_then_times_out(true);
+    // the put back's check fails too (the gateway keeps answering Unavailable)
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
+        .await
+        .unwrap_err();
+    r.keys.check_stores_then_times_out(false);
+    r.keys.lose(&me.user, "openai");
+    assert!(!r.keys.serves(&me.user, "openai"));
+    r.service.sync_status(&me.user, at(5), ent(&me)).await;
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(old));
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(9));
+}
+
+#[tokio::test]
+async fn a_vault_write_whose_answer_was_lost_leaves_no_live_key_nobody_knows_of() {
+    let r = rig();
+    let me = who("alice");
+    // no earlier key: the whole path goes
+    r.keys.lose_next_write_answer(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    assert_eq!(r.keys.versions_held(), 0);
+    // an earlier key: its path stays, the trail says a clean-up is owed, and the next set destroys the stray
+    r.service
+        .set(&me, "openai", &secret(KEY), at(2), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    r.keys.lose_next_write_answer(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    assert_eq!(
+        r.keys.versions_of(&vault_id, "openai").len(),
+        2,
+        "a live version nobody recorded"
+    );
+    let kinds: Vec<_> = r
+        .store
+        .events(&me.user)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.kind)
+        .collect();
+    assert!(
+        kinds.contains(&ModelKeyEventKind::CleanupFailed),
+        "{kinds:?}"
+    );
+    r.service
+        .set(&me, "openai", &secret(KEY2), at(4), ent(&me))
+        .await
+        .unwrap();
+    assert_eq!(
+        r.keys.versions_of(&vault_id, "openai").len(),
+        1,
+        "the next set cleans up"
+    );
+    // a delete and an erase take the path whole
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(5), ent(&me))
+        .await
+        .unwrap_err();
+    assert_eq!(r.keys.versions_of(&vault_id, "openai").len(), 2);
+    r.service
+        .delete(&me, "openai", at(6), ent(&me))
+        .await
+        .unwrap();
+    assert_eq!(r.keys.versions_held(), 0);
+    r.service
+        .set(&me, "openai", &secret(KEY), at(7), ent(&me))
+        .await
+        .unwrap();
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(8), ent(&me))
+        .await
+        .unwrap_err();
+    r.service.erase_person(&me.user, ent(&me)).await.unwrap();
+    assert_eq!(r.keys.versions_held(), 0);
+}
+
+#[tokio::test]
+async fn a_provider_the_deployment_dropped_is_listed_off_deletable_and_offers_no_model() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "anthropic", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    assert!(!r.service.own_models(&me.user).await.unwrap().is_empty());
+    // the deployment drops anthropic
+    let shorter = ModelKeyService::new(
+        r.store.clone(),
+        r.keys.clone(),
+        r.keys.clone(),
+        ModelKeySettings::new(
+            ["openai"]
+                .iter()
+                .map(|p| ProviderId::parse(p).unwrap())
+                .collect(),
+        ),
+    );
+    let listed = shorter.list(&me).await.unwrap();
+    let line = listed.iter().find(|l| l.provider == "anthropic").unwrap();
+    assert_eq!(line.state, ModelKeyStateView::Off);
+    assert!(line.models.is_empty());
+    assert_eq!(ModelKeyStateView::Off.as_str(), "off");
+    assert!(
+        shorter.own_models(&me.user).await.unwrap().is_empty(),
+        "no model of it is offered"
+    );
+    assert!(
+        !shorter
+            .owns_model(&me.user, "own.anthropic.claude-x")
+            .await
+            .unwrap()
+    );
+    // a stranger's line of it does not exist, and nothing can be set on it
+    assert!(
+        shorter
+            .list(&who("bob"))
+            .await
+            .unwrap()
+            .iter()
+            .all(|l| l.provider != "anthropic")
+    );
+    assert!(
+        refusal(
+            shorter
+                .set(&me, "anthropic", &secret(KEY2), at(2), ent(&me))
+                .await
+                .unwrap_err()
+        ) == ModelKeyRefusal::Invalid { field: "provider" }
+    );
+    // and the person may delete it
+    shorter
+        .delete(&me, "anthropic", at(3), ent(&me))
+        .await
+        .unwrap();
+    assert!(
+        shorter
+            .list(&me)
+            .await
+            .unwrap()
+            .iter()
+            .all(|l| l.provider != "anthropic")
+    );
+    assert_eq!(r.keys.versions_held(), 0);
+    // a person with no key of a name that is no provider at all cannot delete it
+    let err = refusal(
+        shorter
+            .delete(&me, "nobody", at(4), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Invalid { field: "provider" });
+}
+
+#[tokio::test]
+async fn a_delete_whose_forget_was_lost_is_told_again_by_the_next_list() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.set_gateway_down(true);
+    r.service
+        .delete(&me, "openai", at(2), ent(&me))
+        .await
+        .unwrap();
+    r.keys.set_gateway_down(false);
+    assert!(
+        r.keys.serves(&me.user, "openai"),
+        "the gateway still holds the entry"
+    );
+    r.service.sync_status(&me.user, at(3), ent(&me)).await;
+    assert!(!r.keys.serves(&me.user, "openai"), "told again");
+}
+
+#[tokio::test]
+async fn a_delete_during_a_slow_set_wins_and_a_set_that_lost_its_lease_writes_nothing() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let store = r.store.clone();
+    let owner = me.user.clone();
+    // while the replacement's check is going on, the lease runs out and a delete takes the lock and removes the key
+    r.keys.on_check(move || {
+        store.lose_lease(&owner);
+        store.delete_now(&owner, &ProviderId::parse("openai").unwrap());
+    });
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Busy);
+    assert!(
+        r.store.list(&me.user).await.unwrap().is_empty(),
+        "the delete won: no row came back"
+    );
+    let vault_id = vault_id_of(&r, &me);
+    assert_eq!(
+        r.keys.versions_of(&vault_id, "openai"),
+        [1],
+        "the version the set wrote is destroyed"
+    );
+}
+
+#[tokio::test]
+async fn a_list_stops_asking_the_gateway_when_little_of_the_lease_is_left() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set(&me, "anthropic", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap();
+    r.keys.used_at(&me.user, "openai", at(50));
+    r.keys.lose(&me.user, "anthropic");
+    r.store.set_lease_left(Some(Duration::from_secs(5)));
+    r.service.sync_status(&me.user, at(60), ent(&me)).await;
+    // nothing was written and no second call was made past the end of the lease
+    assert_eq!(
+        line(&r.service.list(&me).await.unwrap(), "openai").last_used_at,
+        None
+    );
+    assert!(!r.keys.serves(&me.user, "anthropic"));
+    r.store.set_lease_left(None);
+    r.service.sync_status(&me.user, at(61), ent(&me)).await;
+    assert!(r.keys.serves(&me.user, "anthropic"));
+    assert_eq!(
+        line(&r.service.list(&me).await.unwrap(), "openai").last_used_at,
+        Some(at(50))
+    );
 }

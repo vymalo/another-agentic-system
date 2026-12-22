@@ -2811,6 +2811,13 @@ impl Checker<'_> {
     /// `ownKeys` (ADR 0137): `https` only, and an insecure address only in a development stack.
     fn own_keys(&mut self, cfg: &Config, section: &OwnKeys) {
         let production = cfg.server.environment == Environment::Production;
+        if matches!(cfg.leaf.source, crate::types::LeafSourceKind::None) {
+            self.invalid(
+                "ownKeys",
+                "needs leaf.source (issuer or files): every call to the model gateway is signed with the orchestrator's own leaf, \
+                 and a process with none sends nothing",
+            );
+        }
         if !reads_sub(&cfg.auth) {
             self.invalid(
                 "ownKeys",
@@ -2898,9 +2905,8 @@ impl Checker<'_> {
                 );
             }
         }
-        if let Some(audience) = &section.gateway.audience
-            && (audience.trim().is_empty() || audience.chars().any(char::is_control))
-        {
+        let audience = &section.gateway.audience;
+        if audience.trim().is_empty() || audience.chars().any(char::is_control) {
             self.invalid(
                 "ownKeys.gateway.audience",
                 "1 to 253 characters, no control character",

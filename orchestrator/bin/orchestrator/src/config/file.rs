@@ -4645,12 +4645,15 @@ provisioner:
 
     #[test]
     fn an_own_keys_section_is_read_without_cloud_agents_and_no_section_is_off() {
+        // `ownKeys` names a person by the token's `sub` (the edge's stamp or a JWT's), so a build with neither
+        // authenticator cannot carry it: the slim build refuses the section at `auth.mode`, naming the feature.
         let section = "\
 auth: { mode: edge }
+leaf: { source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }
 ownKeys:
   providers: [openai, anthropic]
   vault: { address: 'https://bao.internal:8200', authRole: orchestrator }
-  gateway: { url: 'https://gateway.internal:8443' }
+  gateway: { url: 'https://gateway.internal:8443', audience: gateway.internal }
 ";
         let file =
             "version: 1\ndatabase: { url: { env: DATABASE_URL } }\nagents:\n  file: agents.yaml\n";
@@ -4658,15 +4661,25 @@ ownKeys:
         pairs.retain(|(k, _)| *k != "THREAD_TOOLS_SECRET");
         let off = load_file_only(&pairs, file).unwrap();
         assert!(off.config.own_keys.is_none());
-        let on = load_file_only(&pairs, &format!("{file}{section}")).unwrap();
-        let settings = on.config.own_keys.as_ref().unwrap();
-        assert_eq!(settings.section.providers, ["openai", "anthropic"]);
+        let on = load_file_only(&pairs, &format!("{file}{section}"));
+        #[cfg(feature = "auth-edge")]
+        {
+            let on = on.unwrap();
+            let settings = on.config.own_keys.as_ref().unwrap();
+            assert_eq!(settings.section.providers, ["openai", "anthropic"]);
+            assert_eq!(settings.section.gateway.audience, "gateway.internal");
+            assert!(
+                on.config.cloud_agents.is_none(),
+                "independent of cloudAgents"
+            );
+            // the debug of the settings shows addresses and names, never a certificate
+            assert!(!format!("{settings:?}").contains("BEGIN"));
+        }
+        #[cfg(not(feature = "auth-edge"))]
         assert!(
-            on.config.cloud_agents.is_none(),
-            "independent of cloudAgents"
+            lines(on)[0].contains("auth-edge"),
+            "the build says which feature the section needs"
         );
-        // the debug of the settings shows addresses and names, never a certificate
-        assert!(!format!("{settings:?}").contains("BEGIN"));
     }
 
     #[test]
