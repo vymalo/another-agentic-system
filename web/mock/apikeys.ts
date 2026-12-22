@@ -187,8 +187,8 @@ export function createApiKey(
     );
   }
   const expires = (key: Stored) => Date.parse(key.view.expiresAt);
-  keys.items = keys.items.filter((k) => expires(k) > now.getTime());
   if (keys.config.down) return DOWN;
+  keys.items = keys.items.filter((k) => expires(k) > now.getTime());
   if (keys.items.length >= MAX_ACTIVE_API_KEYS) {
     return problem(
       409,

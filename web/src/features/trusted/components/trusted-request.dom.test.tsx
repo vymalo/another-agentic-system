@@ -344,6 +344,31 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
     expect(client.POST).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [3, "3 days"],
+    [1, "1 day"],
+  ])(
+    "offers and preselects a suggestion of %i days, shorter than every usual choice",
+    async (hint, words) => {
+      client.POST.mockResolvedValue(answer(201, MADE));
+      await draw({ ...REQUEST, hints: { ...REQUEST.hints, expiresInDays: hint } });
+      const lasts = screen.getByLabelText("Lasts") as HTMLSelectElement;
+      expect(lasts.value).toBe(String(hint));
+      expect([...lasts.options].map((o) => o.textContent)).toEqual([
+        words,
+        "7 days",
+        "30 days",
+        "90 days",
+      ]);
+      expect(card().textContent).toContain(`coder suggested ${words}. A key lasts at most 90.`);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
+      });
+      await waitFor(() => expect(client.POST).toHaveBeenCalledTimes(1));
+      expect(client.POST.mock.calls[0]?.[1].body.expiresInDays).toBe(hint);
+    },
+  );
+
   it("makes the key, shows it once, and the receipt that reaches the agent holds no key", async () => {
     client.POST.mockResolvedValue(answer(201, MADE));
     const { send } = await draw(REQUEST);
