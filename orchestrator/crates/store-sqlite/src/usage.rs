@@ -245,7 +245,9 @@ fn task_from_row(row: &Row<'_>) -> Result<TaskRow, StoreError> {
         // a row whose thread was erased names none; the nil id marks one read by `owner`
         None => uuid::Uuid::nil(),
     };
-    let month: String = get(5)?;
+    let month = get(5)?
+        .parse::<UsageMonth>()
+        .map_err(|e| StoreError::corrupt_with("a usage row has a month that is not one", e))?;
     let source: String = get(6)?;
     let environment: Option<String> = row.get(8).map_err(store_err)?;
     let measured: bool = row.get(9).map_err(store_err)?;
@@ -275,12 +277,8 @@ fn task_from_row(row: &Row<'_>) -> Result<TaskRow, StoreError> {
                 agent: get(3)?,
                 task: get(4)?,
             },
-            month: month.parse::<UsageMonth>().map_err(|e| {
-                StoreError::corrupt_with("a usage row has a month that is not one", e)
-            })?,
-            day: day.parse::<UsageDay>().map_err(|e| {
-                StoreError::corrupt_with("a usage row has a day that is not one", e)
-            })?,
+            month,
+            day: UsageDay::read(Some(&day), month),
             kind: UsageKind::from_word(&kind)
                 .ok_or_else(|| StoreError::corrupt("a usage row has a kind that is not one"))?,
             source: UsageSource::from_word(&source)

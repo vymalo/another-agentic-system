@@ -172,9 +172,10 @@ export async function enablePush(deps: PushDeps = defaults()): Promise<Outcome> 
 export async function disablePush(deps: PushDeps = defaults()): Promise<boolean> {
   const id = storedDeviceId();
   if (id) {
-    const gone = await deps.calls.deleteDevice({ deviceId: id });
+    // a call that cannot be made at all throws (`rpc.ts`): the device is not deleted
+    const gone = await deps.calls.deleteDevice({ deviceId: id }).catch(() => undefined);
     // a device that is not there already is as good as deleted
-    if (gone.error && gone.response.status !== 404) return false;
+    if (!gone || (gone.error && gone.response.status !== 404)) return false;
   }
   try {
     const registration = await navigator.serviceWorker.getRegistration(WORKER_URL);
