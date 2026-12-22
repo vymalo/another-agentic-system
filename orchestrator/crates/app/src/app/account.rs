@@ -354,6 +354,9 @@ impl<P: Ports> App<P> {
         let schedules = self.erase_schedules(who).await?;
         let (threads, pending) = self.erase_all_threads(user).await?;
         let files = self.erase_account_files(user).await?;
+        // The person's files are gone, so a purge row still waiting for its thread's files has no
+        // more use for their name.
+        self.ports.store().forget_purge_owner(user).await?;
         let prompts = self.erase_prompts_of(user).await?;
         let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;

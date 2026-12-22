@@ -27,7 +27,8 @@ use orch_ports::{
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
     Lease, ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewInbox, NewOutbox,
     NewThreadRecord, NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats,
-    Parking, Place, Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
+    Parking, Place, PurgeClaim, Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing,
+    ThreadStore,
 };
 use rusqlite::types::Value;
 use rusqlite::{
@@ -782,9 +783,9 @@ fn delete(
     for id in &id_text {
         exec(
             tx,
-            "INSERT INTO thread_purges (thread_id, deleted_at) VALUES (?1, ?2) \
+            "INSERT INTO thread_purges (thread_id, deleted_at, owner) VALUES (?1, ?2, ?3) \
              ON CONFLICT (thread_id) DO NOTHING",
-            &[id, &to_db(now)?],
+            &[id, &to_db(now)?, &owner.as_str()],
         )?;
     }
     // The usage of the threads stays, naming no thread any more (ADR 0065): in the transaction that
@@ -1937,12 +1938,12 @@ impl ThreadStore for SqliteStore {
         limit: u32,
         lease: Duration,
         now: Timestamp,
-    ) -> Result<Vec<ThreadId>, StoreError> {
+    ) -> Result<Vec<PurgeClaim>, StoreError> {
         let owner = owner.to_owned();
         self.call(move |conn| {
             let until = to_db(plus(now, lease))?;
             let now = to_db(now)?;
-            let mut claimed: Vec<(i64, String)> = rows(
+            let mut claimed: Vec<(i64, String, Option<String>)> = rows(
                 conn,
                 "WITH c AS MATERIALIZED ( \
                    SELECT thread_id FROM thread_purges \
@@ -1951,19 +1952,26 @@ impl ThreadStore for SqliteStore {
                  UPDATE thread_purges SET lease_owner = ?2, lease_until = ?3, \
                    attempts = attempts + 1 \
                  WHERE thread_id IN (SELECT thread_id FROM c) \
-                 RETURNING deleted_at, thread_id",
+                 RETURNING deleted_at, thread_id, owner",
                 &[&now, &owner, &until, &i64::from(limit)],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0).map_err(store_err)?,
                         row.get::<_, String>(1).map_err(store_err)?,
+                        row.get::<_, Option<String>>(2).map_err(store_err)?,
                     ))
                 },
             )?;
+            // a thread has one row, so the order never reaches the owner
             claimed.sort();
             claimed
                 .into_iter()
-                .map(|(_, id)| parse_id(&id).map(ThreadId))
+                .map(|(_, id, owner)| {
+                    Ok(PurgeClaim {
+                        thread: ThreadId(parse_id(&id)?),
+                        owner: owner.as_deref().map(UserId::new),
+                    })
+                })
                 .collect()
         })
         .await
@@ -2115,6 +2123,19 @@ impl ThreadStore for SqliteStore {
                 &[&id],
             )
             .map(|n| n > 0)
+        })
+        .await
+    }
+
+    async fn forget_purge_owner(&self, owner: &UserId) -> Result<(), StoreError> {
+        let owner = owner.as_str().to_owned();
+        self.call(move |conn| {
+            exec(
+                conn,
+                "UPDATE thread_purges SET owner = NULL WHERE owner = ?1",
+                &[&owner],
+            )
+            .map(|_| ())
         })
         .await
     }

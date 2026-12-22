@@ -116,9 +116,8 @@ impl<P: Ports> FilePurge for App<P> {
         App::ports(self)
     }
 
-    async fn purge_files(&self, thread: ThreadId) {
-        // the sweep knows the thread alone: the person's own files are the inline purge's
-        App::purge_files(self, thread, None).await;
+    async fn purge_files(&self, thread: ThreadId, owner: Option<&UserId>) {
+        App::purge_files(self, thread, owner).await;
     }
 }
 
