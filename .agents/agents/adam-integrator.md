@@ -19,7 +19,7 @@ It is written in four places:
 - `x-adam-image` in `compose.yaml` (`sha-<7>@sha256:…`)
 - the `rev =` lines in `orchestrator/Cargo.toml`, and `orchestrator/Cargo.lock`
 
-Start every bump with the A to B analysis of `adam-upgrade`. Re-copy the files from upstream; never edit a vendored copy. Check anonymous pull of the image before pinning it. Run `dev/coder/check-vendored.sh`.
+Start every bump with the A to B analysis of `adam-upgrade`. Re-copy the files from upstream; never edit a vendored copy. Check anonymous pull of the image before pinning it. Run `cargo xtask check vendored`.
 
 ## Where each adam question goes
 

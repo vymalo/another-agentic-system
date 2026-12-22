@@ -15,6 +15,8 @@ mod screens;
 mod upload_e2e;
 mod wait_for_image;
 mod web_image_smoke;
+#[cfg(test)]
+mod workflow_rules;
 
 use anyhow::Result;
 use clap::Subcommand;

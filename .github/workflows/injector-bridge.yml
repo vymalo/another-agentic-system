@@ -13,6 +13,9 @@ on:
       - "tools/xtask/src/cluster.rs"
       - "dev/agent-router-spike/UPSTREAM.cluster"
       - "deploy/chart/templates/injector.yaml"
+      - "deploy/chart/templates/_helpers.tpl"
+      - "deploy/chart/templates/_validate.tpl"
+      - "deploy/chart/tests/golden/injector-bridge.yaml"
       - "deploy/chart/tests/injector-bridge.values.yaml"
       - ".github/workflows/injector-bridge.yml"
   workflow_dispatch:

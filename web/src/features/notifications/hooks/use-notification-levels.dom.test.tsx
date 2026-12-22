@@ -46,6 +46,22 @@ describe("the person's level", () => {
     await waitFor(() => expect(result.current.status).toBe("unavailable"));
   });
 
+  it("answers why a save that could not be made failed, and keeps the level it had", async () => {
+    calls.getNotificationSettings.mockResolvedValue({
+      data: { level: "all", language: "en" },
+      response: { status: 200 },
+    });
+    calls.putNotificationSettings.mockRejectedValue({ detail: "network down" });
+    const { result } = renderHook(() => useMyLevel());
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    let said: string | null = null;
+    await act(async () => {
+      said = await result.current.save("off");
+    });
+    expect(said).toBe("network down");
+    expect(result.current).toMatchObject({ level: "all" });
+  });
+
   it("returns the refusal of a save and keeps the level it had", async () => {
     calls.getNotificationSettings.mockResolvedValue({
       data: { level: "all", language: "en" },
@@ -86,6 +102,22 @@ describe("a thread's level", () => {
       body: { level: "off" },
     });
     expect(result.current).toMatchObject({ level: "off" });
+  });
+
+  it("answers why a save that could not be made failed, and keeps the level it had", async () => {
+    calls.getThreadNotifications.mockResolvedValue({
+      data: { level: "inherit" },
+      response: { status: 200 },
+    });
+    calls.putThreadNotifications.mockRejectedValue({ detail: "network down" });
+    const { result } = renderHook(() => useThreadLevel("t-1"));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    let said: string | null = null;
+    await act(async () => {
+      said = await result.current.save("off");
+    });
+    expect(said).toBe("network down");
+    expect(result.current).toMatchObject({ level: "inherit" });
   });
 
   it("is unavailable for a thread that is not the person's", async () => {
