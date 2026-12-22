@@ -79,6 +79,7 @@ sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees o
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
 ORCH_BIN=PATH cargo xtask check dev-config orchestrator   # (also in CI, orchestrator.yml) `orchestrator --check` on dev/orchestrator.yaml; exit 77 without the binary
 cargo xtask check dev-config browser-auth|provisioner   # (also in CI, compose.yml) the derived dev file is dev/orchestrator.yaml plus its marked blocks
+cargo xtask check mocks [URL...]           # (also in CI, compose.yml; needs curl, jq and the running mocks) every scenario of the WireMock stand-in agents answers as documented
 cargo xtask check ports [--profile NAME] [--suggest] [FILE...]   # every host port of compose.yaml is free; --suggest prints VAR=free-port lines
 ORCH_BIN=PATH cargo xtask chart config-check   # (also in CI, orchestrator.yml; needs helm) the default render and each feature render (links.github on memory, postgres, redis, redis with a CA ConfigMap; links.github with `person`; see `CASES` in `tools/xtask/src/chart/config_check.rs`) pass `--check`
 cargo xtask chart print-config VALUES docker|bin TARGET [job]   # (also in CI, deploy.yml; needs helm) `--print-config` on the rendered configuration; passes on the exit code

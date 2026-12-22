@@ -12,7 +12,7 @@ name: Compose
 # Path filters mean this check must not be made "required" for unrelated PRs.
 #
 # Which jobs run (card ANR-1682): `scripts` is gated on `dev` (dev/**, which holds every script it shellchecks and every
-# mock server it tests). `mocks` is NOT gated, and that is the finding: it parses the compose files, runs dev/check-mocks.sh
+# mock server it tests). `mocks` is NOT gated, and that is the finding: it parses the compose files, runs `cargo xtask check mocks`
 # and dev/stack-isolation-e2e.sh, builds the mock web search, compiles orch-e2e's wiremock_agent test (so it reads
 # orchestrator/crates/{a2a-mapping,agent-a2a,app,core}) — together, every path this workflow triggers on. `gate` is what a
 # required check should name once this repository has branch protection (it has none today).
@@ -137,7 +137,7 @@ jobs:
       - name: Start the infrastructure and the mocks
         run: docker compose up -d --wait postgres mock-agent mock-agent-releases mock-verifier mock-registry mock-researcher mock-browser mock-usage mock-tiered mock-sessions mock-team
       - name: Every mock scenario answers as documented
-        run: dev/check-mocks.sh http://127.0.0.1:8081 http://127.0.0.1:8082 http://127.0.0.1:8083 http://127.0.0.1:8084 http://127.0.0.1:8086 http://127.0.0.1:8087 http://127.0.0.1:8088 http://127.0.0.1:8089 http://127.0.0.1:8102 http://127.0.0.1:8108
+        run: cargo xtask check mocks http://127.0.0.1:8081 http://127.0.0.1:8082 http://127.0.0.1:8083 http://127.0.0.1:8084 http://127.0.0.1:8086 http://127.0.0.1:8087 http://127.0.0.1:8088 http://127.0.0.1:8089 http://127.0.0.1:8102 http://127.0.0.1:8108
       - name: The mock web-search MCP server (built here) and the scripted models of the agents (WireMock) answer as documented
         # `mock-persona` greets from the persona lines of an agent folder, `mock-researcher` calls the search tool and
         # names the first link of the results (dev/wiremock/model, dev/README.md, "Several agents"), and the `[mock:share]` script of
