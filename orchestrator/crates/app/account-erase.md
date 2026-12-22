@@ -12,11 +12,13 @@ Every step can repeat. A second call is a `NotFound`. Test: `tests/account.rs`.
 
 ## When a feature is off
 
-`AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, kill-switch blocks, limit profiles and seen roles. API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.
+`AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, limit profiles and seen roles. API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.
 
-With the kill switch off nobody is blocked, so the erase also removes a block that still stood.
+These stay:
 
-These stay, because removing them needs a service that is not configured:
+- With the kill switch off: the person's blocks. A standing block must hold when the switch is on again. Lifted blocks stay too.
+
+These also stay, because removing them needs a service that is not configured:
 
 - Without `links`: the link rows, the sealed tokens and the grant at GitHub.
 - Without `userToolServers`: the server definitions, pending authorizations and their credentials.

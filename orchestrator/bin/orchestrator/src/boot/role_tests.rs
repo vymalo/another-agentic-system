@@ -239,11 +239,10 @@ async fn rows(url: &str, table: &str, filter: &str, person: &str) -> i64 {
 }
 
 /// The tables whose rows name a person and that only a section's setting reads.
-const PERSON_ROWS: [(&str, &str); 7] = [
+const PERSON_ROWS: [(&str, &str); 6] = [
     ("user_memories", "owner = $1"),
     ("user_memory_settings", "owner = $1"),
     ("signup_invitations", "email = $1"),
-    ("person_blocks", "owner = $1"),
     ("person_profiles", "owner = $1"),
     ("person_roles", "owner = $1"),
     ("api_keys", "owner = $1"),
@@ -275,8 +274,6 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
         .await
         .unwrap();
     on.create_invitation(&operator, key).await.unwrap();
-    on.block_person(&operator, key, "misuse").await.unwrap();
-    on.unblock_person(&operator, key, "cleared").await.unwrap();
     on.assign_profile(&operator, key, "free").await.unwrap();
     on.create_api_key(
         &ana,
@@ -289,6 +286,10 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
     )
     .await
     .unwrap();
+    // one lifted block and one that stands
+    on.block_person(&operator, key, "misuse").await.unwrap();
+    on.unblock_person(&operator, key, "cleared").await.unwrap();
+    on.block_person(&operator, key, "again").await.unwrap();
     for (table, filter) in PERSON_ROWS {
         assert!(
             rows(&url, table, filter, key).await > 0,
@@ -312,6 +313,8 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
         }
     }
     assert_eq!(left, [], "rows that name the person are left");
+    // blocks stay: a block that stands must hold when the switch is on again
+    assert_eq!(rows(&url, "person_blocks", "owner = $1", key).await, 2);
     // off stays off, and a second call finds nothing
     assert!(off.list_my_memories(&ana, None, 0).await.is_err());
     assert!(matches!(

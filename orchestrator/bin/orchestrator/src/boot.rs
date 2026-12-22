@@ -628,7 +628,6 @@ fn app_config_of(
     app_config.erase_stores = Some(orch_app::EraseStores::new(
         store.clone(),
         orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
-        orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
         orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
     ));
