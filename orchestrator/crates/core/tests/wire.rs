@@ -830,6 +830,7 @@ fn user_message_ids_are_optional_camel_case_and_absent_when_none() {
             locale: None,
             pick: None,
             source: None,
+            hook: None,
         }),
         Actor::system(),
     );

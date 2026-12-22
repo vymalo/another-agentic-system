@@ -969,6 +969,7 @@ pub fn start_child_for(
                     // for this thread: its client is the parent's
                     client_kind: None,
                     source: None,
+                    hook: None,
                 }),
             )
         })

@@ -235,6 +235,7 @@ fn row1_a_stop_and_send_logs_the_message_asks_for_the_cancel_and_holds_the_text(
                 locale: None,
                 pick: None,
                 source: None,
+                hook: None,
             }
         );
         // the message and the cancel: nothing is sent to the agent (no delegation, no steer)

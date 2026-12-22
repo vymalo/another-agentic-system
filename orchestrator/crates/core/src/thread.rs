@@ -177,7 +177,27 @@ pub struct HookOrigin {
     pub event: HookEvent,
 }
 
+/// `owner/name` as a delivery names a repository: both parts non-empty ASCII letters, digits, `.`, `_` or `-`, at most
+/// 140 bytes in all. Anything else is untrusted text that no client is shown.
+pub fn is_safe_repository(raw: &str) -> bool {
+    raw.len() <= 140
+        && raw.split_once('/').is_some_and(|(owner, name)| {
+            let part = |p: &str| {
+                !p.is_empty()
+                    && p.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            };
+            part(owner) && part(name)
+        })
+}
+
 impl HookOrigin {
+    /// Whether this origin may be shown: a safe repository ([`is_safe_repository`]) and a positive number when
+    /// there is one. A client is never shown an origin that fails it.
+    pub fn is_sound(&self) -> bool {
+        is_safe_repository(&self.repository) && self.number.is_none_or(|n| n > 0)
+    }
+
     /// The text a store keeps in `hook_origin`.
     pub fn to_text(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()

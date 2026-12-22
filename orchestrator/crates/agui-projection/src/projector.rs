@@ -105,6 +105,9 @@ pub struct ThreadMeta {
     /// What the thread's ledger knows of the helper session this thread is (ADR 0072), when it is
     /// a child thread: the child's own `vymalo.session` card says it. `None` for any other thread.
     pub child: Option<ChildMeta>,
+    /// What started the thread when a GitHub delivery did (`ThreadRecord::hook`): read for the first message of
+    /// a GitHub run whose log did not record its own origin. `None` for any other thread.
+    pub hook: Option<orch_core::HookOrigin>,
 }
 
 impl ThreadMeta {
@@ -122,6 +125,7 @@ impl ThreadMeta {
                 agent: c.agent.clone(),
                 keep_open: c.keep_open,
             }),
+            hook: thread.hook.clone(),
         }
     }
 }
@@ -1221,7 +1225,14 @@ impl Projector {
             return;
         }
         let mut start = TextMessageStartEvent::new(message_id.clone(), TextMessageRole::User);
-        start.base.metadata = Some(user_message_metadata(&ev.actor, d, ev.at, ev.thread_id));
+        start.base.metadata = Some(user_message_metadata(
+            &ev.actor,
+            d,
+            ev.at,
+            ev.thread_id,
+            ev.seq,
+            self.meta.hook.as_ref(),
+        ));
         out.push(start.into());
         out.push(TextMessageContentEvent::new(message_id.clone(), d.text.clone()).into());
         out.push(TextMessageEndEvent::new(message_id).into());

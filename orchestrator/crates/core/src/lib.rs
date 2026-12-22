@@ -277,6 +277,7 @@ pub use team::{
 };
 pub use thread::{
     AgentInfo, AgentSource, AgentTarget, HookEvent, HookOrigin, Releases, ThreadRecord, ThreadState,
+    is_safe_repository,
 };
 pub use thread_tools::{
     Caller, CallerError, MAX_PERSON_SAID_BYTES, MAX_PERSON_SAID_ENTRY_BYTES, PersonSaid,
