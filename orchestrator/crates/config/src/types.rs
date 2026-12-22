@@ -4077,7 +4077,7 @@ pub struct AuthDpop {
     #[schemars(length(min = 1))]
     pub public_origins: Vec<String>,
     /// Seconds old a proof's `iat` may be, 1 to 600 (default 60). A proof's `jti` is remembered for
-    /// this long and `futureSkewSeconds` more, in the memory of the process.
+    /// this long, `futureSkewSeconds` more and one second, in the memory of the process.
     #[serde(default = "default_dpop_max_age_seconds")]
     #[schemars(range(min = 1, max = 600))]
     pub max_age_seconds: u64,
