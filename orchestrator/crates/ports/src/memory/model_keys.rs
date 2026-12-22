@@ -107,6 +107,15 @@ impl MemoryModelKeyStore {
         }
     }
 
+    /// Whether the owner has a clean-up owed: a `cleanup_failed` line. A test helper that reads at once.
+    pub fn owes_now(&self, owner: &UserId) -> bool {
+        self.state.with(|s| {
+            s.events
+                .iter()
+                .any(|(who, e)| who == owner && e.kind == crate::ModelKeyEventKind::CleanupFailed)
+        })
+    }
+
     /// Takes every row, line of the trail and vault id of `other` into this store, as two processes of one deployment
     /// read one database. A test helper.
     pub fn copy_from(&self, other: &MemoryModelKeyStore) {
@@ -343,6 +352,22 @@ impl ModelKeyStore for MemoryModelKeyStore {
         Ok(())
     }
 
+    async fn clear_cleanup(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<(), ModelKeyStoreError> {
+        self.up()?;
+        self.state.with(|s| {
+            s.events.retain(|(who, e)| {
+                !(who == owner
+                    && &e.provider == provider
+                    && e.kind == crate::ModelKeyEventKind::CleanupFailed)
+            });
+        });
+        Ok(())
+    }
+
     async fn events(&self, owner: &UserId) -> Result<Vec<ModelKeyEvent>, ModelKeyStoreError> {
         self.up()?;
         Ok(self.state.with(|s| {
@@ -411,6 +436,10 @@ struct VaultState {
     fail_check: Option<KeyCheckFailure>,
     /// the next check stores what it was asked and then does not answer (a timeout the gateway outlived)
     store_then_hang: bool,
+    /// the next check stores what it was asked and then the gateway is gone: that check and every call after it fail
+    store_then_vanish: bool,
+    /// the next check stores what it was asked and then answers a failure of the check
+    store_then_fail: Option<KeyCheckFailure>,
     /// the next write lands, and its answer is lost
     lose_write_answer: bool,
     /// runs once at the start of the next check, as a competing change does while a slow check goes on
@@ -499,6 +528,19 @@ impl MemoryModelKeys {
     /// recorded.
     pub fn lose_next_write_answer(&self, on: bool) {
         self.state.with(|s| s.lose_write_answer = on);
+    }
+
+    /// The next check stores the version it is asked to serve and then the gateway is gone (it restarts, or the line is
+    /// lost): that check and every call after it, a `forget` and a second check included, answer `Unavailable` until
+    /// [`set_gateway_down`](Self::set_gateway_down) brings it back.
+    pub fn check_stores_then_the_gateway_vanishes(&self, on: bool) {
+        self.state.with(|s| s.store_then_vanish = on);
+    }
+
+    /// The next check stores the version it is asked to serve and then answers `failure`: the gateway took the key and the
+    /// answer says it did not.
+    pub fn check_stores_then_fails(&self, failure: Option<KeyCheckFailure>) {
+        self.state.with(|s| s.store_then_fail = failure);
     }
 
     /// The versions of the person's key of `provider` that the vault holds, whoever it is for.
@@ -813,6 +855,14 @@ impl ModelKeyGateway for MemoryModelKeys {
             if s.store_then_hang {
                 return Err(ModelKeyGatewayError::Unavailable);
             }
+            if s.store_then_vanish {
+                s.store_then_vanish = false;
+                s.gateway_down = true;
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            if let Some(failure) = s.store_then_fail.take() {
+                return Err(ModelKeyGatewayError::Check(failure));
+            }
             Ok(s.models.get(provider).cloned().unwrap_or_default())
         })
     }
@@ -831,7 +881,7 @@ impl ModelKeyGateway for MemoryModelKeys {
             s.refused.remove(&id);
             s.last_used.remove(&id);
             s.caps.remove(&id);
-            s.spent.remove(&id);
+            // the day's counter outlives a `forget` of one provider (it expires by itself); only `forget_all` drops it
             Ok(())
         })
     }

@@ -1906,3 +1906,200 @@ async fn a_list_stops_asking_the_gateway_when_little_of_the_lease_is_left() {
         Some(at(50))
     );
 }
+
+// ---- the review of the repair: a gateway that went away, the lease, the strays, the debt ---------------------
+
+#[tokio::test]
+async fn a_gateway_that_goes_away_in_the_middle_of_a_replacement_is_repaired_once_by_a_list() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set_cap(&me, "openai", Some(55), at(2))
+        .await
+        .unwrap();
+    let old = r.keys.served_version(&me.user, "openai").unwrap();
+    // the gateway stores version 2, and is gone: the put-back's forget and check fail too
+    r.keys.check_stores_then_the_gateway_vanishes(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    r.keys.set_gateway_down(false);
+    assert_eq!(
+        r.keys.served_version(&me.user, "openai"),
+        Some(old + 1),
+        "the gateway holds a destroyed version"
+    );
+    assert!(r.store.owes_now(&me.user), "the debt is on the trail");
+    // the next list puts it right, with the row's cap
+    r.service.sync_status(&me.user, at(4), ent(&me)).await;
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(old));
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(55));
+    assert!(!r.store.owes_now(&me.user), "and the debt is settled");
+    // once: a later list does not forget and check again (the call is counted by what the gateway holds)
+    r.keys.used_at(&me.user, "openai", at(40));
+    r.keys.lose(&me.user, "openai");
+    r.keys.refuse(&me.user, "openai");
+    let before = r.keys.status_and_forget_all_calls();
+    r.service.sync_status(&me.user, at(5), ent(&me)).await;
+    assert_eq!(r.keys.status_and_forget_all_calls().1, before.1);
+    // a repair that fails stays owed
+    r.keys.check_stores_then_the_gateway_vanishes(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(6), ent(&me))
+        .await
+        .unwrap_err();
+    r.service.sync_status(&me.user, at(7), ent(&me)).await;
+    assert!(
+        r.store.owes_now(&me.user),
+        "the gateway was still gone: still owed"
+    );
+    r.keys.set_gateway_down(false);
+    r.service.sync_status(&me.user, at(8), ent(&me)).await;
+    assert!(!r.store.owes_now(&me.user));
+}
+
+#[tokio::test]
+async fn a_put_back_keeps_the_days_count_and_a_lease_that_ended_with_nobody_in_is_repaired() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 7).unwrap();
+    assert_eq!(r.keys.spent_of(&me.user, "openai"), 7);
+    let old = r.keys.served_version(&me.user, "openai").unwrap();
+    // the lease ends during the check and nobody takes it: the set writes nothing and the gateway holds the new version
+    let store = r.store.clone();
+    let owner = me.user.clone();
+    r.keys.on_check(move || store.lose_lease(&owner));
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Busy);
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(old + 1));
+    assert!(
+        r.store.owes_now(&me.user),
+        "the lease ended: the debt stays"
+    );
+    r.service.sync_status(&me.user, at(3), ent(&me)).await;
+    assert_eq!(r.keys.served_version(&me.user, "openai"), Some(old));
+    assert!(!r.store.owes_now(&me.user));
+    // a forget of one provider keeps the day's count: the repair did not reset it
+    assert_eq!(r.keys.spent_of(&me.user, "openai"), 7);
+}
+
+#[tokio::test]
+async fn an_unreachable_answer_for_a_version_the_gateway_stored_is_put_back_like_a_timeout() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let old = r.keys.served_version(&me.user, "openai").unwrap();
+    r.keys
+        .check_stores_then_fails(Some(KeyCheckFailure::Unreachable));
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Refused(KeyCheckFailure::Unreachable));
+    r.keys.check_stores_then_fails(None);
+    assert_eq!(
+        r.keys.served_version(&me.user, "openai"),
+        Some(old),
+        "the gateway serves the old key again"
+    );
+    assert!(!r.store.owes_now(&me.user));
+}
+
+#[tokio::test]
+async fn strays_are_looked_for_from_the_new_version_down_and_the_version_in_use_is_never_touched() {
+    let r = rig_with(|s| s.offers_per_hour = 100);
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let vault_id = vault_id_of(&r, &me);
+    // nine offers the gateway refuses (versions 2 to 10, each destroyed), then a write whose answer is lost (11)
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    for n in 0..9 {
+        let _ = r
+            .service
+            .set(&me, "openai", &secret(KEY2), at(10 + n), ent(&me))
+            .await
+            .unwrap_err();
+    }
+    r.keys.fail_checks(None);
+    r.keys.lose_next_write_answer(true);
+    let _ = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(30), ent(&me))
+        .await
+        .unwrap_err();
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [1, 11]);
+    // one good set (12): the stray 11 goes, the old 1 goes as the replaced one, only 12 is left
+    r.service
+        .set(&me, "openai", &secret(KEY2), at(31), ent(&me))
+        .await
+        .unwrap();
+    assert_eq!(r.keys.versions_of(&vault_id, "openai"), [12]);
+}
+
+#[tokio::test]
+async fn the_debt_is_written_before_the_vault_is_asked_and_a_delete_that_finds_no_row_settles_it() {
+    let r = rig();
+    let me = who("alice");
+    // while the version is written and the gateway asked, the trail already says a clean-up is owed: a crash there
+    // leaves a live key that something counts
+    let seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (flag, store, owner) = (seen.clone(), r.store.clone(), me.user.clone());
+    r.keys
+        .on_check(move || flag.store(store.owes_now(&owner), std::sync::atomic::Ordering::SeqCst));
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    assert!(
+        seen.load(std::sync::atomic::Ordering::SeqCst),
+        "owed while the write was in flight"
+    );
+    assert!(
+        !r.store.owes_now(&me.user),
+        "and settled when the set is whole"
+    );
+    // a debt with no row (the key never made it): the delete takes the path and the debt goes
+    r.store
+        .record(
+            &me.user,
+            &orch_ports::ModelKeyEvent {
+                provider: ProviderId::parse("anthropic").unwrap(),
+                kind: ModelKeyEventKind::CleanupFailed,
+                at: at(2),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(r.store.owes_now(&me.user));
+    r.service
+        .delete(&me, "anthropic", at(3), ent(&me))
+        .await
+        .unwrap();
+    assert!(!r.store.owes_now(&me.user));
+}

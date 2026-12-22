@@ -11,6 +11,23 @@ use orch_cell::Cell;
 /// Tests that capture the log take turns: the interest of a callsite is cached across threads, so two capturing
 /// subscribers at once can hide an event from one of them.
 static CAPTURING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The one subscriber of this test binary, installed once for the whole process: the interest of a callsite is cached
+/// across threads, and a subscriber that a test sets for its own thread can miss an event whose callsite another test
+/// registered first. The log tests clear its buffer, run in turns (`CAPTURING`) and read it.
+fn capture() -> &'static Captured {
+    static ONCE: tokio::sync::OnceCell<Captured> = tokio::sync::OnceCell::const_new();
+    orch_cell::get_or_init(&ONCE, || {
+        let captured = Captured::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(captured.clone())
+            .with_ansi(false)
+            .finish();
+        let _ = tracing::subscriber::set_global_default(subscriber);
+        captured
+    })
+}
 use std::time::Duration;
 
 use axum::Router;
@@ -194,13 +211,8 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
 #[tokio::test]
 async fn the_gateways_words_reach_no_error_and_no_log() {
     let _serial = CAPTURING.lock().await;
-    let captured = Captured::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(captured.clone())
-        .with_ansi(false)
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let captured = capture();
+    captured.0.set(Vec::new());
     for status in [
         StatusCode::OK,
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -294,13 +306,8 @@ async fn an_error_class_it_does_not_know_and_an_answer_it_cannot_read_are_unavai
 #[tokio::test]
 async fn a_refused_call_logs_its_status_at_warn_and_nothing_of_the_body() {
     let _serial = CAPTURING.lock().await;
-    let captured = Captured::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(captured.clone())
-        .with_ansi(false)
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let captured = capture();
+    captured.0.set(Vec::new());
     for status in [
         StatusCode::FORBIDDEN,
         StatusCode::UNAUTHORIZED,

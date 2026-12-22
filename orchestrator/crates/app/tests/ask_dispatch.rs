@@ -2194,4 +2194,43 @@ mod own_model {
         assert!(sends_to(&w, KOMBI).is_empty(), "the Kombi was never asked");
         run.shutdown().await;
     }
+
+    /// A message queued while the Kombi's owner still had the key is not sent once the key is gone: the dispatcher
+    /// checks every row that goes to an agent, whatever put it there, and ends the run with a plain reason.
+    #[tokio::test]
+    async fn a_row_queued_before_the_owner_lost_the_key_is_not_sent_and_the_run_ends_plainly() {
+        let w = World::new();
+        let app = app_with_bobs_kombi(&w).await;
+        let thread = app
+            .create_thread(
+                &bob(),
+                NewThread {
+                    title: None,
+                    target: target(KOMBI),
+                    text: "hello".to_owned(),
+                },
+            )
+            .await
+            .unwrap()
+            .id;
+        // the key goes before any dispatcher has looked at the row
+        app.delete_my_model_key(&Principal::of(bob()), "openai")
+            .await
+            .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &bob(), thread, ThreadState::Failed).await;
+        assert!(
+            sends_to(&w, KOMBI).is_empty(),
+            "the Kombi was never sent anything"
+        );
+        let ev = events(&app, &bob(), thread).await;
+        assert!(
+            ev.iter().any(|e| matches!(
+                &e.body,
+                EventBody::Error(d) if d.message.contains("own model key")
+            )),
+            "the log says why: {ev:?}"
+        );
+        run.shutdown().await;
+    }
 }

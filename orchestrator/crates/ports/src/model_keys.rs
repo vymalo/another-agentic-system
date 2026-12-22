@@ -360,6 +360,18 @@ pub trait ModelKeyStore: Send + Sync + 'static {
         event: &ModelKeyEvent,
     ) -> impl Future<Output = Result<(), ModelKeyStoreError>> + Send;
 
+    /// Settles the clean-up owed on `provider`: removes the owner's `cleanup_failed` lines of it, and nothing else of the
+    /// trail. A line of that kind is the debt itself, written before a change calls the vault and the gateway and removed
+    /// once both agree with the rows again, so a change that dies half-way leaves it. Removing none is a success.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn clear_cleanup(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> impl Future<Output = Result<(), ModelKeyStoreError>> + Send;
+
     /// The owner's trail, the oldest first.
     ///
     /// # Errors

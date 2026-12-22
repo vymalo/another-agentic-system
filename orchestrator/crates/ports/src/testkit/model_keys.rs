@@ -104,6 +104,53 @@ pub async fn a_put_replaces_the_row_and_keeps_the_cap_and_the_last_use<S: ModelK
     assert_eq!(s.list(&person(1)).await.unwrap().len(), 1);
 }
 
+/// A clean-up that is owed is a `cleanup_failed` line, and settling it removes those lines of that provider of that
+/// owner and nothing else: not another provider's, not another owner's, not a line of another kind.
+pub async fn settling_a_clean_up_removes_its_lines_and_no_other<S: ModelKeyStore>(s: S) {
+    let (ann, bob) = (person(1), person(2));
+    let (openai, anthropic) = (provider("openai"), provider("anthropic"));
+    let line = |p: &ProviderId, kind, n| ModelKeyEvent {
+        provider: p.clone(),
+        kind,
+        at: at(n),
+    };
+    s.record(&ann, &line(&openai, ModelKeyEventKind::Set, 1))
+        .await
+        .unwrap();
+    s.record(&ann, &line(&openai, ModelKeyEventKind::CleanupFailed, 2))
+        .await
+        .unwrap();
+    s.record(&ann, &line(&openai, ModelKeyEventKind::CleanupFailed, 3))
+        .await
+        .unwrap();
+    s.record(&ann, &line(&anthropic, ModelKeyEventKind::CleanupFailed, 4))
+        .await
+        .unwrap();
+    s.record(&bob, &line(&openai, ModelKeyEventKind::CleanupFailed, 5))
+        .await
+        .unwrap();
+    s.clear_cleanup(&ann, &openai).await.unwrap();
+    let kinds = |events: Vec<ModelKeyEvent>| -> Vec<(String, &'static str)> {
+        events
+            .into_iter()
+            .map(|e| (e.provider.to_string(), e.kind.as_str()))
+            .collect()
+    };
+    assert_eq!(
+        kinds(s.events(&ann).await.unwrap()),
+        [
+            ("openai".to_owned(), "set"),
+            ("anthropic".to_owned(), "cleanup_failed")
+        ]
+    );
+    assert_eq!(
+        kinds(s.events(&bob).await.unwrap()),
+        [("openai".to_owned(), "cleanup_failed")]
+    );
+    // settling what is not owed is nothing
+    s.clear_cleanup(&ann, &openai).await.unwrap();
+}
+
 /// A change of state, cap or last use is the owner's row alone, and says whether there was one.
 pub async fn a_change_reaches_the_owners_row_alone<S: ModelKeyStore>(s: S) {
     s.put(&person(1), &row("openai", 1, 1)).await.unwrap();

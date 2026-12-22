@@ -566,16 +566,17 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
     ///
     /// The gateway refuses a version below the one it holds (`409 stale_version`), and what it may hold after a lost
     /// answer is the version that was just destroyed. So the earlier key is put back after a `forget`, which drops the
-    /// provider's entry, its cap and **its day's token counter** (the counter starts again). If the check that follows
-    /// fails, the gateway holds nothing and the row says `ready`: the missing provider in the next `status` is repaired by
-    /// [`sync_status`](Self::sync_status).
+    /// provider's entry and its cap. The day's token counter outlives a `forget` of one provider (only the forget of
+    /// everything of a person drops it), so the put-back keeps the person's count. If the check that follows fails, the
+    /// gateway holds nothing, or the version that was just destroyed: the debt stays on the trail, and the person's next
+    /// list ([`sync_status`](Self::sync_status)) puts it right once.
     async fn put_gateway_back(
         &self,
         owner: &UserId,
         vault_id: &str,
         provider: &ProviderId,
         previous: Option<&ModelKeyRow>,
-    ) {
+    ) -> bool {
         let restored = match previous {
             Some(old) => {
                 self.gateway.forget(owner, provider).await.is_ok()
@@ -589,6 +590,55 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         };
         if !restored {
             tracing::error!("the gateway could not be put back to the state of the rows");
+        }
+        restored
+    }
+
+    /// Pays the clean-up owed on `provider`, once: the vault, the gateway and the row are made to agree, and the debt is
+    /// cleared from the trail. With a row, the gateway forgets the provider and checks the version the row holds, with
+    /// its cap, and the versions above the row's that nothing names are destroyed. With none (the key never made it, or
+    /// a delete won), the vault path goes and the gateway forgets. A step that fails leaves the debt.
+    async fn pay(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        row: Option<&ModelKeyRow>,
+        entropy: [u8; 16],
+    ) {
+        let Ok(vault_id) = self.store.vault_id(owner, &candidate_of(entropy)).await else {
+            return;
+        };
+        let paid = match row {
+            Some(row) => {
+                let mut paid = self.gateway.forget(owner, provider).await.is_ok();
+                // a key the provider refused is not served again: forgetting is all it needs
+                if paid && row.state == ModelKeyState::Ready {
+                    paid = self
+                        .gateway
+                        .check(
+                            owner,
+                            &vault_id,
+                            provider,
+                            row.version,
+                            row.daily_cap_tokens,
+                        )
+                        .await
+                        .is_ok();
+                }
+                for stray in row.version + 1..=row.version + MAX_STRAYS {
+                    paid &= self.vault.destroy(&vault_id, provider, stray).await.is_ok();
+                }
+                paid
+            }
+            None => {
+                self.vault.delete(&vault_id, provider).await.is_ok()
+                    && self.gateway.forget(owner, provider).await.is_ok()
+            }
+        };
+        if paid {
+            self.settle(owner, provider).await;
+        } else {
+            tracing::warn!("a clean-up owed on a model key could not be paid yet");
         }
     }
 
@@ -634,17 +684,10 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         }
     }
 
-    /// Destroys a version that was written and will not be served: tried [`DESTROY_ATTEMPTS`] times. One that
-    /// still cannot be destroyed is an error in the log (without the key) and a `cleanup_failed` line in the
-    /// person's trail, which an operator's sweep reads.
-    async fn drop_version(
-        &self,
-        owner: &UserId,
-        vault_id: &str,
-        provider: &ProviderId,
-        version: u64,
-        at: Timestamp,
-    ) {
+    /// Destroys a version that was written and will not be served: tried [`DESTROY_ATTEMPTS`] times. `false` when one
+    /// still cannot be destroyed: an error in the log (without the key), and the clean-up stays owed on the trail,
+    /// where the person's next list or set finishes it.
+    async fn drop_version(&self, vault_id: &str, provider: &ProviderId, version: u64) -> bool {
         for attempt in 0..DESTROY_ATTEMPTS {
             if self
                 .vault
@@ -652,7 +695,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
                 .await
                 .is_ok()
             {
-                return;
+                return true;
             }
             // a vault that is down for a moment gets a moment
             tokio::time::sleep(Duration::from_millis(50 * u64::from(attempt + 1))).await;
@@ -662,8 +705,23 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             provider = provider.as_str(),
             "a version of a model key could not be destroyed and is left for the cleanup"
         );
+        false
+    }
+
+    /// Writes down that a change is about to leave the vault, the gateway and the rows apart: a `cleanup_failed` line,
+    /// **before** the vault is asked. A change that dies half-way leaves the line, and the next list or set finishes
+    /// what was started. A change that ends with all three agreeing settles it ([`Self::settle`]).
+    async fn owe(&self, owner: &UserId, provider: &ProviderId, at: Timestamp) {
         self.event(owner, provider, ModelKeyEventKind::CleanupFailed, at)
             .await;
+    }
+
+    /// The vault, the gateway and the rows agree again: the debt on `provider` is paid. A trail that cannot be written
+    /// leaves the debt, which the next list pays again.
+    async fn settle(&self, owner: &UserId, provider: &ProviderId) {
+        if self.store.clear_cleanup(owner, provider).await.is_err() {
+            tracing::warn!("a settled clean-up of a model key was not cleared from the trail");
+        }
     }
 
     /// The offers of the last hour, and when the oldest leaves the window.
@@ -740,20 +798,19 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             .get(owner, &provider)
             .await
             .map_err(store_error)?;
+        // The debt is on the trail before the vault is asked, so that a change that dies between the write and the row
+        // leaves a live key that something counts. It is paid, and the line cleared, when the vault, the gateway and
+        // the rows agree again.
+        self.owe(owner, &provider, at).await;
         let version = match self.vault.write(&vault_id, &provider, key).await {
             Ok(version) => version,
             Err(error) => {
                 // A write whose answer was lost may have landed: a live key nothing records. With no earlier key the
-                // whole path goes. With one, the version is not known, so the trail says a clean-up is owed; the next
-                // set destroys the versions between the old one and its own, and a delete or an erase takes the path.
-                if previous.is_none() {
-                    if self.vault.delete(&vault_id, &provider).await.is_err() {
-                        self.event(owner, &provider, ModelKeyEventKind::CleanupFailed, at)
-                            .await;
-                    }
-                } else {
-                    self.event(owner, &provider, ModelKeyEventKind::CleanupFailed, at)
-                        .await;
+                // whole path goes and the debt is paid. With one, the version is not known: the debt stays, the
+                // person's next list or set destroys the versions above the old one, and a delete or an erase takes
+                // the path.
+                if previous.is_none() && self.vault.delete(&vault_id, &provider).await.is_ok() {
+                    self.settle(owner, &provider).await;
                 }
                 return Err(vault_error(error));
             }
@@ -768,14 +825,22 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             Ok(models) => usable_models(&provider, models),
             Err(error) => {
                 // the key did not pass: the version goes, and an earlier key keeps serving
-                self.drop_version(owner, &vault_id, &provider, version, at)
-                    .await;
-                // A check that did not answer may have been stored by the gateway all the same. The vault version it
-                // would read is gone now, so the gateway is put back to the old key, or made to forget: both sides
-                // agree again. A check that was answered and refused changed nothing there.
-                if matches!(error, ModelKeyGatewayError::Unavailable) {
-                    self.put_gateway_back(owner, &vault_id, &provider, previous.as_ref())
+                let mut whole = self.drop_version(&vault_id, &provider, version).await;
+                // A check that did not answer, or answered `unreachable` (the gateway could not reach the provider after it
+                // had stored the version), may have been stored by the gateway all the same. The vault version it would
+                // read is gone now, so the gateway is put back to the old key, or made to forget: both sides agree
+                // again. A check that was refused for the key itself (`auth`, `quota`) changed nothing there.
+                if matches!(
+                    error,
+                    ModelKeyGatewayError::Unavailable
+                        | ModelKeyGatewayError::Check(KeyCheckFailure::Unreachable)
+                ) {
+                    whole &= self
+                        .put_gateway_back(owner, &vault_id, &provider, previous.as_ref())
                         .await;
+                }
+                if whole {
+                    self.settle(owner, &provider).await;
                 }
                 return Err(gateway_error(error));
             }
@@ -792,27 +857,42 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         // the row is written only while this change still holds the person's lease: a delete that took the lock
         // after the lease ran out wins, and nothing here overwrites it
         if let Err(error) = self.store.put_held(&lock, owner, &row).await {
-            self.drop_version(owner, &vault_id, &provider, version, at)
-                .await;
-            // The gateway now serves a version the orchestrator did not keep: take it back to the old one. Not after a
-            // lost lease, where the gateway is the winner's to settle and putting it back could undo its work.
-            if !matches!(error, ModelKeyStoreError::LeaseLost) {
-                self.put_gateway_back(owner, &vault_id, &provider, previous.as_ref())
+            let mut whole = self.drop_version(&vault_id, &provider, version).await;
+            // The gateway now serves a version the orchestrator did not keep: take it back to the old one. After a lost
+            // lease the gateway is the winner's to settle, so it is not touched and the debt stays on the trail: if
+            // nobody took the lease, the person's next list puts the gateway right, and if a delete did, that list
+            // finds no row and forgets.
+            if matches!(error, ModelKeyStoreError::LeaseLost) {
+                whole = false;
+            } else {
+                whole &= self
+                    .put_gateway_back(owner, &vault_id, &provider, previous.as_ref())
                     .await;
+            }
+            if whole {
+                self.settle(owner, &provider).await;
             }
             return Err(store_error(error));
         }
+        let mut whole = true;
         if let Some(old) = &previous
             && old.version != version
         {
-            self.drop_version(owner, &vault_id, &provider, old.version, at)
-                .await;
+            whole &= self.drop_version(&vault_id, &provider, old.version).await;
         }
         // versions between the earlier one and this one that no row names were written by a call whose answer was
-        // lost: they are destroyed now (a version already gone is a success)
+        // lost: they are destroyed now, counting down from the new version and never touching the one in use (a
+        // version already gone is a success)
         let first_stray = previous.as_ref().map_or(1, |old| old.version + 1);
-        for stray in first_stray..version.min(first_stray + MAX_STRAYS) {
-            let _ = self.vault.destroy(&vault_id, &provider, stray).await;
+        for stray in first_stray.max(version.saturating_sub(MAX_STRAYS))..version {
+            whole &= self
+                .vault
+                .destroy(&vault_id, &provider, stray)
+                .await
+                .is_ok();
+        }
+        if whole {
+            self.settle(owner, &provider).await;
         }
         let kind = if previous.is_some() {
             ModelKeyEventKind::Replaced
@@ -911,9 +991,14 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
                 .await
                 .map_err(store_error)?;
         }
-        // the gateway forgets in every case: its cache ends within a minute on its own, and this ends it now
+        // the gateway forgets in every case: its cache ends within a minute on its own, and this ends it now. A forget
+        // that is lost is a debt: the person's next list tells the gateway again.
         if self.gateway.forget(owner, &provider).await.is_err() {
             tracing::warn!("the gateway was not told to forget a deleted model key");
+            self.owe(owner, &provider, at).await;
+        } else {
+            // the vault path is gone and the gateway forgot: nothing is owed on this provider, a key or no key
+            self.settle(owner, &provider).await;
         }
         if had.is_some() {
             self.event(owner, &provider, ModelKeyEventKind::Deleted, at)
@@ -1011,9 +1096,27 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         let Ok(rows) = self.store.list(owner).await else {
             return;
         };
-        // a person who never had a key costs no call to the gateway
-        if rows.is_empty() && self.store.events(owner).await.is_ok_and(|e| e.is_empty()) {
+        let Ok(events) = self.store.events(owner).await else {
             return;
+        };
+        // a person who never had a key costs no call to the gateway
+        if rows.is_empty() && events.is_empty() {
+            return;
+        }
+        // The debts first: a change that went away half-way (a gateway that vanished, a lease that ended, a process that
+        // died) wrote one before it called the vault. Each is paid once, and the line cleared; one that cannot be paid
+        // stays, and the next list tries again.
+        let owed: BTreeSet<ProviderId> = events
+            .iter()
+            .filter(|e| e.kind == ModelKeyEventKind::CleanupFailed)
+            .map(|e| e.provider.clone())
+            .collect();
+        for provider in &owed {
+            if self.store.lease_left(&lock) < LEASE_MARGIN {
+                return;
+            }
+            let row = rows.iter().find(|row| &row.provider == provider);
+            self.pay(owner, provider, row, entropy).await;
         }
         let Ok(status) = self.gateway.status(owner).await else {
             tracing::warn!("the gateway did not say what it holds of a person's model keys");
@@ -1272,24 +1375,12 @@ impl<S: ModelKeyStore> TraceSource for StoreTraces<S> {
             if !self.0.list(owner).await.map_err(store_error)?.is_empty() {
                 return Ok(true);
             }
-            // a clean-up is owed on a provider when its last line that settles the question is `cleanup_failed`: a later
-            // set, replace or delete destroyed what it left
+            // a `cleanup_failed` line is the debt itself: written before a change calls the vault, cleared when it is paid
             let events = self.0.events(owner).await.map_err(store_error)?;
-            let mut owed: BTreeSet<ProviderId> = BTreeSet::new();
-            for event in events {
-                match event.kind {
-                    ModelKeyEventKind::CleanupFailed => {
-                        owed.insert(event.provider);
-                    }
-                    ModelKeyEventKind::Set
-                    | ModelKeyEventKind::Replaced
-                    | ModelKeyEventKind::Deleted => {
-                        owed.remove(&event.provider);
-                    }
-                    _ => {}
-                }
-            }
-            Ok(!owed.is_empty())
+            let owed = events
+                .iter()
+                .any(|e| e.kind == ModelKeyEventKind::CleanupFailed);
+            Ok(owed)
         })
     }
 }

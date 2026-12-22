@@ -469,6 +469,20 @@ impl ModelKeyStore for PgModelKeys {
         Ok(())
     }
 
+    async fn clear_cleanup(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<(), ModelKeyStoreError> {
+        query("DELETE FROM model_key_events WHERE owner = $1 AND provider = $2 AND kind = 'cleanup_failed'")
+            .bind(owner.as_str())
+            .bind(provider.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(db_err)?;
+        Ok(())
+    }
+
     async fn events(&self, owner: &UserId) -> Result<Vec<ModelKeyEvent>, ModelKeyStoreError> {
         let rows: Vec<(String, String, Timestamp)> = query_as(
             "SELECT provider, kind, at FROM model_key_events WHERE owner = $1 ORDER BY id",

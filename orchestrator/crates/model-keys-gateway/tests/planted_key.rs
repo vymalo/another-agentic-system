@@ -13,6 +13,23 @@ use orch_cell::Cell;
 /// Tests that capture the log take turns: the interest of a callsite is cached across threads, so two capturing
 /// subscribers at once can hide an event from one of them.
 static CAPTURING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The one subscriber of this test binary, installed once for the whole process: the interest of a callsite is cached
+/// across threads, and a subscriber that a test sets for its own thread can miss an event whose callsite another test
+/// registered first. The log tests clear its buffer, run in turns (`CAPTURING`) and read it.
+fn capture() -> &'static Log {
+    static ONCE: tokio::sync::OnceCell<Log> = tokio::sync::OnceCell::const_new();
+    orch_cell::get_or_init(&ONCE, || {
+        let captured = Log::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(captured.clone())
+            .with_ansi(false)
+            .finish();
+        let _ = tracing::subscriber::set_global_default(subscriber);
+        captured
+    })
+}
 use std::time::Duration;
 
 use axum::Router;
@@ -208,13 +225,8 @@ fn ent() -> [u8; 16] {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_planted_key_is_in_no_log_error_row_trail_or_request_to_the_gateway_in_any_path() {
     let _serial = CAPTURING.lock().await;
-    let log = Log::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(log.clone())
-        .with_ansi(false)
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let log = capture();
+    log.0.set(Vec::new());
     let w = world().await;
     let mut shown: Vec<String> = Vec::new();
     let mut note = |label: &str, what: String| shown.push(format!("{label}: {what}"));
@@ -361,13 +373,8 @@ async fn a_planted_key_is_in_no_log_error_row_trail_or_request_to_the_gateway_in
 #[tokio::test(start_paused = true)]
 async fn a_gateway_that_hangs_leaves_nothing_half_done_and_no_key_anywhere() {
     let _serial = CAPTURING.lock().await;
-    let log = Log::default();
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(tracing::Level::TRACE)
-        .with_writer(log.clone())
-        .with_ansi(false)
-        .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    let log = capture();
+    log.0.set(Vec::new());
     // the vault in memory (no I/O under a paused clock), the gateway real and hanging
     let (url, _hits) = hang().await;
     let (signing, _) = installed_signing();

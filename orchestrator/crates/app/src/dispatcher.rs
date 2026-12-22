@@ -911,6 +911,33 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             .get_binding(row.thread_id)
             .await?
             .ok_or_else(|| StoreError::corrupt("binding missing"))?;
+        // An agent that runs on an own model key runs for its owner's threads alone, and only while the owner's key is
+        // there. This is checked for every row that goes to an agent, whatever put it there: a message queued before the
+        // key was deleted, an approval, a card action, a helper session. A Kombi thread has no route, so the wake below
+        // never asks. A stop and a follow go to a task that already runs and send nothing new.
+        if !matches!(
+            row.payload,
+            OutboxPayload::Cancel { .. } | OutboxPayload::Observe { .. }
+        ) {
+            match self
+                .app
+                .check_own_model_run(&thread.owner, &binding.agent_id)
+                .await
+            {
+                Ok(()) => {}
+                Err(AppError::ModelKey(refusal)) => {
+                    tracing::warn!(id = %row.id, agent = %binding.agent_id, code = ?refusal.code(), "a row for an agent that runs on an own model key that is not this person's");
+                    self.give_up_wake(
+                        row,
+                        "this agent runs on its owner's own model key".to_owned(),
+                        "own model key: not the owner's".to_owned(),
+                    )
+                    .await?;
+                    return Ok(None);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
         // The registry is read now, for every row: an agent the platform removed is dead-lettered
         // when the registry answers without it (ADR 0022), and a registry that cannot answer
         // leaves the row to be tried again, never dead.

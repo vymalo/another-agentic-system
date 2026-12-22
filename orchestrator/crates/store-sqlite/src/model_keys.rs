@@ -287,6 +287,26 @@ impl ModelKeyStore for SqliteStore {
         .map_err(port_err)
     }
 
+    async fn clear_cleanup(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<(), ModelKeyStoreError> {
+        let (owner, provider) = (owner.as_str().to_owned(), provider.as_str().to_owned());
+        self.call(move |conn| {
+            write(conn, |tx| {
+                tx.execute(
+                    "DELETE FROM model_key_events WHERE owner = ?1 AND provider = ?2 AND kind = 'cleanup_failed'",
+                    params![owner, provider],
+                )
+                .map_err(store_err)?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn events(&self, owner: &UserId) -> Result<Vec<ModelKeyEvent>, ModelKeyStoreError> {
         let owner = owner.as_str().to_owned();
         self.call(move |conn| {

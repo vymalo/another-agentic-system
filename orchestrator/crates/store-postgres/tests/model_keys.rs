@@ -46,6 +46,7 @@ case!(an_erase_removes_the_owners_rows_and_trail_alone);
 case!(a_vault_id_is_made_once_and_is_the_owners_alone);
 case!(an_erase_forgets_the_vault_id);
 case!(the_lock_is_one_at_a_time_per_person);
+case!(settling_a_clean_up_removes_its_lines_and_no_other);
 
 /// No column of either table is one a key could be kept in: the names are the ones the migration documents.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
