@@ -266,7 +266,6 @@ impl S3Artifacts {
         })
     }
 
-    /// The object path of a key: the prefix, then `threads/<uuid>/<hash>`.
     /// Removes the thread's objects, only those kept before `before` when it is given; how many.
     async fn delete_thread_objects(
         &self,
@@ -301,6 +300,7 @@ impl S3Artifacts {
             .map_err(|e| map_error(e, "removed"))
     }
 
+    /// The object path of a key: the prefix, then `threads/<uuid>/<hash>`.
     fn path_of(&self, key: &ArtifactKey) -> Path {
         let thread = key.thread().to_string();
         let hash = key.sha256_hex();
@@ -363,7 +363,6 @@ fn strip_secrets(text: &str, config: &S3Config) -> String {
     text
 }
 
-/// The port's error for one of the library's.
 /// `LastModified`: the server's word for when the object was last written or copied.
 fn kept_at(object: &ObjectMeta) -> Option<Timestamp> {
     Timestamp::new(
@@ -373,6 +372,7 @@ fn kept_at(object: &ObjectMeta) -> Option<Timestamp> {
     .ok()
 }
 
+/// The port's error for one of the library's.
 fn map_error(error: object_store::Error, doing: &str) -> ArtifactError {
     use object_store::Error;
     match error {

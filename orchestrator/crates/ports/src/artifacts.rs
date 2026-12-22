@@ -474,6 +474,8 @@ pub trait ArtifactStore: Send + Sync + 'static {
     /// [`list_older`](Self::list_older) reads. An object whose time the store cannot tell is kept.
     /// So a `put` of content the store already holds, while the removal is under way, protects the
     /// file only in a store whose put keeps it anew: a bucket does, the directory store does not.
+    /// In a bucket that holds for a put before the listing reads the object; one between the
+    /// listing and the object's `DELETE` is still lost.
     ///
     /// **Idempotent**, and it touches nothing outside the thread's own part of the store's root,
     /// as [`delete_prefix`](Self::delete_prefix).
