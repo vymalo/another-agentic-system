@@ -1,4 +1,4 @@
-# Where the files under dev/coder/ come from. `dev/coder/check-vendored.sh` reads this file.
+# Where the files under dev/coder/ come from. `cargo xtask check vendored` reads this file.
 #
 # Every file under dev/coder/wiremock/, dev/coder/git-server/ and dev/coder/coder-agent/ is a byte-for-byte copy of the
 # file at the same path below dev/ in the repository and at the commit named here, for example
@@ -8,7 +8,7 @@
 # its `mcp.json` the one that names the real github-mcp-server over http, the coder's sidecar, with no credential) is a copy of the file below crates/adam-coder/agent/ upstream.
 # Upstream's two `devbox` seed repositories, which nothing here used since the environment scenario was removed (epic #359, #372),
 # left with the pin 7418467, whose upstream drops them (adam-rs #208), as did the OpenCode script and its bodies (adam-rs #145).
-# Upstream's own container-service directory is neither vendored nor compared by `check-vendored.sh`: this stack runs no
+# Upstream's own container-service directory is neither vendored nor compared by `cargo xtask check vendored`: this stack runs no
 # container service at run time (epic #359, #372; adam ADR 0052).
 # Never edit them here: change them upstream, then update this commit, the copies and the image pin in compose.yaml (`x-adam-image`, one pin for the coder, its `github-mcp` sidecar and for the agents that
 # are only a folder, which run `adam-agent` from the same image) together. (To try a change to the agent folder
