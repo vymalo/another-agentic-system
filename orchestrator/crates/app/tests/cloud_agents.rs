@@ -294,7 +294,7 @@ async fn the_platforms_refusal_at_the_limit_is_cloud_agent_limit_and_leaves_no_r
 }
 
 #[tokio::test]
-async fn a_platform_that_is_down_fails_the_create_and_leaves_no_row() {
+async fn a_platform_that_is_down_fails_the_create_and_keeps_the_row() {
     let r = rig();
     r.platform.set_unavailable(true);
     let err = refusal(
@@ -304,7 +304,8 @@ async fn a_platform_that_is_down_fails_the_create_and_leaves_no_row() {
             .unwrap_err(),
     );
     assert_eq!(err, CloudAgentRefusal::Unavailable);
-    assert_eq!(r.store.rows(), 0);
+    // Nobody can say the platform holds nothing of the id, so the row stays for the person to delete.
+    assert_eq!(r.store.rows(), 1);
     // A list says so too, and a delete keeps the row.
     r.platform.set_unavailable(false);
     let made = r
@@ -326,7 +327,7 @@ async fn a_platform_that_is_down_fails_the_create_and_leaves_no_row() {
         ),
         CloudAgentRefusal::Unavailable
     );
-    assert_eq!(r.store.rows(), 1);
+    assert_eq!(r.store.rows(), 2);
 }
 
 #[tokio::test]
