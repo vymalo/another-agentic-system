@@ -117,7 +117,71 @@ fn an_own_model_name_carries_its_provider_and_is_a_chat_model_id() {
         assert!(OwnModel::new(&openai, bad, "x", "x").is_none(), "{bad:?}");
     }
     assert!(OwnModel::new(&openai, "own.openai.ok", "", "x").is_none());
+    assert!(OwnModel::new(&openai, "own.openai.ok", "x\u{7}y", "x").is_none());
     assert!(OwnModel::new(&openai, "own.openai.ok", "x\n", "x").is_none());
+}
+
+#[test]
+fn a_label_is_counted_in_characters_and_never_costs_a_model() {
+    let p = ProviderId::parse("openai").unwrap();
+    let name = "own.openai.m";
+    // 60 Chinese characters are 180 bytes, and the contract allows 80 characters
+    let zh = "模".repeat(60);
+    assert_eq!(OwnModel::new(&p, name, "m", &zh).unwrap().label(), zh);
+    // a longer label is cut to 80 characters and the model stays
+    let cut = OwnModel::new(&p, name, "m", &"é".repeat(100)).unwrap();
+    assert_eq!(cut.label().chars().count(), MAX_MODEL_LABEL_CHARS);
+    // a control character leaves the label; the model stays
+    assert_eq!(
+        OwnModel::new(&p, name, "m", "Mo\u{0}del\n 1")
+            .unwrap()
+            .label(),
+        "Model 1"
+    );
+    // a label of nothing but spaces and controls is the provider's id
+    assert_eq!(
+        OwnModel::new(&p, name, "gpt/x", " \u{1}\t ")
+            .unwrap()
+            .label(),
+        "gpt/x"
+    );
+}
+
+#[test]
+fn the_provider_id_may_be_256_bytes_and_no_more() {
+    let p = ProviderId::parse("openai").unwrap();
+    assert!(OwnModel::new(&p, "own.openai.m", &"x".repeat(256), "m").is_some());
+    assert!(OwnModel::new(&p, "own.openai.m", &"x".repeat(257), "m").is_none());
+    // the label of a long id is cut with it
+    let kept = OwnModel::new(&p, "own.openai.m", &"y".repeat(256), "").unwrap();
+    assert_eq!(kept.label().chars().count(), MAX_MODEL_LABEL_CHARS);
+    assert_eq!(kept.provider_model().len(), 256);
+}
+
+#[test]
+fn the_contracts_examples_are_kept_as_they_are() {
+    let fireworks = ProviderId::parse("fireworks").unwrap();
+    let id = "accounts/fireworks/models/llama-v3p1-70b-instruct";
+    let name = "own.fireworks.accounts-fireworks-models-llama-v3p1-70b--d64d1665";
+    assert_eq!(name.len(), 64);
+    let m = OwnModel::new(&fireworks, name, id, "Llama 3.1 70B Instruct").unwrap();
+    assert_eq!((m.name(), m.provider_model()), (name, id));
+    let router = ProviderId::parse("openrouter").unwrap();
+    let id = "meta-llama/llama-3.3-70b-instruct:free";
+    let name = "own.openrouter.meta-llama-llama-3.3-70b-instruct-free-bf4eef56";
+    assert_eq!(name.len(), 62);
+    let m = OwnModel::new(&router, name, id, id).unwrap();
+    assert_eq!((m.name(), m.provider_model()), (name, id));
+    // the gateway's own example of a name that fits as it is
+    assert!(
+        OwnModel::new(
+            &ProviderId::parse("openai").unwrap(),
+            "own.openai.gpt-4.1",
+            "gpt-4.1",
+            "gpt-4.1"
+        )
+        .is_some()
+    );
 }
 
 #[test]

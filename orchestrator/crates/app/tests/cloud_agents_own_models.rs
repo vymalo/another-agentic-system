@@ -185,6 +185,13 @@ async fn the_offer_of_a_person_lists_their_own_models_after_the_platforms_and_no
     let ann = r.agents.offer_for(&UserId::new("ann")).await.unwrap();
     let ids: Vec<&str> = ann.models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["m1", "own.openai.gpt-5"]);
+    // the person reads the gateway's label, not the name
+    let own = ann
+        .models
+        .iter()
+        .find(|m| m.id == "own.openai.gpt-5")
+        .unwrap();
+    assert_eq!(own.label, "Model gpt-5");
     let bob = r.agents.offer_for(&UserId::new("bob")).await.unwrap();
     let ids: Vec<&str> = bob.models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["m1"]);

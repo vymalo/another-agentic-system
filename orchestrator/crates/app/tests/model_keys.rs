@@ -90,7 +90,8 @@ async fn a_key_is_set_checked_and_listed_with_masked_information_only() {
         .await
         .unwrap();
     assert_eq!(set.state, ModelKeyStateView::Ready);
-    assert_eq!(set.models, ["own.openai.gpt-5", "own.openai.gpt-5-mini"]);
+    let names: Vec<&str> = set.models.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["own.openai.gpt-5", "own.openai.gpt-5-mini"]);
     let listed = r.service.list(&me).await.unwrap();
     // every provider of the deployment has a line, the ones with no key say `none`
     let names: Vec<&str> = listed.iter().map(|v| v.provider.as_str()).collect();
@@ -1127,8 +1128,9 @@ async fn a_name_the_gateway_minted_is_kept_with_the_exact_id_and_the_label_and_a
         .set(&me, "openai", &secret(KEY), at(1), ent(&me))
         .await
         .unwrap();
+    let names: Vec<&str> = set.models.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(
-        set.models,
+        names,
         ["own.openai.gpt-4.1", "own.openai.ft-gpt-x-1a2b3c4d"]
     );
     let row = r
@@ -1152,6 +1154,159 @@ async fn a_name_the_gateway_minted_is_kept_with_the_exact_id_and_the_label_and_a
     assert!(
         r.service
             .owns_model(&me.user, "own.openai.ft-gpt-x-1a2b3c4d")
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn the_gateways_list_is_cut_to_what_the_contract_allows_and_nothing_is_lost_but_the_unusable()
+{
+    let r = rig();
+    let me = who("alice");
+    let long_id = "x".repeat(256);
+    let too_long_id = "x".repeat(257);
+    let zh = "模".repeat(60);
+    r.keys.list_raw_models(
+        "openai",
+        vec![
+            raw("own.openai.dup", "dup", "first"),
+            raw("own.openai.dup", "dup2", "second"),
+            raw("own.openai.ctl", "ctl", "Co\u{7}ntrol"),
+            raw("own.openai.zh", "zh", &zh),
+            raw("own.openai.longid", &long_id, ""),
+            raw("own.openai.toolong", &too_long_id, "no"),
+            raw("own.openai.badid", "bad\u{1}id", "no"),
+        ],
+    );
+    let set = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let shown: Vec<(&str, &str)> = set
+        .models
+        .iter()
+        .map(|m| (m.name.as_str(), m.label.as_str()))
+        .collect();
+    assert_eq!(
+        shown[0],
+        ("own.openai.dup", "first"),
+        "the first of a repeated name stays"
+    );
+    assert_eq!(shown[1], ("own.openai.ctl", "Control"));
+    assert_eq!(shown[2], ("own.openai.zh", zh.as_str()));
+    assert_eq!(shown[3].0, "own.openai.longid");
+    assert_eq!(shown[3].1.chars().count(), 80);
+    assert_eq!(shown.len(), 4);
+}
+
+#[tokio::test]
+async fn at_most_500_models_of_a_provider_are_kept() {
+    let r = rig();
+    let me = who("alice");
+    let many: Vec<_> = (0..600)
+        .map(|n| raw(&format!("own.openai.m{n}"), &format!("m{n}"), "m"))
+        .collect();
+    r.keys.list_raw_models("openai", many);
+    let set = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    assert_eq!(set.models.len(), 500);
+    assert_eq!(set.models[499].name, "own.openai.m499");
+    // all of them unusable: the key is kept, with no model, and nothing fails
+    r.keys
+        .list_raw_models("openai", vec![raw("own.openai.UP", "x", "x")]);
+    let again = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap();
+    assert!(again.models.is_empty());
+    assert_eq!(again.state, ModelKeyStateView::Ready);
+}
+
+#[tokio::test]
+async fn the_contracts_examples_pass_through_with_the_exact_id_beside_the_name() {
+    let r = rig();
+    let me = who("alice");
+    r.keys.accept("sk-fireworks-key-0123456789");
+    r.keys.list_named_models(
+        "fireworks",
+        &[
+            (
+                "own.fireworks.accounts-fireworks-models-llama-v3p1-70b--d64d1665",
+                "accounts/fireworks/models/llama-v3p1-70b-instruct",
+                "Llama 3.1 70B Instruct",
+            ),
+            ("own.fireworks.gpt-oss-20b", "gpt-oss-20b", "gpt-oss-20b"),
+        ],
+    );
+    r.keys.list_named_models(
+        "openrouter",
+        &[(
+            "own.openrouter.meta-llama-llama-3.3-70b-instruct-free-bf4eef56",
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "meta-llama/llama-3.3-70b-instruct:free",
+        )],
+    );
+    // the deployment offers these two providers too
+    let providers = ["fireworks", "openrouter"]
+        .iter()
+        .map(|p| ProviderId::parse(p).unwrap())
+        .collect();
+    let service = ModelKeyService::new(
+        r.store.clone(),
+        r.keys.clone(),
+        r.keys.clone(),
+        ModelKeySettings::new(providers),
+    );
+    service
+        .set(
+            &me,
+            "fireworks",
+            &secret("sk-fireworks-key-0123456789"),
+            at(1),
+            ent(&me),
+        )
+        .await
+        .unwrap();
+    service
+        .set(
+            &me,
+            "openrouter",
+            &secret("sk-fireworks-key-0123456789"),
+            at(2),
+            ent(&me),
+        )
+        .await
+        .unwrap();
+    let rows = r.store.list(&me.user).await.unwrap();
+    let fw = rows
+        .iter()
+        .find(|row| row.provider.as_str() == "fireworks")
+        .unwrap();
+    assert_eq!(
+        fw.models[0].provider_model(),
+        "accounts/fireworks/models/llama-v3p1-70b-instruct"
+    );
+    assert_eq!(fw.models[0].label(), "Llama 3.1 70B Instruct");
+    let or = rows
+        .iter()
+        .find(|row| row.provider.as_str() == "openrouter")
+        .unwrap();
+    assert_eq!(
+        or.models[0].provider_model(),
+        "meta-llama/llama-3.3-70b-instruct:free"
+    );
+    assert!(
+        service
+            .owns_model(
+                &me.user,
+                "own.openrouter.meta-llama-llama-3.3-70b-instruct-free-bf4eef56"
+            )
             .await
             .unwrap()
     );

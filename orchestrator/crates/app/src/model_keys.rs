@@ -26,8 +26,8 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_core::{
-    ErrorClass, ModelKeyState, OwnModel, ProviderId, Timestamp, UsageMonth, UserId,
-    check_daily_cap, check_key_shape, is_own_model, own_model_provider,
+    ErrorClass, MAX_OWN_MODELS_PER_PROVIDER, ModelKeyState, OwnModel, ProviderId, Timestamp,
+    UsageMonth, UserId, check_daily_cap, check_key_shape, is_own_model, own_model_provider,
 };
 use orch_ports::{
     KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
@@ -174,6 +174,15 @@ impl ModelKeyStateView {
     }
 }
 
+/// A model a key unlocks, as its person sees it: the name a chat or a form names, and the label to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKeyModelView {
+    /// The chat name, `own.{provider}.{slug}`.
+    pub name: String,
+    /// The label for people.
+    pub label: String,
+}
+
 /// A provider's line as its person sees it: masked information only. There is no field that could hold a key.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ModelKeyView {
@@ -185,8 +194,8 @@ pub struct ModelKeyView {
     pub set_at: Option<Timestamp>,
     /// When a call last used it.
     pub last_used_at: Option<Timestamp>,
-    /// The names of the models the key unlocks (`own.{provider}.{slug}`).
-    pub models: Vec<String>,
+    /// The models the key unlocks: the name (`own.{provider}.{slug}`) and the label for people.
+    pub models: Vec<ModelKeyModelView>,
     /// The day's cap in tokens; `None`: no cap.
     pub daily_cap_tokens: Option<u64>,
 }
@@ -221,7 +230,14 @@ impl ModelKeyView {
             },
             set_at: Some(row.set_at),
             last_used_at: row.last_used_at,
-            models: row.models.iter().map(|m| m.name().to_owned()).collect(),
+            models: row
+                .models
+                .iter()
+                .map(|m| ModelKeyModelView {
+                    name: m.name().to_owned(),
+                    label: m.label().to_owned(),
+                })
+                .collect(),
             daily_cap_tokens: row.daily_cap_tokens,
         }
     }
@@ -448,15 +464,26 @@ impl ModelKeyService {
 /// What of a gateway's list a person may be shown: a model whose name is not a usable chat name under the key's own
 /// provider is left out, so a person sees fewer models and never a broken name. The names are the gateway's: none
 /// is changed or rebuilt here.
+/// At most [`MAX_OWN_MODELS_PER_PROVIDER`] are kept, a name once, and each as the checked constructor returns it (a
+/// label is tidied, never the reason a model is lost). A warning says how many were offered and how many kept,
+/// and nothing else: no name, no person.
 fn usable_models(provider: &ProviderId, models: Vec<OwnModel>) -> Vec<OwnModel> {
+    let offered = models.len();
     let mut seen = BTreeSet::new();
-    models
+    let kept: Vec<OwnModel> = models
         .into_iter()
-        .filter(|m| {
-            OwnModel::new(provider, m.name(), m.provider_model(), m.label()).is_some()
-                && seen.insert(m.name().to_owned())
-        })
-        .collect()
+        .filter_map(|m| OwnModel::new(provider, m.name(), m.provider_model(), m.label()))
+        .filter(|m| seen.insert(m.name().to_owned()))
+        .take(MAX_OWN_MODELS_PER_PROVIDER)
+        .collect();
+    if kept.len() < offered {
+        tracing::warn!(
+            offered,
+            kept = kept.len(),
+            "the gateway listed models that are not kept (unusable, repeated or too many)"
+        );
+    }
+    kept
 }
 
 fn store_error(error: ModelKeyStoreError) -> AppError {

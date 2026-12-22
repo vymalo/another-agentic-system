@@ -302,15 +302,20 @@ impl MemoryModelKeys {
     }
 
     /// The "provider" lists `models` for any good key. Each id must already fit a chat name (`a-z0-9._-`): the
-    /// gateway names it `own.{provider}.{id}` and labels it with the id. For other ids, see
-    /// [`list_named_models`](Self::list_named_models).
+    /// gateway names it `own.{provider}.{id}` and labels it `Model {id}`, so a test can tell the label from the name
+    /// and from the provider's id. For other ids, see [`list_named_models`](Self::list_named_models).
     pub fn list_models(&self, provider: &str, models: &[&str]) {
         let id = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
         let models = models
             .iter()
             .map(|m| {
-                OwnModel::new(&id, &format!("own.{provider}.{m}"), m, m)
-                    .unwrap_or_else(|| panic!("{m:?} does not fit a chat name"))
+                OwnModel::new(
+                    &id,
+                    &format!("own.{provider}.{m}"),
+                    m,
+                    &format!("Model {m}"),
+                )
+                .unwrap_or_else(|| panic!("{m:?} does not fit a chat name"))
             })
             .collect();
         self.state.with(|s| {

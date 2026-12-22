@@ -99,8 +99,10 @@ pub fn is_own_model(id: &str) -> bool {
 
 /// The most bytes of the provider's own id of a model.
 pub const MAX_PROVIDER_MODEL_BYTES: usize = 256;
-/// The most bytes of the label of a model.
-pub const MAX_MODEL_LABEL_BYTES: usize = 128;
+/// The most characters of the label of a model.
+pub const MAX_MODEL_LABEL_CHARS: usize = 80;
+/// The most models of one provider a check lists: the gateway drops the rest, and so does the orchestrator.
+pub const MAX_OWN_MODELS_PER_PROVIDER: usize = 500;
 
 /// A model an own key unlocks, as the gateway lists it: the chat name it minted, the provider's exact id of the
 /// model, and a label for people. The name is kept as it came: nothing derives the provider's id from it or the
@@ -115,8 +117,9 @@ pub struct OwnModel {
 impl OwnModel {
     /// The model the gateway lists for `provider` under `name`, when it is usable: the name is a chat model id
     /// (`a-z0-9._-`, up to 64 bytes) that opens with `own.{provider}.`, and the provider's id holds no control
-    /// character. A blank label becomes the provider's id. Anything else is `None`: a person sees fewer models
-    /// and never a broken name.
+    /// character. A label is never a reason to lose a model: control characters leave it, it is cut to
+    /// [`MAX_MODEL_LABEL_CHARS`] characters, and a blank one becomes the provider's id (cut the same way).
+    /// Anything else is `None`: a person sees fewer models and never a broken name.
     pub fn new(
         provider: &ProviderId,
         name: &str,
@@ -128,23 +131,24 @@ impl OwnModel {
             .strip_prefix(&open)
             .is_some_and(|slug| !slug.is_empty());
         let clean = |text: &str| !text.chars().any(char::is_control);
-        let label = label.trim();
-        let label = if label.is_empty() {
-            provider_model
-        } else {
-            label
+        let tidy = |text: &str| -> String {
+            let kept: String = text.chars().filter(|c| !c.is_control()).collect();
+            kept.trim().chars().take(MAX_MODEL_LABEL_CHARS).collect()
         };
+        let mut shown = tidy(label);
+        if shown.is_empty() {
+            shown = tidy(provider_model);
+        }
         let sound = slug_ok
             && crate::ModelId::parse(name).is_ok()
             && !provider_model.is_empty()
             && provider_model.len() <= MAX_PROVIDER_MODEL_BYTES
             && clean(provider_model)
-            && label.len() <= MAX_MODEL_LABEL_BYTES
-            && clean(label);
+            && !shown.is_empty();
         sound.then(|| OwnModel {
             name: name.to_owned(),
             provider_model: provider_model.to_owned(),
-            label: label.to_owned(),
+            label: shown,
         })
     }
 
