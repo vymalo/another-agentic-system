@@ -6,11 +6,19 @@ use std::collections::HashMap;
 use std::io;
 
 use clap::Parser as _;
-use orch_app::{ApiKeyRequest, AppConfig, AppError, NewSchedule, TimetableInput};
-use orch_core::{AgentId, UserId};
-use orch_ports::{Principal, Role, ThreadListing};
+use orch_app::{
+    AgentDirectory, ApiKeyRequest, App, AppConfig, AppError, CloudAgentRefusal, CloudAgentService,
+    CloudAgentSettings, NewSchedule, TimetableInput,
+};
+use orch_core::{AgentId, CloudAgentForm, CloudAgentKind, CloudAgentOffer, SkillLimits, UserId};
+use orch_ports::memory::{
+    FixedClock, FixedTier, MemoryArtifacts, MemoryCloudAgents, MemoryWakeup, ScriptedAgent, SeqIds,
+};
+use orch_ports::{
+    NoModel, NoPersonFiles, NoUserTools, PortSet, Principal, RefuseAll, Role, ThreadListing,
+};
 use orch_store_postgres::sql::query_scalar;
-use orch_store_postgres::{PgPool, PgStore};
+use orch_store_postgres::{PgCloudAgents, PgPool, PgStore};
 
 use super::{app_config_of, setup};
 use crate::config::{Args, Config, FlagSecrets, Loaded};
@@ -321,4 +329,95 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
         off.erase_account(&ana, key, key).await,
         Err(AppError::NotFound)
     ));
+}
+
+/// The erase over the real tables, with the platform in memory: the agents go first, and a platform that is
+/// down leaves every row.
+#[tokio::test]
+async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let url = db.pinned_url();
+    let cfg = config("control-plane", &url, "");
+    let store = setup(&cfg).await.unwrap().store;
+    let platform = MemoryCloudAgents::new();
+    let offer = CloudAgentOffer {
+        kinds: [CloudAgentKind::Folder].into(),
+        models: ["m1".to_owned()].into(),
+        tool_servers: Default::default(),
+        skills: SkillLimits::default(),
+    };
+    let mut app_config = app_config_of(
+        &cfg,
+        &store,
+        None,
+        #[cfg(feature = "push-webpush")]
+        None,
+    )
+    .unwrap();
+    app_config.cloud_agents = Some(CloudAgentService::new(
+        PgCloudAgents::from_pool(store.pool().clone()),
+        platform.clone(),
+        FixedTier(None),
+        CloudAgentSettings::new(offer, None),
+    ));
+    let directory = AgentDirectory::new(Vec::new());
+    let app = App::new(
+        PortSet {
+            artifacts: MemoryArtifacts::new(),
+            store: store.clone(),
+            wakeup: MemoryWakeup::new(),
+            agents: ScriptedAgent::new(),
+            clock: FixedClock::new("2026-12-22T12:00:00Z".parse().unwrap()),
+            ids: SeqIds::default(),
+            model: NoModel,
+            auth: RefuseAll,
+            registry: directory.fixed_registry(),
+            user_tools: NoUserTools::off(),
+            files: NoPersonFiles,
+        },
+        directory,
+        app_config,
+    )
+    .unwrap();
+    let key = "ana";
+    let ana = Principal {
+        roles: [Role::new("user")].into(),
+        ..Principal::of(UserId::new(key))
+    };
+    let form = CloudAgentForm {
+        kind: CloudAgentKind::Folder,
+        title: "one".to_owned(),
+        description: "One line".to_owned(),
+        instructions: "You help.\n".to_owned(),
+        model: "m1".to_owned(),
+        tool_servers: Default::default(),
+        skills: Vec::new(),
+        role: None,
+        removed_github_call: orch_core::IgnoredKey,
+    };
+    app.create_cloud_agent(&ana, None, &form).await.unwrap();
+    app.create_cloud_agent(&ana, None, &form).await.unwrap();
+    app.create_my_memory(&ana, "a note").await.unwrap();
+
+    platform.set_unavailable(true);
+    let refused = app.erase_account(&ana, key, key).await;
+    assert!(
+        matches!(
+            refused,
+            Err(AppError::CloudAgent(CloudAgentRefusal::Unavailable))
+        ),
+        "{refused:?}"
+    );
+    for table in ["cloud_agents", "user_memories"] {
+        assert!(rows(&url, table, "owner = $1", key).await > 0, "{table}");
+    }
+
+    platform.set_unavailable(false);
+    app.erase_account(&ana, key, key).await.unwrap();
+    for table in ["cloud_agents", "user_memories"] {
+        assert_eq!(rows(&url, table, "owner = $1", key).await, 0, "{table}");
+    }
 }
