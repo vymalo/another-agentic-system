@@ -12,10 +12,7 @@ use orch_store_postgres::sql::{query_as, query_scalar};
 use tracing::instrument::WithSubscriber as _;
 
 use super::*;
-
-/// The per-test schema helper of the Postgres store's own tests, shared instead of copied.
-#[path = "../../../../crates/store-postgres/tests/support/mod.rs"]
-mod pgdb;
+use crate::pgdb;
 
 const SENTINEL: &str = "sentinel-0b6e41-token-do-not-print";
 
