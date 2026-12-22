@@ -80,7 +80,8 @@ impl<P: Ports> App<P> {
         let text = github_message(event);
 
         if let Some(thread) = existing {
-            self.send_github(&owner, thread, text, key).await?;
+            self.send_github(&owner, thread, text, key, delivery_origin(event))
+                .await?;
             return Ok(GithubRouted::Delivered);
         }
         if event.decision != Decision::Start {
@@ -108,20 +109,19 @@ impl<P: Ports> App<P> {
             key: Some(key.clone()),
             team,
             // a run an App delivery started is a hook thread (a GitHub run), whatever the repository name looked like
-            hook: Some(HookOrigin {
-                repository: safe_repository(&event.repository)
-                    .unwrap_or("unknown")
-                    .to_owned(),
-                number: event.number.and_then(|n| i64::try_from(n).ok()),
+            hook: Some(delivery_origin(event).unwrap_or_else(|| HookOrigin {
+                repository: "unknown".to_owned(),
+                number: None,
                 event: HookEvent::of_github_event(&event.event),
-            }),
+            })),
             ..Inbound::default()
         };
         match self.create_thread_as(&owner, id, req, inbound).await? {
             Creation::Created { .. } => Ok(GithubRouted::Started),
             // A concurrent delivery made it first: this message goes to it.
             Creation::Exists => {
-                self.send_github(&owner, id, text, key).await?;
+                self.send_github(&owner, id, text, key, delivery_origin(event))
+                    .await?;
                 Ok(GithubRouted::Delivered)
             }
         }
@@ -171,6 +171,7 @@ impl<P: Ports> App<P> {
         thread: ThreadId,
         text: String,
         key: String,
+        hook: Option<HookOrigin>,
     ) -> Result<(), AppError> {
         let input = Input::UserMessage {
             parts: Vec::new(),
@@ -190,7 +191,10 @@ impl<P: Ports> App<P> {
             subject: None,
             edge: None,
         };
-        match self.submit(owner, thread, input, Some(key)).await? {
+        match self
+            .submit_with_hook(owner, thread, input, Some(key), hook)
+            .await?
+        {
             ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate => Ok(()),
             ApplyOutcome::Fenced => Err(AppError::internal(
                 "a commit without a lease was reported as fenced",
@@ -216,18 +220,24 @@ fn github_thread_id(owner: &UserId, hook: &str, key: &str) -> ThreadId {
     ThreadId(uuid::Uuid::from_bytes(bytes))
 }
 
+/// Where this delivery came from: its repository, its number when it has one and its kind of event. None when the
+/// repository name is not one (untrusted input; a client is shown nothing rather than a guess). The sender and the
+/// body are never part of it.
+fn delivery_origin(event: &GithubEvent) -> Option<HookOrigin> {
+    let repository = safe_repository(&event.repository)?;
+    Some(HookOrigin {
+        repository: repository.to_owned(),
+        number: event
+            .number
+            .and_then(|n| i64::try_from(n).ok())
+            .filter(|n| *n > 0),
+        event: HookEvent::of_github_event(&event.event),
+    })
+}
+
 /// `owner/name`, or none when it is not.
 fn safe_repository(raw: &str) -> Option<&str> {
-    let ok = raw.len() <= 140
-        && raw.split_once('/').is_some_and(|(o, n)| {
-            let part = |p: &str| {
-                !p.is_empty()
-                    && p.bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-            };
-            part(o) && part(n)
-        });
-    ok.then_some(raw)
+    orch_core::is_safe_repository(raw).then_some(raw)
 }
 
 fn safe_login(raw: &str) -> Option<&str> {

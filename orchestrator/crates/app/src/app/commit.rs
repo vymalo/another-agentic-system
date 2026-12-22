@@ -17,6 +17,22 @@ use tokio::time::Instant;
 use super::{ADMISSION_POLL, Admit, App, ApplyOutcome, Claim, describe_watch_key, drop_step_io};
 use crate::{AppError, Requester};
 
+/// Puts the origin of a GitHub delivery on the notification messages its commit writes: the repository, the number
+/// and the kind of event of this delivery, which a client reads to say where the message came from. A message that is
+/// not a notification, and an origin that fails [`orch_core::HookOrigin::is_sound`], get nothing.
+pub(super) fn stamp_hook(commit: &mut Commit, hook: Option<&orch_core::HookOrigin>) {
+    let Some(hook) = hook.filter(|h| h.is_sound()) else {
+        return;
+    };
+    for event in &mut commit.events {
+        if let orch_core::EventBody::UserMessage(m) = &mut event.body
+            && m.source == Some(orch_core::MessageSource::Notification)
+        {
+            m.hook = Some(Box::new(hook.clone()));
+        }
+    }
+}
+
 impl<P: Ports> App<P> {
     /// Turns commands into one store commit. The first appended event carries `key`, the
     /// following ones `key#1`, `key#2`, …
@@ -393,6 +409,8 @@ impl<P: Ports> App<P> {
     /// is still attached, refuses a call to one. `who` is the thread's owner: no role acts on
     /// another person's thread (ADR 0039), and the entry points that call this have checked that.
     ///
+    /// `hook` is the origin of the GitHub delivery that wrote the message, stamped on its notification message.
+    ///
     /// A job that is already running keeps what it was started with until it ends; a job the system
     /// starts (a CI report, the verifier, a timer, a redelivery) has no requester and uses the set
     /// the person's last message left.
@@ -402,6 +420,7 @@ impl<P: Ports> App<P> {
         thread: ThreadId,
         input: Input,
         key: Option<String>,
+        hook: Option<orch_core::HookOrigin>,
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
         let admission = Box::pin(self.runs_limit(&access, who.user())).await?;
@@ -412,6 +431,7 @@ impl<P: Ports> App<P> {
                 limit: a.runs_at_once,
                 wait: a.wait,
             }),
+            hook,
             ..Claim::default()
         };
         self.apply_fenced(thread, input, key, None, claim).await
@@ -540,6 +560,7 @@ impl<P: Ports> App<P> {
             finishes,
             detach_own_tools,
             admit,
+            hook,
         } = claim;
         // Version conflicts, not the waits for a slot: a wait is not an attempt at the commit.
         let mut conflicts = 0u32;
@@ -603,6 +624,7 @@ impl<P: Ports> App<P> {
                 binding.clone(),
                 now,
             );
+            stamp_hook(&mut commit, hook.as_ref());
             commit.lease = lease.cloned();
             commit.inbox = inbox.cloned();
             commit.finishes_outbox = finishes.clone();

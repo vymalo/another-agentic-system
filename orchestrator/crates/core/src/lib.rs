@@ -276,7 +276,8 @@ pub use team::{
     validate as validate_team_preset, window_start, window_start_of,
 };
 pub use thread::{
-    AgentInfo, AgentSource, AgentTarget, HookEvent, HookOrigin, Releases, ThreadRecord, ThreadState,
+    AgentInfo, AgentSource, AgentTarget, HookEvent, HookOrigin, Releases, ThreadRecord,
+    ThreadState, is_safe_repository,
 };
 pub use thread_tools::{
     Caller, CallerError, MAX_PERSON_SAID_BYTES, MAX_PERSON_SAID_ENTRY_BYTES, PersonSaid,

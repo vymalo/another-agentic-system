@@ -316,6 +316,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             locale: None,
             pick: None,
             source: None,
+            hook: None,
         }),
         idempotency_key: None,
     };
@@ -335,6 +336,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             locale: None,
             pick: None,
             source: None,
+            hook: None,
         }),
         ..user_event("unused", None)
     };

@@ -28,10 +28,30 @@ On the `TEXT_MESSAGE_START` of the message, in `metadata`:
 |---|---|
 | `vymalo.kind` | `background`. The key is absent for a `user` message: no key reads as `user`, as no `vymalo.origin` reads as the chat. |
 | `vymalo.source` | `notification`, `actor` or `task_result`. Present for a `background` message only. |
+| `vymalo.hook` | Where a `notification` came from: `{repository, number?, event}`. Present only when the origin is known. |
 
 The log's `user_message` event carries `source` in its `data` when the message is background. Without it, the reader derives the source as below.
 
-## Old logs: no migration
+## Where a notification came from
+
+A client can label a notification as "GitHub, comment on #12" from `vymalo.hook`:
+
+```json
+{"vymalo.kind": "background", "vymalo.source": "notification",
+ "vymalo.hook": {"repository": "owner/name", "number": 12, "event": "comment"}}
+```
+
+| Member | Meaning |
+|---|---|
+| `repository` | The repository as `owner/name`. |
+| `number` | The issue or pull request number. Absent when the event has none. |
+| `event` | `issue`, `pull_request` or `comment`. |
+
+The names and meaning are those of `HookOrigin` on `Thread.hook`. The member describes the delivery that wrote this message. It does not describe the first trigger of the thread, because one thread can receive several deliveries. The first message of a run can be a comment and a later one a review, and each says its own.
+
+The member holds no body text and no sender. The member is left out when the repository name is not `owner/name`. The log's `user_message` event carries the same `hook` in its `data`, so a replay gives what the live stream gave.
+
+
 
 A message written before the kind existed is read the same way, with no backfill and no row rewritten:
 
@@ -42,6 +62,8 @@ A message written before the kind existed is read the same way, with no backfill
 | Anything else | `user` |
 
 A message written now by a GitHub delivery stores `source: notification`, so a reader needs no key.
+
+A notification written before `hook` existed stores no origin. A reader derives one only when it is certain. The first message of a GitHub run takes the run's own `hook`, because one delivery made both. Any later old notification has no `vymalo.hook`. No row is rewritten.
 
 ## Which paths write a background message today
 
