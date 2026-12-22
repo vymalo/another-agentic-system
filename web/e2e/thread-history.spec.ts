@@ -202,18 +202,27 @@ test("a message sent after the thread was opened from its history is answered, a
   await open(page, id);
   await expect(page.locator(USER)).toHaveCount(12);
 
-  await page.getByLabel("Message", { exact: true }).fill("Fix the next thing");
+  await page.getByLabel("Message", { exact: true }).fill("Answer the next thing");
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(conversation(page).getByText("Fix the next thing", { exact: true })).toBeVisible();
+  await expect(
+    conversation(page).getByText("Answer the next thing", { exact: true }),
+  ).toBeVisible();
   await expect(page.locator(USER)).toHaveCount(13);
+  // the badge still reads "Done" from before the send until the new run is heard of: the run's answer says it has run.
+  // Older turns asked for while the agent works wait for it (the next test)
+  await expect(
+    conversation(page).getByText("echo: Answer the next thing", { exact: true }),
+  ).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(badge(page)).toHaveText("Done", { timeout: 60_000 });
 
   await toTop(page);
   await expect(page.locator(USER)).toHaveCount(33);
   // the new turn is still the last, once
   const texts = await page.locator(USER).allTextContents();
-  expect(texts.at(-1)).toContain("Fix the next thing");
-  expect(texts.filter((t) => t.includes("Fix the next thing"))).toHaveLength(1);
+  expect(texts.at(-1)).toContain("Answer the next thing");
+  expect(texts.filter((t) => t.includes("Answer the next thing"))).toHaveLength(1);
 });
 
 test("older turns asked for while the agent works wait for it, and come when it is done", async ({
