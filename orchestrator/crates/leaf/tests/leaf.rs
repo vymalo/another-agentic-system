@@ -232,3 +232,77 @@ async fn no_key_file_and_no_key_variable_exist_after_start() {
     );
     assert!(!format!("{signing:?} {signer:?}").contains("PRIVATE"));
 }
+
+#[tokio::test]
+async fn a_request_signature_verifies_under_the_leaf_and_binds_the_whole_request() {
+    use adam_request_verify::cose::{USE_REQUEST, parse, request_context};
+    use base64::Engine as _;
+    let (signing, key) = orch_leaf::testkit::installed_signing();
+    let url = "https://gateway.test/internal/own-keys/p-7f3a/served?month=2026-12";
+    let header = orch_leaf::request_signature(&signing, "gateway", "GET", url, b"").unwrap();
+    let raw = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(header)
+        .unwrap();
+    let msg = parse(&raw, false).unwrap();
+    let ctx = |aud: &str, method: &str, path: &str, query: Option<&str>, body: &[u8]| {
+        request_context(aud, method, path, query, &adam_cose_stream::sha256(body))
+    };
+    let good = ctx(
+        "gateway",
+        "GET",
+        "/internal/own-keys/p-7f3a/served",
+        Some("month=2026-12"),
+        b"",
+    );
+    msg.verify(&key, USE_REQUEST, good).unwrap();
+    // another person's path, another month, another method, another audience or another body: none verifies
+    for bad in [
+        ctx(
+            "gateway",
+            "GET",
+            "/internal/own-keys/p-other/served",
+            Some("month=2026-12"),
+            b"",
+        ),
+        ctx(
+            "gateway",
+            "GET",
+            "/internal/own-keys/p-7f3a/served",
+            Some("month=2026-11"),
+            b"",
+        ),
+        ctx(
+            "gateway",
+            "DELETE",
+            "/internal/own-keys/p-7f3a/served",
+            Some("month=2026-12"),
+            b"",
+        ),
+        ctx(
+            "other",
+            "GET",
+            "/internal/own-keys/p-7f3a/served",
+            Some("month=2026-12"),
+            b"",
+        ),
+        ctx(
+            "gateway",
+            "GET",
+            "/internal/own-keys/p-7f3a/served",
+            Some("month=2026-12"),
+            b"x",
+        ),
+    ] {
+        assert!(msg.verify(&key, USE_REQUEST, bad).is_err());
+    }
+    // a process with no leaf signs nothing
+    let none = Signing::with_source(std::sync::Arc::new(NoLeaf));
+    assert!(orch_leaf::request_signature(&none, "gateway", "GET", url, b"").is_err());
+}
+
+struct NoLeaf;
+impl orch_leaf::LeafSource for NoLeaf {
+    fn leaf(&self) -> adam_leaf::LeafFuture<'_> {
+        Box::pin(async { Err(orch_leaf::LeafError::Expired) })
+    }
+}

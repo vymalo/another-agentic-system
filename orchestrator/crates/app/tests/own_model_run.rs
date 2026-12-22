@@ -213,3 +213,23 @@ async fn a_hook_run_on_a_kombi_with_an_own_model_is_its_owners_alone() {
     let routed = app.route_github_event(&event(&bob())).await.unwrap();
     assert_eq!(routed, orch_app::GithubRouted::Started);
 }
+
+#[tokio::test]
+async fn a_kombi_whose_owner_no_longer_has_the_key_does_not_run_and_falls_back_to_nothing() {
+    let app = rig().await;
+    let req = || NewThread {
+        title: None,
+        target: target(KOMBI),
+        text: "hi".to_owned(),
+    };
+    app.create_thread(&bob(), req()).await.unwrap();
+    // bob deletes his key: the Kombi still names the model, and no run goes out on it
+    app.delete_my_model_key(&orch_ports::Principal::of(bob()), "openai")
+        .await
+        .unwrap();
+    let err = app.create_thread(&bob(), req()).await.unwrap_err();
+    assert!(
+        matches!(err, AppError::ModelKey(ModelKeyRefusal::NotFound)),
+        "{err:?}"
+    );
+}

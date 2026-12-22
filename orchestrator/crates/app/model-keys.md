@@ -2,14 +2,14 @@
 
 This is the service behind `setMyModelKey`, `listMyModelKeyProviders`, `deleteMyModelKey` and `setMyModelKeyCap`. The crate's [README](README.md) has the rest of the crate.
 
-**Not wired yet.** The composition root does not build `ModelKeyService`: there is no `cloudAgents.ownKeys` configuration and no real gateway adapter, so every deployment answers `model_keys_off`. The wiring lands with the gateway slice.
+**Off unless `ownKeys` is configured.** The composition root (`bin/orchestrator/src/model_keys.rs`) builds `ModelKeyService` only when the file has a top-level `ownKeys` section. The section does not depend on `cloudAgents`. Without it every deployment answers `model_keys_off`. The adapters are `orch-model-keys-openbao` (the vault) and `orch-model-keys-gateway` (the gateway).
 
-A person may keep a key of a model provider with the deployment. Their own Kombis and their own chats then call the provider on it, at their own cost. Once wired, the composition root builds `ModelKeyService` (`src/model_keys.rs`) over three ports and puts it in `AppConfig::model_keys`. With none, every `App::*_my_model_key*` method answers `ModelKeyRefusal::Off` (`model_keys_off`).
+A person may keep a key of a model provider with the deployment. Their own Kombis and their own chats then call the provider on it, at their own cost. The composition root builds `ModelKeyService` over three ports and puts it in `AppConfig::model_keys`. With none, every `App::*_my_model_key*` method answers `ModelKeyRefusal::Off` (`model_keys_off`).
 
 | Port | What it does here |
 |---|---|
 | `ModelKeyVault` | Holds the key. **Write only**: `write`, `destroy` a version, `delete` the path, `erase_person`. It has no read. Adapter: `orch-model-keys-openbao`. |
-| `ModelKeyGateway` | The model gateway, the one reader of the key. The service asks it to `check` a version against the provider. It answers the models the key unlocks, or a class. The service also asks it to `forget` a key, to `set_cap` and to say what it `served`. |
+| `ModelKeyGateway` | The model gateway, the one reader of the key. The service asks it to `check` a version against the provider. It answers the models the key unlocks, or a class. The service also asks it to `forget` a key or everything of a person, to `set_cap`, to say its `status` and to say what it `served`. |
 | `ModelKeyStore` | A row per person and provider: the vault version, the state, the models, the cap and the last use. It also holds the trail (`offered`, `set`, `replaced`, `refused`, `deleted`, `cap_changed`, `cleanup_failed`). No key, part of one or hash is in it. Adapters: `orch-store-postgres` (migration 0088) and `orch-store-sqlite` (migration 0041). |
 
 **Setting a key.** The service checks the provider against a closed list of the deployment, so no address is a person's to name. It checks the key's shape: 8 to 512 printable characters, no space. It writes the key to the vault and asks the gateway to check that version. On a pass it keeps the row, destroys the version it replaces and records the line. On a failure it destroys the version it wrote and answers `model_key_refused`. An earlier key keeps serving.
@@ -22,7 +22,9 @@ A person may keep a key of a model provider with the deployment. Their own Kombi
 
 **A failed set cleans up.** The service tries three times to destroy the version it wrote. If one still stands, the service logs it without the key and writes `cleanup_failed` to the trail for an operator's sweep. If the store fails after the check, the service puts the gateway back on the earlier key.
 
-**Erasing the account.** `erase_account` calls `ModelKeyService::erase_person` with the other outside revocations, before any of the person's content goes. A vault that is down stops the erase with a retryable error and leaves the rows, so the retry finds them. A person who never had a key costs no call to the vault or the gateway. The call erases the vault for every provider in the rows, the trail and today's list. It then clears the gateway's memory and removes the rows, the trail and the vault id.
+**Erasing the account.** `erase_account` calls `ModelKeyService::erase_person` with the other outside revocations, before any of the person's content goes. A vault that is down stops the erase with a retryable error and leaves the rows, so the retry finds them. A person who never had a key costs no call to the vault or the gateway. The call erases the vault for every provider in the rows, the trail and today's list. It then asks the gateway to forget everything of the person, and only then removes the rows, the trail and the vault id. A gateway that is down stops the erase with a retryable error, so nothing is left behind.
+
+**The status.** Each time a person lists their keys, the service asks the gateway for its `status`. A key the provider refused becomes `refused` and writes a `refused` line to the trail. A later last use is kept, an earlier one is ignored. A gateway that does not answer, or a change in progress, leaves the stored rows as they are, so the list never fails. A `ready` row the gateway no longer lists is checked once more with the version the row holds.
 
 **Deleting.** The vault goes first, then the row. The gateway then forgets, even when no row exists. A key that is not there counts as a success.
 

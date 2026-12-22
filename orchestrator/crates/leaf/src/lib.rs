@@ -11,6 +11,7 @@
 
 mod call;
 mod config;
+mod detached;
 mod signing;
 #[cfg(feature = "testkit")]
 pub mod testkit;
@@ -22,4 +23,5 @@ pub use call::{
     CALL_TTL, MESSAGE_MAX, STREAM_CHUNK, STREAM_HEADER, SignError, SignedCall, sign_call,
 };
 pub use config::{DEFAULT_AUDIENCE, LeafConfig};
+pub use detached::request_signature;
 pub use signing::Signing;

@@ -410,6 +410,17 @@ impl Classify for ModelKeyGatewayError {
     }
 }
 
+/// What the gateway says of one key of a person: whether it still serves it and when a call last used it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyStatus {
+    /// The provider.
+    pub provider: ProviderId,
+    /// `Ready`, or `Refused` after the provider answered 401 to a call on the key.
+    pub state: ModelKeyState,
+    /// When a call last used the key, when one has.
+    pub last_used_at: Option<Timestamp>,
+}
+
 /// The model gateway, as the orchestrator speaks to it. The gateway reads the key from the vault and calls the
 /// provider with it; this port carries no key.
 pub trait ModelKeyGateway: Send + Sync + 'static {
@@ -417,6 +428,10 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
     /// and, when it passes, serves that version from then on. Answers the models, each with the chat name the
     /// gateway minted for it, the provider's exact id and a label. The orchestrator keeps the three as they come and
     /// never reads the provider's id out of the name.
+    ///
+    /// `daily_cap_tokens` is the cap the orchestrator holds for the key (`None`: no cap). It is on **every** check, so a
+    /// check that repeats a key the gateway lost can never bring a capped key back uncapped: the orchestrator is the
+    /// source of truth of the cap.
     ///
     /// # Errors
     /// [`ModelKeyGatewayError::Check`] with the class, or `Unavailable`.
@@ -426,6 +441,7 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
         vault_id: &str,
         provider: &ProviderId,
         version: u64,
+        daily_cap_tokens: Option<u64>,
     ) -> impl Future<Output = Result<Vec<OwnModel>, ModelKeyGatewayError>> + Send;
 
     /// Drops what the gateway holds of the key: its cache and the provider's `own.` models of the owner.
@@ -437,6 +453,27 @@ pub trait ModelKeyGateway: Send + Sync + 'static {
         owner: &UserId,
         provider: &ProviderId,
     ) -> impl Future<Output = Result<(), ModelKeyGatewayError>> + Send;
+
+    /// Drops everything the gateway holds of the person, every provider: the cache, the directory, the model names,
+    /// the caps, the day's counters and the monthly meter. Idempotent. The account's erasure calls it.
+    ///
+    /// # Errors
+    /// [`ModelKeyGatewayError::Unavailable`].
+    fn forget_all(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<(), ModelKeyGatewayError>> + Send;
+
+    /// What the gateway holds of the person's keys: one line per provider it serves or has refused. The orchestrator
+    /// asks when it lists keys, and writes what it learns (a refusal, the last use) to its rows. There is no
+    /// inbound route: the gateway never calls the orchestrator.
+    ///
+    /// # Errors
+    /// [`ModelKeyGatewayError::Unavailable`].
+    fn status(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<Vec<KeyStatus>, ModelKeyGatewayError>> + Send;
 
     /// The tokens the gateway **served on the person's key** in `month`, per `own.` model name: its own meter, the one
     /// fact that may price tokens at zero. An agent's own usage events say nothing here.

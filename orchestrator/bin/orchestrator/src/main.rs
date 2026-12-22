@@ -17,6 +17,7 @@ mod local;
 mod logging;
 mod migrate;
 mod model;
+mod model_keys;
 mod owners;
 mod profile;
 mod provisioner;

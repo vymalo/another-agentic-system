@@ -22,7 +22,7 @@ use orch_core::{
 
 use crate::secrets::SecretMaterial;
 use crate::{
-    KeyCheckFailure, ModelKeyEvent, ModelKeyGateway, ModelKeyGatewayError, ModelKeyRow,
+    KeyCheckFailure, KeyStatus, ModelKeyEvent, ModelKeyGateway, ModelKeyGatewayError, ModelKeyRow,
     ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
 };
 
@@ -265,6 +265,11 @@ struct VaultState {
     /// what the gateway serves: the person's vault id and the version of each key that passed its check
     serving: BTreeMap<(UserId, ProviderId), (String, u64)>,
     caps: BTreeMap<(UserId, ProviderId), Option<u64>>,
+    /// keys the provider refused, and when a call last used a key
+    refused: BTreeSet<(UserId, ProviderId)>,
+    last_used: BTreeMap<(UserId, ProviderId), Timestamp>,
+    status_calls: u64,
+    forget_alls: u64,
     /// tokens spent today, per key
     spent: BTreeMap<(UserId, ProviderId), u64>,
     /// the tokens the gateway served on a person's key, per own model id and month: its own meter
@@ -272,6 +277,8 @@ struct VaultState {
     /// the month the fake's calls are in
     month: Option<UsageMonth>,
     fail_check: Option<KeyCheckFailure>,
+    /// the next check stores what it was asked and then does not answer (a timeout the gateway outlived)
+    store_then_hang: bool,
     vault_down: bool,
     gateway_down: bool,
     /// `destroy` fails this many more times
@@ -347,9 +354,53 @@ impl MemoryModelKeys {
         });
     }
 
+    /// The next check stores the version it is asked to serve, and then answers `Unavailable`: the caller timed out
+    /// while the gateway went on.
+    pub fn check_stores_then_times_out(&self, on: bool) {
+        self.state.with(|s| s.store_then_hang = on);
+    }
+
+    /// The vault version of the person's key of `provider` that the gateway serves, when it serves one.
+    pub fn served_version(&self, owner: &UserId, provider: &str) -> Option<u64> {
+        let provider = ProviderId::parse(provider).ok()?;
+        self.state
+            .with(|s| s.serving.get(&(owner.clone(), provider)).map(|(_, v)| *v))
+    }
+
     /// The next checks fail with `failure` (`None`: they pass again).
     pub fn fail_checks(&self, failure: Option<KeyCheckFailure>) {
         self.state.with(|s| s.fail_check = failure);
+    }
+
+    /// The provider refused the person's key of `provider` on a call: the gateway's status says `refused` from now on.
+    pub fn refuse(&self, owner: &UserId, provider: &str) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.refused.insert((owner.clone(), provider));
+        });
+    }
+
+    /// A call used the person's key of `provider` at `at`: the gateway's status says so.
+    pub fn used_at(&self, owner: &UserId, provider: &str, at: Timestamp) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.last_used.insert((owner.clone(), provider), at);
+        });
+    }
+
+    /// The gateway loses what it served of the person's key of `provider` (a restart with no store), so its status no
+    /// longer lists it.
+    pub fn lose(&self, owner: &UserId, provider: &str) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.serving.remove(&(owner.clone(), provider.clone()));
+            s.caps.remove(&(owner.clone(), provider));
+        });
+    }
+
+    /// How many times the gateway was asked for a status, and how many times to forget everything of a person.
+    pub fn status_and_forget_all_calls(&self) -> (u64, u64) {
+        self.state.with(|s| (s.status_calls, s.forget_alls))
     }
 
     /// Takes the vault down (`true`) or brings it back.
@@ -562,6 +613,7 @@ impl ModelKeyGateway for MemoryModelKeys {
         vault_id: &str,
         provider: &ProviderId,
         version: u64,
+        daily_cap_tokens: Option<u64>,
     ) -> Result<Vec<OwnModel>, ModelKeyGatewayError> {
         self.state.with(|s| {
             if s.gateway_down {
@@ -582,6 +634,11 @@ impl ModelKeyGateway for MemoryModelKeys {
                 (owner.clone(), provider.clone()),
                 (vault_id.to_owned(), version),
             );
+            s.caps
+                .insert((owner.clone(), provider.clone()), daily_cap_tokens);
+            if s.store_then_hang {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
             Ok(s.models.get(provider).cloned().unwrap_or_default())
         })
     }
@@ -597,9 +654,52 @@ impl ModelKeyGateway for MemoryModelKeys {
             }
             let id = (owner.clone(), provider.clone());
             s.serving.remove(&id);
+            s.refused.remove(&id);
+            s.last_used.remove(&id);
             s.caps.remove(&id);
             s.spent.remove(&id);
             Ok(())
+        })
+    }
+
+    async fn forget_all(&self, owner: &UserId) -> Result<(), ModelKeyGatewayError> {
+        self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.forget_alls += 1;
+            s.serving.retain(|(who, _), _| who != owner);
+            s.caps.retain(|(who, _), _| who != owner);
+            s.spent.retain(|(who, _), _| who != owner);
+            s.refused.retain(|(who, _)| who != owner);
+            s.last_used.retain(|(who, _), _| who != owner);
+            s.served.retain(|(who, _), _| who != owner);
+            Ok(())
+        })
+    }
+
+    async fn status(&self, owner: &UserId) -> Result<Vec<KeyStatus>, ModelKeyGatewayError> {
+        self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.status_calls += 1;
+            Ok(s.serving
+                .keys()
+                .filter(|(who, _)| who == owner)
+                .map(|(who, provider)| {
+                    let id = (who.clone(), provider.clone());
+                    KeyStatus {
+                        provider: provider.clone(),
+                        state: if s.refused.contains(&id) {
+                            ModelKeyState::Refused
+                        } else {
+                            ModelKeyState::Ready
+                        },
+                        last_used_at: s.last_used.get(&id).copied(),
+                    }
+                })
+                .collect())
         })
     }
 

@@ -877,11 +877,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     }
     // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
     // process that serves routes.
+    // A person's own model keys (ADR 0137): built when `ownKeys` is configured, by a process that serves routes,
+    // whether or not Kombis are on.
+    let model_keys = crate::model_keys::build_for_role(
+        cfg.role,
+        cfg.own_keys.as_ref(),
+        &store,
+        signing.clone(),
+    )?;
+    app_config.model_keys = model_keys.clone();
     app_config.cloud_agents = crate::cloud_agents::build_for_role(
         cfg.role,
         cfg.cloud_agents.as_ref(),
         cfg.provisioner.as_ref(),
         &store,
+        model_keys,
     )?;
     // The skills catalogue (`marketplace`): read once from its folders, with the size limits of a Kombi's
     // skills; a folder that breaks a rule refuses the start.

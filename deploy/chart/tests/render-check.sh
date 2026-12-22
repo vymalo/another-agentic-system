@@ -3052,6 +3052,22 @@ check "cloud agents on with a limit: the optional limit is written as given" cfg
 refused_says "orchestrator.cloudAgents needs orchestrator.provisioner.url" "cloud agents with no provisioner" -f "$ca_values"
 refused_says "sets audience" "a cloud agent form that sets an audience (the example once showed everyone)" -f "$prov_values" -f "$ca_values" --set-json 'orchestrator.cloudAgents.forms.folder.audience=["*"]'
 refused_says "orchestrator.cloudAgents must be a map" "cloud agents that are not a map" -f "$prov_values" --set 'orchestrator.cloudAgents=on'
+# ---- A person's own model keys (ADR 0137): off by default, passed through when the value is set, https only -----------------
+ok_values="$chart/tests/own-keys.values.yaml"
+render
+config_of config.yaml "$cfg"
+check "own keys off by default: the config has no ownKeys key and the render says nothing of it" sh -c "! grep -Eq 'ownKeys' '$cfg' '$out'"
+check "values.yaml: orchestrator.ownKeys is empty by default" sh -c "awk '/^  ownKeys:/{print \$2; exit}' \"$chart/values.yaml\" | grep -qx '{}'"
+render -f "$ok_values"
+config_of config.yaml "$cfg"
+check "own keys on: the section is the value as given, and holds no secret" cfg_all '^ownKeys:$' '^  providers:$' '^  - openai$' '^    address: https://bao.example:8200$' '^    url: https://gateway.example:8443$'
+check "own keys on: it does not need cloudAgents, and every secret key of the configuration is still a reference" sh -c "! grep -Eq '^cloudAgents:' '$cfg' && test -z \"\$(plain_secret_in_config)\""
+refused_says "orchestrator.ownKeys.allowInsecure is not allowed" "an insecure own-keys address" -f "$ok_values" --set orchestrator.ownKeys.allowInsecure=true
+refused_says "orchestrator.ownKeys.vault.address must be an https:// URL" "an own-keys vault over http" -f "$ok_values" --set orchestrator.ownKeys.vault.address=http://bao.example:8200
+renders -f "$ok_values" --set orchestrator.ownKeys.gateway.url=http://gateway.example:8443 && echo "ok   own keys: the gateway's internal API follows the model connection's rule, http or https (no key crosses it)" || { echo "FAIL own keys: an http gateway address"; fail=1; }
+refused_says "orchestrator.ownKeys.gateway.url must be an http:// or https:// URL" "an own-keys gateway address that is neither" -f "$ok_values" --set orchestrator.ownKeys.gateway.url=ftp://gateway.example
+refused_says "orchestrator.ownKeys.providers must be a list" "own keys with no provider" -f "$ok_values" --set-json 'orchestrator.ownKeys.providers=[]'
+refused_says "orchestrator.ownKeys must be a map" "own keys that are not a map" --set 'orchestrator.ownKeys=on'
 # ---- The orchestrator's own service account and signing leaf (ADR 0126) ---------------------------------------------------------
 render
 config_of config.yaml "$cfg"

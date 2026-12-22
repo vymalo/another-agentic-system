@@ -185,6 +185,12 @@ data:
     cloudAgents:
       {{- toYaml . | nindent 6 }}
     {{- end }}
+    {{- /* A person's own model keys (ADR 0137). Written as given, and only when the value is set: the default render has no `ownKeys` key, so the
+           feature is off and an image from before the key is not asked to read it. */}}
+    {{- with .Values.orchestrator.ownKeys }}
+    ownKeys:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     {{- /* A person's own `coder` on dac-plane (ADR 0124). Only with a surfaceUrl: the default render has no `dacPlaneProvisioner` key, which an
            image built without the feature `provisioner-dac-plane` refuses (exit 78). The bearer is a file the Deployment mounts, never a value. */}}
     {{- with .Values.orchestrator.dacPlaneProvisioner }}

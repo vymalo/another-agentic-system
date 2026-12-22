@@ -47,7 +47,12 @@ impl<P: Ports> App<P> {
         &self,
         who: &Principal,
     ) -> Result<Vec<ModelKeyView>, AppError> {
-        self.model_key_service()?.list(who).await
+        let service = self.model_key_service()?;
+        // what the gateway learned since (a refused key, a last use) comes first; it never fails the list
+        let now = self.ports().clock().now();
+        let entropy = self.ports().ids().new_token_bytes();
+        service.sync_status(&who.user, now, entropy).await;
+        service.list(who).await
     }
 
     /// `deleteMyModelKey`: deletes the caller's key of `provider`; one that is not there is a success.
@@ -129,6 +134,21 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// Whether `model` is an own model that `person`'s ready key lists. `false` when the deployment offers no own keys.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub(crate) async fn owns_model_of(
+        &self,
+        person: &UserId,
+        model: &str,
+    ) -> Result<bool, AppError> {
+        match &self.cfg.model_keys {
+            Some(service) => service.owns_model(person, model).await,
+            None => Ok(false),
+        }
+    }
+
     /// A run of `run_person` on the Kombi `agent` whose model is an own model is the Kombi owner's alone: nothing
     /// falls back to the owner's key or to a platform model for another person's run. An agent that is no Kombi
     /// of the deployment's has nothing to check.
@@ -147,6 +167,11 @@ impl<P: Ports> App<P> {
             return Ok(());
         };
         keys.check_run(&model, run_person, &owner)?;
+        // the owner's key must still list the model: a key that was deleted, refused or replaced by one that does not
+        // list it leaves no own model to run on, and nothing falls back to a platform model
+        if orch_core::is_own_model(&model) && !keys.owns_model(&owner, &model).await? {
+            return Err(ModelKeyRefusal::NotFound.into());
+        }
         Ok(())
     }
 }

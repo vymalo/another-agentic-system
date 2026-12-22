@@ -1707,6 +1707,7 @@ fn project(
         limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
+        own_keys: crate::model_keys::OwnKeysSettings::from_file(valid),
         marketplace: valid.config.marketplace.clone(),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]
@@ -4640,6 +4641,32 @@ provisioner:
         }
         #[cfg(not(feature = "provisioner-platform"))]
         assert!(lines(on)[0].contains("provisioner"));
+    }
+
+    #[test]
+    fn an_own_keys_section_is_read_without_cloud_agents_and_no_section_is_off() {
+        let section = "\
+auth: { mode: edge }
+ownKeys:
+  providers: [openai, anthropic]
+  vault: { address: 'https://bao.internal:8200', authRole: orchestrator }
+  gateway: { url: 'https://gateway.internal:8443' }
+";
+        let file =
+            "version: 1\ndatabase: { url: { env: DATABASE_URL } }\nagents:\n  file: agents.yaml\n";
+        let mut pairs = base();
+        pairs.retain(|(k, _)| *k != "THREAD_TOOLS_SECRET");
+        let off = load_file_only(&pairs, file).unwrap();
+        assert!(off.config.own_keys.is_none());
+        let on = load_file_only(&pairs, &format!("{file}{section}")).unwrap();
+        let settings = on.config.own_keys.as_ref().unwrap();
+        assert_eq!(settings.section.providers, ["openai", "anthropic"]);
+        assert!(
+            on.config.cloud_agents.is_none(),
+            "independent of cloudAgents"
+        );
+        // the debug of the settings shows addresses and names, never a certificate
+        assert!(!format!("{settings:?}").contains("BEGIN"));
     }
 
     #[test]

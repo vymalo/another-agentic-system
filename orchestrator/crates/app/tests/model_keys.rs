@@ -846,7 +846,7 @@ async fn the_vault_knows_a_person_by_an_opaque_id_that_survives_an_owner_move() 
     // the gateway is told the new owner of the same stored key, and serves it: the key is still usable
     use orch_ports::ModelKeyGateway;
     r.keys
-        .check(&moved.user, &vault_id, &openai, row.version)
+        .check(&moved.user, &vault_id, &openai, row.version, None)
         .await
         .unwrap();
     assert_eq!(
@@ -1310,4 +1310,275 @@ async fn the_contracts_examples_pass_through_with_the_exact_id_beside_the_name()
             .await
             .unwrap()
     );
+}
+
+#[tokio::test]
+async fn a_list_pulls_the_gateways_status_and_keeps_a_refusal_and_the_last_use() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set(&me, "anthropic", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap();
+    // the gateway saw a call on the openai key, and the provider refused the anthropic key
+    r.keys.used_at(&me.user, "openai", at(50));
+    r.keys.refuse(&me.user, "anthropic");
+    r.service.sync_status(&me.user, at(60), ent(&me)).await;
+    let listed = r.service.list(&me).await.unwrap();
+    assert_eq!(line(&listed, "openai").state, ModelKeyStateView::Ready);
+    assert_eq!(line(&listed, "openai").last_used_at, Some(at(50)));
+    assert_eq!(line(&listed, "anthropic").state, ModelKeyStateView::Refused);
+    // a refused key serves no model, and the trail says so once
+    assert!(
+        r.service
+            .own_models(&me.user)
+            .await
+            .unwrap()
+            .iter()
+            .all(|m| m.starts_with("own.openai."))
+    );
+    r.service.sync_status(&me.user, at(70), ent(&me)).await;
+    let refused = r
+        .store
+        .events(&me.user)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|e| e.kind == ModelKeyEventKind::Refused)
+        .count();
+    assert_eq!(refused, 1);
+    // an earlier last use never replaces a later one
+    r.keys.used_at(&me.user, "openai", at(10));
+    r.service.sync_status(&me.user, at(80), ent(&me)).await;
+    assert_eq!(
+        line(&r.service.list(&me).await.unwrap(), "openai").last_used_at,
+        Some(at(50))
+    );
+}
+
+#[tokio::test]
+async fn a_gateway_that_is_down_never_fails_a_list_and_a_person_with_no_key_costs_no_call() {
+    let r = rig();
+    let (me, nobody) = (who("alice"), who("nobody"));
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.set_gateway_down(true);
+    r.service.sync_status(&me.user, at(5), ent(&me)).await;
+    let listed = r.service.list(&me).await.unwrap();
+    assert_eq!(line(&listed, "openai").state, ModelKeyStateView::Ready);
+    r.keys.set_gateway_down(false);
+    let before = r.keys.status_and_forget_all_calls().0;
+    r.service
+        .sync_status(&nobody.user, at(6), ent(&nobody))
+        .await;
+    assert_eq!(r.keys.status_and_forget_all_calls().0, before);
+}
+
+#[tokio::test]
+async fn a_status_changes_the_rows_of_its_person_alone() {
+    let r = rig();
+    let (alice, bob) = (who("alice"), who("bob"));
+    r.keys.accept("sk-bob-key-0123456789");
+    r.service
+        .set(&alice, "openai", &secret(KEY), at(1), ent(&alice))
+        .await
+        .unwrap();
+    r.service
+        .set(
+            &bob,
+            "openai",
+            &secret("sk-bob-key-0123456789"),
+            at(2),
+            ent(&bob),
+        )
+        .await
+        .unwrap();
+    r.keys.refuse(&alice.user, "openai");
+    r.keys.used_at(&alice.user, "openai", at(40));
+    r.service.sync_status(&bob.user, at(50), ent(&bob)).await;
+    let bobs = r.service.list(&bob).await.unwrap();
+    assert_eq!(line(&bobs, "openai").state, ModelKeyStateView::Ready);
+    assert_eq!(line(&bobs, "openai").last_used_at, None);
+    r.service
+        .sync_status(&alice.user, at(51), ent(&alice))
+        .await;
+    assert_eq!(
+        line(&r.service.list(&alice).await.unwrap(), "openai").state,
+        ModelKeyStateView::Refused
+    );
+}
+
+#[tokio::test]
+async fn a_key_the_gateway_lost_is_checked_again_with_the_version_the_row_holds() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.lose(&me.user, "openai");
+    assert!(!r.keys.serves(&me.user, "openai"));
+    r.service.sync_status(&me.user, at(5), ent(&me)).await;
+    assert!(
+        r.keys.serves(&me.user, "openai"),
+        "the gateway serves it again"
+    );
+    // a check that fails leaves the row as it is
+    r.keys.lose(&me.user, "openai");
+    r.keys.fail_checks(Some(KeyCheckFailure::Unreachable));
+    r.service.sync_status(&me.user, at(6), ent(&me)).await;
+    let listed = r.service.list(&me).await.unwrap();
+    assert_eq!(line(&listed, "openai").state, ModelKeyStateView::Ready);
+    // a provider the gateway has switched off is missing from its status and its check fails: that is no news. The row
+    // stays `ready` and the trail says nothing of it.
+    let kinds: Vec<_> = r
+        .store
+        .events(&me.user)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.kind)
+        .collect();
+    assert!(!kinds.contains(&ModelKeyEventKind::Refused), "{kinds:?}");
+    r.keys.fail_checks(Some(KeyCheckFailure::Auth));
+    r.service.sync_status(&me.user, at(7), ent(&me)).await;
+    let listed = r.service.list(&me).await.unwrap();
+    assert_eq!(line(&listed, "openai").state, ModelKeyStateView::Ready);
+    assert!(
+        !r.store
+            .events(&me.user)
+            .await
+            .unwrap()
+            .iter()
+            .any(|e| e.kind == ModelKeyEventKind::Refused)
+    );
+}
+
+#[tokio::test]
+async fn an_erase_stops_while_the_gateway_cannot_forget_and_leaves_the_rows_for_the_retry() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.keys.set_gateway_down(true);
+    let err = refusal(
+        r.service
+            .erase_person(&me.user, ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    assert_eq!(
+        r.store.list(&me.user).await.unwrap().len(),
+        1,
+        "the rows stay for the retry"
+    );
+    r.keys.set_gateway_down(false);
+    assert!(r.service.erase_person(&me.user, ent(&me)).await.unwrap() > 0);
+    assert_eq!(r.keys.status_and_forget_all_calls().1, 1);
+    assert!(!r.keys.serves(&me.user, "openai"));
+    assert!(r.store.list(&me.user).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_replacement_and_a_second_look_carry_the_cap_to_the_gateway_each_time() {
+    let r = rig();
+    let me = who("alice");
+    r.service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set_cap(&me, "openai", Some(777), at(2))
+        .await
+        .unwrap();
+    // a replacement: the gateway keeps the cap the person set, because the check carries it
+    r.service
+        .set(&me, "openai", &secret(KEY2), at(3), ent(&me))
+        .await
+        .unwrap();
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(777));
+    // the gateway lost its entry, cap included, and the second look repeats the check: the cap comes back with it
+    r.keys.lose(&me.user, "openai");
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), None);
+    r.service.sync_status(&me.user, at(4), ent(&me)).await;
+    assert!(r.keys.serves(&me.user, "openai"));
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(777));
+}
+
+#[tokio::test]
+async fn a_check_that_timed_out_while_the_gateway_went_on_is_put_back_to_the_old_key_or_forgotten()
+{
+    let r = rig();
+    let me = who("alice");
+    // a first key whose check times out after the gateway stored it: the gateway forgets, and nothing is kept
+    r.keys.check_stores_then_times_out(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    assert!(
+        !r.keys.serves(&me.user, "openai"),
+        "the gateway holds nothing the vault lost"
+    );
+    assert_eq!(
+        r.keys.versions_held(),
+        0,
+        "the version written is destroyed"
+    );
+    assert!(r.store.list(&me.user).await.unwrap().is_empty());
+    // a replacement that times out: the gateway serves the old version again, with the old cap
+    r.keys.check_stores_then_times_out(false);
+    r.service
+        .set(&me, "openai", &secret(KEY), at(2), ent(&me))
+        .await
+        .unwrap();
+    r.service
+        .set_cap(&me, "openai", Some(55), at(3))
+        .await
+        .unwrap();
+    let old = r
+        .store
+        .get(&me.user, &ProviderId::parse("openai").unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+        .version;
+    r.keys.check_stores_then_times_out(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(4), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    r.keys.check_stores_then_times_out(false);
+    assert_eq!(
+        r.keys.served_version(&me.user, "openai"),
+        Some(old),
+        "both sides agree on the old key"
+    );
+    assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(55));
+    assert_eq!(r.keys.versions_held(), 1);
+    // a gateway that stays down is not fatal: the call still answers, and the row stays
+    r.keys.set_gateway_down(true);
+    let err = refusal(
+        r.service
+            .set(&me, "openai", &secret(KEY2), at(5), ent(&me))
+            .await
+            .unwrap_err(),
+    );
+    assert_eq!(err, ModelKeyRefusal::Unavailable);
+    assert_eq!(r.store.list(&me.user).await.unwrap().len(), 1);
 }

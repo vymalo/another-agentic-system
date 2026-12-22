@@ -190,6 +190,11 @@ fn each_mistake_is_named_by_its_key() {
             "own.",
         ),
         (
+            with(JWT_SUB, &GOOD.replace("model: alias-1", "model: own.openai.gpt-5")),
+            "cloudAgents.models[0].model",
+            "own.",
+        ),
+        (
             with(JWT_SUB, &GOOD.replace("id: m1", "id: M1")),
             "cloudAgents.models[0].id",
             "a-z",

@@ -16,7 +16,9 @@ testkit = ["dep:aws-lc-rs", "dep:jiff"]
 [dependencies]
 adam-cose-stream.workspace = true
 adam-leaf.workspace = true
+adam-request-verify.workspace = true
 base64.workspace = true
+ciborium.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -183,7 +183,7 @@ const GROUPS = {
   "chat/memory.cstack": ["Memory", "A person's own notes and which agents may read and write them. Off unless the deployment sets `memory`; see [a person's memory](memory-v1.md)."],
   "chat/devices.cstack": ["Push devices", "A person's own push devices. No address is in an answer."],
   "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/platform/cloud-agents.md) says the rules."],
-  "chat/model_keys.cstack": ["Model keys", "A person's own model key for their Kombis and their own chats, at their own cost. Not wired yet: every call answers `model_keys_off` until the gateway slice lands. The key is write only: it is in the request that sets it and in no answer."],
+  "chat/model_keys.cstack": ["Model keys", "A person's own model key for their Kombis and their own chats, at their own cost. Off unless the deployment sets `ownKeys` ([the configuration page](config/platform/own-keys.md)): every call answers `model_keys_off` without it. The key is write only: it is in the request that sets it and in no answer."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/comments.cstack": ["Comments and pins", "Notes on a thread's messages, and the messages it keeps pinned."],
   "chat/teams.cstack": ["Teams", "A person's saved teams, and the answers to a team's hand-off and checkpoint."],

@@ -308,6 +308,28 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* A person's own model keys (ADR 0137): a map; the vault is https only and there is no insecure option. A key travels in the body of the write to the vault, and this
+       chart deploys no development stack, so `allowInsecure` is refused here as the orchestrator refuses it when server.environment is production. */ -}}
+{{- $ok := .Values.orchestrator.ownKeys -}}
+{{- if not (kindIs "invalid" $ok) -}}
+{{- if not (kindIs "map" $ok) -}}
+{{- fail "orchestrator.ownKeys must be a map (empty: off)" -}}
+{{- end -}}
+{{- if $ok -}}
+{{- if hasKey $ok "allowInsecure" -}}
+{{- fail "orchestrator.ownKeys.allowInsecure is not allowed: a key travels in the body of the write to the vault, and this chart serves real people" -}}
+{{- end -}}
+{{- if not (and (kindIs "slice" $ok.providers) $ok.providers) -}}
+{{- fail "orchestrator.ownKeys.providers must be a list of at least one provider" -}}
+{{- end -}}
+{{- if not (and (kindIs "map" $ok.vault) (kindIs "string" $ok.vault.address) (hasPrefix "https://" $ok.vault.address)) -}}
+{{- fail "orchestrator.ownKeys.vault.address must be an https:// URL" -}}
+{{- end -}}
+{{- if not (and (kindIs "map" $ok.gateway) (kindIs "string" $ok.gateway.url) (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" $ok.gateway.url)) -}}
+{{- fail "orchestrator.ownKeys.gateway.url must be an http:// or https:// URL with a host" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* A person's own agents on the platform (ADR 0022, ANR-806, ANR-1655): the two halves go together, the kinds are the closed set the
        orchestrator compiles, every kind has exactly one form, and the credential is the deployment's workload certificate. */ -}}
 {{- $prov := .Values.orchestrator.provisioner -}}

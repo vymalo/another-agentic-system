@@ -30,6 +30,7 @@ orch-agent-adam = { path = "crates/agent-adam" }
 orch-provisioner-dac-plane = { path = "crates/provisioner-dac-plane" }
 orch-github-apps = { path = "crates/github-apps" }
 orch-model-keys-openbao = { path = "crates/model-keys-openbao" }
+orch-model-keys-gateway = { path = "crates/model-keys-gateway" }
 orch-provisioner-platform = { path = "crates/provisioner-platform" }
 orch-platform-credentials-openbao = { path = "crates/platform-credentials-openbao" }
 orch-registry-platform = { path = "crates/registry-platform" }

@@ -389,7 +389,7 @@ impl<P: Ports> App<P> {
             // against the live card, and written on the message as resolved.
             let default = self.ports.store().thread_pick(id).await?;
             *pick = self
-                .resolve_pick(&thread.target.agent_id, pick.take(), &default)
+                .resolve_pick(who.user(), &thread.target.agent_id, pick.take(), &default)
                 .await?;
         }
         // The action of a person on a surface continues the job's task: its tier is the job's,

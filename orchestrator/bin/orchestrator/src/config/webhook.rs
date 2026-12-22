@@ -86,6 +86,8 @@ pub(super) struct Resolved {
     pub(super) limits: Option<orch_config::Limits>,
     /// `cloudAgents`, read as the file said it (it has no variable).
     pub(super) cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
+    /// `ownKeys` (ADR 0137), read as the file said it (it has no variable).
+    pub(super) own_keys: Option<crate::model_keys::OwnKeysSettings>,
     /// `marketplace` (the skills catalogue), as the file said it (it has no variable).
     pub(super) marketplace: Option<orch_config::Marketplace>,
     /// `provisioner`, read as the file said it (it has no variable).
