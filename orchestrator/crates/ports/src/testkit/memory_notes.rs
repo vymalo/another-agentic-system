@@ -17,8 +17,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::{
-    ForgetInput, Grant, MAX_NOTE_BYTES, MAX_NOTES, MAX_READ_NOTES, MemorySettings, Note, ReadInput,
-    SaveInput, Timestamp, UserId,
+    ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES, MAX_READ_NOTES,
+    MemorySettings, Note, ReadInput, SaveInput, Timestamp, UserId,
 };
 use uuid::Uuid;
 
@@ -819,6 +819,68 @@ pub async fn concurrent_saves_never_pass_the_limit<S: MemoryNoteStore>(store: S)
         }
         assert_eq!(won, 2, "two places were free");
         assert_eq!(ids(&*store, &a).await.len(), MAX_NOTES);
+    })
+    .await;
+}
+
+/// Writers racing for the last grants never take a person past [`MAX_MEMORY_AGENTS`], and at the
+/// cap a grant already held can still be changed, while a new agent is refused.
+pub async fn concurrent_grants_never_pass_the_limit<S: MemoryNoteStore>(store: S) {
+    within(async {
+        const RACERS: usize = 16;
+        const ROOM: usize = 3;
+        let store = Arc::new(store);
+        let a = owner();
+        for n in 0..MAX_MEMORY_AGENTS - ROOM {
+            store
+                .set_memory_grant(&a, &format!("agent-{n}"), Grant::default())
+                .await
+                .expect("set");
+        }
+        let grant = Grant {
+            read: true,
+            write: false,
+        };
+        let mut writers = Vec::new();
+        for n in 0..RACERS {
+            let (store, a) = (Arc::clone(&store), a.clone());
+            writers.push(tokio::spawn(async move {
+                store
+                    .set_memory_grant(&a, &format!("racer-{n}"), grant)
+                    .await
+            }));
+        }
+        let mut accepted = 0;
+        for writer in writers {
+            match writer.await.expect("a writer panicked") {
+                Ok(()) => accepted += 1,
+                Err(MemoryNoteStoreError::TooManyAgents { limit }) => {
+                    assert_eq!(limit, MAX_MEMORY_AGENTS);
+                }
+                Err(other) => panic!("unexpected: {other}"),
+            }
+        }
+        assert_eq!(accepted, ROOM, "the last places were given more than once");
+        let held = store.memory_settings(&a).await.expect("settings");
+        assert_eq!(held.agents.len(), MAX_MEMORY_AGENTS);
+
+        // at the cap: a change of a held grant works, a new agent does not, and another person's
+        // count is their own
+        store
+            .set_memory_grant(&a, "agent-0", grant)
+            .await
+            .expect("a held grant changes at the cap");
+        assert!(matches!(
+            store.set_memory_grant(&a, "one-more", grant).await,
+            Err(MemoryNoteStoreError::TooManyAgents { .. })
+        ));
+        let held = store.memory_settings(&a).await.expect("settings");
+        assert_eq!(held.grant("agent-0"), Some(grant));
+        assert_eq!(held.agents.len(), MAX_MEMORY_AGENTS);
+        store
+            .set_memory_grant(&owner(), "one-more", grant)
+            .await
+            .expect("another person");
     })
     .await;
 }

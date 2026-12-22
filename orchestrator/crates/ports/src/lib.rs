@@ -215,7 +215,10 @@ pub use model_keys::{
     KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
     ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
 };
-pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
+pub use notes::{
+    MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore,
+    MemoryNoteStoreError,
+};
 pub use notifications::{
     AddressDigest, BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel,
     DeviceUpdate, LanguageTag, MAX_DEVICE_LABEL_CHARS, MAX_DEVICES, MAX_LANGUAGE_CHARS, NewDevice,

@@ -14,6 +14,9 @@ use serde_json::Value;
 pub const MAX_NOTE_BYTES: usize = 1024;
 /// The most notes a person holds; a save over it is refused, never an eviction.
 pub const MAX_NOTES: usize = 200;
+/// The most agents a person holds a grant for; a grant for one more agent is refused, and a grant
+/// already held can always be changed.
+pub const MAX_MEMORY_AGENTS: usize = 100;
 /// The most notes one read returns.
 pub const MAX_READ_NOTES: usize = 50;
 /// The longest `query` of a read, in bytes.

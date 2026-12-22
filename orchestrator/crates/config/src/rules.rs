@@ -2871,10 +2871,9 @@ impl Checker<'_> {
                 self.invalid(
                     format!("{at}.agent.kind"),
                     format!(
-                        "is {:?}: the form of {} is a {} form",
-                        kind.as_str(),
-                        kind.as_str(),
-                        kind.as_str()
+                        "is {}: the form of {kind} is a {kind} form",
+                        declared.map_or_else(|| "not set".to_owned(), |d| format!("{d:?}")),
+                        kind = kind.as_str()
                     ),
                 );
             }
