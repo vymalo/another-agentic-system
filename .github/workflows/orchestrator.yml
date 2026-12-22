@@ -205,9 +205,6 @@ jobs:
             echo "the default binary includes the dac-plane provisioner"
             exit 1
           fi
-      - name: orch-sdk without codec-json has no JSON codec
-        working-directory: orchestrator
-        run: crates/sdk/tests/codec_json_graph.sh
       # The binary without its surfaces (each is a Cargo feature): it must still build and its
       # configuration must still be valid. A control plane needs an authenticator (ADR 0033: the
       # default mode, `proxy_header`, is the feature `auth-header`), so the tests keep that one.

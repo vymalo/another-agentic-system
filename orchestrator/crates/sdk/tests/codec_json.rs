@@ -1,6 +1,6 @@
 //! `codec-json` is the SDK's feature (on by default). With it `JsonCodec` is re-exported and the client reads JSON answers; without it
 //! the SDK still builds with the CBOR codec only. Run the second state with `--no-default-features --features cbor-field-paths`.
-//! `tests/codec_json_graph.sh` checks that the feature really takes `cratestack-codec-json` out of the build.
+//! `tests/codec_json_graph.rs` checks that the feature really takes `cratestack-codec-json` out of the build.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url};

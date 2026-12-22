@@ -1,0 +1,20 @@
+   Compiling orch-rpc v0.1.0 (/home/user/wt-aas-ci/orchestrator/crates/rpc)
+   Compiling orch-sdk v0.1.0 (/home/user/wt-aas-ci/orchestrator/crates/sdk)
+    Finished `test` profile [unoptimized] target(s) in 1m 18s
+     Running tests/codec_json.rs (/home/user/wt-aas-ci/target/debug/deps/codec_json-42d31b9555b565bf)
+
+running 2 tests
+test a_cbor_client_builds_in_both_states ... ok
+test the_json_codec_is_there_with_the_feature ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/codec_json_graph.rs (/home/user/wt-aas-ci/target/debug/deps/codec_json_graph-e7429f98e6205416)
+
+running 2 tests
+test codec_json_off_removes_the_json_codec ... ok
+test the_default_graph_keeps_the_json_codec ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+
+done
