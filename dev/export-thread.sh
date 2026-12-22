@@ -8,7 +8,7 @@
 #   dev/export-thread.sh 0190a1b2-... -               # writes the document to stdout
 #
 # The thread id is in the address bar of the thread (`/threads/<id>`), and `thread <id>` on the first line
-# of dev/try-thread.sh. The file is the whole chat: the thread, its full job (the gate, the attempts, the
+# of `cargo xtask dev try-thread`. The file is the whole chat: the thread, its full job (the gate, the attempts, the
 # pushed commit, what each check said), the agent binding and every event of the log in order (messages,
 # agent statuses, artifacts, the check, CI and verifier cards, reworks). It holds what you and the agents
 # wrote, and your e-mail address as the author of your messages; it holds no credential of the
