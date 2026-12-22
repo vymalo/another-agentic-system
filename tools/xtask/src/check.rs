@@ -4,6 +4,7 @@
 mod commit_lint;
 mod dev_config;
 mod embedded_deps;
+mod mocks;
 mod no_shell;
 mod ports;
 mod private_names;
@@ -42,6 +43,12 @@ pub enum Cmd {
         /// orchestrator, browser-auth or provisioner
         #[arg(value_enum)]
         which: dev_config::Which,
+    },
+    /// The WireMock stand-in agents of compose.yaml answer every scenario as documented (needs curl, jq and the running mocks)
+    Mocks {
+        /// AGENT RELEASES VERIFIER REGISTRY RESEARCHER BROWSER USAGE TIERED SESSIONS TEAM (default: the compose ports on 127.0.0.1)
+        #[arg(num_args = 0..=10)]
+        urls: Vec<String>,
     },
     /// Every host port the compose files publish is free; names the variable that moves each (--suggest prints replacements)
     Ports {
@@ -85,6 +92,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
             features,
         } => embedded_deps::run(crate_name.as_deref(), features.as_deref()),
         Cmd::DevConfig { which } => dev_config::run(which),
+        Cmd::Mocks { urls } => mocks::run(&urls),
         Cmd::Ports { args } => ports::run(&args),
         Cmd::PrivateNames => private_names::run(),
         Cmd::SqlxOut { lock } => sqlx_out::run(lock.as_deref()),

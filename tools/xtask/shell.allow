@@ -39,7 +39,6 @@ dev/browser-e2e.sh
 dev/cards-e2e.sh
 dev/chat-browser-e2e.sh
 dev/check-agent-mocks.sh
-dev/check-mocks.sh
 dev/child-sessions-e2e.sh
 dev/ci-e2e.sh
 dev/ci-webhook.sh

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Exercises the mocks of the agents' own tools and models over plain HTTP, one call per behaviour, so they cannot
-# rot unnoticed (check-mocks.sh does the WireMock stand-in agents):
+# rot unnoticed (cargo xtask check mocks does the WireMock stand-in agents):
 #   * the mock web-search MCP server, `mock-mcp-search` (dev/mock-mcp-search, dev/README.md "Mock web search (MCP)");
 #   * the scripted models of the agents that are only a folder, on the WireMock `mock-model` (dev/wiremock/model,
 #     dev/README.md "Several agents"; `mock-title` (also `[mock:title-slow]`, answered after six seconds, for dev/delete-e2e.sh) and `mock-description`, the models of the orchestrator's own title and description tasks): `mock-persona` greets from the persona lines, `mock-researcher` calls
