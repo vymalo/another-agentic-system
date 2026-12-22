@@ -18,7 +18,8 @@
 //!    and [`DEFAULT_FUTURE_SKEW`] ahead; `ath` is the base64url of the SHA-256 of the access token;
 //!    `jti` is present.
 //! 5. **After the token is valid and bound** to the proof's key: the proof's `jti` has not been
-//!    seen. Recording it last means a caller who holds no valid token cannot fill the cache.
+//!    seen. Recording it last means a caller who holds no valid token cannot fill the cache. Once it
+//!    is recorded, `iat` is checked again, so a proof that expired meanwhile is refused.
 //!
 //! # Replay
 //!
@@ -143,6 +144,8 @@ pub(crate) struct Proven {
     pub(crate) jkt: String,
     /// What the replay cache remembers: the key and the `jti`.
     replay_key: String,
+    /// The proof's `iat`, to be checked again once it is recorded.
+    iat: i64,
 }
 
 /// The DPoP checks of one authenticator.
@@ -359,6 +362,7 @@ impl Dpop {
             .map_err(|_| refused("the proof's key is malformed"))?;
         Ok(Proven {
             replay_key: format!("{jkt}:{}", claims.jti),
+            iat: claims.iat,
             jkt,
         })
     }
@@ -368,16 +372,30 @@ impl Dpop {
     /// # Errors
     /// A refusal for a proof that was seen; `Unavailable` when there is no room to remember one.
     pub(crate) fn admit(&self, proven: &Proven, now: Instant) -> Result<(), AuthError> {
+        self.admit_at(proven, now, || orch_core::Timestamp::now().as_second())
+    }
+
+    /// [`Self::admit`] with both clocks given: `now` for the records, `wall` in seconds since the
+    /// epoch.
+    fn admit_at(
+        &self,
+        proven: &Proven,
+        now: Instant,
+        wall: impl FnOnce() -> i64,
+    ) -> Result<(), AuthError> {
         // Nothing is awaited in the cell.
-        self.seen.with(|seen| {
-            match seen.admit(proven.replay_key.clone(), now, self.keep, self.capacity) {
-                Admit::Fresh => Ok(()),
-                Admit::Replayed => Err(refused("the proof was already used (jti)")),
-                Admit::Full => Err(AuthError::unavailable(
-                    "too many DPoP proofs are being tracked",
-                )),
-            }
-        })
+        let admitted = self
+            .seen
+            .with(|seen| seen.admit(proven.replay_key.clone(), now, self.keep, self.capacity));
+        match admitted {
+            // Checked again, on a clock read after the record: validating the token takes time, and
+            // a record of this proof may have expired meanwhile. It stays recorded.
+            Admit::Fresh => self.in_window(proven.iat, wall()),
+            Admit::Replayed => Err(refused("the proof was already used (jti)")),
+            Admit::Full => Err(AuthError::unavailable(
+                "too many DPoP proofs are being tracked",
+            )),
+        }
     }
 }
 
@@ -420,6 +438,30 @@ mod tests {
         assert_eq!(
             seen.admit("a".into(), t0 + still_valid, dpop.keep, 10),
             Admit::Replayed
+        );
+    }
+
+    #[test]
+    fn a_proof_admitted_after_its_window_is_refused_though_its_record_is_gone() {
+        let dpop = Dpop::new(DpopConfig::new(["https://a.example"])).unwrap();
+        let proven = Proven {
+            jkt: "k".to_owned(),
+            replay_key: "k:a".to_owned(),
+            iat: 1_000,
+        };
+        let t0 = Instant::now();
+        assert!(dpop.admit_at(&proven, t0, || proven.iat).is_ok());
+
+        // A replay that passed the first `iat` check, then stalled until the record expired.
+        let past = proven.iat + dpop.max_age + 1;
+        let refused = dpop.admit_at(&proven, t0 + dpop.keep, || {
+            // The clock is read only once the proof is recorded.
+            assert!(dpop.seen.with(|seen| seen.set.contains("k:a")));
+            past
+        });
+        assert_eq!(
+            format!("{:?}", refused.unwrap_err()),
+            format!("{:?}", dpop.in_window(proven.iat, past).unwrap_err())
         );
     }
 
