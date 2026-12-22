@@ -1280,8 +1280,8 @@ services:
   # The orchestrator with an agent INSIDE it (ADR 0015): built with the Cargo feature `agent-local`
   # (the image then links the adam-rs runtime: a long build) and given dev/agents.local-echo.yaml, whose
   # one agent, `echo`, repeats the message back. It has a Postgres of its own, so it never shares a log or
-  # an outbox with `orchestrator`, and it serves no web UI: drive it with dev/try-thread.sh
-  #   BASE_URL=http://127.0.0.1:8095 AGENT_ID=echo dev/try-thread.sh hello
+  # an outbox with `orchestrator`, and it serves no web UI: drive it with `cargo xtask dev try-thread`
+  #   BASE_URL=http://127.0.0.1:8095 AGENT_ID=echo cargo xtask dev try-thread hello
   # The identity is AUTH_DEV_USER (development only, the orchestrator logs a warning), because no edge
   # stands in front of it. The port is published on 127.0.0.1 only.
 

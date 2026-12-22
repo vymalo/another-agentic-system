@@ -1,6 +1,6 @@
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { ORCH, ORCH_SCRIPT, orchestratorEnv, WEB } from "./e2e-system/env";
+import { ORCH, ORCH_COMMAND, orchestratorEnv, REPO_ROOT, WEB } from "./e2e-system/env";
 
 /**
  * The chat surface against the REAL orchestrator: the `orchestrator` binary on Postgres, the
@@ -47,7 +47,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: `sh ${ORCH_SCRIPT}`,
+      command: ORCH_COMMAND.join(" "),
+      cwd: REPO_ROOT,
       // /healthz answers without an identity; /readyz also needs the database
       url: `${ORCH}/readyz`,
       env: orchestratorEnv(),

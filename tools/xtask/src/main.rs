@@ -8,6 +8,8 @@ mod chart;
 mod check;
 mod ci;
 mod cluster;
+mod desktop;
+mod dev;
 mod util;
 
 use clap::{Parser, Subcommand};
@@ -45,6 +47,16 @@ enum Group {
         #[command(subcommand)]
         job: check::Cmd,
     },
+    /// The desktop app's jobs (apps/tauri)
+    Desktop {
+        #[command(subcommand)]
+        job: desktop::Cmd,
+    },
+    /// Helpers that drive the local stack and the system tests
+    Dev {
+        #[command(subcommand)]
+        job: dev::Cmd,
+    },
 }
 
 fn main() {
@@ -54,6 +66,8 @@ fn main() {
         Group::Check { job } => check::run(job),
         Group::Cluster { job } => cluster::run(job),
         Group::Ci { job } => ci::run(job),
+        Group::Desktop { job } => desktop::run(job),
+        Group::Dev { job } => dev::run(job),
     };
     if let Err(err) = result {
         if let Some(util::Exit(code)) = err.downcast_ref::<util::Exit>() {

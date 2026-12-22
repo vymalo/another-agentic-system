@@ -17,7 +17,12 @@ export const FAKE_CONTROL = "http://127.0.0.1:4020/__control";
 export const proxyOrigin = (port: number) => `http://127.0.0.1:${port}`;
 
 export const RUN_DIR = path.resolve(import.meta.dirname, ".run");
-export const ORCH_SCRIPT = path.resolve(import.meta.dirname, "orch.sh");
+/**
+ * Starts the orchestrator under test with its pid and log in `RUN_DIR`. `cargo xtask` is found from
+ * the repository root only; the job then runs the orchestrator in `web/`, and keeps the pid.
+ */
+export const ORCH_COMMAND = ["cargo", "xtask", "dev", "system-orch"] as const;
+export const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 
 export const DATABASE_URL =
   process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/orch_system";

@@ -6,6 +6,7 @@ on:
       - .github/workflows/*release*.yml
       - .github/workflows/homebrew-smoke.yml
       - apps/tauri/**
+      - tools/xtask/src/desktop/homebrew_smoke.rs
       - release-please-config.json
       - .release-please-manifest.json
   push:
@@ -14,6 +15,7 @@ on:
       - .github/workflows/*release*.yml
       - .github/workflows/homebrew-smoke.yml
       - apps/tauri/**
+      - tools/xtask/src/desktop/homebrew_smoke.rs
       - release-please-config.json
       - .release-please-manifest.json
 
