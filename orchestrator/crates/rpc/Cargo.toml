@@ -40,7 +40,7 @@ ciborium.workspace = true
 # version the macros use, so a test reads the lock the way the server does
 cratestack-core = { version = "=0.25.0", default-features = false }
 cratestack-parser = "=0.25.0"
-cratestack-codec-json = { version = "=0.25.0", default-features = false }
+cratestack-codec-json = { version = "=0.25.0", default-features = false, features = ["field-paths"] }
 orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-core.workspace = true
 orch-ports.workspace = true

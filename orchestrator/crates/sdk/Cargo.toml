@@ -9,10 +9,13 @@ description = "The Rust client of the orchestrator's chat API, generated from th
 readme = "README.md"
 
 [features]
-default = ["cbor-field-paths"]
+default = ["cbor-field-paths", "json-field-paths"]
 # Field names in CBOR decode error details (CrateStack's `cbor-field-paths`, on by default there). A consumer that never shows them,
 # the browser build, uses `default-features = false` to drop the path-tracking code from its wasm.
 cbor-field-paths = ["cratestack/cbor-field-paths"]
+# The same for JSON decode error details (CrateStack's `json-field-paths`, on by default there). The wrapper is instantiated once for each
+# decoded type, so a consumer that never shows them uses `default-features = false` and leaves this off.
+json-field-paths = ["cratestack/json-field-paths"]
 
 [dependencies]
 cratestack.workspace = true
@@ -25,6 +28,8 @@ url.workspace = true
 [dev-dependencies]
 # The tables that say which handler serves each procedure (`tests/schema.rs`).
 orch-rpc.workspace = true
+# `CratestackCodec`, the trait of `JsonCodec`'s `decode` (`tests/json_field_paths.rs`).
+cratestack-core = { version = "=0.25.0", default-features = false }
 serde_json.workspace = true
 
 [lints]
