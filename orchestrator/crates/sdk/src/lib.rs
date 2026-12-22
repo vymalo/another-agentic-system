@@ -27,9 +27,10 @@
 //!
 //! [`include_client_schema!`]: cratestack::include_client_schema
 
+#[cfg(feature = "codec-json")]
+pub use cratestack::client_rust::JsonCodec;
 pub use cratestack::client_rust::{
-    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CratestackClient, JsonCodec,
-    RequestAuthorizer,
+    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CratestackClient, RequestAuthorizer,
 };
 pub use url::Url;
 
