@@ -623,6 +623,15 @@ fn app_config_of(
     app_config.api_keys = Some(orch_app::ApiKeySettings::new(
         orch_store_postgres::PgApiKeys::from_pool(store.pool().clone()),
     ));
+    // What an account erase clears (ADR 0098), built whatever the file has: a section that was on once left rows
+    // that name people. Only the erase reads these, so a section that is absent stays off.
+    app_config.erase_stores = Some(orch_app::EraseStores::new(
+        store.clone(),
+        orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
+        orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
+        orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
+        orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
+    ));
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
     // Every role: a schedule fires with the roles its owner still holds, not the ones they had when they made it.

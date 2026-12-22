@@ -83,8 +83,8 @@ mod settings;
 mod signup;
 mod uploads;
 pub use account::{
-    AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
-    MIN_PSEUDONYM_KEY_BYTES,
+    AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,
+    MAX_KEEP_DAYS, MIN_PSEUDONYM_KEY_BYTES,
 };
 pub use answer_reports::{AnswerReportRequest, AnswerReportStats};
 pub use api_keys::{
@@ -306,6 +306,10 @@ pub struct AppConfig {
     /// counts are kept, the note about the identity provider, the key of the pseudonym. `None` (the
     /// default) erases no account; `deleteAccount` then answers 404.
     pub account_erase: Option<AccountEraseSettings>,
+    /// The stores an account erase clears whether or not their feature is on ([`EraseStores`]). Nothing else
+    /// reads them: a feature that is off stays off. `None` (the default) erases only from the features
+    /// that are on.
+    pub erase_stores: Option<EraseStores>,
     /// A person's own cloud agents (ADR 0131: `cloudAgents` of the configuration): the service that
     /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
     /// answer `cloud_agents_off`.
@@ -423,6 +427,7 @@ impl Default for AppConfig {
             memory: None,
             limits: None,
             account_erase: None,
+            erase_stores: None,
             cloud_agents: None,
             model_keys: None,
             skill_marketplace: None,

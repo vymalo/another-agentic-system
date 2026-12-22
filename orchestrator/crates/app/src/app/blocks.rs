@@ -377,14 +377,11 @@ impl<P: Ports> App<P> {
 
     /// Deletes the blocks that name `owner` as the person stopped, for the erasure of an account. How many.
     pub(super) async fn erase_blocks_of(&self, owner: &UserId) -> Result<u64, AppError> {
-        let Some(settings) = self.cfg.kill_switch.as_ref() else {
+        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.blocks);
+        let Some(store) = kept.or_else(|| self.cfg.kill_switch.as_ref().map(|s| &s.store)) else {
             return Ok(0);
         };
-        settings
-            .store
-            .erase_person(owner)
-            .await
-            .map_err(store_error)
+        store.erase_person(owner).await.map_err(store_error)
     }
 }
 

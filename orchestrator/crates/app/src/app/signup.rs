@@ -591,14 +591,11 @@ impl<P: Ports> App<P> {
 
     /// Deletes what names `owner` in the invitations, for the erasure of an account. How many.
     pub(super) async fn erase_signup_of(&self, owner: &UserId) -> Result<u64, AppError> {
-        let Some(settings) = self.cfg.signup.as_ref() else {
+        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.signup);
+        let Some(store) = kept.or_else(|| self.cfg.signup.as_ref().map(|s| &s.store)) else {
             return Ok(0);
         };
-        settings
-            .store
-            .erase_person(owner)
-            .await
-            .map_err(store_error)
+        store.erase_person(owner).await.map_err(store_error)
     }
 }
 

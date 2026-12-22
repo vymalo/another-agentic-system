@@ -6,16 +6,17 @@ use std::collections::HashMap;
 use std::io;
 
 use clap::Parser as _;
-use orch_app::{AppConfig, NewSchedule, TimetableInput};
+use orch_app::{ApiKeyRequest, AppConfig, AppError, NewSchedule, TimetableInput};
 use orch_core::{AgentId, UserId};
 use orch_ports::{Principal, Role, ThreadListing};
+use orch_store_postgres::sql::query_scalar;
 use orch_store_postgres::{PgPool, PgStore};
 
 use super::{app_config_of, setup};
 use crate::config::{Args, Config, FlagSecrets, Loaded};
 use crate::pgdb;
 
-const FILE: &str = "\
+const AUTH: &str = "\
 version: 1
 database:
   url: { env: DATABASE_URL }
@@ -29,14 +30,24 @@ auth:
     rolesClaim: roles
   roles:
     user:
-      permissions: [agent.read, agent.invoke, thread.read, thread.write]
+      permissions: [agent.read, agent.invoke, thread.read, thread.write, account.delete, apikey.create]
     admin:
       permissions: [agent.read, agent.invoke, thread.read, thread.write, admin]
   defaultRole: user
+account:
+  erase:
+    pseudonymKeyEnv: PSEUDONYM_KEY
+";
+
+/// Every section that gates a person or keeps rows that name one.
+const SECTIONS: &str = "\
 signup: {}
 killSwitch: {}
 memory: {}
 limits:
+  profiles:
+    free:
+      - { resource: messages, window: day, max: 5 }
   rules:
     - { resource: messages, window: day, max: 100 }
 ";
@@ -47,10 +58,18 @@ const AGENTS: &str = "\
   cardUrl: http://127.0.0.1:1/card
 ";
 
-/// The configuration of a process of `role` over [`FILE`] with `extra` added to it.
+/// The configuration of a process of `role` with every section on, and `extra` added to it.
 fn config(role: &str, database_url: &str, extra: &str) -> Config {
-    let env: HashMap<&str, String> = HashMap::from([("DATABASE_URL", database_url.to_owned())]);
-    let file = format!("{FILE}server: {{ role: {role}, listen: '127.0.0.1:0' }}\n{extra}");
+    config_of(&format!("{AUTH}{SECTIONS}{extra}"), role, database_url)
+}
+
+/// The configuration of a process of `role` over `file`.
+fn config_of(file: &str, role: &str, database_url: &str) -> Config {
+    let env: HashMap<&str, String> = HashMap::from([
+        ("DATABASE_URL", database_url.to_owned()),
+        ("PSEUDONYM_KEY", "k".repeat(32)),
+    ]);
+    let file = format!("{file}server: {{ role: {role}, listen: '127.0.0.1:0' }}\n");
     let args = Args::try_parse_from(["orchestrator", "--config", "/etc/orch/config.yaml"]).unwrap();
     Loaded::load(
         args,
@@ -81,7 +100,8 @@ fn app_config(role: &str) -> AppConfig {
 }
 
 /// Every setting of [`AppConfig`] that can be absent is named here, so a new one does not compile until
-/// somebody says whether a worker needs it.
+/// somebody says whether a worker needs it. A new one whose feature keeps rows that name a person also
+/// takes a place in [`orch_app::EraseStores`], so that an account erase clears them when the feature is off.
 #[test]
 fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
     let present = |app: AppConfig| {
@@ -92,6 +112,8 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             limits,
             person_roles,
             api_keys,
+            // what an account erase clears when a section is off
+            erase_stores,
             // only what a route does reads these
             memory,
             // the same for every role, or built outside `app_config_of` and not a gate on a person
@@ -138,6 +160,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             ("limits", limits.is_some()),
             ("auth.jwt.rolesClaim", person_roles.is_some()),
             ("API keys", api_keys.is_some()),
+            ("erase stores", erase_stores.is_some()),
         ];
         (needed, memory.is_some())
     };
@@ -203,4 +226,96 @@ async fn a_worker_does_not_fire_the_schedule_of_a_blocked_person() {
         threads.is_empty(),
         "a thread was written for a blocked person"
     );
+}
+
+/// How many rows of `table` name the person, by `filter` with `$1` as their key.
+async fn rows(url: &str, table: &str, filter: &str, person: &str) -> i64 {
+    let conn = pgdb::connect(url).await;
+    query_scalar::<i64>(&format!("SELECT count(*) FROM {table} WHERE {filter}"))
+        .bind(person)
+        .fetch_one(&conn)
+        .await
+        .unwrap()
+}
+
+/// The tables whose rows name a person and that only a section's setting reads.
+const PERSON_ROWS: [(&str, &str); 7] = [
+    ("user_memories", "owner = $1"),
+    ("user_memory_settings", "owner = $1"),
+    ("signup_invitations", "email = $1"),
+    ("person_blocks", "owner = $1"),
+    ("person_profiles", "owner = $1"),
+    ("person_roles", "owner = $1"),
+    ("api_keys", "owner = $1"),
+];
+
+/// Rows written while the sections were on go with the account after the operator turned them off.
+#[tokio::test]
+async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let url = db.pinned_url();
+    let on = setup(&config("control-plane", &url, "")).await.unwrap().app;
+    let key = "ana@example.test";
+    let ana = Principal {
+        roles: [Role::new("user")].into(),
+        ..Principal::of(UserId::new(key))
+    };
+    let operator = Principal {
+        roles: [Role::new("admin")].into(),
+        ..Principal::of(UserId::new("operator@example.test"))
+    };
+    on.record_person_roles(&ana).await;
+    on.create_my_memory(&ana, "I deploy on Fridays")
+        .await
+        .unwrap();
+    on.set_my_memory_grant(&ana, "plain", true, true)
+        .await
+        .unwrap();
+    on.create_invitation(&operator, key).await.unwrap();
+    on.block_person(&operator, key, "misuse").await.unwrap();
+    on.unblock_person(&operator, key, "cleared").await.unwrap();
+    on.assign_profile(&operator, key, "free").await.unwrap();
+    on.create_api_key(
+        &ana,
+        ApiKeyRequest {
+            name: "laptop".to_owned(),
+            scopes: vec!["agent.read".to_owned()],
+            expires_in_days: None,
+            roles_mode: Default::default(),
+        },
+    )
+    .await
+    .unwrap();
+    for (table, filter) in PERSON_ROWS {
+        assert!(
+            rows(&url, table, filter, key).await > 0,
+            "no row in {table}"
+        );
+    }
+
+    // the operator turns every section off, and the roles claim with them
+    let file = AUTH.replace("    rolesClaim: roles\n", "");
+    let off = setup(&config_of(&file, "control-plane", &url))
+        .await
+        .unwrap()
+        .app;
+    off.erase_account(&ana, key, key).await.unwrap();
+
+    let mut left = Vec::new();
+    for (table, filter) in PERSON_ROWS {
+        let count = rows(&url, table, filter, key).await;
+        if count > 0 {
+            left.push((table, count));
+        }
+    }
+    assert_eq!(left, [], "rows that name the person are left");
+    // off stays off, and a second call finds nothing
+    assert!(off.list_my_memories(&ana, None, 0).await.is_err());
+    assert!(matches!(
+        off.erase_account(&ana, key, key).await,
+        Err(AppError::NotFound)
+    ));
 }
