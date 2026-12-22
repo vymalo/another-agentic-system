@@ -1063,10 +1063,11 @@ impl ThreadStore for RacyStore {
         delete_threads(owner: &orch_core::UserId, threads: &[(ThreadId, i64)], now: Timestamp)
             -> Result<(), StoreError>;
         claim_purges(owner: &str, limit: u32, lease: Duration, now: Timestamp)
-            -> Result<Vec<ThreadId>, StoreError>;
+            -> Result<Vec<orch_ports::PurgeClaim>, StoreError>;
         thread_pick(thread: ThreadId) -> Result<orch_core::ModelPick, StoreError>;
         set_thread_pick(owner: &orch_core::UserId, thread: ThreadId, pick: orch_core::ModelPick)
             -> Result<(), StoreError>;
+        forget_purge_owner(owner: &orch_core::UserId) -> Result<(), StoreError>;
         finish_purge(thread: ThreadId) -> Result<(), StoreError>;
         purges_pending() -> Result<u64, StoreError>;
         delete_finished_inbox(before: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;

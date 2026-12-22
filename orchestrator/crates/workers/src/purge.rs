@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures::StreamExt;
-use orch_core::{ThreadId, report};
+use orch_core::{ThreadId, UserId, report};
 use orch_ports::{Clock, Ports, ThreadStore, Topic, Wakeup};
 use tokio_util::sync::CancellationToken;
 
@@ -29,9 +29,10 @@ pub trait FilePurge: Send + Sync + 'static {
     /// The ports.
     fn ports(&self) -> &Self::Ports;
 
-    /// Erases the files of a deleted thread and finishes its purge row. Idempotent. A failure
-    /// leaves the row for the next pass; nothing is returned.
-    async fn purge_files(&self, thread: ThreadId);
+    /// Erases the files of a deleted thread, the ones of its `owner` included when the row names
+    /// one, and finishes its purge row. Idempotent. A failure leaves the row for the next pass;
+    /// nothing is returned.
+    async fn purge_files(&self, thread: ThreadId, owner: Option<&UserId>);
 }
 
 /// Tunables of the purge sweep.
@@ -117,15 +118,17 @@ impl<A: FilePurge> PurgeWorker<A> {
             .claim_purges(&self.owner, self.cfg.batch.max(1), self.cfg.lease, now)
             .await
         {
-            Ok(threads) => threads,
+            Ok(claims) => claims,
             Err(e) => {
                 tracing::warn!(error = %report(&e), "claiming purges failed");
                 return 0;
             }
         };
         let count = claimed.len();
-        for thread in claimed {
-            self.app.purge_files(thread).await;
+        for claim in claimed {
+            self.app
+                .purge_files(claim.thread, claim.owner.as_ref())
+                .await;
         }
         count
     }
