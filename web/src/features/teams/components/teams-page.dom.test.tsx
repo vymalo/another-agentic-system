@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetUiConfig } from "@/features/chat/hooks/use-ui-config";
 import type { ApiTeam, ApiTeamSummary } from "@/lib/api/types";
@@ -268,6 +268,27 @@ describe("TeamsPage editor", () => {
       expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Theirs"),
     );
     expect(client.PUT).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the list when Cancel is pressed while the current version is still being read", async () => {
+    serve(TEAMS);
+    client.PUT.mockResolvedValue(refused(409, { code: "stale_revision" }));
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Review crew" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+    const load = await screen.findByRole("button", { name: "Load the current version" });
+    let answer: (value: unknown) => void = () => {};
+    client.GET.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    fireEvent.click(load);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => answer(ok({ ...full, title: "Theirs", revision: "9" })));
+    expect(screen.getByRole("list", { name: "Your teams" })).toBeTruthy();
+    expect(screen.queryByLabelText("Title")).toBeNull();
   });
 
   it("says a team that is gone when it is opened, and reads the list again", async () => {

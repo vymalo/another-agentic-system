@@ -35,10 +35,16 @@ export function useMyLevel(): LevelState<Level> & {
   }, []);
   const save = useCallback(async (level: Level) => {
     // `PUT` replaces the level and the language: the language is `en`, the only one there is
-    const { data, error } = await api.putNotificationSettings({ body: { level, language: "en" } });
-    if (!data) return problemMessage(error);
-    setState({ status: "ready", level: data.level });
-    return null;
+    try {
+      const { data, error } = await api.putNotificationSettings({
+        body: { level, language: "en" },
+      });
+      if (!data) return problemMessage(error);
+      setState({ status: "ready", level: data.level });
+      return null;
+    } catch (e) {
+      return problemMessage(e);
+    }
   }, []);
   return { ...state, save };
 }
@@ -70,10 +76,14 @@ export function useThreadLevel(
   const save = useCallback(
     async (level: ThreadLevel) => {
       if (threadId === null) return null;
-      const { data, error } = await api.putThreadNotifications({ threadId, body: { level } });
-      if (!data) return problemMessage(error);
-      setState({ status: "ready", level: data.level });
-      return null;
+      try {
+        const { data, error } = await api.putThreadNotifications({ threadId, body: { level } });
+        if (!data) return problemMessage(error);
+        setState({ status: "ready", level: data.level });
+        return null;
+      } catch (e) {
+        return problemMessage(e);
+      }
     },
     [threadId],
   );
