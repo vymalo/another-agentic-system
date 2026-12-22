@@ -73,6 +73,8 @@ export function startingDays(hint: number | undefined): number {
   );
 }
 
+const daysWords = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`;
+
 /** Clears the clipboard after [`CLIPBOARD_MS`], only if it still holds what was copied. */
 function clearClipboardLater(copied: string) {
   setTimeout(async () => {
@@ -379,13 +381,13 @@ export function ApiKeyCreateCard({
         >
           {dayChoices(hints.expiresInDays).map((d) => (
             <NativeSelectOption key={d} value={String(d)}>
-              {d} {d === 1 ? "day" : "days"}
+              {daysWords(d)}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         {hints.expiresInDays !== undefined ? (
           <p className="text-xs text-muted-foreground">
-            {who} suggested {hints.expiresInDays} days. A key lasts at most {MAX_KEY_DAYS}.
+            {who} suggested {daysWords(hints.expiresInDays)}. A key lasts at most {MAX_KEY_DAYS}.
           </p>
         ) : null}
       </div>

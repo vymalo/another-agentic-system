@@ -360,6 +360,7 @@ describe("ApiKeyCreate, the key the orchestrator makes", () => {
         "30 days",
         "90 days",
       ]);
+      expect(card().textContent).toContain(`coder suggested ${words}. A key lasts at most 90.`);
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Make the key" }));
       });
