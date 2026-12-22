@@ -21,7 +21,7 @@ Get the changed paths with `git diff --name-only origin/main...HEAD` plus the wo
 | `orchestrator/**` and the paths `.github/workflows/orchestrator.yml` watches | the cargo set of `.github/workflows/orchestrator.yml`, run from `orchestrator/` |
 | `web/**` | the pnpm set of `.github/workflows/web.yml`, run from `web/` |
 | `compose*.yaml`, `dev/**` | the set of `.github/workflows/compose.yml`: compose config for each profile, shellcheck, the Node mock checks, `cargo xtask check mocks`, `dev/check-agent-mocks.sh`, and the scenario scripts the change touches |
-| `dev/coder/**` | `dev/coder/check-vendored.sh` |
+| `dev/coder/**` | `cargo xtask check vendored` |
 | `docs/api/examples/agui/**` | `node tools/agui-conformance/check.mjs` (after `npm --prefix tools/agui-conformance ci`) |
 
 Run the cheap gates first and stop at the first failure.

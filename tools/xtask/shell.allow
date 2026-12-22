@@ -43,7 +43,6 @@ dev/child-sessions-e2e.sh
 dev/ci-e2e.sh
 dev/ci-webhook.sh
 dev/coder-e2e.sh
-dev/coder/check-vendored.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/commands-e2e.sh
 dev/delete-e2e.sh
