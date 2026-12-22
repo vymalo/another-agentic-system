@@ -58,6 +58,8 @@ describe("the dialog that deletes the account", () => {
     expect(dialog.textContent).toContain("This cannot be undone.");
     expect(dialog.textContent).toContain("all your chats, with their files and share links");
     expect(dialog.textContent).toContain("Backups and your account at the identity provider");
+    // true for a person who has none: the page cannot know whether this deployment offers cloud agents
+    expect(dialog.textContent).toContain("any cloud agents you made");
     expect(button()).toHaveProperty("disabled", true);
     expect(state.deleteAccount).not.toHaveBeenCalled();
   });
@@ -137,6 +139,29 @@ describe("the dialog that deletes the account", () => {
     expect(alert.textContent).toBe(sentence);
     expect(alert.textContent).not.toContain("roles");
     expect(button()).toHaveProperty("disabled", false);
+  });
+
+  it("says that the cloud agents could not be deleted, that no data was erased, and offers to ask again", async () => {
+    // the orchestrator's 503 for its cloud agent refusal `Unavailable`: it has no code, only its fixed detail
+    state.deleteAccount.mockResolvedValue(reply(503, { detail: "the platform is unavailable" }));
+    render(<DeleteAccountDialog user={USER} onClose={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: USER } });
+    fireEvent.click(button());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Your cloud agents could not be deleted, so none of your chats or other data was erased. " +
+        "Your schedules are stopped, and an agent already deleted stays deleted. Try again later.",
+    );
+    expect(button()).toHaveProperty("disabled", false);
+  });
+
+  it("does not say that no data was erased for another 503, which can come after a part was", async () => {
+    state.deleteAccount.mockResolvedValue(reply(503, { detail: "storage is unavailable" }));
+    render(<DeleteAccountDialog user={USER} onClose={vi.fn()} />);
+    fireEvent.change(field(), { target: { value: USER } });
+    fireEvent.click(button());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Could not delete the account: storage is unavailable",
+    );
   });
 
   it("says a 403, a 404 and a failure of the network in words", async () => {
