@@ -497,7 +497,7 @@
       "description": "The public API catalogue (ADR 0117): what `GET /.well-known/api-catalog` lists. A link is an absolute `http` or `https` URL or a `/path` on `baseUrl`. The process refuses to start when a link names an `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator` path segment, carries a user name, a password or a fragment, or when an anchor carries a query; the message names the key and never the value.",
       "properties": {
         "apis": {
-          "description": "The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with `status` `/readyz` and the chat API's documentation.",
+          "description": "The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with `status` `/healthz` and the chat API's documentation.",
           "items": {
             "$ref": "#/$defs/CatalogApi"
           },

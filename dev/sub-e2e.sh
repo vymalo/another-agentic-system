@@ -28,7 +28,8 @@
 #   * restarted with `userClaim: sub`: dev finds the thread and the same usage, prompts finds the prompt, tool-maker finds
 #     the server, someone-else finds their thread, and neither sees the other's thread;
 #   * the thread's title and messages are the same before and after.
-# Exit status 0 when every check passed.
+# Exit status 0 when every check passed. It passes once per database: when an owner is already a mock `sub`, an earlier run
+# moved the owners, and it exits 77, a skip (`docker compose --profile app down -v` starts again).
 #
 # Environment (defaults match compose.yaml on one machine):
 #   BASE_URL   http://127.0.0.1:${EDGE_PORT:-8080}, the compose `edge` (ADR 0033)
@@ -121,6 +122,14 @@ psql() { # psql SQL: run it on the stack's database
   # shellcheck disable=SC2016
   compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -tAc "$1"' sh "$1"
 }
+
+# An owner that is already a `sub` must not be mapped again (that would move it to the `sub` of a `sub`), and the move
+# refuses a map that leaves it out: so a second run on one database stops here, before it writes anything.
+if compose run --rm --no-deps orchestrator owners report 2>/dev/null |
+  jq -e '[.unmapped[]?.owner | select(test("^mock-[0-9a-f]{16}$"))] | length > 0' >/dev/null 2>&1; then
+  echo "SKIP  the owners of this database are already subs (an earlier run moved them): docker compose --profile app down -v" >&2
+  exit 77
+fi
 
 h_dev=$(sh "$here/auth-header.sh" dev@example.com)
 h_other=$(sh "$here/auth-header.sh" someone-else@example.com)

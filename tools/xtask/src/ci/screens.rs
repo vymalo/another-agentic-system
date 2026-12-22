@@ -2,7 +2,7 @@
 //! web/Dockerfile's `screens` target and compares them with the committed set.
 //!
 //! * `check` (default): exit 1 when a still is missing or new, has other dimensions, or has more
-//!   than 0.05 % of its pixels beyond 8/255.
+//!   than 0.1 % (the default) of its pixels beyond 8/255.
 //! * `write`: rewrites the committed set from the image.
 //! * `update`: changes the committed set by only the stills beyond the bound, the new ones and the
 //!   dropped ones (`web/scripts/screens-select.sh`; `SCREENS_REPORT=<file>` gets one line per still

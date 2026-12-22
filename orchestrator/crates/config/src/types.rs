@@ -270,7 +270,7 @@ pub struct Catalog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
     /// The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with
-    /// `status` `/readyz` and the chat API's documentation.
+    /// `status` `/healthz` and the chat API's documentation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1, max = 32))]
     pub apis: Option<Vec<CatalogApi>>,

@@ -3,7 +3,7 @@
 #   sh web/scripts/screens-select.sh <generated-dir> <committed-dir> [<report-file>]
 # The comparison is scripts/screens-compare.sh --list-failing, run in the `screens` image (SCREENS_IMAGE, default `web-screens`;
 # ImageMagick is there, never on a host). The committed directory is changed by exactly:
-#   (a) a still that fails the bound (more than 0.05 % of its pixels beyond 8/255, or other dimensions) is replaced by the drawn one,
+#   (a) a still that fails the bound (by default more than 0.1 % of its pixels beyond 8/255, or other dimensions) is replaced by the drawn one,
 #   (b) a still that is new (drawn, not committed) is added,
 #   (c) a still that is committed and no longer drawn is removed.
 # A still that differs within the bound stays exactly as committed: the noise of Chromium's sub-pixel rasterisation between two

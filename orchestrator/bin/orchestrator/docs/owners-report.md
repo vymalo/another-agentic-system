@@ -9,6 +9,7 @@ The dry run of the owner-key migration. For every relation with an `owner` colum
 - **Config.** `--config` (or `ORCH_CONFIG_FILE`) and `--log-format`. Only `database.url` is read. It applies the store's migrations first.
 - **The map.** `owner_sub_map (email text PRIMARY KEY, sub text NOT NULL)` is operator data, loaded from the identity provider's export. No row is guessed. Two addresses may share one `sub`; the migration merges them. Load `sub` as the orchestrator reads the claim: trimmed and lower-cased.
 - **Output.** One JSON line on stdout; `complete` is true only when `unmapped` is empty.
+- **Rows with no owner.** A relation's `unmapped` count also holds its rows with no owner, which the list does not name. So `complete` can be true while a relation shows `unmapped` above 0.
 
 ```json
 {"complete":false,"relations":[{"relation":"threads","total":12,"mapped":10,"unmapped":2}],"unmapped":[{"owner":"old@example.com","relation":"threads","rows":2}]}

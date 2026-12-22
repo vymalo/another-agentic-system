@@ -640,6 +640,9 @@ refused "the websearch tool server without the search pod" --set orchestrator.to
 refused "the websearch tool server with no property for its bearer" -f "$ws_values" --set externalSecrets.properties.searchMcpToken=
 # shellcheck disable=SC2086
 refused "the websearch URL together with the search pod (one source of search)" $ws_on --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
+# A URL left behind by a tool server that is off is not read: it does not stand against the search pod.
+# shellcheck disable=SC2086
+check "the websearch URL of a tool server that is off does not stop the search pod" renders $ws_on --set orchestrator.toolServers.websearch.enabled=false --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
 refused "the websearch URL with a credential in it" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://user:pw@foundya.search.svc:8080/mcp
 refused "the websearch URL with a query" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp?key=x
 refused "the websearch URL that is not http(s)" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=ftp://foundya.search.svc/mcp

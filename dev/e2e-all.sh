@@ -326,6 +326,7 @@
 # SKIPPED, not failed, and the summary says how to reset (`docker compose --profile app down -v`).
 # `usage-ledger` counts exactly its own two tasks of a user no other scenario uses, and the ledger is durable: on a second run on the same database it is
 # SKIPPED too, with the same reset (its child round, which counts a difference, has run and passed by then).
+# `sub` moves every owner of the database to the `sub`, so it too passes once per database and is SKIPPED on a second run.
 # `folder` restarts the coder (it runs last, and puts the coder back on its folder when it ends) and needs
 # `docker compose` on the machine that runs the stack: without it, it is SKIPPED too.
 # `share` restarts the orchestrator, and only it, twice: once on a copy of dev/orchestrator.yaml whose `sharing.mode` says `public`, once on the stack's
@@ -423,10 +424,10 @@ for s in "$@"; do
           *) echo "scenario $s needs the agents coder-share and chat; listAgents does not list '$a' (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
         esac
       done ;;
-    steer)
+    steer | suggestions)
       case " $agents " in
         *" chat "*) ;;
-        *) echo "scenario steer needs the agent 'chat', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+        *) echo "scenario $s needs the agent 'chat', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     reasoning)
       case " $agents " in
@@ -670,8 +671,8 @@ echo
 echo "== summary ($base)"
 cat "$summary"
 echo "$passed passed, $failed failed, $skipped skipped; logs in $log_dir"
-if grep -Eq '^SKIP  (ci|usage-ledger) ' "$summary"; then
-  echo "ci or usage-ledger passed in an earlier run of this database; to run it again from scratch:"
+if grep -Eq '^SKIP  (ci|usage-ledger|sub) ' "$summary"; then
+  echo "ci, usage-ledger or sub passed in an earlier run of this database; to run it again from scratch:"
   echo "  docker compose --profile app down -v && docker compose --profile app up -d --build --wait"
 fi
 if [ "$failed" -gt 0 ]; then
