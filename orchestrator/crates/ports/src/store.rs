@@ -749,6 +749,16 @@ pub enum SharingChange {
     Clear,
 }
 
+/// One claimed purge row ([`ThreadStore::claim_purges`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PurgeClaim {
+    /// The deleted thread whose files are to be erased.
+    pub thread: ThreadId,
+    /// Whose thread it was, so that the person's own files of it can be erased. `None` for a row
+    /// written before the row kept it, and after [`ThreadStore::forget_purge_owner`].
+    pub owner: Option<UserId>,
+}
+
 /// Everything that changes in one transaction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Commit {
@@ -1256,8 +1266,9 @@ pub trait ThreadStore:
     /// thread and every thread made from it by an edit, transitively (the caller chose them; forks
     /// are not among them, they are conversations of their own). Their events, outbox rows,
     /// binding and watches go, the share nonce with the row, and so do the timer rows of the inbox
-    /// whose payload names them. One `thread_purges` row per thread is written in the same
-    /// transaction (the promise that its files will be erased: [`claim_purges`](Self::claim_purges)),
+    /// whose payload names them. One `thread_purges` row per thread, naming `owner`, is written in
+    /// the same transaction (the promise that its files will be erased:
+    /// [`claim_purges`](Self::claim_purges)),
     /// so there is never a thread gone with no row to finish it. A thread that was forked from one
     /// of them stands alone afterwards ([`ForkedFrom::thread_id`](orch_core::ForkedFrom) unset),
     /// and a thread nested under one of them takes its place in the owner's list
@@ -1356,8 +1367,9 @@ pub trait ThreadStore:
 
     /// Claims up to `limit` threads whose files are still to be erased (a `thread_purges` row that
     /// no worker holds, or whose lease has lapsed), oldest deletion first: sets the lease to
-    /// `now + lease` for `owner` and counts the attempt. Concurrent claimers never get the same
-    /// row. The worker erases the files ([`ArtifactStore::delete_prefix`](crate::ArtifactStore),
+    /// `now + lease` for `owner` (the worker) and counts the attempt. Concurrent claimers never get
+    /// the same row. Each claim says whose thread it was ([`PurgeClaim::owner`]), so that the
+    /// person's own files can be erased too. The worker erases the files ([`ArtifactStore::delete_prefix`](crate::ArtifactStore),
     /// idempotent) and then [`finish_purge`](Self::finish_purge); a worker that dies leaves a row
     /// whose lease lapses, and another claims it.
     fn claim_purges(
@@ -1366,7 +1378,14 @@ pub trait ThreadStore:
         limit: u32,
         lease: Duration,
         now: Timestamp,
-    ) -> impl Future<Output = Result<Vec<ThreadId>, StoreError>> + Send;
+    ) -> impl Future<Output = Result<Vec<PurgeClaim>, StoreError>> + Send;
+
+    /// Takes the name of `owner` off every purge row, leaving the rows: for an account erase, once
+    /// the person's own files are gone and only the thread's files are left to erase. Idempotent.
+    fn forget_purge_owner(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
     /// Removes the purge row of `thread`: its files are gone. Idempotent: a thread with no row
     /// (finished already, by the inline purge or by another worker) is `Ok`. It checks no lease:

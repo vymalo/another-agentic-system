@@ -14,8 +14,8 @@ use orch_ports::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
     Lease, ListOrder, MainThread, NewEvent, NewInbox, NewOutbox, NewThreadRecord, NewTimer,
-    OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place, Received,
-    SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
+    OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place, PurgeClaim,
+    Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
 };
 use tokio_postgres::Row as PgRow;
 
@@ -127,6 +127,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0087_hook_threads.sql",
         "0088_model_keys.sql",
         "0089_model_key_locks_holder.sql",
+        "0090_thread_purges_owner.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -1254,11 +1255,12 @@ async fn delete(
         .map_err(store_err)?;
     // The promise that the files will go, in the transaction that deletes the log.
     query(
-        "INSERT INTO thread_purges (thread_id, deleted_at) \
-         SELECT unnest($1::uuid[]), $2 ON CONFLICT (thread_id) DO NOTHING",
+        "INSERT INTO thread_purges (thread_id, deleted_at, owner) \
+         SELECT unnest($1::uuid[]), $2, $3 ON CONFLICT (thread_id) DO NOTHING",
     )
     .bind(&ids)
     .bind(to_db(now))
+    .bind(owner.as_str())
     .execute(&mut **tx)
     .await
     .map_err(store_err)?;
@@ -2274,7 +2276,7 @@ impl ThreadStore for PgStore {
         limit: u32,
         lease: Duration,
         now: Timestamp,
-    ) -> Result<Vec<ThreadId>, StoreError> {
+    ) -> Result<Vec<PurgeClaim>, StoreError> {
         // One statement, as `claim_inbox`: candidates are picked oldest first under
         // `FOR UPDATE SKIP LOCKED`, so concurrent claimers get disjoint rows.
         let rows = query(
@@ -2283,7 +2285,7 @@ impl ThreadStore for PgStore {
                WHERE lease_until IS NULL OR lease_until <= $1 \
                ORDER BY deleted_at, thread_id LIMIT $4 FOR UPDATE SKIP LOCKED) \
              UPDATE thread_purges SET lease_owner = $2, lease_until = $3, attempts = attempts + 1 \
-             WHERE thread_id IN (SELECT thread_id FROM c) RETURNING deleted_at, thread_id",
+             WHERE thread_id IN (SELECT thread_id FROM c) RETURNING deleted_at, thread_id, owner",
         )
         .bind(to_db(now))
         .bind(owner)
@@ -2299,11 +2301,20 @@ impl ThreadStore for PgStore {
                     get_ts(row, "deleted_at")?,
                     row.try_get::<_, uuid::Uuid>("thread_id")
                         .map_err(store_err)?,
+                    row.try_get::<_, Option<String>>("owner")
+                        .map_err(store_err)?,
                 ))
             })
             .collect::<Result<Vec<_>, StoreError>>()?;
+        // a thread has one row, so the order never reaches the owner
         rows.sort();
-        Ok(rows.into_iter().map(|(_, id)| ThreadId(id)).collect())
+        Ok(rows
+            .into_iter()
+            .map(|(_, id, owner)| PurgeClaim {
+                thread: ThreadId(id),
+                owner: owner.as_deref().map(UserId::new),
+            })
+            .collect())
     }
 
     async fn idle_threads(
@@ -2454,6 +2465,15 @@ impl ThreadStore for PgStore {
             .bind(thread.0)
             .fetch_one(&self.pool)
             .await
+            .map_err(store_err)
+    }
+
+    async fn forget_purge_owner(&self, owner: &UserId) -> Result<(), StoreError> {
+        query("UPDATE thread_purges SET owner = NULL WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
             .map_err(store_err)
     }
 
@@ -3540,7 +3560,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 89);
+        assert_eq!(migrator.migrations().len(), 90);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

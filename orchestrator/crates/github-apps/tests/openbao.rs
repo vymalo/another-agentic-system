@@ -12,6 +12,7 @@ use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
+use futures::StreamExt;
 use orch_github_apps::{
     OpenBaoAuth, OpenBaoWebhookConfig, OpenBaoWebhookSecrets, WebhookSecretSource,
 };
@@ -274,4 +275,36 @@ fn a_bad_address_mount_or_ca_is_refused() {
     assert!(base("https://u:p@bao", "secret", None).is_err());
     assert!(base("https://bao", "se cret", None).is_err());
     assert!(base("https://bao", "secret", Some("not pem")).is_err());
+}
+
+/// A body over the cap that then never ends: only a reader that stops at the cap gets past it.
+async fn unending() -> axum::body::Body {
+    let over = std::iter::repeat_n(vec![b' '; 64 * 1024], 5);
+    axum::body::Body::from_stream(
+        futures::stream::iter(over.map(Ok::<_, std::convert::Infallible>))
+            .chain(futures::stream::pending()),
+    )
+}
+
+#[tokio::test]
+async fn an_answer_over_the_cap_is_refused_without_reading_the_rest() {
+    let (_dir, token) = token_file();
+    let flood_login = Router::new().route("/v1/auth/kubernetes/login", post(unending));
+    let flood_read = Router::new()
+        .route("/v1/auth/kubernetes/login", post(login))
+        .route("/v1/secret/data/{*path}", get(unending))
+        .with_state(Arc::new(Fake::default()));
+    for (app, said) in [
+        (flood_login, "the login answer is too large"),
+        (flood_read, "the read answer is too large"),
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let err = reader(&address, &token)
+            .webhook_secrets("apps/one")
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains(said), "{err}");
+    }
 }

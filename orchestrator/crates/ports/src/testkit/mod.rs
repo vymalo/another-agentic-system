@@ -155,6 +155,7 @@ macro_rules! thread_store_conformance {
             delete_is_the_owners_alone_and_a_second_delete_is_not_found
             a_version_conflict_deletes_nothing
             purges_are_claimed_under_a_lease_and_finished
+            a_forgotten_purge_owner_is_gone_from_their_rows_only
             purge_claimers_never_share_a_row
             a_child_thread_is_made_with_its_first_commit_and_says_whose_child_it_is
             a_session_has_one_child_and_a_second_open_writes_nothing
@@ -1098,7 +1099,7 @@ macro_rules! memory_note_store_conformance {
             a_query_is_a_case_insensitive_substring forgetting_is_idempotent
             an_id_the_person_holds_is_exists at_most_two_hundred_per_person
             concurrent_saves_never_pass_the_limit
-            concurrent_saves_of_one_id_have_one_winner
+            concurrent_saves_of_one_id_have_one_winner concurrent_grants_never_pass_the_limit
             deleting_an_account_erases_its_memory_and_nobody_elses
             an_edit_replaces_the_words_and_keeps_the_rest another_person_never_edits_a_note
         );
