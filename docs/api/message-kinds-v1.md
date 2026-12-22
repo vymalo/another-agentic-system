@@ -49,7 +49,7 @@ A client can label a notification as "GitHub, comment on #12" from `vymalo.hook`
 
 The names and meaning are those of `HookOrigin` on `Thread.hook`. The member describes the delivery that wrote this message. It does not describe the first trigger of the thread, because one thread can receive several deliveries. The first message of a run can be a comment and a later one a review, and each says its own.
 
-The member holds no body text and no sender. A repository name that is not `owner/name` is never shown: the member is left out. The log's `user_message` event carries the same `hook` in its `data`, so a replay gives what the live stream gave.
+The member holds no body text and no sender. The member is left out when the repository name is not `owner/name`. The log's `user_message` event carries the same `hook` in its `data`, so a replay gives what the live stream gave.
 
 
 
@@ -63,7 +63,7 @@ A message written before the kind existed is read the same way, with no backfill
 
 A message written now by a GitHub delivery stores `source: notification`, so a reader needs no key.
 
-A notification written before `hook` existed stores no origin. A reader derives one only when it is certain: the first message of a GitHub run takes the run's own `hook`, because one delivery made both. Any later old notification has no `vymalo.hook`. No row is rewritten.
+A notification written before `hook` existed stores no origin. A reader derives one only when it is certain. The first message of a GitHub run takes the run's own `hook`, because one delivery made both. Any later old notification has no `vymalo.hook`. No row is rewritten.
 
 ## Which paths write a background message today
 
