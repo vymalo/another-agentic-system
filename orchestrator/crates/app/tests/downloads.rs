@@ -439,6 +439,13 @@ impl ArtifactStore for Flaky {
     async fn delete_prefix(&self, thread: ThreadId) -> Result<u64, ArtifactError> {
         self.inner.delete_prefix(thread).await
     }
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        self.inner.delete_prefix_older(thread, before).await
+    }
 
     fn can_presign(&self) -> bool {
         self.inner.can_presign()

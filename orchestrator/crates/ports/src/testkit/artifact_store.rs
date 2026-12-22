@@ -666,6 +666,40 @@ pub async fn a_listing_by_age_names_the_files_kept_before_a_time<S: ArtifactStor
     .await;
 }
 
+/// The removal by age takes the files of the thread kept before the time, no newer one and none of
+/// another thread, and a repeat removes nothing.
+pub async fn delete_prefix_older_removes_only_the_threads_files_kept_before_the_time<
+    S: ArtifactStore,
+>(
+    store: S,
+) {
+    within(async {
+        let (mine, theirs) = (thread(), thread());
+        let mut keys = Vec::new();
+        for (owner, seed) in [(mine, 91u64), (mine, 93), (theirs, 95)] {
+            let (key, meta, bytes) = file(owner, noise(120, seed), "text/plain", None);
+            store.put(&key, bytes, &meta).await.expect("put");
+            keys.push(key);
+        }
+        let now = jiff::Timestamp::now();
+        let hour = jiff::SignedDuration::from_hours(1);
+
+        let none = store.delete_prefix_older(mine, now - hour).await;
+        assert_eq!(none.expect("delete"), 0, "nothing was kept an hour ago");
+        assert!(store.get(&keys[0]).await.expect("get").is_some());
+
+        let both = store.delete_prefix_older(mine, now + hour).await;
+        assert_eq!(both.expect("delete"), 2);
+        for key in &keys[..2] {
+            assert!(store.get(key).await.expect("get").is_none());
+        }
+        assert!(store.get(&keys[2]).await.expect("get").is_some());
+        let again = store.delete_prefix_older(mine, now + hour).await;
+        assert_eq!(again.expect("delete"), 0);
+    })
+    .await;
+}
+
 /// A listing is in the order of the keys' text, a page ends at its limit, the next starts strictly
 /// after the cursor, and paging through reads every file once.
 pub async fn a_listing_pages_in_key_order_after_a_cursor<S: ArtifactStore>(store: S) {

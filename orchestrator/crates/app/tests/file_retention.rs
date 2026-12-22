@@ -22,17 +22,28 @@ use orch_ports::memory::{
 };
 use orch_ports::{
     ArtifactError, ArtifactKey, ArtifactMeta, ArtifactStore, ByteStream, Commit, NewEvent,
-    NewThreadRecord, PortSet, Principal, RefuseAll, Role, ThreadStore,
+    NewThreadRecord, PortSet, Principal, RefuseAll, Role, StoreError, ThreadStore,
 };
 use orch_workers::{FileSweepConfig, FileSweepWorker};
 use support::{alice, directory};
 use uuid::Uuid;
 
-/// A store that refuses the first `failures` removals of a thread's files and then behaves.
+/// A store that refuses the first `failures` removals of a thread's files and then behaves. While
+/// `resumed` holds a file, the next removal first puts it: the thread was resumed between the
+/// sweep's mark and its removal, and wrote.
 #[derive(Clone)]
 struct Flaky {
     inner: MemoryArtifacts,
     failures: Arc<AtomicU32>,
+    resumed: Arc<tokio::sync::Mutex<Option<(ArtifactKey, Bytes, ArtifactMeta)>>>,
+}
+
+impl Flaky {
+    async fn resume(&self) {
+        if let Some((key, bytes, meta)) = self.resumed.lock().await.take() {
+            self.inner.put_at(&key, bytes, &meta, now()).unwrap();
+        }
+    }
 }
 
 impl ArtifactStore for Flaky {
@@ -66,6 +77,21 @@ impl ArtifactStore for Flaky {
         }
         self.inner.delete_prefix(thread).await
     }
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        if self
+            .failures
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            return Err(ArtifactError::unavailable("the bucket is down"));
+        }
+        self.resume().await;
+        self.inner.delete_prefix_older(thread, before).await
+    }
 }
 
 type Ports = PortSet<
@@ -94,6 +120,7 @@ struct World {
     store: MemoryStore,
     files: MemoryArtifacts,
     failures: Arc<AtomicU32>,
+    resumed: Arc<tokio::sync::Mutex<Option<(ArtifactKey, Bytes, ArtifactMeta)>>>,
 }
 
 fn world() -> World {
@@ -101,6 +128,7 @@ fn world() -> World {
         store: MemoryStore::new(),
         files: MemoryArtifacts::new(),
         failures: Arc::new(AtomicU32::new(0)),
+        resumed: Arc::default(),
     }
 }
 
@@ -112,6 +140,7 @@ fn app(w: &World, retention: RetentionSettings) -> Arc<App<Ports>> {
                 artifacts: Flaky {
                     inner: w.files.clone(),
                     failures: Arc::clone(&w.failures),
+                    resumed: Arc::clone(&w.resumed),
                 },
                 store: w.store.clone(),
                 wakeup: MemoryWakeup::new(),
@@ -214,7 +243,8 @@ async fn thread_with_file(w: &World, state: ThreadState, age_days: i64) -> (Thre
     let bytes = Bytes::from(format!("file of {id}"));
     let meta = ArtifactMeta::of("text/plain", Some("note.txt".to_owned()), &bytes);
     let key = ArtifactKey::new(id, meta.sha256);
-    w.files.put(&key, bytes, &meta).await.unwrap();
+    // kept when the thread was used, as a file of that time is
+    w.files.put_at(&key, bytes, &meta, at).unwrap();
     (id, key.sha256_hex())
 }
 
@@ -440,4 +470,49 @@ async fn in_the_bucket_mode_no_age_sweep_removes_a_file() {
         read(&own, thread, &sha).await,
         Err(AppError::FileErased)
     ));
+}
+
+#[tokio::test]
+async fn a_file_written_while_the_sweep_erases_is_kept() {
+    let w = world();
+    let (thread, old_sha) = thread_with_file(&w, ThreadState::Done, 100).await;
+    let bytes = Bytes::from_static(b"written by the resumed turn");
+    let meta = ArtifactMeta::of("text/plain", Some("new.txt".to_owned()), &bytes);
+    let key = ArtifactKey::new(thread, meta.sha256);
+    *w.resumed.lock().await = Some((key, bytes, meta));
+    let app = app(&w, RetentionSettings::default());
+
+    let outcome = worker(&app).sweep().await;
+
+    assert_eq!(
+        (outcome.threads, outcome.files),
+        (1, 1),
+        "the old file only"
+    );
+    read(&app, thread, &key.sha256_hex()).await.unwrap();
+    assert!(matches!(
+        read(&app, thread, &old_sha).await,
+        Err(AppError::FileErased)
+    ));
+}
+
+#[tokio::test]
+async fn files_removed_are_counted_once_when_recording_the_removal_fails() {
+    let w = world();
+    thread_with_file(&w, ThreadState::Done, 100).await;
+    w.store
+        .fail_next_finish_files_erased(1, || StoreError::unavailable("the database is down"));
+    let app = app(&w, RetentionSettings::default());
+
+    let first = worker(&app).sweep().await;
+    assert_eq!(
+        (first.threads, first.files),
+        (0, 1),
+        "the file is gone; the thread is not finished"
+    );
+    assert_eq!(removed(&app, RetentionClass::FilesByAge), 1);
+
+    let second = worker(&app).sweep().await;
+    assert_eq!((second.threads, second.files), (1, 0));
+    assert_eq!(removed(&app, RetentionClass::FilesByAge), 1, "counted once");
 }

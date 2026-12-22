@@ -132,6 +132,16 @@ impl orch_ports::ArtifactStore for WorldArtifacts {
             WorldArtifacts::S3(s) => s.delete_prefix(thread).await,
         }
     }
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, orch_ports::ArtifactError> {
+        match self {
+            WorldArtifacts::Fs(s) => s.delete_prefix_older(thread, before).await,
+            WorldArtifacts::S3(s) => s.delete_prefix_older(thread, before).await,
+        }
+    }
 
     fn can_presign(&self) -> bool {
         match self {

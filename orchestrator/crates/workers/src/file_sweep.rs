@@ -12,8 +12,13 @@
 //! 1. **marks** its files erased
 //!    ([`mark_files_erased`](orch_ports::ThreadStore::mark_files_erased)), only if the thread is
 //!    still as the pass read it (no activity since, no live job);
-//! 2. removes the objects ([`ArtifactStore::delete_prefix`](orch_ports::ArtifactStore), idempotent);
+//! 2. removes the objects kept before the mark
+//!    ([`ArtifactStore::delete_prefix_older`](orch_ports::ArtifactStore), idempotent);
 //! 3. records that the removal finished.
+//!
+//! A thread may be resumed between 1 and 2, and what it then writes stays. The time of an object
+//! is the store's clock (the bucket's, or the file system's), so the sweep asks for what was kept
+//! more than [`CLOCK_MARGIN`] before the mark: a clock that far behind costs no new file.
 //!
 //! The mark comes first, so a file is never gone without the API knowing to say `410`. A removal
 //! that fails is a warning, leaves the mark without its finish, and is tried again by the next
@@ -56,6 +61,10 @@ pub const DEFAULT_FILE_SWEEP_BATCH: u32 = 100;
 pub const DEFAULT_FILE_SWEEP_PAUSE_MS: u64 = 100;
 /// The most batches one pass takes; a pass that has not caught up leaves the rest for the next.
 const MAX_BATCHES_PER_PASS: u32 = 1000;
+
+/// How long before the mark an object must have been kept to go: the room left for the difference
+/// between the orchestrator's clock and the store's. An idle thread is at least a day old.
+pub const CLOCK_MARGIN: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
 
 /// Tunables of the file age sweep.
 #[derive(Debug, Clone)]
@@ -145,9 +154,9 @@ impl<A: FileSweep> FileSweepWorker<A> {
             after = Some((last.updated_at, last.id));
             let full = idle.len() >= batch as usize;
             for thread in idle {
-                if let Some(files) = self.erase(thread.id, thread.updated_at).await {
-                    done.threads += 1;
-                    done.files += files;
+                if let Some(erased) = self.erase(thread.id, thread.updated_at).await {
+                    done.threads += u64::from(erased.recorded);
+                    done.files += erased.files;
                 }
             }
             if !full {
@@ -172,20 +181,17 @@ impl<A: FileSweep> FileSweepWorker<A> {
         done
     }
 
-    /// Erases the files of one thread; the number of objects removed, or `None` when the thread
-    /// was not this pass's (it changed, or it was deleted) or the removal failed and is left for
-    /// the next pass.
+    /// Erases the files of one thread; `None` when the thread was not this pass's (it changed, or
+    /// it was deleted) or the removal failed and is left for the next pass.
     async fn erase(
         &self,
         thread: orch_core::ThreadId,
         idle_since: orch_core::Timestamp,
-    ) -> Option<u64> {
+    ) -> Option<Erased> {
         let ports = self.app.ports();
         let store = ports.store();
-        match store
-            .mark_files_erased(thread, idle_since, ports.clock().now())
-            .await
-        {
+        let marked_at = ports.clock().now();
+        match store.mark_files_erased(thread, idle_since, marked_at).await {
             // active again, or deleted meanwhile: not this pass's
             Ok(false) => return None,
             Ok(true) => {}
@@ -194,7 +200,9 @@ impl<A: FileSweep> FileSweepWorker<A> {
                 return None;
             }
         }
-        let files = match ports.artifacts().delete_prefix(thread).await {
+        // out of range only for a clock at the start of time, when there is nothing to remove
+        let before = marked_at.checked_sub(CLOCK_MARGIN).ok()?;
+        let files = match ports.artifacts().delete_prefix_older(thread, before).await {
             Ok(files) => files,
             // no store, no file: there was never anything to erase
             Err(ArtifactError::NotConfigured) => 0,
@@ -204,11 +212,23 @@ impl<A: FileSweep> FileSweepWorker<A> {
                 return None;
             }
         };
-        if let Err(e) = store.finish_files_erased(thread, ports.clock().now()).await {
-            tracing::warn!(error = %report(&e),
-                "the erasure of an idle thread's files could not be recorded; the next pass will do it");
-            return None;
-        }
-        Some(files)
+        let recorded = match store.finish_files_erased(thread, ports.clock().now()).await {
+            Ok(()) => true,
+            // the files are gone and counted now: the next pass finds none to count again
+            Err(e) => {
+                tracing::warn!(error = %report(&e),
+                    "the erasure of an idle thread's files could not be recorded; the next pass will do it");
+                false
+            }
+        };
+        Some(Erased { files, recorded })
     }
+}
+
+/// What erasing one thread's files did.
+struct Erased {
+    /// Objects removed.
+    files: u64,
+    /// Whether the removal was recorded as finished.
+    recorded: bool,
 }

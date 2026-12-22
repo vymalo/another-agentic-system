@@ -624,6 +624,13 @@ impl ArtifactStore for Staged {
     async fn delete_prefix(&self, thread: orch_core::ThreadId) -> Result<u64, ArtifactError> {
         self.inner.delete_prefix(thread).await
     }
+    async fn delete_prefix_older(
+        &self,
+        thread: orch_core::ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        self.inner.delete_prefix_older(thread, before).await
+    }
 }
 
 use futures::StreamExt as _;
@@ -712,6 +719,13 @@ impl ArtifactStore for Failing {
     }
     async fn delete_prefix(&self, thread: orch_core::ThreadId) -> Result<u64, ArtifactError> {
         self.inner.delete_prefix(thread).await
+    }
+    async fn delete_prefix_older(
+        &self,
+        thread: orch_core::ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        self.inner.delete_prefix_older(thread, before).await
     }
 }
 

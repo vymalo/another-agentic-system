@@ -356,6 +356,20 @@ impl ArtifactStore for ConfiguredArtifacts {
         }
     }
 
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        match self {
+            ConfiguredArtifacts::Off(off) => off.delete_prefix_older(thread, before).await,
+            #[cfg(feature = "artifacts-fs")]
+            ConfiguredArtifacts::Fs(fs) => fs.delete_prefix_older(thread, before).await,
+            #[cfg(feature = "artifacts-s3")]
+            ConfiguredArtifacts::S3(s3) => s3.delete_prefix_older(thread, before).await,
+        }
+    }
+
     async fn has_lifecycle_rule(&self) -> Result<bool, ArtifactError> {
         match self {
             ConfiguredArtifacts::Off(off) => off.has_lifecycle_rule().await,
