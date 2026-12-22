@@ -82,7 +82,7 @@ impl<P: Ports> App<P> {
             .await
     }
 
-    /// The `own/` models of the caller's ready keys, for a model picker. Empty when the deployment offers
+    /// The `own.` models of the caller's ready keys, for a model picker. Empty when the deployment offers
     /// no own keys.
     ///
     /// # Errors

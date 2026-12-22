@@ -1,7 +1,7 @@
 //! `ModelKeyStore` conformance cases: the rows of people's own model keys and the trail of each. Each case takes
 //! a fresh, empty store; [`model_key_store_conformance!`](crate::model_key_store_conformance) runs them all.
 
-use orch_core::{ModelKeyState, ProviderId, Timestamp, UserId};
+use orch_core::{ModelKeyState, OwnModel, ProviderId, Timestamp, UserId};
 
 use std::time::Duration;
 
@@ -30,7 +30,22 @@ pub fn row(name: &str, version: u64, set: i64) -> ModelKeyRow {
         state: ModelKeyState::Ready,
         set_at: at(set),
         last_used_at: None,
-        models: vec!["gpt-5".to_owned(), "vendor/odd model".to_owned()],
+        models: vec![
+            OwnModel::new(
+                &provider(name),
+                &format!("own.{name}.gpt-5"),
+                "gpt-5",
+                "GPT 5",
+            )
+            .unwrap(),
+            OwnModel::new(
+                &provider(name),
+                &format!("own.{name}.vendor-odd-model-1a2b3c4d"),
+                "vendor/odd model",
+                "Odd model",
+            )
+            .unwrap(),
+        ],
         daily_cap_tokens: None,
     }
 }
@@ -73,7 +88,7 @@ pub async fn a_put_replaces_the_row_and_keeps_the_cap_and_the_last_use<S: ModelK
             .unwrap()
     );
     let mut next = row("openai", 2, 10);
-    next.models = vec!["o9".to_owned()];
+    next.models = vec![OwnModel::new(&provider("openai"), "own.openai.o9", "o9", "o9").unwrap()];
     s.put(&person(1), &next).await.unwrap();
     let got = s
         .get(&person(1), &provider("openai"))
@@ -82,7 +97,8 @@ pub async fn a_put_replaces_the_row_and_keeps_the_cap_and_the_last_use<S: ModelK
         .unwrap();
     assert_eq!(got.version, 2);
     assert_eq!(got.set_at, at(10));
-    assert_eq!(got.models, ["o9"]);
+    assert_eq!(got.models, next.models);
+    assert_eq!(got.models[0].provider_model(), "o9");
     assert_eq!(got.daily_cap_tokens, Some(50_000));
     assert_eq!(got.last_used_at, Some(at(5)));
     assert_eq!(s.list(&person(1)).await.unwrap().len(), 1);

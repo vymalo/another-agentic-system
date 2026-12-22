@@ -92,7 +92,7 @@ async fn rig() -> App<Ports> {
             title: "T".to_owned(),
             description: "One line".to_owned(),
             instructions: "You help.\n".to_owned(),
-            model: "own/openai/gpt-5".to_owned(),
+            model: "own.openai.gpt-5".to_owned(),
             tool_servers: BTreeSet::new(),
             skills: Vec::new(),
             role: None,

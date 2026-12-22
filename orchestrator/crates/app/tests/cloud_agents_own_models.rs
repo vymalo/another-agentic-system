@@ -1,4 +1,4 @@
-//! A Kombi's form may name an `own/` model only for the person whose key unlocks it, and the offer of that
+//! A Kombi's form may name an `own.` model only for the person whose key unlocks it, and the offer of that
 //! person lists their own models after the platform's (a person's own model key).
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -102,13 +102,13 @@ async fn a_form_may_name_an_own_model_of_its_owners_key() {
     ann_sets_her_key(&r).await;
     let made = r
         .agents
-        .create(&who("ann"), None, &form("own/openai/gpt-5"), draw(1))
+        .create(&who("ann"), None, &form("own.openai.gpt-5"), draw(1))
         .await
         .unwrap();
-    assert_eq!(made.model, "own/openai/gpt-5");
+    assert_eq!(made.model, "own.openai.gpt-5");
     // an edit to the same model, and back to a platform model, are as any other
     r.agents
-        .update(&who("ann"), made.id.as_str(), &form("own/openai/gpt-5"))
+        .update(&who("ann"), made.id.as_str(), &form("own.openai.gpt-5"))
         .await
         .unwrap();
     r.agents
@@ -123,7 +123,7 @@ async fn another_persons_own_model_is_own_key_missing() {
     ann_sets_her_key(&r).await;
     let err = r
         .agents
-        .create(&who("bob"), None, &form("own/openai/gpt-5"), draw(1))
+        .create(&who("bob"), None, &form("own.openai.gpt-5"), draw(1))
         .await
         .unwrap_err();
     assert_eq!(issues(err), [("model".to_owned(), FormRule::OwnKeyMissing)]);
@@ -136,13 +136,13 @@ async fn a_model_the_key_does_not_list_or_a_key_that_is_gone_is_own_key_missing(
     ann_sets_her_key(&r).await;
     let err = r
         .agents
-        .create(&who("ann"), None, &form("own/openai/other"), draw(1))
+        .create(&who("ann"), None, &form("own.openai.other"), draw(1))
         .await
         .unwrap_err();
     assert_eq!(issues(err), [("model".to_owned(), FormRule::OwnKeyMissing)]);
     let made = r
         .agents
-        .create(&who("ann"), None, &form("own/openai/gpt-5"), draw(2))
+        .create(&who("ann"), None, &form("own.openai.gpt-5"), draw(2))
         .await
         .unwrap();
     let at = Timestamp::from_second(1_790_000_100).unwrap();
@@ -152,7 +152,7 @@ async fn a_model_the_key_does_not_list_or_a_key_that_is_gone_is_own_key_missing(
         .unwrap();
     let err = r
         .agents
-        .update(&who("ann"), made.id.as_str(), &form("own/openai/gpt-5"))
+        .update(&who("ann"), made.id.as_str(), &form("own.openai.gpt-5"))
         .await
         .unwrap_err();
     assert_eq!(issues(err), [("model".to_owned(), FormRule::OwnKeyMissing)]);
@@ -163,7 +163,7 @@ async fn a_deployment_with_no_own_keys_offers_none_and_other_models_stay_not_off
     let r = rig(false);
     let err = r
         .agents
-        .create(&who("ann"), None, &form("own/openai/gpt-5"), draw(1))
+        .create(&who("ann"), None, &form("own.openai.gpt-5"), draw(1))
         .await
         .unwrap_err();
     assert_eq!(issues(err), [("model".to_owned(), FormRule::OwnKeyMissing)]);
@@ -184,7 +184,14 @@ async fn the_offer_of_a_person_lists_their_own_models_after_the_platforms_and_no
     ann_sets_her_key(&r).await;
     let ann = r.agents.offer_for(&UserId::new("ann")).await.unwrap();
     let ids: Vec<&str> = ann.models.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["m1", "own/openai/gpt-5"]);
+    assert_eq!(ids, ["m1", "own.openai.gpt-5"]);
+    // the person reads the gateway's label, not the name
+    let own = ann
+        .models
+        .iter()
+        .find(|m| m.id == "own.openai.gpt-5")
+        .unwrap();
+    assert_eq!(own.label, "Model gpt-5");
     let bob = r.agents.offer_for(&UserId::new("bob")).await.unwrap();
     let ids: Vec<&str> = bob.models.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, ["m1"]);
@@ -197,14 +204,14 @@ async fn a_run_that_is_not_the_owners_on_a_kombi_with_an_own_model_is_refused_an
     ann_sets_her_key(&r).await;
     let made = r
         .agents
-        .create(&who("ann"), None, &form("own/openai/gpt-5"), draw(1))
+        .create(&who("ann"), None, &form("own.openai.gpt-5"), draw(1))
         .await
         .unwrap();
     // the owner and the model of the Kombi, as the run path reads them from the row
     let (owner, model) = r.agents.kombi_of(made.id.as_str()).await.unwrap().unwrap();
     assert_eq!(
         (owner, model.as_str()),
-        (UserId::new("ann"), "own/openai/gpt-5")
+        (UserId::new("ann"), "own.openai.gpt-5")
     );
     // the owner's own run is fine; anyone else's is refused clearly, with no other key and no platform model
     r.keys

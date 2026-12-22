@@ -178,10 +178,10 @@ pub use mission::{
     MissionMember, MissionRefusal, MissionState, MissionTeam, StopReason, WaitReason,
 };
 pub use model_key::{
-    CapError, KeyShapeError, MAX_DAILY_CAP_TOKENS, MAX_KEY_BYTES, MAX_PROVIDER_BYTES,
-    MIN_KEY_BYTES, ModelKeyState, OWN_MODEL_PREFIX, ProviderError, ProviderId, check_daily_cap,
-    check_key_shape, free_tokens, is_own_model, own_model_id, parse_own_model, platform_part,
-    platform_tokens,
+    CapError, KeyShapeError, MAX_DAILY_CAP_TOKENS, MAX_KEY_BYTES, MAX_MODEL_LABEL_CHARS,
+    MAX_OWN_MODELS_PER_PROVIDER, MAX_PROVIDER_BYTES, MAX_PROVIDER_MODEL_BYTES, MIN_KEY_BYTES,
+    ModelKeyState, OWN_MODEL_PREFIX, OwnModel, ProviderError, ProviderId, check_daily_cap,
+    check_key_shape, free_tokens, is_own_model, own_model_provider, platform_part, platform_tokens,
 };
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,

@@ -2904,6 +2904,11 @@ impl Checker<'_> {
             let at = format!("cloudAgents.models[{i}]");
             if !model_id(&m.id) {
                 self.invalid(format!("{at}.id"), "1 to 64 of a-z, 0-9, '.', '_' and '-'");
+            } else if m.id.starts_with("own.") {
+                self.invalid(
+                    format!("{at}.id"),
+                    "must not start with 'own.': those names belong to people's own model keys",
+                );
             } else if section.models[..i].iter().any(|o| o.id == m.id) {
                 self.invalid(format!("{at}.id"), "is listed more than once");
             }

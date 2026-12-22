@@ -11,7 +11,7 @@ part of "../identity.cstack"
 // reads it, to put it on the call to the provider; the agent and the app never hold it.
 //
 // A call on the person's own key costs no credits: the gateway meters the tokens it served on the key, and the orchestrator prices
-// at zero only the lines the gateway reports, never a line an agent merely labels `own/`.
+// at zero only the lines the gateway reports, never a line an agent merely labels `own.`.
 // There is no daily cap unless the person sets one for a key.
 //
 // The closed codes of the problems, each in the message as `<code>: <detail>`:
@@ -37,17 +37,24 @@ type SetModelKeyCapRequest {
   dailyTokens Int?
 }
 
+/// A model a key unlocks, as its person sees it: `name` is the chat name (`own.{provider}.{slug}`, minted by the model gateway), the name a
+/// Kombi's form and the chat model picker use; `label` is the text to show, at most 80 characters.
+type ModelKeyModel {
+  name String
+  label String
+}
+
 /// One provider of the deployment, as its person sees it: masked information only. `state` is `none` (no key set), `ready` (the
 /// gateway checked it and serves it) or `refused` (the provider answered 401 to a call on it). `setAt` and `lastUsedAt` are RFC 3339
-/// text, absent until there is a key and until a call used it. `models` are the ids of the models the key unlocks,
-/// `own/{provider}/{model}`; they are the ids a Kombi's form may name and the chat model picker lists. `dailyTokens` is the cap, absent
+/// text, absent until there is a key and until a call used it. `models` are the models the key unlocks, each with the
+/// name a Kombi's form may name and the chat model picker lists, and its label. `dailyTokens` is the cap, absent
 /// when there is none (the default).
 type ModelKeyLine {
   provider String
   state String
   setAt String?
   lastUsedAt String?
-  models String[]
+  models ModelKeyModel[]
   dailyTokens Int?
 }
 
