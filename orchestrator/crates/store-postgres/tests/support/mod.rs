@@ -12,6 +12,10 @@
 //! read it), [`PgPool`] and the statements of `orch_store_postgres::sql`.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+mod extension;
+
+pub use extension::keep_btree_gin_in_public;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use orch_store_postgres::sql::{Client, PgOptions, query_scalar, raw_sql};
@@ -153,19 +157,24 @@ impl TestDb {
     }
 
     async fn in_schema() -> Option<Self> {
-        let url = database_url()?;
+        Some(Self::in_schema_of(database_url()?).await)
+    }
+
+    /// A schema of the database `url`, and the sweep of the stale ones in it.
+    pub async fn in_schema_of(url: String) -> Self {
         let schema = format!("{SCHEMA_PREFIX}{}_{}", now_secs(), Uuid::now_v7().simple());
         let conn = connect(&url).await;
+        keep_btree_gin_in_public(&conn).await;
         raw_sql(&format!("CREATE SCHEMA \"{schema}\""), &conn)
             .await
             .expect("create schema");
         drop_stale_schemas(&conn).await;
-        Some(Self {
+        Self {
             direct_url: url.clone(),
             url,
             schema,
             dedicated: None,
-        })
+        }
     }
 
     /// A database of its own, whatever the mode: for a test that needs to see every connection that
