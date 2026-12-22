@@ -347,7 +347,7 @@ pub(crate) fn user_message_metadata(
         // Where the delivery came from: what the message recorded, else, for the first message of a GitHub run that
         // was written before the log recorded it, the run's own origin (the one delivery that made the run). Only a
         // sound origin is shown: the names are untrusted input.
-        let origin = message.hook.as_ref().or_else(|| {
+        let origin = message.hook.as_deref().or_else(|| {
             (seq == 1 && source == orch_core::MessageSource::Notification)
                 .then_some(thread_hook)
                 .flatten()

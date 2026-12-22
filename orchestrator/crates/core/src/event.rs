@@ -512,7 +512,7 @@ pub struct UserMessageData {
     /// message has one; the delivery's body text and its sender are never here. Absent for any other message, and in
     /// every log written before the field existed (a reader derives only what is certain, and no row is rewritten).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hook: Option<crate::HookOrigin>,
+    pub hook: Option<Box<crate::HookOrigin>>,
 }
 
 impl UserMessageData {

@@ -28,7 +28,7 @@ pub(super) fn stamp_hook(commit: &mut Commit, hook: Option<&orch_core::HookOrigi
         if let orch_core::EventBody::UserMessage(m) = &mut event.body
             && m.source == Some(orch_core::MessageSource::Notification)
         {
-            m.hook = Some(hook.clone());
+            m.hook = Some(Box::new(hook.clone()));
         }
     }
 }

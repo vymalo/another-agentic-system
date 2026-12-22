@@ -464,9 +464,7 @@ impl<P: Ports> App<P> {
                     input: Box::new(input),
                 };
             }
-            return self
-                .apply_for_owner(who, id, input, key, hook)
-                .await;
+            return self.apply_for_owner(who, id, input, key, hook).await;
         }
         self.apply(id, input, key, None, None).await
     }

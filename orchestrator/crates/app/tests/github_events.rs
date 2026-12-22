@@ -537,7 +537,10 @@ async fn a_comment_on_an_existing_thread_carries_its_own_delivery_not_the_thread
     assert_eq!(rig.worker.tick().await, 1);
 
     let thread = rig.threads(&alice()).await.remove(0);
-    assert_eq!(thread.hook.as_ref().map(|h| h.event), Some(HookEvent::Issue));
+    assert_eq!(
+        thread.hook.as_ref().map(|h| h.event),
+        Some(HookEvent::Issue)
+    );
     assert_eq!(
         hooks_of_messages(&rig, thread.id).await,
         vec![
@@ -578,17 +581,15 @@ async fn a_repository_name_that_is_not_one_is_never_put_on_a_message() {
 #[tokio::test]
 async fn the_origin_holds_no_body_text_and_no_sender() {
     let rig = Rig::new();
-    rig.deliver(
-        "d-1",
-        comment(Decision::Start, "gh-issue:77#5", INJECTION),
-    )
-    .await;
+    rig.deliver("d-1", comment(Decision::Start, "gh-issue:77#5", INJECTION))
+        .await;
     assert_eq!(rig.worker.tick().await, 1);
     let thread = rig.threads(&alice()).await.remove(0);
     let hook = hooks_of_messages(&rig, thread.id).await.remove(0);
     let keys: Vec<_> = hook.as_object().unwrap().keys().cloned().collect();
     assert!(
-        keys.iter().all(|k| ["repository", "number", "event"].contains(&k.as_str())),
+        keys.iter()
+            .all(|k| ["repository", "number", "event"].contains(&k.as_str())),
         "{hook}"
     );
     assert!(!hook.to_string().contains("carol"), "{hook}");

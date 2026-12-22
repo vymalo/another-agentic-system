@@ -139,7 +139,10 @@ fn a_repository_that_is_not_a_repository_is_never_shown() {
             json!({"text": "GitHub", "source": "notification",
                    "hook": {"repository": bad, "event": "issue"}}),
         );
-        assert!(start["metadata"].get("vymalo.hook").is_none(), "{bad}: {start}");
+        assert!(
+            start["metadata"].get("vymalo.hook").is_none(),
+            "{bad}: {start}"
+        );
     }
     let start = start_of(
         person(),
@@ -161,8 +164,16 @@ fn an_old_notification_records_nothing_and_shows_no_origin_unless_it_is_certain(
     let starts = project(
         meta,
         &[
-            message(1, person(), json!({"text": "first", "source": "notification"})),
-            message(2, person(), json!({"text": "later", "source": "notification"})),
+            message(
+                1,
+                person(),
+                json!({"text": "first", "source": "notification"}),
+            ),
+            message(
+                2,
+                person(),
+                json!({"text": "later", "source": "notification"}),
+            ),
             message(3, person(), json!({"text": "typed"})),
         ],
     );
@@ -174,18 +185,34 @@ fn an_old_notification_records_nothing_and_shows_no_origin_unless_it_is_certain(
         starts[0]
     );
     // a later one names nothing: its delivery is not known
-    assert!(starts[1]["metadata"].get("vymalo.hook").is_none(), "{}", starts[1]);
+    assert!(
+        starts[1]["metadata"].get("vymalo.hook").is_none(),
+        "{}",
+        starts[1]
+    );
     assert_eq!(starts[1]["metadata"]["vymalo.source"], "notification");
-    assert!(starts[2]["metadata"].get("vymalo.hook").is_none(), "{}", starts[2]);
+    assert!(
+        starts[2]["metadata"].get("vymalo.hook").is_none(),
+        "{}",
+        starts[2]
+    );
 }
 
 #[test]
 fn a_thread_that_is_not_a_run_never_borrows_an_origin() {
     let starts = project(
         meta(),
-        &[message(1, person(), json!({"text": "first", "source": "notification"}))],
+        &[message(
+            1,
+            person(),
+            json!({"text": "first", "source": "notification"}),
+        )],
     );
-    assert!(starts[0]["metadata"].get("vymalo.hook").is_none(), "{}", starts[0]);
+    assert!(
+        starts[0]["metadata"].get("vymalo.hook").is_none(),
+        "{}",
+        starts[0]
+    );
 }
 
 #[test]

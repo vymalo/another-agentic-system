@@ -191,8 +191,10 @@ impl<P: Ports> App<P> {
             subject: None,
             edge: None,
         };
-        match self.submit_with_hook(owner, thread, input, Some(key), hook)
-            .await? {
+        match self
+            .submit_with_hook(owner, thread, input, Some(key), hook)
+            .await?
+        {
             ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate => Ok(()),
             ApplyOutcome::Fenced => Err(AppError::internal(
                 "a commit without a lease was reported as fenced",
