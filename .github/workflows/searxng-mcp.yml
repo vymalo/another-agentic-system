@@ -17,11 +17,13 @@ on:
     paths:
       - "dev/searxng-mcp/**"
       - ".github/workflows/searxng-mcp.yml"
+      - "tools/xtask/src/ci/scan_image.rs"
   push:
     branches: [main]
     paths:
       - "dev/searxng-mcp/**"
       - ".github/workflows/searxng-mcp.yml"
+      - "tools/xtask/src/ci/scan_image.rs"
 
 permissions:
   contents: read

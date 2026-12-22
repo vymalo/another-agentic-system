@@ -102,15 +102,21 @@ async function open(page: Page, path = "/") {
   await expect(agentPicker(page)).toBeVisible({ timeout: 15_000 });
 }
 
-/** Every request to the orchestrator the page makes, with its credentials headers. */
+/**
+ * Every request to the orchestrator the page makes, with its credentials headers.
+ *
+ * The listener asks the browser for nothing: it reads what the event already carries. A call that did
+ * (`allHeaders`, `response`) could still be waiting when the test closed the page, and rejected then,
+ * outside any test: the worker died. `headers()` holds the headers the page's own code set.
+ */
 function apiCalls(page: Page) {
   const calls: Array<{ path: string; authorization?: string; dpop?: string; status?: number }> = [];
-  page.on("requestfinished", async (r) => {
+  page.on("requestfinished", (r) => {
     const { pathname } = new URL(r.url());
     // the procedures: the only API, a kept file included (`readArtifact`, ADR 0133)
     if (!/^\/(public\/rpc|rpc)\//.test(pathname)) return;
-    const headers = await r.allHeaders();
-    const status = (await r.response())?.status();
+    const headers = r.headers();
+    const status = r.existingResponse()?.status();
     calls.push({
       path: pathname,
       ...(headers.authorization ? { authorization: headers.authorization } : {}),
@@ -404,8 +410,9 @@ test.describe("a public share link", () => {
     const tab = await reader.newPage();
     const violations = await watchCsp(tab);
     const seen: Array<{ url: string; authorization?: string; dpop?: string }> = [];
-    tab.on("request", async (r) => {
-      const h = await r.allHeaders();
+    // read at once, as in `apiCalls`: a header that had to be asked for could be missing at the check
+    tab.on("request", (r) => {
+      const h = r.headers();
       seen.push({
         url: r.url(),
         ...(h.authorization ? { authorization: h.authorization } : {}),

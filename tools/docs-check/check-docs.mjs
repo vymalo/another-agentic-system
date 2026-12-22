@@ -210,7 +210,8 @@ for (const file of markdownFiles(root)) {
   const relPosix = rel.split(path.sep).join('/');
   if (relPosix.startsWith('docs/') && !isDatedRecord(relPosix)) {
     const noFences = src.replace(/```[\s\S]*?```/g, blank);
-    const found = [...noFences.matchAll(PATH_LINE)].filter((m) => !/(?:https?:)?\/\//.test(noFences.slice(Math.max(0, m.index - 24), m.index)));
+    // Only a match that is part of a URL is exempt: one that merely follows a URL on the line is still a citation.
+    const found = [...noFences.matchAll(PATH_LINE)].filter((m) => !/https?:\/\/\S*$/.test(noFences.slice(Math.max(0, m.index - 24), m.index)));
     // A page cut in parts (`page.md` and the folder `page/`) is one page here: its parts are mixed with it, and the
     // list shrinks when none of them carries a path:line any more (checked after this loop).
     const mixed = [...MIXED_PAGES].find((p) => relPosix === p || relPosix.startsWith(p.replace(/\.md$/, '/')));

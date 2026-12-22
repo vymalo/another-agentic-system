@@ -34,7 +34,7 @@
 //!
 //! | area | true for these paths | gates |
 //! | --- | --- | --- |
-//! | rust | `orchestrator/**`, the API documents it is tested against (`docs/api/config.md`, `docs/api/config/**`, `docs/api/config.schema.json`, `docs/api/examples/**`), the AG-UI schema, and the web's UI catalog | orchestrator.yml: store-floor, embed, pooler, image (pull requests) |
+//! | rust | `orchestrator/**`, the API documents it is tested against (`docs/api/config.md`, `docs/api/config/**`, `docs/api/config.schema.json`, `docs/api/examples/**`), the AG-UI schema, the web's UI catalog, and the image scan (`tools/xtask/src/ci/scan_image.rs`) | orchestrator.yml: store-floor, embed, pooler, image (pull requests) |
 //! | web | `web/**`, the API contract and the documents the web is generated or tested from | nothing today |
 //! | agui | `docs/api/examples/**`, `tools/agui-conformance/**`, `orchestrator/crates/agui-proto/schema/**` | docs.yml: agui-goldens |
 //! | deploy | `deploy/**` | deploy.yml: scripts, files-host |
@@ -111,6 +111,10 @@ fn classify(path: &str) -> Effect {
     // The API contract and the documents both sides are generated, compiled or tested from.
     // Never "docs": the orchestrator's contract and configuration tests read them, and the web's
     // client is generated from the contract.
+    // The scan of the orchestrator's image (orchestrator.yml, `image`, gated on `rust`).
+    if path == "tools/xtask/src/ci/scan_image.rs" {
+        return Effect::Areas(&[RUST]);
+    }
     if starts("orchestrator/schema/") {
         return Effect::Areas(&[RUST, WEB]);
     }
@@ -427,6 +431,12 @@ mod tests {
     #[test]
     fn rust_only() {
         let d = Repo::one_change("rust-only", "orchestrator/crates/core/src/lib.rs", "// a");
+        only(&d, &["rust"]);
+    }
+
+    #[test]
+    fn the_image_scan_is_rust() {
+        let d = Repo::one_change("scan", "tools/xtask/src/ci/scan_image.rs", "// a");
         only(&d, &["rust"]);
     }
 
