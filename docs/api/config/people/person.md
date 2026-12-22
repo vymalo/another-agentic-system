@@ -5,6 +5,6 @@
 | Key | Type, default |
 |---|---|
 | `person.issuer` | `http(s)` URL with a host, no credentials, query, fragment or trailing slash. The `iss` of every assertion and the base of the keys' URL; by convention `threadTools.url` |
-| `person.subjectKey` | **secret**, at least 32 bytes, **never the same as `threadTools.secret`, its previous secret or the sharing secrets**. The key the pseudonym is derived with. **Never rotated**: a new key is a new person to every agent |
+| `person.subjectKey` | **secret**, at least 32 bytes, **never the same as another secret of the file**. The key the pseudonym is derived with. **Never rotated**: a new key is a new person to every agent |
 
 The Helm chart renders this section from `orchestrator.person` ([chart page](../../../../deploy/chart/person.md)). It is off by default, and each key is an AWS property read as a file.

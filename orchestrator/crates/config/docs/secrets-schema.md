@@ -6,6 +6,10 @@
 
 A resolved `Secret` keeps its reference beside its value, and every `Debug` of it, of `Secrets` and of `Validated` prints the reference. The webhook secrets of a role that serves no routes are not resolved.
 
+## Keys that are their own
+
+`person.subjectKey`, `push.addressKey`, `signup.hook.secret` and each `person.agents.<id>.leaseKey` must differ from every other secret of the file. The check runs once every secret is resolved. It compares values, names both keys and prints neither. It leaves out URLs and CA certificates. `tests/distinct_secrets.rs` holds it.
+
 ## The schema
 
 `schemars` generates it from the types; it is committed at [`docs/api/config.schema.json`](../../../../docs/api/config.schema.json). Every object has `additionalProperties: false`, and a key's doc comment is its description. A test compares the generated schema to the file and fails on any difference. Regenerate with `UPDATE_SCHEMA=1 cargo test -p orch-config --test schema` and review the diff.
