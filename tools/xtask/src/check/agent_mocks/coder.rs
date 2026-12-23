@@ -2,7 +2,7 @@
 //! the other scripts of that mock are adam-rs's, vendored: the coder makes three files, shares them
 //! and places two of them in a surface, and what it writes is compared with
 //! dev/wiremock/coder-share/files/, the one source of the bytes), `[mock:tier]`
-//! (dev/tier-real-e2e.sh), `[mock:upload]` (`ci upload-e2e`) and `[mock:commands]`
+//! (cargo xtask dev e2e tier-real), `[mock:upload]` (`ci upload-e2e`) and `[mock:commands]`
 //! (dev/commands-e2e.sh). It speaks the Responses wire (adam-rs 0.24.0), so it has its own helpers;
 //! each turn is told by the call ids of the history, and each has an SSE twin.
 

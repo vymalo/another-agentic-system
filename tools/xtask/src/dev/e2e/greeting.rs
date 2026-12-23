@@ -42,7 +42,7 @@ use anyhow::{Context, Result};
 
 use super::rpc::{Arg, Rpc, auth_header, events_of, frames_code};
 use super::{
-    Env, Sheet, Stop, code, fetch, fetch_ok, head, jq, jq_or, jqr, reset_journal, uuid,
+    Env, Sheet, Stop, empty_journal, fetch, fetch_ok, finished, head, jq, jq_or, jqr, uuid,
     wait_stopped,
 };
 
@@ -98,15 +98,7 @@ fn persona(instructions: &str) -> (String, String) {
 
 pub(super) fn run(env: &Env, root: &Path, sheet: &mut Sheet) -> Result<i32> {
     let body = body(env, root, sheet);
-    // The verdict line, unless the scenario stopped before it could judge.
-    if body.is_ok() {
-        sheet.say(if sheet.failed {
-            "greeting e2e FAILED"
-        } else {
-            "greeting e2e passed"
-        });
-    }
-    code(body, sheet)
+    finished(sheet, body, "greeting e2e")
 }
 
 fn body(env: &Env, root: &Path, sheet: &mut Sheet) -> Result<()> {
@@ -167,12 +159,7 @@ fn body(env: &Env, root: &Path, sheet: &mut Sheet) -> Result<()> {
 /// Runs `hi` on a new thread: the thread, and when the wait for it ends (`TIMEOUT` seconds after the
 /// run started). `None` when the run was not accepted.
 fn say_hi(config: &Config, sheet: &mut Sheet, agent: &str) -> Result<Option<(String, Instant)>> {
-    let status = reset_journal(&config.openai)?;
-    sheet.check(
-        status == "200",
-        &format!("journal reset: {}", config.openai),
-        &format!("journal reset: {} answered HTTP {status}", config.openai),
-    );
+    empty_journal(sheet, &config.openai)?;
 
     let thread = uuid()?;
     let (run, message) = (uuid()?, uuid()?);
@@ -247,7 +234,7 @@ fn wait_and_read(
     thread: &str,
     deadline: Instant,
 ) -> Result<String> {
-    let state = wait_stopped(&config.rpc, thread, deadline)?;
+    let state = wait_stopped(&config.rpc, thread, Duration::from_secs(2), deadline)?;
     let events = config.rpc.log_of(thread)?;
     if state == "blocked" {
         sheet.ok("the thread ended blocked (the agent asked the person something)");

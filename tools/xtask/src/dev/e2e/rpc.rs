@@ -161,6 +161,16 @@ impl Rpc {
         self.start(procedure, args, seconds)
     }
 
+    /// The export of a thread, or `otherwise` when there is none (`export_json ... || echo`).
+    pub fn export_or(&self, thread: &str, otherwise: &str) -> Result<String> {
+        let reply = self.export(thread)?;
+        Ok(if reply.ok() {
+            reply.body
+        } else {
+            otherwise.to_string()
+        })
+    }
+
     /// The events of a thread's log, as an array: `rpc_events connectThread mode=run | jq -s`,
     /// empty when the call failed.
     pub fn log_of(&self, thread: &str) -> Result<String> {
@@ -391,6 +401,23 @@ pub fn error_message(body: &str) -> Result<String> {
         body,
     )?
     .1)
+}
+
+/// The detail of an error body: its message without the `<code>: ` that leads it
+/// (`rpc_error_detail`).
+pub fn error_detail(body: &str) -> Result<String> {
+    let strip = |line: &str| match line.split_once(": ") {
+        Some((code, rest))
+            if code
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') =>
+        {
+            rest.to_string()
+        }
+        _ => line.to_string(),
+    };
+    let message = error_message(body)?;
+    Ok(message.lines().map(strip).collect::<Vec<_>>().join("\n"))
 }
 
 /// `rpc_frames_code`: `200` when the stream opened, `refused` when the call was refused, and the

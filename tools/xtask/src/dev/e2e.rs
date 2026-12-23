@@ -9,8 +9,11 @@ mod gate;
 mod greeting;
 mod reasoning;
 mod rpc;
+mod suggestions;
 #[cfg(test)]
 mod testing;
+mod tier;
+mod tier_real;
 mod verifier;
 mod verify;
 mod wait;
@@ -23,7 +26,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use clap::ValueEnum;
 
-use crate::util::{Exit, root};
+use crate::util::{Exit, root, which};
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Scenario {
@@ -37,6 +40,12 @@ pub enum Scenario {
     Ci,
     /// A model's reasoning on its way to the screen
     Reasoning,
+    /// The access tier of a message, against a WireMock agent
+    Tier,
+    /// The access tier against the real coder
+    TierReal,
+    /// The suggestions after a job's final answer
+    Suggestions,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -45,6 +54,16 @@ pub struct Env(Option<HashMap<String, String>>);
 impl Env {
     fn process() -> Self {
         Self(None)
+    }
+
+    /// The same variables, with `name` set to `value`.
+    fn with(&self, name: &str, value: &str) -> Self {
+        let mut table = match &self.0 {
+            Some(table) => table.clone(),
+            None => std::env::vars().collect(),
+        };
+        table.insert(name.to_string(), value.to_string());
+        Self(Some(table))
     }
 
     #[cfg(test)]
@@ -229,16 +248,98 @@ fn fetch_ok(url: &str) -> Result<String> {
 
 /// Asks for the thread's state every 2 s until it has stopped or `deadline` passed; the last state,
 /// empty when it was never read.
-fn wait_stopped(rpc: &rpc::Rpc, thread: &str, deadline: Instant) -> Result<String> {
+fn wait_stopped(
+    rpc: &rpc::Rpc,
+    thread: &str,
+    every: Duration,
+    deadline: Instant,
+) -> Result<String> {
     let stopped = |state: &str| ["done", "blocked", "failed", "cancelled"].contains(&state);
-    let (_, reply) = wait::for_thread(
-        rpc,
-        thread,
-        Duration::from_secs(2),
-        wait::Limit::Until(deadline),
-        |reply| Ok(stopped(&jqr(".state // empty", &reply.body)?)),
-    )?;
+    let (_, reply) = wait::for_thread(rpc, thread, every, wait::Limit::Until(deadline), |reply| {
+        Ok(stopped(&jqr(".state // empty", &reply.body)?))
+    })?;
     jqr(".state // empty", &reply.body)
+}
+
+/// `wait_stopped` for `seconds` from now; `unknown` when the state was never read.
+fn wait_state(rpc: &rpc::Rpc, thread: &str, every: Duration, seconds: u64) -> Result<String> {
+    let deadline = Instant::now() + Duration::from_secs(seconds);
+    let state = wait_stopped(rpc, thread, every, deadline)?;
+    Ok(if state.is_empty() {
+        "unknown".into()
+    } else {
+        state
+    })
+}
+
+/// The end of a scenario with a verdict line, `<name> passed` or `<name> FAILED`: said unless the
+/// scenario stopped before it could judge.
+fn finished(sheet: &mut Sheet, body: Result<()>, name: &str) -> Result<i32> {
+    if body.is_ok() {
+        let verdict = if sheet.failed { "FAILED" } else { "passed" };
+        sheet.say(format!("{name} {verdict}"));
+    }
+    code(body, sheet)
+}
+
+/// Exit 2 when a program a scenario needs is not on the path.
+fn require_tools(tools: &[&str]) -> Result<()> {
+    for tool in tools {
+        if which(tool).is_none() {
+            eprintln!("{tool} is required and was not found");
+            return Err(Stop(2).into());
+        }
+    }
+    Ok(())
+}
+
+/// The ids of listAgents, space separated; empty when there is no answer.
+fn listed_agents(rpc: &rpc::Rpc) -> Result<String> {
+    jqr(
+        r#"[.[].id] | join(" ")"#,
+        &rpc.call("listAgents", &[])?.body,
+    )
+}
+
+/// Empties a WireMock's request journal, as a check; whether it did.
+fn empty_journal(sheet: &mut Sheet, base: &str) -> Result<bool> {
+    let status = reset_journal(base)?;
+    sheet.check(
+        status == "200",
+        &format!("journal reset: {base}"),
+        &format!("journal reset: {base} answered HTTP {status}"),
+    );
+    Ok(status == "200")
+}
+
+/// The RunAgentInput of one message, with `props` (JSON) as its forwardedProps.
+fn message_input(thread: &str, text: &str, props: &str) -> Result<String> {
+    let (run, message) = (uuid()?, uuid()?);
+    Ok(jq(
+        &[
+            "-n",
+            "--arg",
+            "thread",
+            thread,
+            "--arg",
+            "run",
+            &run,
+            "--arg",
+            "msg",
+            &message,
+            "--arg",
+            "text",
+            text,
+            "--argjson",
+            "props",
+            props,
+            r#"{
+    threadId: $thread, runId: $run, state: {}, tools: [], context: [],
+    messages: [{id: $msg, role: "user", content: $text}], forwardedProps: $props}"#,
+        ],
+        "",
+    )?
+    .1)
 }
 
 /// The output of `curl -s --max-time 30 <url>`; empty when there is none.
@@ -278,6 +379,9 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Verifier => verifier::run(env, &mut Sheet::wide()),
         Scenario::Ci => ci::run(env, &mut Sheet::wide()),
         Scenario::Reasoning => reasoning::run(env, &mut Sheet::new()),
+        Scenario::Tier => tier::run(env, &mut Sheet::new()),
+        Scenario::TierReal => tier_real::run(env, &mut Sheet::new()),
+        Scenario::Suggestions => suggestions::run(env, &root(), &mut Sheet::new()),
     }
 }
 

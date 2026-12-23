@@ -38,9 +38,9 @@ name: Coder E2E
 #              task; the log, the AG-UI usage and the activation are asserted, and an agent that does not list it is asked for none),
 #              the usage ledger of the people (dev/usage-ledger-e2e.sh: a child round of `mock-sessions` is counted once in the difference of a month; GET /api/me/usage for a user who ran two threads of `mock-usage`, priced by the table of
 #              dev/orchestrator.yaml, an unpriced model named, the same answer after one thread is deleted, another user's month empty),
-#              the access tier (dev/tier-e2e.sh: `mock-tiered`, a WireMock agent that lists access-tier/v1; a message that names a tier is logged with it and sent
+#              the access tier (cargo xtask dev e2e tier: `mock-tiered`, a WireMock agent that lists access-tier/v1; a message that names a tier is logged with it and sent
 #              under the extension's URI, the tier the agent echoes is logged, a tier the plain agent does not list is refused before anything is written),
-#              the access tier on the real coder (dev/tier-real-e2e.sh: `coder-share`'s capabilities list the tiers up to its cap; the scripted `[mock:tier]` write is refused by the coder at `plan` and
+#              the access tier on the real coder (cargo xtask dev e2e tier-real: `coder-share`'s capabilities list the tiers up to its cap; the scripted `[mock:tier]` write is refused by the coder at `plan` and
 #              allowed at `edits`; a tier above the cap is a 422 and writes nothing),
 #              the model and the reasoning effort of a message (dev/pick-e2e.sh: `mock-pick`, a WireMock agent that lists model-pick/v1 and reasoning/v1;
 #              a message that names an alias and a level is logged with it and sent with both extensions activated, a pick the card does not offer is a
@@ -258,7 +258,7 @@ jobs:
         # month grows by one task and the helper's tokens once. Then two threads of `mock-usage` by a user no other scenario uses; GET /api/me/usage answers
         # tasks 2 with, per model, the sum of the two tasks' totals priced by the `usage` table of dev/orchestrator.yaml (glm-5.3 priced, glm-5.3-mini unpriced:
         # `price: null`, `complete: false`), the sandbox priced, another user reading an empty month, a bad month 400 and no token 401; one thread is deleted and the answer is the same.
-        # The access tier (dev/tier-e2e.sh, ADR 0061): `mock-tiered` lists access-tier/v1 and echoes the tier it is told; a message that names one is logged
+        # The access tier (cargo xtask dev e2e tier, ADR 0061): `mock-tiered` lists access-tier/v1 and echoes the tier it is told; a message that names one is logged
         # with it and sent under the extension's URI (the header and `message.extensions`), each message names its own, one that names none activates nothing,
         # a word that is not a tier is 400 and a tier for `mock-coder`, whose card does not list it, is 422 with no thread written.
         # The model and the reasoning effort of a message (dev/pick-e2e.sh, ADR 0086): `mock-pick` lists model-pick/v1 and reasoning/v1 and echoes the alias

@@ -83,7 +83,7 @@ tasks:
     maxTokens: 120
     recompute: { minNewMessages: 2 }
   # The next things the person could say, after a job's final answer (ADR 0035, amended 2026-11-28; ANR-1407). Off
-  # unless this section is here: no `tasks.suggestions`, no row and no model call. `dev/suggestions-e2e.sh` proves the
+  # unless this section is here: no `tasks.suggestions`, no row and no model call. `cargo xtask dev e2e suggestions` proves the
   # three suggestions, the language line, none on a timeout, and that a fork inherits none.
   suggestions:
     endpoint: small

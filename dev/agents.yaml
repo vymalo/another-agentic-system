@@ -173,7 +173,7 @@
   cardUrl: http://mock-tiered:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that works under the access tier a message names (access-tier/v1, ADR 0061, dev/tier-e2e.sh): its card lists all
+  # A WireMock agent that works under the access tier a message names (access-tier/v1, ADR 0061, cargo xtask dev e2e tier): its card lists all
   # four tiers and the default `auto`, so the composer draws the tier chip; it says in its answer which tier it was told and echoes it.
 - id: mock-team-planner
   name: Mock team planner

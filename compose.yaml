@@ -448,7 +448,7 @@ services:
       - ./dev/wiremock/locale/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/locale/__files:/home/wiremock/__files:ro
 
-  # An agent that works under the access tier a message names (access-tier/v1, ADR 0061; dev/tier-e2e.sh) as a WireMock A2A agent: its card
+  # An agent that works under the access tier a message names (access-tier/v1, ADR 0061; cargo xtask dev e2e tier) as a WireMock A2A agent: its card
   # lists the extension with all four tiers and the default `auto`; a request that activates the extension and names a tier is answered
   # with that tier echoed on the task and on its `working` update, and in its last words; any other request is answered as the agent does
   # under its default. `mock-tiered` in dev/agents.yaml.
@@ -707,7 +707,7 @@ services:
   # vendored ones (dev/coder/wiremock, byte for byte from adam-rs) and ours (dev/wiremock/coder-share: the `[mock:share]` script,
   # where the coder makes three files and shares them, dev/artifact-e2e.sh; dev/wiremock/coder-commands: the `[mock:commands]` script,
   # one plain answer, dev/commands-e2e.sh; dev/wiremock/coder-tier: the `[mock:tier]` script, where
-  # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, dev/tier-real-e2e.sh; dev/wiremock/coder-upload: the `[mock:upload]` script, where it makes an 11 MiB file and shares it, which goes by an upload slot, cargo xtask ci upload-e2e). They are mounted beside each other, not one inside the
+  # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, cargo xtask dev e2e tier-real; dev/wiremock/coder-upload: the `[mock:upload]` script, where it makes an 11 MiB file and shares it, which goes by an upload slot, cargo xtask ci upload-e2e). They are mounted beside each other, not one inside the
   # other, because a mount point cannot be made inside a read-only mount.
   # Journal: http://127.0.0.1:8091/__admin/requests (and /unmatched).
   mock-openai:

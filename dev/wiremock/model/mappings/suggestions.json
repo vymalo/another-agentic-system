@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "suggestions: the three next things, one per line (dev/suggestions-e2e.sh)",
+      "name": "suggestions: the three next things, one per line (cargo xtask dev e2e suggestions)",
       "priority": 1,
       "request": {
         "method": "POST",
@@ -61,7 +61,7 @@
       }
     },
     {
-      "name": "suggestions: a model that never answers in time (the task's endpoint timeout is 10 s), so the thread gets none and no error (dev/suggestions-e2e.sh)",
+      "name": "suggestions: a model that never answers in time (the task's endpoint timeout is 10 s), so the thread gets none and no error (cargo xtask dev e2e suggestions)",
       "priority": 1,
       "request": {
         "method": "POST",

@@ -79,7 +79,7 @@
 #                     month and ?owner= is 400; a bad month is 400, no token 401; one
 #                     thread is deleted and the answer is the same; none of the threads'
 #                     words in it
-#   tier              the access tier (ADR 0061): mock-tiered (a WireMock agent that   tier-e2e.sh
+#   tier              the access tier (ADR 0061): mock-tiered (a WireMock agent that   xtask: e2e tier
 #                     lists access-tier/v1) has its tiers in the capabilities; a message
 #                     that names one is logged with it, sent under the extension's URI
 #                     with the extension activated, and the tier the agent echoes is
@@ -87,7 +87,7 @@
 #                     names none activates nothing; a word that is not a tier is 400 and
 #                     a tier for mock-coder, whose card does not list it, is 422, with no
 #                     thread written
-#   tier-real         the access tier on the REAL coder (ADR 0061): coder-share (adam-coder, no     tier-real-e2e.sh
+#   tier-real         the access tier on the REAL coder (ADR 0061): coder-share (adam-coder, no     xtask: e2e tier-real
 #                     gate) lists plan, edits and auto in its capabilities (MAX_ACCESS_TIER is
 #                     unset: the cap is auto); the same two scripted calls (start_scratch,
 #                     write_file) are refused at plan, with the coder's own result in the model's
@@ -631,8 +631,8 @@ for s in "$@"; do
     browser) run browser sh "$here/browser-e2e.sh" ;;
     usage) run usage sh "$here/usage-e2e.sh" ;;
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
-    tier) run tier sh "$here/tier-e2e.sh" ;;
-    tier-real) run tier-real sh "$here/tier-real-e2e.sh" ;;
+    tier) run tier xtask_e2e tier ;;
+    tier-real) run tier-real xtask_e2e tier-real ;;
     pick) run pick sh "$here/pick-e2e.sh" ;;
     pick-real) run pick-real sh "$here/pick-real-e2e.sh" ;;
     commands) run commands sh "$here/commands-e2e.sh" ;;
@@ -643,7 +643,7 @@ for s in "$@"; do
     team-lead) run team-lead sh "$here/team-lead-e2e.sh" ;;
     title) run title sh "$here/title-e2e.sh" ;;
     description) run description sh "$here/description-e2e.sh" ;;
-    suggestions) run suggestions sh "$here/suggestions-e2e.sh" ;;
+    suggestions) run suggestions xtask_e2e suggestions ;;
     fork) run fork sh "$here/fork-e2e.sh" ;;
     rail) run rail sh "$here/rail-e2e.sh" ;;
     search) run search sh "$here/search-e2e.sh" ;;

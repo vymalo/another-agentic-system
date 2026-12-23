@@ -41,7 +41,7 @@ use anyhow::Result;
 
 use super::rpc::{Arg, Reply, Rpc, auth_header, events_of, frames_code};
 use super::{
-    Env, Sheet, Stop, code, fetch, head, jq, jq_or, jqr, reset_journal, uuid, wait_stopped,
+    Env, Sheet, Stop, empty_journal, fetch, finished, head, jq, jq_or, jqr, uuid, wait_stopped,
 };
 use crate::util::which;
 
@@ -105,7 +105,7 @@ impl Config {
     /// Waits until the thread has ended a job, and says its state.
     fn wait_state(&self, thread: &str) -> Result<String> {
         let deadline = Instant::now() + Duration::from_secs(self.timeout);
-        let state = wait_stopped(&self.rpc, thread, deadline)?;
+        let state = wait_stopped(&self.rpc, thread, Duration::from_secs(2), deadline)?;
         Ok(if state.is_empty() {
             "unknown".into()
         } else {
@@ -143,14 +143,7 @@ fn once(spans: &str) -> String {
 
 pub(super) fn run(env: &Env, sheet: &mut Sheet) -> Result<i32> {
     let body = body(env, sheet);
-    if body.is_ok() {
-        sheet.say(if sheet.failed {
-            "reasoning e2e FAILED"
-        } else {
-            "reasoning e2e passed"
-        });
-    }
-    code(body, sheet)
+    finished(sheet, body, "reasoning e2e")
 }
 
 fn body(env: &Env, sheet: &mut Sheet) -> Result<()> {
@@ -198,12 +191,7 @@ fn body(env: &Env, sheet: &mut Sheet) -> Result<()> {
         "true",
     );
 
-    let status = reset_journal(&config.model)?;
-    sheet.check(
-        status == "200",
-        &format!("journal reset: {}", config.model),
-        &format!("journal reset: {} answered HTTP {status}", config.model),
-    );
+    empty_journal(sheet, &config.model)?;
 
     sheet.say("== a model that thinks, then answers");
     let thread = uuid()?;
