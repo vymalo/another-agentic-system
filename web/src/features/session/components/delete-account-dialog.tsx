@@ -31,6 +31,9 @@ const NOT_ERASED: Record<string, string> = {
   identity_provider: "Your account at the identity provider.",
 };
 
+/** The orchestrator's fixed words for a platform it cannot ask to delete cloud agents: a 503 with no code. */
+const PLATFORM_UNAVAILABLE = "the platform is unavailable";
+
 type State =
   | { phase: "idle" }
   | { phase: "erasing" }
@@ -52,6 +55,13 @@ function refusal(status: number, code: string | null, error: unknown): string {
   }
   // a blocked person is told the server's one fixed sentence, not that their roles are short (the block is not a role)
   if (code === "account_busy" || code === "person_blocked") return problemMessage(error);
+  // The agents go first (ADR 0131), so none of the person's content has gone. Another 503 can come after a part has.
+  if (status === 503 && code === null && problemMessage(error) === PLATFORM_UNAVAILABLE) {
+    return (
+      "Your cloud agents could not be deleted, so none of your chats or other data was erased. " +
+      "Your schedules are stopped, and an agent already deleted stays deleted. Try again later."
+    );
+  }
   if (status === 403) return "Your roles do not let you delete your account.";
   if (status === 404) {
     return "There is no account to erase here. It is already gone, or this service does not erase accounts.";
@@ -143,6 +153,7 @@ export function DeleteAccountDialog({ user, onClose }: { user: string; onClose: 
                 <li>all your chats, with their files and share links</li>
                 <li>your tool servers and their keys, and your link to GitHub</li>
                 <li>your schedules, prompts, saved teams, devices and settings</li>
+                <li>any cloud agents you made</li>
               </ul>
               <p>
                 Counts of what you used stay for a time, without your name. Backups and your account
