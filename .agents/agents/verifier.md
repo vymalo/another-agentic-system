@@ -20,7 +20,7 @@ Get the changed paths with `git diff --name-only origin/main...HEAD` plus the wo
 | always | `cargo xtask check commit-lint --message "<subject>"` for each commit subject, `node tools/docs-check/check-docs.mjs` (after `npm --prefix tools/docs-check ci`), `node tools/agents/sync.mjs --check` |
 | `orchestrator/**` and the paths `.github/workflows/orchestrator.yml` watches | the cargo set of `.github/workflows/orchestrator.yml`, run from `orchestrator/` |
 | `web/**` | the pnpm set of `.github/workflows/web.yml`, run from `web/` |
-| `compose*.yaml`, `dev/**` | the set of `.github/workflows/compose.yml`: compose config for each profile, shellcheck, the Node mock checks, `cargo xtask check mocks`, `dev/check-agent-mocks.sh`, and the scenario scripts the change touches |
+| `compose*.yaml`, `dev/**` | the set of `.github/workflows/compose.yml`: compose config for each profile, shellcheck, the Node mock checks, `cargo xtask check mocks`, `cargo xtask check agent-mocks`, and the scenario scripts the change touches |
 | `dev/coder/**` | `cargo xtask check vendored` |
 | `docs/api/examples/agui/**` | `node tools/agui-conformance/check.mjs` (after `npm --prefix tools/agui-conformance ci`) |
 
