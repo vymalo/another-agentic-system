@@ -146,7 +146,7 @@ jobs:
         run: |
           docker compose --profile app build mock-mcp-search
           docker compose --profile app up -d --wait mock-mcp-search mock-model mock-openai
-          dev/check-agent-mocks.sh http://127.0.0.1:8096 http://127.0.0.1:8094 http://127.0.0.1:8091
+          cargo xtask check agent-mocks http://127.0.0.1:8096 http://127.0.0.1:8094 http://127.0.0.1:8091
       - name: The real orchestrator client against the mocks
         run: |
           cd orchestrator
