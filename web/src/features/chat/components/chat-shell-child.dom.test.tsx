@@ -43,6 +43,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
   window.localStorage.clear();
   page.seen.length = 0;
+  page.asked.length = 0;
 });
 afterEach(() => {
   cleanup();
@@ -78,7 +79,6 @@ const box = () => screen.getByLabelText("Message") as HTMLTextAreaElement;
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } });
 const dialog = () => screen.getByRole("dialog", { name: "Close subagent" });
 const stateOf = async (child: string) => (await page.api.thread(child)).childOf?.state ?? undefined;
-const posts = () => page.seen.filter((c) => c.startsWith("POST /agui/agents/adam"));
 
 describe("the banner", () => {
   it("names the way back to the parent, the helper, how it ends and where it stands", async () => {
@@ -231,14 +231,16 @@ describe("sending in a subagent", () => {
     shell(closes.child);
     await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy());
     type("steer me");
-    await screen.findByRole("button", { name: "Send" });
+    const sendIt = await screen.findByRole("button", { name: "Send" });
+    // a send is held until the conversation is on screen: before that the keys below could send nothing anyway
+    await waitFor(() => expect((sendIt as HTMLButtonElement).disabled).toBe(false));
     expect(screen.queryByRole("button", { name: "Delivery options" })).toBeNull();
     // Ctrl/⌘+Shift+Enter is not Stop and send here: nothing is sent
-    posts().length = 0;
-    page.seen.length = 0;
+    page.asked.length = 0;
     fireEvent.keyDown(box(), { key: "Enter", shiftKey: true, ctrlKey: true });
     await new Promise((r) => setTimeout(r, 100));
-    expect(posts()).toEqual([]);
+    // asked, not answered: an answer can come later than any wait
+    expect(page.asked.filter((c) => c.startsWith("POST /agui/agents/adam"))).toEqual([]);
     await page.api.release(closes.child);
   });
 
@@ -284,8 +286,18 @@ describe("what a subagent leaves out", () => {
     expect(await screen.findByRole("button", { name: "Tools" })).toBeTruthy();
     parentView.unmount();
 
+    page.seen.length = 0;
     shell(child);
     await screen.findByLabelText("Message");
+    // look once the page has what it would offer them from: who the helper is, the agents and the servers
+    await waitFor(() => {
+      expect(banner()).toBeTruthy();
+      // the agent is named from the list of agents, so the list is in
+      expect(document.querySelector('[data-slot="agent-menu-trigger"]')?.textContent).toContain(
+        "Adam",
+      );
+      expect(page.seen).toContain("GET /api/tool-servers 200");
+    });
     expect(screen.queryByRole("button", { name: "Tools" })).toBeNull();
     type("@");
     box().setSelectionRange(1, 1);

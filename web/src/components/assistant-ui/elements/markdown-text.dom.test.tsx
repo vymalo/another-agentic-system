@@ -237,7 +237,10 @@ describe("MarkdownText", () => {
 
   it("a `$$` fence that is not closed yet (a streaming answer) is text, not a flash of error", async () => {
     const log = await renderAgentText("Here:\n\n$$\n\\frac{a}{");
-    await new Promise((r) => setTimeout(r, 300));
+    // the text holds `$$`, so the page fetches the math chunk: look once it is in, not after a while
+    await act(async () => {
+      await import("@/lib/math");
+    });
     expect(log.querySelector(".katex, .katex-error")).toBeNull();
     expect(log.textContent).toContain("\\frac{a}{");
   });

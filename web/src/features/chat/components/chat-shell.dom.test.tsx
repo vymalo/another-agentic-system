@@ -9,7 +9,17 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
 import { overRpc } from "../../../../mock/rpc-client";
@@ -24,6 +34,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => 
 let ChatShell: typeof import("./chat-shell").ChatShell;
 let REVOKE_AFTER_MS: number;
 let backoffMs: (attempt: number, random?: () => number) => number;
+let backoff: typeof import("@/features/chat/lib/agui/backoff");
 let resetUiConfig: () => void;
 
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
@@ -34,6 +45,8 @@ const mockFetch = overRpc(realFetch);
 const RealRequest = globalThis.Request;
 /** Every request the app made: `METHOD path status`. */
 let calls: string[] = [];
+/** The same requests, noted when the page starts one and before any answer. */
+let asked: string[] = [];
 /** Answer this request (by `METHOD path`) with a problem instead of asking the mock. */
 let failing: { key: string; status: number; detail: string } | undefined;
 /** Hand the app this request's response (by `METHOD path`) only once `until` resolves. */
@@ -72,6 +85,7 @@ beforeAll(async () => {
         { status: failing.status, headers: { "content-type": "application/problem+json" } },
       );
     }
+    asked.push(key);
     const res = await realFetch(abs(input) as RequestInfo, init);
     calls.push(`${key} ${res.status}`);
     if (holding && key === holding.key) await holding.until;
@@ -80,7 +94,8 @@ beforeAll(async () => {
   // the API client binds fetch and Request when it is created: import the app after the patch
   ({ ChatShell } = await import("./chat-shell"));
   ({ REVOKE_AFTER_MS } = await import("@/features/chat/lib/export-thread"));
-  ({ backoffMs } = await import("@/features/chat/lib/agui/backoff"));
+  backoff = await import("@/features/chat/lib/agui/backoff");
+  ({ backoffMs } = backoff);
   ({ resetUiConfig } = await import("@/features/chat/hooks/use-ui-config"));
 });
 afterAll(async () => {
@@ -102,6 +117,7 @@ beforeEach(() => {
   Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
   window.localStorage.clear();
   calls = [];
+  asked = [];
   failing = undefined;
   holding = undefined;
   push.mockClear();
@@ -346,6 +362,9 @@ describe("ChatShell over AG-UI", () => {
   it("a finished thread is replayed from the connect stream when the orchestrator does not open it from its history: transcript, PR, Done, and the composer stays open", async () => {
     await historyMode("on");
     const id = await makeThread("Implement the thing");
+    // a reconnect waits a random moment of up to a second: here it is at once, so one that happens is seen below
+    const noWait = vi.spyOn(backoff, "backoffMs").mockReturnValue(0);
+    onTestFinished(() => noWait.mockRestore());
     shell(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     const transcript = within(log());
@@ -371,8 +390,8 @@ describe("ChatShell over AG-UI", () => {
     expect(screen.queryByText(/Start a new thread/)).toBeNull();
     // replay: one connect, and the finished thread needs no more than that
     await new Promise((r) => setTimeout(r, 50));
-    expect(calls.filter((c) => c.includes("/connect"))).toEqual([
-      `GET /agui/threads/${id}/connect 200`,
+    expect(asked.filter((c) => c.includes("/connect"))).toEqual([
+      `GET /agui/threads/${id}/connect`,
     ]);
   });
 
