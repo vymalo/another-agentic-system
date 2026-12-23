@@ -9,7 +9,15 @@ import type { SharedObject } from "@/lib/platform/types";
 import { isObjectName, platformDataProvider } from "../lib/data-provider";
 import type { Form, SharedKind } from "../lib/kinds";
 import { FieldRow } from "./fields";
-import { merge, type Refusal, refusalOf, same, toSend, withMember } from "./form";
+import {
+  merge,
+  type Refusal,
+  refusalOf,
+  same,
+  toSend,
+  undrawn as undrawnIn,
+  withMember,
+} from "./form";
 import { useLeaveGuard } from "./leave-guard";
 import {
   CHOOSE_LINE,
@@ -76,7 +84,7 @@ export function EditPage({
   const back = name === undefined ? list : viewOf(name);
   const keys = fields.map((f) => f.key);
   // members this page draws no control for: sent back as read, and named so the person knows of them
-  const undrawn = Object.keys(base.form).filter((k) => k !== "name" && !keys.includes(k));
+  const undrawn = undrawnIn(fields, base.form);
   const undecided =
     conflict?.step === "merged" && conflict.conflicts.some((k) => !conflict.choices[k]);
   const blocked = undecided || conflict?.step === "stale" || conflict?.step === "read-only";
@@ -182,6 +190,7 @@ export function EditPage({
           onChoose={(key, side) => settle(key, side, conflict[side][key])}
         />
       ) : null}
+      {kind.edit?.intro ? <p className="text-sm">{kind.edit.intro}</p> : null}
       {fields.map((field) => (
         <FieldRow
           // a row holds what was typed the other way: that goes with the version it was typed on

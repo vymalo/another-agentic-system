@@ -11,6 +11,7 @@ import { animationsDone, aPerson, BASE_URL, MOCK_URL } from "./helpers";
 const WRITER = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
 const EDIT = "/admin/models?name=gateway&edit";
 const EVERY = [...WRITER, "platform:toolproviders.write", "platform:policies.write"];
+const PODS = [...WRITER, "platform:environments.write", "platform:securityprofiles.write"];
 
 async function writer(page: Page, info: TestInfo) {
   const person = await aPerson(page, info);
@@ -149,6 +150,44 @@ test("a tool server and a policy are edited by keyboard, and the forms pass axe"
   await clean();
   await page.getByRole("button", { name: "Save" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Operators" })).toBeVisible();
+});
+
+test("an environment and a security profile are made by keyboard, and their forms pass axe", async ({
+  page,
+}, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: PODS });
+  const clean = async () => {
+    await animationsDone(page);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(
+      results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  };
+  const type = (name: string, text: string) =>
+    page.getByRole("textbox", { name }).pressSequentially(text);
+  await page.goto("/admin/environments?new");
+  await type("Name", "bulk");
+  await type("Memory limit", "2Gi");
+  await page.getByRole("button", { name: "Add volume" }).press("Enter");
+  const row = page.getByRole("group", { name: "volume 1" });
+  await row.getByRole("textbox", { name: "Name" }).fill("data");
+  await type("Mount path", "/data");
+  await type("Size", "1Gi");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "bulk" })).toBeVisible();
+
+  await page.goto("/admin/security-profiles?new");
+  await type("Name", "tight");
+  await type("Title", "Tight");
+  await page.getByRole("checkbox", { name: "Images need a digest" }).press("Space");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Tight" })).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {

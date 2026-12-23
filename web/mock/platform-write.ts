@@ -20,6 +20,8 @@ type Body = Record<string, unknown>;
 
 export type Writable = {
   permission: string;
+  /** Absent: the kind has a title. */
+  untitled?: true;
   members: string[];
   picks: (form: Body) => Pick[];
   check: (form: Body, add: Add, pick: (field: string, p: Pick) => void) => void;
@@ -77,6 +79,60 @@ export const WRITABLE: Record<string, Writable> = {
       lines(add, "when.keywords", when?.keywords, "is 1 to 64 characters", /^.{1,64}$/);
     },
   },
+  environments: {
+    permission: "platform:environments.write",
+    untitled: true,
+    members: [
+      "image",
+      "resources",
+      "cache",
+      "volumes",
+      "terminationGracePeriodSeconds",
+      "audienceTokens",
+    ],
+    picks: () => [],
+    check: (form, add) => {
+      const image = (form.image as { ref?: string } | undefined)?.ref;
+      if (image !== undefined && !/^\S+$/.test(image)) add("image.ref", "no space, and not empty");
+      for (const volume of (form.volumes ?? []) as { name: string; mountPath: string }[]) {
+        if (!volume.mountPath.startsWith("/")) {
+          add(`volumes[${volume.name}].mountPath`, "an absolute path");
+        }
+      }
+      type Token = { name: string; expirationSeconds: number };
+      for (const token of (form.audienceTokens ?? []) as Token[]) {
+        if (token.expirationSeconds < 600 || token.expirationSeconds > 86400) {
+          add(`audienceTokens[${token.name}].expirationSeconds`, "600 to 86400");
+        }
+      }
+    },
+  },
+  "security-profiles": {
+    permission: "platform:securityprofiles.write",
+    members: [
+      "runAsUser",
+      "runAsGroup",
+      "fsGroup",
+      "fsGroupChangePolicy",
+      "runAsNonRoot",
+      "capabilities",
+      "privileged",
+      "hostNetwork",
+      "hostPID",
+      "filesystem",
+      "networking",
+      "images",
+    ],
+    picks: () => [],
+    check: (form, add) => {
+      for (const field of ["runAsUser", "runAsGroup", "fsGroup"]) {
+        if (form[field] !== undefined && !(Number(form[field]) >= 1)) add(field, "is 1 or more");
+      }
+      for (const field of ["privileged", "hostNetwork", "hostPID"]) {
+        if (form[field] === true) add(field, "is a value the operator never allows");
+      }
+    },
+  },
   policies: {
     permission: "platform:policies.write",
     members: ["audience"],
@@ -98,7 +154,7 @@ export function validate(kind: Writable, form: Body, offered: OfferedSecret[]): 
   if (!/^[a-z][a-z0-9-]{0,62}$/.test(String(form.name))) {
     add("name", "is 1 to 63 characters: a lower-case letter, then letters, digits and `-`");
   }
-  if (!title || title.length > 128) add("title", "is 1 to 128 characters");
+  if (!kind.untitled && (!title || title.length > 128)) add("title", "is 1 to 128 characters");
   kind.check(form, add, (field, p) => {
     const known = offered.some(
       (o) => o.secret === p?.secret && (o.key === null ? Boolean(p.key) : o.key === p.key),

@@ -341,7 +341,7 @@ async function write(
   } catch {
     return void refuse(400, "invalid-body", "The body is not a form", "the body is not a form");
   }
-  const known = ["name", "title", ...kind.members];
+  const known = ["name", ...(kind.untitled ? [] : ["title"]), ...kind.members];
   const unknown = Object.keys(form).find((k) => !known.includes(k));
   if (unknown) {
     const detail = `the form has no member ${unknown}`;
@@ -411,7 +411,7 @@ async function write(
   const object: SharedObject = {
     ...(current ?? { managedBy: "dashboard", deleting: false, usedBy: [], usedByCount: 0 }),
     name,
-    title: String(form.title),
+    title: kind.untitled ? null : String(form.title),
     representation: { form },
   };
   state.shared[collection] = current
@@ -481,7 +481,7 @@ export function handlePlatform(
   const writable =
     (kind !== undefined && kind in WRITABLE && item !== undefined) || agentItem !== undefined;
   if (req.method !== "GET" && !(writable && (req.method === "PUT" || req.method === "DELETE"))) {
-    // `PUT` and `DELETE` of an object exist there; the mock writes agents, models, tool servers and policies only
+    // `PUT` and `DELETE` of an object exist there; the mock writes agents and the kinds of `platform-write.ts` only
     const allow = (one && !one[2]) || (kind && item) ? "GET, PUT, DELETE" : "GET";
     return void problem(
       req,

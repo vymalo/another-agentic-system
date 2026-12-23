@@ -47,6 +47,12 @@ describe("what a form says", () => {
     expect(say(address, { value: "https://u:pw@a.example/v1" })).not.toContain("pw");
   });
 
+  it("never says an image address that could hold a credential", () => {
+    const image = sharedKind("environments")?.edit?.fields.find((f) => f.key === "image");
+    expect(say(image, { ref: "bot:pw@registry.example/a:1" })).toBe("(hidden)");
+    expect(say(image, { ref: `r.example/a@sha256:${"a".repeat(64)}` })).toContain("@sha256:");
+  });
+
   it("leaves the blank lines of a changed list out, and an unchanged one as it was", () => {
     expect(toSend(fields, { models: [] }, { models: ["a", "", " b "] })).toEqual({
       models: ["a", "b"],

@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { Form } from "../lib/kinds";
 import { type Header, headersOf, isScheme, pickOf, withMember } from "./form";
 import { NO_PICK_LINE, SecretPicker } from "./secret-picker";
 
@@ -12,12 +11,6 @@ export const HIDDEN_PREFIX_LINE = "A prefix that is not shown. It is kept unless
 export const BAD_HEADER_LINE = "A header name has no spaces or colons, and is named once.";
 const SCHEMES = ["Bearer ", "Basic ", "Token "];
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
-
-/** The header of `form` an API message is about, if it is one that has a row. */
-export const aboutHeader = (form: Form, message: string): string | undefined =>
-  headersOf(form.headers)
-    .map(([name]) => name)
-    .find((name) => message.startsWith(`headers[${name}]`));
 
 const rowMessage = (message: string) => message.slice(message.indexOf(": ") + 2);
 

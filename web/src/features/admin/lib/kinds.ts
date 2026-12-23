@@ -23,7 +23,7 @@ export type SharedKind = {
   /** The whole of what the form says. */
   fields: (form: Form) => Field[];
   /** How it is changed. A kind without it is read only. */
-  edit?: { permission: string; fields: readonly EditField[]; empty: Form };
+  edit?: { permission: string; fields: readonly EditField[]; empty: Form; intro?: string };
 };
 
 export type Form = Record<string, unknown>;
@@ -32,13 +32,37 @@ export type Form = Record<string, unknown>;
  * One member of a form that the edit page draws. The others are sent back as they were read.
  * `address`: `{value}` or `{secret: {secret, key}}`. `secret`: `{secret, key}`, or absent. `url`: a string.
  * `lines`: a list of strings, or with `wrap` the object `{[wrap]: list}`, absent when the list is empty.
- * `flag`: a boolean. `headers`: by header name, `{prefix?, secret: {secret, key}}`.
+ * `flag`: a boolean. `headers`: by header name, `{prefix?, secret: {secret, key}}`. `number`, `select`: what
+ * they say. `image`: a reference. `group`: an object of `items`; `list`: an array of objects of `items`, each item's
+ * `key` a dotted path. `wrap` (text, image, flag, lines): the value is that member of an object.
  */
+export type FieldType =
+  | "text"
+  | "number"
+  | "select"
+  | "lines"
+  | "address"
+  | "secret"
+  | "url"
+  | "image"
+  | "flag"
+  | "headers"
+  | "group"
+  | "list";
+
 export type EditField = {
   key: string;
   label: string;
-  type: "text" | "lines" | "address" | "secret" | "url" | "flag" | "headers";
+  type: FieldType;
   wrap?: string;
+  items?: readonly EditField[];
+  /** A `select`'s values and their words. */
+  options?: readonly (readonly [string, string])[];
+  /** A `list`: what one row is called, and a new one. */
+  row?: string;
+  blank?: Form;
+  /** A `flag`: what being off weakens, said beside it. */
+  offNote?: string;
   required?: boolean;
   hint?: string;
 };
@@ -66,6 +90,18 @@ export function safeUrl(value: unknown): string | undefined {
     return /[@?#]/.test(raw) ? "(hidden)" : raw;
   }
 }
+
+/**
+ * An image reference, drawn only when it is one: a repository, an optional tag and digest. Anything else (a user
+ * name in front of an `@`, a query) could hold a credential and is not drawn.
+ */
+export const isImageRef = (v: unknown): boolean =>
+  typeof v === "string" && /^[A-Za-z0-9._\-/:]*(@sha256:[0-9a-f]{64})?$/.test(v);
+
+export const safeImage = (v: unknown): string | undefined => {
+  const raw = text(v);
+  return raw === undefined || isImageRef(raw) ? raw : "(hidden)";
+};
 
 /** A secret as the API names it. */
 const secretName = (v: unknown): string | undefined => {
@@ -195,10 +231,73 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Environments",
     one: "environment",
     usedByAgents: true,
-    summary: (form) => set([field("Image", text(record(form.image).ref))]),
+    edit: {
+      permission: "platform:environments.write",
+      empty: { name: "", volumes: [] },
+      fields: [
+        { key: "image", label: "Image", type: "image", wrap: "ref", hint: "None: the operator's." },
+        {
+          key: "resources",
+          label: "Resources",
+          type: "group",
+          items: [
+            { key: "requests.cpu", label: "CPU request", type: "text" },
+            { key: "requests.memory", label: "Memory request", type: "text" },
+            { key: "limits.cpu", label: "CPU limit", type: "text" },
+            { key: "limits.memory", label: "Memory limit", type: "text" },
+          ],
+        },
+        { key: "cache", label: "Cache claim", type: "text", wrap: "existingClaim" },
+        {
+          key: "volumes",
+          label: "Volumes",
+          type: "list",
+          row: "volume",
+          blank: {
+            name: "",
+            scope: "agent",
+            mountPath: "",
+            source: { persistent: { size: "" } },
+          },
+          items: [
+            { key: "name", label: "Name", type: "text", required: true },
+            {
+              key: "scope",
+              label: "Shared by",
+              type: "select",
+              required: true,
+              options: [["agent", "The runs of one agent"]],
+            },
+            { key: "mountPath", label: "Mount path", type: "text", required: true },
+            { key: "source.persistent.size", label: "Size", type: "text", required: true },
+            { key: "source.persistent.storageClass", label: "Storage class", type: "text" },
+            { key: "source.persistent.perReplica", label: "One claim per replica", type: "flag" },
+          ],
+        },
+        {
+          key: "audienceTokens",
+          label: "Audience tokens",
+          type: "list",
+          row: "token",
+          blank: { name: "", audience: "", expirationSeconds: 3600, mountPath: "" },
+          items: [
+            { key: "name", label: "Name", type: "text", required: true },
+            { key: "audience", label: "Audience", type: "text", required: true },
+            { key: "expirationSeconds", label: "Lifetime (s)", type: "number", required: true },
+            { key: "mountPath", label: "Mount path", type: "text", required: true },
+          ],
+        },
+        {
+          key: "terminationGracePeriodSeconds",
+          label: "Termination grace (s)",
+          type: "number",
+        },
+      ],
+    },
+    summary: (form) => set([field("Image", safeImage(record(form.image).ref))]),
     fields: (form) =>
       set([
-        field("Image", text(record(form.image).ref)),
+        field("Image", safeImage(record(form.image).ref)),
         list(
           "Resources",
           entries(form.resources).map(([name, amounts]) => `${name}: ${quantities(amounts)}`),
@@ -228,6 +327,35 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Security profiles",
     one: "security profile",
     usedByAgents: true,
+    edit: {
+      permission: "platform:securityprofiles.write",
+      empty: { name: "", title: "" },
+      // the operator's fixed hardening, in words: the form cannot loosen it, so it has no control for it
+      intro:
+        "Every agent runs as a non-root user, never privileged, with all capabilities dropped, without the host's network, processes or files. A profile cannot loosen this. What an agent may reach is not limited by its network policy.",
+      fields: [
+        { key: "title", label: "Title", type: "text", required: true },
+        { key: "runAsUser", label: "Runs as user", type: "number", hint: "None: 10001." },
+        { key: "runAsGroup", label: "Runs as group", type: "number", hint: "None: 10001." },
+        { key: "fsGroup", label: "File system group", type: "number", hint: "None: 10001." },
+        {
+          key: "fsGroupChangePolicy",
+          label: "File system group change",
+          type: "select",
+          options: [
+            ["OnRootMismatch", "Only when the top folder does not match"],
+            ["Always", "Always"],
+          ],
+        },
+        {
+          key: "images",
+          label: "Images need a digest",
+          type: "flag",
+          wrap: "requireDigest",
+          offNote: "Off: agents may run an image that is not pinned to a @sha256 digest.",
+        },
+      ],
+    },
     summary: (form) => set([field("Runs as user", text(form.runAsUser))]),
     fields: (form) =>
       set([

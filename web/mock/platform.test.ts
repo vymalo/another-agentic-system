@@ -135,7 +135,7 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       check(`/v1/${kind}`, 401, "application/cbor", signedOut.body);
       const write = await fetch(`${origin}/v1/${kind}/x`, { method: "POST" });
       expect([write.status, write.headers.get("Allow")]).toEqual([405, "GET, PUT, DELETE"]);
-      if (!["models", "tool-servers", "policies"].includes(kind)) {
+      if (["tool-universes", "routes"].includes(kind)) {
         const put = await fetch(`${origin}/v1/${kind}/x`, { method: "PUT" });
         expect(put.status).toBe(405);
       }
@@ -219,6 +219,8 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
   it.each([
     ["tool-servers", "platform:toolproviders.write", { url: "https://a.example/mcp" }],
     ["policies", "platform:policies.write", { audience: ["developers"] }],
+    ["security-profiles", "platform:securityprofiles.write", { runAsUser: 1000 }],
+    ["environments", "platform:environments.write", { volumes: [] }],
   ])("writes and deletes %s as the document says", async (kind, permission, rest) => {
     await set(kind, { permissions: ["platform:agents.read", permission] });
     const call = async (method: string, headers: Record<string, string>, form?: object) => {
@@ -238,11 +240,13 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       }
       return { status: res.status, etag: res.headers.get("ETag") ?? "" };
     };
-    const form = { name: "made", title: "Made", ...rest };
+    const titled = kind !== "environments";
+    const form = { name: "made", ...(titled ? { title: "Made" } : {}), ...rest };
     const made = await call("PUT", { "If-None-Match": "*" }, form);
     expect(made.status).toBe(201);
     const match = { "If-Match": made.etag };
-    expect((await call("PUT", match, { ...form, title: "" })).status).toBe(422);
+    const bad = titled ? { title: "" } : { image: { ref: "a b" } };
+    expect((await call("PUT", match, { ...form, ...bad })).status).toBe(422);
     expect((await call("PUT", match, { ...form, extra: 1 })).status).toBe(400);
     const saved = await call("PUT", match, form);
     expect(saved.status).toBe(200);

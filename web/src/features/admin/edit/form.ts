@@ -1,6 +1,6 @@
 import { PlatformError } from "@/lib/platform/client";
 import type { FieldError } from "@/lib/platform/types";
-import { type EditField, type Form, safeUrl } from "../lib/kinds";
+import { type EditField, type Form, safeImage, safeUrl } from "../lib/kinds";
 
 /* What the edit screens do with a form, without React: compare, merge after a conflict, say and place errors. */
 
@@ -20,6 +20,68 @@ export function withMember(form: Form, key: string, value: unknown): Form {
   if (value === undefined) delete next[key];
   else next[key] = value;
   return next;
+}
+
+/** The value at a dotted path. */
+export const getAt = (value: unknown, path: string): unknown =>
+  path.split(".").reduce<unknown>((v, key) => (v as Form | null | undefined)?.[key], value);
+
+/** `object` with the value at `path` set; `undefined` takes it out, and the objects that leaves empty. */
+export function setAt(object: unknown, path: string, value: unknown): Form | undefined {
+  const [key = "", ...rest] = path.split(".");
+  const own = (object ?? {}) as Form;
+  const next = rest.length ? setAt(own[key], rest.join("."), value) : value;
+  const result = withMember(own, key, next);
+  return next === undefined && Object.keys(result).length === 0 ? undefined : result;
+}
+
+/** What a field's control holds: the member, or what `wrap` names in it. */
+export const heldBy = (field: EditField, member: unknown): unknown =>
+  field.wrap ? getAt(member, field.wrap) : member;
+
+/** The member once the control holds `value`: the other members of a wrapping object stay. */
+export const memberOf = (field: EditField, member: unknown, value: unknown): unknown =>
+  field.wrap ? setAt(member, field.wrap, value) : value;
+
+/** What the messages of a `group`, `list` or `headers` field are claimed by: the rows and items that draw them. */
+export function claims(field: EditField, value: unknown): string[] {
+  const { key, items = [] } = field;
+  if (field.type === "group") return items.map((i) => `${key}.${i.key}: `);
+  if (field.type === "headers") return headersOf(value).map(([name]) => `${key}[${name}]`);
+  if (field.type !== "list") return [];
+  return rowsOf(value).flatMap((row) => [
+    `${key}[${row.name}]: `,
+    ...items.map((i) => `${key}[${row.name}].${i.key}: `),
+  ]);
+}
+
+export const rowsOf = (value: unknown): Form[] => (Array.isArray(value) ? value : []);
+
+/** The members inside `value` that no item draws, as paths. */
+function beside(value: unknown, drawn: readonly string[], at: string): string[] {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
+  return Object.entries(value).flatMap(([key, child]) => {
+    const path = at ? `${at}.${key}` : key;
+    if (drawn.includes(path)) return [];
+    if (drawn.some((d) => d.startsWith(`${path}.`))) return beside(child, drawn, path);
+    return [path];
+  });
+}
+
+/** The names of what the page draws no control for, at any depth it draws into. */
+export function undrawn(fields: readonly EditField[], form: Form): string[] {
+  const names = Object.keys(form).filter((k) => k !== "name" && !fields.some((f) => f.key === k));
+  for (const field of fields) {
+    const value = form[field.key];
+    const drawn = field.items?.map((i) => i.key) ?? (field.wrap ? [field.wrap] : []);
+    if (drawn.length === 0) continue;
+    if (field.type === "list") {
+      for (const row of rowsOf(value)) {
+        names.push(...beside(row, drawn, "").map((p) => `${field.key}[${row.name}].${p}`));
+      }
+    } else names.push(...beside(value, drawn, "").map((p) => `${field.key}.${p}`));
+  }
+  return names;
 }
 
 /** The list a `lines` field draws. */
@@ -117,9 +179,27 @@ const headerWords = ([name, { prefix, secret }]: [string, Header]) => {
   return `${name}: ${how}${secretWords(secret)}`;
 };
 
+const itemWords = (field: EditField, value: unknown) =>
+  (field.items ?? [])
+    .filter((item) => item.key !== "name" && getAt(value, item.key) !== undefined)
+    .map(
+      (item) =>
+        `${item.label} ${say(item.type === "select" ? undefined : item, getAt(value, item.key))}`,
+    )
+    .join(", ");
+
 /** One member as words, for the conflict screen. Nothing that could be a credential is said. */
-export function say(field: EditField | undefined, value: unknown): string {
+export function say(field: EditField | undefined, member: unknown): string {
+  const value = field && field.type !== "lines" ? heldBy(field, member) : member;
+  if (field?.type === "flag") return value ? "Yes" : "No";
   if (value === undefined || value === null || value === "") return "Nothing";
+  if (field?.type === "image") return safeImage(value) ?? "Nothing";
+  if (field?.type === "number") return String(value);
+  if (field?.type === "group") return itemWords(field, value) || "Nothing";
+  if (field?.type === "list") {
+    const rows = rowsOf(value).map((row) => `${row.name} (${itemWords(field, row)})`);
+    return rows.join("; ") || "Nothing";
+  }
   if (field?.type === "secret") return secretWords(value);
   if (field?.type === "url") return safeUrl(value) ?? "Nothing";
   if (field?.type === "address") {
@@ -128,7 +208,6 @@ export function say(field: EditField | undefined, value: unknown): string {
   }
   if (field?.type === "lines") return linesOf(field, value).join(", ") || "Nothing";
   if (field?.type === "headers") return headersOf(value).map(headerWords).join("; ") || "Nothing";
-  if (field?.type === "flag") return value ? "Yes" : "No";
   return typeof value === "string" ? value : "Changed";
 }
 
