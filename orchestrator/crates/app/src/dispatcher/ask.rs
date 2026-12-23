@@ -497,6 +497,29 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => return Err(e.into()),
         };
+        // the job's sandbox caps hold the agents it starts (sys#1077); a task already sent is only followed
+        if row.task_id.is_none()
+            && let Some(caps) = self.app.job_sandbox_caps(&thread.job)
+        {
+            match self.app.check_sandbox_of(&caps, &endpoint).await {
+                Ok(()) => {}
+                Err(e @ crate::AppError::LimitReached { .. }) => {
+                    let reason = format!("agent '{agent}' was not asked: {e}");
+                    return self
+                        .ask_failed(&row, job, ask, reason, "sandbox limit".to_owned())
+                        .await;
+                }
+                Err(e) if row.counted_attempts() < self.cfg.max_attempts => {
+                    let after = self.backoff(row.counted_attempts());
+                    return self.retry(&row, after, report(&e)).await;
+                }
+                Err(e) => {
+                    let reason =
+                        format!("agent '{agent}' was not asked: its card could not be read");
+                    return self.ask_failed(&row, job, ask, reason, report(&e)).await;
+                }
+            }
+        }
         let a = Asking {
             context: send_context(
                 row.thread_id,

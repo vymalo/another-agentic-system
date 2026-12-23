@@ -11,7 +11,7 @@
 ## Limits
 
 - `limits.rs`: `LimitRule { resource, window, max, applies_to, on_exceed }` and `LimitTable`. `LimitTable::effective` picks the most specific rule: person over group over role over default. An assigned profile counts at the person's level. An administrator is exempt unless a rule names them.
-- `meter.rs`: the `Meter` trait with `RunsMeter`, `MessagesMeter`, `TokensMeter`, `ThreadsMeter`, `FileStorageMeter`, and `Usage`. Not built: sandbox CPU and memory meters.
+- `meter.rs`: the `Meter` trait with `RunsMeter`, `MessagesMeter`, `TokensMeter`, `ThreadsMeter`, `FileStorageMeter`, and `Usage`. The sandbox resources have no meter: their cap is checked against what the agent declares (`orch_core::sandbox_fits`).
 - `profiles.rs`: `ProfileAssignments` keeps the profile an operator gave a person; `MemoryProfileAssignments`.
 - Testkits: `profiles_conformance!`, `meters_conformance!` (run in memory by `tests/profiles_conformance.rs`, `tests/meters_conformance.rs`).
 
