@@ -51,18 +51,18 @@
   wire: a2a
   tokenEnv: BROWSER_A2A_TOKEN
   # Opens public web pages with obscura, its sidecar (dev/agents/browser/agent, ADR 0057): a person mentions @browser to the chat, whose
-  # model asks it with `ask_agent` (dev/browser-e2e.sh). Offline it reads `browser-site`, on a scripted model (`mock-browse`). No gate.
+  # model asks it with `ask_agent` (cargo xtask dev e2e browser). Offline it reads `browser-site`, on a scripted model (`mock-browse`). No gate.
 - id: coder-share
   name: Adam (hands over files)
   cardUrl: http://coder:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: CODER_A2A_TOKEN
-  # The same agent as `adam`, with NO gate, for dev/artifact-e2e.sh (ADR 0032): a task that asks for a result, not for a change to a
+  # The same agent as `adam`, with NO gate, for cargo xtask dev e2e artifact (ADR 0032): a task that asks for a result, not for a change to a
   # repository, ends when the coder says so: it makes the files in a scratch project, shares them (`share_file`) and answers. Under
   # the gate of `adam` that job used to be sent back for "no checks reported" and "no pushed commit", because nothing was pushed
   # and nothing is waiting for CI; since the status note of 2026-10-04 (ADR 0018: only pushed work is verified) it would be an
   # answer and end done, so the entry no longer exists for the gate's sake. It stays as it is so that the scenario is unchanged;
-  # running dev/artifact-e2e.sh on `coder` itself is the follow-up that proves the rule on the coder. The keyword `[mock:share]` selects the script (dev/wiremock/coder-share).
+  # running cargo xtask dev e2e artifact on `coder` itself is the follow-up that proves the rule on the coder. The keyword `[mock:share]` selects the script (dev/wiremock/coder-share).
 - id: mock-coder
   name: Mock coder
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json

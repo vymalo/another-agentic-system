@@ -11,13 +11,13 @@
 # (the header of a script, or of tools/xtask/src/dev/e2e/<scenario>.rs, says exactly what it asserts):
 #
 #   greeting          "hi" gets a greeting that says the coder's name, not a task    xtask: e2e greeting
-#   agents            three agents (coder, chat, researcher); each answers in its     agents-e2e.sh
+#   agents            three agents (coder, chat, researcher); each answers in its     xtask: e2e agents
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once and waits for its report, and
 #                     once as a kept-open child session, with subagent_start, on the real adam
 #   questions         the coder asks three questions as one set, a broken answer is   xtask: e2e questions
 #                     refused with its code, a good one reaches it as data
-#   cards             the researcher searches and answers with one surface of cards    cards-e2e.sh
+#   cards             the researcher searches and answers with one surface of cards    xtask: e2e cards
 #                     and a graph under the web's catalog; an older screen keeps the
 #                     thread's catalog; a screen without Cards gets words only
 #   tools             a web search is attached to a chat (the run that creates the   tools-e2e.sh
@@ -51,7 +51,7 @@
 #                     the AG-UI stream has SUBAGENT_STARTED sub-ask-1..3 under the chat
 #                     agent's run (the asked agents are mocks: no child steps, see the
 #                     script's header)
-#   browser           the browser agent (ADR 0057): a person mentions @browser to the     browser-e2e.sh
+#   browser           the browser agent (ADR 0057): a person mentions @browser to the     xtask: e2e browser
 #                     chat, whose model asks it with `ask_agent`; the browser (adam-agent
 #                     beside obscura) resets, opens dev/browser-site, reads it and takes a
 #                     screenshot; its answer and the chat's hold words only that page has,
@@ -307,7 +307,7 @@
 #                     after yes; each question is a form from the web's catalog, one
 #                     action answers it; the gate, the CI card and the pull request
 #                     are those of the repository the work reached
-#   artifact          the coder makes three files (an SVG with a script in it, a PNG, a   artifact-e2e.sh
+#   artifact          the coder makes three files (an SVG with a script in it, a PNG, a   xtask: e2e artifact
 #                     JSON report) and shares them with `share_file`; the orchestrator
 #                     keeps them in its artifact store and the log holds only the
 #                     references (`vymalo.artifact`, href and sha256); the surface that
@@ -320,7 +320,7 @@
 #   verifier          the verifier finds fault -> rework -> the verifier passes      xtask: e2e verifier
 #   mcp               an MCP client starts a job and follows it, with progress       mcp-e2e.sh
 #   ci                a signed CI report sends the agent back, then ends the job     xtask: e2e ci
-#   folder            the coder restarted on a copy of its agent folder with another  agent-folder-e2e.sh
+#   folder            the coder restarted on a copy of its agent folder with another  xtask: e2e folder
 #                     name says that name, then on its own folder says its own again
 #
 # `ci` passes once per database (a commit belongs to the first job that pushed it): on a second run it is
@@ -334,7 +334,7 @@
 # own file again (also when it fails or is interrupted); it needs `docker compose` too and is SKIPPED without it. A stack it was killed on, at `public`, is
 # put back with `docker compose --profile app up -d --no-build --no-deps orchestrator`.
 # The split roles (dev/split-e2e.sh) need another shape of the stack and are not part of this list; neither
-# is dev/browser-auth-e2e.sh (the web's own sign-in, ADR 0054), which needs the stack WITH -f dev/compose.browser-auth.yaml (dev/README.md, "Tokens in the browser"),
+# is cargo xtask dev e2e browser-auth (the web's own sign-in, ADR 0054), which needs the stack WITH -f dev/compose.browser-auth.yaml (dev/README.md, "Tokens in the browser"),
 # nor dev/chat-browser-e2e.sh (the chat's browser sub-agent, ADR 0057), which needs the stack WITH -f dev/compose.chat-browser.yaml (dev/README.md, "The browser agent").
 # Nor is dev/kagent-e2e.sh: it needs a kind cluster with kagent and Agent Substrate (cargo xtask cluster kagent-up) and the stack WITH -f dev/compose.kagent.yaml
 # (dev/README.md, "kagent"; CI runs it in .github/workflows/kagent-e2e.yml).
@@ -621,14 +621,14 @@ xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
 for s in "$@"; do
   case $s in
     greeting) run greeting xtask_e2e greeting ;;
-    agents) run agents sh "$here/agents-e2e.sh" ;;
+    agents) run agents xtask_e2e agents ;;
     questions) run questions xtask_e2e questions ;;
-    cards) run cards sh "$here/cards-e2e.sh" ;;
+    cards) run cards xtask_e2e cards ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
     steer) run steer xtask_e2e steer ;;
     reasoning) run reasoning xtask_e2e reasoning ;;
     mentions) run mentions sh "$here/mentions-e2e.sh" ;;
-    browser) run browser sh "$here/browser-e2e.sh" ;;
+    browser) run browser xtask_e2e browser ;;
     usage) run usage xtask_e2e usage ;;
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
     tier) run tier xtask_e2e tier ;;
@@ -663,12 +663,12 @@ for s in "$@"; do
     windows) run windows sh "$here/windows-e2e.sh" ;;
     coder) run coder sh "$here/coder-e2e.sh" ;;
     workspace) run workspace sh "$here/workspace-e2e.sh" ;;
-    artifact) run artifact sh "$here/artifact-e2e.sh" ;;
+    artifact) run artifact xtask_e2e artifact ;;
     verify) run verify xtask_e2e verify ;;
     verifier) run verifier xtask_e2e verifier ;;
     mcp) run mcp sh "$here/mcp-e2e.sh" ;;
     ci) run ci xtask_e2e ci ;;
-    folder) run folder sh "$here/agent-folder-e2e.sh" ;;
+    folder) run folder xtask_e2e folder ;;
   esac
 done
 

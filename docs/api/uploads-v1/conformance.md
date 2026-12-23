@@ -10,7 +10,7 @@ A build is tested for (the fake agent plays the agent; the adam-rs pull request 
 - an artifact with a wrong or expired `uploadId` is not committed.
 - an object not as declared, over a limit or late is not committed. It is deleted, unless the thread already keeps a file with that hash.
 - the log, export and every frame hold no URL, signature or `uploadId` (the URL is a secret for minutes).
-- `dev/artifact-e2e.sh` passes unchanged for `raw`.
+- `cargo xtask dev e2e artifact` passes unchanged for `raw`.
 
 Tested in:
 

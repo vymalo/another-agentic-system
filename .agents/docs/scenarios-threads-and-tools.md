@@ -30,10 +30,10 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
 
 ## The coder
 
-- `agent-folder-e2e.sh` — the coder restarted on an edited copy of its folder
+- `cargo xtask dev e2e folder` — the coder restarted on an edited copy of its folder
 - `coder-e2e.sh` — chat to pull request, the coder's work as a tree of steps with each tool step's input and output, and its answer shown live, GitHub read over MCP, the credential a token or, with `GITHUB_AUTH=app`, a GitHub App
 - `workspace-e2e.sh` — the coder needs no repository: a repository it creates, or a second one it adds, only after the person answers a form with yes
-- `artifact-e2e.sh` — the coder, listed as `coder-share` with no gate, makes an SVG, a PNG and a JSON file and shares them with `share_file`; the log keeps only references, a surface places two as `Image`s after the files, and the API serves the bytes to the owner, the SVG sanitized, and 404s another user; its script `[mock:share]` is ours in `dev/wiremock/coder-share/`, mounted beside the vendored mappings
+- `cargo xtask dev e2e artifact` — the coder, listed as `coder-share` with no gate, makes an SVG, a PNG and a JSON file and shares them with `share_file`; the log keeps only references, a surface places two as `Image`s after the files, and the API serves the bytes to the owner, the SVG sanitized, and 404s another user; its script `[mock:share]` is ours in `dev/wiremock/coder-share/`, mounted beside the vendored mappings
 - `cargo xtask ci upload-e2e` — a large file goes by reference. It needs `dev/compose.upload.yaml` and `COMPOSE_PROFILES=app,s3`, with the bucket made first by `run --rm rustfs-bucket`. The orchestrator keeps files in RustFS with `artifacts.upload` on. The coder as `coder-share`, script `[mock:upload]` (`dev/wiremock/coder-upload/`, ours), makes an 11 MiB file and shares it.
   - The model reads "Shared big.bin (application/octet-stream) by upload". RustFS holds `threads/<thread>/<sha256>` with the file's size and type.
   - The thread has one file artifact, in the frames and the log, and it is a reference. Frames, log and export hold no bucket URL, signature or `uploadId`.

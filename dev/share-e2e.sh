@@ -10,7 +10,7 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The thread is one of `researcher` ("Who won the football world cup in 2014?", dev/agents-e2e.sh): it ends `done` with a tool step, `Web
+# The thread is one of `researcher` ("Who won the football world cup in 2014?", cargo xtask dev e2e agents): it ends `done` with a tool step, `Web
 # search`, that has an input (the query) and an output (the mock's links), which is what a public reader must not be given. The script
 # speaks AG-UI to start the run, as the web does (docs/api/agui.md), and the resource API for the rest (orchestrator/schema/chat.cstack):
 # `shareThread`, `rotateThreadShare`, `unshareThread`, `getThread`, `exportThread`, `forkThread`, `getSharedThread`,

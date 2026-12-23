@@ -1,4 +1,4 @@
-// The browser web's sign-in and DPoP, played by a script (dev/browser-auth-e2e.sh; ADR 0054). It does what the web does with `oauth4webapi`, with
+// The browser web's sign-in and DPoP, played by a script (cargo xtask dev e2e browser-auth; ADR 0054). It does what the web does with `oauth4webapi`, with
 // node's own WebCrypto and fetch and no dependencies: ask the orchestrator which issuer to sign in at, authorize with PKCE at the mock issuer's
 // public client, redeem the code with a DPoP proof, call the API through the edge with `Authorization: DPoP`, refresh (a refresh token is good
 // once), revoke. Every request through the edge is sent to EDGE_URL, and every proof says PUBLIC_ORIGIN (the origin the orchestrator's

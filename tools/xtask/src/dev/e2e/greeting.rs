@@ -29,7 +29,7 @@
 //!   `In one sentence:` line of the folder, and matched every request.
 //!
 //! `cargo xtask dev e2e greeting` needs the `app` profile (`docker compose --profile app up -d --build
-//! --wait`); `dev/agent-folder-e2e.sh` runs it a second time with `AGENT_DIR` on a copy of the folder
+//! --wait`); `cargo xtask dev e2e folder` runs it a second time with `AGENT_DIR` on a copy of the folder
 //! that has another name. Variables (defaults match compose.yaml on one machine): `BASE_URL`,
 //! `EDGE_PORT` (8080), `AUTH_EMAIL` (dev@example.com), `MOCK_OPENAI_URL`, `MOCK_OPENAI_PORT` (8091),
 //! `CODER_URL`, `CODER_PORT` (8090), `AGENT_DIR` (dev/coder/agent), `TIMEOUT` (120 seconds), `RPC_TIMEOUT`
@@ -83,7 +83,7 @@ impl Config {
 
 /// `display_name: <name>` under `vars` in the frontmatter, and the line `In one sentence:
 /// <summary>.` that opens the body; the mock ends the summary at its first period.
-fn persona(instructions: &str) -> (String, String) {
+pub(super) fn persona(instructions: &str) -> (String, String) {
     let name = instructions
         .lines()
         .find_map(|l| l.trim_start().strip_prefix("display_name:"))

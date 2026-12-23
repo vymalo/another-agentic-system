@@ -109,6 +109,8 @@ impl Reply {
 pub struct Rpc {
     base: String,
     auth: String,
+    /// Where the procedures are: `/rpc`, or `/public/rpc`.
+    prefix: &'static str,
     /// `--max-time` of a call that does not say its own (`RPC_TIMEOUT`).
     timeout: u64,
 }
@@ -118,7 +120,16 @@ impl Rpc {
         Ok(Self {
             base: base.strip_suffix('/').unwrap_or(base).to_string(),
             auth,
+            prefix: "/rpc",
             timeout: env.seconds("RPC_TIMEOUT", 60)?,
+        })
+    }
+
+    /// The procedures of public.cstack, called with no identity (`rpc_public`).
+    pub fn public(env: &Env, base: &str) -> Result<Self> {
+        Ok(Self {
+            prefix: "/public/rpc",
+            ..Self::new(env, base, String::new())?
         })
     }
 
@@ -132,7 +143,10 @@ impl Rpc {
             .args(["-sS", "--max-time", &seconds.to_string(), "-o"])
             .arg(dir.path().join("answer"))
             .args(["-w", "%{http_code}", "-X", "POST"])
-            .arg(format!("{}/rpc/procedure.{procedure}", self.base))
+            .arg(format!(
+                "{}{}/procedure.{procedure}",
+                self.base, self.prefix
+            ))
             .args(["-H", "content-type: application/json"])
             .args(["-H", "accept: application/json"])
             .args(["--data-binary", "@-"])
@@ -402,8 +416,8 @@ pub struct File {
     pub code: String,
     /// The bytes that came; empty when no file did.
     pub bytes: Vec<u8>,
-    /// The first item, without its `data`.
-    head: String,
+    /// The first item, without its `data`: the `head`, the `redirect` or the error.
+    pub head: String,
 }
 
 /// Each frame once: one whose `id` is already there is dropped, and so is the preamble of a reopen

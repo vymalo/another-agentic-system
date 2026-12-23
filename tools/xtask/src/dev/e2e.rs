@@ -6,11 +6,17 @@
 
 mod account;
 mod agent_schedules;
+mod agents;
+mod artifact;
+mod browser;
+mod browser_auth;
+mod cards;
 mod ci;
 mod commands;
 mod delete;
 mod description;
 mod docker;
+mod folder;
 mod fork;
 mod gate;
 mod greeting;
@@ -30,6 +36,7 @@ mod search;
 mod steer;
 mod sub;
 mod suggestions;
+mod talk;
 mod team;
 mod team_lead;
 #[cfg(test)]
@@ -117,6 +124,18 @@ pub enum Scenario {
     Rail,
     /// Deleting a thread, its files and its link (needs docker)
     Delete,
+    /// Three agents, each in its role; the chat's planner, once and as a kept-open session
+    Agents,
+    /// The coder makes three files, and who may read them
+    Artifact,
+    /// The researcher answers with cards and a graph
+    Cards,
+    /// The browser agent, asked by the chat and by the person (the bearer check needs docker compose)
+    Browser,
+    /// The web's own sign-in, DPoP (needs -f dev/compose.browser-auth.yaml and docker compose)
+    BrowserAuth,
+    /// The coder restarted on a copy of its folder with another name (needs docker compose)
+    Folder,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -404,6 +423,17 @@ fn empty_journal(sheet: &mut Sheet, base: &str) -> Result<bool> {
     Ok(status == "200")
 }
 
+/// Empties the call journal of the mock web search, as a check.
+fn empty_search_journal(sheet: &mut Sheet, search: &str) -> Result<()> {
+    let status = delete_status(&format!("{search}/__journal"))?;
+    sheet.check(
+        status == "200",
+        &format!("journal reset: {search}"),
+        &format!("journal reset: {search} answered HTTP {status}"),
+    );
+    Ok(())
+}
+
 /// Exit 2 when one of the agents a scenario needs is not listed.
 fn require_agents(rpc: &rpc::Rpc, needed: &[&str]) -> Result<()> {
     let agents = listed_agents(rpc)?;
@@ -499,10 +529,14 @@ fn fetch(url: &str) -> Result<String> {
 
 /// The HTTP status of emptying a WireMock's request journal; `000` when nothing answered.
 fn reset_journal(base: &str) -> Result<String> {
+    delete_status(&format!("{base}/__admin/requests"))
+}
+
+/// The HTTP status of a DELETE; `000` when nothing answered.
+fn delete_status(url: &str) -> Result<String> {
     let out = Command::new("curl")
         .args(["-s", "-o", "/dev/null", "-w", "%{http_code}"])
-        .args(["--max-time", "30", "-X", "DELETE"])
-        .arg(format!("{base}/__admin/requests"))
+        .args(["--max-time", "30", "-X", "DELETE", url])
         .output()
         .context("run curl")?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -551,9 +585,17 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Fork => fork::run(env, &mut Sheet::new()),
         Scenario::Rail => rail::run(env, &mut Sheet::new()),
         Scenario::Delete => delete::run(env, &root(), &mut Sheet::new()),
+        Scenario::Agents => agents::run(env, &root(), &mut Sheet::new()),
+        Scenario::Artifact => artifact::run(env, &root(), &mut Sheet::new()),
+        Scenario::Cards => cards::run(env, &root(), &mut Sheet::new()),
+        Scenario::Browser => browser::run(env, &mut Sheet::new()),
+        Scenario::BrowserAuth => browser_auth::run(env, &mut Sheet::new()),
+        Scenario::Folder => folder::run(env, &mut Sheet::new()),
     }
 }
 
+/// `dev e2e-folder-restore`: the same for the coder that `folder` moved.
+pub(super) use folder::restore as restore_folder;
 /// `dev e2e-sub-restore`: puts the stack back once the `sub` scenario that started it has ended.
 pub(super) use sub::restore as restore_sub;
 

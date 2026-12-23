@@ -33,7 +33,7 @@ A change that is needed in adam-rs belongs in vymalo/another-adam-rs: say so ins
 
 ## Verification
 
-`dev/coder-e2e.sh`, `dev/agent-folder-e2e.sh` and `cargo test -p orchestrator --features agent-local --locked` (from `orchestrator/`). The ADR note for a bump goes through `docs-writer`. Report what you ran and what you could not run.
+`dev/coder-e2e.sh`, `cargo xtask dev e2e folder` and `cargo test -p orchestrator --features agent-local --locked` (from `orchestrator/`). The ADR note for a bump goes through `docs-writer`. Report what you ran and what you could not run.
 
 ## Skills
 

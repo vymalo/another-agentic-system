@@ -1,4 +1,4 @@
-//! `[mock:browse]` (dev/browser-e2e.sh, ADR 0057): the chat asks the `browser` agent with
+//! `[mock:browse]` (cargo xtask dev e2e browser, ADR 0057): the chat asks the `browser` agent with
 //! `ask_agent` and names what the page says, taken from the result ("(not found)" when it did not
 //! come back). `mock-browse` is the browser agent's own model: it resets the browser, opens the
 //! page the message names, reads it, takes a screenshot on `[mock:shot]` and answers.

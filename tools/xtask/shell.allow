@@ -26,13 +26,7 @@ apps/tauri/scripts/verify-macos-release.sh
 deploy/chart/tests/backup-e2e/backup-e2e.sh
 deploy/chart/tests/pooler-e2e/pooler-e2e.sh
 deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh
-dev/agent-folder-e2e.sh
-dev/agents-e2e.sh
-dev/artifact-e2e.sh
 dev/auth-header.sh
-dev/browser-auth-e2e.sh
-dev/browser-e2e.sh
-dev/cards-e2e.sh
 dev/chat-browser-e2e.sh
 dev/child-sessions-e2e.sh
 dev/coder-e2e.sh

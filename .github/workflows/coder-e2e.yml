@@ -7,11 +7,11 @@ name: Coder E2E
 # orchestrator's GitHub webhook (the coder is gated on CI, ADR 0017). dev/coder-e2e.sh then creates a
 # thread through the AG-UI run route and checks the thread, the artifacts, the CI card, the mocks'
 # journals and the pushed branch. Two more agents run beside the coder from the SAME image (`adam-agent`, a folder
-# each: a chat and a researcher, on a scripted model and a mock web search), and dev/agents-e2e.sh asserts each
-# answers in its role. The coder also asks with a question set: cargo xtask dev e2e questions asserts the interrupt that carries it, a refused answer (422 with its code) and a good answer that reaches the coder as data. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
+# each: a chat and a researcher, on a scripted model and a mock web search), and cargo xtask dev e2e agents asserts each
+# answers in its role. The coder also asks with a question set: cargo xtask dev e2e questions asserts the interrupt that carries it, a refused answer (422 with its code) and a good answer that reaches the coder as data. The researcher answers with cards and a graph: cargo xtask dev e2e cards asserts one surface of a Text, three cards and a Mermaid
 # graph under the same catalog, an older screen leaving the thread's catalog alone, and words only for a screen without Cards.
 # A file over the coder's inline limit goes by reference (cargo xtask ci upload-e2e, ADR 0058: the stack with dev/compose.upload.yaml, RustFS as the store).
-# A file the coder makes reaches the person (dev/artifact-e2e.sh, ADR 0032): the coder (as `coder-share`, no gate) makes an SVG, a PNG and
+# A file the coder makes reaches the person (cargo xtask dev e2e artifact, ADR 0032): the coder (as `coder-share`, no gate) makes an SVG, a PNG and
 # a JSON report, shares them with `share_file`, and the orchestrator keeps them in the volume `orchestrator-artifacts`; the thread's log holds
 # the references, a surface places two as Images after the files, and the API serves the bytes to the owner (the SVG sanitized) and to nobody
 # else. It runs a second time on the split stack, where a worker keeps the file and the control plane serves it.
@@ -32,7 +32,7 @@ name: Coder E2E
 #              a model's reasoning before its answer (cargo xtask dev e2e reasoning: one reasoning span before the reply, one `agent_reasoning` in the log, never sent back to the model),
 #              the owner's football sentence mentioning three agents (dev/mentions-e2e.sh: the chat's scripted model asks `mock-researcher`, `mock-browser` and
 #              `mock-coder`, WireMock agents, one after the other with `ask_agent`; the log, each agent's request journal and the AG-UI subagents are asserted),
-#              the browser agent (dev/browser-e2e.sh, ADR 0057: a person mentions @browser to the chat; the browser, adam-agent beside obscura,
+#              the browser agent (cargo xtask dev e2e browser, ADR 0057: a person mentions @browser to the chat; the browser, adam-agent beside obscura,
 #              reads dev/browser-site and its answer holds words only that page has; asked directly, its screenshot is a file of the thread),
 #              token usage (cargo xtask dev e2e usage: `mock-usage`, a WireMock agent that lists usage/v1, reports its calls and keeps its totals on the
 #              task; the log, the AG-UI usage and the activation are asserted, and an agent that does not list it is asked for none),
@@ -64,7 +64,7 @@ name: Coder E2E
 #              hands over (kept, referenced, served, the SVG sanitized, another user's request a 404), and the coder
 #              restarted on a copy of its agent folder with another name), then run the coder and the workspaces again
 #              with the coder as a GitHub App (`-f dev/compose.github-app.yaml`; GITHUB_AUTH=app), then
-#              the web's own sign-in (the stack with `-f dev/compose.browser-auth.yaml` and dev/browser-auth-e2e.sh: a public client of the mock
+#              the web's own sign-in (the stack with `-f dev/compose.browser-auth.yaml` and cargo xtask dev e2e browser-auth: a public client of the mock
 #              issuer, PKCE, DPoP-bound tokens through the edge to the real orchestrator, a refresh token used once, revocation), then
 #              a person's own agent (the stack with `-f dev/compose.provisioner.yaml` and dev/provisioner-e2e.sh: a first message to the coder makes the person's agent on a
 #              platform stand-in and waits until it is ready, a suspended one is resumed, an agent that is never ready ends the run at the configured bound with a 503), then
@@ -197,7 +197,7 @@ jobs:
       - name: Every scenario of the local stack (dev/e2e-all.sh)
         # The command the README gives an owner, so it is what CI runs: "hi" gets the coder's greeting, the chat and the
         # researcher answer in their role (the researcher searches the mock web search and cites a result), the coder's thread tools, plain http to the orchestrator, are offered to its model, the researcher
-        # searches the mock web search and answers with one surface of a Text, three cards and a Mermaid graph (dev/cards-e2e.sh; a screen
+        # searches the mock web search and answers with one surface of a Text, three cards and a Mermaid graph (cargo xtask dev e2e cards; a screen
         # without Cards gets words only), a web search attached to a conversation (dev/tools-e2e.sh: GET /api/tool-servers lists `websearch`
         # with its icon; a chat created with `vymalo.tools` calls the relayed tool `websearch__web_search` of the thread's endpoint on the scripted
         # model, answers from its result and ends done; the export has `tools_attached` and exactly one tool step, running then completed, with the
@@ -231,13 +231,13 @@ jobs:
         # (`mock-coder-verified`), an MCP client following a job with progress, and a signed CI report that sends an
         # agent back and then ends the job (`mock-coder-ci`, `cargo xtask dev ci-webhook` through the edge's /webhooks/*), and, last, the
         # coder restarted by `docker compose up -d --no-build coder` on a copy of dev/coder/agent that gives it another name
-        # (dev/agent-folder-e2e.sh: a folder change needs a restart, no rebuild), then put back on its own folder. Before that, the coder's
+        # (cargo xtask dev e2e folder: a folder change needs a restart, no rebuild), then put back on its own folder. Before that, the coder's
         # workspaces (dev/workspace-e2e.sh): a task that names no repository is built in a scratch project and the coder asks where to put it;
         # a repository it creates (POST /orgs/scratch/repos on mock-github, then an empty repository on git-server) only after the person
         # answers yes to a form, and none after no; a second repository (local/library) joins the workspace only after a yes, and
         # git-server's log shows it was never asked for after a no; the gate, the CI card (mock-ci found the new repository) and the pull
         # request are those of the repository the work reached. The coder's read of GitHub over MCP is asserted by dev/coder-e2e.sh.
-        # The files a person is handed (dev/artifact-e2e.sh): the coder makes an SVG (with a script and handlers in it), a PNG and a JSON report
+        # The files a person is handed (cargo xtask dev e2e artifact): the coder makes an SVG (with a script and handlers in it), a PNG and a JSON report
         # in a scratch project and shares them; each is kept by its hash and the log holds only the reference; the surface that places two as
         # Images comes after the files; GET on the reference returns the bytes with the right type, nosniff and the sandboxing CSP (the SVG
         # sanitized inline, the original as a download), and another user, another thread and a wrong hash get a 404.
@@ -247,7 +247,7 @@ jobs:
         # context `<thread>-ask-<agent>` and none of the conversation, the final message names the three answers, and the AG-UI stream (the run's and the
         # replay) has SUBAGENT_STARTED `sub-ask-1..3` under the chat agent's invocation. The asked agents are mocks, so no child step under an `ask-<n>` is
         # asserted here (the header of the script says why; the Rust tests assert it).
-        # The browser agent (dev/browser-e2e.sh, ADR 0057): the person mentions @browser to the chat (`[mock:browse]`), whose model asks `browser` with
+        # The browser agent (cargo xtask dev e2e browser, ADR 0057): the person mentions @browser to the chat (`[mock:browse]`), whose model asks `browser` with
         # `ask_agent`; the browser is a real adam-agent with obscura (pulled by `up`) on a scripted model (`mock-browse`): it resets, opens
         # dev/browser-site, reads it as Markdown and takes a screenshot, and its answer, the ask's and the chat's hold the page's own words.
         # Asked directly, the browser's screenshot (shared by obscura's `files: true`) is a file of the thread, served as a PNG.
@@ -316,7 +316,7 @@ jobs:
           # Back on the base files, as every later step expects: the App override gave the coder another credential, and the
           # environment step that used to recreate it is gone (epic #359, slice 12, #372). Recreates only the coder.
           docker compose up -d --no-build --wait --wait-timeout 300 coder
-      - name: The web's own sign-in (the stack with dev/compose.browser-auth.yaml; dev/browser-auth-e2e.sh, ADR 0054)
+      - name: The web's own sign-in (the stack with dev/compose.browser-auth.yaml; cargo xtask dev e2e browser-auth, ADR 0054)
         # The web is a public client of the mock issuer (`dev-web`), holds DPoP-bound tokens and an offline refresh token, and the orchestrator verifies the
         # proofs itself: the override gives the orchestrator `auth.dpop` and `auth.browser` (dev/orchestrator.browser-auth.yaml), the edge the routes of the
         # chart with `auth.browser.enabled` (dev/browser-auth/edge.caddy: `GET /api/public/auth` with no sign-in, a `DPoP ` request straight to the orchestrator,
@@ -333,7 +333,7 @@ jobs:
           cargo xtask ci compose-diag snapshot before-browser-auth
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc
-          dev/browser-auth-e2e.sh
+          cargo xtask dev e2e browser-auth
       - name: A person's own agent (the stack with dev/compose.provisioner.yaml; dev/provisioner-e2e.sh, ANR-806)
         # The orchestrator has a `provisioner` section (dev/orchestrator.provisioner.yaml) and the platform is `mock-platform`, a WireMock the script gives one
         # state machine per person: a first message to the coder makes the person's agent (`PUT If-None-Match: *`) and waits until it is ready before the message
@@ -398,7 +398,7 @@ jobs:
           docker compose up -d --no-build --wait --wait-timeout 300
           dev/split-e2e.sh
           # a file kept by a worker and served by the control plane: they must see the same directory (the volume orchestrator-artifacts)
-          dev/artifact-e2e.sh
+          cargo xtask dev e2e artifact
       - name: Logs and journals
         if: failure()
         # The split profile is named here too, so the workers' logs are in the output; `s3` is RustFS, which the upload step started.

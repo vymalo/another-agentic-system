@@ -3,7 +3,7 @@
 
 mod agent_mocks;
 mod commit_lint;
-mod dev_config;
+pub mod dev_config;
 mod embedded_deps;
 mod mocks;
 mod no_shell;

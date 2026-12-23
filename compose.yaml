@@ -21,7 +21,7 @@
 # turns one chat message into a pull request, and the job ends `done` when the coder's own checks passed on
 # the pushed commit and the mock CI has reported it green (the coder is gated on both). The coder is the
 # first entry of dev/agents.yaml, so it is the default agent. `chat` and `researcher` answer in role on a scripted
-# model (`mock-model`), the researcher through a mock web search; `dev/agents-e2e.sh` asserts it, and a fourth agent is
+# model (`mock-model`), the researcher through a mock web search; `cargo xtask dev e2e agents` asserts it, and a fourth agent is
 # a folder under dev/agents/ and about a dozen lines here (dev/README.md, "Add a fourth agent by writing a folder").
 # The other agents need only the default profile: `docker compose up -d --wait` starts no coder.
 #
@@ -705,7 +705,7 @@ services:
   # (with an SSE twin of each stub for the streamed calls it makes; since adam-rs 7418467 there is no `mock-opencode`: the coder no longer starts OpenCode).
   # An off-script request is a 404. The mappings come from two folders under one root, which WireMock reads recursively: the
   # vendored ones (dev/coder/wiremock, byte for byte from adam-rs) and ours (dev/wiremock/coder-share: the `[mock:share]` script,
-  # where the coder makes three files and shares them, dev/artifact-e2e.sh; dev/wiremock/coder-commands: the `[mock:commands]` script,
+  # where the coder makes three files and shares them, cargo xtask dev e2e artifact; dev/wiremock/coder-commands: the `[mock:commands]` script,
   # one plain answer, cargo xtask dev e2e commands; dev/wiremock/coder-tier: the `[mock:tier]` script, where
   # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, cargo xtask dev e2e tier-real; dev/wiremock/coder-upload: the `[mock:upload]` script, where it makes an 11 MiB file and shares it, which goes by an upload slot, cargo xtask ci upload-e2e). They are mounted beside each other, not one inside the
   # other, because a mount point cannot be made inside a read-only mount.
@@ -951,7 +951,7 @@ services:
       - "127.0.0.1:${CODER_PORT:-8090}:8080"
     volumes:
       - coder-work:/work
-      # Read-only. CODER_AGENT_DIR points the mount at a copy (dev/agent-folder-e2e.sh does).
+      # Read-only. CODER_AGENT_DIR points the mount at a copy (cargo xtask dev e2e folder does).
       - ${CODER_AGENT_DIR:-./dev/coder/agent}:/etc/adam/agent:ro
       # The folder's mcp.json names the real github-mcp-server, the sidecar below (http, no credential); this stack reads GitHub
       # through mock-github-mcp instead. This file (no credential in it: the coder sends each call's) goes over the folder's
@@ -1007,7 +1007,7 @@ services:
   # (`x-adam-agent`), so an agent is a folder of dev/agents/<id>/agent and the dozen lines of a service below, never a build.
   # Each folder is read once, at startup (a change needs a restart: `docker compose --profile app up -d <id>`), and must
   # be readable by uid 10001 (chmod -R a+rX). All of them share ONE database: runs are scoped by the agent's name.
-  # `chat` and `researcher` are agents 2 and 3 of dev/agents.yaml; dev/agents-e2e.sh asserts each answers in its role.
+  # `chat` and `researcher` are agents 2 and 3 of dev/agents.yaml; cargo xtask dev e2e agents asserts each answers in its role.
 
   agents-postgres:
     profiles: [app]
@@ -1130,7 +1130,7 @@ services:
 
   # A researcher: searches the web through the MCP server its folder names (agent/mcp.json: `search`, the mock web search)
   # and answers with the sources it found, and, when the screen's catalog has `Cards` and `Mermaid` (adam-rs c13ddf1), shows
-  # them as cards and a graph beside its words (dev/cards-e2e.sh; dev/README.md, "Cards and Mermaid"). The folder holds the server's URL and the NAME of the token (`${SEARCH_MCP_TOKEN}`
+  # them as cards and a graph beside its words (cargo xtask dev e2e cards; dev/README.md, "Cards and Mermaid"). The folder holds the server's URL and the NAME of the token (`${SEARCH_MCP_TOKEN}`
   # in its headers); the value is this service's environment. The mock is plain http on the compose network, which a
   # deployment must allow on purpose (MCP_ALLOW_INSECURE: development only, set in `x-adam-agent-env`). A worker connects the
   # server at startup, so it waits for `mock-mcp-search` to be healthy.
@@ -1160,7 +1160,7 @@ services:
   # pod. Here the sidecar holds the network namespace, as a pod's own container would: `browser-obscura` is on the compose network under the
   # alias `browser` and publishes the agent's port, and the agent (`browser`, below) runs in its namespace, so the folder's `mcp.json`
   # reaches the browser on 127.0.0.1:9223 and the orchestrator reaches the agent at http://browser:8080. Others ask it: a person mentions
-  # @browser to the chat, whose model calls `ask_agent` (dev/browser-e2e.sh). The page it reads offline is `browser-site`.
+  # @browser to the chat, whose model calls `ask_agent` (cargo xtask dev e2e browser). The page it reads offline is `browser-site`.
   #
   # obscura 0.2.4 (Apache-2.0), pinned by tag AND digest: the digest is the image index (linux/amd64 and linux/arm64), verified 2026-10-09
   # from Docker Hub's tag API and the registry of mirror.gcr.io (Docker-Content-Digest of the tag); distroless, uid 65532, no shell, entrypoint

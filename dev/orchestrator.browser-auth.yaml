@@ -266,7 +266,7 @@ auth:
   # above, the client the mock issuer's public client `dev-web` (dev/mock-oidc, `WEB_CLIENT_ID`), whose access tokens carry `dev-chat` in
   # `aud` like the confidential client's, so `audiences` above holds. A request with `Authorization: DPoP <token>` and a `DPoP` proof is
   # verified here: `htu` is one of `publicOrigins` plus the request's path (the address the CALLER signs, whatever it connects to):
-  #   http://edge:8080                    dev/browser-auth-e2e.sh, which runs inside the compose network
+  #   http://edge:8080                    cargo xtask dev e2e browser-auth, which runs inside the compose network
   #   http://127.0.0.1:8080, localhost    a browser on the host, the edge on its default port
   #   http://127.0.0.1:8081, localhost    a browser on the host with EDGE_PORT=8081 (dev/README.md, "Tokens in the browser")
   dpop:
