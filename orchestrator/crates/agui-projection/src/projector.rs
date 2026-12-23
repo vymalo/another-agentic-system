@@ -1000,11 +1000,10 @@ impl Projector {
                 self.on_tool_approval_asked(event, d, &mut out);
                 self.pending_error = pending_error;
             }
-            // The answer is not projected in this slice: no producer writes one yet, and the frames
-            // it will say come with the one that does.
+            // The answer says no frame yet, but it ends the wait.
             EventBody::ToolApprovalAnswered(_) => {
                 self.pending_error = pending_error;
-                self.answered = true;
+                self.on_tool_approval_answered();
             }
             // A hand-off and a checkpoint are each a card and an interrupt (ADR 0074,
             // `vymalo.handoff`, `vymalo.checkpoint`). The members of the team are one card
@@ -1246,10 +1245,30 @@ impl Projector {
         out.push(TextMessageEndEvent::new(message_id).into());
     }
 
-    /// The agent's words or status after the answer of an approval: it is working again, so the thread no longer waits (its
-    /// words must not close the run as the interrupt it was, and a status after them must find the same invocation open).
+    /// The person decided the call the thread waited on. The pause is over, as for any answer: its
+    /// interrupt goes, whatever was asked at it (the core holds one call per job, and the answer
+    /// queues the thread again). The log has no `thread_state` for that, so without this the next
+    /// event of a run, the agent's next ask for one, would end the run on the interrupt that was
+    /// answered. A hand-off or a checkpoint that waits has an answer of its own and stays.
+    fn on_tool_approval_answered(&mut self) {
+        let other = |i: &PendingInterrupt| {
+            i.reason == INTERRUPT_HANDOFF || i.reason == INTERRUPT_CHECKPOINT
+        };
+        if self.interrupt.as_ref().is_some_and(other) {
+            return;
+        }
+        self.interrupt = None;
+        if self.state == ThreadState::Blocked {
+            self.state = ThreadState::Queued;
+            self.answered = true;
+        }
+    }
+
+    /// The agent's words or status after the answer of an approval: it is working again (its
+    /// words are said under a `working` thread, and a status after them must find the same
+    /// invocation open).
     fn resume_after_answer(&mut self) {
-        if std::mem::take(&mut self.answered) && self.state == ThreadState::Blocked {
+        if std::mem::take(&mut self.answered) && self.state == ThreadState::Queued {
             self.state = ThreadState::Working;
         }
     }

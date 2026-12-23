@@ -570,3 +570,92 @@ async fn the_owner_is_told_where_the_log_ends_when_it_ends_in_a_share() {
         "{frames:?} {heads:?}"
     );
 }
+
+/// The id of the one interrupt a run's last frame ends on.
+fn interrupt_of(frames: &[Frame]) -> &str {
+    let outcome = &frames.last().unwrap().event["outcome"];
+    assert_eq!(outcome["type"], "interrupt", "{frames:?}");
+    outcome["interrupts"][0]["id"].as_str().unwrap()
+}
+
+/// The agent holds a call, the person answers it, and the agent holds its next call with no
+/// `working` between. A viewer that follows the stream is told of one more run, which ends on the
+/// new pause and not on the interrupt that was answered.
+#[tokio::test]
+async fn a_follower_sees_the_ask_that_follows_an_answered_one_end_on_its_own_interrupt() {
+    for decision in ["refuse", "allow"] {
+        let h = Harness::start().await;
+        let thread = new_thread_id();
+        let first = h
+            .run(
+                "plain",
+                ALICE,
+                &input(&thread, "run-1", &[("m1", "approve-again")]),
+            )
+            .await
+            .all()
+            .await;
+        let answered = interrupt_of(&first).to_owned();
+        h.wait_state(ALICE, &thread, "blocked").await;
+        let mut viewer = h.connect(&thread, ALICE, ids(&first).last().copied()).await;
+
+        let response = h
+            .client
+            .post(h.url(&format!("/api/threads/{thread}/approvals/again-1")))
+            .header("X-Auth-Request-Email", ALICE)
+            .header("content-type", "application/json")
+            .body(json!({"decision": decision}).to_string())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), 200);
+
+        let next = viewer.through_run().await;
+        assert!(
+            next.iter()
+                .any(|f| f.event["name"] == "vymalo.approval"
+                    && f.event["value"]["callId"] == "again-2"),
+            "the second ask: {next:?}"
+        );
+        assert_ne!(
+            interrupt_of(&next),
+            answered,
+            "{decision}: the run ended on the interrupt that was answered: {next:?}"
+        );
+        // one pause, one run
+        assert!(viewer.is_quiet_for(QUIET).await);
+    }
+}
+
+/// The same for a question: its answer travels as a message, which ends the wait by itself.
+#[tokio::test]
+async fn a_follower_sees_the_question_that_follows_an_answer_on_its_own_interrupt() {
+    let h = Harness::start().await;
+    let thread = new_thread_id();
+    let first = h
+        .run(
+            "plain",
+            ALICE,
+            &input(&thread, "run-1", &[("m1", "ask-again-now")]),
+        )
+        .await
+        .all()
+        .await;
+    let answered = interrupt_of(&first).to_owned();
+    h.wait_state(ALICE, &thread, "blocked").await;
+    let mut viewer = h.connect(&thread, ALICE, ids(&first).last().copied()).await;
+
+    let answer = input_with(
+        &thread,
+        "run-2",
+        &[("m1", "ask-again-now")],
+        json!({"resume": [{
+            "interruptId": answered, "status": "resolved",
+            "payload": {"askId": answered, "answers": [{"id": "answer", "value": "ask-again-now"}]}
+        }]}),
+    );
+    let posted = h.run("plain", ALICE, &answer).await.all().await;
+    assert_ne!(interrupt_of(&posted), answered, "{posted:?}");
+    let next = viewer.through_run().await;
+    assert_ne!(interrupt_of(&next), answered, "{next:?}");
+}

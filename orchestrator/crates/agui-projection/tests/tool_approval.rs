@@ -1,16 +1,17 @@
 //! The ask of a tool's approval (`approvals/v1`, ADR 0135): one `CUSTOM` `vymalo.approval` in the
-//! run, the pause of the same turn still ends as an interrupt, and an answer says nothing yet.
+//! run, the pause of the same turn still ends as an interrupt, and an answer says nothing but ends
+//! that wait.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;
 
-use orch_agui_projection::{Audience, CUSTOM_APPROVAL, Frame, Projector};
+use orch_agui_projection::{Audience, CUSTOM_APPROVAL, Connect, Follow, Frame, Projector};
 use orch_agui_proto::testkit::assert_conforms;
 use orch_agui_proto::{Event as Agui, RunFinishedOutcome};
 use orch_core::{
-    Actor, AgentId, AgentStatus, AgentStatusData, Event, EventBody, GatePolicy, ThreadState,
-    ThreadStateData, Timestamp, ToolApprovalAnswered, ToolApprovalAsked, ToolApprovalBy,
-    ToolApprovalDecision, UserId, UserMessageData,
+    Actor, AgentId, AgentStatus, AgentStatusData, ErrorData, Event, EventBody, GatePolicy,
+    ThreadState, ThreadStateData, Timestamp, ToolApprovalAnswered, ToolApprovalAsked,
+    ToolApprovalBy, ToolApprovalDecision, UserId, UserMessageData,
 };
 use serde_json::{Value, json};
 use support::log::{meta_under, thread_id};
@@ -184,4 +185,153 @@ fn the_words_after_an_answer_are_said_once_when_no_working_status_came_between()
         .filter(|f| matches!(&f.event, Agui::TextMessageContent(c) if c.delta == "All done."))
         .count();
     assert_eq!(said, 1, "the answer is said once");
+}
+
+fn status(seq: i64, status: AgentStatus) -> Event {
+    event(
+        seq,
+        agent(),
+        EventBody::AgentStatus(AgentStatusData {
+            status,
+            detail: Some("Write notes.md?".into()),
+            tier: None,
+        }),
+    )
+}
+
+fn state(seq: i64, state: ThreadState) -> Event {
+    event(
+        seq,
+        Actor::system(),
+        EventBody::ThreadState(ThreadStateData { state }),
+    )
+}
+
+fn asked(seq: i64, call: &str) -> Event {
+    let ask = ToolApprovalAsked::new(call, "write_file", "Write notes.md?", None, false).unwrap();
+    event(seq, agent(), EventBody::ToolApprovalAsked(ask))
+}
+
+fn answered(seq: i64, call: &str, decision: ToolApprovalDecision) -> Event {
+    event(
+        seq,
+        Actor::user(&UserId::new("alice@example.com")),
+        EventBody::ToolApprovalAnswered(
+            ToolApprovalAnswered::new(call, decision, ToolApprovalBy::Person).unwrap(),
+        ),
+    )
+}
+
+/// The ids of the interrupts each run ended on, in order (a run that ended another way is empty).
+fn ends(frames: &[Frame]) -> Vec<Vec<String>> {
+    frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            Agui::RunFinished(done) => Some(match &done.outcome {
+                Some(RunFinishedOutcome::Interrupt { interrupts }) => {
+                    interrupts.iter().map(|i| i.id.to_string()).collect()
+                }
+                _ => Vec::new(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The pause, the answer, and the next ask with nothing in between: no `working`, no step.
+fn asks_again(decision: ToolApprovalDecision) -> Vec<Event> {
+    let mut log = paused(false);
+    log.extend([
+        answered(5, "call-1", decision),
+        asked(6, "call-2"),
+        status(7, AgentStatus::InputRequired),
+        state(8, ThreadState::Blocked),
+    ]);
+    log
+}
+
+#[test]
+fn the_ask_that_follows_an_answer_does_not_end_on_the_answered_interrupt() {
+    for decision in [
+        ToolApprovalDecision::Allow,
+        ToolApprovalDecision::Refuse { reason: None },
+    ] {
+        let frames = project(&asks_again(decision));
+        assert_eq!(approvals(&frames).len(), 2);
+        assert_eq!(ends(&frames), [["int-3"], ["int-7"]]);
+    }
+}
+
+#[test]
+fn an_answered_interrupt_is_not_open_and_the_thread_no_longer_waits() {
+    let mut projector = Projector::new(meta_under(GatePolicy::default()));
+    for e in paused(true) {
+        projector.apply(&e, Audience::Viewer);
+    }
+    let orch_agui_projection::ThreadView::Known(view) =
+        projector.view(&UserId::new("alice@example.com"))
+    else {
+        panic!("the thread is known");
+    };
+    assert_eq!(view.open_interrupts, Vec::<String>::new());
+    assert_eq!(view.state, ThreadState::Queued);
+}
+
+#[test]
+fn a_stream_resumed_between_the_ask_the_answer_and_the_next_ask_says_the_same() {
+    let log = asks_again(ToolApprovalDecision::Refuse { reason: None });
+    let whole = project(&log);
+    // From the pause (the last frame's id), from the answer (no frame carries it, the approvals
+    // route returns it), and from the next ask.
+    for cursor in [4, 5, 6] {
+        let mut connect = Connect::new(
+            meta_under(GatePolicy::default()),
+            cursor,
+            log.len() as i64,
+            Follow::Forever,
+        );
+        let frames: Vec<Frame> = log.iter().flat_map(|e| connect.feed(e)).collect();
+        verify::check(&frames).unwrap();
+        assert_eq!(ends(&frames), [["int-7"]], "from {cursor}");
+    }
+    assert_eq!(ends(&whole), [["int-3"], ["int-7"]]);
+}
+
+#[test]
+fn several_calls_asked_at_one_pause_leave_nothing_open_after_the_answer() {
+    // The job holds one call at a time: the answer ends the pause, whatever else was asked in it.
+    let mut log = vec![paused(false).remove(0)];
+    log.extend([
+        asked(2, "call-1"),
+        asked(3, "call-2"),
+        status(4, AgentStatus::InputRequired),
+        state(5, ThreadState::Blocked),
+        answered(6, "call-2", ToolApprovalDecision::Allow),
+        asked(7, "call-3"),
+        status(8, AgentStatus::InputRequired),
+        state(9, ThreadState::Blocked),
+    ]);
+    assert_eq!(ends(&project(&log)), [["int-4"], ["int-8"]]);
+}
+
+#[test]
+fn a_failed_delivery_after_an_answer_is_an_error_not_the_answered_interrupt() {
+    let mut log = paused(true);
+    log.extend([
+        event(
+            6,
+            Actor::system(),
+            EventBody::Error(ErrorData {
+                message: "the agent is unreachable".into(),
+                retryable: true,
+            }),
+        ),
+        state(7, ThreadState::Blocked),
+    ]);
+    let frames = project(&log);
+    assert_eq!(ends(&frames), [["int-3"]]);
+    assert!(
+        matches!(frames.last().map(|f| &f.event), Some(Agui::RunError(_))),
+        "{frames:?}"
+    );
 }

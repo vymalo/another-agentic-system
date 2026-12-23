@@ -16,9 +16,9 @@ import type { components } from "./schema-types";
 type Event = components["schemas"]["Event"];
 
 /** The version of the projection the mock says its frames are (`ui.history.projection`). The real fold's
- * `PROJECTION_VERSION` (`orchestrator/crates/agui-projection/src/history.rs`): 4 since questions/v1 (ADR 0129),
- * because an `input_required` interrupt carries its question set and the schema generated from it. */
-export const PROJECTION_VERSION = 4;
+ * `PROJECTION_VERSION` (`orchestrator/crates/agui-projection/src/history.rs`): 5 since the answer of an approval ends its wait
+ * (`approvals/v1`); 4 was questions/v1 (ADR 0129). The mock makes no approval, so its frames did not change. */
+export const PROJECTION_VERSION = 5;
 
 /** The most chains kept for a thread whose turns do not bound it. */
 const MAX_KEPT_CHAINS = 512;
