@@ -50,6 +50,18 @@ export function safeUrl(value: unknown): string | undefined {
   }
 }
 
+/**
+ * An image reference, drawn only when it is one: a repository, an optional tag and digest. Anything else (a user
+ * name in front of an `@`, a query) could hold a credential and is not drawn.
+ */
+export const isImageRef = (v: unknown): boolean =>
+  typeof v === "string" && /^[A-Za-z0-9._\-/:]*(@sha256:[0-9a-f]{64})?$/.test(v);
+
+export const safeImage = (v: unknown): string | undefined => {
+  const raw = text(v);
+  return raw === undefined || isImageRef(raw) ? raw : "(hidden)";
+};
+
 /** A secret as the API names it. */
 const secretName = (v: unknown): string | undefined => {
   const { secret, key } = record(v);
@@ -136,10 +148,10 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Environments",
     one: "environment",
     usedByAgents: true,
-    summary: (form) => set([field("Image", text(record(form.image).ref))]),
+    summary: (form) => set([field("Image", safeImage(record(form.image).ref))]),
     fields: (form) =>
       set([
-        field("Image", text(record(form.image).ref)),
+        field("Image", safeImage(record(form.image).ref)),
         list(
           "Resources",
           entries(form.resources).map(([name, amounts]) => `${name}: ${quantities(amounts)}`),
