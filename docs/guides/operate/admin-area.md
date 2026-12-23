@@ -32,8 +32,10 @@ Each agent shows its name, state, kind, audience, who manages it and its tags. A
 
 Models, tool servers, environments, security profiles, tool universes, policies and routes each have a list and a page. A secret shows as the names of its Secret and key.
 
-## Change a model
+## Change a model, a tool server or a policy
 
 With `platform:models.write`, a model the dashboard manages has an **Edit** button. A model that names a Secret needs `platform:secrets.pick` too. The write permission also gives **New model** and **Delete**. A delete asks for the model's name, and is refused while an agent uses the model. No page takes a secret's value.
 
-If the model changed while you were editing, nothing is overwritten. Load the new version, choose field by field, and save again. Everything else in the admin area is read only. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
+If the model changed while you were editing, nothing is overwritten. Load the new version, choose field by field, and save again. Tool servers need `platform:toolproviders.write` and policies need `platform:policies.write`. A tool server with headers needs `platform:secrets.pick` too. A header's value is always a picked Secret key, behind a scheme such as `Bearer`.
+
+Everything else in the admin area is read only. **Unverified:** no deployment has run this yet; the tests use the web's mock server.

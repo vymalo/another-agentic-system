@@ -17,7 +17,7 @@ import type {
   SharedObject,
 } from "../src/lib/platform/types";
 import { PLATFORM_SHARED, SHARED_MEMBERS, SHARED_WHAT } from "./platform-shared";
-import { OFFER_LABEL, SECRET_KEYS, validate } from "./platform-write";
+import { OFFER_LABEL, SECRET_KEYS, validate, WRITABLE, type Writable } from "./platform-write";
 
 export type PlatformState = {
   me: Me;
@@ -275,7 +275,7 @@ const forbidden = (req: http.IncomingMessage, res: http.ServerResponse, permissi
     permission,
   });
 
-/** `PUT` or `DELETE` of a model, in the order the API decides it. */
+/** `PUT` or `DELETE` of an object, in the order the API decides it. */
 async function write(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -292,7 +292,9 @@ async function write(
   ) => problem(req, res, status, slug, title, detail, extra);
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
-  const needed = "platform:models.write";
+  const kind = WRITABLE[collection] as Writable;
+  const what = SHARED_WHAT[collection] ?? collection;
+  const needed = kind.permission;
   if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
   const match = req.headers["if-match"];
   if (req.method === "DELETE") {
@@ -319,17 +321,13 @@ async function write(
   } catch {
     return void refuse(400, "invalid-body", "The body is not a form", "the body is not a form");
   }
-  const known = ["name", "title", "baseUrl", "apiKey", "models", "reasoning"];
-  const unknown = Object.keys(form).find(
-    (k) => ![...known, "reasoningWires", "reasoningBudgets"].includes(k),
-  );
+  const known = ["name", "title", ...kind.members];
+  const unknown = Object.keys(form).find((k) => !known.includes(k));
   if (unknown) {
     const detail = `the form has no member ${unknown}`;
     return void refuse(400, "invalid-body", "The body is not a form", detail);
   }
-  const picks = [form.apiKey, (form.baseUrl as { secret?: unknown } | undefined)?.secret]
-    .filter(Boolean)
-    .map((p) => p as { secret: string; key: string });
+  const picks = kind.picks(form);
   if (picks.length > 0 && !state.me.permissions.includes("platform:secrets.pick")) {
     return void forbidden(req, res, "platform:secrets.pick");
   }
@@ -346,13 +344,13 @@ async function write(
   const at = `${collection}/${name}`;
   if (!create) {
     if (!current)
-      return void refuse(404, "not-found", "Not found", `there is no model named ${name}`);
+      return void refuse(404, "not-found", "Not found", `there is no ${what} named ${name}`);
     if (current.managedBy === "gitops") {
-      const detail = `model ${name} is managed by GitOps: it is read-only here`;
+      const detail = `${what} ${name} is managed by GitOps: it is read-only here`;
       return void refuse(409, "managed-by-gitops", "Managed by GitOps", detail);
     }
     if (current.deleting) {
-      return void refuse(409, "deleting", "Being deleted", `model ${name} is being deleted`);
+      return void refuse(409, "deleting", "Being deleted", `${what} ${name} is being deleted`);
     }
     if (match !== etagOf(state, at)) {
       return void refuse(412, "stale", "The object changed", "read it again");
@@ -363,14 +361,16 @@ async function write(
       });
     }
   }
-  const errors = validate(form, state.secretKeys);
+  const errors = validate(kind, form, state.secretKeys);
   if (errors.length > 0) return void invalid(errors);
   if (create && current) {
-    return void refuse(409, "already-exists", "Already exists", `model ${name} already exists`);
+    return void refuse(409, "already-exists", "Already exists", `${what} ${name} already exists`);
   }
-  // `breaks-agents`: an agent that names the model asks for an alias it no longer offers
+  // `breaks-agents`: an agent asks for an alias or a tool the change takes away
   const usedBy = current?.usedBy ?? [];
-  if (usedBy.length > 0 && Array.isArray(form.models) && form.models.length === 0) {
+  const emptied = Array.isArray(form.models) && form.models.length === 0;
+  const missing = Array.isArray(form.tools) && form.tools.includes("missing");
+  if (usedBy.length > 0 && (emptied || missing)) {
     const detail = "agents that name this object would be refused after this change";
     return void refuse(
       409,
@@ -380,7 +380,11 @@ async function write(
       {
         agentCount: usedBy.length,
         agents: usedBy,
-        errors: [{ field: "model.model", message: "is not offered by the endpoint" }],
+        errors: [
+          emptied
+            ? { field: "model.model", message: "is not offered by the endpoint" }
+            : { field: "toolServers[0]", message: "asks for a tool that is not offered" },
+        ],
       },
     );
   }
@@ -408,20 +412,21 @@ function remove(
   name: string,
   match: string,
 ) {
+  const what = SHARED_WHAT[collection] ?? collection;
   const objects = state.shared[collection] ?? [];
   const current = objects.find((o) => o.name === name);
   const refuse = (status: number, slug: string, title: string, detail: string, extra = {}) =>
     problem(req, res, status, slug, title, detail, extra);
-  if (!current) return refuse(404, "not-found", "Not found", `there is no model named ${name}`);
+  if (!current) return refuse(404, "not-found", "Not found", `there is no ${what} named ${name}`);
   if (current.managedBy === "gitops") {
-    const detail = `model ${name} is managed by GitOps: it is read-only here`;
+    const detail = `${what} ${name} is managed by GitOps: it is read-only here`;
     return refuse(409, "managed-by-gitops", "Managed by GitOps", detail);
   }
   if (match !== etagOf(state, `${collection}/${name}`)) {
     return refuse(412, "stale", "The object changed", "read it again");
   }
   if (current.usedBy.length > 0) {
-    const detail = `model ${name} is still used by ${current.usedBy.join(", ")}`;
+    const detail = `${what} ${name} is still used by ${current.usedBy.join(", ")}`;
     return refuse(409, "referenced", "Still in use", detail, {
       agentCount: current.usedBy.length,
       agents: current.usedBy,
@@ -452,9 +457,9 @@ export function handlePlatform(
   if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
-  const writable = kind === "models" && item !== undefined;
+  const writable = kind !== undefined && kind in WRITABLE && item !== undefined;
   if (req.method !== "GET" && !(writable && (req.method === "PUT" || req.method === "DELETE"))) {
-    // `PUT` and `DELETE` of an object exist there; the mock writes models only
+    // `PUT` and `DELETE` of an object exist there; the mock writes models, tool servers and policies only
     const allow = (one && !one[2]) || (kind && item) ? "GET, PUT, DELETE" : "GET";
     return void problem(
       req,

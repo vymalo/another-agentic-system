@@ -4,7 +4,8 @@ import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type EditField, type Form, safeUrl } from "../lib/kinds";
-import { hasHiddenParts } from "./form";
+import { hasHiddenParts, linesOf, withLines } from "./form";
+import { aboutHeader, Headers } from "./headers";
 import { SecretPicker } from "./secret-picker";
 
 export const HIDDEN_LINE =
@@ -24,16 +25,70 @@ type Props = {
 };
 
 /** The address is the one that was read, and parts of it may be a credential: it is not put in a control. */
-const isKeptHidden = (address: unknown, before: unknown) => {
-  const { value, secret } = (address ?? {}) as { value?: unknown; secret?: unknown };
+const isKeptHidden = (value: unknown, before: unknown) => value === before && hasHiddenParts(value);
+
+const textOf = (address: unknown) => (address as { value?: unknown } | undefined)?.value;
+
+/** Whether the row draws words where its control would be: a label then names nothing. */
+function drawsWords({ field, form, loaded, mayPick }: Props): boolean {
+  if (field.type === "headers") return true;
+  if (field.type === "secret") return !mayPick;
+  if (field.type === "url") return isKeptHidden(form[field.key], loaded[field.key]);
   return (
-    secret === undefined &&
-    value === (before as { value?: unknown } | undefined)?.value &&
-    hasHiddenParts(value)
+    field.type === "address" && isKeptHidden(textOf(form[field.key]), textOf(loaded[field.key]))
   );
-};
+}
 
 export const fieldId = (key: string) => `edit-${key}`;
+
+/** An address in a box, or, while it is the loaded one with hidden parts, in words with a way to replace it whole. */
+function AddressText({
+  id,
+  value,
+  before,
+  required,
+  describedBy,
+  onChange,
+}: {
+  id: string;
+  value: string | undefined;
+  before: string | undefined;
+  required: boolean | undefined;
+  describedBy: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  if (isKeptHidden(value, before)) {
+    return (
+      <div className="flex flex-col items-start gap-1 text-sm">
+        <p className="break-all font-mono">{safeUrl(before)}</p>
+        <p className="text-muted-foreground">{HIDDEN_LINE}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-describedby={describedBy}
+          onClick={() => onChange("")}
+        >
+          Replace the address
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <Input
+      id={id}
+      type="url"
+      inputMode="url"
+      autoComplete="off"
+      spellCheck={false}
+      required={required}
+      aria-describedby={describedBy}
+      aria-invalid={describedBy ? true : undefined}
+      value={value ?? ""}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
 
 function Address({ field, form, loaded, mayPick, onChange, describedBy }: Props & Described) {
   const id = fieldId(field.key);
@@ -42,7 +97,6 @@ function Address({ field, form, loaded, mayPick, onChange, describedBy }: Props 
   const bySecret = address.secret !== undefined;
   // what was typed or loaded in the other way of saying it, so that switching back and forth loses nothing
   const [other, setOther] = useState<unknown>();
-  const hidden = isKeptHidden(address, before);
   const change = (secret: boolean) => {
     if (secret === bySecret) return;
     setOther(address);
@@ -82,32 +136,14 @@ function Address({ field, form, loaded, mayPick, onChange, describedBy }: Props 
           describedBy={describedBy}
           onChange={(pick) => onChange({ secret: pick ?? { secret: "", key: "" } })}
         />
-      ) : hidden ? (
-        <div className="flex flex-col items-start gap-1 text-sm">
-          <p className="break-all font-mono">{safeUrl(before.value)}</p>
-          <p className="text-muted-foreground">{HIDDEN_LINE}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-describedby={describedBy}
-            onClick={() => onChange({ value: "" })}
-          >
-            Replace the address
-          </Button>
-        </div>
       ) : (
-        <Input
+        <AddressText
           id={id}
-          type="url"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
+          value={address.value}
+          before={before.value}
           required={field.required}
-          aria-describedby={describedBy}
-          aria-invalid={describedBy ? true : undefined}
-          value={address.value ?? ""}
-          onChange={(event) => onChange({ value: event.target.value })}
+          describedBy={describedBy}
+          onChange={(value) => onChange({ value })}
         />
       )}
     </div>
@@ -134,8 +170,42 @@ function Control(props: Props & Described) {
       />
     );
   }
+  if (field.type === "url") {
+    return (
+      <AddressText
+        id={id}
+        value={form[field.key] as string | undefined}
+        before={props.loaded[field.key] as string | undefined}
+        required={field.required}
+        describedBy={describedBy}
+        onChange={onChange}
+      />
+    );
+  }
+  if (field.type === "headers") {
+    return (
+      <Headers
+        id={id}
+        value={form[field.key]}
+        mayPick={mayPick}
+        errors={props.errors}
+        onChange={onChange}
+      />
+    );
+  }
+  if (field.type === "flag") {
+    return (
+      <input
+        {...common}
+        type="checkbox"
+        className="size-4 self-start"
+        checked={form[field.key] === true}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    );
+  }
   if (field.type === "lines") {
-    const lines = (form[field.key] ?? []) as string[];
+    const lines = linesOf(field, form[field.key]);
     return (
       <textarea
         {...common}
@@ -143,7 +213,13 @@ function Control(props: Props & Described) {
         spellCheck={false}
         value={lines.join("\n")}
         onChange={(event) =>
-          onChange(event.target.value === "" ? [] : event.target.value.split("\n"))
+          onChange(
+            withLines(
+              field,
+              form[field.key],
+              event.target.value === "" ? [] : event.target.value.split("\n"),
+            ),
+          )
         }
       />
     );
@@ -162,12 +238,11 @@ function Control(props: Props & Described) {
 export function FieldRow(props: Props & { extra?: ReactNode }) {
   const { field, errors, form } = props;
   const id = fieldId(field.key);
-  const described = errors.length > 0 ? `${id}-error` : undefined;
-  // a label only where there is a control it can name: words for a kept address or a key that cannot be picked
-  const words =
-    (field.type === "secret" && !props.mayPick) ||
-    (field.type === "address" && isKeptHidden(form[field.key], props.loaded[field.key]));
-  const Name = words ? "p" : "label";
+  // a label only where there is a control it can name
+  const Name = drawsWords(props) ? "p" : "label";
+  // a header's messages are drawn at its row
+  const messages = field.type === "headers" ? errors.filter((m) => !aboutHeader(form, m)) : errors;
+  const described = messages.length > 0 ? `${id}-error` : undefined;
   return (
     <div className="flex flex-col gap-1.5">
       <Name className="text-sm font-medium" {...(Name === "label" ? { htmlFor: id } : {})}>
@@ -177,7 +252,7 @@ export function FieldRow(props: Props & { extra?: ReactNode }) {
       {field.hint ? <p className="text-xs text-muted-foreground">{field.hint}</p> : null}
       {described ? (
         <ul id={described} className="text-sm text-destructive">
-          {errors.map((message) => (
+          {messages.map((message) => (
             <li key={message} className="break-words">
               {message}
             </li>

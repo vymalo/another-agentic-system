@@ -10,6 +10,7 @@ import { animationsDone, aPerson, BASE_URL, MOCK_URL } from "./helpers";
 
 const WRITER = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
 const EDIT = "/admin/models?name=gateway&edit";
+const EVERY = [...WRITER, "platform:toolproviders.write", "platform:policies.write"];
 
 async function writer(page: Page, info: TestInfo) {
   const person = await aPerson(page, info);
@@ -113,6 +114,41 @@ test("a model is created and deleted by keyboard alone", async ({ page }, info) 
   await dialog.getByRole("textbox").press("Enter");
   await expect(page).toHaveURL(`${BASE_URL}/admin/models`);
   await expect(page.getByRole("link", { name: "Spare" })).toHaveCount(0);
+});
+
+test("a tool server and a policy are edited by keyboard, and the forms pass axe", async ({
+  page,
+}, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: EVERY });
+  const clean = async () => {
+    await animationsDone(page);
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(
+      results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+    ).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  };
+  await page.goto("/admin/tool-servers?name=search&edit");
+  await page.getByRole("textbox", { name: "New header name" }).pressSequentially("X-Api-Key");
+  await page.keyboard.press("Enter");
+  const key = page.getByRole("combobox", { name: "Secret key for X-Api-Key" });
+  await key.selectOption({ label: "local-model / URL" });
+  await page.getByRole("checkbox", { name: /starts without it/ }).press("Space");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByText("X-Api-Key: Secret local-model, key URL")).toBeVisible();
+
+  await page.goto("/admin/policies");
+  await page.getByRole("link", { name: "New policy" }).press("Enter");
+  await page.getByRole("textbox", { name: "Name" }).pressSequentially("ops");
+  await title(page).pressSequentially("Operators");
+  await page.getByRole("textbox", { name: "Audience" }).pressSequentially("agent.use:ops");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Operators" })).toBeVisible();
 });
 
 for (const scheme of ["light", "dark"] as const) {

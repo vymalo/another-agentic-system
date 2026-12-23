@@ -135,7 +135,7 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       check(`/v1/${kind}`, 401, "application/cbor", signedOut.body);
       const write = await fetch(`${origin}/v1/${kind}/x`, { method: "POST" });
       expect([write.status, write.headers.get("Allow")]).toEqual([405, "GET, PUT, DELETE"]);
-      if (kind !== "models") {
+      if (!["models", "tool-servers", "policies"].includes(kind)) {
         const put = await fetch(`${origin}/v1/${kind}/x`, { method: "PUT" });
         expect(put.status).toBe(405);
       }
@@ -214,6 +214,40 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     expect(await del("new-one", now3)).toBe(404);
     const offered = await get("/v1/secret-keys", "writer");
     check("/v1/secret-keys", 200, "application/cbor", offered.body);
+  });
+
+  it.each([
+    ["tool-servers", "platform:toolproviders.write", { url: "https://a.example/mcp" }],
+    ["policies", "platform:policies.write", { audience: ["developers"] }],
+  ])("writes and deletes %s as the document says", async (kind, permission, rest) => {
+    await set(kind, { permissions: ["platform:agents.read", permission] });
+    const call = async (method: string, headers: Record<string, string>, form?: object) => {
+      const res = await fetch(`${origin}/v1/${kind}/made`, {
+        method,
+        headers: {
+          Accept: "application/cbor",
+          Cookie: `mock-registry=${kind}`,
+          ...(form ? { "Content-Type": "application/cbor" } : {}),
+          ...headers,
+        },
+        body: form ? new Uint8Array(encode(form)) : undefined,
+      });
+      if (res.status !== 204) {
+        const answer = decode(new Uint8Array(await res.arrayBuffer()));
+        check(`/v1/${kind}/{name}`, res.status, "application/cbor", answer, method.toLowerCase());
+      }
+      return { status: res.status, etag: res.headers.get("ETag") ?? "" };
+    };
+    const form = { name: "made", title: "Made", ...rest };
+    const made = await call("PUT", { "If-None-Match": "*" }, form);
+    expect(made.status).toBe(201);
+    const match = { "If-Match": made.etag };
+    expect((await call("PUT", match, { ...form, title: "" })).status).toBe(422);
+    expect((await call("PUT", match, { ...form, extra: 1 })).status).toBe(400);
+    const saved = await call("PUT", match, form);
+    expect(saved.status).toBe(200);
+    expect((await call("DELETE", match)).status).toBe(412);
+    expect((await call("DELETE", { "If-Match": saved.etag })).status).toBe(204);
   });
 
   it("has the same kinds as the web", () => {

@@ -22,13 +22,29 @@ export function withMember(form: Form, key: string, value: unknown): Form {
   return next;
 }
 
+/** The list a `lines` field draws. */
+export const linesOf = (field: EditField, value: unknown): string[] => {
+  const list = field.wrap ? (value as Form | null | undefined)?.[field.wrap] : value;
+  return Array.isArray(list) ? (list as string[]) : [];
+};
+
+/** The member's value for a list: with `wrap`, the other members of the object stay, and nothing is left out. */
+export function withLines(field: EditField, value: unknown, lines: string[]): unknown {
+  if (!field.wrap) return lines;
+  const rest = withMember((value ?? {}) as Form, field.wrap, lines.length ? lines : undefined);
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 /** What is sent: the draft, the blank lines of a changed list left out. */
 export function toSend(fields: readonly EditField[], base: Form, draft: Form): Form {
   let form = draft;
-  for (const { key, type } of fields) {
+  for (const field of fields) {
+    const { key, type } = field;
     if (type !== "lines" || same(base[key], draft[key])) continue;
-    const lines = (draft[key] ?? []) as string[];
-    form = withMember(form, key, lines.map((l) => l.trim()).filter(Boolean));
+    const lines = linesOf(field, draft[key])
+      .map((l) => l.trim())
+      .filter(Boolean);
+    form = withMember(form, key, withLines(field, draft[key], lines));
   }
   return form;
 }
@@ -73,27 +89,46 @@ export const pickOf = (v: unknown): { secret: string; key: string } | undefined 
   return typeof secret === "string" && typeof key === "string" ? { secret, key } : undefined;
 };
 
+export type Header = { prefix?: string | null; secret?: unknown };
+
+export const headersOf = (value: unknown): [string, Header][] =>
+  Object.entries((value ?? {}) as Record<string, Header>);
+
+/** A header prefix that is one: an authentication scheme and one space. Anything else could be a pasted token. */
+export const isScheme = (prefix: unknown): boolean =>
+  typeof prefix === "string" && /^[A-Za-z][A-Za-z0-9-]{0,31} $/.test(prefix);
+
 /** Whether the form names a Secret: the API then asks for `platform:secrets.pick` to save it, unchanged or not. */
 export const namesSecret = (fields: readonly EditField[], form: Form): boolean =>
-  fields.some((f) =>
-    f.type === "secret"
-      ? form[f.key] !== undefined && form[f.key] !== null
-      : f.type === "address" && pickOf((form[f.key] as Form | undefined)?.secret) !== undefined,
-  );
+  fields.some((f) => {
+    if (f.type === "secret") return form[f.key] !== undefined && form[f.key] !== null;
+    if (f.type === "headers") return headersOf(form[f.key]).length > 0;
+    const address = form[f.key] as Form | undefined;
+    return f.type === "address" && pickOf(address?.secret) !== undefined;
+  });
 
-/** One member as words, for the conflict screen. An address is drawn without what could be a credential. */
+const secretWords = (v: unknown) => {
+  const pick = pickOf(v);
+  return pick ? `Secret ${pick.secret}, key ${pick.key}` : "Nothing";
+};
+
+const headerWords = ([name, { prefix, secret }]: [string, Header]) => {
+  const how = !prefix ? "" : isScheme(prefix) ? `${prefix.trim()} ` : "(hidden prefix) ";
+  return `${name}: ${how}${secretWords(secret)}`;
+};
+
+/** One member as words, for the conflict screen. Nothing that could be a credential is said. */
 export function say(field: EditField | undefined, value: unknown): string {
   if (value === undefined || value === null || value === "") return "Nothing";
-  const secret = (v: unknown) => {
-    const pick = pickOf(v);
-    return pick ? `Secret ${pick.secret}, key ${pick.key}` : "Nothing";
-  };
-  if (field?.type === "secret") return secret(value);
+  if (field?.type === "secret") return secretWords(value);
+  if (field?.type === "url") return safeUrl(value) ?? "Nothing";
   if (field?.type === "address") {
     const address = value as { value?: unknown; secret?: unknown };
-    return address.secret ? secret(address.secret) : (safeUrl(address.value) ?? "Nothing");
+    return address.secret ? secretWords(address.secret) : (safeUrl(address.value) ?? "Nothing");
   }
-  if (field?.type === "lines") return (value as string[]).join(", ") || "Nothing";
+  if (field?.type === "lines") return linesOf(field, value).join(", ") || "Nothing";
+  if (field?.type === "headers") return headersOf(value).map(headerWords).join("; ") || "Nothing";
+  if (field?.type === "flag") return value ? "Yes" : "No";
   return typeof value === "string" ? value : "Changed";
 }
 

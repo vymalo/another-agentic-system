@@ -39,6 +39,8 @@ const NAME_FIELD = {
   hint: "Fixed once it is created.",
 } as const;
 
+export const UNDRAWN_LINE = "Saved as they are, and not shown here:";
+
 export const BAD_NAME_LINE = "Use lower-case letters, digits and `-`.";
 
 /**
@@ -73,6 +75,8 @@ export function EditPage({
   const viewOf = (object: string) => `${list}?name=${encodeURIComponent(object)}`;
   const back = name === undefined ? list : viewOf(name);
   const keys = fields.map((f) => f.key);
+  // members this page draws no control for: sent back as read, and named so the person knows of them
+  const undrawn = Object.keys(base.form).filter((k) => k !== "name" && !keys.includes(k));
   const undecided =
     conflict?.step === "merged" && conflict.conflicts.some((k) => !conflict.choices[k]);
   const blocked = undecided || conflict?.step === "stale" || conflict?.step === "read-only";
@@ -190,6 +194,11 @@ export function EditPage({
           onChange={(value) => settle(field.key, "mine", value)}
         />
       ))}
+      {undrawn.length > 0 ? (
+        <p className="text-sm break-words text-muted-foreground">
+          {UNDRAWN_LINE} {undrawn.join(", ")}.
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
         <Button
           type="submit"

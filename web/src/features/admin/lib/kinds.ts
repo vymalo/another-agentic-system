@@ -30,12 +30,15 @@ export type Form = Record<string, unknown>;
 
 /**
  * One member of a form that the edit page draws. The others are sent back as they were read.
- * `address`: `{value}` or `{secret: {secret, key}}`. `secret`: `{secret, key}`, or absent.
+ * `address`: `{value}` or `{secret: {secret, key}}`. `secret`: `{secret, key}`, or absent. `url`: a string.
+ * `lines`: a list of strings, or with `wrap` the object `{[wrap]: list}`, absent when the list is empty.
+ * `flag`: a boolean. `headers`: by header name, `{prefix?, secret: {secret, key}}`.
  */
 export type EditField = {
   key: string;
   label: string;
-  type: "text" | "lines" | "address" | "secret";
+  type: "text" | "lines" | "address" | "secret" | "url" | "flag" | "headers";
+  wrap?: string;
   required?: boolean;
   hint?: string;
 };
@@ -137,6 +140,38 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Tool servers",
     one: "tool server",
     usedByAgents: true,
+    edit: {
+      permission: "platform:toolproviders.write",
+      empty: {
+        name: "",
+        title: "",
+        url: "",
+        headers: {},
+        tools: [],
+        optional: true,
+        files: false,
+      },
+      fields: [
+        { key: "title", label: "Title", type: "text", required: true },
+        { key: "url", label: "URL", type: "url", required: true },
+        { key: "headers", label: "Headers", type: "headers" },
+        {
+          key: "tools",
+          label: "Tools",
+          type: "lines",
+          hint: "One tool on each line. None: every tool of the server.",
+        },
+        {
+          key: "when",
+          label: "Load for tasks that mention",
+          type: "lines",
+          wrap: "keywords",
+          hint: "One word on each line. None: loaded for every run.",
+        },
+        { key: "optional", label: "The agent starts without it when unreachable", type: "flag" },
+        { key: "files", label: "Share the files its tools return with the person", type: "flag" },
+      ],
+    },
     summary: (form) => set([field("URL", safeUrl(form.url))]),
     fields: (form) =>
       set([
@@ -251,6 +286,19 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Policies",
     one: "policy",
     usedByAgents: true,
+    edit: {
+      permission: "platform:policies.write",
+      empty: { name: "", title: "", audience: [] },
+      fields: [
+        { key: "title", label: "Title", type: "text", required: true },
+        {
+          key: "audience",
+          label: "Audience",
+          type: "lines",
+          hint: "One role on each line. `*` alone admits everyone. None: administrators only.",
+        },
+      ],
+    },
     summary: (form) => set([field("Audience", audienceOf(strings(form.audience)))]),
     fields: (form) => set([field("Audience", audienceOf(strings(form.audience)))]),
   },

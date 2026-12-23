@@ -189,6 +189,7 @@ describe("saving", () => {
       "None",
       "agent-models / GATEWAY_API_KEY",
       "local-model / URL",
+      "search-key / TOKEN",
       "vault / a key you name",
     ]);
     type(key, "open:vault");
