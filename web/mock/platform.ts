@@ -11,6 +11,7 @@ import type {
   AgentEvent,
   AgentSummary,
   Condition,
+  Info,
   Me,
   OfferedSecret,
   RevisionSummary,
@@ -88,6 +89,24 @@ export const PLATFORM_AGENTS: AgentSummary[] = [
   }),
 ];
 
+/** The form of a coder, with a member the page does not draw. */
+const CODER = {
+  model: { endpoint: "gateway", model: "a-model", contextWindow: 200000 },
+  toolServers: ["search"],
+  agent: {
+    kind: "coder",
+    github: {
+      appId: "Iv1.mock",
+      privateKey: { secret: "vault", key: "github-app" },
+      owners: ["example"],
+    },
+    createRepoOwners: [],
+    workers: null,
+    prDraft: null,
+    opencodeModel: null,
+  },
+};
+
 /** A form of the agent as the API writes one: the read screens draw none of it. */
 const viewOf = (agent: AgentSummary) => ({
   deployment: {
@@ -101,7 +120,7 @@ const viewOf = (agent: AgentSummary) => ({
     volumes: [],
   },
   form: {
-    agent: { files: {}, kind: "folder" },
+    agent: { files: { "instructions.md": "Answer briefly.\n" }, kind: "folder" },
     allowInsecureHttp: false,
     audience: agent.audience,
     description: agent.description,
@@ -112,6 +131,7 @@ const viewOf = (agent: AgentSummary) => ({
     tags: agent.tags,
     title: agent.title ?? agent.name,
     toolServers: [],
+    ...(agent.kind === "coder" ? structuredClone(CODER) : {}),
   },
 });
 
@@ -187,6 +207,37 @@ spec:
     name: ${name}
 `;
 
+/** `GET /v1/info` of a deployment that lets a coder have run pods and any access tier. A Secret by name only. */
+export const PLATFORM_INFO: Info = {
+  version: "0.1.0",
+  namespace: "another-agentic-system",
+  offerLabel: OFFER_LABEL,
+  defaults: {
+    a2a: { resources: null },
+    a2aBearer: { key: "AGENT_TOKEN", name: "agent-a2a" },
+    allowFrom: [],
+    allowedImageRegistries: null,
+    coder: {
+      allowedRepoHosts: ["github.com"],
+      gitAuthor: null,
+      githubApiUrl: null,
+      githubMcp: null,
+      resources: null,
+      workVolume: null,
+    },
+    folder: { resources: null },
+    maxAccessTier: "bypass",
+    namespace: "another-agentic-system",
+    offerLabel: OFFER_LABEL,
+    runPodSizeClasses: ["standard"],
+    security: { fsGroup: 10001, runAsGroup: 10001, runAsUser: 10001 },
+    store: { cnpg: { instances: 1, storage: { size: "5Gi" } } },
+  },
+  runPodSizeClasses: ["standard"],
+  reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+  limits: { maxBodyBytes: 2097152 },
+};
+
 export const newPlatformState = (): PlatformState => ({
   me: { permissions: ["platform:agents.read"] },
   agents: structuredClone(PLATFORM_AGENTS),
@@ -203,6 +254,26 @@ const bump = (state: PlatformState, at: string) => {
 };
 export const etagOf = (state: PlatformState, at: string) => `"${at}.${state.versions[at] ?? 1}"`;
 
+/**
+ * The operator writes a status. An agent's tag moves with it, as the platform's does (it is made of the two
+ * objects' `resourceVersion`); the form, who manages it and whether it is being deleted stay.
+ */
+function writeStatus(state: PlatformState, at: string) {
+  const [collection = "", name = ""] = at.split("/");
+  const agent = collection === "agents" ? state.agents.find((a) => a.name === name) : undefined;
+  if (agent) {
+    const seen = {
+      type: "Observed",
+      status: "True" as const,
+      reason: "Observed",
+      message: `status write ${state.versions[at] ?? 1}`,
+      lastTransitionTime: "2026-11-14T10:00:00Z",
+    };
+    agent.conditions = [...agent.conditions.filter((c) => c.type !== seen.type), seen];
+  }
+  bump(state, at);
+}
+
 /** `POST /__mock/platform`: the members given replace the session's. */
 export function configurePlatform(state: PlatformState, body: unknown): void {
   const next = (body ?? {}) as Partial<PlatformState> & { permissions?: string[] };
@@ -214,11 +285,19 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   const { act } = next as { act?: string };
   if (act) operate(state, act);
   const { touch, change } = next as { touch?: string; change?: { at: string; form: object } };
-  // the operator wrote a status: the version moves, what the object says does not
-  if (touch) bump(state, touch);
+  // the version moves and what the object says does not (a shared kind's real tag ignores its status)
+  if (touch) writeStatus(state, touch);
   // somebody else saved
   if (change) {
     const [collection = "", name = ""] = change.at.split("/");
+    const agent = collection === "agents" ? state.agents.find((a) => a.name === name) : undefined;
+    if (agent) {
+      const view = detailOf(agent, state.forms[name]).representation;
+      const form = "form" in view ? (view.form.form as Record<string, unknown>) : {};
+      state.forms[name] = { ...form, ...change.form };
+      agent.audience = (state.forms[name].audience as string[] | undefined) ?? null;
+      bump(state, change.at);
+    }
     const found = state.shared[collection]?.find((o) => o.name === name);
     if (found && "form" in found.representation) {
       Object.assign(found.representation.form, change.form);
@@ -482,7 +561,8 @@ export function handlePlatform(
   const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
   const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
   const picking = path === "/v1/secret-keys";
-  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !one && !kind) {
+  const info = path === "/v1/info";
+  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !info && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   const agentItem = one && !one[2] ? one[1] : undefined;
@@ -541,6 +621,7 @@ export function handlePlatform(
   }
   const needed = "platform:agents.read";
   if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
+  if (info) return void send(req, res, 200, PLATFORM_INFO);
   if (kind) {
     // not paginated: the whole namespace, in one answer
     const objects = state.shared[kind] ?? [];

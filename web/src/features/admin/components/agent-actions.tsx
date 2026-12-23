@@ -55,6 +55,9 @@ function refused(error: unknown): Refusal {
 
 const isStale = (error: unknown) => error instanceof PlatformError && error.slug === "stale";
 
+/** What a person was asked about: the agent on screen then, and its form. */
+type Asked = { agent: Props["agent"]; form: Record<string, unknown> };
+
 /** Suspend, or resume: the whole form as it was read, with `suspend` set, conditional on that version. */
 function SuspendButton({ agent, form, reload }: Props & { form: Record<string, unknown> }) {
   const suspended = agent.suspend;
@@ -62,12 +65,12 @@ function SuspendButton({ agent, form, reload }: Props & { form: Record<string, u
   const { mutateAsync: update } = useUpdate();
   const button = useRef<HTMLButtonElement>(null);
   // what the person was asked about: the version that was on screen when the dialog opened
-  const [asked, setAsked] = useState<{ etag: string; form: Record<string, unknown> } | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [refusal, setRefusal] = useState<{ of: "suspend" | "resume"; why: Refusal } | null>(null);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const write = async (seen: { etag: string; form: Record<string, unknown> }) => {
+  const write = async (seen: Asked) => {
     if (busy) return;
     setBusy(true);
     setRefusal(null);
@@ -76,7 +79,7 @@ function SuspendButton({ agent, form, reload }: Props & { form: Record<string, u
         resource: "agents",
         id: agent.name,
         values: { ...seen.form, suspend: !suspended },
-        meta: { etag: seen.etag },
+        meta: { etag: seen.agent.etag, seen: seen.agent },
         successNotification: false,
         errorNotification: false,
       });
@@ -106,8 +109,8 @@ function SuspendButton({ agent, form, reload }: Props & { form: Record<string, u
           if (busy) return;
           setRefusal(null);
           setStale(false);
-          if (suspended) void write({ etag: agent.etag, form });
-          else setAsked({ etag: agent.etag, form });
+          if (suspended) void write({ agent, form });
+          else setAsked({ agent, form });
         }}
       >
         {suspended ? (busy ? "Resuming" : "Resume") : "Suspend"}
@@ -159,7 +162,7 @@ function SuspendButton({ agent, form, reload }: Props & { form: Record<string, u
 function DeleteAgent({ agent, reload }: Props) {
   const router = useRouter();
   const { mutateAsync } = useDelete();
-  const [etag, setEtag] = useState<string | null>(null);
+  const [asked, setAsked] = useState<Props["agent"] | null>(null);
   const [typed, setTyped] = useState("");
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [stale, setStale] = useState(false);
@@ -167,19 +170,19 @@ function DeleteAgent({ agent, reload }: Props) {
   const button = useRef<HTMLButtonElement>(null);
   const ready = typed === agent.name && !busy && !stale;
 
-  const remove = async (seen: string) => {
+  const remove = async (seen: Props["agent"]) => {
     setBusy(true);
     setRefusal(null);
     try {
       const { data } = await mutateAsync({
         resource: "agents",
         id: agent.name,
-        meta: { etag: seen },
+        meta: { etag: seen.etag, seen },
         successNotification: false,
         errorNotification: false,
       });
       if ((data as { gone?: boolean } | undefined)?.gone) return router.replace("/admin");
-      setEtag(null);
+      setAsked(null);
       await reload();
     } catch (error) {
       setRefusal(refused(error));
@@ -202,12 +205,12 @@ function DeleteAgent({ agent, reload }: Props) {
           setTyped("");
           setRefusal(null);
           setStale(false);
-          setEtag(agent.etag);
+          setAsked(agent);
         }}
       >
         Delete
       </Button>
-      <AlertDialog open={etag !== null} onOpenChange={(open) => !open && setEtag(null)}>
+      <AlertDialog open={asked !== null} onOpenChange={(open) => !open && setAsked(null)}>
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -218,7 +221,7 @@ function DeleteAgent({ agent, reload }: Props) {
             className="flex min-w-0 flex-col gap-4"
             onSubmit={(event) => {
               event.preventDefault();
-              if (ready && etag !== null) void remove(etag);
+              if (ready && asked !== null) void remove(asked);
             }}
           >
             <AlertDialogHeader>
