@@ -3425,3 +3425,124 @@ fn an_idle_team_that_pushed_nothing_or_has_no_gate_rests_as_idle() {
     let (snap, _) = feed(Snapshot::new(Working), &[branch(S1), team_idle()]);
     assert_eq!(snap.state, ThreadState::Idle, "no gate, no verification");
 }
+
+fn picking(text: &str, pick: Option<ModelPick>) -> Input {
+    let mut input = message(text);
+    if let Input::UserMessage { pick: named, .. } = &mut input {
+        *named = pick;
+    }
+    input
+}
+
+fn platform() -> ModelPick {
+    ModelPick {
+        model: Some(ModelId::parse("deep").unwrap()),
+        reasoning_effort: Some(ReasoningEffort::High),
+    }
+}
+
+fn own() -> ModelPick {
+    ModelPick::model("own.openai.gpt-5").unwrap()
+}
+
+/// A job whose message named `pick`, on which the agent then pushes work that fails its checks.
+fn failed_checks_after(pick: ModelPick) -> (Snapshot, Vec<Command>) {
+    let (snap, _) = step(
+        &gated(&[CheckSource::AgentChecks]),
+        &picking("go", Some(pick)),
+    );
+    feed(
+        snap,
+        &[branch(S1), checks(false, S1, &["boom"]), completed()],
+    )
+}
+
+fn delegated_picks(cmds: &[Command]) -> Vec<Option<ModelPick>> {
+    cmds.iter()
+        .filter_map(|c| match c {
+            Command::Delegate { pick, .. } => Some(pick.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_rework_goes_out_with_the_pick_of_the_persons_message() {
+    let (back, cmds) = failed_checks_after(platform());
+    assert_eq!(back.state, Queued);
+    assert_eq!(delegated_picks(&cmds), [Some(platform())]);
+}
+
+/// Only the person's own message can pay with the person's key: a rework the orchestrator writes would run on a platform
+/// model without anyone having asked for it, so the job stops and says so.
+#[test]
+fn a_rework_of_a_job_on_an_own_model_stops_and_says_why() {
+    let (back, cmds) = failed_checks_after(own());
+    assert_eq!(back.state, Failed);
+    assert!(delegated_picks(&cmds).is_empty());
+    let said = serde_json::to_string(&format!("{cmds:?}")).unwrap();
+    assert!(said.contains("your own model"), "{said}");
+    assert!(said.contains("new message"), "{said}");
+}
+
+#[test]
+fn a_message_sent_while_the_job_runs_keeps_the_pick_it_named_and_one_that_names_none_keeps_the_last()
+ {
+    let (snap, _) = step(
+        &gated(&[CheckSource::AgentChecks]),
+        &picking("go", Some(platform())),
+    );
+    let (snap, _) = step(&snap, &status(AgentTaskState::Working));
+    let (snap, _) = step(&snap, &picking("and this", Some(own())));
+    assert_eq!(snap.job.pick, Some(own()));
+    let (snap, _) = step(&snap, &picking("and that", None));
+    assert_eq!(snap.job.pick, Some(own()));
+}
+
+#[test]
+fn the_next_job_starts_with_its_own_messages_pick() {
+    let (done, _) = feed(
+        step(
+            &gated(&[CheckSource::AgentChecks]),
+            &picking("go", Some(own())),
+        )
+        .0,
+        &[completed()],
+    );
+    assert_eq!(done.state, Done);
+    let (two, _) = step(&done, &picking("again", None));
+    assert_eq!(two.job.pick, None);
+}
+
+/// A card action during a verification opens a task of its own, with no prompt of the person.
+#[test]
+fn an_action_during_a_verification_of_a_job_on_an_own_model_stops_it() {
+    let (snap, _) = step(&gated(&[CheckSource::Ci]), &picking("go", Some(own())));
+    let (verifying, _) = feed(snap, &[branch(S1), completed()]);
+    assert_eq!(verifying.state, Verifying);
+    let action = Input::UiAction {
+        user: user(),
+        action: serde_json::from_value(json!({
+            "version": "v0.9", "surfaceId": "s", "name": "go", "sourceComponentId": "b", "context": {}, "timestamp": "2026-12-23T10:00:00Z"
+        }))
+        .unwrap(),
+        catalog: None,
+        tier: None,
+        tier_cap: None,
+    };
+    let (back, cmds) = step(&verifying, &action);
+    assert_eq!(back.state, Failed);
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, Command::DelegateAction { .. }))
+    );
+}
+
+#[test]
+fn a_job_stored_before_picks_were_kept_loads() {
+    let stored = serde_json::to_value(Job::default()).unwrap();
+    assert!(stored.get("pick").is_none(), "{stored}");
+    let job: Job = serde_json::from_value(stored).unwrap();
+    assert_eq!(job.pick, None);
+}

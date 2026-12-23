@@ -144,10 +144,10 @@ pub use gate::{
     CheckResult, CheckSource, CheckStatus, ChecksReport, CiConclusion, CiPolicy, CiProvider,
     CiReport, DEFAULT_CI_TIMEOUT_SECS, DEFAULT_MAX_ATTEMPTS, DEFAULT_VERIFIER_TIMEOUT_SECS,
     GatePolicy, Hold, Job, JobView, KnownArtifact, MAX_AFTER_STOP_BYTES, MAX_FINDINGS,
-    MAX_FINDINGS_BYTES, MAX_SUMMARY_BYTES, MAX_TASK_BYTES, MAX_URL_BYTES, PullRequestRef,
-    PushedRef, Recognised, ReworkData, Snapshot, SourceFindings, Timer, Verdict, WatchKey,
-    cap_findings, is_answer, is_branch_name, is_commit_hash, parse_verdict, pull_request_url,
-    recognise_artifact, repo_key, verifier_context,
+    MAX_FINDINGS_BYTES, MAX_SUMMARY_BYTES, MAX_TASK_BYTES, MAX_URL_BYTES, OWN_MODEL_NEEDS_MESSAGE,
+    PullRequestRef, PushedRef, Recognised, ReworkData, Snapshot, SourceFindings, Timer, Verdict,
+    WatchKey, cap_findings, is_answer, is_branch_name, is_commit_hash, parse_verdict,
+    pull_request_url, recognise_artifact, repo_key, verifier_context,
 };
 pub use identity::{IDENTITY_EXTENSION, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim};
 pub use ids::{
