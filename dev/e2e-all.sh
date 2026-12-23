@@ -615,7 +615,7 @@ run() {
 }
 
 # xtask_e2e NAME: a scenario that is a job of the xtask. cargo finds its alias from the repository root.
-# shellcheck disable=SC2317 # called through run
+# shellcheck disable=SC2317,SC2329 # called through run; SC2329 is the newer number of the same warning
 xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
 
 for s in "$@"; do
