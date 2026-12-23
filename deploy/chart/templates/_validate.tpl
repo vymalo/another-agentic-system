@@ -1739,12 +1739,14 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if and .Values.orchestrator.toolServers.websearch.enabled (not .Values.webSearch.enabled) (not .Values.orchestrator.toolServers.websearch.url) -}}
 {{- fail "orchestrator.toolServers.websearch.enabled points at the search pod, which webSearch.enabled=false does not deploy: enable the pod, or give orchestrator.toolServers.websearch.url, the MCP search server to attach instead" -}}
 {{- end -}}
+{{- if .Values.orchestrator.toolServers.websearch.enabled -}}
 {{- with .Values.orchestrator.toolServers.websearch.url -}}
 {{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString .)) -}}
 {{- fail "orchestrator.toolServers.websearch.url must be an http(s) URL with a host and no user name, password, query or fragment: the token goes in the bearer header, never in the URL" -}}
 {{- end -}}
 {{- if $.Values.webSearch.enabled -}}
 {{- fail "orchestrator.toolServers.websearch.url attaches a search server that is not the pod, and webSearch.enabled deploys the pod: choose one source of search" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- /* What the orchestrator image refuses at startup (exit 78, a full outage with `Recreate`) fails the render instead:

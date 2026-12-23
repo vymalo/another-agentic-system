@@ -8,6 +8,8 @@ Moves every `owner` column from the e-mail to the identity provider's `sub` thro
 
 **Before.** Start the service once, with `secrets` if configured, so the secrets store's tables exist. Run [`owners report`](owners-report.md). While any owner has no `sub` the command refuses (exit `75`, prints the report) unless `--allow-unmapped` says you decided those rows. An owner not in the map is left as is, and `left` lists it.
 
+**Stop the service for the move.** The command reads the report, then moves, in separate statements. A running service can write a new e-mail owner in between. Stop it, run the move, then run [`owners report`](owners-report.md) again before you start it.
+
 **Revert.** `--revert` reads the map the other way. It is refused (exit `70`) when one `sub` has more than one e-mail, since the merge cannot be undone per row. Narrow the map to one e-mail per `sub` and run again.
 
 **Output.** One JSON line: `moved` per relation, `total`, `left`.

@@ -4,5 +4,5 @@
 
 | Key | Type, default |
 |---|---|
-| `push.addressKey` | **secret**, at least 32 bytes: the HMAC-SHA-256 key of an address digest. Not another purpose's key (`threadTools.secret`, `sharing.secret`, `person.subjectKey` are refused). **Changing it makes every registered device new**: people register again |
+| `push.addressKey` | **secret**, at least 32 bytes: the HMAC-SHA-256 key of an address digest. Never the same as another secret of the file. **Changing it makes every registered device new**: people register again |
 | `push.webPush` | the Web Push channel (RFC 8030, 8291, 8292), for browsers and UnifiedPush distributors. The only channel today, so required |

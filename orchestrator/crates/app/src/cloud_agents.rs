@@ -34,8 +34,8 @@ use orch_core::{
     is_own_model, report,
 };
 use orch_ports::{
-    CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError, CloudAgents,
-    CloudAgentsError, Principal, ProvisionError, StoreError, TierQuery, TierSource,
+    AgentOwner, CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError,
+    CloudAgents, CloudAgentsError, Principal, ProvisionError, StoreError, TierQuery, TierSource,
 };
 
 use crate::error::AppError;
@@ -548,9 +548,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         {
             Ok(record) => Ok(CloudAgentView::of(id, form, record.state)),
             Err(error) => {
-                // Nothing is on the platform: the row goes, so the person is not left with a `failed`
-                // agent they never saw.
-                if let Err(gone) = self.store.delete(&who.user, &id).await {
+                // The row goes only when the platform holds nothing of this id, so the person is not
+                // left with a `failed` agent they never saw, and no agent is left that no row names.
+                if self.nothing_was_made(&owner, &id, &error).await
+                    && let Err(gone) = self.store.delete(&who.user, &id).await
+                {
                     tracing::warn!(error = %report(&gone), "a cloud agent's row was not removed after a failed create");
                 }
                 if matches!(
@@ -563,6 +565,30 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                 }
                 Err(platform_error(error))
             }
+        }
+    }
+
+    /// Whether the platform holds nothing of `id` after a create that failed with `error`. A refusal made
+    /// nothing, and the agent an `Exists` names is not this call's, so neither is ever deleted. Any other
+    /// failure may be a lost answer: the agent is deleted, and only a delete that answered counts.
+    async fn nothing_was_made(
+        &self,
+        owner: &AgentOwner,
+        id: &CloudAgentId,
+        error: &CloudAgentsError,
+    ) -> bool {
+        match error {
+            CloudAgentsError::Limit { .. }
+            | CloudAgentsError::Exists
+            | CloudAgentsError::Refused
+            | CloudAgentsError::Invalid => true,
+            _ => match self.platform.delete(owner, id).await {
+                Ok(()) | Err(CloudAgentsError::NotFound) => true,
+                Err(delete) => {
+                    tracing::warn!(error = %report(&delete), "a cloud agent whose create failed could not be deleted; its row is kept");
+                    false
+                }
+            },
         }
     }
 

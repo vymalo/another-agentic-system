@@ -363,7 +363,7 @@
         },
         "maxAgeSeconds": {
           "default": 60,
-          "description": "Seconds old a proof's `iat` may be, 1 to 600 (default 60). A proof's `jti` is remembered for this long and `futureSkewSeconds` more, in the memory of the process.",
+          "description": "Seconds old a proof's `iat` may be, 1 to 600 (default 60). A proof's `jti` is remembered for this long, `futureSkewSeconds` more and one second, in the memory of the process.",
           "format": "uint64",
           "maximum": 600,
           "minimum": 1,
@@ -497,7 +497,7 @@
       "description": "The public API catalogue (ADR 0117): what `GET /.well-known/api-catalog` lists. A link is an absolute `http` or `https` URL or a `/path` on `baseUrl`. The process refuses to start when a link names an `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator` path segment, carries a user name, a password or a fragment, or when an anchor carries a query; the message names the key and never the value.",
       "properties": {
         "apis": {
-          "description": "The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with `status` `/readyz` and the chat API's documentation.",
+          "description": "The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with `status` `/healthz` and the chat API's documentation.",
           "items": {
             "$ref": "#/$defs/CatalogApi"
           },

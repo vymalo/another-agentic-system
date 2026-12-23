@@ -18,12 +18,13 @@
 //!    and [`DEFAULT_FUTURE_SKEW`] ahead; `ath` is the base64url of the SHA-256 of the access token;
 //!    `jti` is present.
 //! 5. **After the token is valid and bound** to the proof's key: the proof's `jti` has not been
-//!    seen. Recording it last means a caller who holds no valid token cannot fill the cache.
+//!    seen. Recording it last means a caller who holds no valid token cannot fill the cache. Once it
+//!    is recorded, `iat` is checked again, so a proof that expired meanwhile is refused.
 //!
 //! # Replay
 //!
 //! The `jti`s seen are kept **in memory** of this process, for as long as a proof stays valid (the
-//! age and the skew), at most [`DEFAULT_REPLAY_CAPACITY`] of them: past the cap every DPoP request
+//! age, the skew and one second for the clock's rounding), at most [`DEFAULT_REPLAY_CAPACITY`] of them: past the cap every DPoP request
 //! is refused as unavailable until the oldest expire (a replay is never let in for want of room).
 //! A deployment of several processes accepts a proof once per process within that window; the
 //! chart runs one (ADR 0054, decision 6).
@@ -143,6 +144,8 @@ pub(crate) struct Proven {
     pub(crate) jkt: String,
     /// What the replay cache remembers: the key and the `jti`.
     replay_key: String,
+    /// The proof's `iat`, to be checked again once it is recorded.
+    iat: i64,
 }
 
 /// The DPoP checks of one authenticator.
@@ -261,9 +264,9 @@ impl Dpop {
             max_age: secs(cfg.max_age),
             future_skew: secs(cfg.future_skew),
             // A proof is good until `iat + max_age`, and its `iat` may be `future_skew` ahead of the
-            // clock: it can be presented for `max_age + future_skew` after it is first seen, and its
-            // `jti` is remembered that long.
-            keep: cfg.max_age + cfg.future_skew,
+            // clock. The clock is read in whole seconds, rounded down, so it is good for up to one
+            // second more than that: the record must not expire before the proof does.
+            keep: cfg.max_age + cfg.future_skew + Duration::from_secs(1),
             capacity: cfg.replay_capacity,
             seen: Cell::new(Seen::default()),
         })
@@ -287,6 +290,18 @@ impl Dpop {
             expected.set_path(if path.is_empty() { "/" } else { path });
             expected == given
         })
+    }
+
+    /// Whether a proof issued at `iat` is inside the window at `now`, both in whole seconds since
+    /// the epoch.
+    fn in_window(&self, iat: i64, now: i64) -> Result<(), AuthError> {
+        if iat < now.saturating_sub(self.max_age) {
+            return Err(refused("the proof is too old (iat)"));
+        }
+        if iat > now.saturating_add(self.future_skew) {
+            return Err(refused("the proof is from the future (iat)"));
+        }
+        Ok(())
     }
 
     /// Every check of the proof that needs neither the token to be valid nor any state, at
@@ -334,12 +349,7 @@ impl Dpop {
         if !self.htu_matches(&claims.htu, request.path) {
             return Err(refused("the proof is for another URL (htu)"));
         }
-        if claims.iat < now.saturating_sub(self.max_age) {
-            return Err(refused("the proof is too old (iat)"));
-        }
-        if claims.iat > now.saturating_add(self.future_skew) {
-            return Err(refused("the proof is from the future (iat)"));
-        }
+        self.in_window(claims.iat, now)?;
         if claims.jti.is_empty() || claims.jti.len() > MAX_JTI_BYTES {
             return Err(refused("the proof's jti is missing or too long"));
         }
@@ -352,6 +362,7 @@ impl Dpop {
             .map_err(|_| refused("the proof's key is malformed"))?;
         Ok(Proven {
             replay_key: format!("{jkt}:{}", claims.jti),
+            iat: claims.iat,
             jkt,
         })
     }
@@ -361,16 +372,30 @@ impl Dpop {
     /// # Errors
     /// A refusal for a proof that was seen; `Unavailable` when there is no room to remember one.
     pub(crate) fn admit(&self, proven: &Proven, now: Instant) -> Result<(), AuthError> {
+        self.admit_at(proven, now, || orch_core::Timestamp::now().as_second())
+    }
+
+    /// [`Self::admit`] with both clocks given: `now` for the records, `wall` in seconds since the
+    /// epoch.
+    fn admit_at(
+        &self,
+        proven: &Proven,
+        now: Instant,
+        wall: impl FnOnce() -> i64,
+    ) -> Result<(), AuthError> {
         // Nothing is awaited in the cell.
-        self.seen.with(|seen| {
-            match seen.admit(proven.replay_key.clone(), now, self.keep, self.capacity) {
-                Admit::Fresh => Ok(()),
-                Admit::Replayed => Err(refused("the proof was already used (jti)")),
-                Admit::Full => Err(AuthError::unavailable(
-                    "too many DPoP proofs are being tracked",
-                )),
-            }
-        })
+        let admitted = self
+            .seen
+            .with(|seen| seen.admit(proven.replay_key.clone(), now, self.keep, self.capacity));
+        match admitted {
+            // Checked again, on a clock read after the record: validating the token takes time, and
+            // a record of this proof may have expired meanwhile. It stays recorded.
+            Admit::Fresh => self.in_window(proven.iat, wall()),
+            Admit::Replayed => Err(refused("the proof was already used (jti)")),
+            Admit::Full => Err(AuthError::unavailable(
+                "too many DPoP proofs are being tracked",
+            )),
+        }
     }
 }
 
@@ -392,6 +417,52 @@ mod tests {
         );
         // Once its window has passed it is forgotten, and a proof that old is refused by `iat`.
         assert_eq!(seen.admit("a".into(), t0 + KEEP, KEEP, 10), Admit::Fresh);
+    }
+
+    #[test]
+    fn a_jti_is_remembered_for_as_long_as_its_proof_can_be_accepted() {
+        let dpop = Dpop::new(DpopConfig::new(["https://a.example"])).unwrap();
+        // The worst case: admitted right as a second begins, with an `iat` as far ahead as allowed.
+        let admitted = 1_000;
+        let iat = admitted + dpop.future_skew;
+        let last = iat + dpop.max_age;
+        assert!(dpop.in_window(iat, last).is_ok());
+        assert!(dpop.in_window(iat, last + 1).is_err());
+
+        let mut seen = Seen::default();
+        let t0 = Instant::now();
+        assert_eq!(seen.admit("a".into(), t0, dpop.keep, 10), Admit::Fresh);
+        // The clock still reads `last` until just before the next second begins.
+        let still_valid = Duration::from_secs(u64::try_from(last - admitted).unwrap())
+            + Duration::from_millis(999);
+        assert_eq!(
+            seen.admit("a".into(), t0 + still_valid, dpop.keep, 10),
+            Admit::Replayed
+        );
+    }
+
+    #[test]
+    fn a_proof_admitted_after_its_window_is_refused_though_its_record_is_gone() {
+        let dpop = Dpop::new(DpopConfig::new(["https://a.example"])).unwrap();
+        let proven = Proven {
+            jkt: "k".to_owned(),
+            replay_key: "k:a".to_owned(),
+            iat: 1_000,
+        };
+        let t0 = Instant::now();
+        assert!(dpop.admit_at(&proven, t0, || proven.iat).is_ok());
+
+        // A replay that passed the first `iat` check, then stalled until the record expired.
+        let past = proven.iat + dpop.max_age + 1;
+        let refused = dpop.admit_at(&proven, t0 + dpop.keep, || {
+            // The clock is read only once the proof is recorded.
+            assert!(dpop.seen.with(|seen| seen.set.contains("k:a")));
+            past
+        });
+        assert_eq!(
+            format!("{:?}", refused.unwrap_err()),
+            format!("{:?}", dpop.in_window(proven.iat, past).unwrap_err())
+        );
     }
 
     #[test]

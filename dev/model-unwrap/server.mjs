@@ -30,11 +30,12 @@ export function handler(upstream = UPSTREAM) {
     }
     const chunks = [];
     let size = 0;
+    // Over the limit the rest is read and dropped: an answer while the body is still arriving would break the upload.
     for await (const chunk of req) {
       size += chunk.length;
-      if (size > MAX) return refuse(res, 413, "too large");
-      chunks.push(chunk);
+      if (size <= MAX) chunks.push(chunk);
     }
+    if (size > MAX) return refuse(res, 413, "too large");
     const body = Buffer.concat(chunks);
     const type = String(req.headers["content-type"] ?? "");
     if (!type.startsWith(MEDIA)) return refuse(res, 415, "the call is not signed on the compact wire");

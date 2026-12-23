@@ -756,7 +756,7 @@ impl Checker<'_> {
 
         // ownKeys (ADR 0137)
         if let Some(section) = &cfg.own_keys {
-            self.own_keys(cfg, section);
+            self.own_keys_section(cfg, section);
         }
 
         if let Some(section) = &cfg.marketplace {
@@ -2509,32 +2509,11 @@ impl Checker<'_> {
             }
         }
         let (person_subject_key, person_signing_keys) = match &cfg.person {
-            Some(person) => self.person_secrets(
-                person,
-                &[
-                    (&thread_tools_secret, "threadTools.secret"),
-                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
-                    (&sharing_secret, "sharing.secret"),
-                    (&sharing_previous_secret, "sharing.previousSecret"),
-                ],
-            ),
+            Some(person) => self.person_secrets(person),
             None => (None, Vec::new()),
         };
         let person_lease_keys = match &cfg.person {
-            Some(person) => self.person_lease_keys(
-                person,
-                &[
-                    (&thread_tools_secret, "threadTools.secret"),
-                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
-                    (&sharing_secret, "sharing.secret"),
-                    (&sharing_previous_secret, "sharing.previousSecret"),
-                    (&person_subject_key, "person.subjectKey"),
-                    (&internal_token, "server.internal.token"),
-                    (&internal_meter_token, "server.internal.meter"),
-                    (&internal_injector_token, "server.internal.injector"),
-                ],
-                &internal_agent_tokens,
-            ),
+            Some(person) => self.person_lease_keys(person),
             None => BTreeMap::new(),
         };
         let links_github_client_secret = match cfg.links.as_ref().and_then(|l| l.github.as_ref()) {
@@ -2555,38 +2534,13 @@ impl Checker<'_> {
                 let secret = self.resolve(&hook.secret, "signup.hook.secret", true);
                 if let Some(secret) = &secret {
                     self.at_least(secret, "signup.hook.secret");
-                    for (other, name) in [
-                        (&thread_tools_secret, "threadTools.secret"),
-                        (&thread_tools_previous_secret, "threadTools.previousSecret"),
-                        (&sharing_secret, "sharing.secret"),
-                        (&sharing_previous_secret, "sharing.previousSecret"),
-                    ] {
-                        if other
-                            .as_ref()
-                            .is_some_and(|o| o.expose() == secret.expose())
-                        {
-                            self.invalid(
-                                "signup.hook.secret",
-                                format!("is the same as {name}: a hook and another purpose are not signed with one key"),
-                            );
-                        }
-                    }
                 }
                 secret
             }
             None => None,
         };
         let (push_address_key, push_vapid_private_key) = match &cfg.push {
-            Some(push) => self.push_secrets(
-                push,
-                &[
-                    (&thread_tools_secret, "threadTools.secret"),
-                    (&thread_tools_previous_secret, "threadTools.previousSecret"),
-                    (&sharing_secret, "sharing.secret"),
-                    (&sharing_previous_secret, "sharing.previousSecret"),
-                    (&person_subject_key, "person.subjectKey"),
-                ],
-            ),
+            Some(push) => self.push_secrets(push),
             None => (None, None),
         };
         let account_erase_pseudonym_key = match cfg.account.as_ref().and_then(|a| a.erase.as_ref())
@@ -2662,6 +2616,100 @@ impl Checker<'_> {
             ),
             _ => (None, None),
         };
+        // The keys that must be their own, checked once every secret is resolved, so that no section is left out.
+        // What they are compared with is every other secret of the file, each under its key. Not the URLs
+        // (`database.url`, the Redis URLs, the model endpoints), which are addresses, nor the CA certificates.
+        let mut others: Vec<(String, &Secret)> = Vec::new();
+        let named = [
+            ("threadTools.secret", &thread_tools_secret),
+            ("threadTools.previousSecret", &thread_tools_previous_secret),
+            ("sharing.secret", &sharing_secret),
+            ("sharing.previousSecret", &sharing_previous_secret),
+            ("server.internal.token", &internal_token),
+            ("server.internal.meter", &internal_meter_token),
+            ("server.internal.injector", &internal_injector_token),
+            ("agents.registry.token", &registry_token),
+            ("agents.registry.agentToken", &registry_agent_token),
+            ("artifacts.s3.accessKeyId", &s3_access_key_id),
+            ("artifacts.s3.secretAccessKey", &s3_secret_access_key),
+            ("links.github.clientSecret", &links_github_client_secret),
+            ("push.webPush.vapidPrivateKey", &push_vapid_private_key),
+            (
+                "account.erase.pseudonymKeyEnv",
+                &account_erase_pseudonym_key,
+            ),
+            ("secrets.openbao.token", &openbao_token),
+            (
+                "provisioner.credentials.clientSecret",
+                &provisioner_client_secret,
+            ),
+        ];
+        for (name, secret) in named {
+            others.extend(secret.as_ref().map(|s| (name.to_owned(), s)));
+        }
+        for (agent, secret) in &internal_agent_tokens {
+            let name = format!("server.internal.agents.{}", crate::tree::display_key(agent));
+            others.push((name, secret));
+        }
+        if let Some(section) = &cfg.webhooks.generic {
+            for secret in &webhook_generic {
+                let at = section.secrets.iter().position(|r| r == secret.reference());
+                let name = format!("webhooks.generic.secrets[{}]", at.unwrap_or_default());
+                others.push((name, secret));
+            }
+        }
+        if let Some(section) = &cfg.webhooks.github {
+            for secret in &webhook_github {
+                let at = section.secrets.iter().position(|r| r == secret.reference());
+                let name = format!("webhooks.github.secrets[{}]", at.unwrap_or_default());
+                others.push((name, secret));
+            }
+        }
+        for (i, server) in cfg.tool_servers.iter().enumerate() {
+            let Some(secrets) = tool_servers.get(&server.id) else {
+                continue;
+            };
+            let at = format!("toolServers[{i}]");
+            others.extend(secrets.bearer.as_ref().map(|s| (format!("{at}.bearer"), s)));
+            for (header, secret) in &secrets.headers {
+                let name = format!("{at}.headers.{}", crate::tree::display_key(header));
+                others.push((name, secret));
+            }
+            let signing = secrets.signing_key.as_ref();
+            others.extend(signing.map(|s| (format!("{at}.signing.key"), s)));
+        }
+        if let Some(person) = &cfg.person {
+            for key in &person_signing_keys {
+                let at = person.signing.keys.iter().position(|k| k.id == key.id);
+                let name = format!("person.signing.keys[{}].key", at.unwrap_or_default());
+                others.push((name, &key.key));
+            }
+        }
+        if let Some(pg) = cfg.secrets.as_ref().and_then(|s| s.pg.as_ref()) {
+            for key in &user_secret_keys {
+                let at = pg.keys.iter().position(|k| k.id == key.id);
+                let name = format!("secrets.pg.keys[{}].key", at.unwrap_or_default());
+                others.push((name, &key.key));
+            }
+        }
+        let mut own: Vec<(String, &Secret, &str)> = Vec::new();
+        own.extend(person_subject_key.as_ref().map(|s| {
+            let why = "a pseudonym and another key are not made with one secret";
+            ("person.subjectKey".to_owned(), s, why)
+        }));
+        own.extend(push_address_key.as_ref().map(|s| {
+            let why = "a digest and another key are not made with one secret";
+            ("push.addressKey".to_owned(), s, why)
+        }));
+        own.extend(signup_hook_secret.as_ref().map(|s| {
+            let why = "a hook and another purpose are not signed with one key";
+            ("signup.hook.secret".to_owned(), s, why)
+        }));
+        for (agent, secret) in &person_lease_keys {
+            let name = format!("person.agents.{}.leaseKey", crate::tree::display_key(agent));
+            own.push((name, secret, "each key has one purpose and one holder"));
+        }
+        self.own_keys(own, others);
         Some(Secrets {
             database_url: database_url?,
             database_direct_url,
@@ -2702,6 +2750,26 @@ impl Checker<'_> {
             own_keys_vault_ca,
             own_keys_gateway_ca,
         })
+    }
+
+    /// Refuses each key of `own` that another secret of the file holds: one of `others`, or an earlier key of
+    /// `own`. The error is on the key that must be its own and names both, never a value. Of the pair
+    /// `push.addressKey` and the VAPID key, the error is [`push_secrets`](Self::push_secrets)'s.
+    fn own_keys<'a>(
+        &mut self,
+        own: Vec<(String, &'a Secret, &str)>,
+        mut others: Vec<(String, &'a Secret)>,
+    ) {
+        for (path, secret, why) in own {
+            let clash = others.iter().find(|(name, other)| {
+                other.expose() == secret.expose()
+                    && !(path == "push.addressKey" && name == "push.webPush.vapidPrivateKey")
+            });
+            if let Some((name, _)) = clash {
+                self.invalid(&path, format!("is the same as {name}: {why}"));
+            }
+            others.push((path, secret));
+        }
     }
 
     /// A file of PEM certificates, read: `None` when the key is absent, an error naming `path` when
@@ -2809,7 +2877,7 @@ impl Checker<'_> {
     /// credentials' endpoint and ids. Whether the issuer answers is for the process to find out.
     /// `cloudAgents` (ADR 0131).
     /// `ownKeys` (ADR 0137): `https` only, and an insecure address only in a development stack.
-    fn own_keys(&mut self, cfg: &Config, section: &OwnKeys) {
+    fn own_keys_section(&mut self, cfg: &Config, section: &OwnKeys) {
         let production = cfg.server.environment == Environment::Production;
         if matches!(cfg.leaf.source, crate::types::LeafSourceKind::None) {
             self.invalid(
@@ -3589,30 +3657,13 @@ impl Checker<'_> {
         (token, ca)
     }
 
-    /// The secrets of `person` (ADR 0064): the subject key, as long as a key and not the key of
-    /// another purpose, and each signing key, a PKCS#8 PEM block. A key that does not resolve is an
+    /// The secrets of `person` (ADR 0064): the subject key, as long as a key (that it is nobody else's is
+    /// [`own_keys`](Self::own_keys)'s), and each signing key, a PKCS#8 PEM block. A key that does not resolve is an
     /// error naming its reference; one that does and is no key says what a key is, never what it read.
-    fn person_secrets(
-        &mut self,
-        person: &Person,
-        others: &[(&Option<Secret>, &str)],
-    ) -> (Option<Secret>, Vec<PersonSigningKeyValue>) {
+    fn person_secrets(&mut self, person: &Person) -> (Option<Secret>, Vec<PersonSigningKeyValue>) {
         let subject = self.resolve(&person.subject_key, "person.subjectKey", true);
         if let Some(subject) = &subject {
             self.at_least(subject, "person.subjectKey");
-            for (other, name) in others {
-                if other
-                    .as_ref()
-                    .is_some_and(|o| o.expose() == subject.expose())
-                {
-                    self.invalid(
-                        "person.subjectKey",
-                        format!(
-                            "is the same as {name}: a pseudonym and another key are not made with one secret"
-                        ),
-                    );
-                }
-            }
         }
         let mut keys = Vec::new();
         for (i, key) in person.signing.keys.iter().enumerate() {
@@ -3647,15 +3698,10 @@ impl Checker<'_> {
         (subject, keys)
     }
 
-    /// The lease keys of `person.agents` (ADR 0064, the last slice): each as long as a key, and never the
-    /// key of another purpose or of another agent. A key that does not resolve is an error naming its
-    /// reference, never its text.
-    fn person_lease_keys(
-        &mut self,
-        person: &Person,
-        others: &[(&Option<Secret>, &str)],
-        internal_agents: &BTreeMap<String, Secret>,
-    ) -> BTreeMap<String, Secret> {
+    /// The lease keys of `person.agents` (ADR 0064, the last slice): each as long as a key; that it is the key
+    /// of no other purpose and no other agent is [`own_keys`](Self::own_keys)'s. A key that does not resolve is
+    /// an error naming its reference, never its text.
+    fn person_lease_keys(&mut self, person: &Person) -> BTreeMap<String, Secret> {
         let mut keys: BTreeMap<String, Secret> = BTreeMap::new();
         for (agent, entry) in &person.agents {
             let Some(reference) = &entry.lease_key else {
@@ -3666,37 +3712,7 @@ impl Checker<'_> {
                 continue;
             };
             self.at_least(&secret, &at);
-            let clash = others
-                .iter()
-                .find(|(other, _)| {
-                    other
-                        .as_ref()
-                        .is_some_and(|o| o.expose() == secret.expose())
-                })
-                .map(|(_, name)| (*name).to_owned())
-                .or_else(|| {
-                    internal_agents
-                        .iter()
-                        .find(|(_, o)| o.expose() == secret.expose())
-                        .map(|(a, _)| {
-                            format!("server.internal.agents.{}", crate::tree::display_key(a))
-                        })
-                })
-                .or_else(|| {
-                    keys.iter()
-                        .find(|(_, o)| o.expose() == secret.expose())
-                        .map(|(a, _)| {
-                            format!("person.agents.{}.leaseKey", crate::tree::display_key(a))
-                        })
-                });
-            if let Some(name) = clash {
-                self.invalid(
-                    &at,
-                    format!("is the same as {name}: each key has one purpose and one holder"),
-                );
-            } else {
-                keys.insert(agent.clone(), secret);
-            }
+            keys.insert(agent.clone(), secret);
         }
         keys
     }
@@ -4093,30 +4109,13 @@ impl Checker<'_> {
         }
     }
 
-    /// The secrets of `push` (ADR 0077): the key of the address digests, as long as a key and not the key of
-    /// another purpose, and the VAPID private key, 32 octets as base64url. A key that does not resolve is an
+    /// The secrets of `push` (ADR 0077): the key of the address digests, as long as a key (that it is nobody
+    /// else's is [`own_keys`](Self::own_keys)'s), and the VAPID private key, 32 octets as base64url. A key that does not resolve is an
     /// error naming its reference; one that does and is no key says what a key is, never what it read.
-    fn push_secrets(
-        &mut self,
-        push: &Push,
-        others: &[(&Option<Secret>, &str)],
-    ) -> (Option<Secret>, Option<Secret>) {
+    fn push_secrets(&mut self, push: &Push) -> (Option<Secret>, Option<Secret>) {
         let address = self.resolve(&push.address_key, "push.addressKey", true);
         if let Some(address) = &address {
             self.at_least(address, "push.addressKey");
-            for (other, name) in others {
-                if other
-                    .as_ref()
-                    .is_some_and(|o| o.expose() == address.expose())
-                {
-                    self.invalid(
-                        "push.addressKey",
-                        format!(
-                            "is the same as {name}: a digest and another key are not made with one secret"
-                        ),
-                    );
-                }
-            }
         }
         let vapid = push.web_push.as_ref().and_then(|web| {
             let path = "push.webPush.vapidPrivateKey";
