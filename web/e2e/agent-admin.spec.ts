@@ -55,12 +55,23 @@ test("an agent is suspended after a question, and resumed without one", async ({
   expect(await violations()).toEqual([]);
 });
 
-test("a change made meanwhile stops the suspend", async ({ page }, info) => {
+test("only the status moving does not stop the suspend", async ({ page }, info) => {
   const set = await admin(page, info);
   await page.goto("/admin/agent?name=chat");
   await button(page, "Suspend").press("Enter");
   const asked = page.getByRole("alertdialog", { name: "Suspend chat?" });
   await set({ touch: "agents/chat" });
+  await asked.getByRole("button", { name: "Suspend" }).press("Enter");
+  await expect(button(page, "Resume")).toBeVisible();
+  await expect(asked).toBeHidden();
+});
+
+test("a change made meanwhile stops the suspend", async ({ page }, info) => {
+  const set = await admin(page, info);
+  await page.goto("/admin/agent?name=chat");
+  await button(page, "Suspend").press("Enter");
+  const asked = page.getByRole("alertdialog", { name: "Suspend chat?" });
+  await set({ change: { at: "agents/chat", form: { title: "Theirs" } } });
   await asked.getByRole("button", { name: "Suspend" }).press("Enter");
   await expect(asked.getByRole("alert")).toContainText("nothing was written");
   await expect(asked.getByRole("button", { name: "Suspend" })).toBeDisabled();

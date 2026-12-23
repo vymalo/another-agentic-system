@@ -7,7 +7,7 @@ mod dev_config;
 mod embedded_deps;
 mod mocks;
 mod no_shell;
-mod ports;
+pub mod ports;
 mod private_names;
 mod projection_digests;
 pub mod release_version;

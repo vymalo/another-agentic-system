@@ -1,7 +1,7 @@
 # A2A extension: commands (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/commands/v1`
-- **Status:** 🧪 experimental · built on every side, proven only on mocks. `dev/commands-e2e.sh` (real coder) has not run in CI yet.
+- **Status:** 🧪 experimental · built on every side, proven only on mocks. `cargo xtask dev e2e commands` (real coder) has not run in CI yet.
 - **Decided in:** [ADR 0079](../architecture/09-architecture-decisions.md) and adam-rs ADR 0044 (decision 9).
 - **Defined by:** this system. **Served by:** agents with prompt templates of their own (adam-rs `commands/` folder). **Used by:** the orchestrator, to list them; the web, to draw a `/` menu.
 

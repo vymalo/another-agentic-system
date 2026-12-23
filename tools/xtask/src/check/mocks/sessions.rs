@@ -49,7 +49,7 @@ fn under_tier(base: &str, activate: bool, tier: &str) -> Result<String> {
     )?))
 }
 
-/// The access tier (access-tier/v1, ADR 0061, dev/tier-e2e.sh): the card with the four tiers and
+/// The access tier (access-tier/v1, ADR 0061, cargo xtask dev e2e tier): the card with the four tiers and
 /// the default, the tier echoed on the task and the `working` update of a request that activates
 /// the extension and names one, and the answer of the agent's default otherwise.
 fn tiered(r: &mut Report, base: &str) -> Result<()> {

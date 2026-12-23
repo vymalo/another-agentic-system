@@ -4,8 +4,8 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
 
 ## A thread: title, description, fork, rail, search, prompts, delete, share
 
-- `title-e2e.sh` — a thread is titled by the orchestrator's own model after the agent's first reply; a person's rename is final
-- `description-e2e.sh` — a finished job gets the thread a description from a model of its own at an endpoint of its own, with the configured guidance; a person's description is final and a fork has it
+- `cargo xtask dev e2e title` — a thread is titled by the orchestrator's own model after the agent's first reply; a person's rename is final
+- `cargo xtask dev e2e description` — a finished job gets the thread a description from a model of its own at an endpoint of its own, with the configured guidance; a person's description is final and a fork has it
 - `fork-e2e.sh` — a finished thread is forked through the API; the fork's first message reaches the agent with the conversation it continues in front of it, read from the mock agent's request journal
 - `rail-e2e.sh` — the person's own list of threads, ADR 0042: pin, order, archive and eject over `PATCH /api/threads/{id}/rail`, a fork nested under its parent, none of it in the log
 - `search-e2e.sh` — a person searches their own threads, ADR 0068: `search@example.com`, three threads of `mock-coder` with words made up for the run, found by `POST /api/search/threads` by a word, a prefix and with accents folded, the agent's final answer included, a title ranks first, archived in by default and out when asked, a fork's copied messages are its parent's, the administrator finds none of it, text that looks like SQL is words, the refusals carry their codes, a deleted thread is gone at once, and no word of a query is in the orchestrator's log; unrun until CI has run it
@@ -43,7 +43,7 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
 
 ## Runners and helpers
 
-- `verify-e2e.sh`, `verifier-e2e.sh`, `ci-e2e.sh`, `mcp-e2e.sh`, `split-e2e.sh`, plus `e2e-all.sh` (all but split and
+- `cargo xtask dev e2e verify`, `cargo xtask dev e2e verifier`, `cargo xtask dev e2e ci`, `mcp-e2e.sh`, `split-e2e.sh`, plus `e2e-all.sh` (all but split and
   kagent). Also `cargo xtask check mocks` and `check agent-mocks`.
 - `cargo xtask dev export-thread` saves a thread as one JSON file to send a developer: the command form of the web's Export JSON.
 - CI runs them in `coder-e2e.yml`, and `check mocks` and `check agent-mocks` in `compose.yml`. `dev/README.md` documents the scenarios.

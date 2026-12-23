@@ -9,4 +9,4 @@ cargo xtask dev export-thread <thread-id> chat.json    # or name the file ("-" i
 
 It is the answer of the `exportThread` procedure ([`files.cstack`](../../orchestrator/schema/chat/files.cstack); ADR 0133 removed the plain route). It is a stream of file frames the command joins into one versioned document (`format` `another-agentic-system/thread-export`, `version` 1). The document holds the thread, its **full job** (gate, attempt, pushed commit, check results), the agent binding, and **every event of the log in order**.
 
-**Read it before you send it:** it holds what you and the agents wrote, and your e-mail as the author. It never holds an orchestrator credential, but a person can paste anything into a chat. Only the thread's owner can export it (another identity gets a 404). `coder-e2e.sh` and `verify-e2e.sh` export and check theirs.
+**Read it before you send it:** it holds what you and the agents wrote, and your e-mail as the author. It never holds an orchestrator credential, but a person can paste anything into a chat. Only the thread's owner can export it (another identity gets a 404). `coder-e2e.sh` and `cargo xtask dev e2e verify` export and check theirs.

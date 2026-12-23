@@ -1,5 +1,92 @@
 # Changelog
 
+## [0.54.0](https://github.com/vymalo/another-agentic-system/compare/v0.53.0...v0.54.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **orchestrator:** ModelKeyLine.models is a list of {name, label}. No client calls these procedures yet.
+
+### Features
+
+* **api:** say where a notification message came from ([#1230](https://github.com/vymalo/another-agentic-system/issues/1230)) ([bece7c7](https://github.com/vymalo/another-agentic-system/commit/bece7c7b369dad4c8b3b0378f9c9d7a351fd0223))
+* **chart:** serve the Platform API under /v1 for the admin area ([#1246](https://github.com/vymalo/another-agentic-system/issues/1246)) ([58eeb02](https://github.com/vymalo/another-agentic-system/commit/58eeb02d656d4bea5ac3bce5118784ab9373a725))
+* **keycloak:** add the dashboard's platform roles and composites ([#1245](https://github.com/vymalo/another-agentic-system/issues/1245)) ([3c1e5ec](https://github.com/vymalo/another-agentic-system/commit/3c1e5ec7b508449a2bb2663bf31456b50f3ebbcd))
+* **limits:** hold agents' sandboxes to the sandbox limit rules ([#1264](https://github.com/vymalo/another-agentic-system/issues/1264)) ([ba8bc46](https://github.com/vymalo/another-agentic-system/commit/ba8bc467ec99646926a0d6aa8fc4161434a56dc7))
+* **orchestrator:** name an own model own.&lt;provider&gt;.&lt;slug&gt; ([#1233](https://github.com/vymalo/another-agentic-system/issues/1233)) ([1faa141](https://github.com/vymalo/another-agentic-system/commit/1faa141d4eadc1a19223cc9cb51751e08204174b))
+* **orchestrator:** report cloud agents that have no row here ([#1254](https://github.com/vymalo/another-agentic-system/issues/1254)) ([c508e5a](https://github.com/vymalo/another-agentic-system/commit/c508e5a53e1edc57a37abb5d3ad7e8e39b836014))
+* **sdk:** codec-json, a default-on feature, so a CBOR-only build leaves the JSON codec out ([#1231](https://github.com/vymalo/another-agentic-system/issues/1231)) ([bfd1253](https://github.com/vymalo/another-agentic-system/commit/bfd12536b9ad6b2b879a040c721dbee2aa24891a))
+* show a team member's reason when its turn fails ([#1249](https://github.com/vymalo/another-agentic-system/issues/1249)) ([9afc0ed](https://github.com/vymalo/another-agentic-system/commit/9afc0ed50667507786d943c99869bd18fbece29b))
+* **web:** a read-only agents list in a new admin area (ADR 0045) ([#1244](https://github.com/vymalo/another-agentic-system/issues/1244)) ([5780d07](https://github.com/vymalo/another-agentic-system/commit/5780d0796567ab9fd7a8d3b32ca242d195befe29))
+* **web:** view and edit agents, models and shared objects in the admin area (ADR 0045) ([#1269](https://github.com/vymalo/another-agentic-system/issues/1269)) ([8147393](https://github.com/vymalo/another-agentic-system/commit/8147393f5fc68af5a9eab25926fa8f92b0dc15ec))
+* **web:** write a team member's failure reason in the Markdown export ([#1268](https://github.com/vymalo/another-agentic-system/issues/1268)) ([ae962e9](https://github.com/vymalo/another-agentic-system/commit/ae962e948e723cf1a25d939d3f5216fd5cdc2d2b))
+
+
+### Bug Fixes
+
+* **auth:** remember a DPoP proof until it has expired ([#1217](https://github.com/vymalo/another-agentic-system/issues/1217)) ([0be13bb](https://github.com/vymalo/another-agentic-system/commit/0be13bb46a53facab597818986616e33d4386385))
+* close review findings left open in memory, OpenBao, config and agent-verify ([#1225](https://github.com/vymalo/another-agentic-system/issues/1225)) ([609b3c2](https://github.com/vymalo/another-agentic-system/commit/609b3c2309b40c9d82016be9f00b8f19fc0a8652))
+* **config:** refuse a key that another secret of the file holds ([#1226](https://github.com/vymalo/another-agentic-system/issues/1226)) ([db09663](https://github.com/vymalo/another-agentic-system/commit/db09663c8e2f57ac5440636883ad6416cb1a8cf6))
+* **config:** reserve /v1 and /admin for the edge and the admin area ([#1255](https://github.com/vymalo/another-agentic-system/issues/1255)) ([532ef9b](https://github.com/vymalo/another-agentic-system/commit/532ef9bdb7912105cb68eb26cd3e1cac95303936))
+* **dev:** stop the team-lead script tripping the doom loop ([#1221](https://github.com/vymalo/another-agentic-system/issues/1221)) ([6ff19db](https://github.com/vymalo/another-agentic-system/commit/6ff19db82ff51ae954597c59feb509b39f1d7031))
+* end push calls that cannot be made, and read a usage day as Postgres does ([#1218](https://github.com/vymalo/another-agentic-system/issues/1218)) ([99f8c04](https://github.com/vymalo/another-agentic-system/commit/99f8c046354be884b19ee7e37ceacf2e5b14984e))
+* **limits:** hold a helper session's thread to its parent's token allowance ([#1274](https://github.com/vymalo/another-agentic-system/issues/1274)) ([3d0127b](https://github.com/vymalo/another-agentic-system/commit/3d0127b9d7a09ebee5119d677345f6c741853113))
+* **orchestrator:** build blocks, sign-up and limits in worker processes ([#1222](https://github.com/vymalo/another-agentic-system/issues/1222)) ([757c982](https://github.com/vymalo/another-agentic-system/commit/757c98216b40f557aa4eda781e5bd5378b4e46c6))
+* **orchestrator:** delete a person's cloud agents when their account is erased ([#1239](https://github.com/vymalo/another-agentic-system/issues/1239)) ([e83ff06](https://github.com/vymalo/another-agentic-system/commit/e83ff06c17eaa1f0dfa0c6fdf6ff20c910204823))
+* **orchestrator:** erase a person's rows when their section is off ([#1229](https://github.com/vymalo/another-agentic-system/issues/1229)) ([757c982](https://github.com/vymalo/another-agentic-system/commit/757c98216b40f557aa4eda781e5bd5378b4e46c6))
+* **orchestrator:** keep no cloud agent without a row after a lost create answer ([#1238](https://github.com/vymalo/another-agentic-system/issues/1238)) ([bef0c15](https://github.com/vymalo/another-agentic-system/commit/bef0c1566684abbc611f119b39700a51d1d4623e))
+* small findings that review left open ([#1223](https://github.com/vymalo/another-agentic-system/issues/1223)) ([b0d3680](https://github.com/vymalo/another-agentic-system/commit/b0d3680d9334245074a7678cde66843589ed9e12))
+* **store:** keep the owner on a purge row so the sweep erases their files ([#1227](https://github.com/vymalo/another-agentic-system/issues/1227)) ([9608071](https://github.com/vymalo/another-agentic-system/commit/9608071d00b6039bd75566ae9e05329bbe36ab70))
+* **web:** keep a selection and an open step where the page redrew them, and fix the flaky web tests ([#1270](https://github.com/vymalo/another-agentic-system/issues/1270)) ([9547a75](https://github.com/vymalo/another-agentic-system/commit/9547a759fc03c9913fc2ac4c1f7d965601f0befd))
+* **web:** say that deleting the account deletes the cloud agents ([#1237](https://github.com/vymalo/another-agentic-system/issues/1237)) ([41963b1](https://github.com/vymalo/another-agentic-system/commit/41963b114be69bed1ece9aaf3b1c5608663fb2e9))
+* **web:** settle four review findings and one more of the same kind ([#1219](https://github.com/vymalo/another-agentic-system/issues/1219)) ([f0289e9](https://github.com/vymalo/another-agentic-system/commit/f0289e933202a142e0746e40a7ecd83062989dda))
+* **web:** three small findings: failed sign-out, failed notification save, lost focus ([#1247](https://github.com/vymalo/another-agentic-system/issues/1247)) ([6039622](https://github.com/vymalo/another-agentic-system/commit/603962232c6550b15d9b3aed743d626db41e4c25))
+* **workers:** keep the files a resumed thread writes while the age sweep erases ([#1228](https://github.com/vymalo/another-agentic-system/issues/1228)) ([3c326a7](https://github.com/vymalo/another-agentic-system/commit/3c326a7333a0140b4ade3b54ede8fd08ee644a36))
+
+
+### Performance
+
+* **web:** build the text for Read aloud on the press, not at every render ([#1271](https://github.com/vymalo/another-agentic-system/issues/1271)) ([ee28ad5](https://github.com/vymalo/another-agentic-system/commit/ee28ad50993f2059e237cfe8f2b9e7668175447b))
+* **web:** draw the turns of a thread again only when their mentions change ([#1252](https://github.com/vymalo/another-agentic-system/issues/1252)) ([6a8bd92](https://github.com/vymalo/another-agentic-system/commit/6a8bd9237189a70236677e93e0ccbf5b73b63c0e))
+
+
+### Refactoring
+
+* **ci:** check the vendored coder files with cargo xtask ([#1216](https://github.com/vymalo/another-agentic-system/issues/1216)) ([833bc52](https://github.com/vymalo/another-agentic-system/commit/833bc52d4a50c43fa9c39c8aeb55599a820f2a67))
+* **ci:** run the mock agent checks with cargo xtask ([#1214](https://github.com/vymalo/another-agentic-system/issues/1214)) ([1bf9a97](https://github.com/vymalo/another-agentic-system/commit/1bf9a97662969e75eaebdbfd5e87ba37fa0e46c7))
+* **ci:** run the small helper scripts with cargo xtask ([#1224](https://github.com/vymalo/another-agentic-system/issues/1224)) ([3eb8d46](https://github.com/vymalo/another-agentic-system/commit/3eb8d46312e8b045709cec17f036660aa80a5afc))
+* **xtask:** move ci-webhook and the stack isolation test to Rust ([#1275](https://github.com/vymalo/another-agentic-system/issues/1275)) ([0436a10](https://github.com/vymalo/another-agentic-system/commit/0436a10631f1b18701148b1e56d9c06f15ce6e35))
+* **xtask:** move the chart's render checks to Rust and tighten the weak ones ([#1273](https://github.com/vymalo/another-agentic-system/issues/1273)) ([05e89c3](https://github.com/vymalo/another-agentic-system/commit/05e89c395f98179428680eadf125ab832a2daea3))
+* **xtask:** port four bash scripts to cargo xtask ([#1243](https://github.com/vymalo/another-agentic-system/issues/1243)) ([8ad82ba](https://github.com/vymalo/another-agentic-system/commit/8ad82ba179fe0025f4266d21cae7a29872f94dc7))
+
+
+### Documentation
+
+* list ADRs 0126 to 0128 and say one database per install ([#1242](https://github.com/vymalo/another-agentic-system/issues/1242)) ([8e38429](https://github.com/vymalo/another-agentic-system/commit/8e384292f09d10363a6fbae968661058fdf6b01a))
+
+
+### Tests
+
+* **store:** keep the tests' btree_gin out of the schemas the sweep drops ([#1234](https://github.com/vymalo/another-agentic-system/issues/1234)) ([59e59de](https://github.com/vymalo/another-agentic-system/commit/59e59de301fc8be882de43ef9bc1fd34ad7d5cdc))
+* **web:** hover Read aloud only when the answer has come to rest ([#1236](https://github.com/vymalo/another-agentic-system/issues/1236)) ([501f9e3](https://github.com/vymalo/another-agentic-system/commit/501f9e3ac6ef63ae375c9b72e44fb175d0ade3a3))
+* **web:** look for what should not happen once it could have happened ([#1278](https://github.com/vymalo/another-agentic-system/issues/1278)) ([9392326](https://github.com/vymalo/another-agentic-system/commit/9392326e458b58bc7fc35f609f6aad017ce9585f))
+* **web:** remove two races in the browser tests ([#1232](https://github.com/vymalo/another-agentic-system/issues/1232)) ([4ba7226](https://github.com/vymalo/another-agentic-system/commit/4ba7226a0b279ffbfbc8d6eb249feedb7327d22b))
+
+
+### Continuous Integration
+
+* build both Apple embed targets in one macOS job ([#1240](https://github.com/vymalo/another-agentic-system/issues/1240)) ([ffb1fda](https://github.com/vymalo/another-agentic-system/commit/ffb1fdaec15f5f0e755e5be59c2ce2f0dd7d3840))
+* close gaps that review found in the guardrails ([#1220](https://github.com/vymalo/another-agentic-system/issues/1220)) ([efedc28](https://github.com/vymalo/another-agentic-system/commit/efedc2883fa643e295e803ca31ba6903118b4e12))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-1bf9a97 ([8e0546a](https://github.com/vymalo/another-agentic-system/commit/8e0546a4c4d35d152405493f90a35082ac567de0))
+* **deploy:** bump searxng-mcp to sha-efedc28 ([69db472](https://github.com/vymalo/another-agentic-system/commit/69db47296d37f7d5cd495556938ced9b70bd82a0))
+* **deploy:** bump web to sha-1faa141 ([3eacfa8](https://github.com/vymalo/another-agentic-system/commit/3eacfa8dbd20e18f05f7559e4c8b52dbe15a119e))
+* **deploy:** bump web to sha-3eb8d46 ([473dc5a](https://github.com/vymalo/another-agentic-system/commit/473dc5a746db4679b1f49f53ff0796ae0e25657e))
+* **deploy:** bump web to sha-41963b1 ([fcb7415](https://github.com/vymalo/another-agentic-system/commit/fcb74154e32a85fdf9a84e8c4d58b2f172cb75a6))
+
 ## [0.53.0](https://github.com/vymalo/another-agentic-system/compare/v0.52.0...v0.53.0) (2026-12-20)
 
 
