@@ -468,6 +468,26 @@ pub trait ArtifactStore: Send + Sync + 'static {
         thread: ThreadId,
     ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
 
+    /// Removes the files of `thread` that the store last kept **before** `before`, and leaves the
+    /// others: the file age sweep (ADR 0094), for a thread that may be resumed while it runs.
+    /// Returns how many files it removed. The time is the one
+    /// [`list_older`](Self::list_older) reads. An object whose time the store cannot tell is kept.
+    /// So a `put` of content the store already holds, while the removal is under way, protects the
+    /// file only in a store whose put keeps it anew: a bucket does, the directory store does not.
+    /// In a bucket that holds for a put before the listing reads the object; one between the
+    /// listing and the object's `DELETE` is still lost.
+    ///
+    /// **Idempotent**, and it touches nothing outside the thread's own part of the store's root,
+    /// as [`delete_prefix`](Self::delete_prefix).
+    ///
+    /// # Errors
+    /// As [`delete_prefix`](Self::delete_prefix).
+    fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: Timestamp,
+    ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
+
     /// The objects of the store that were last kept **before** `before`, in key order (the order of
     /// the key's text), strictly after the key `after` (all of them from the start when `None`), at
     /// most `limit` of them: the read of the orphan sweep (ADR 0094, `retention.orphanFilesDays`). A
@@ -754,6 +774,14 @@ impl ArtifactStore for NoArtifacts {
     }
 
     async fn delete_prefix(&self, _thread: ThreadId) -> Result<u64, ArtifactError> {
+        Err(ArtifactError::NotConfigured)
+    }
+
+    async fn delete_prefix_older(
+        &self,
+        _thread: ThreadId,
+        _before: Timestamp,
+    ) -> Result<u64, ArtifactError> {
         Err(ArtifactError::NotConfigured)
     }
 

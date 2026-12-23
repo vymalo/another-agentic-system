@@ -37,7 +37,7 @@
 //! | rust | `orchestrator/**`, the API documents it is tested against (`docs/api/config.md`, `docs/api/config/**`, `docs/api/config.schema.json`, `docs/api/examples/**`), the AG-UI schema, the web's UI catalog, and the image scan (`tools/xtask/src/ci/scan_image.rs`) | orchestrator.yml: store-floor, embed, pooler, image (pull requests) |
 //! | web | `web/**`, the API contract and the documents the web is generated or tested from | nothing today |
 //! | agui | `docs/api/examples/**`, `tools/agui-conformance/**`, `orchestrator/crates/agui-proto/schema/**` | docs.yml: agui-goldens |
-//! | deploy | `deploy/**` | deploy.yml: scripts, files-host |
+//! | deploy | `deploy/**`, the files-host jobs (`tools/xtask/src/chart/files_host*`) | deploy.yml: scripts, files-host |
 //! | keycloak | `deploy/keycloak/**` | deploy.yml: keycloak-import |
 //! | dev | `dev/**` | compose.yml: scripts |
 //! | compose | `compose.yaml`, `compose.live.yaml`, `.env.example` | nothing today |
@@ -114,6 +114,10 @@ fn classify(path: &str) -> Effect {
     // The scan of the orchestrator's image (orchestrator.yml, `image`, gated on `rust`).
     if path == "tools/xtask/src/ci/scan_image.rs" {
         return Effect::Areas(&[RUST]);
+    }
+    // The files host's Caddyfile run in CI (deploy.yml, `files-host`, gated on `deploy`).
+    if starts("tools/xtask/src/chart/files_host") {
+        return Effect::Areas(&[DEPLOY]);
     }
     if starts("orchestrator/schema/") {
         return Effect::Areas(&[RUST, WEB]);
@@ -492,6 +496,17 @@ mod tests {
     fn deploy_only() {
         let d = Repo::one_change("deploy-only", "deploy/chart/values.yaml", "host: x");
         only(&d, &["deploy"]);
+    }
+
+    #[test]
+    fn the_files_host_job_is_deploy() {
+        for (name, path) in [
+            ("files-host-mod", "tools/xtask/src/chart/files_host.rs"),
+            ("files-host-ci", "tools/xtask/src/chart/files_host/ci.rs"),
+        ] {
+            let d = Repo::one_change(name, path, "// changed");
+            only(&d, &["deploy"]);
+        }
     }
 
     #[test]

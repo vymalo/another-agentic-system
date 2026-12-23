@@ -279,6 +279,20 @@ async fn copy_hashed(src: &Path, temp: &Path, sha256: &[u8; 32]) -> Result<(), A
     Ok(())
 }
 
+/// Whether `path` was last written before `before`. A time that cannot be told, and an entry that
+/// is gone, are not.
+async fn kept_before(path: &Path, before: Timestamp) -> io::Result<bool> {
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(found) => Ok(found
+            .modified()
+            .ok()
+            .and_then(|at| Timestamp::try_from(at).ok())
+            .is_some_and(|at| at < before)),
+        Err(e) if not_found(&e) => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
 /// Makes the renames in `dir` durable.
 async fn sync_dir(dir: &Path) -> io::Result<()> {
     tokio::fs::File::open(dir).await?.sync_all().await
@@ -430,6 +444,71 @@ impl ArtifactStore for FsArtifacts {
         sync_dir(&dir).await.map_err(fail)
     }
 
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        let dir = self.root.join(THREADS_DIR).join(thread.to_string());
+        let fail = |source| io_error("the thread's files could not be removed", source);
+        let mut entries = match tokio::fs::read_dir(&dir).await {
+            Ok(entries) => entries,
+            Err(e) if not_found(&e) => return Ok(0),
+            Err(e) => return Err(fail(e)),
+        };
+        let mut names = Vec::new();
+        while let Some(entry) = entries.next_entry().await.map_err(fail)? {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        // A file goes with its meta, by the time of the meta, as `list_older` reads it: a copy is
+        // a hard link whose bytes keep their source's time. A meta with no bytes, and a temporary
+        // file a crashed put left, go by their own time and are not counted.
+        let mut files = 0;
+        for name in &names {
+            if name
+                .strip_suffix(META_SUFFIX)
+                .is_some_and(|hash| names.iter().any(|n| n == hash))
+            {
+                continue;
+            }
+            let path = dir.join(name);
+            let meta = is_hash_name(name).then(|| dir.join(format!("{name}{META_SUFFIX}")));
+            let dated = match &meta {
+                Some(meta) if names.iter().any(|n| meta.ends_with(n)) => meta,
+                _ => &path,
+            };
+            if !kept_before(dated, before).await.map_err(fail)? {
+                continue;
+            }
+            for path in std::iter::once(path).chain(meta) {
+                match tokio::fs::remove_file(&path).await {
+                    Ok(()) => {}
+                    Err(e) if not_found(&e) => {}
+                    Err(e) => return Err(fail(e)),
+                }
+            }
+            files += u64::from(is_hash_name(name));
+        }
+        // the directory goes when nothing is left in it
+        let gone = match tokio::fs::remove_dir(&dir).await {
+            Ok(()) => true,
+            Err(e) if not_found(&e) => true,
+            Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => false,
+            Err(e) => return Err(fail(e)),
+        };
+        let changed = if gone {
+            self.root.join(THREADS_DIR)
+        } else {
+            dir
+        };
+        match sync_dir(&changed).await {
+            Ok(()) => {}
+            Err(e) if not_found(&e) => {}
+            Err(e) => return Err(fail(e)),
+        }
+        Ok(files)
+    }
+
     async fn list_older(
         &self,
         before: Timestamp,
@@ -562,6 +641,7 @@ fn is_hash_name(name: &str) -> bool {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use std::path::Component;
+    use std::time::SystemTime;
 
     use super::*;
 
@@ -660,5 +740,71 @@ mod tests {
             sidecar.into_meta(&key),
             Err(ArtifactError::Corrupt(_))
         ));
+    }
+
+    /// Sets the time the store reads for `path` to `hours` hours ago.
+    fn age(path: &Path, hours: u64) {
+        let at = SystemTime::now() - std::time::Duration::from_secs(hours * 3600);
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(at).unwrap();
+    }
+
+    /// Puts `content` in thread 1 and ages its bytes and meta by `hours`.
+    async fn put_aged(store: &FsArtifacts, content: &[u8], hours: u64) -> ArtifactKey {
+        let key = key_of(1, content);
+        let meta = ArtifactMeta::of("text/plain", None, content);
+        store
+            .put(&key, Bytes::copy_from_slice(content), &meta)
+            .await
+            .unwrap();
+        let (blob, sidecar) = store.paths_of(&key);
+        age(&blob, hours);
+        age(&sidecar, hours);
+        key
+    }
+
+    #[tokio::test]
+    async fn a_removal_by_age_takes_the_old_files_and_leaves_the_newer_ones() {
+        let root = tempfile::tempdir().unwrap();
+        let store = FsArtifacts::open(root.path()).await.unwrap();
+        let old = put_aged(&store, b"old", 48).await;
+        let new = put_aged(&store, b"new", 0).await;
+        let dir = store.dir_of(&old);
+        let (stale, fresh) = (dir.join(".tmp-stale"), dir.join(".tmp-fresh"));
+        for path in [&stale, &fresh] {
+            std::fs::write(path, b"x").unwrap();
+        }
+        age(&stale, 48);
+        let before = Timestamp::now() - jiff::SignedDuration::from_hours(1);
+        let thread = old.thread();
+
+        assert_eq!(store.delete_prefix_older(thread, before).await.unwrap(), 1);
+        assert!(store.get(&old).await.unwrap().is_none());
+        assert!(!store.paths_of(&old).1.exists(), "its meta goes with it");
+        assert!(!stale.exists());
+        assert!(store.get(&new).await.unwrap().is_some());
+        assert!(fresh.exists(), "a put that is under way is not touched");
+
+        // nothing left: the directory goes
+        std::fs::remove_file(&fresh).unwrap();
+        let later = Timestamp::now() + jiff::SignedDuration::from_hours(1);
+        assert_eq!(store.delete_prefix_older(thread, later).await.unwrap(), 1);
+        assert!(!dir.exists());
+        assert_eq!(store.delete_prefix_older(thread, later).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_copy_made_now_of_an_old_file_is_not_taken_by_age() {
+        let root = tempfile::tempdir().unwrap();
+        let store = FsArtifacts::open(root.path()).await.unwrap();
+        let source = put_aged(&store, b"carried over", 48).await;
+        let meta = ArtifactMeta::of("text/plain", None, b"carried over");
+        let copy = meta.key(ThreadId(Uuid::from_u128(2)));
+        store.copy(&source, &copy).await.unwrap();
+
+        let before = Timestamp::now() - jiff::SignedDuration::from_hours(1);
+        let removed = store.delete_prefix_older(copy.thread(), before).await;
+        assert_eq!(removed.unwrap(), 0);
+        assert!(store.get(&copy).await.unwrap().is_some());
     }
 }
