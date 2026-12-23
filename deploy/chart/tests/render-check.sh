@@ -3905,6 +3905,72 @@ refused "person naming an agent that is not one of the chart's agents (Q204)" -f
 refused_says "is not one of the chart's agents (coder, chat)" "person naming an unknown agent: the message names the agent ids" -f "$lg_values" -f "$person_values" --set-json 'orchestrator.person.agents={"ghost":{}}'
 refused "person with a lease key and no links.github" -f "$person_values" --set orchestrator.userSecrets.enabled=true
 
+# ---- The Platform API under /v1 (ADR 0045: `web.platformApiUrl`, `edge.platformApiUpstream`) -----------------------------
+# Off by default. On, the edge sends `/v1/*` on the app's own host to the Platform API's Service behind the sign-in of `/rpc`, and the web's
+# /config.json names that host; nothing else of the platform is reachable.
+pf_url="--set web.platformApiUrl=https://agentic.servers.segning.pro"
+pf_up="--set edge.platformApiUpstream=aap-operator-api.platform.svc:8080"
+pf="$pf_url $pf_up"
+# shellcheck disable=SC2016 # a regular expression of the Caddyfile, not a shell expansion
+pf_refusal=$(printf '\t@platformRefused {\n\t\tpath /v1/*\n\t\tnot vars_regexp {http.request.orig_uri} `^/v1(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+(\\?.*)?$`\n\t}')
+# pf_block <matcher>: the block has the upstream, keeps the body limit of /rpc and drops the identity header and the cookie.
+pf_block() {
+  in_block "$1" 'aap-operator-api.platform.svc:8080' && in_block "$1" 'request_buffers 8MiB' && in_block "$1" 'flush_interval -1' &&
+    in_block "$1" 'header_up -X-Auth-Request-Email' && in_block "$1" 'header_up -Cookie'
+}
+pf_refuses() {
+  [ "$(caddyfile | awk '$0 == "\t@platformRefused {" { on = 1 } on { print } on && $0 == "\t}" { exit }')" = "$pf_refusal" ] &&
+    in_block @platformRefused 'respond "not found" 404'
+}
+pf_only() { [ "$(caddyfile | grep -c 'aap-operator-api')" -eq "$1" ]; }
+render
+check "platform API off (default): both values are empty" sh -c "grep -qx '  platformApiUrl: \"\"' '$chart/values.yaml' && grep -qx '  platformApiUpstream: \"\"' '$chart/values.yaml'"
+check "platform API off (default): no /v1 route and no platformApiUrl anywhere" lacks '(/v1[/ *]|platformApiUrl|@platform)'
+# shellcheck disable=SC2086 # $pf is a list of --set words, split on purpose
+render $pf
+check "platform API on: the /v1 handle is behind forward_auth" in_block '/v1/*' 'forward_auth another-agentic-oauth2-proxy:4180'
+check "platform API on: ... copying Authorization from it" in_block '/v1/*' 'copy_headers Authorization'
+check "platform API on: ... to the platform, with /rpc's buffering, without the identity header and the session cookie" pf_block '/v1/*'
+check "platform API on: a raw target that is not plain /v1 segments is refused (dot segments, encodings, doubled slashes)" pf_refuses
+check "platform API on: the platform is named by the /v1 handle alone" pf_only 1
+check "platform API on, cookie mode: no DPoP route for /v1" sh -c "! grep -q '@platformDpop' '$out'"
+check "platform API on: /config.json names the app's own host, nothing else" dhas ConfigMap another-agentic-web-config '^    \{"platformApiUrl":"https://agentic\.servers\.segning\.pro"\}$'
+check "platform API on: the web mounts it and restarts when it changes" sh -c "grep -q 'mountPath: /srv/config.json' '$out' && grep -q '^        checksum/config: ' '$out'"
+check "platform API on: the web's content security policy is not widened" lacks 'WEB_CSP_CONNECT_SRC'
+# shellcheck disable=SC2086
+render $pf --set auth.browser.enabled=true
+check "platform API on, tokens in the browser: a DPoP request goes straight to the platform, which verifies it" pf_block @platformDpop
+check "platform API on, tokens in the browser: ... keeping Authorization, asking oauth2-proxy nothing" not_in_block @platformDpop '(header_up -Authorization|header_up -DPoP|forward_auth|oauth2-proxy)'
+check "platform API on, tokens in the browser: ... only under /v1, only for the DPoP scheme" matcher_is @platformDpop 'path /v1/*' 'header Authorization "DPoP *"'
+check "platform API on, tokens in the browser: any other /v1 request is still behind forward_auth" in_block '/v1/*' 'forward_auth another-agentic-oauth2-proxy:4180'
+check "platform API on, tokens in the browser: the raw target is still checked, before the DPoP route" sh -c "awk '/handle @platformRefused/ { r = NR } /handle @platformDpop/ { d = NR } END { exit !(r && d && r < d) }' '$out'"
+check "platform API on, tokens in the browser: the platform is named by the two /v1 handles alone" pf_only 2
+# shellcheck disable=SC2086
+render $ext --set web.platformApiUrl=https://api.example.org
+check "platform API behind an external edge: /config.json names it beside the API origin, and that edge routes /v1" dhas ConfigMap another-agentic-web-config '^    \{"apiOrigin":"https://api\.example\.org",.*"platformApiUrl":"https://api\.example\.org",.*\}$'
+check "platform API behind an external edge: this chart renders no route to the platform" sh -c "! grep -q 'another-agentic-edge' '$out'"
+
+pf_bad() { d=$1; msg=$2; shift 2; refused_says "$msg" "platform API: $d" "$@"; }
+# shellcheck disable=SC2086 # $pf_url, $pf_up and $ext are lists of helm words, split on purpose
+{
+pf_bad "an address without an upstream" "web.platformApiUrl needs edge.platformApiUpstream" $pf_url
+pf_bad "an upstream without an address" "edge.platformApiUpstream needs web.platformApiUrl" $pf_up
+pf_bad "another host than the app's" "web.platformApiUrl must be https://agentic.servers.segning.pro" $pf_up --set web.platformApiUrl=https://platform.example.org
+pf_bad "an http address" "web.platformApiUrl must be https://agentic.servers.segning.pro" $pf_up --set web.platformApiUrl=http://agentic.servers.segning.pro
+pf_bad "an address with /v1" "web.platformApiUrl must be https://agentic.servers.segning.pro" $pf_up --set web.platformApiUrl=https://agentic.servers.segning.pro/v1
+pf_bad "an upstream with a scheme" "edge.platformApiUpstream must be a Service of this cluster" $pf_url --set edge.platformApiUpstream=http://aap-operator-api.platform.svc:8080
+pf_bad "an upstream outside the cluster, which would carry tokens in the clear" "edge.platformApiUpstream must be a Service of this cluster" $pf_url --set edge.platformApiUpstream=platform.example.org:8080
+pf_bad "an upstream without a port" "edge.platformApiUpstream must be a Service of this cluster" $pf_url --set edge.platformApiUpstream=aap-operator-api.platform.svc
+pf_bad "a port no socket has" "edge.platformApiUpstream must be a Service of this cluster" $pf_url --set edge.platformApiUpstream=aap-operator-api.platform.svc:70000
+pf_bad "a second Caddy word in the upstream" "edge.platformApiUpstream must be a Service of this cluster" $pf_url --set 'edge.platformApiUpstream=a:80 b:80'
+pf_bad "a second line in the upstream" "edge.platformApiUpstream must be a Service of this cluster" $pf_url --set-json 'edge.platformApiUpstream="a:80\n}"'
+pf_bad "an address that is not a string" "web.platformApiUrl must be a string" $pf_up --set web.platformApiUrl=true
+pf_bad "with the web off" "web.platformApiUrl needs web.enabled: true" -f "$bff_values" --set web.platformApiUrl=https://agentic.servers.segning.pro
+pf_bad "with the edge off and no external edge" "web.platformApiUrl with edge.enabled: false needs web.apiOrigin" -f "$bff_values" --set web.enabled=true --set web.platformApiUrl=https://agentic.servers.segning.pro
+pf_bad "an upstream with the edge off" "edge.platformApiUpstream needs edge.enabled: true" $ext --set web.platformApiUrl=https://api.example.org $pf_up
+pf_bad "behind an external edge, another origin than the API's" "web.platformApiUrl must be web.apiOrigin" $ext --set web.platformApiUrl=https://platform.example.org
+}
+
 # ---- The configuration the binary accepts (ANR-959) ---------------------------------------------------------------------
 # What the chart renders is a file the orchestrator loads: `cargo xtask chart config-check` writes it out with the
 # Secret volume's files replaced by dummies and runs `--check`. It needs a binary, which this script
