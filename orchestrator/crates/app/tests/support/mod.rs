@@ -302,3 +302,28 @@ pub async fn state_of(world: &World, id: ThreadId) -> ThreadState {
         .unwrap()
         .state
 }
+
+/// A key service in which `person` holds a ready `openai` key that lists `own.openai.gpt-5`.
+pub async fn keys_of(person: &orch_core::UserId) -> orch_app::ModelKeyService {
+    const KEY: &str = "sk-test-key-0123456789";
+    let bao = orch_ports::memory::MemoryModelKeys::new();
+    bao.accept(KEY);
+    bao.list_models("openai", &["gpt-5"]);
+    let service = orch_app::ModelKeyService::new(
+        orch_ports::memory::MemoryModelKeyStore::new(),
+        bao.clone(),
+        bao,
+        orch_app::ModelKeySettings::new([orch_core::ProviderId::parse("openai").unwrap()].into()),
+    );
+    service
+        .set(
+            &orch_ports::Principal::of(person.clone()),
+            "openai",
+            &orch_ports::SecretMaterial::new(KEY.as_bytes()).unwrap(),
+            "2026-12-19T10:00:00Z".parse().unwrap(),
+            [7; 16],
+        )
+        .await
+        .unwrap();
+    service
+}

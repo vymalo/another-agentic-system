@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.55.0](https://github.com/vymalo/another-agentic-system/compare/v0.54.0...v0.55.0) (2026-12-23)
+
+
+### Features
+
+* **orchestrator:** wire people's own model keys, switched off by default ([194ad1b](https://github.com/vymalo/another-agentic-system/commit/194ad1b0faae111411f0fef3bcc8ce685b422a00))
+* **web:** create and edit agents, access and deployment in the admin area (ADR 0045) ([#1281](https://github.com/vymalo/another-agentic-system/issues/1281)) ([67a0032](https://github.com/vymalo/another-agentic-system/commit/67a003274371cc83080cac4df4f01aa801b40b4c))
+
+
+### Bug Fixes
+
+* **agui:** end the wait of an approval at its answer ([#1292](https://github.com/vymalo/another-agentic-system/issues/1292)) ([7919003](https://github.com/vymalo/another-agentic-system/commit/7919003869bbf868d6c292f5005744ea00c4ae66))
+* **web:** refuse an A2A image an environment with service account tokens (ADR 0045) ([#1283](https://github.com/vymalo/another-agentic-system/issues/1283)) ([8d79522](https://github.com/vymalo/another-agentic-system/commit/8d795228874630dc51a9af1309ab276637eadce2))
+* **web:** say a blocked agent is stopped, and let the mock suspend it ([#1290](https://github.com/vymalo/another-agentic-system/issues/1290)) ([09be51c](https://github.com/vymalo/another-agentic-system/commit/09be51cf57a62601dc3f775b079b30359623fb27))
+
+
+### Performance
+
+* **embed:** read the log once when a live stream opens ([#1293](https://github.com/vymalo/another-agentic-system/issues/1293)) ([ba639f1](https://github.com/vymalo/another-agentic-system/commit/ba639f12b3b609f83a839d6b090ac86909af8acc))
+
+
+### Refactoring
+
+* **xtask:** move fifteen scenarios of the local stack to Rust ([#1282](https://github.com/vymalo/another-agentic-system/issues/1282)) ([670778b](https://github.com/vymalo/another-agentic-system/commit/670778b02a14a73b74f45d9beba3ad63742b1b9c))
+* **xtask:** move sixteen more scenarios of the local stack to Rust ([#1287](https://github.com/vymalo/another-agentic-system/issues/1287)) ([314098f](https://github.com/vymalo/another-agentic-system/commit/314098fe6e0969a29db8341b24be8a6bb90a2db2))
+
+
+### Tests
+
+* **web:** make the remaining fixed waits wait for what they look for ([#1288](https://github.com/vymalo/another-agentic-system/issues/1288)) ([ae95757](https://github.com/vymalo/another-agentic-system/commit/ae957573c44ea2ac4ae36d373d1f1e8544a1c8ac))
+
+
+### Continuous Integration
+
+* put back the comments of coder-e2e.yml as they were in the release commit ([#1289](https://github.com/vymalo/another-agentic-system/issues/1289)) ([23f6feb](https://github.com/vymalo/another-agentic-system/commit/23f6feb06cc55a931647c3be56e0b5bfdc6e48a1))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-670778b ([3190427](https://github.com/vymalo/another-agentic-system/commit/319042793427907b94a13df8d323d126d85f2264))
+* **deploy:** bump web to sha-670778b ([9c510b7](https://github.com/vymalo/another-agentic-system/commit/9c510b79b5de94544e602270cb9371e213b4d4c3))
+
 ## [0.54.0](https://github.com/vymalo/another-agentic-system/compare/v0.53.0...v0.54.0) (2026-12-23)
 
 

@@ -28,7 +28,7 @@ use orch_ports::{
     Applies, Commit, LimitResource, LimitRule, LimitTable, LimitWindow, NewEvent, NewThreadRecord,
     OnExceed, PortSet, Role, ThreadStore as _,
 };
-use support::{Running, alice, directory, eventually, fast, target};
+use support::{Running, alice, directory, eventually, fast, keys_of, target};
 use uuid::Uuid;
 
 type FixedPorts =
@@ -52,6 +52,10 @@ struct Rig {
 }
 
 fn rig(rules: Vec<LimitRule>) -> Rig {
+    rig_with(rules, None)
+}
+
+fn rig_with(rules: Vec<LimitRule>, model_keys: Option<orch_app::ModelKeyService>) -> Rig {
     let store = MemoryStore::new();
     let agent = ScriptedAgent::new().with_releases("coder", sample_releases());
     agent.reject_unknown_contexts(true);
@@ -79,6 +83,7 @@ fn rig(rules: Vec<LimitRule>) -> Rig {
         )
         .unwrap(),
         limits,
+        model_keys,
         stream_poll: Duration::from_millis(100),
         ..AppConfig::default()
     };
@@ -520,4 +525,47 @@ async fn start_with(rig: &Rig, text: &str) -> orch_core::ThreadRecord {
 
 fn orch_app_shape(events: &[orch_core::Event]) -> Vec<&'static str> {
     events.iter().map(|e| e.kind().as_str()).collect()
+}
+
+/// A run on the person's own model that a limit holds is checked again when the window turns.
+#[tokio::test]
+async fn a_deferred_run_on_an_own_model_is_not_sent_once_the_key_is_gone() {
+    use orch_core::{ModelPick, ModelPickOffer};
+    use orch_ports::Principal;
+    let keys = keys_of(&alice()).await;
+    let rig = rig_with(vec![tokens(100, OnExceed::Pause)], Some(keys.clone()));
+    rig.agent.set_pick(
+        "plain",
+        ModelPickOffer::from_params(&serde_json::json!({"choices": [{"id": "fast"}]})),
+        None,
+    );
+    spend(&rig, &alice(), 150).await;
+    let id = ThreadId(Uuid::now_v7());
+    rig.app
+        .create_thread_as(
+            &alice(),
+            id,
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: "hello".into(),
+            },
+            Inbound {
+                pick: Some(ModelPick::model("own.openai.gpt-5").unwrap()),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+    let running = spawn(&rig, "replica-1");
+    waits_for(&rig, id, turn()).await;
+    keys.delete(&Principal::of(alice()), "openai", t0(), [8; 16])
+        .await
+        .unwrap();
+    rig.clock.advance(Duration::from_secs(
+        u64::try_from(turn().as_second() - t0().as_second()).unwrap(),
+    ));
+    wait_state(&rig, id, ThreadState::Failed).await;
+    assert!(rig.agent.sends().is_empty());
+    running.shutdown().await;
 }

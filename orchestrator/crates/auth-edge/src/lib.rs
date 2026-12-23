@@ -92,6 +92,9 @@ fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
         .sub
         .and_then(|sub| clean(sub, MAX_SUB_BYTES))
         .ok_or_else(|| AuthError::invalid_edge("the edge identity names no usable subject"))?;
+    // A person acts as themselves and as no other account. Own models rely on this (ADR 0137): the gateway cannot tell an
+    // organisation's account from a person's, so whoever lets organisations in here must first refuse own picks for them
+    // in `resolve_pick` (`orch-app`).
     if let Some(account) = stamp.account_id
         && account.trim() != sub
     {
@@ -278,6 +281,19 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    /// The rule own models rely on (ADR 0137): nobody acts for another account, an organisation's included. Letting one in
+    /// starts with refusing own picks for it in `resolve_pick`.
+    #[tokio::test]
+    async fn an_account_other_than_the_persons_is_refused_which_own_models_rely_on() {
+        let err = run(EdgeCredentials {
+            account_id: Some("an-organisation"),
+            ..stamp("s")
+        })
+        .await
+        .unwrap_err();
+        assert!(matches!(err, AuthError::Invalid { .. }), "{err:?}");
     }
 
     #[tokio::test]
