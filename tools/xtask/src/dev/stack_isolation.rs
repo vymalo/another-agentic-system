@@ -11,14 +11,14 @@
 //! `cargo xtask check ports`. Needs Docker with Compose v2. It prints one ok or FAIL line per check
 //! and exits 1 if any failed.
 
-use std::io::{ErrorKind, Read};
-use std::net::TcpListener;
+use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
+use crate::check::ports::bound;
 use crate::util::{Exit, TempDir, root};
 
 /// What the scenario asks of Docker.
@@ -93,16 +93,14 @@ fn down_command(project: &str) -> Command {
     down
 }
 
-/// Whether something listens on that port of the loopback.
-fn bound(port: u16) -> bool {
-    ["127.0.0.1", "::1"].iter().any(|host| {
-        matches!(TcpListener::bind((*host, port)), Err(e) if e.kind() == ErrorKind::AddrInUse)
-    })
-}
-
-/// The first free host port at or above `base`.
-fn next_port(base: u16) -> u16 {
-    (base..u16::MAX).find(|&p| !bound(p)).unwrap_or(base)
+/// The first free host port at or above `base`, by the probe of `cargo xtask check ports`.
+fn next_port(base: u16) -> Result<u16> {
+    for port in base..u16::MAX {
+        if !bound(&port.to_string())? {
+            return Ok(port);
+        }
+    }
+    bail!("no free port at or above {base}")
 }
 
 /// A directory holding compose.yaml and the files it mounts, as a clone would.
@@ -178,8 +176,8 @@ fn scenario(docker: &dyn Docker, work: &Path, pid: u32) -> Result<bool> {
     let da = checkout(work, &a)?;
     let db = checkout(work, &b)?;
     let base = 15432 + u16::try_from(pid % 200)?;
-    let pa = next_port(base);
-    let pb = next_port(pa + 1);
+    let pa = next_port(base)?;
+    let pb = next_port(pa + 1)?;
     if !docker.up(&da, &a, pa) || !docker.up(&db, &b, pb) {
         sheet.bad(&format!("postgres did not start (ports {pa} and {pb})"));
     } else {
@@ -214,7 +212,7 @@ fn scenario(docker: &dyn Docker, work: &Path, pid: u32) -> Result<bool> {
     println!("== two checkouts sharing one project name");
     let dc = checkout(work, &c)?;
     let dd = checkout(work, &format!("{c}-b"))?;
-    let pc = next_port(pb + 1);
+    let pc = next_port(pb + 1)?;
     if !docker.up(&dc, &c, pc) || !docker.up(&dd, &c, pc) {
         sheet.bad(&format!(
             "postgres did not start under the shared name (port {pc})"

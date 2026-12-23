@@ -14,4 +14,4 @@ Part of [the locale extension (v1)](../locale-v1.md).
 
 Every subtag has at most eight characters, and case carries no meaning (2.1.1). Section 4.4.1 says protocols that limit tag buffers MUST allow at least 35 characters. That is `MAX_LOCALE_LEN`. The deployment's four tags (`en-GB`, `fr-FR`, `gsw-CH`, `fur-IT`) are well formed.
 
-**Not run here:** that an adam agent answers in the tag. `dev/locale-real-e2e.sh` proves it. It does not matter whether a plain A2A agent rejects an unasked metadata key. Nothing is sent to a card that does not list the URI.
+**Not run here:** that an adam agent answers in the tag. `cargo xtask dev e2e locale-real` proves it. It does not matter whether a plain A2A agent rejects an unasked metadata key. Nothing is sent to a card that does not list the URI.

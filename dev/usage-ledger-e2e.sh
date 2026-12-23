@@ -18,7 +18,7 @@
 # `dev` cannot be asserted to the token. This script signs in as two people of dev/mock-oidc/users.json that no other scenario uses:
 # `usage-ledger@example.com`, who runs the two threads, and `usage-bystander@example.com`, who runs none. The ledger is durable and the
 # stack is not recreated between runs, so the script counts the ledger user's month first and, when it is not empty (a second run on the
-# same database), SKIPS (exit 77, as dev/ci-e2e.sh does): `docker compose --profile app down -v` and up again, or LEDGER_EMAIL=<a user of
+# same database), SKIPS (exit 77, as cargo xtask dev e2e ci does): `docker compose --profile app down -v` and up again, or LEDGER_EMAIL=<a user of
 # users.json with no usage>, runs it again.
 #
 # **A child round is counted once** (ADR 0072 decision 4, ADR 0065's amendment of 2026-11-18). A third person, `usage-child@example.com`, used

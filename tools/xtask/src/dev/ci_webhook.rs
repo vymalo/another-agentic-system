@@ -13,7 +13,7 @@ use crate::util::{Exit, TempDir, pass_on, refuse};
 
 const USAGE: &str = "\
 Signs and posts one CI report to the orchestrator's webhook, the way a CI system would
-(docs/api/webhooks.md, ADR 0017). Use it to play CI by hand, or from dev/ci-e2e.sh.
+(docs/api/webhooks.md, ADR 0017). Use it to play CI by hand, or from cargo xtask dev e2e ci.
 
   cargo xtask dev ci-webhook --sha 1111111111111111111111111111111111111111 --conclusion failure
   cargo xtask dev ci-webhook --repo https://github.com/example/sandbox.git --sha <40 hex> --name ci/build \\
@@ -187,7 +187,7 @@ fn now() -> Result<std::time::Duration> {
 }
 
 /// A version 7 UUID: 48 bits of milliseconds, then random bits, so recent means creation order.
-fn uuid7() -> Result<String> {
+pub(super) fn uuid7() -> Result<String> {
     let mut r = [0_u8; 10];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut r)?;
     let ms = u64::try_from(now()?.as_millis())?;
@@ -323,7 +323,16 @@ fn report(o: &Options) -> Result<Report> {
     }
 }
 
-fn send(o: &mut Options) -> Result<()> {
+/// What a delivery got: the status line, the body of the answer, and whether the status was the one
+/// expected.
+struct Sent {
+    line: String,
+    text: Vec<u8>,
+    expected: bool,
+    expect: String,
+}
+
+fn post(o: &mut Options) -> Result<Sent> {
     if o.delivery.is_empty() {
         o.delivery = uuid7()?;
     }
@@ -359,20 +368,42 @@ fn send(o: &mut Options) -> Result<()> {
         let short: String = o.sha.chars().take(7).collect();
         format!("{} {} on {short}", o.conclusion, o.name)
     };
-    println!(
-        "HTTP {status} ({}, delivery {}, {what})",
-        o.shape, o.delivery
-    );
-    let text = std::fs::read(&answer).unwrap_or_default();
-    if !text.is_empty() {
+    Ok(Sent {
+        line: format!(
+            "HTTP {status} ({}, delivery {}, {what})",
+            o.shape, o.delivery
+        ),
+        text: std::fs::read(&answer).unwrap_or_default(),
+        expected: status == report.expect,
+        expect: report.expect,
+    })
+}
+
+fn send(o: &mut Options) -> Result<()> {
+    let sent = post(o)?;
+    println!("{}", sent.line);
+    if !sent.text.is_empty() {
         // A reader that stopped after the status line (`| head -n 1`) is not an error.
-        let _ = writeln!(std::io::stdout(), "{}", String::from_utf8_lossy(&text));
+        let _ = writeln!(std::io::stdout(), "{}", String::from_utf8_lossy(&sent.text));
     }
-    if status != report.expect {
-        eprintln!("ci-webhook: expected HTTP {}", report.expect);
+    if !sent.expected {
+        eprintln!("ci-webhook: expected HTTP {}", sent.expect);
         return Err(Exit(1).into());
     }
     Ok(())
+}
+
+/// One delivery, for a scenario: its status line. A status that is not the expected one is said on
+/// stderr. `env` gives the variables.
+pub(super) fn status_line(args: &[String], env: &dyn Fn(&str) -> Option<String>) -> Result<String> {
+    let Some(mut options) = parse(args, env)? else {
+        return Ok(String::new());
+    };
+    let sent = post(&mut options)?;
+    if !sent.expected {
+        eprintln!("ci-webhook: expected HTTP {}", sent.expect);
+    }
+    Ok(sent.line)
 }
 
 pub fn run(args: &[String]) -> Result<()> {

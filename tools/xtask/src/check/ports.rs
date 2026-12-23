@@ -175,7 +175,7 @@ fn listed_by_netstat(out: &str, port: &str) -> bool {
 }
 
 /// Something listens on 127.0.0.1:PORT. No tool at hand reads as free, as the shell did.
-fn bound(port: &str) -> Result<bool> {
+pub fn bound(port: &str) -> Result<bool> {
     if which("ss").is_some() {
         let (_, out) = Cmd::new("ss").arg("-ltn").probe()?;
         Ok(listed_by_ss(&out, port))
