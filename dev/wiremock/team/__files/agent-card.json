@@ -1,6 +1,6 @@
 {
   "name": "mock-team",
-  "description": "WireMock stand-in for the members of a team (dev/team-e2e.sh; local development only).",
+  "description": "WireMock stand-in for the members of a team (cargo xtask dev e2e team; local development only).",
   "version": "0.0.0-mock",
   "supportedInterfaces": [
     {

@@ -8,7 +8,7 @@ name: Coder E2E
 # thread through the AG-UI run route and checks the thread, the artifacts, the CI card, the mocks'
 # journals and the pushed branch. Two more agents run beside the coder from the SAME image (`adam-agent`, a folder
 # each: a chat and a researcher, on a scripted model and a mock web search), and dev/agents-e2e.sh asserts each
-# answers in its role. The coder also asks with a question set: dev/questions-e2e.sh asserts the interrupt that carries it, a refused answer (422 with its code) and a good answer that reaches the coder as data. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
+# answers in its role. The coder also asks with a question set: cargo xtask dev e2e questions asserts the interrupt that carries it, a refused answer (422 with its code) and a good answer that reaches the coder as data. The researcher answers with cards and a graph: dev/cards-e2e.sh asserts one surface of a Text, three cards and a Mermaid
 # graph under the same catalog, an older screen leaving the thread's catalog alone, and words only for a screen without Cards.
 # A file over the coder's inline limit goes by reference (cargo xtask ci upload-e2e, ADR 0058: the stack with dev/compose.upload.yaml, RustFS as the store).
 # A file the coder makes reaches the person (dev/artifact-e2e.sh, ADR 0032): the coder (as `coder-share`, no gate) makes an SVG, a PNG and
@@ -17,7 +17,7 @@ name: Coder E2E
 # else. It runs a second time on the split stack, where a worker keeps the file and the control plane serves it.
 # The stack signs people in: a real oauth2-proxy (pinned by tag and digest in compose.yaml) behind the edge, a mock OIDC issuer
 # (dev/mock-oidc) that approves everybody, and the orchestrator as an OAuth2 resource server (`auth.mode: jwt`, ADR 0033); every script
-# gets a token of the mock (dev/auth-header.sh), and dev/rbac-e2e.sh asserts the roles (a user sees only their threads, an administrator
+# gets a token of the mock (dev/auth-header.sh), and cargo xtask dev e2e rbac asserts the roles (a user sees only their threads, an administrator
 # reads all and acts on none of another's, a wrong audience is 401, `chat-only` is refused the coder).
 # The coder needs no repository to start (dev/workspace-e2e.sh): it builds in a scratch project, creates a repository only after the person
 # says yes to a form, and adds a second repository to its workspace only after a yes; GitHub is read over MCP (the mock `mock-github-mcp`),
@@ -26,39 +26,39 @@ name: Coder E2E
 #
 #   vendored   the vendored files still equal upstream and compose.yaml pins the matching image
 #   coder-e2e  build orchestrator + web, pull the coder (about 2.9 GB; the chat and the researcher use the same image),
-#              run dev/e2e-all.sh (every scenario: the roles of the sign-in (dev/rbac-e2e.sh), the coder's greeting, the three agents each answering in its role,
+#              run dev/e2e-all.sh (every scenario: the roles of the sign-in (cargo xtask dev e2e rbac), the coder's greeting, the three agents each answering in its role,
 #              a web search attached to a chat (dev/tools-e2e.sh),
-#              a message sent while an agent works (dev/steer-e2e.sh: steered into the running task, or Stop & send),
-#              a model's reasoning before its answer (dev/reasoning-e2e.sh: one reasoning span before the reply, one `agent_reasoning` in the log, never sent back to the model),
+#              a message sent while an agent works (cargo xtask dev e2e steer: steered into the running task, or Stop & send),
+#              a model's reasoning before its answer (cargo xtask dev e2e reasoning: one reasoning span before the reply, one `agent_reasoning` in the log, never sent back to the model),
 #              the owner's football sentence mentioning three agents (dev/mentions-e2e.sh: the chat's scripted model asks `mock-researcher`, `mock-browser` and
 #              `mock-coder`, WireMock agents, one after the other with `ask_agent`; the log, each agent's request journal and the AG-UI subagents are asserted),
 #              the browser agent (dev/browser-e2e.sh, ADR 0057: a person mentions @browser to the chat; the browser, adam-agent beside obscura,
 #              reads dev/browser-site and its answer holds words only that page has; asked directly, its screenshot is a file of the thread),
-#              token usage (dev/usage-e2e.sh: `mock-usage`, a WireMock agent that lists usage/v1, reports its calls and keeps its totals on the
+#              token usage (cargo xtask dev e2e usage: `mock-usage`, a WireMock agent that lists usage/v1, reports its calls and keeps its totals on the
 #              task; the log, the AG-UI usage and the activation are asserted, and an agent that does not list it is asked for none),
 #              the usage ledger of the people (dev/usage-ledger-e2e.sh: a child round of `mock-sessions` is counted once in the difference of a month; GET /api/me/usage for a user who ran two threads of `mock-usage`, priced by the table of
 #              dev/orchestrator.yaml, an unpriced model named, the same answer after one thread is deleted, another user's month empty),
-#              the access tier (dev/tier-e2e.sh: `mock-tiered`, a WireMock agent that lists access-tier/v1; a message that names a tier is logged with it and sent
+#              the access tier (cargo xtask dev e2e tier: `mock-tiered`, a WireMock agent that lists access-tier/v1; a message that names a tier is logged with it and sent
 #              under the extension's URI, the tier the agent echoes is logged, a tier the plain agent does not list is refused before anything is written),
-#              the access tier on the real coder (dev/tier-real-e2e.sh: `coder-share`'s capabilities list the tiers up to its cap; the scripted `[mock:tier]` write is refused by the coder at `plan` and
+#              the access tier on the real coder (cargo xtask dev e2e tier-real: `coder-share`'s capabilities list the tiers up to its cap; the scripted `[mock:tier]` write is refused by the coder at `plan` and
 #              allowed at `edits`; a tier above the cap is a 422 and writes nothing),
-#              the model and the reasoning effort of a message (dev/pick-e2e.sh: `mock-pick`, a WireMock agent that lists model-pick/v1 and reasoning/v1;
+#              the model and the reasoning effort of a message (cargo xtask dev e2e pick: `mock-pick`, a WireMock agent that lists model-pick/v1 and reasoning/v1;
 #              a message that names an alias and a level is logged with it and sent with both extensions activated, a pick the card does not offer is a
 #              typed 422 carrying `offered` and writes nothing),
-#              the interface locale (dev/locale-e2e.sh: `mock-locale`, a WireMock agent that lists locale/v1; a message that names a tag is sent
+#              the interface locale (cargo xtask dev e2e locale: `mock-locale`, a WireMock agent that lists locale/v1; a message that names a tag is sent
 #              under the extension's URI with the tag in its metadata and the agent answers in it, a message that names none activates nothing and
 #              carries no member, a string that is not a tag is refused before anything is written, the plain agent gets the plain message, and
 #              nothing of the tag is in the log or in the AG-UI stream),
-#              a team chat (dev/team-e2e.sh, ADR 0074: `mock-team`, a WireMock agent that answers as the planner, the writer or the reviewer of a saved team; two hand-offs and a checkpoint
+#              a team chat (cargo xtask dev e2e team, ADR 0074: `mock-team`, a WireMock agent that answers as the planner, the writer or the reviewer of a saved team; two hand-offs and a checkpoint
 #              the person answers, the log and the AG-UI cards, and `vymalo.member` on each member's turn and words),
-#              a team lead that reads its thread (dev/team-lead-e2e.sh, ADR 0074: `team-lead`, a folder agent on a scripted model, calls `read_thread` 30 times and asks for the summary;
+#              a team lead that reads its thread (cargo xtask dev e2e team-lead, ADR 0074: `team-lead`, a folder agent on a scripted model, calls `read_thread` 30 times and asks for the summary;
 #              60 step events, the model's journal shows a page of entries, one `team_summary` event is written from the description model's text),
 #              child sessions (dev/child-sessions-e2e.sh, ADR 0072: `mock-sessions`, a WireMock agent that lists child-sessions/v1, opens a session of its helper
 #              and ends before it does; the helper is one child thread nested under the parent whose log is its round, read by task with nothing sent for it, the parent's log
 #              says it opened, then reported and closed once each, the helper's tokens are logged `counted: false` and the month counts the parent's totals once (exact
 #              tokens per model), and the AG-UI stream has the subagent and the session card),
 #              sharing a thread by a revocable link (dev/share-e2e.sh, ADR 0040: through the real edge, another signed-in user reads the link and every write by them is refused, a revoked link is a 404 and ends an open stream, an anonymous curl reads a public link with no e-mail and no step input or output, a fork is private, the cap `internal` makes a public link a 404, and the edge lets through the public link and nothing wider),
-#              the coder asking with Choices, the researcher answering with cards and a graph, forking a thread (the first message of the fork reaches the mock agent with the conversation it continues), the person's own list of threads (dev/rail-e2e.sh: pin, order, archive and eject, a fork nested under its parent, none of it in the log), the platform's agent registry (an agent added
+#              the coder asking with Choices, the researcher answering with cards and a graph, forking a thread (the first message of the fork reaches the mock agent with the conversation it continues), the person's own list of threads (cargo xtask dev e2e rail: pin, order, archive and eject, a fork nested under its parent, none of it in the log), the platform's agent registry (an agent added
 #              to the mock registry shows up with no restart, a registry that is down leaves the static agents, and an agent's audience decides who is listed it and who is told it does not exist), the coder (it writes the change itself: no OpenCode since adam-rs 7418467), the verification gate, the verifier, MCP through
 #              the edge, the CI webhook, the coder's workspaces (a repository created or a second one added only after a yes), the files the coder
 #              hands over (kept, referenced, served, the SVG sanitized, another user's request a 404), and the coder
@@ -145,7 +145,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/xtask
-      # dev/locale-real-e2e.sh builds a run's `forwardedProps` with the web's own builder
+      # cargo xtask dev e2e locale-real builds a run's `forwardedProps` with the web's own builder
       # (`web/scripts/run-forwarded-props.mjs` imports `web/src/features/locale/lib/locale.ts` as it stands):
       # Node 26 strips the types, so this needs no install and no build.
       - uses: actions/setup-node@v7
@@ -203,22 +203,22 @@ jobs:
         # model, answers from its result and ends done; the export has `tools_attached` and exactly one tool step, running then completed, with the
         # icon `mcp-server:websearch`, the input and the output; the mock search is sent the configured bearer and header; no secret value is
         # in the export, the frames or the model's requests; after `PUT /api/threads/{id}/tools` with no servers the chat answers "No web search
-        # attached"; a plain agent's capabilities have no thread-tools key), a message sent while an agent works (dev/steer-e2e.sh: the chat's model
+        # attached"; a plain agent's capabilities have no thread-tools key), a message sent while an agent works (cargo xtask dev e2e steer: the chat's model
         # makes a tool step, then takes 20 s, on a `[mock:slow]` message; a message sent with `vymalo.send: steer` is read by the running task, whose next model request ends with it, in one job
         # with no `job_started`, and one sent with `interrupt` ends the task `canceled` within 5 s and starts job 2, which continues the cancelled task),
-        # a model's reasoning (dev/reasoning-e2e.sh: the chat's model writes `reasoning_content` before its words on a `[mock:think]` message; the AG-UI stream has one reasoning span before the reply,
+        # a model's reasoning (cargo xtask dev e2e reasoning: the chat's model writes `reasoning_content` before its words on a `[mock:think]` message; the AG-UI stream has one reasoning span before the reply,
         # the log one `agent_reasoning` with the whole text and nowhere else, a reconnect says it once, and the next model request carries none of it),
-        # the orchestrator's own model call (dev/title-e2e.sh: a thread is titled by `mock-title` after the agent's
-        # first reply, a model with no topic or a failing one leaves the first words, a person's rename is final), the thread's description (dev/description-e2e.sh: when a job ends `mock-description` writes one at its own endpoint, with the guidance of the configuration and the core's form, data clause and language line around it; a person's description or clearing it is final and a fork has it), a thread forked through the API
-        # (dev/fork-e2e.sh: the first message of the fork reaches the mock agent with the conversation it continues, read from the mock's request journal), the person's own list of threads
-        # (dev/rail-e2e.sh, ADR 0042: pinned first in `order=rail`, a thread put on top, before or after another, an archived one left out and brought back where it was, a fork nested under its parent
-        # and ejected on request, none of it in the log, another person's request a 404), searching a person's own threads (dev/search-e2e.sh, ADR 0068: found by a word, a prefix and with accents
+        # the orchestrator's own model call (cargo xtask dev e2e title: a thread is titled by `mock-title` after the agent's
+        # first reply, a model with no topic or a failing one leaves the first words, a person's rename is final), the thread's description (cargo xtask dev e2e description: when a job ends `mock-description` writes one at its own endpoint, with the guidance of the configuration and the core's form, data clause and language line around it; a person's description or clearing it is final and a fork has it), a thread forked through the API
+        # (cargo xtask dev e2e fork: the first message of the fork reaches the mock agent with the conversation it continues, read from the mock's request journal), the person's own list of threads
+        # (cargo xtask dev e2e rail, ADR 0042: pinned first in `order=rail`, a thread put on top, before or after another, an archived one left out and brought back where it was, a fork nested under its parent
+        # and ejected on request, none of it in the log, another person's request a 404), searching a person's own threads (cargo xtask dev e2e search, ADR 0068: found by a word, a prefix and with accents
         # folded, the agent's final answer included, a title ranks first, archived in by default and out when asked, a fork's copied messages are its parent's, another person finds none of it, text that
-        # looks like SQL is words, a deleted thread is gone at once, and no word of a query is in the orchestrator's log), a person's prompt library (dev/prompts-e2e.sh, ADR 0070: saved prompts
+        # looks like SQL is words, a deleted thread is gone at once, and no word of a query is in the orchestrator's log), a person's prompt library (cargo xtask dev e2e prompts, ADR 0070: saved prompts
         # with variables that are catalog questions, rendered on the server from the answers (the option's label, nothing sent), the refusals of the contract, a share with a role under `prompts.share`
-        # that the role reads and renders and never learns the author of, 404 for a person outside the audience and for the administrator, the limit of 100, and no word of a prompt in the log), deleting a thread (dev/delete-e2e.sh, ADR 0043: a thread that works is refused with 409,
+        # that the role reads and renders and never learns the author of, 404 for a person outside the audience and for the administrator, the limit of 100, and no word of a prompt in the log), deleting a thread (cargo xtask dev e2e delete, ADR 0043: a thread that works is refused with 409,
         # the owner's delete erases the thread, its files from the artifact volume and its link, keeps a fork whole and is a 404 for anybody else; a late model reply for a deleted thread is dropped and counted),
-        # deleting an account (dev/account-e2e.sh, ADR 0098: a person without `account.delete` is 403, another person's account a 404, a wrong confirmation a 400 and a thread that works a 409; the erase removes the threads, their files from the volume, the share link, the MCP servers with their sealed secrets and every row of the database, says what it cannot erase and leaves another person's data whole),
+        # deleting an account (cargo xtask dev e2e account, ADR 0098: a person without `account.delete` is 403, another person's account a 404, a wrong confirmation a 400 and a thread that works a 409; the erase removes the threads, their files from the volume, the share link, the MCP servers with their sealed secrets and every row of the database, says what it cannot erase and leaves another person's data whole),
         # sharing a thread by a revocable link (dev/share-e2e.sh, ADR 0040, through the edge of dev/Caddyfile: at the cap `internal` a second user reads the link, every write by them is a 404 or
         # a 405 and changes nothing, a new link kills the old one, revoking is a 404 and ends a stream open on the link; the script then restarts the orchestrator, only it, on a copy of
         # dev/orchestrator.yaml that says `public` and, last, on the file itself: an anonymous curl reads the public link, with no e-mail and no step input or output, a fork of the thread is private,
@@ -251,22 +251,22 @@ jobs:
         # `ask_agent`; the browser is a real adam-agent with obscura (pulled by `up`) on a scripted model (`mock-browse`): it resets, opens
         # dev/browser-site, reads it as Markdown and takes a screenshot, and its answer, the ask's and the chat's hold the page's own words.
         # Asked directly, the browser's screenshot (shared by obscura's `files: true`) is a file of the thread, served as a PNG.
-        # Token usage (dev/usage-e2e.sh, ADR 0056): `mock-usage` lists usage/v1 and reports three calls (one under a sub-agent step, one said twice),
+        # Token usage (cargo xtask dev e2e usage, ADR 0056): `mock-usage` lists usage/v1 and reports three calls (one under a sub-agent step, one said twice),
         # keeping its totals on the task: three `model_usage` attributed to the agent or the step, a `model_usage_total` read with GetTask, the
         # AG-UI `vymalo.usage`, `vymalo.usage_total` and RUN_FINISHED.usage; `mock-coder` is asked for no usage and its thread has none.
         # The usage ledger of the people (dev/usage-ledger-e2e.sh, ADR 0065): first, one thread of `mock-sessions` whose helper's round outlives the parent's task: the
         # month grows by one task and the helper's tokens once. Then two threads of `mock-usage` by a user no other scenario uses; GET /api/me/usage answers
         # tasks 2 with, per model, the sum of the two tasks' totals priced by the `usage` table of dev/orchestrator.yaml (glm-5.3 priced, glm-5.3-mini unpriced:
         # `price: null`, `complete: false`), the sandbox priced, another user reading an empty month, a bad month 400 and no token 401; one thread is deleted and the answer is the same.
-        # The access tier (dev/tier-e2e.sh, ADR 0061): `mock-tiered` lists access-tier/v1 and echoes the tier it is told; a message that names one is logged
+        # The access tier (cargo xtask dev e2e tier, ADR 0061): `mock-tiered` lists access-tier/v1 and echoes the tier it is told; a message that names one is logged
         # with it and sent under the extension's URI (the header and `message.extensions`), each message names its own, one that names none activates nothing,
         # a word that is not a tier is 400 and a tier for `mock-coder`, whose card does not list it, is 422 with no thread written.
-        # The model and the reasoning effort of a message (dev/pick-e2e.sh, ADR 0086): `mock-pick` lists model-pick/v1 and reasoning/v1 and echoes the alias
+        # The model and the reasoning effort of a message (cargo xtask dev e2e pick, ADR 0086): `mock-pick` lists model-pick/v1 and reasoning/v1 and echoes the alias
         # and level it is told; GET /api/agents carries the listing for it and none for `mock-coder`; a message that names `alias-b` and `high` is logged with
         # the pick and sent with both extensions activated and each member in its metadata, a message that names only a model activates only that URI, and one
         # that names none carries no member; an alias or level the card does not offer, and a model for `mock-coder`, are 422 `model_not_offered` /
         # `reasoning_not_offered` carrying `offered`, 400 for an alias outside the alphabet, with no thread written.
-        # The interface locale (dev/locale-e2e.sh, ADR 0085): `mock-locale` lists locale/v1 and answers with the tag it is told; a message that names
+        # The interface locale (cargo xtask dev e2e locale, ADR 0085): `mock-locale` lists locale/v1 and answers with the tag it is told; a message that names
         # one is sent under the extension's URI (the header and `message.extensions`) with the tag in its metadata, one that names none activates nothing and
         # carries no member, a string that is not a BCP 47 tag is 400 with no thread written, and `mock-coder`, whose card does not list it, gets the plain
         # message; nothing of the tag is in the log or in the AG-UI stream.

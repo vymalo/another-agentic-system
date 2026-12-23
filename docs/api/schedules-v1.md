@@ -1,6 +1,6 @@
 # A person's schedules (v1)
 
-- **Status:** ⚠️ partial · built in the orchestrator, with a web screen at `/schedules`. Agent-kept schedules (`source: "agent"`) are tested against a fake agent only. *Unverified:* a deployed stack, and an adam-rs agent serving `schedules/v1` (adam-rs PR 820, not in the pinned image); only CI runs `dev/schedules-e2e.sh` and `dev/agent-schedules-e2e.sh`.
+- **Status:** ⚠️ partial · built in the orchestrator, with a web screen at `/schedules`. Agent-kept schedules (`source: "agent"`) are tested against a fake agent only. *Unverified:* a deployed stack, and an adam-rs agent serving `schedules/v1` (adam-rs PR 820, not in the pinned image); only CI runs `cargo xtask dev e2e schedules` and `cargo xtask dev e2e agent-schedules`.
 - **Covers:** `listSchedules`, `createSchedule`, `getSchedule`, `deleteSchedule` (`/api/schedules`). MUST, SHOULD and MAY are as in RFC 2119.
 
 A schedule sends a prompt to an agent at chosen times, in one thread of the person's. It needs nothing from the agent: the orchestrator sends a plain A2A message.

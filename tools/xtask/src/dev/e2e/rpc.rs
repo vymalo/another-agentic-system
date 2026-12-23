@@ -135,7 +135,10 @@ impl Rpc {
             .arg(format!("{}/rpc/procedure.{procedure}", self.base))
             .args(["-H", "content-type: application/json"])
             .args(["-H", "accept: application/json"])
-            .args(["--data-binary", "@-", "-H", &self.auth])
+            .args(["--data-binary", "@-"])
+            // An empty line is a call with no sign-in.
+            .args((!self.auth.is_empty()).then_some("-H"))
+            .args((!self.auth.is_empty()).then_some(&self.auth))
             .stdin(Stdio::from(std::fs::File::open(&request)?))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -225,40 +228,20 @@ impl Rpc {
     /// `rpc_frames -t SECONDS PROC ARGS`: the frames of a stream, a success when the status is 200
     /// and every item is a frame.
     pub fn frames(&self, procedure: &str, args: &[Arg], seconds: Option<u64>) -> Result<Reply> {
-        let (status, body, said) = self.post(procedure, args, seconds.unwrap_or(self.timeout))?;
-        let mut error = String::new();
-        if status != "200" {
-            error = Self::failed(procedure, &status, &said);
-        } else {
-            let frames = jq(
-                &[
-                    "-e",
-                    r#"type == "array" and all(.[]; type == "object" and (.kind | IN("event", "cursor", "keepalive")))"#,
-                ],
-                &body,
-            )?;
-            if !frames.0 {
-                error = format!(
-                    "rpc: {procedure} was refused before its stream opened: {}",
-                    head(&body, 300)
-                );
-            }
-        }
-        Ok(Reply {
-            status,
-            body,
-            error,
-        })
+        let answer = self.post(procedure, args, seconds.unwrap_or(self.timeout))?;
+        frames_reply(procedure, answer)
     }
 
     /// `rpc_run_to_end`: read the run of `thread` that `frames` (what the runAgent answered) began
     /// to its end, reopening it as a stream that ends must be, for at most `seconds`. Stops when
     /// the run said RUN_FINISHED or RUN_ERROR, when there is no resume point, when a reopen is
-    /// refused, or after three reopens that brought no event.
-    pub fn run_to_end(&self, thread: &str, frames: &str, seconds: u64) -> Result<()> {
+    /// refused, or after three reopens that brought no event. Gives the run's frames, each once
+    /// after a reopen.
+    pub fn run_to_end(&self, thread: &str, frames: &str, seconds: u64) -> Result<String> {
         let deadline = Instant::now() + Duration::from_secs(seconds);
         let mut frames = frames.to_string();
         let mut quiet = 0;
+        let mut again = false;
         while !jq(
             &[
                 "-e",
@@ -290,6 +273,7 @@ impl Rpc {
             if !reopened.ok() {
                 break;
             }
+            again = true;
             let events = event_count(&reopened.body)?;
             // What the cut stream wrote after its last resume point is said again by the reopen.
             let (ok, joined) = jq(
@@ -314,7 +298,13 @@ impl Rpc {
                 quiet = 0;
             }
         }
-        Ok(())
+        if again {
+            let (ok, compacted) = jq(&["-c", COMPACT], &frames)?;
+            if ok {
+                frames = compacted;
+            }
+        }
+        Ok(frames)
     }
 
     /// `rpc_http PROC ARGS`: the status alone.
@@ -325,11 +315,36 @@ impl Rpc {
     /// `export_json THREAD`: the export of a thread. A success is the document; a failure is what
     /// the script would have read on stdout (the first item of the answer) with `error` saying why.
     pub fn export(&self, thread: &str) -> Result<Reply> {
-        let (status, body, _) = self.post(
-            "exportThread",
-            &[Arg::Text("threadId", thread)],
-            self.timeout,
-        )?;
+        Ok(self.export_coded(thread)?.1)
+    }
+
+    /// [`Rpc::export`], with the status `rpc_file` printed: 200, or the one the old route would
+    /// have answered for the refusal (`broken` for a file that is not whole).
+    pub fn export_coded(&self, thread: &str) -> Result<(String, Reply)> {
+        let file = self.file("exportThread", &[Arg::Text("threadId", thread)])?;
+        let reply = if file.code == "200" {
+            Reply {
+                status: "200".into(),
+                body: String::from_utf8_lossy(&file.bytes).into_owned(),
+                error: String::new(),
+            }
+        } else {
+            Reply {
+                status: file.status,
+                error: format!(
+                    "rpc: exportThread threadId={thread} gave no file: {} {}",
+                    file.code,
+                    head(&file.head, 300)
+                ),
+                body: file.head,
+            }
+        };
+        Ok((file.code, reply))
+    }
+
+    /// `rpc_file`: a file procedure, a stream of `FileFrame` items.
+    pub fn file(&self, procedure: &str, args: &[Arg]) -> Result<File> {
+        let (status, body, _) = self.post(procedure, args, self.timeout)?;
         let (ok, first) = jq(
             &[
                 "-c",
@@ -344,18 +359,16 @@ impl Rpc {
         };
         let kind = jq(&["-r", r#".kind // "error""#], &first)?.1;
         let mut code = status.clone();
+        let mut bytes = Vec::new();
         if status.starts_with('2') && kind == "head" {
-            if let Some(bytes) = bytes_of(&body)? {
-                let size = jq(&["-r", ".size // empty"], &first)?.1;
-                if size.is_empty() || size == bytes.len().to_string() {
-                    return Ok(Reply {
-                        status: "200".into(),
-                        body: String::from_utf8_lossy(&bytes).into_owned(),
-                        error: String::new(),
-                    });
-                }
-            }
             code = "broken".into();
+            if let Some(whole) = bytes_of(&body)? {
+                let size = jq(&["-r", ".size // empty"], &first)?.1;
+                if size.is_empty() || size == whole.len().to_string() {
+                    code = "200".into();
+                }
+                bytes = whole;
+            }
         } else if status.starts_with('2') && kind == "redirect" {
             code = "302".into();
         } else if status.starts_with('2') {
@@ -371,15 +384,70 @@ impl Rpc {
             )?
             .1;
         }
-        Ok(Reply {
+        Ok(File {
             status,
-            error: format!(
-                "rpc: exportThread gave no file: {code} {}",
-                head(&first, 300)
-            ),
-            body: first,
+            code,
+            bytes,
+            head: first,
         })
     }
+}
+
+/// What a file procedure answered.
+pub struct File {
+    /// The HTTP status; `000` when nothing answered.
+    status: String,
+    /// The status the old route would have answered: `200` for a whole file, `302` for a redirect,
+    /// that of the refusal, or `broken`.
+    pub code: String,
+    /// The bytes that came; empty when no file did.
+    pub bytes: Vec<u8>,
+    /// The first item, without its `data`.
+    head: String,
+}
+
+/// Each frame once: one whose `id` is already there is dropped, and so is the preamble of a reopen
+/// (`RUN_STARTED` or `SUBAGENT_STARTED` of a run that is open).
+const COMPACT: &str = r#"if type != "array" then . else
+  reduce .[] as $f ({ids: {}, runs: {}, out: []};
+    ($f.id) as $id
+    | (if $f.kind == "event" then $f.event else null end) as $e
+    | (if $e == null then null elif $e.type == "SUBAGENT_STARTED" then $e.subagentRunId else $e.runId end) as $run
+    | (if $e != null and ($e.type == "RUN_STARTED" or $e.type == "SUBAGENT_STARTED") then true else false end) as $opens
+    | if $id != null and (.ids[($id | tostring)] // false) then .
+      elif $opens and $run != null and (.runs[$run] // false) then .
+      else .out += [$f]
+        | (if $id != null then .ids[($id | tostring)] = true else . end)
+        | (if $opens and $run != null then .runs[$run] = true else . end)
+      end)
+  | .out end"#;
+
+/// What a `@stream` procedure answered, judged as `rpc_frames` does.
+fn frames_reply(procedure: &str, answer: (String, String, String)) -> Result<Reply> {
+    let (status, body, said) = answer;
+    let mut error = String::new();
+    if status != "200" {
+        error = Rpc::failed(procedure, &status, &said);
+    } else {
+        let frames = jq(
+            &[
+                "-e",
+                r#"type == "array" and all(.[]; type == "object" and (.kind | IN("event", "cursor", "keepalive")))"#,
+            ],
+            &body,
+        )?;
+        if !frames.0 {
+            error = format!(
+                "rpc: {procedure} was refused before its stream opened: {}",
+                head(&body, 300)
+            );
+        }
+    }
+    Ok(Reply {
+        status,
+        body,
+        error,
+    })
 }
 
 /// How many events a reopened stream brought. A count that cannot be read is 0, as the script's
@@ -425,6 +493,12 @@ impl Pending {
             Some(child) => Ok(child.try_wait().context("wait for curl")?.is_none()),
             None => Ok(false),
         }
+    }
+
+    /// The end of a stream left running by [`Rpc::start_frames`], judged as [`Rpc::frames`] does.
+    pub fn frames(self) -> Result<Reply> {
+        let procedure = self.procedure.clone();
+        frames_reply(&procedure, self.wait()?)
     }
 
     /// The status (`000` when nothing answered), the body as it came, and what curl said.

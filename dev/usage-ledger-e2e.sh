@@ -8,7 +8,7 @@
 #
 #   docker compose --profile app up -d --build --wait
 #
-# The agent is `mock-usage` (dev/agents.yaml, dev/wiremock/usage, ours), the same as dev/usage-e2e.sh uses: every run reports three calls
+# The agent is `mock-usage` (dev/agents.yaml, dev/wiremock/usage, ours), the same as cargo xtask dev e2e usage uses: every run reports three calls
 # (`c1`, `c2` under a sub-agent step, `c1` again as a replay, `c3`) and, read with `GetTask`, the totals of the task: glm-5.3 3600 in (1000
 # of them read from a cache), 200 out (20 of them reasoning), glm-5.3-mini 600 in, 40 out, and a measured kubernetes `sandbox` of one shape
 # (250 millicores, 512 MiB, 12 commands, 81 234 ms). The ledger counts a task by its TOTALS (a call counts only while the task has none,
@@ -155,7 +155,7 @@ wait_state() {
 }
 
 # settle THREAD: the stack's title and description models write after the job (events of their own): wait for both, up to 15 s, so that
-# a delete does not race a late reply (dev/usage-e2e.sh does the same). A stack without them goes on.
+# a delete does not race a late reply (cargo xtask dev e2e usage does the same). A stack without them goes on.
 settle() {
   _deadline=$(( $(date +%s) + 15 ))
   while :; do
@@ -166,7 +166,7 @@ settle() {
   done
 }
 
-purges_pending() { # the orchestrator's thread_purges_pending, or `none` (read from inside the stack, as dev/delete-e2e.sh does)
+purges_pending() { # the orchestrator's thread_purges_pending, or `none` (read from inside the stack, as cargo xtask dev e2e delete does)
   docker compose exec -T edge wget -qO- "http://$service:8080/metrics" 2>/dev/null |
     awk '$1 == "thread_purges_pending" { print $2; found = 1 } END { if (!found) print "none" }'
 }

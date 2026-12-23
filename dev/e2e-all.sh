@@ -15,7 +15,7 @@
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once and waits for its report, and
 #                     once as a kept-open child session, with subagent_start, on the real adam
-#   questions         the coder asks three questions as one set, a broken answer is   questions-e2e.sh
+#   questions         the coder asks three questions as one set, a broken answer is   xtask: e2e questions
 #                     refused with its code, a good one reaches it as data
 #   cards             the researcher searches and answers with one surface of cards    cards-e2e.sh
 #                     and a graph under the web's catalog; an older screen keeps the
@@ -31,7 +31,7 @@
 #                     "No web search attached";
 #                     listToolServers lists the server with its icon; a plain
 #                     agent's capabilities have no thread-tools key
-#   steer             a message sent while an agent works (the chat on a model that   steer-e2e.sh
+#   steer             a message sent while an agent works (the chat on a model that   xtask: e2e steer
 #                     calls a tool, then takes 20 s): Send is read by the running task, whose next model
 #                     request ends with it, in one job with no second one after the
 #                     turn; Stop & send ends the task `canceled` within 5 s, job 2
@@ -58,7 +58,7 @@
 #                     the browser's model was offered only its allow-listed tools, the
 #                     screenshot is shared (asked directly, a file of the thread), and
 #                     obscura refuses a request without its bearer
-#   usage             token usage (ADR 0056): mock-usage (a WireMock agent that lists  usage-e2e.sh
+#   usage             token usage (ADR 0056): mock-usage (a WireMock agent that lists  xtask: e2e usage
 #                     usage/v1) reports three calls, one under a sub-agent step, one
 #                     said twice: three `model_usage` attributed to the agent or the
 #                     step, the totals read from the task (`model_usage_total`, with
@@ -146,17 +146,17 @@
 #                     core's form, data clause and language line around it); NONE or a
 #                     failing model leaves none; a person's description (or clearing it)
 #                     is final and a fork has it; getConfig
-#   fork              a finished thread is forked through the API; the first message  fork-e2e.sh
+#   fork              a finished thread is forked through the API; the first message  xtask: e2e fork
 #                     of the fork reaches the agent with the conversation it continues
 #                     in front of it (read from the mock agent's request journal),
 #                     the next one does not, and the parent's own message is plain
-#   rail              the person's own list of threads (ADR 0042): pin, order, archive  rail-e2e.sh
+#   rail              the person's own list of threads (ADR 0042): pin, order, archive  xtask: e2e rail
 #                     and eject over the API: the pinned come first in `order=rail`, a
 #                     thread is put on top, before or after another, an archived one
 #                     is left out and brought back where it was, a fork is nested under
 #                     its parent and ejected on request; none of it is in the log, and
 #                     another person's request is a 404
-#   search            a person searches their own threads (ADR 0068): `POST              search-e2e.sh
+#   search            a person searches their own threads (ADR 0068): `POST              xtask: e2e search
 #                     searchThreads` finds a thread by a word of its title, its
 #                     description or a message, by a prefix, with accents folded and the
 #                     agent's final answer included; every term in one document; a
@@ -165,27 +165,27 @@
 #                     (the administrator) finds none of it; text that looks like SQL is
 #                     words; the refusals carry their codes; a deleted thread is gone at
 #                     once; no word of a query is in the orchestrator's log
-#   schedules         a person's schedules (issue #414): `createSchedule` with `at`     schedules-e2e.sh
+#   schedules         a person's schedules (issue #414): `createSchedule` with `at`     xtask: e2e schedules
 #                     a few seconds ahead fires once in a new thread (origin
 #                     `schedule`, the agent replies), a cron one stays armed; the
 #                     refusals are 422 with a code and the field; another person sees
 #                     and deletes nothing
-#   team              a team chat (ADR 0074, docs/guides/run-a-team-chat-locally.md):   team-e2e.sh
+#   team              a team chat (ADR 0074, docs/guides/run-a-team-chat-locally.md):   xtask: e2e team
 #                     a preset of three mock members; the chat is the lead's; two
 #                     hand-offs and a checkpoint the person answers; the log and the
 #                     AG-UI frames say which member ran and spoke at each step
-#   team-lead         the lead of a team reads its thread (ADR 0074,                  team-lead-e2e.sh
+#   team-lead         the lead of a team reads its thread (ADR 0074,                  xtask: e2e team-lead
 #                     docs/api/team-reading-v1.md): `team-lead`, a folder agent on a
 #                     scripted model, calls `read_thread` 30 times (60 step events),
 #                     then asks for the summary, which the orchestrator writes once
 #                     (`team_summary`) from the description model
-#   agent-schedules   a schedule the agent keeps (schedules/v1): mock-schedules lists    agent-schedules-e2e.sh
+#   agent-schedules   a schedule the agent keeps (schedules/v1): mock-schedules lists    xtask: e2e agent-schedules
 #                     the extension, so `createSchedule` makes it at the agent
 #                     (`source: agent`); `source: orchestrator` is honoured; a firing
 #                     the agent ran comes back as a task and lands in the thread
 #                     (origin `schedule`, the agent's answer) with no new message to
 #                     the agent; delete removes it
-#   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      prompts-e2e.sh
+#   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      xtask: e2e prompts
 #                     prompt with variables that are questions of the UI catalog (a
 #                     select and a scale), lists summaries without bodies, renders the
 #                     text on the server from the answers (the option's label, nothing
@@ -200,7 +200,7 @@
 #                     a person without the permission is 403 for sharing and can still
 #                     unshare; the limit of 100; a delete with a stale revision is 409;
 #                     no word of a prompt is in the orchestrator's log
-#   prompt-envelope   the person's signed prompt (ADR 0123): a token whose azp is      prompt-envelope-e2e.sh
+#   prompt-envelope   the person's signed prompt (ADR 0123): a token whose azp is      xtask: e2e prompt-envelope
 #                     dev-signing, the one client auth.signingClients names, signs a run
 #                     with a COSE envelope in Prompt-User-Signature; mock-coder (whose
 #                     card lists prompt-statement/v1) is sent {user, binding}: the
@@ -210,14 +210,14 @@
 #                     prompt_signature_invalid with nothing written or sent; a token
 #                     whose azp is dev-chat is never refused, and an envelope that does
 #                     not cover its run is dropped, never sent without its binding
-#   delete            deleting a thread erases it (ADR 0043): a thread that works is   delete-e2e.sh
+#   delete            deleting a thread erases it (ADR 0043): a thread that works is   xtask: e2e delete
 #                     refused (409 thread_active), a cancelled one is deleted (204);
 #                     another person's delete is a 404 that changes nothing; the owner's
 #                     erases the thread with its files (the volume), its link (404 at
 #                     once) and keeps a fork whole, with its own copy of the files; a
 #                     second delete is 404; a model's late reply for a deleted thread
 #                     is dropped and counted (needs docker: it reads the artifact volume)
-#   account           deleting an account erases the person (ADR 0098, issue 294): a    account-e2e.sh
+#   account           deleting an account erases the person (ADR 0098, issue 294): a    xtask: e2e account
 #                     person without account.delete is 403, another person's account is
 #                     404, a wrong confirmation is 400 and a thread that works is 409
 #                     account_busy, each touching nothing; the erase removes the threads
@@ -244,7 +244,7 @@
 #                     and an agent's audience decides who sees it: dev, the holder of a
 #                     role value and admin are listed different agents, and a hidden one
 #                     is answered as one that does not exist (ADR 0045)
-#   rbac              who may do what: the mock issuer signs four users in behind     rbac-e2e.sh
+#   rbac              who may do what: the mock issuer signs four users in behind     xtask: e2e rbac
 #                     oauth2-proxy, getMe says what each one's roles grant, a user
 #                     sees only their own threads, an administrator too: nobody lists
 #                     (?owner= is 400) or reads another's thread (404, ADR 0039), a token for
@@ -615,21 +615,21 @@ run() {
 }
 
 # xtask_e2e NAME: a scenario that is a job of the xtask. cargo finds its alias from the repository root.
-# shellcheck disable=SC2317 # called through run
+# shellcheck disable=SC2317,SC2329 # called through run; SC2329 is the newer number of the same warning
 xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
 
 for s in "$@"; do
   case $s in
     greeting) run greeting xtask_e2e greeting ;;
     agents) run agents sh "$here/agents-e2e.sh" ;;
-    questions) run questions sh "$here/questions-e2e.sh" ;;
+    questions) run questions xtask_e2e questions ;;
     cards) run cards sh "$here/cards-e2e.sh" ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
-    steer) run steer sh "$here/steer-e2e.sh" ;;
+    steer) run steer xtask_e2e steer ;;
     reasoning) run reasoning xtask_e2e reasoning ;;
     mentions) run mentions sh "$here/mentions-e2e.sh" ;;
     browser) run browser sh "$here/browser-e2e.sh" ;;
-    usage) run usage sh "$here/usage-e2e.sh" ;;
+    usage) run usage xtask_e2e usage ;;
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
     tier) run tier xtask_e2e tier ;;
     tier-real) run tier-real xtask_e2e tier-real ;;
@@ -639,24 +639,24 @@ for s in "$@"; do
     locale) run locale xtask_e2e locale ;;
     locale-real) run locale-real xtask_e2e locale-real ;;
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
-    team) run team sh "$here/team-e2e.sh" ;;
-    team-lead) run team-lead sh "$here/team-lead-e2e.sh" ;;
+    team) run team xtask_e2e team ;;
+    team-lead) run team-lead xtask_e2e team-lead ;;
     title) run title xtask_e2e title ;;
     description) run description xtask_e2e description ;;
     suggestions) run suggestions xtask_e2e suggestions ;;
-    fork) run fork sh "$here/fork-e2e.sh" ;;
-    rail) run rail sh "$here/rail-e2e.sh" ;;
-    search) run search sh "$here/search-e2e.sh" ;;
-    prompts) run prompts sh "$here/prompts-e2e.sh" ;;
-    schedules) run schedules sh "$here/schedules-e2e.sh" ;;
-    agent-schedules) run agent-schedules sh "$here/agent-schedules-e2e.sh" ;;
-    prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
-    delete) run delete sh "$here/delete-e2e.sh" ;;
-    account) run account sh "$here/account-e2e.sh" ;;
+    fork) run fork xtask_e2e fork ;;
+    rail) run rail xtask_e2e rail ;;
+    search) run search xtask_e2e search ;;
+    prompts) run prompts xtask_e2e prompts ;;
+    schedules) run schedules xtask_e2e schedules ;;
+    agent-schedules) run agent-schedules xtask_e2e agent-schedules ;;
+    prompt-envelope) run prompt-envelope xtask_e2e prompt-envelope ;;
+    delete) run delete xtask_e2e delete ;;
+    account) run account xtask_e2e account ;;
     share) run share sh "$here/share-e2e.sh" ;;
-    sub) run sub sh "$here/sub-e2e.sh" ;;
+    sub) run sub xtask_e2e sub ;;
     registry) run registry sh "$here/registry-e2e.sh" ;;
-    rbac) run rbac sh "$here/rbac-e2e.sh" ;;
+    rbac) run rbac xtask_e2e rbac ;;
     user-tools) run user-tools sh "$here/user-tools-e2e.sh" ;;
     user-tools-relay) run user-tools-relay sh "$here/user-tools-relay-e2e.sh" ;;
     notify) run notify sh "$here/notify-e2e.sh" ;;

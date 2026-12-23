@@ -353,7 +353,7 @@ fn streamed_text(r: &mut Report, agent: &str) -> Result<()> {
     Ok(())
 }
 
-/// The person's signed prompt (prompt-statement/v1, dev/prompt-envelope-e2e.sh): the card lists
+/// The person's signed prompt (prompt-statement/v1, cargo xtask dev e2e prompt-envelope): the card lists
 /// the extension, so that the orchestrator sends it the person's envelope and its binding, which
 /// the WireMock journal then shows.
 fn prompt_statement(r: &mut Report, agent: &str) -> Result<()> {

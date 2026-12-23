@@ -425,7 +425,7 @@ services:
       - ./dev/wiremock/browser/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/browser/__files:/home/wiremock/__files:ro
 
-  # An agent that reports its token usage (usage/v1, ADR 0056; dev/usage-e2e.sh) as a WireMock A2A agent: its card lists the
+  # An agent that reports its token usage (usage/v1, ADR 0056; cargo xtask dev e2e usage) as a WireMock A2A agent: its card lists the
   # extension (and steps/v1); every request streams three call reports, one under a sub-agent step and one with its numbers written
   # as doubles, and the first again (a replay, logged once), then `completed` with no totals on the update; `GetTask` answers the task
   # with its totals in its own metadata, where the orchestrator reads them. `mock-usage` in dev/agents.yaml.
@@ -486,7 +486,7 @@ services:
       - ./dev/wiremock/sessions/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/sessions/__files:/home/wiremock/__files:ro
 
-  # An agent that keeps schedules (schedules/v1; dev/agent-schedules-e2e.sh) as a WireMock A2A agent: its card lists the extension; it keeps
+  # An agent that keeps schedules (schedules/v1; cargo xtask dev e2e agent-schedules) as a WireMock A2A agent: its card lists the extension; it keeps
   # one fixed schedule, `mock-1` (create answers it, list lists it, delete deletes it), and ListTasks returns one completed firing of it in the
   # context `schedule/mock-1@2026-12-06T09:00:00Z`. `mock-schedules` in dev/agents.yaml.
   mock-schedules:
@@ -497,7 +497,7 @@ services:
       - ./dev/wiremock/schedules/mappings:/home/wiremock/mappings:ro
       - ./dev/wiremock/schedules/__files:/home/wiremock/__files:ro
 
-  # The members of a team as a WireMock A2A agent (dev/team-e2e.sh, docs/guides/run-a-team-chat-locally.md): a message that starts "You are @planner,",
+  # The members of a team as a WireMock A2A agent (cargo xtask dev e2e team, docs/guides/run-a-team-chat-locally.md): a message that starts "You are @planner,",
   # "@writer," or "@reviewer," (the words the orchestrator tells a member, docs/api/team-dispatch-v1.md) is answered by that member of a
   # release-notes team. The planner and the writer end with a line that hands work on, the reviewer with `[checkpoint: ...]`. It keeps no state and
   # has no extension. `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer` in dev/agents.yaml are three names for it.
@@ -1030,7 +1030,7 @@ services:
   # `In one sentence: ...`), so it works for any folder that follows that convention; `mock-researcher` calls
   # `search__web_search` with the person's words, then answers with the first link of the results. An off-script request
   # is a 404. The agents stream their model calls (adam-rs cf6ddbb), so each of the first two scripts has an SSE twin (`*-stream.json`,
-  # the same matchers plus `"stream": true`, one priority above); `mock-persona` also takes 20 s to answer a message that ends with `[mock:slow]`, so a task is `working` long enough to be steered or stopped (dev/steer-e2e.sh), and answers a message that ends with `[mock:think]` with `reasoning_content` before its words (cargo xtask dev e2e reasoning, ADR 0044). Journal: http://127.0.0.1:8094/__admin/requests (and /unmatched).
+  # the same matchers plus `"stream": true`, one priority above); `mock-persona` also takes 20 s to answer a message that ends with `[mock:slow]`, so a task is `working` long enough to be steered or stopped (cargo xtask dev e2e steer), and answers a message that ends with `[mock:think]` with `reasoning_content` before its words (cargo xtask dev e2e reasoning, ADR 0044). Journal: http://127.0.0.1:8094/__admin/requests (and /unmatched).
   mock-model:
     <<: *wiremock
     profiles: [app]
@@ -1113,7 +1113,7 @@ services:
       - ${CHAT_AGENT_DIR:-./dev/agents/chat/agent}:/etc/adam/agent:ro # read-only; CHAT_AGENT_DIR points the mount at a copy
       - ./dev/model-profiles.json:/etc/adam/model-profiles.json:ro
 
-  # The lead of the team example that reads its thread (dev/team-lead-e2e.sh, docs/guides/run-a-team-chat-locally.md): a folder
+  # The lead of the team example that reads its thread (cargo xtask dev e2e team-lead, docs/guides/run-a-team-chat-locally.md): a folder
   # (dev/agents/team-lead/agent) served by adam-agent on a scripted model (`mock-team-lead`, dev/wiremock/model/mappings/team-lead.json). On a
   # team's thread the orchestrator offers it `read_thread` with the thread's tools (docs/api/team-reading-v1.md); the script reads the steps 30 times
   # and, on `[mock:team-summary]`, asks for the summary. It takes the token of `chat` (CHAT_A2A_TOKEN), so no new variable is needed.

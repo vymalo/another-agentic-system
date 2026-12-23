@@ -15,6 +15,29 @@ use super::{Env, Sheet, fetch, head, jq, jq_or, reset_journal, uuid, wait_stoppe
 
 const EVERY: Duration = Duration::from_secs(1);
 
+/// The person's envelope of one message and, second, its binding (dev/prompt-envelope.py).
+pub(super) fn envelope(
+    root: &Path,
+    agent: &str,
+    thread: &str,
+    message: &str,
+    text: &str,
+) -> Result<(String, String)> {
+    let out = Command::new("python3")
+        .arg("-I")
+        .arg(root.join("dev/prompt-envelope.py"))
+        .args([agent, thread, message, text])
+        .output()
+        .context("run python3")?;
+    eprint!("{}", String::from_utf8_lossy(&out.stderr));
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let mut lines = printed.lines();
+    Ok((
+        lines.next().unwrap_or_default().to_string(),
+        lines.next().unwrap_or_default().to_string(),
+    ))
+}
+
 /// One run (a message) of `agent` on `thread`, to its end, signed as the person's client
 /// (ADR 0123): `signed` calls as that client, and dev/prompt-envelope.py signs the text.
 pub(super) fn signed_message(
@@ -48,18 +71,7 @@ pub(super) fn signed_message(
         "",
     )?
     .1;
-    let out = Command::new("python3")
-        .arg("-I")
-        .arg(root.join("dev/prompt-envelope.py"))
-        .args([agent, thread, &message, text])
-        .output()
-        .context("run python3")?;
-    eprint!("{}", String::from_utf8_lossy(&out.stderr));
-    let envelope = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .to_string();
+    let (envelope, _) = envelope(root, agent, thread, &message, text)?;
     let reply = signed.frames(
         "runAgent",
         &[

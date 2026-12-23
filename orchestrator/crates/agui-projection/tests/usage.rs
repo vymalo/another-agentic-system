@@ -557,7 +557,7 @@ fn a_client_that_reconnects_mid_run_is_told_the_same_usage_at_its_end() {
     }
 }
 
-/// The order CI met in `dev/usage-e2e.sh` (2026-10-09): the job's run ends at `done` with the
+/// The order CI met in `cargo xtask dev e2e usage` (2026-10-09): the job's run ends at `done` with the
 /// task's totals, then the orchestrator's own description and title land, each a run of its own
 /// that spent nothing. The job's run keeps its usage; the later runs say none, live and on a
 /// reconnect at any cursor. A client that takes the last `RUN_FINISHED` of the thread reads a

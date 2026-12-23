@@ -6,7 +6,7 @@ Part of [Run a team chat locally](../run-a-team-chat-locally.md).
 
 In the web, open a new chat. Pick **Release notes** on the toolbar chip and send `Write the release notes for version 2.` The agent menu does not matter: a team chat is the lead's. You see the planner's plan and a **hand-off card**: `@planner hands off to @writer`, the note, and Approve, Edit, Redirect, Stop. The chat waits for you.
 
-From a script, send a run with `forwardedProps` `{"vymalo.team": "<the preset id>"}` ([forming a team](../../api/team-dispatch-v1.md#forming-a-team)); `dev/team-e2e.sh` shows the whole input.
+From a script, send a run with `forwardedProps` `{"vymalo.team": "<the preset id>"}` ([forming a team](../../api/team-dispatch-v1.md#forming-a-team)); `cargo xtask dev e2e team` shows the whole input.
 
 ## Answer the hand-offs
 

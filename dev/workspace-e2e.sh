@@ -3,7 +3,7 @@
 # creates when the person says yes, and a second repository that joins a workspace only when the person says yes. The
 # person answers each question through the web's own path: the coder asks it as ONE question set (`questions/v1`, a single-choice
 # question `consent`, options `yes` and `no`; adam-rs 9a78e28, #858: the consent tools ask with the `questions` tool, `ask_user` and its
-# A2UI form are gone), the run ends on an interrupt that carries the set, and one resume answers it, as dev/questions-e2e.sh does for
+# A2UI form are gone), the run ends on an interrupt that carries the set, and one resume answers it, as cargo xtask dev e2e questions does for
 # its three questions. Nothing here talks to the coder: the whole chain goes through the orchestrator and the edge, and the git, GitHub
 # and CI sides are the stack's mocks.
 #

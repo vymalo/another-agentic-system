@@ -169,7 +169,7 @@ async fn a_message_sent_while_the_agent_works_is_read_by_its_running_task() {
 /// An agent whose card offers `child-sessions/v1` (adam-rs since `9aeb53a`, for a folder whose root
 /// has a subagent, as `chat` has) answers a steer with its task, whose `sessions` object the adapter
 /// says before its status, with no state. The steer is delivered all the same: one job, the message
-/// read once, nothing sent again after the turn (`dev/steer-e2e.sh` at adam-rs `7418467` found a
+/// read once, nothing sent again after the turn (`cargo xtask dev e2e steer` at adam-rs `7418467` found a
 /// second job and a fourth model request when the dispatcher took the listing for the answer).
 #[tokio::test]
 async fn a_steer_answered_with_the_tasks_sessions_before_its_state_is_delivered() {

@@ -136,7 +136,7 @@
   cardUrl: http://mock-usage:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that reports its token usage (usage/v1, ADR 0056, dev/usage-e2e.sh): three model calls, one under a
+  # A WireMock agent that reports its token usage (usage/v1, ADR 0056, cargo xtask dev e2e usage): three model calls, one under a
   # sub-agent step, and the task's totals on the task; the thread shows the ring beside Send.
 - id: mock-sessions
   name: Mock sessions
@@ -150,7 +150,7 @@
   cardUrl: http://mock-schedules:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that keeps schedules (schedules/v1, dev/agent-schedules-e2e.sh): one fixed schedule, `mock-1`, and one completed
+  # A WireMock agent that keeps schedules (schedules/v1, cargo xtask dev e2e agent-schedules): one fixed schedule, `mock-1`, and one completed
   # firing of it that the orchestrator reads by ListTasks and tells to the schedule's thread.
 - id: mock-locale
   name: Mock locale
@@ -180,7 +180,7 @@
   cardUrl: http://mock-team:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # The three `mock-team-*` agents are one WireMock service (dev/wiremock/team, dev/team-e2e.sh, docs/guides/run-a-team-chat-locally.md): it
+  # The three `mock-team-*` agents are one WireMock service (dev/wiremock/team, cargo xtask dev e2e team, docs/guides/run-a-team-chat-locally.md): it
   # answers as the member the orchestrator names in the message ("You are @planner,"). Three ids, so that a preset names three agents.
   # The planner hands off to the writer.
 - id: mock-team-writer
@@ -200,5 +200,5 @@
   cardUrl: http://team-lead:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: CHAT_A2A_TOKEN
-  # The lead of the team of dev/team-lead-e2e.sh: a folder (dev/agents/team-lead/agent) on a scripted model that reads its thread with `read_thread`
+  # The lead of the team of cargo xtask dev e2e team-lead: a folder (dev/agents/team-lead/agent) on a scripted model that reads its thread with `read_thread`
   # (docs/api/team-reading-v1.md). It takes the token of `chat`, which `A2A_BEARER_TOKENS` of its service equals.

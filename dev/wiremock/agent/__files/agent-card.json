@@ -24,7 +24,7 @@
       },
       {
         "uri": "https://agents.vymalo.com/a2a/extensions/prompt-statement/v1",
-        "description": "Takes the person's signed prompt and its binding (dev/prompt-envelope-e2e.sh reads what it was sent).",
+        "description": "Takes the person's signed prompt and its binding (cargo xtask dev e2e prompt-envelope reads what it was sent).",
         "required": false
       }
     ]

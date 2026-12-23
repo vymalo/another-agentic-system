@@ -1,4 +1,4 @@
-//! `[mock:slow]` (dev/steer-e2e.sh), `[mock:think]` (cargo xtask dev e2e reasoning, ADR 0044) and the
+//! `[mock:slow]` (cargo xtask dev e2e steer), `[mock:think]` (cargo xtask dev e2e reasoning, ADR 0044) and the
 //! orchestrator's own model calls: the title, the description and the suggestions of a thread
 //! (ADR 0005, ADR 0035, ADR 0123).
 //!
@@ -386,7 +386,7 @@ fn title_checks(r: &mut Run) -> Result<()> {
     let answer = r.responded(title, &conversation("user: [mock:title-slow] hello"), v1)?;
     let late = u8::from(now().saturating_sub(started) >= 5);
     r.check(
-        "mock-title: [mock:title-slow] in the conversation is titled \"Slow mock title\", after six seconds (dev/delete-e2e.sh deletes the thread meanwhile)",
+        "mock-title: [mock:title-slow] in the conversation is titled \"Slow mock title\", after six seconds (cargo xtask dev e2e delete deletes the thread meanwhile)",
         &format!("{answer} {late}"),
         "Slow mock title 1",
     );

@@ -4,23 +4,40 @@
 //!
 //! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
 
+mod account;
+mod agent_schedules;
 mod ci;
 mod commands;
+mod delete;
 mod description;
+mod docker;
+mod fork;
 mod gate;
 mod greeting;
 mod locale;
 mod locale_real;
 mod pick;
 mod pick_real;
+mod prompt_envelope;
+mod prompts;
+mod questions;
+mod rail;
+mod rbac;
 mod reasoning;
 mod rpc;
+mod schedules;
+mod search;
+mod steer;
+mod sub;
 mod suggestions;
+mod team;
+mod team_lead;
 #[cfg(test)]
 mod testing;
 mod tier;
 mod tier_real;
 mod title;
+mod usage;
 mod utility;
 mod verifier;
 mod verify;
@@ -68,6 +85,38 @@ pub enum Scenario {
     Title,
     /// The thread's description, the second of those calls
     Description,
+    /// A message sent while the agent works: steered into the task, or Stop & send
+    Steer,
+    /// The move of the owners to the identity provider's `sub` (needs docker compose and python3)
+    Sub,
+    /// A person's schedules, kept by the orchestrator
+    Schedules,
+    /// A schedule the agent keeps (schedules/v1)
+    AgentSchedules,
+    /// A person's prompt library, its sharing and its MCP side
+    Prompts,
+    /// Searching a person's own threads
+    Search,
+    /// The person's signed prompt on its way to the agent (needs python3)
+    PromptEnvelope,
+    /// Deleting an account erases the person (needs docker compose)
+    Account,
+    /// Who may do what: the roles of the sign-in
+    Rbac,
+    /// The coder asks a set of questions, and takes their answers
+    Questions,
+    /// The token usage of an agent's model calls
+    Usage,
+    /// A team chat: hand-offs and a checkpoint
+    Team,
+    /// A team lead that reads its thread
+    TeamLead,
+    /// A fork of a thread, and what its agent is told
+    Fork,
+    /// The person's own list of threads: pin, order, archive, eject
+    Rail,
+    /// Deleting a thread, its files and its link (needs docker)
+    Delete,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -85,6 +134,16 @@ impl Env {
             None => std::env::vars().collect(),
         };
         table.insert(name.to_string(), value.to_string());
+        Self(Some(table))
+    }
+
+    /// The same variables, with none of `names` set (`unset`).
+    fn without(&self, names: &[&str]) -> Self {
+        let mut table = match &self.0 {
+            Some(table) => table.clone(),
+            None => std::env::vars().collect(),
+        };
+        table.retain(|name, _| !names.contains(&name.as_str()));
         Self(Some(table))
     }
 
@@ -245,6 +304,17 @@ fn jq(args: &[&str], input: &str) -> Result<(bool, String)> {
         out.status.success(),
         text.trim_end_matches('\n').to_string(),
     ))
+}
+
+/// What `jq <args>` printed, whether or not it failed.
+fn of(input: &str, args: &[&str]) -> Result<String> {
+    Ok(jq(args, input)?.1)
+}
+
+/// [`of`], where a script assigned it: jq failing ends the scenario with its own exit 5.
+fn taken(input: &str, args: &[&str]) -> Result<String> {
+    let (ok, out) = jq(args, input)?;
+    if ok { Ok(out) } else { Err(Stop(5).into()) }
 }
 
 /// What `jq -r <program>` printed, whether or not it failed (`... 2>/dev/null || true`).
@@ -465,8 +535,27 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
         Scenario::Title => title::run(env, &root(), &mut Sheet::new()),
         Scenario::Description => description::run(env, &root(), &mut Sheet::new()),
+        Scenario::Steer => steer::run(env, &mut Sheet::new()),
+        Scenario::Sub => sub::run(env, &mut Sheet::new()),
+        Scenario::Schedules => schedules::run(env, &mut Sheet::new()),
+        Scenario::AgentSchedules => agent_schedules::run(env, &mut Sheet::new()),
+        Scenario::Prompts => prompts::run(env, &mut Sheet::new()),
+        Scenario::Search => search::run(env, &mut Sheet::new()),
+        Scenario::PromptEnvelope => prompt_envelope::run(env, &root(), &mut Sheet::new()),
+        Scenario::Account => account::run(env, &mut Sheet::new()),
+        Scenario::Rbac => rbac::run(env, &mut Sheet::new()),
+        Scenario::Questions => questions::run(env, &mut Sheet::new()),
+        Scenario::Usage => usage::run(env, &mut Sheet::new()),
+        Scenario::Team => team::run(env, &mut Sheet::new()),
+        Scenario::TeamLead => team_lead::run(env, &root(), &mut Sheet::new()),
+        Scenario::Fork => fork::run(env, &mut Sheet::new()),
+        Scenario::Rail => rail::run(env, &mut Sheet::new()),
+        Scenario::Delete => delete::run(env, &root(), &mut Sheet::new()),
     }
 }
+
+/// `dev e2e-sub-restore`: puts the stack back once the `sub` scenario that started it has ended.
+pub(super) use sub::restore as restore_sub;
 
 pub fn run(scenario: Scenario) -> Result<()> {
     match exit_code(scenario, &Env::process())? {

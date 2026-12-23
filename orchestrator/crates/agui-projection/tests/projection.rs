@@ -236,7 +236,7 @@ fn a_scheduled_user_message_shows_its_origin_in_its_start_metadata() {
     assert!(chat["metadata"].get("vymalo.origin").is_none(), "{chat}");
 }
 
-/// What `dev/schedules-e2e.sh` reads in a thread's history (`getThreadHistory`, `frames[].event`): the
+/// What `cargo xtask dev e2e schedules` reads in a thread's history (`getThreadHistory`, `frames[].event`): the
 /// fired message is a user `TEXT_MESSAGE_START` whose `metadata["vymalo.origin"]` is `schedule`, and
 /// the prompt is the `delta` of the `TEXT_MESSAGE_CONTENT` with the same `messageId`. The wire has no
 /// `text` member and no `origin` member: a script that looks for those finds nothing.

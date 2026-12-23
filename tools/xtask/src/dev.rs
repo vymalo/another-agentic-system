@@ -45,6 +45,9 @@ pub enum Cmd {
     /// Removes what stack-isolation made, once its standard input closes
     #[command(hide = true)]
     StackIsolationCleanup { work: PathBuf, pid: u32 },
+    /// Puts the orchestrator back after `e2e sub`, once its standard input closes
+    #[command(hide = true)]
+    E2eSubRestore { dir: PathBuf },
     /// Becomes the orchestrator of $ORCH_BIN for web/e2e-system, with its pid and log under web/e2e-system/.run
     SystemOrch,
 }
@@ -57,6 +60,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::E2e { scenario } => e2e::run(scenario),
         Cmd::StackIsolation => stack_isolation::run(),
         Cmd::StackIsolationCleanup { work, pid } => stack_isolation::cleanup(&work, pid),
+        Cmd::E2eSubRestore { dir } => e2e::restore_sub(&dir),
         Cmd::Load => load::run(),
         Cmd::SystemOrch => system_orch::run(),
     }
