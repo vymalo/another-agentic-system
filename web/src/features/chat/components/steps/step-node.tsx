@@ -46,6 +46,7 @@ import { type RowProps, RowPropsContext, type StepState as RowState, StepRow } f
 
 /** What the tree needs to draw a level: which turn it is in, and what the person has opened. */
 export type TreeScope = {
+  /** The turn's `key` (not its message id): what the person opened is kept by it, across a rename. */
   turnId: string;
   expanded: ExpansionState;
   onExpandedChange(next: ExpansionState): void;

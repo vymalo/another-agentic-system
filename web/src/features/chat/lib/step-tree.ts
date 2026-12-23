@@ -68,10 +68,12 @@ export type TurnView = {
   agentNames?: ReadonlyMap<string, string> | undefined;
   /** The agent turns before the first message given, when the thread is opened at its end: they only number the turns. */
   turnsBefore?: number | undefined;
+  /** The key of each message by its id (`stableKeys`); a message not in it is its own. */
+  keys?: ReadonlyMap<string, string> | undefined;
 };
 
 type Base = {
-  /** The `vymalo.step` id; `part-<message id>-<index>` for the other activities. */
+  /** The `vymalo.step` id; `part-<turn key>-<index>` for the other activities. */
   id: string;
   label: string;
   state: StepState;
@@ -141,6 +143,11 @@ export type TurnState = StepState | "verifying";
 export type TurnSteps = {
   /** The assistant message id: the key the chat (`data-turn-id`) and the panel share. */
   turnId: string;
+  /**
+   * What the turn is to what the person opened and to React: the id the message had first. The runtime renames the
+   * running turn when its job ends (`stableKeys`), and `turnId` follows the new name; this does not.
+   */
+  key: string;
   /** 1-based position among the thread's agent turns, as `panel/lib/sources.ts` numbers them. */
   number: number;
   agent: { name: string; revision?: string };
@@ -474,14 +481,20 @@ function markEchoes(nodes: StepNode[]) {
   }
 }
 
-function build(message: StepMessage, number: number, turn: TurnState, view: TurnView): TurnSteps {
+function build(
+  message: StepMessage,
+  number: number,
+  turn: TurnState,
+  view: TurnView,
+  stable: string,
+): TurnSteps {
   const parts = message.content;
   const live = isLive(turn);
   const marker = parts.find((p) => p.type === "data" && p.name === ACTOR_PART);
   const actor = marker ? parseActor(marker.data) : undefined;
 
   const agent: StepNode = {
-    id: `turn-${message.id}`,
+    id: `turn-${stable}`,
     kind: "agent",
     label: actor?.name ?? view.agentId ?? "Agent",
     state: rootState(turn),
@@ -511,7 +524,7 @@ function build(message: StepMessage, number: number, turn: TurnState, view: Turn
       const text = part.text ?? "";
       lastNote = text;
       agent.children.push({
-        id: `part-${message.id}-${index}`,
+        id: `part-${stable}-${index}`,
         kind: "note",
         label: truncate(firstLine(text.trim()), CURRENT_MAX).text,
         state: "completed",
@@ -523,7 +536,7 @@ function build(message: StepMessage, number: number, turn: TurnState, view: Turn
     }
     if (!drawsStep(part)) return;
     const ref = { messageId: message.id, index };
-    const id = `part-${message.id}-${index}`;
+    const id = `part-${stable}-${index}`;
     const running = live && index === lastDrawn;
     switch (part.name) {
       case STEP_PART: {
@@ -710,6 +723,7 @@ function build(message: StepMessage, number: number, turn: TurnState, view: Turn
   const durationMs = first && last && !live ? Date.parse(last) - Date.parse(first) : undefined;
   return {
     turnId: message.id,
+    key: stable,
     number,
     agent: { name: agent.label, ...(actor?.revision ? { revision: actor.revision } : {}) },
     state: turn,
@@ -755,7 +769,8 @@ export function buildTurnSteps(messages: readonly StepMessage[], view: TurnView)
     const isLast = i === messages.length - 1;
     const number = (view.turnsBefore ?? 0) + turns.length + 1;
     const turn = turnStateOf(message, view, isLast);
-    const key = `${number}|${turn}|${view.agentId ?? ""}|${names}`;
+    const stable = view.keys?.get(message.id) ?? message.id;
+    const key = `${number}|${stable}|${turn}|${view.agentId ?? ""}|${names}`;
     let byKey = cache.get(message);
     if (!byKey) {
       byKey = new Map();
@@ -763,7 +778,7 @@ export function buildTurnSteps(messages: readonly StepMessage[], view: TurnView)
     }
     let built = byKey.get(key);
     if (!built) {
-      built = build(message, number, turn, view);
+      built = build(message, number, turn, view, stable);
       byKey.set(key, built);
     }
     turns.push(built);

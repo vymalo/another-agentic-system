@@ -2291,10 +2291,11 @@ export const OFFSITE_SET = {
  *   `agent_reasoning`, then the reply as `stream` says it); `think-gate …` the same with the reasoning still being
  *   written until the test releases it; `think-cut …` a log whose reasoning was cut at its bound (no live pieces).
  * - Live text (ADR 0027): `stream …` is the golden (the words `Fib`, `onacci `, `in Rust.` as live pieces, then the
- *   log's message and done); `stream-long …` a longer Markdown reply in eight pieces, then done; `stream-hold …`
+ *   log's message and done); `stream-held …` the same, held after the pieces until the test releases it, and
+ *   `stream-words-gate …` is `stream-words` (below) held at each of the three places a test looks at it; `stream-long …` a longer Markdown reply in eight pieces, then done; `stream-hold …`
  *   (and `Write …`, for the screenshots) the same, still being written until cancelled; `stream-gate …` the same
  *   five pieces, then nothing until the test releases it (`POST /__mock/release?thread=<id>`), then the other three,
- *   the log's message and done; `stream-abandon …` a stream the model gives up halfway, after the test releases it,
+ *   the log's message and done (`stream-gate-grow …` is also held after its first piece); `stream-abandon …` a stream the model gives up halfway, after the test releases it,
  *   then the words the agent says next under another id; done.
  * - Working text and the answer (ADR 0031, plan 10 S6): `stream-words …` is the `working` golden (words before a tool call
  *   as live pieces, marked `working`, then the reply marked `answer`). `coder-notes …` (and `Draw …`, for the screenshots) is
@@ -2637,12 +2638,16 @@ export function scriptFor(text: string): {
     }
     // live text (ADR 0027, the `stream` golden): the words arrive piece by piece and the log says
     // them once, final, under the same id; the status that repeats them says no more
-    case "stream": {
+    case "stream":
+    // mock only: the same, held after its pieces until the test releases it, so that the draft is there to be looked at
+    case "stream-held": {
       const id = nextMessageId();
+      const hold: Step[] = word === "stream-held" ? [{ pause: "release" }] : [];
       return {
         start: [
           working,
           ...livePieces(id, ["Fib", "onacci ", "in Rust."]),
+          ...hold,
           {
             kind: "agent_message",
             data: { messageId: id, final: true, text: "Fibonacci in Rust." },
@@ -2741,13 +2746,18 @@ export function scriptFor(text: string): {
     // working text and the answer (ADR 0031, the `working` golden): the words before a tool call
     // are stated on a `working` status and the reply on `completed`; the log marks them `working`
     // and `answer`, and the live message of the words ends as working text
-    case "stream-words": {
+    case "stream-words":
+    // mock only: the same, held until the test releases it at the three places it looks: the working words as a draft,
+    // then as a note of the log, and the answer as a draft (a viewer that connects late still gets the text so far)
+    case "stream-words-gate": {
+      const hold: Step[] = word === "stream-words-gate" ? [{ pause: "release" }] : [];
       const words = nextMessageId();
       const reply = nextMessageId();
       return {
         start: [
           working,
           ...livePieces(words, ["Let me run ", "the tests first."]),
+          ...hold,
           {
             kind: "agent_message",
             data: {
@@ -2757,8 +2767,10 @@ export function scriptFor(text: string): {
               text: "Let me run the tests first.",
             },
           },
+          ...hold,
           agentStep("tool:c1", [], "command", "npm test", "completed", "end", "execute"),
           ...livePieces(reply, ["Streaming a reply, ", "word by word, ", "as it is written."]),
+          ...hold,
           {
             kind: "agent_message",
             data: {
@@ -2887,13 +2899,18 @@ export function scriptFor(text: string): {
       };
     // mock only: the reply is being written, and goes on when the test says so: a draft stays on the
     // screen as long as the test needs to look at it (a reload, a screenshot), then the rest comes
-    case "stream-gate": {
+    case "stream-gate":
+    // mock only: the same, held after its first piece too, so that a test sees the words grow whenever it connects
+    case "stream-gate-grow": {
       const id = nextMessageId();
       const first = LONG_PARTS.slice(0, 5);
+      const pieces = livePieces(id, first, "open");
       return {
         start: [
           working,
-          ...livePieces(id, first, "open"),
+          ...pieces.slice(0, 1),
+          ...(word === "stream-gate-grow" ? [{ pause: "release" } as const] : []),
+          ...pieces.slice(1),
           { pause: "release" },
           ...livePieces(id, LONG_PARTS.slice(5), "last", first.join("").length),
           { kind: "agent_message", data: { messageId: id, final: true, text: LONG_REPLY } },

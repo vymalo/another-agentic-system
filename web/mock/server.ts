@@ -1220,7 +1220,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
   const refresher = setInterval(() => {
     for (const [threadId, w] of writing) {
       const closed = ["done", "failed", "cancelled"].includes(threads.get(threadId)?.state ?? "");
-      if (closed || (events.get(threadId) ?? []).some((e) => e.data.messageId === w.messageId)) {
+      // the log has the message that completes the stream: an agent's, not the person's (whose id is the client's own
+      // and may be spelled as a script's is, `m-1`)
+      const said = (events.get(threadId) ?? []).some(
+        (e) =>
+          (e.kind === "agent_message" || e.kind === "agent_reasoning") &&
+          e.data.messageId === w.messageId,
+      );
+      if (closed || said) {
         writing.delete(threadId);
         continue;
       }
