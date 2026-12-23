@@ -7,9 +7,10 @@
 #   dev/e2e-all.sh verify mcp                             # only these
 #   VERBOSE=1 dev/e2e-all.sh                              # stream every script's own output
 #
-# The scenarios, each one script of this directory (the header of a script says exactly what it asserts):
+# The scenarios, each one script of this directory, or `cargo xtask dev e2e <scenario>` where the last column says `xtask:`
+# (the header of a script, or of tools/xtask/src/dev/e2e/<scenario>.rs, says exactly what it asserts):
 #
-#   greeting          "hi" gets a greeting that says the coder's name, not a task    greeting-e2e.sh
+#   greeting          "hi" gets a greeting that says the coder's name, not a task    xtask: e2e greeting
 #   agents            three agents (coder, chat, researcher); each answers in its     agents-e2e.sh
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once and waits for its report, and
@@ -314,7 +315,7 @@
 #                     serves the bytes (right type, nosniff, sandbox CSP, the SVG
 #                     sanitized, a download the original) to the owner and 404s
 #                     another user, another thread and a wrong hash
-#   verify            red once -> rework -> green; red always -> failed; the gate    verify-e2e.sh
+#   verify            red once -> rework -> green; red always -> failed; the gate    xtask: e2e verify
 #                     cannot be weakened by a run
 #   verifier          the verifier finds fault -> rework -> the verifier passes      verifier-e2e.sh
 #   mcp               an MCP client starts a job and follows it, with progress       mcp-e2e.sh
@@ -346,7 +347,7 @@
 # run `folder` on the default stack.)
 #
 # Exit status: 0 when no scenario failed (a skip is not a failure), 1 when one did, 2 on a usage error or
-# when the stack is not there. Needs curl, jq, git and openssl (and docker compose, to print logs, for `delete`, which reads the
+# when the stack is not there. Needs curl, jq, git and openssl, cargo for the `xtask:` scenarios (and docker compose, to print logs, for `delete`, which reads the
 # artifact volume and the metrics through it, and for `share`, which restarts the orchestrator).
 set -eu
 
@@ -613,9 +614,13 @@ run() {
   esac
 }
 
+# xtask_e2e NAME: a scenario that is a job of the xtask. cargo finds its alias from the repository root.
+# shellcheck disable=SC2317 # called through run
+xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
+
 for s in "$@"; do
   case $s in
-    greeting) run greeting sh "$here/greeting-e2e.sh" ;;
+    greeting) run greeting xtask_e2e greeting ;;
     agents) run agents sh "$here/agents-e2e.sh" ;;
     questions) run questions sh "$here/questions-e2e.sh" ;;
     cards) run cards sh "$here/cards-e2e.sh" ;;
@@ -659,7 +664,7 @@ for s in "$@"; do
     coder) run coder sh "$here/coder-e2e.sh" ;;
     workspace) run workspace sh "$here/workspace-e2e.sh" ;;
     artifact) run artifact sh "$here/artifact-e2e.sh" ;;
-    verify) run verify sh "$here/verify-e2e.sh" ;;
+    verify) run verify xtask_e2e verify ;;
     verifier) run verifier sh "$here/verifier-e2e.sh" ;;
     mcp) run mcp sh "$here/mcp-e2e.sh" ;;
     ci) run ci sh "$here/ci-e2e.sh" ;;

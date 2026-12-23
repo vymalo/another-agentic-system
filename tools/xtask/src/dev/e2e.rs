@@ -1,0 +1,286 @@
+//! `cargo xtask dev e2e <scenario>`: the scenarios of the local stack, one module each. A scenario
+//! speaks to the stack as the web does, prints one ok or FAIL line per check and ends with an exit
+//! code. `dev/e2e-all.sh` runs them.
+//!
+//! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
+
+mod gate;
+mod greeting;
+mod rpc;
+#[cfg(test)]
+mod testing;
+mod verify;
+
+use std::collections::HashMap;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result};
+use clap::ValueEnum;
+
+use crate::util::{Exit, root};
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Scenario {
+    /// "hi" gets the coder's greeting, and its tokens are counted
+    Greeting,
+    /// The verification gate: red once, red always, and what a run may not change
+    Verify,
+}
+
+/// The variables a scenario reads, from the process or, in a test, from a table.
+pub struct Env(Option<HashMap<String, String>>);
+
+impl Env {
+    fn process() -> Self {
+        Self(None)
+    }
+
+    #[cfg(test)]
+    fn of(vars: &[(&str, &str)]) -> Self {
+        Self(Some(
+            vars.iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+        ))
+    }
+
+    /// The variable, set or not, empty or not (`${NAME+set}`).
+    fn set(&self, name: &str) -> Option<String> {
+        match &self.0 {
+            Some(table) => table.get(name).cloned(),
+            None => std::env::var(name).ok(),
+        }
+    }
+
+    /// `${NAME:-}`: `None` when unset or empty.
+    fn get(&self, name: &str) -> Option<String> {
+        self.set(name).filter(|v| !v.is_empty())
+    }
+
+    /// `${NAME:-default}`.
+    fn or(&self, name: &str, default: &str) -> String {
+        self.get(name).unwrap_or_else(|| default.to_string())
+    }
+
+    /// A URL from the variable, else `default`, without a trailing slash.
+    fn url(&self, name: &str, default: &str) -> String {
+        let url = self.or(name, default);
+        url.strip_suffix('/').map_or(url.clone(), String::from)
+    }
+
+    /// A whole number of seconds from the variable, else `default`.
+    fn seconds(&self, name: &str, default: u64) -> Result<u64> {
+        match self.get(name) {
+            Some(v) => v
+                .parse()
+                .with_context(|| format!("{name}={v} is not a number of seconds")),
+            None => Ok(default),
+        }
+    }
+}
+
+/// The ok and FAIL lines of a scenario.
+pub struct Sheet {
+    /// `ok` and `FAIL` are followed by two or one spaces more than a space: each script had its own.
+    wide: bool,
+    failed: bool,
+    /// Every line printed, FAIL ones included.
+    lines: Vec<String>,
+}
+
+impl Sheet {
+    /// `ok   name` and `FAIL name`, both on stdout.
+    fn new() -> Self {
+        Self {
+            wide: false,
+            failed: false,
+            lines: Vec::new(),
+        }
+    }
+
+    /// `ok    name` on stdout and `FAIL  name` on stderr.
+    fn wide() -> Self {
+        Self {
+            wide: true,
+            ..Self::new()
+        }
+    }
+
+    /// A line that is no check.
+    fn say(&mut self, line: impl Into<String>) {
+        let line = line.into();
+        println!("{line}");
+        self.lines.push(line);
+    }
+
+    fn ok(&mut self, name: &str) {
+        let gap = if self.wide { "    " } else { "   " };
+        self.say(format!("ok{gap}{name}"));
+    }
+
+    fn bad(&mut self, what: &str) {
+        self.failed = true;
+        if self.wide {
+            let line = format!("FAIL  {what}");
+            eprintln!("{line}");
+            self.lines.push(line);
+        } else {
+            self.say(format!("FAIL {what}"));
+        }
+    }
+
+    fn expect(&mut self, name: &str, got: &str, want: &str) {
+        if got == want {
+            self.ok(name);
+        } else {
+            self.bad(&format!("{name}: expected '{want}', got '{got}'"));
+        }
+    }
+
+    /// `ok` when `passed`, else `FAIL` with `otherwise`.
+    fn check(&mut self, passed: bool, name: &str, otherwise: &str) {
+        if passed {
+            self.ok(name);
+        } else {
+            self.bad(otherwise);
+        }
+    }
+}
+
+/// How a scenario ends early: the exit code. Its lines are already printed.
+#[derive(Debug)]
+struct Stop(i32);
+
+impl std::fmt::Display for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the scenario stopped with exit {}", self.0)
+    }
+}
+
+impl std::error::Error for Stop {}
+
+/// The exit code of a scenario's body: what it stopped with, else 1 when a check failed.
+fn code(body: Result<()>, sheet: &Sheet) -> Result<i32> {
+    match body {
+        Ok(()) => Ok(i32::from(sheet.failed)),
+        Err(e) => match e.downcast_ref::<Stop>() {
+            Some(stop) => Ok(stop.0),
+            None => Err(e),
+        },
+    }
+}
+
+/// `jq <args>` over `input`: whether it left with 0, and what it printed, without the trailing
+/// newlines that `$( )` drops.
+fn jq(args: &[&str], input: &str) -> Result<(bool, String)> {
+    let mut child = Command::new("jq")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("run jq")?;
+    let mut stdin = child.stdin.take().context("no stdin of jq")?;
+    let out = std::thread::scope(|scope| {
+        // jq may stop reading before the end: that is its business, not an error here.
+        scope.spawn(move || stdin.write_all(input.as_bytes()));
+        child.wait_with_output()
+    })
+    .context("wait for jq")?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    Ok((
+        out.status.success(),
+        text.trim_end_matches('\n').to_string(),
+    ))
+}
+
+/// What `jq -r <program>` printed, whether or not it failed (`... 2>/dev/null || true`).
+fn jqr(program: &str, input: &str) -> Result<String> {
+    Ok(jq(&["-r", program], input)?.1)
+}
+
+/// `jq -r <program>`, and `otherwise` when jq fails (`... || echo otherwise`).
+fn jq_or(program: &str, input: &str, otherwise: &str) -> Result<String> {
+    let (ok, out) = jq(&["-r", program], input)?;
+    Ok(if ok { out } else { otherwise.to_string() })
+}
+
+/// The body of `curl -fsS --max-time 30 <url>`; empty when it failed.
+fn fetch_ok(url: &str) -> Result<String> {
+    let out = Command::new("curl")
+        .args(["-fsS", "--max-time", "30", url])
+        .stderr(Stdio::null())
+        .output()
+        .context("run curl")?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The output of `curl -s --max-time 30 <url>`; empty when there is none.
+fn fetch(url: &str) -> Result<String> {
+    let out = Command::new("curl")
+        .args(["-s", "--max-time", "30", url])
+        .output()
+        .context("run curl")?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The HTTP status of emptying a WireMock's request journal; `000` when nothing answered.
+fn reset_journal(base: &str) -> Result<String> {
+    let out = Command::new("curl")
+        .args(["-s", "-o", "/dev/null", "-w", "%{http_code}"])
+        .args(["--max-time", "30", "-X", "DELETE"])
+        .arg(format!("{base}/__admin/requests"))
+        .output()
+        .context("run curl")?;
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// The first `n` bytes, as `head -c` took them.
+fn head(text: &str, n: usize) -> String {
+    let end = text.len().min(n);
+    String::from_utf8_lossy(&text.as_bytes()[..end]).into_owned()
+}
+
+fn uuid() -> Result<String> {
+    super::ci_webhook::uuid7()
+}
+
+fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
+    match scenario {
+        Scenario::Greeting => greeting::run(env, &root(), &mut Sheet::new()),
+        Scenario::Verify => verify::run(env, &mut Sheet::wide()),
+    }
+}
+
+pub fn run(scenario: Scenario) -> Result<()> {
+    match exit_code(scenario, &Env::process())? {
+        0 => Ok(()),
+        code => Err(Exit(code).into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sheet_with_a_failed_check_ends_in_1() -> Result<()> {
+        let mut sheet = Sheet::new();
+        sheet.expect("same", "a", "a");
+        assert_eq!(code(Ok(()), &sheet)?, 0);
+        sheet.expect("other", "a", "b");
+        assert_eq!(code(Ok(()), &sheet)?, 1);
+        assert_eq!(
+            sheet.lines,
+            ["ok   same", "FAIL other: expected 'b', got 'a'"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_stop_keeps_its_code() -> Result<()> {
+        assert_eq!(code(Err(Stop(77).into()), &Sheet::new())?, 77);
+        Ok(())
+    }
+}

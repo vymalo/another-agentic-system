@@ -187,7 +187,7 @@ fn now() -> Result<std::time::Duration> {
 }
 
 /// A version 7 UUID: 48 bits of milliseconds, then random bits, so recent means creation order.
-fn uuid7() -> Result<String> {
+pub(super) fn uuid7() -> Result<String> {
     let mut r = [0_u8; 10];
     std::fs::File::open("/dev/urandom")?.read_exact(&mut r)?;
     let ms = u64::try_from(now()?.as_millis())?;

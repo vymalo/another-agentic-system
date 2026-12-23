@@ -45,7 +45,6 @@ dev/delete-e2e.sh
 dev/description-e2e.sh
 dev/e2e-all.sh
 dev/fork-e2e.sh
-dev/greeting-e2e.sh
 dev/kagent-e2e.sh
 dev/lib/rpc.sh
 dev/locale-e2e.sh
@@ -81,6 +80,5 @@ dev/usage-ledger-e2e.sh
 dev/user-tools-e2e.sh
 dev/user-tools-relay-e2e.sh
 dev/verifier-e2e.sh
-dev/verify-e2e.sh
 dev/windows-e2e.sh
 dev/workspace-e2e.sh

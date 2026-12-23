@@ -26,7 +26,7 @@ not a local one.
 
 ## Chat and agents
 
-- `greeting-e2e.sh` — "hi" gets the coder's greeting
+- `cargo xtask dev e2e greeting` — "hi" gets the coder's greeting
 - `agents-e2e.sh` — three agents, each answers in its role, the researcher's search a step with its input and output
 - `questions-e2e.sh` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
 - `cards-e2e.sh` — the researcher answers with one surface of cards and a graph
