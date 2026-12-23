@@ -26,6 +26,7 @@
     "mock/**/*",
     "e2e/**/*",
     "e2e-system/**/*",
+    "e2e-platform/**/*",
     "scripts/**/*",
     "*.ts",
     ".next/types/**/*.ts",
