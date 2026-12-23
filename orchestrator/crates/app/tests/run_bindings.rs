@@ -334,6 +334,43 @@ async fn the_picked_alias_binds_the_endpoint_the_live_card_maps_it_to() {
     run.abort();
 }
 
+/// A person's own model is not in the card's choices. The call still goes to the agent's model endpoint, so the run is
+/// bound as one that picked nothing.
+#[tokio::test]
+async fn an_own_model_binds_the_endpoint_of_the_cards_default_choice() {
+    let w = World::new();
+    w.agent.set_pick("coder", offering(), None);
+    let app = w.app_with(orch_app::AppConfig {
+        model_keys: Some(keys_of(&alice()).await),
+        ..orch_app::AppConfig::default()
+    });
+    let broker = Broker::new();
+    let thread = ThreadId(uuid::Uuid::now_v7());
+    app.create_thread_as(
+        &alice(),
+        thread,
+        NewThread {
+            title: None,
+            target: target("coder"),
+            text: "slow job".to_owned(),
+        },
+        Inbound {
+            pick: Some(ModelPick::model("own.openai.gpt-5").unwrap()),
+            ..Inbound::default()
+        },
+    )
+    .await
+    .unwrap();
+    let run = spawn(&app, fast(), broker.clone());
+
+    eventually("the run is bound", || async {
+        broker.leases.binding(&RunId::new("task-1"))
+    })
+    .await;
+    assert_eq!(broker.binds()[0].model.as_deref(), Some("frontier"));
+    run.abort();
+}
+
 #[tokio::test]
 async fn a_message_that_picks_nothing_binds_the_cards_default_choice() {
     let w = World::new();

@@ -12,7 +12,7 @@ A client sends `forwardedProps["vymalo.model"]` and `["vymalo.reasoningEffort"]`
 
 | Case | Answer |
 |---|---|
-| The live card lists no `model-pick/v1`, or the id is not in `choices` | `422 model_not_offered`, `offered: [ids]` (empty when not listed); nothing written |
+| The live card lists no `model-pick/v1`, or the id is not in `choices` (but see [a person's own model](own.md)) | `422 model_not_offered`, `offered: [ids]` (empty when not listed); nothing written |
 | The effort is not in the card's `reasoning/v1` `efforts`, or the card lists none | `422 reasoning_not_offered`, `offered: [levels]` |
 | The card lacks `reasoning/v1`, so a level cannot be delivered | `422 reasoning_not_offered`, `offered: []` |
 | The card cannot be read | `503` with `Retry-After`; nothing written |
