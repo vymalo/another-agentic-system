@@ -89,10 +89,16 @@ function checkShared(form: Record<string, unknown>, state: PlatformState): Field
     const there = state.shared[collection]?.find((o) => o.name === name);
     if (!there) return [{ field, message: "names an object that is not there" }];
     const held = "form" in there.representation ? there.representation.form : {};
-    const { image, cache, volumes } = held as Record<string, unknown>;
-    const unfit = image || cache || (Array.isArray(volumes) && volumes.length > 0);
+    const { image, cache, volumes, audienceTokens } = held as Record<string, unknown>;
+    const some = (list: unknown) => Array.isArray(list) && list.length > 0;
+    const unfit = image || cache || some(volumes) || some(audienceTokens);
     return a2a && field === "environment" && unfit
-      ? [{ field, message: "an A2A image takes no image, cache or volumes" }]
+      ? [
+          {
+            field,
+            message: "an A2A image takes no image, cache, volumes or service account tokens",
+          },
+        ]
       : [];
   });
 }
