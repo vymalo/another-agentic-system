@@ -63,7 +63,7 @@ An agent can name one shared **Environment**, **Security profile** and **Policy*
 - A name the list lacks stays chosen and is sent unchanged.
 - A list that cannot be read is not changed. It can be read again.
 - An environment replaces the image box. A tool universe replaces the tool servers, and a policy the roles. Fill both, and the page will not save.
-- An A2A image takes no environment that holds an image, a cache or volumes. Its service account tokens do not reach it.
+- An A2A image takes no environment that holds an image, a cache, volumes or service account tokens.
 
 When only the operator's status moved, the page reads the agent again and sends your save, suspend or delete once more. It sends at most three times. If anything else differs, or the status keeps moving, nothing more is written and you decide.
 

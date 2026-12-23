@@ -58,11 +58,11 @@ export const stoodFor = (draft: Form): string[] =>
   );
 
 const UNFIT_LINE =
-  "This environment has an image, a cache or volumes, which an A2A image cannot take. Choose another, or none.";
+  "This environment has an image, a cache, volumes or service account tokens, which an A2A image cannot take. Choose another, or none.";
 
 /**
  * Why the Platform API would refuse this draft, or `null`. Nothing is cleared for the person. An environment stands
- * for no box of an A2A image, whose image is its own: one that holds an image, a cache or volumes is refused whole.
+ * for no box of an A2A image, whose image is its own: one that holds an image, a cache, volumes or service account tokens is refused whole.
  */
 export function refusedTogether(
   kind: AgentFormKind,
@@ -74,8 +74,9 @@ export function refusedTogether(
   );
   const environment =
     kind === "a2a" && set(draft.environment) ? formOf(environments, draft.environment) : undefined;
-  const volumes = environment?.volumes;
-  if (environment?.image || environment?.cache || (Array.isArray(volumes) && volumes.length > 0)) {
+  const some = (list: unknown) => Array.isArray(list) && list.length > 0;
+  const { image, cache, volumes, audienceTokens } = environment ?? {};
+  if (image || cache || some(volumes) || some(audienceTokens)) {
     lines.push(UNFIT_LINE);
   }
   return lines.join(" ") || null;
@@ -228,7 +229,7 @@ const ENVIRONMENT_HINTS: Record<AgentFormKind, string> = {
     "A shared set of image, resources and volumes. None: the agent's own image or the operator's, with the deployment's resources and volumes.",
   folder:
     "A shared set of image, resources and volumes. None: the agent's own image or the operator's, with the deployment's resources.",
-  a2a: "A shared set of resources and a stop grace period. An A2A image can take none that holds an image, a cache or volumes, and gets no service account tokens from one. None: the deployment's resources.",
+  a2a: "A shared set of resources and a stop grace period. An A2A image can take none that holds an image, a cache, volumes or service account tokens. None: the deployment's resources.",
 };
 
 /**
@@ -254,7 +255,7 @@ export function pickFields(
       "A shared list of who may use it. None: the roles listed here; with none, administrators only.",
   };
   const notes: Record<PickMember, string | undefined> = {
-    // neither a new image nor a token reaches an A2A image
+    // an A2A image takes no environment with an image or tokens: the line at Save says so
     environment: kind === "a2a" ? undefined : environmentAdds(base, draft, catalogs.environment),
     securityProfile: digestLifted(base, draft, catalogs.securityProfile),
     toolUniverse: toolsAdded(base, draft, catalogs.toolUniverse, github),

@@ -242,6 +242,13 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     };
     expect(await create({ toolUniverse: "coding" })).toEqual([422, "toolUniverse"]);
     expect(await create({ environment: "large" })).toEqual([422, "environment"]);
+    const audienceTokens = [{ name: "api", audience: "tickets", mountPath: "/tokens" }];
+    const representation = { form: { name: "tokens", audienceTokens } };
+    const tokens = { name: "tokens", title: null, managedBy: "dashboard", representation };
+    await set("image", {
+      shared: { environments: [{ ...tokens, deleting: false, usedBy: [], usedByCount: 0 }] },
+    });
+    expect(await create({ environment: "tokens" })).toEqual([422, "environment"]);
     expect(await create({ securityProfile: "restricted" })).toEqual([201]);
   });
 
