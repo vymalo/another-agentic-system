@@ -202,6 +202,8 @@ struct Loaded {
     state: ThreadState,
     /// The number of the thread's current job (ADR 0020).
     job: u32,
+    /// What the job's messages picked (ADR 0086), which a new task of it runs on.
+    job_pick: Option<orch_core::ModelPick>,
     /// The ids of the MCP servers attached to the thread when it was read (ADR 0024).
     tools: Vec<String>,
     binding: orch_ports::AgentBinding,
@@ -945,10 +947,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
         }
         // The pick of a message was checked when it was written. A row that waits (queued, deferred by a limit, tried
-        // again) is checked again here, just before it goes out (ADR 0137).
-        if let OutboxPayload::Delegate { pick, .. } | OutboxPayload::Steer { pick, .. } =
-            &row.payload
-            && let Some(model) = pick.as_ref().and_then(|pick| pick.model.as_ref())
+        // again) is checked again here, just before it goes out (ADR 0137). A row that went out already is followed,
+        // whatever became of the key: its answer is the person's.
+        if row.sent_at.is_none()
+            && let Some(pick) = match &row.payload {
+                OutboxPayload::Delegate { pick, .. } => {
+                    orch_core::ModelPick::then(thread.job.pick.clone(), pick.as_ref())
+                }
+                OutboxPayload::Steer { pick, .. } => pick.clone(),
+                _ => None,
+            }
+            && let Some(model) = pick.model.as_ref()
             && is_own_model(model.as_str())
             && !self
                 .app
@@ -956,9 +965,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 .await?
         {
             tracing::warn!(id = %row.id, "a row picks an own model that no ready key of the thread's owner lists");
-            let refusal = orch_core::PickRefusal::ModelNotOffered {
+            let refusal = orch_core::PickRefusal::OwnModelNotListed {
                 picked: model.as_str().to_owned(),
-                offered: Vec::new(),
             };
             self.give_up_wake(
                 row,
@@ -1154,7 +1162,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the row is the message whose pick names the run's model alias, and only a delegation
             // sends a task (a steer goes into one already bound)
             pick: match &row.payload {
-                OutboxPayload::Delegate { pick, .. } => pick.clone(),
+                OutboxPayload::Delegate { pick, .. } => {
+                    orch_core::ModelPick::then(thread.job.pick.clone(), pick.as_ref())
+                }
                 _ => None,
             },
             // every row of a child thread, not only the follow of a round: nothing of another
@@ -1179,6 +1189,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             ctx,
             state: thread.state,
             job: thread.job.number,
+            job_pick: thread.job.pick.clone(),
             tools: thread.job.tools,
             binding,
             is_child: thread.child_of.is_some(),
@@ -1378,12 +1389,26 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tools,
             binding,
             is_child,
+            job_pick,
             forked_at,
             own_unlisted: _,
             routed: _,
         }) = self.load(&row).await?
         else {
             return Ok(());
+        };
+        // A row that has not gone out runs on the job's pick: a steer the agent did not take, or a message that names
+        // nothing, keeps the model of the job instead of falling back to the agent's (ADR 0137). Resetting the job's pick
+        // instead would move an own-model job to the platform without a word.
+        let mut row = row;
+        if row.sent_at.is_none()
+            && let OutboxPayload::Delegate { pick, .. } = &mut row.payload
+        {
+            *pick = orch_core::ModelPick::then(job_pick.clone(), pick.as_ref());
+        }
+        let pick = match &row.payload {
+            OutboxPayload::Delegate { pick, .. } => pick.clone(),
+            _ => pick,
         };
 
         if state.is_terminal() {
@@ -1501,6 +1526,23 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .task_state
                     .is_some_and(AgentTaskState::is_interrupted)
         });
+        // A card action carries no signature of the person, so it opens no task of a job on their own model.
+        if continues.is_none()
+            && job_pick
+                .as_ref()
+                .and_then(|p| p.model.as_ref())
+                .is_some_and(|m| is_own_model(m.as_str()))
+            && matches!(content, SendContent::UiAction { .. })
+        {
+            return self
+                .give_up(
+                    &row,
+                    orch_core::OWN_MODEL_NEEDS_MESSAGE.to_owned(),
+                    "own model: a card action would open an unsigned task".to_owned(),
+                    false,
+                )
+                .await;
+        }
         // A task that does not continue one waiting for the user is a new task of the thread (a
         // rework, a follow-up after the turn ended, the first task of a new job): it names the
         // previous task, so the agent can tell what the message is about (ADR 0021).
@@ -1963,6 +2005,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             is_child: _,
             forked_at: _,
             own_unlisted: _,
+            job_pick: _,
             routed: _,
         }) = self.load(&row).await?
         else {
@@ -2645,6 +2688,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             is_child: _,
             forked_at: _,
             own_unlisted,
+            job_pick: _,
             routed,
         }) = self.load(&row).await?
         else {

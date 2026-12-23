@@ -154,7 +154,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         {
             self.give_up(
                 &row,
-                "a team thread does not run on your own model".to_owned(),
+                "a team thread does not run on your own model; choose another model".to_owned(),
                 "own model on a team thread".to_owned(),
                 false,
             )

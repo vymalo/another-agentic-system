@@ -135,9 +135,8 @@ impl<P: Ports> App<P> {
             && !self.owns_model_of(person, model.as_str()).await?
         {
             return Err(AppError::PickNotOffered(
-                orch_core::PickRefusal::ModelNotOffered {
+                orch_core::PickRefusal::OwnModelNotListed {
                     picked: model.as_str().to_owned(),
-                    offered: Vec::new(),
                 },
             ));
         }
