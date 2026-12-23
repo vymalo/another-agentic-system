@@ -1,4 +1,4 @@
-# The values of the kagent chart for dev/kagent-e2e.sh (dev/README.md, "kagent"), over the chart's defaults. Installed by cargo xtask cluster kagent-up from
+# The values of the kagent chart for cargo xtask dev e2e kagent (dev/README.md, "kagent"), over the chart's defaults. Installed by cargo xtask cluster kagent-up from
 # oci://ghcr.io/kagent-dev/kagent/helm/kagent 1.0.0-alpha8, the chart verified against the digest in dev/kagent/UPSTREAM first.
 #
 # What is left out, because the scenario needs none of it: the UI (no replicas; the chart has no switch to remove it), the tool server

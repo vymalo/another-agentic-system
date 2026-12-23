@@ -38,7 +38,7 @@
 #     `agent_checks` vymalo.check card passed on the pushed commit, and one vymalo.ci card, `mock-ci/build`, `success`, for that
 #     commit and for `scratch/fib-<id>` (mock-ci found the new repository by itself: MOCK_CI_REPOS `scratch/*`);
 #   * mock-github saw exactly one POST /repos/scratch/fib-<id>/pulls, head = the branch, base = main;
-#   * the coder's credential, as the stack was started with it (GITHUB_AUTH, as dev/coder-e2e.sh): every call to mock-github's
+#   * the coder's credential, as the stack was started with it (GITHUB_AUTH, as cargo xtask dev e2e coder): every call to mock-github's
 #     /repos/... and /orgs/... carried it (`token`: Bearer dev-github-token; `app`: the installation token a signed JWT was traded for,
 #     and a POST /app/installations/67890/access_tokens is in the journal; the lookups of an owner's installation, `GET .../installation`,
 #     carried the App's JWT); and the credential is nowhere in the thread's export.
@@ -555,7 +555,7 @@ second_repo() {
   reset_github "$label"
   library_before=$(library_requests)
   if [ "$answer" = yes ]; then
-    # A base of this run's own, as dev/coder-e2e.sh does: git dates have one-second resolution, and a commit belongs to the first job that
+    # A base of this run's own, as cargo xtask dev e2e coder does: git dates have one-second resolution, and a commit belongs to the first job that
     # pushed it, so a push identical to an earlier run's would never hear its CI report. An empty commit naming the thread on main of the
     # sandbox makes this run's commit its own; the tree is unchanged.
     rm -rf "$tmp/base"

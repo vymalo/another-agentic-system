@@ -30,20 +30,25 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
 
 ## The coder
 
-- `agent-folder-e2e.sh` — the coder restarted on an edited copy of its folder
-- `coder-e2e.sh` — chat to pull request, the coder's work as a tree of steps with each tool step's input and output, and its answer shown live, GitHub read over MCP, the credential a token or, with `GITHUB_AUTH=app`, a GitHub App
+- `cargo xtask dev e2e folder` — the coder restarted on an edited copy of its folder
+- `cargo xtask dev e2e coder` — chat to pull request.
+  - The coder's work is a tree of steps with each tool step's input and output, and its answer is shown live.
+  - GitHub is read over MCP. The credential is a token or, with `GITHUB_AUTH=app`, a GitHub App.
 - `workspace-e2e.sh` — the coder needs no repository: a repository it creates, or a second one it adds, only after the person answers a form with yes
-- `artifact-e2e.sh` — the coder, listed as `coder-share` with no gate, makes an SVG, a PNG and a JSON file and shares them with `share_file`; the log keeps only references, a surface places two as `Image`s after the files, and the API serves the bytes to the owner, the SVG sanitized, and 404s another user; its script `[mock:share]` is ours in `dev/wiremock/coder-share/`, mounted beside the vendored mappings
+- `cargo xtask dev e2e artifact` — the coder, listed as `coder-share` with no gate, makes an SVG, a PNG and a JSON file. It shares them with `share_file`.
+  - The log keeps only references. A surface places two as `Image`s after the files.
+  - The API serves the bytes to the owner, the SVG sanitized. Another user gets 404.
+  - Its script `[mock:share]` is ours in `dev/wiremock/coder-share/`, mounted beside the vendored mappings.
 - `cargo xtask ci upload-e2e` — a large file goes by reference. It needs `dev/compose.upload.yaml` and `COMPOSE_PROFILES=app,s3`, with the bucket made first by `run --rm rustfs-bucket`. The orchestrator keeps files in RustFS with `artifacts.upload` on. The coder as `coder-share`, script `[mock:upload]` (`dev/wiremock/coder-upload/`, ours), makes an 11 MiB file and shares it.
   - The model reads "Shared big.bin (application/octet-stream) by upload". RustFS holds `threads/<thread>/<sha256>` with the file's size and type.
   - The thread has one file artifact, in the frames and the log, and it is a reference. Frames, log and export hold no bucket URL, signature or `uploadId`.
   - The owner reads the same bytes inline and as a download. Another user gets 404.
   - It is not in `e2e-all.sh` because it needs the override. Unrun until CI has run it.
-- `kagent-e2e.sh` — needs a kind cluster and the override above, `KAGENT_VERSION=0.10` or `1.x`: the orchestrator against a kagent agent over plain A2A 1.0, the agent is listed, a first message that names no contextId is answered and the thread's binding adopts kagent's context (ADR 0055: kagent refuses one it did not assign), a second continues it, the run starts and finishes; a call with no bearer and a made-up contextId are recorded as findings; 1.x adds a paused task shown as `blocked`; CI is `kagent-e2e.yml`, the light 0.10 job on every pull request that touches the A2A client, the dispatcher or the stores, the 1.x job weekly
+- `cargo xtask dev e2e kagent` — needs a kind cluster and the override above, `KAGENT_VERSION=0.10` or `1.x`. The orchestrator talks to a kagent agent over plain A2A 1.0. The agent is listed. A first message that names no contextId is answered, and the thread's binding adopts kagent's context (ADR 0055: kagent refuses one it did not assign). A second message continues it, and the run starts and finishes. A call with no bearer and a made-up contextId are recorded as findings. 1.x adds a paused task shown as `blocked`. CI is `kagent-e2e.yml`: the light 0.10 job runs on every pull request that touches the A2A client, the dispatcher or the stores. The 1.x job runs weekly.
 
 ## Runners and helpers
 
-- `cargo xtask dev e2e verify`, `cargo xtask dev e2e verifier`, `cargo xtask dev e2e ci`, `mcp-e2e.sh`, `split-e2e.sh`, plus `e2e-all.sh` (all but split and
+- `cargo xtask dev e2e verify`, `cargo xtask dev e2e verifier`, `cargo xtask dev e2e ci`, `cargo xtask dev e2e mcp`, `split-e2e.sh`, plus `e2e-all.sh` (all but split and
   kagent). Also `cargo xtask check mocks` and `check agent-mocks`.
 - `cargo xtask dev export-thread` saves a thread as one JSON file to send a developer: the command form of the web's Export JSON.
 - CI runs them in `coder-e2e.yml`, and `check mocks` and `check agent-mocks` in `compose.yml`. `dev/README.md` documents the scenarios.

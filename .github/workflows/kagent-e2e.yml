@@ -1,7 +1,7 @@
 name: Kagent E2E
 
 # Does the orchestrator work with a kagent agent over plain A2A 1.0? (dev/README.md, "kagent"; docs/architecture.md, "Agent hosts".)
-# Two kagent lines, one scenario (dev/kagent-e2e.sh, KAGENT_VERSION):
+# Two kagent lines, one scenario (cargo xtask dev e2e kagent, KAGENT_VERSION):
 #
 #   kagent 0.10 (v0.10.3)        runs an agent as an ordinary Deployment: a plain kind cluster, kagent's two charts, one agent on a scripted
 #                                OpenAI-compatible model, a few minutes. It is the LIGHT one and runs on every pull request that touches what decides the
@@ -11,12 +11,12 @@ name: Kagent E2E
 #
 # Both pull the charts by version and compare them with their pinned digests (dev/kagent/UPSTREAM, two sections), one declarative agent on a WireMock model in
 # the cluster, and the orchestrator of the compose stack (built from this checkout, the same image the other workflows test) on the cluster's docker network.
-# dev/kagent-e2e.sh then asserts what kagent does on its own (no bearer, a contextId it did not assign) and what the orchestrator does with it (agent listed, a
+# cargo xtask dev e2e kagent then asserts what kagent does on its own (no bearer, a contextId it did not assign) and what the orchestrator does with it (agent listed, a
 # first message that names NO contextId answered, a second in the context kagent assigned, the run's start and finish); the 1.x run adds a paused task.
 #
 #   static     the charts, the pins and the manifests of both, with no cluster (cargo xtask cluster kagent-check): runs first, in about a minute
-#   kagent-010 kind + kagent 0.10 + the orchestrator + dev/kagent-e2e.sh (about 10 minutes)
-#   kagent-1x  kind + Substrate + kagent 1.x + the orchestrator + dev/kagent-e2e.sh (about 20 to 30 minutes)
+#   kagent-010 kind + kagent 0.10 + the orchestrator + cargo xtask dev e2e kagent (about 10 minutes)
+#   kagent-1x  kind + Substrate + kagent 1.x + the orchestrator + cargo xtask dev e2e kagent (about 20 to 30 minutes)
 #
 # Not part of Coder E2E (nor of dev/e2e-all.sh) on purpose: it needs a cluster.
 #
@@ -34,7 +34,8 @@ on:
       - "orchestrator/crates/ports/**"
       - "orchestrator/crates/store-postgres/**"
       - "dev/kagent/**"
-      - "dev/kagent-e2e.sh"
+      - "tools/xtask/src/dev/e2e/kagent.rs"
+      - "tools/xtask/src/dev/e2e.rs"
       - "tools/xtask/src/cluster/**"
       - "tools/xtask/src/cluster.rs"
       - "dev/compose.kagent.yaml"
@@ -147,11 +148,11 @@ jobs:
           docker compose $COMPOSE_FILES build mock-oidc model-unwrap mock-push-init
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 postgres mock-oidc orchestrator
-      - name: The scenario (dev/kagent-e2e.sh)
+      - name: The scenario (cargo xtask dev e2e kagent)
         env:
           # The command the README gives an owner. The first message wakes an Actor (restored from a snapshot), so the wait is long.
           TIMEOUT: "300"
-        run: dev/kagent-e2e.sh
+        run: cargo xtask dev e2e kagent
       - name: What the cluster and the stack say
         if: failure()
         run: |
@@ -239,10 +240,10 @@ jobs:
           docker compose $COMPOSE_FILES build mock-oidc model-unwrap mock-push-init
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 postgres mock-oidc orchestrator
-      - name: The scenario (dev/kagent-e2e.sh, KAGENT_VERSION=0.10)
+      - name: The scenario (cargo xtask dev e2e kagent, KAGENT_VERSION=0.10)
         env:
           TIMEOUT: "180"
-        run: dev/kagent-e2e.sh
+        run: cargo xtask dev e2e kagent
       - name: What the cluster and the stack say
         if: failure()
         run: |

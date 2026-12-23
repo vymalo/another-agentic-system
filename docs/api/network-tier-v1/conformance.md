@@ -10,4 +10,4 @@ The orchestrator's fake agent plays the agent side. A build is tested for:
 - The dispatcher fails the job when the card stopped honouring the tier.
 - No tier goes on an `ask_agent` child task, a verifier task, or an MCP, webhook or timer message.
 - The agent echoes the tier, refuses an unhonoured one, never inherits one across tasks, and says which tier a failed step needed.
-- `dev/kagent-e2e.sh` passes unchanged.
+- `cargo xtask dev e2e kagent` passes unchanged.

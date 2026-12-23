@@ -30,7 +30,7 @@
 #                  mock. The researcher searches the REAL web: through `searxng-mcp` (dev/searxng-mcp, a small MCP server
 #                  with the tools `web_search` and `fetch`) over `searxng`, a self-hosted SearXNG that asks the public search
 #                  engines, or over Brave or Tavily with a key of your own (WEB_SEARCH_PROVIDER, below). The mock search
-#                  (`mock-mcp-search`) is no longer its server, and stays up for `mcp-e2e.sh`. All three keep MCP_ALLOW_INSECURE:
+#                  (`mock-mcp-search`) is no longer its server, and stays up for `cargo xtask dev e2e mcp`. All three keep MCP_ALLOW_INSECURE:
 #                  the thread's own tools, the orchestrator's endpoint they are told about in every message, are
 #                  plain http on the compose network (still with the thread's own short-lived bearer token). This
 #                  file is a LOCAL stack with real credentials, not a deployment: a deployment serves the

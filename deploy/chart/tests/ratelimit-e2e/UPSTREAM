@@ -1,4 +1,4 @@
-# Where the pins of deploy/chart/tests/ratelimit-e2e/ come from, and what each was verified against. `ratelimit-e2e.sh` reads the `key=value` lines (the comments
+# Where the pins of deploy/chart/tests/ratelimit-e2e/ come from, and what each was verified against. `cargo xtask cluster ratelimit-e2e` reads the `key=value` lines (the comments
 # are for people), downloads the Traefik chart from its URL and refuses one whose SHA-256 is not the pinned one. The workflow
 # (.github/workflows/ratelimit-e2e.yml) reads `kind_node_image` from here and pins the three tools it installs (kind, kubectl, helm) with their checksums in its
 # own `env`, as backup-e2e.yml does (deploy/chart/tests/backup-e2e/UPSTREAM, whose node image this is). Move a pin and its comment together.

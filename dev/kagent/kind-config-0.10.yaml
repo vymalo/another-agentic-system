@@ -1,4 +1,4 @@
-# The kind cluster of dev/kagent-e2e.sh with KAGENT_VERSION=0.10 (dev/README.md, "kagent"). kagent 0.10 runs an agent as an ordinary Deployment, so
+# The kind cluster of cargo xtask dev e2e kagent with KAGENT_VERSION=0.10 (dev/README.md, "kagent"). kagent 0.10 runs an agent as an ordinary Deployment, so
 # this is the plain default cluster (no Agent Substrate: none of the feature gates of kind-config.yaml), with the two NodePorts of the scenario on the
 # host's loopback, on ports of their own so that it can stand beside the 1.x cluster. The node image is the same, pinned by tag AND digest (UPSTREAM).
 #

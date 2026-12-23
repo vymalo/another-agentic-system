@@ -1,6 +1,6 @@
 # 6. What CI proves
 
-Part of [Back up and restore](../backup-and-restore.md). [`backup-e2e.yml`](../../../../.github/workflows/backup-e2e.yml) runs [`backup-e2e.sh`](../../../../deploy/chart/tests/backup-e2e/backup-e2e.sh) on a fresh kind cluster. It installs cert-manager, CloudNativePG and the barman-cloud plugin (pinned in `UPSTREAM`), with RustFS as the S3 server. It applies the chart's rendered objects (cron every minute, ExternalSecrets off), then [`restore-cluster.yaml`](../../../../deploy/chart/examples/restore-cluster.yaml) as written.
+Part of [Back up and restore](../backup-and-restore.md). [`backup-e2e.yml`](../../../../.github/workflows/backup-e2e.yml) runs [`cargo xtask cluster backup-e2e`](../../../../tools/xtask/src/cluster/backup.rs) on a fresh kind cluster. It installs cert-manager, CloudNativePG and the barman-cloud plugin (pinned in `UPSTREAM`), with RustFS as the S3 server. It applies the chart's rendered objects (cron every minute, ExternalSecrets off), then [`restore-cluster.yaml`](../../../../deploy/chart/examples/restore-cluster.yaml) as written.
 
 ## It asserts, in order
 

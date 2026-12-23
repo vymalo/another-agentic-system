@@ -1,13 +1,13 @@
-# The orchestrator against a kagent 1.x agent (compose override): dev/kagent-e2e.sh, dev/README.md, "kagent".
+# The orchestrator against a kagent 1.x agent (compose override): cargo xtask dev e2e kagent, dev/README.md, "kagent".
 #
 #   cargo xtask cluster kagent-up                                    # kind + Agent Substrate + kagent + one agent (about 10 minutes the first time)
 #   docker compose -f compose.yaml -f dev/compose.kagent.yaml --profile app up -d --build --wait postgres mock-oidc orchestrator
-#   dev/kagent-e2e.sh
+#   cargo xtask dev e2e kagent
 #   docker compose -f compose.yaml -f dev/compose.kagent.yaml --profile app down; cargo xtask cluster kagent-down
 #
 # What it changes, and only that: the orchestrator is given the agents file of dev/kagent/ (one agent, `kagent`, whose card is on the kind
 # node), joins the docker network `kind` that the cluster's node container is on (it must exist: cargo xtask cluster kagent-up makes it, and `docker compose up`
-# says so if it does not), and is published on the host's loopback (KAGENT_ORCH_PORT, 8097), where the script reaches its API with a token of
+# says so if it does not), and is published on the host's loopback (KAGENT_ORCH_PORT, 8097), where the scenario reaches its API with a token of
 # `mock-oidc`: no edge, no web and no oauth2-proxy, because the orchestrator validates the token itself (`auth.mode: jwt`, ADR 0033).
 # Start only the services above: the coder and the folder agents of the `app` profile are not needed, and their cards are never read
 # (the agents file does not list them).

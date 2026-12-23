@@ -1,7 +1,7 @@
 # A2A extension: thread tools (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/thread-tools/v1`.
-- **Status:** ✅ built · ([tools](thread-tools-v1/the-tools.md)). The `dev/` scenarios `tools-e2e.sh`, `mentions-e2e.sh`, `user-tools-relay-e2e.sh` passed on the real agent image, not rechecked on the current pin; `cargo xtask ci upload-e2e` runs `request_upload`.
+- **Status:** ✅ built · ([tools](thread-tools-v1/the-tools.md)). The `dev/` scenarios `tools-e2e.sh`, `cargo xtask dev e2e mentions`, `user-tools-relay-e2e.sh` passed on the real agent image, not rechecked on the current pin; `cargo xtask ci upload-e2e` runs `request_upload`.
 - **Decided in** [ADR 0023](../architecture/09-architecture-decisions.md) (token, endpoint), [0024](../architecture/09-architecture-decisions.md) (relay), [0026](../architecture/09-architecture-decisions.md) (`ask_agent`), [0008](../architecture/09-architecture-decisions.md).
 
 One MCP endpoint per thread, through which an agent reaches the UI catalog, the tools attached and the agents it may ask. No tool server's credential travels in an A2A message or reaches the log or outbox ([ADR 0024](../architecture/09-architecture-decisions.md)),.
