@@ -102,6 +102,13 @@ pub struct TurnFinishedData {
     /// member as part of this member's result.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<HandoffRequest>,
+    /// Why a turn that failed did, in the **member's agent's own words**: untrusted text a person
+    /// reads, never an instruction: control and bidirectional characters taken out, credentials
+    /// redacted, at most [`MAX_STEP_DETAIL_CHARS`](crate::MAX_STEP_DETAIL_CHARS) characters.
+    /// Absent for a turn that did not fail, for an agent that sent no reason, and in every log
+    /// written before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// A hand-off a fanned-out member asked for, kept in its `turn_finished` (ADR 0074 decision 6).
@@ -236,6 +243,7 @@ impl TeamEvent {
                     outcome,
                     result: None,
                     handoff: None,
+                    reason: None,
                 })
             }
             TeamEvent::HandoffProposed { from, to } => {

@@ -308,6 +308,12 @@ impl Answer {
             })
     }
 
+    /// The words of the status that ended the turn, when the agent sent any: of a task that
+    /// failed, its reason.
+    pub(super) fn ending(&self) -> Option<&str> {
+        self.ending.as_deref()
+    }
+
     /// What the agent asks back: the words of the status that ended its turn, else its last message.
     fn question(&self) -> Option<String> {
         self.ending

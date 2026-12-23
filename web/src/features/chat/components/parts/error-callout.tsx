@@ -99,8 +99,28 @@ export function ErrorCallout({ data }: { data: ErrorContent }) {
   );
 }
 
-/** The agent said it failed: its reason, and that the thread goes on with the next message. */
+/**
+ * The agent said it failed: its reason, and that the thread goes on with the next message. A team member's reason
+ * is quoted under its name, so it never reads as the app's own message.
+ */
 export function FailedCallout({ data }: { data: StatusContent }) {
+  if (data.member && data.detail?.trim()) {
+    return (
+      <Callout
+        title={<>@{data.member} couldn’t finish</>}
+        hint="Write a message to try again or change course."
+      >
+        <figure data-slot="member-reason">
+          <figcaption className="text-[0.8125rem] text-muted-foreground">
+            @{data.member} said:
+          </figcaption>
+          <blockquote dir="auto" className="mt-0.5 border-l-2 border-destructive/40 pl-2">
+            <FailureText text={data.detail.trim()} />
+          </blockquote>
+        </figure>
+      </Callout>
+    );
+  }
   const who = data.actor?.type === "agent" ? data.actor.name : "The agent";
   return (
     <Callout

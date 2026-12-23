@@ -40,7 +40,24 @@ use super::{
     cut_reason, trailing_checkpoint, turn_handoff,
 };
 use crate::event::{Actor, Event, EventBody};
+use crate::prompt::is_bidi;
+use crate::redact::redact_text;
+use crate::step::{MAX_STEP_DETAIL_CHARS, cut_chars};
 use crate::team::events::{HandoffRequest, TurnFinishedData};
+
+/// The reason a failed turn's agent gave, as the log may keep it: untrusted text. Control
+/// characters (line breaks and tabs stay) and the characters that reorder text are taken out,
+/// credential-shaped text is redacted as a step's is, and it is cut to the length of a step's
+/// detail. `None` when nothing is left to say.
+fn failure_words(raw: &str) -> Option<String> {
+    let clean: String = raw
+        .chars()
+        .filter(|c| (!c.is_control() || matches!(c, '\n' | '\t')) && !is_bidi(*c))
+        .collect();
+    let redacted = redact_text(clean.trim());
+    let kept = redacted.trim();
+    (!kept.is_empty()).then(|| cut_chars(kept, MAX_STEP_DETAIL_CHARS))
+}
 
 /// The end of one member's turn, as the dispatcher reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +70,8 @@ pub struct TurnEnd {
     pub final_message: String,
     /// The `hand_off` tool calls of the turn; the first one counts.
     pub tool_handoffs: Vec<HandOff>,
+    /// The words of the status that ended a turn that failed, as the agent sent them.
+    pub reason: Option<String>,
 }
 
 /// One event to append, with who it is the act of.
@@ -253,6 +272,10 @@ impl TeamLedger {
         } else {
             None
         };
+        let reason = match turn.outcome {
+            TurnOutcome::Failed => turn.reason.as_deref().and_then(failure_words),
+            TurnOutcome::Completed | TurnOutcome::Stopped => None,
+        };
         let mut events = vec![WrittenEvent {
             actor: by_member.clone(),
             body: EventBody::TurnFinished(TurnFinishedData {
@@ -260,6 +283,7 @@ impl TeamLedger {
                 outcome: turn.outcome,
                 result,
                 handoff,
+                reason,
             }),
         }];
         let mut command = self.apply(TeamEvent::TurnFinished {

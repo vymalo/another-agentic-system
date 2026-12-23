@@ -202,7 +202,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let Some(entry) = ledger.member(&member).cloned() else {
             // removed from the team while its turn waited: the turn ends stopped
             return self
-                .end_turn(&row, &member, TurnOutcome::Stopped, String::new())
+                .end_turn(&row, &member, TurnOutcome::Stopped, String::new(), None)
                 .await;
         };
         let agent = entry.agent.clone();
@@ -440,7 +440,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     answer.note(&env);
                     self.apply_member_update(t, &env).await?;
                     if let Some(state) = env_state(&env).filter(|s| s.ends_turn()) {
-                        warn_task_failed(t, &env.task_id, state);
+                        warn_task_failed(t, &env.task_id, state, answer);
                         return Ok(Ended::State(state));
                     }
                 }
@@ -614,7 +614,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                         return self.context_taken(t).await;
                     }
                     if snap.state.ends_turn() {
-                        warn_task_failed(t, &snap.task_id, snap.state);
+                        warn_task_failed(t, &snap.task_id, snap.state, answer);
                         return self.member_ended(t, answer, snap.state).await;
                     }
                 }
@@ -655,7 +655,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             AgentTaskState::Canceled => TurnOutcome::Stopped,
         };
         let final_message = answer.text().unwrap_or_default();
-        self.end_turn(&t.row, &t.member, outcome, final_message)
+        // the agent's own words, which the ledger keeps only for a turn that failed
+        let reason = answer.ending().map(str::to_owned);
+        self.end_turn(&t.row, &t.member, outcome, final_message, reason)
             .await
     }
 
@@ -668,6 +670,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         member: &MemberName,
         outcome: TurnOutcome,
         final_message: String,
+        reason: Option<String>,
     ) -> Done {
         let end = TurnEnd {
             member: member.clone(),
@@ -675,6 +678,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             final_message,
             // the `hand_off` tool is not built yet: the trailing `@member` line is the hand-off
             tool_handoffs: Vec::new(),
+            reason,
         };
         let turn = row.id.to_string();
         let mut tries = 0;
@@ -714,7 +718,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// ledger takes it like any other end), and the row is dead.
     async fn fail_turn(&self, row: &OutboxItem, member: &MemberName, why: String) -> Done {
         tracing::warn!(id = %row.id, member = %member, "a team member's turn failed");
-        self.end_turn(row, member, TurnOutcome::Failed, String::new())
+        // `why` is the orchestrator's own, so it is never said as the agent's reason
+        self.end_turn(row, member, TurnOutcome::Failed, String::new(), None)
             .await?;
         // `end_turn` finished the row as delivered; a turn that failed is a dead row
         let _ = why;
@@ -747,11 +752,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     }
 }
 
-/// Says that a member's agent ended its task as failed, by ids only: its status text is the
-/// agent's own words, so it is not logged. A member's status is not written to the thread either.
-fn warn_task_failed(t: &Turn, task_id: &str, state: AgentTaskState) {
+/// Says that a member's agent ended its task as failed. Its status text is the agent's own
+/// words, so the log line has only whether there was one and its length, never its content.
+fn warn_task_failed(t: &Turn, task_id: &str, state: AgentTaskState, answer: &Answer) {
     if matches!(state, AgentTaskState::Failed | AgentTaskState::Rejected) {
-        tracing::warn!(id = %t.row.id, thread = %t.thread, task = %task_id, member = %t.member, ?state, "a team member's task ended as failed");
+        let reason_bytes = answer.ending().map_or(0, str::len);
+        tracing::warn!(id = %t.row.id, thread = %t.thread, task = %task_id, member = %t.member, ?state, has_reason = reason_bytes > 0, reason_bytes, "a team member's task ended as failed");
     }
 }
 

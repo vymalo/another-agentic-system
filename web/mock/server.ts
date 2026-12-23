@@ -3657,6 +3657,27 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         },
       );
     }
+    // `{ failed: "<reason>" }` ends the lead's turn as failed with the agent's reason (`null`: it sent none) and
+    // settles the team as the orchestrator does, in place of the hand-off
+    if (asked.failed !== undefined) {
+      append(created.id, "turn_finished", { type: "agent", name: "adam" }, {
+        member: lead,
+        outcome: "failed",
+        ...(typeof asked.failed === "string" ? { reason: asked.failed } : {}),
+      } as unknown as Event["data"]);
+      append(
+        created.id,
+        "agent_status",
+        { type: "agent", name: "adam" },
+        {
+          status: "failed",
+          detail: "A member of the team failed, and no other turn is running.",
+        },
+      );
+      setState(created, "failed");
+      append(created.id, "thread_state", orchestrator, { state: "failed" });
+      return { threadId: created.id, proposal: 0 };
+    }
     // `{ checkpoint: "<reason>" }` seeds a checkpoint of the lead that waits (ADR 0074 decision 11) in place of the hand-off
     if (typeof asked.checkpoint === "string") {
       append(created.id, "team_checkpoint", { type: "agent", name: "adam" }, {

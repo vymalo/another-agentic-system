@@ -218,6 +218,8 @@ struct State {
     find_failures: usize,
     /// Agents that play the verifier: every message is answered by the script.
     verifiers: HashMap<AgentId, VerdictScript>,
+    /// Agents whose every task fails, with what each says of why ([`ScriptedAgent::fail_tasks`]).
+    failing: HashMap<AgentId, Option<String>>,
     /// What the `files` script sends, in order ([`ScriptedAgent::set_files`]).
     files: Vec<AgentUpdate>,
     /// Whether a message that continues a task begins its stream with the task as it stands.
@@ -783,6 +785,16 @@ impl ScriptedAgent {
     /// and the agent assigns it (`ctx-1`, `ctx-2`, ...), which every envelope of its task carries.
     pub fn reject_unknown_contexts(&self, on: bool) {
         self.shared.state.with(|state| state.strict_contexts = on);
+    }
+
+    /// Every task the agent `agent` is sent from here on says `working` and ends `failed`,
+    /// with `reason` as its status message, whatever the text.
+    pub fn fail_tasks(&self, agent: &str, reason: Option<&str>) {
+        self.shared.state.with(|state| {
+            state
+                .failing
+                .insert(AgentId::new(agent), reason.map(str::to_owned))
+        });
     }
 
     /// Makes `agent` play the verifier: whatever it is sent, it answers as `script` says.
@@ -2327,7 +2339,20 @@ impl AgentClient for ScriptedAgent {
             .shared
             .state
             .with(|state| state.verifiers.get(&req.endpoint.id).cloned());
+        let failing = self
+            .shared
+            .state
+            .with(|state| state.failing.get(&req.endpoint.id).cloned());
         match verifier {
+            _ if failing.is_some() => {
+                let shared = Arc::clone(&self.shared);
+                let task = task.clone();
+                let reason = failing.flatten();
+                tokio::spawn(async move {
+                    shared.push_status(&task, AgentTaskState::Working, None);
+                    shared.push_status(&task, AgentTaskState::Failed, reason.as_deref());
+                });
+            }
             Some(script) => {
                 tokio::spawn(verify(Arc::clone(&self.shared), task.clone(), script));
             }
