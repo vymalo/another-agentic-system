@@ -432,11 +432,8 @@ impl<P: Ports> App<P> {
                 }
                 resolved => resolved?,
             };
-            unattended = by_nobody
-                && pick
-                    .as_ref()
-                    .and_then(|p| p.model.as_ref())
-                    .is_some_and(|m| orch_core::is_own_model(m.as_str()));
+            // the core decides, on the job the commit finds, whether it can be sent
+            unattended = by_nobody;
         }
         // The action of a person on a surface continues the job's task: its tier is the job's,
         // lowered to the person's cap and the agent's card as an answer's is. What a surface put
@@ -526,7 +523,10 @@ impl<P: Ports> App<P> {
             }
             let outcome = self.apply_for_owner(who, id, input, key, hook).await?;
             // A schedule is told, so that it records the refusal; a delivery has nobody to tell.
-            if unattended && !from_github && matches!(outcome, ApplyOutcome::Applied { .. }) {
+            let stopped = matches!(&outcome, ApplyOutcome::Applied { events, .. } if events.iter().any(|e| {
+                matches!(&e.body, orch_core::EventBody::Error(error) if error.message == orch_core::OWN_MODEL_UNATTENDED)
+            }));
+            if stopped && !from_github {
                 return Err(AppError::Unprocessable(
                     orch_core::OWN_MODEL_UNATTENDED.to_owned(),
                 ));

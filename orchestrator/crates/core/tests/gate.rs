@@ -3494,14 +3494,10 @@ fn a_message_sent_while_the_job_runs_keeps_the_pick_it_named_and_one_that_names_
     );
     let (snap, _) = step(&snap, &status(AgentTaskState::Working));
     let (snap, _) = step(&snap, &picking("and this", Some(own())));
-    // axis by axis: the message named a model and no effort, so the job keeps its effort
-    let kept = Some(ModelPick {
-        model: own().model,
-        reasoning_effort: platform().reasoning_effort,
-    });
-    assert_eq!(snap.job.pick, kept);
+    // naming a model names the pair: no effort of the model before it carries over
+    assert_eq!(snap.job.pick, Some(own()));
     let (snap, _) = step(&snap, &picking("and that", None));
-    assert_eq!(snap.job.pick, kept);
+    assert_eq!(snap.job.pick, Some(own()));
 }
 
 #[test]
@@ -3577,7 +3573,7 @@ fn a_message_during_a_verification_replaces_the_pick_with_what_its_task_runs_on(
 fn a_steered_message_that_names_only_an_effort_keeps_the_model() {
     let (snap, _) = step(
         &gated(&[CheckSource::AgentChecks]),
-        &picking("go", Some(own())),
+        &picking("go", Some(platform())),
     );
     let (snap, _) = step(&snap, &status(AgentTaskState::Working));
     let effort = ModelPick {
@@ -3588,7 +3584,7 @@ fn a_steered_message_that_names_only_an_effort_keeps_the_model() {
     assert_eq!(
         snap.job.pick,
         Some(ModelPick {
-            model: own().model,
+            model: platform().model,
             reasoning_effort: Some(ReasoningEffort::Low),
         })
     );
@@ -3614,4 +3610,99 @@ fn an_unattended_message_on_an_own_model_is_written_and_not_sent() {
     assert_eq!(after.state, Working);
     assert_eq!(after.job.pick, Some(platform()));
     assert!(!cmds.iter().any(|c| matches!(c, Command::Steer { .. })));
+}
+
+/// A message that names a model names the whole pair: what it leaves out about the effort is left out of the job's too,
+/// or a rework would ask a model for a level it does not take.
+#[test]
+fn a_steered_message_that_names_a_model_drops_the_effort_of_the_one_before() {
+    let (snap, _) = step(
+        &gated(&[CheckSource::AgentChecks]),
+        &picking("go", Some(platform())),
+    );
+    let (snap, _) = step(&snap, &status(AgentTaskState::Working));
+    let other = ModelPick::model("fast").unwrap();
+    let (snap, _) = step(&snap, &picking("be quick", Some(other.clone())));
+    assert_eq!(snap.job.pick, Some(other));
+}
+
+/// What a stop holds for the next job is merged the same way: an effort alone keeps the model named before it.
+#[test]
+fn a_held_message_that_names_only_an_effort_keeps_the_held_model() {
+    let stop = |text: &str, pick: ModelPick| {
+        let mut input = picking(text, Some(pick));
+        if let Input::UserMessage {
+            user,
+            text,
+            parts: _,
+            mentions,
+            tier,
+            tier_cap,
+            locale,
+            pick,
+            signed_prompt,
+            client,
+            subject,
+            edge,
+            catalog,
+            message_id,
+            run_id,
+            origin,
+        } = input.clone()
+        {
+            input = Input::StopAndSend {
+                user,
+                text,
+                mentions,
+                tier,
+                tier_cap,
+                locale,
+                pick,
+                signed_prompt,
+                client,
+                subject,
+                edge,
+                catalog,
+                message_id,
+                run_id,
+                origin,
+            };
+        }
+        input
+    };
+    let effort = ModelPick {
+        model: None,
+        reasoning_effort: Some(ReasoningEffort::Low),
+    };
+    let (snap, _) = step(&gated(&[]), &picking("go", Some(platform())));
+    let (snap, _) = step(&snap, &status(AgentTaskState::Working));
+    let (snap, _) = step(&snap, &stop("on my model", own()));
+    let (snap, _) = step(&snap, &stop("think less", effort));
+    let (next, cmds) = step(&snap, &status(AgentTaskState::Canceled));
+    // own models take no effort
+    assert_eq!(next.job.pick, Some(own()));
+    assert_eq!(delegated_picks(&cmds), [Some(own())]);
+}
+
+/// A comment or a firing that names no model would take a held or verified own-model job to the agent's own model.
+#[test]
+fn an_unattended_message_that_names_no_model_does_not_take_an_own_model_job_away() {
+    let unattended = || Input::Unattended {
+        reason: orch_core::OWN_MODEL_UNATTENDED.to_owned(),
+        input: Box::new(picking("and the lint", None)),
+    };
+    for (pick, sends) in [(own(), 0), (platform(), 1)] {
+        let (snap, _) = step(
+            &gated(&[CheckSource::Ci]),
+            &picking("go", Some(pick.clone())),
+        );
+        let (verifying, _) = feed(snap, &[branch(S1), completed()]);
+        assert_eq!(verifying.state, Verifying);
+        let (next, cmds) = step(&verifying, &unattended());
+        assert_eq!(delegated_picks(&cmds).len(), sends, "{cmds:?}");
+        if sends == 0 {
+            assert_eq!(next.state, Verifying);
+            assert_eq!(next.job.pick, Some(pick));
+        }
+    }
 }

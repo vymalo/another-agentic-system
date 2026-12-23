@@ -1082,4 +1082,166 @@ mod own_names {
             .unwrap_err();
         assert!(err.to_string().contains("choose another model"), "{err}");
     }
+
+    /// The web client sends its pick with each message and sets no default. A firing that names no model, on a job that
+    /// is being verified on the person's own one, must not open a task on the agent's model.
+    #[tokio::test]
+    async fn a_firing_does_not_take_a_verified_own_model_job_to_the_agents_model() {
+        use orch_app::{GateRules, NewSchedule, TimetableInput};
+        use orch_core::{CheckSource, GatePolicy};
+        let w = unlisting();
+        let keys = keys_of_alice().await;
+        let mut gate = GatePolicy::requiring([CheckSource::Ci]);
+        gate.ci.required = ["build".to_owned()].into();
+        let app = w.app_with(AppConfig {
+            model_keys: Some(keys),
+            gate,
+            gate_rules: GateRules::default().honouring(CheckSource::ALL),
+            ..AppConfig::default()
+        });
+        let me = Principal::of(alice());
+        let schedule = app
+            .create_schedule(
+                &me,
+                NewSchedule {
+                    agent: target("plain").agent_id,
+                    prompt: "gate-push please".to_owned(),
+                    timetable: TimetableInput::Cron {
+                        expr: "0 9 * * *".to_owned(),
+                        zone: "UTC".to_owned(),
+                    },
+                    source: None,
+                },
+            )
+            .await
+            .unwrap();
+        let due = schedule.next_due.unwrap();
+        assert_eq!(app.fire_due_schedules(due, 10).await, 1);
+        let thread = app
+            .get_schedule(&me, &schedule.id)
+            .await
+            .unwrap()
+            .thread
+            .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Working).await;
+        w.agent.release_gate();
+        wait_state(&app, &alice(), thread, ThreadState::Verifying).await;
+        app.submit(
+            &alice(),
+            thread,
+            said("gate-push on my model", Some(own("own.openai.gpt-5"))),
+            None,
+        )
+        .await
+        .unwrap();
+        wait_state(&app, &alice(), thread, ThreadState::Working).await;
+        w.agent.release_gate();
+        eventually("the message is being verified", || async {
+            let state = app.get_thread(&alice(), thread).await.unwrap().state;
+            (sent(&w).len() == 2 && state == ThreadState::Verifying).then_some(())
+        })
+        .await;
+        let day = jiff::SignedDuration::from_hours(24);
+        assert_eq!(app.fire_due_schedules(due + day, 10).await, 0);
+        run.shutdown().await;
+        assert_eq!(sent(&w).len(), 2, "{:?}", sent(&w));
+        let state = app.get_thread(&alice(), thread).await.unwrap().state;
+        assert_eq!(state, ThreadState::Verifying);
+        let log = events_of(&app, thread).await;
+        assert!(log.contains("choose another model"), "{log}");
+    }
+
+    /// A steer the agent did not take opens a task of its own after the turn: it runs on the job's model, not on the
+    /// agent's.
+    #[tokio::test]
+    async fn a_late_steer_on_an_own_model_job_keeps_the_model() {
+        use orch_app::GateRules;
+        use orch_core::{CheckSource, GatePolicy};
+        for verified in [false, true] {
+            let w = unlisting();
+            let keys = keys_of_alice().await;
+            let mut cfg = AppConfig {
+                model_keys: Some(keys),
+                ..AppConfig::default()
+            };
+            if verified {
+                let mut gate = GatePolicy::requiring([CheckSource::Ci]);
+                gate.ci.required = ["build".to_owned()].into();
+                cfg.gate = gate;
+                cfg.gate_rules = GateRules::default().honouring(CheckSource::ALL);
+            }
+            let app = w.app_with(cfg);
+            let thread = ThreadId(uuid::Uuid::now_v7());
+            app.create_thread_as(
+                &alice(),
+                thread,
+                new_thread("gate-push please"),
+                Inbound {
+                    pick: Some(own("own.openai.gpt-5")),
+                    ..Inbound::default()
+                },
+            )
+            .await
+            .unwrap();
+            let run = spawn_dispatcher(&app, fast(), "d1");
+            wait_state(&app, &alice(), thread, ThreadState::Working).await;
+            app.submit(&alice(), thread, said("and this", None), None)
+                .await
+                .unwrap();
+            eventually("the steer fell back", || async {
+                let open = w.store.list_open_outbox(thread).await.unwrap();
+                (open.len() == 2
+                    && open
+                        .iter()
+                        .all(|r| r.kind == orch_ports::OutboxKind::Delegate))
+                .then_some(())
+            })
+            .await;
+            w.agent.release_gate();
+            eventually("the late message was sent", || async {
+                (tasks_sent(&w).len() == 2).then_some(())
+            })
+            .await;
+            run.shutdown().await;
+            assert_eq!(
+                tasks_sent(&w)[1],
+                Some(own("own.openai.gpt-5")),
+                "verified: {verified}"
+            );
+        }
+    }
+
+    /// The picks of the messages that were sent as messages; a steer is another kind of call.
+    fn tasks_sent(w: &World) -> Vec<Option<ModelPick>> {
+        w.agent
+            .sends()
+            .into_iter()
+            .filter_map(|call| match call {
+                Call::Send(call) if !call.steer => Some(call.pick.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn said(text: &str, pick: Option<ModelPick>) -> Input {
+        Input::UserMessage {
+            parts: Vec::new(),
+            user: alice(),
+            text: text.to_owned(),
+            message_id: None,
+            run_id: None,
+            origin: Origin::Agui,
+            catalog: None,
+            mentions: Vec::new(),
+            tier: None,
+            tier_cap: None,
+            locale: None,
+            pick,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+            edge: None,
+        }
+    }
 }

@@ -1523,10 +1523,7 @@ fn answered_in(parts: &[MessagePart]) -> Option<crate::QuestionsAnsweredData> {
 
 /// Keeps the pick of a message on the job ([`Job::pick`]): one that names none leaves the last.
 fn note_pick(job: &mut Job, pick: Option<&ModelPick>) {
-    if let Some(pick) = pick {
-        let merged = pick.clone().over(&job.pick.take().unwrap_or_default());
-        job.pick = Some(merged);
-    }
+    job.pick = ModelPick::then(job.pick.take(), pick);
 }
 
 /// A message that goes to the agent as a delegation (the thread is blocked, being verified or
@@ -1643,7 +1640,7 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     }
     // a pick is held as the tier is: the newest message that named one sets the next job's
     if said.pick.is_some() {
-        job.after_stop_pick = said.pick.clone();
+        job.after_stop_pick = ModelPick::then(job.after_stop_pick.take(), said.pick.as_ref());
     }
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
@@ -2224,6 +2221,15 @@ fn message(
     }
 }
 
+/// The pick a message names, under whatever it is wrapped in.
+fn pick_of(message: &Input) -> Option<&ModelPick> {
+    match message {
+        Input::UserMessage { pick, .. } => pick.as_ref(),
+        Input::WithTerms { input, .. } => pick_of(input),
+        _ => None,
+    }
+}
+
 /// A message that nothing may send to the agent: it is written, and the thread says why (ADR 0137: a schedule or a
 /// GitHub comment carries no signature of the person, so their own key cannot be spent). A job that was running,
 /// held or being verified goes on as it was; a message that would have started the next job fails it.
@@ -2233,6 +2239,16 @@ fn unattended(
     reason: &str,
     message: &Input,
 ) -> Result<(ThreadState, Vec<Command>), TransitionError> {
+    // Decided here, on the job as the commit finds it. A message that names an own model cannot be sent. Nor can one
+    // that names none and would open a task in place of one of a job on an own model: it would run on the agent's.
+    let named = pick_of(message).and_then(|pick| pick.model.as_ref());
+    let replaces_own = named.is_none()
+        && job.on_own_model()
+        && (state == ThreadState::Verifying
+            || (state == ThreadState::Blocked && job.hold.is_some()));
+    if !replaces_own && !named.is_some_and(|m| crate::is_own_model(m.as_str())) {
+        return decide(state, job, message);
+    }
     let before = job.clone();
     let (_, mut cmds) = decide(state, job, message)?;
     cmds.retain(|c| matches!(c, Command::Append(_)));
