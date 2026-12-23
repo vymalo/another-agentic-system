@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The `forwardedProps` of one run, built by the web's own code, for the stack scenarios that prove a
-// contract against the real agents (`dev/locale-real-e2e.sh`, ADR 0085): the browser's shape, not a
+// contract against the real agents (`cargo xtask dev e2e locale-real`, ADR 0085): the browser's shape, not a
 // hand-written one that could drift from it.
 //
 //   node web/scripts/run-forwarded-props.mjs locale fr-FR   -> {"vymalo.locale":"fr-FR"}

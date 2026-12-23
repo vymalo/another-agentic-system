@@ -46,7 +46,7 @@ without breaking plain A2A.
 **How to check.** The extension a change touches has a row in [`docs/api/extensions.md`](../../docs/api/extensions.md)
 and, where it is ours, a contract page in `docs/api/`. The agent's card is read live: an agent whose card does not
 list the extension is answered as plain A2A, and asking for the extension anyway is refused before anything is
-written (`dev/tier-e2e.sh` and `dev/child-sessions-e2e.sh` assert both). Removing the feature from the build must
+written (`cargo xtask dev e2e tier` and `dev/child-sessions-e2e.sh` assert both). Removing the feature from the build must
 leave the protocol path working; if it does not, the convenience was not optional.
 
 ## 3. Stateless processes, one event log (ADR 0001)

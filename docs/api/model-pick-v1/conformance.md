@@ -12,7 +12,7 @@ Part of [A2A extension: model pick (v1)](../model-pick-v1.md).
 
 ## Conformance (real agent)
 
-`dev/pick-real-e2e.sh` proves both extensions on the pinned adam image (adam-rs `9f90f1e6`), with `dev/model-profiles.json` as the chat agent's `MODEL_ALIASES_FILE`:
+`cargo xtask dev e2e pick-real` proves both extensions on the pinned adam image (adam-rs `9f90f1e6`), with `dev/model-profiles.json` as the chat agent's `MODEL_ALIASES_FILE`:
 
 1. The live card lists `model-pick/v1` with the two aliases and `reasoning/v1` with `efforts` `["low","medium","high"]` and `default` `"medium"`. `GET /api/agents` carries both axes in `pick`.
 2. A message naming `high` is answered, its `user_message` records `{"reasoningEffort":"high"}`, and the model's request carries `reasoning_effort: "high"`.

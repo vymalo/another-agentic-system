@@ -1,0 +1,570 @@
+//! The chat API as a scenario speaks it: CrateStack RPC (ADR 0125), as `dev/lib/rpc.sh` does it
+//! for the scripts, and the token of `dev/auth-header.sh`. Both files stay until the last script
+//! that uses them is ported; a change to one side is a change to the other.
+
+use std::process::{Child, Command, Stdio};
+
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+
+use super::{Env, head, jq, jqr};
+use crate::util::TempDir;
+
+/// The header line a scenario sends, to be `email`: a token of the mock issuer (`mock-oidc`), or
+/// what `AUTH_MODE` or `AUTH_BEARER` say. See `dev/auth-header.sh` for the variables.
+pub fn auth_header(env: &Env, email: &str) -> Result<String> {
+    if env.or("AUTH_MODE", "bearer") == "proxy-header" {
+        return Ok(format!("X-Auth-Request-Email: {email}"));
+    }
+    if let Some(token) = env.get("AUTH_BEARER") {
+        return Ok(format!("Authorization: Bearer {token}"));
+    }
+    let default = format!("http://127.0.0.1:{}", env.or("MOCK_OIDC_PORT", "8099"));
+    let oidc = env.url("OIDC_URL", &default);
+    let mut curl = Command::new("curl");
+    curl.args(["-fsS", "--max-time", "20", "-u"]).arg(format!(
+        "{}:{}",
+        env.or("OIDC_CLIENT_ID", "dev-chat"),
+        env.or("OIDC_CLIENT_SECRET", "dev-client-secret")
+    ));
+    curl.args(["--data-urlencode", "grant_type=client_credentials"]);
+    curl.args(["--data-urlencode", &format!("user={email}")]);
+    if let Some(audience) = env.get("OIDC_AUDIENCE") {
+        curl.args(["--data-urlencode", &format!("audience={audience}")]);
+    }
+    // Set and empty is "no role"; unset is the user's own roles.
+    if let Some(roles) = env.set("OIDC_ROLES") {
+        curl.args(["--data-urlencode", &format!("roles={roles}")]);
+    }
+    if let Some(azp) = env.get("OIDC_AZP") {
+        curl.args(["--data-urlencode", &format!("azp={azp}")]);
+    }
+    let out = curl
+        .arg(format!("{oidc}/token"))
+        .output()
+        .context("run curl")?;
+    if !out.status.success() {
+        bail!(
+            "no token for {email} from {oidc}/token: {} (is the stack up: docker compose --profile app up -d --wait mock-oidc?)",
+            String::from_utf8_lossy(&out.stderr).trim_end()
+        );
+    }
+    let answer = String::from_utf8_lossy(&out.stdout);
+    let token = jq(&["-r", ".access_token // empty"], &answer)?.1;
+    if token.is_empty() {
+        bail!(
+            "{oidc}/token answered no access_token for {email}: {}",
+            head(&answer, 200)
+        );
+    }
+    Ok(format!("Authorization: Bearer {token}"))
+}
+
+/// One member of the arguments of a procedure.
+pub enum Arg<'a> {
+    /// `name=text`
+    Text(&'a str, &'a str),
+    /// `name:=JSON`
+    Json(&'a str, &'a str),
+}
+
+/// The JSON object of the arguments.
+fn args_of(args: &[Arg]) -> Result<String> {
+    let mut jq_args: Vec<String> = vec!["-cn".into()];
+    let mut program = String::from("{}");
+    for (i, arg) in args.iter().enumerate() {
+        let (flag, name, value) = match arg {
+            Arg::Text(name, value) => ("--arg", name, value),
+            Arg::Json(name, value) => ("--argjson", name, value),
+        };
+        jq_args.extend([flag.to_string(), format!("v{i}"), (*value).to_string()]);
+        program.push_str(&format!(" + {{{name}: $v{i}}}"));
+    }
+    jq_args.push(program);
+    let jq_args: Vec<&str> = jq_args.iter().map(String::as_str).collect();
+    let (ok, out) = jq(&jq_args, "")?;
+    if !ok {
+        bail!("jq could not write the arguments of a procedure");
+    }
+    Ok(out)
+}
+
+/// What a call answered.
+pub struct Reply {
+    /// The HTTP status; `000` when nothing answered.
+    pub status: String,
+    /// The body, an error one too.
+    pub body: String,
+    /// What `rpc` wrote on stderr: empty for a success.
+    pub error: String,
+}
+
+impl Reply {
+    pub fn ok(&self) -> bool {
+        self.error.is_empty()
+    }
+}
+
+pub struct Rpc {
+    base: String,
+    auth: String,
+    /// `--max-time` of a call that does not say its own (`RPC_TIMEOUT`).
+    timeout: u64,
+}
+
+impl Rpc {
+    pub fn new(env: &Env, base: &str, auth: String) -> Result<Self> {
+        Ok(Self {
+            base: base.strip_suffix('/').unwrap_or(base).to_string(),
+            auth,
+            timeout: env.seconds("RPC_TIMEOUT", 60)?,
+        })
+    }
+
+    /// The POST of one procedure, under way.
+    fn start(&self, procedure: &str, args: &[Arg], seconds: u64) -> Result<Pending> {
+        let args = args_of(args)?;
+        let dir = TempDir::new("rpc")?;
+        let request = dir.path().join("request");
+        std::fs::write(&request, args)?;
+        let child = Command::new("curl")
+            .args(["-sS", "--max-time", &seconds.to_string(), "-o"])
+            .arg(dir.path().join("answer"))
+            .args(["-w", "%{http_code}", "-X", "POST"])
+            .arg(format!("{}/rpc/procedure.{procedure}", self.base))
+            .args(["-H", "content-type: application/json"])
+            .args(["-H", "accept: application/json"])
+            .args(["--data-binary", "@-", "-H", &self.auth])
+            .stdin(Stdio::from(std::fs::File::open(&request)?))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("run curl")?;
+        Ok(Pending {
+            child: Some(child),
+            dir,
+            procedure: procedure.to_string(),
+        })
+    }
+
+    /// The POST of one procedure: the status, the body as it came, and what curl said.
+    fn post(
+        &self,
+        procedure: &str,
+        args: &[Arg],
+        seconds: u64,
+    ) -> Result<(String, String, String)> {
+        self.start(procedure, args, seconds)?.wait()
+    }
+
+    /// `rpc_frames ... &`: a stream left running. Dropping it stops the call.
+    pub fn start_frames(&self, procedure: &str, args: &[Arg], seconds: u64) -> Result<Pending> {
+        self.start(procedure, args, seconds)
+    }
+
+    /// The export of a thread, or `otherwise` when there is none (`export_json ... || echo`).
+    pub fn export_or(&self, thread: &str, otherwise: &str) -> Result<String> {
+        let reply = self.export(thread)?;
+        Ok(if reply.ok() {
+            reply.body
+        } else {
+            otherwise.to_string()
+        })
+    }
+
+    /// The events of a thread's log, as an array: `rpc_events connectThread mode=run | jq -s`,
+    /// empty when the call failed.
+    pub fn log_of(&self, thread: &str) -> Result<String> {
+        let frames = self.frames(
+            "connectThread",
+            &[Arg::Text("threadId", thread), Arg::Text("mode", "run")],
+            None,
+        )?;
+        let lines = if frames.ok() {
+            events_of(&frames.body)?
+        } else {
+            String::new()
+        };
+        let (ok, events) = jq(&["-s", "."], &lines)?;
+        Ok(if ok { events } else { "[]".into() })
+    }
+
+    fn failed(procedure: &str, status: &str, said: &str) -> String {
+        format!(
+            "rpc: {procedure} answered HTTP {status} {}",
+            head(said, 300).trim_end()
+        )
+    }
+
+    /// `rpc PROC ARGS`: a success is any 2xx, and its body has no `null` member.
+    pub fn call(&self, procedure: &str, args: &[Arg]) -> Result<Reply> {
+        let (status, mut body, said) = self.post(procedure, args, self.timeout)?;
+        let mut error = String::new();
+        if status.len() == 3 && status.starts_with('2') {
+            let (ok, sparse) = jq(
+                &[
+                    "-c",
+                    r#"walk(if type == "object" then with_entries(select(.value != null)) else . end)"#,
+                ],
+                &body,
+            )?;
+            if ok {
+                body = sparse;
+            }
+        } else {
+            error = Self::failed(procedure, &status, &said);
+        }
+        Ok(Reply {
+            status,
+            body: body.trim_end_matches('\n').to_string(),
+            error,
+        })
+    }
+
+    /// `rpc_frames -t SECONDS PROC ARGS`: the frames of a stream, a success when the status is 200
+    /// and every item is a frame.
+    pub fn frames(&self, procedure: &str, args: &[Arg], seconds: Option<u64>) -> Result<Reply> {
+        let (status, body, said) = self.post(procedure, args, seconds.unwrap_or(self.timeout))?;
+        let mut error = String::new();
+        if status != "200" {
+            error = Self::failed(procedure, &status, &said);
+        } else {
+            let frames = jq(
+                &[
+                    "-e",
+                    r#"type == "array" and all(.[]; type == "object" and (.kind | IN("event", "cursor", "keepalive")))"#,
+                ],
+                &body,
+            )?;
+            if !frames.0 {
+                error = format!(
+                    "rpc: {procedure} was refused before its stream opened: {}",
+                    head(&body, 300)
+                );
+            }
+        }
+        Ok(Reply {
+            status,
+            body,
+            error,
+        })
+    }
+
+    /// `rpc_run_to_end`: read the run of `thread` that `frames` (what the runAgent answered) began
+    /// to its end, reopening it as a stream that ends must be, for at most `seconds`. Stops when
+    /// the run said RUN_FINISHED or RUN_ERROR, when there is no resume point, when a reopen is
+    /// refused, or after three reopens that brought no event.
+    pub fn run_to_end(&self, thread: &str, frames: &str, seconds: u64) -> Result<()> {
+        let deadline = Instant::now() + Duration::from_secs(seconds);
+        let mut frames = frames.to_string();
+        let mut quiet = 0;
+        while !jq(
+            &[
+                "-e",
+                r#"type == "array" and any(.[]; type == "object" and .kind == "event" and (.event.type | IN("RUN_FINISHED", "RUN_ERROR")))"#,
+            ],
+            &frames,
+        )?
+        .0
+        {
+            if Instant::now() >= deadline {
+                break;
+            }
+            let cursor = jqr(
+                r#"[.[]? | select(type == "object" and .id != null) | .id] | last // empty"#,
+                &frames,
+            )?;
+            if cursor.is_empty() {
+                break;
+            }
+            let reopened = self.frames(
+                "connectThread",
+                &[
+                    Arg::Text("threadId", thread),
+                    Arg::Text("mode", "run"),
+                    Arg::Json("lastEventId", &cursor),
+                ],
+                Some(seconds),
+            )?;
+            if !reopened.ok() {
+                break;
+            }
+            let events = event_count(&reopened.body)?;
+            // What the cut stream wrote after its last resume point is said again by the reopen.
+            let (ok, joined) = jq(
+                &[
+                    "-c",
+                    "-s",
+                    r#"(.[0] | . as $f | ([range(0; length) | select($f[.].id != null)] | last) as $k
+                        | if $k == null then [] else $f[0:($k + 1)] end) + .[1]"#,
+                ],
+                &format!("{frames}\n{}", reopened.body),
+            )?;
+            if ok {
+                frames = joined;
+            }
+            if events == 0 {
+                quiet += 1;
+                if quiet >= 3 {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            } else {
+                quiet = 0;
+            }
+        }
+        Ok(())
+    }
+
+    /// `rpc_http PROC ARGS`: the status alone.
+    pub fn status(&self, procedure: &str, args: &[Arg]) -> Result<String> {
+        Ok(self.post(procedure, args, self.timeout)?.0)
+    }
+
+    /// `export_json THREAD`: the export of a thread. A success is the document; a failure is what
+    /// the script would have read on stdout (the first item of the answer) with `error` saying why.
+    pub fn export(&self, thread: &str) -> Result<Reply> {
+        let (status, body, _) = self.post(
+            "exportThread",
+            &[Arg::Text("threadId", thread)],
+            self.timeout,
+        )?;
+        let (ok, first) = jq(
+            &[
+                "-c",
+                r#"if type == "array" then (.[0] // {}) else . end | del(.data)"#,
+            ],
+            &body,
+        )?;
+        let first = if ok && !first.is_empty() {
+            first
+        } else {
+            "{}".into()
+        };
+        let kind = jq(&["-r", r#".kind // "error""#], &first)?.1;
+        let mut code = status.clone();
+        if status.starts_with('2') && kind == "head" {
+            if let Some(bytes) = bytes_of(&body)? {
+                let size = jq(&["-r", ".size // empty"], &first)?.1;
+                if size.is_empty() || size == bytes.len().to_string() {
+                    return Ok(Reply {
+                        status: "200".into(),
+                        body: String::from_utf8_lossy(&bytes).into_owned(),
+                        error: String::new(),
+                    });
+                }
+            }
+            code = "broken".into();
+        } else if status.starts_with('2') && kind == "redirect" {
+            code = "302".into();
+        } else if status.starts_with('2') {
+            // A 200 whose first item is no head: the refusal before the file opened.
+            code = jq(
+                &[
+                    "-r",
+                    r#"{unauthenticated: 401, permission_denied: 403, forbidden: 403, not_found: 404, conflict: 409, aborted: 409,
+         failed_precondition: 412, resource_exhausted: 429, too_many_requests: 429, unavailable: 503, invalid_argument: 400,
+         bad_request: 400}[.code // ""] // 500"#,
+                ],
+                &first,
+            )?
+            .1;
+        }
+        Ok(Reply {
+            status,
+            error: format!(
+                "rpc: exportThread gave no file: {code} {}",
+                head(&first, 300)
+            ),
+            body: first,
+        })
+    }
+}
+
+/// How many events a reopened stream brought. A count that cannot be read is 0, as the script's
+/// `|| echo 0` had it: it counts towards the reopens that brought nothing.
+fn event_count(frames: &str) -> Result<u64> {
+    let (ok, count) = jq(
+        &["-r", r#"[.[] | select(.kind == "event")] | length"#],
+        frames,
+    )?;
+    Ok(if ok { count.parse().unwrap_or(0) } else { 0 })
+}
+
+/// The bytes of the `data` items of an answer that is a head and data only.
+fn bytes_of(body: &str) -> Result<Option<Vec<u8>>> {
+    let whole = jq(
+        &[
+            "-e",
+            r#"type == "array" and .[0].kind == "head" and all(.[]; type == "object" and (.kind | IN("head", "data")))"#,
+        ],
+        body,
+    )?;
+    if !whole.0 {
+        return Ok(None);
+    }
+    let (_, numbers) = jq(
+        &["-r", r#".[] | select(.kind == "data") | (.data // [])[]"#],
+        body,
+    )?;
+    let bytes: std::result::Result<Vec<u8>, _> = numbers.lines().map(str::parse).collect();
+    Ok(bytes.ok())
+}
+
+/// A call under way. Dropping it stops the curl it started.
+pub struct Pending {
+    child: Option<Child>,
+    dir: TempDir,
+    procedure: String,
+}
+
+impl Pending {
+    pub fn running(&mut self) -> Result<bool> {
+        match &mut self.child {
+            Some(child) => Ok(child.try_wait().context("wait for curl")?.is_none()),
+            None => Ok(false),
+        }
+    }
+
+    /// The status (`000` when nothing answered), the body as it came, and what curl said.
+    pub fn wait(mut self) -> Result<(String, String, String)> {
+        let child = self.child.take().context("the call was waited for")?;
+        let out = child
+            .wait_with_output()
+            .with_context(|| format!("wait for the curl of {}", self.procedure))?;
+        let mut status = String::from_utf8_lossy(&out.stdout).into_owned();
+        if status.is_empty() {
+            status = "000".into();
+        }
+        let answer = std::fs::read(self.dir.path().join("answer")).unwrap_or_default();
+        Ok((
+            status,
+            String::from_utf8_lossy(&answer).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.child {
+            // Already gone is fine.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// The events of an array of frames, one JSON per line (`rpc_events_of`).
+pub fn events_of(frames: &str) -> Result<String> {
+    Ok(jq(
+        &[
+            "-c",
+            r#".[]? | select(type == "object" and .kind == "event") | .event"#,
+        ],
+        frames,
+    )?
+    .1)
+}
+
+/// The message of the error in a body, empty when it has none (`rpc_error_message`).
+pub fn error_message(body: &str) -> Result<String> {
+    Ok(jq(
+        &[
+            "-r",
+            r#"(if type == "array" then (map(select(type == "object" and (has("kind") | not))) | first // {}) else . end)
+    | (.error // .) | .message // empty"#,
+        ],
+        body,
+    )?
+    .1)
+}
+
+/// The old Problem's `code` of an error body, empty when it has none (`rpc_error_code`):
+/// `details.code` of a 401 or a 403, the word that leads the message of any other.
+pub fn error_code(body: &str) -> Result<String> {
+    Ok(jq(
+        &[
+            "-r",
+            r#"(if type == "array" then (map(select(type == "object" and (has("kind") | not))) | first // {}) else . end)
+    | (.error // .) | (.details.code // ((.message // "") | capture("^(?<c>[a-z0-9_]+): ").c)) // empty"#,
+        ],
+        body,
+    )?
+    .1)
+}
+
+/// The detail of an error body: its message without the `<code>: ` that leads it
+/// (`rpc_error_detail`).
+pub fn error_detail(body: &str) -> Result<String> {
+    let strip = |line: &str| match line.split_once(": ") {
+        Some((code, rest))
+            if code
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') =>
+        {
+            rest.to_string()
+        }
+        _ => line.to_string(),
+    };
+    let message = error_message(body)?;
+    Ok(message.lines().map(strip).collect::<Vec<_>>().join("\n"))
+}
+
+/// `rpc_frames_code`: `200` when the stream opened, `refused` when the call was refused, and the
+/// HTTP status for anything else.
+pub fn frames_code(reply: &Reply) -> String {
+    let refused = reply.status == "200" || (reply.status.starts_with('4') && reply.status != "401");
+    if reply.ok() {
+        "200".into()
+    } else if refused {
+        "refused".into()
+    } else {
+        reply.status.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_count_that_cannot_be_read_is_no_event() -> Result<()> {
+        for unreadable in ["", "not json", "3"] {
+            assert_eq!(event_count(unreadable)?, 0, "{unreadable}");
+        }
+        assert_eq!(event_count(r#"[{"kind":"event"},{"kind":"cursor"}]"#)?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn the_arguments_are_one_object() -> Result<()> {
+        let args = args_of(&[Arg::Text("threadId", "a b"), Arg::Json("limit", "100")])?;
+        assert_eq!(args, r#"{"threadId":"a b","limit":100}"#);
+        Ok(())
+    }
+
+    #[test]
+    fn a_refused_stream_and_an_unreachable_stack_are_told_apart() {
+        let reply = |status: &str, error: &str| Reply {
+            status: status.into(),
+            body: String::new(),
+            error: error.into(),
+        };
+        assert_eq!(frames_code(&reply("200", "")), "200");
+        assert_eq!(frames_code(&reply("200", "item")), "refused");
+        assert_eq!(frames_code(&reply("404", "no")), "refused");
+        assert_eq!(frames_code(&reply("401", "no")), "401");
+        assert_eq!(frames_code(&reply("000", "no")), "000");
+    }
+
+    #[test]
+    fn the_header_of_the_variables_needs_no_issuer() -> Result<()> {
+        let proxy = Env::of(&[("AUTH_MODE", "proxy-header")]);
+        assert_eq!(auth_header(&proxy, "a@b")?, "X-Auth-Request-Email: a@b");
+        let given = Env::of(&[("AUTH_BEARER", "t")]);
+        assert_eq!(auth_header(&given, "a@b")?, "Authorization: Bearer t");
+        Ok(())
+    }
+}

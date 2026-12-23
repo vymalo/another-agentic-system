@@ -105,7 +105,7 @@
   tokenEnv: MOCK_AGENT_TOKEN
   # The same mock again, under a CI gate (ADR 0017, ADR 0018): it pushes a commit and says it is done, and
   # the job then waits for a CI report about that very commit, posted to /webhooks/ci (`cargo xtask dev ci-webhook`).
-  # A red report sends the agent back, a green one ends the job. `dev/ci-e2e.sh` drives it with the
+  # A red report sends the agent back, a green one ends the job. `cargo xtask dev e2e ci` drives it with the
   # keyword `red-once` (attempt 1 pushes commit 1111111, attempt 2 pushes 2222222). The check that
   # counts is `ci/build`, the name `cargo xtask dev ci-webhook` reports under by default.
   gate:
@@ -157,7 +157,7 @@
   cardUrl: http://mock-locale:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that answers in the language of the interface a message names (locale/v1, ADR 0085, dev/locale-e2e.sh): its card
+  # A WireMock agent that answers in the language of the interface a message names (locale/v1, ADR 0085, cargo xtask dev e2e locale): its card
   # lists the extension and says its own language is en-GB; it says in its answer which tag it was told, and answers in its own when a
   # message names none. Nothing of the tag is logged: the answer is the only trace of it.
 - id: mock-pick
@@ -166,14 +166,14 @@
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
   # A WireMock agent that answers with the model alias and the reasoning level a message names (model-pick/v1 and reasoning/v1,
-  # ADR 0086, dev/pick-e2e.sh): its card lists both extensions, so the composer draws its two chips, and it says in its answer
+  # ADR 0086, cargo xtask dev e2e pick): its card lists both extensions, so the composer draws its two chips, and it says in its answer
   # which alias and level it was told.
 - id: mock-tiered
   name: Mock tiered
   cardUrl: http://mock-tiered:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that works under the access tier a message names (access-tier/v1, ADR 0061, dev/tier-e2e.sh): its card lists all
+  # A WireMock agent that works under the access tier a message names (access-tier/v1, ADR 0061, cargo xtask dev e2e tier): its card lists all
   # four tiers and the default `auto`, so the composer draws the tier chip; it says in its answer which tier it was told and echoes it.
 - id: mock-team-planner
   name: Mock team planner

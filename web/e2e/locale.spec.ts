@@ -21,7 +21,7 @@ import {
  * of the next load and on the next message, and the picker's home is that menu, not a page.
  *
  * It proves what this page puts on the wire, not what an agent does with it: that is the
- * orchestrator's and adam's side (dev/locale-e2e.sh, dev/locale-real-e2e.sh), and the mock echoes
+ * orchestrator's and adam's side (cargo xtask dev e2e locale, cargo xtask dev e2e locale-real), and the mock echoes
  * nothing of the tag.
  */
 

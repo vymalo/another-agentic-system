@@ -26,7 +26,7 @@ not a local one.
 
 ## Chat and agents
 
-- `greeting-e2e.sh` — "hi" gets the coder's greeting
+- `cargo xtask dev e2e greeting` — "hi" gets the coder's greeting
 - `agents-e2e.sh` — three agents, each answers in its role, the researcher's search a step with its input and output
 - `questions-e2e.sh` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
 - `cards-e2e.sh` — the researcher answers with one surface of cards and a graph
@@ -43,8 +43,8 @@ not a local one.
 
 ## The access tier
 
-- `tier-e2e.sh` — the access tier, ADR 0061: `mock-tiered`, a WireMock agent of ours, `dev/wiremock/tiered/`, whose card lists `access-tier/v1` with the four tiers and the default `auto`; the capabilities document says them, a message that names a tier is logged with it, sent with the extension activated and the tier in its metadata, its echo is logged on `agent_status`, each message names its own tier and one that names none activates nothing; a word that is not a tier is 400 and a tier for `mock-coder`, whose card does not list it, is 422 with nothing written
-- `tier-real-e2e.sh` — the access tier on the real coder, `coder-share`: its capabilities list `plan`, `edits` and `auto` up to its `MAX_ACCESS_TIER` (unset: `auto`); the scripted model `[mock:tier]`, `dev/wiremock/coder-tier/` ours, makes the same `start_scratch` and `write_file` whatever the tier, and a message at `plan` has them withheld and refused by the coder, its result *needs the edits access tier* in the model's next request, while at `edits` nothing is refused; the echo is logged on `agent_status`; `bypass`, above the cap, is a 422 with no thread; unrun until CI has run it
+- `cargo xtask dev e2e tier` — the access tier, ADR 0061: `mock-tiered`, a WireMock agent of ours, `dev/wiremock/tiered/`, whose card lists `access-tier/v1` with the four tiers and the default `auto`; the capabilities document says them, a message that names a tier is logged with it, sent with the extension activated and the tier in its metadata, its echo is logged on `agent_status`, each message names its own tier and one that names none activates nothing; a word that is not a tier is 400 and a tier for `mock-coder`, whose card does not list it, is 422 with nothing written
+- `cargo xtask dev e2e tier-real` — the access tier on the real coder, `coder-share`: its capabilities list `plan`, `edits` and `auto` up to its `MAX_ACCESS_TIER` (unset: `auto`); the scripted model `[mock:tier]`, `dev/wiremock/coder-tier/` ours, makes the same `start_scratch` and `write_file` whatever the tier, and a message at `plan` has them withheld and refused by the coder, its result *needs the edits access tier* in the model's next request, while at `edits` nothing is refused; the echo is logged on `agent_status`; `bypass`, above the cap, is a 422 with no thread; unrun until CI has run it
 
 ## Child sessions
 
@@ -63,7 +63,7 @@ not a local one.
 
 ## Commands
 
-- `commands-e2e.sh` — commands/v1 on the real coder, ADR 0079: the capabilities document of `adam` lists the folder's `explain`, `fix-checks` and `review`, `chat` lists none, a message `/explain acme/app [mock:commands] <nonce>` (the stub `dev/wiremock/coder-commands`, ours, one plain answer) is logged as typed and reaches the coder's model expanded, the oldest journal request of `mock-openai` with the nonce, and `//explain` as the literal text; the A2A text the orchestrator sends is not asserted; unrun until CI has run it
+- `cargo xtask dev e2e commands` — commands/v1 on the real coder, ADR 0079: the capabilities document of `adam` lists the folder's `explain`, `fix-checks` and `review`, `chat` lists none, a message `/explain acme/app [mock:commands] <nonce>` (the stub `dev/wiremock/coder-commands`, ours, one plain answer) is logged as typed and reaches the coder's model expanded, the oldest journal request of `mock-openai` with the nonce, and `//explain` as the literal text; the A2A text the orchestrator sends is not asserted; unrun until CI has run it
 
 The threads, platform access, people's own MCP servers, the window tools, the coder and the runners are on
 [the second page of scenarios](scenarios-threads-and-tools.md).

@@ -2,6 +2,7 @@
 //! to `Cmd` and a line to `run`; a job with real code gets its own file under `dev/`.
 
 mod ci_webhook;
+mod e2e;
 mod export_thread;
 mod load;
 mod stack_isolation;
@@ -34,6 +35,11 @@ pub enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// One scenario of the local stack, against a running `app` profile (needs curl and jq)
+    E2e {
+        #[arg(value_enum)]
+        scenario: e2e::Scenario,
+    },
     /// Proves that two compose projects keep their own volumes (needs Docker with Compose v2)
     StackIsolation,
     /// Removes what stack-isolation made, once its standard input closes
@@ -48,6 +54,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::TryThread { words } => try_thread::run(&words),
         Cmd::ExportThread { args } => export_thread::run(&args),
         Cmd::CiWebhook { args } => ci_webhook::run(&args),
+        Cmd::E2e { scenario } => e2e::run(scenario),
         Cmd::StackIsolation => stack_isolation::run(),
         Cmd::StackIsolationCleanup { work, pid } => stack_isolation::cleanup(&work, pid),
         Cmd::Load => load::run(),
