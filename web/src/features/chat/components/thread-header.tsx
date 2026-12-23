@@ -1,5 +1,5 @@
 import { WifiOffIcon } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { type KeyboardEvent, type ReactNode, useState } from "react";
 import { Hint } from "@/components/hint";
 import { InlineStatus } from "@/components/inline-status";
 import { Input } from "@/components/ui/input";
@@ -99,6 +99,8 @@ export function ThreadHeader({
   const fork = useThreadFork();
   const sharer = useShareThread(thread, onRenamed);
   const cap = sharingOf(useMe().me);
+  // why a thread's notification level could not be saved; kept with its thread, so another one does not show it
+  const [notify, setNotify] = useState<{ threadId: string; problem: string } | null>(null);
   return (
     <>
       <header className="flex h-14 shrink-0 items-center gap-1 px-2 md:px-4">
@@ -168,6 +170,9 @@ export function ThreadHeader({
               {...(showDescription ? { describer, hasDescription: !!thread?.description } : {})}
               disabled={thread === null}
               {...(thread ? { threadId: thread.id } : {})}
+              onNotifySaved={(problem) =>
+                setNotify(problem && thread ? { threadId: thread.id, problem } : null)
+              }
               {...(fork.readOnly ? { readOnly: fork.readOnly } : {})}
               {...(menuOffersShare(cap, thread?.share) && !fork.childReason
                 ? { share: { sharer, cap } }
@@ -200,6 +205,13 @@ export function ThreadHeader({
         </div>
       ) : null}
       <ForkError />
+      {notify && notify.threadId === thread?.id ? (
+        <div className="mx-auto w-full max-w-3xl px-4 md:px-6">
+          <InlineStatus tone="error" role="alert">
+            Could not save the notification setting: {notify.problem}
+          </InlineStatus>
+        </div>
+      ) : null}
       {exporter.error ? (
         <div className="mx-auto w-full max-w-3xl px-4 md:px-6">
           <InlineStatus tone="error" role="alert">
