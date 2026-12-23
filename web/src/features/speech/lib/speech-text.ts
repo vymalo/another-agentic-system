@@ -153,15 +153,21 @@ export function speechText(markdown: string): string {
  */
 const SAID_LINE = /(?:^|[\r\n])(?:[ \t>#*_+-]|\d{1,9}[.)][ \t])*\p{L}/u;
 
-/** What can take such a line out of the reading: a definition, a link address over lines, a placeholder, a `[` entity. */
-const MAY_HIDE_A_LINE = /\]:|\]\([^)\r\n]*[\r\n]|\[Interface|&(?:#|lsqb|lbrack)/;
+/** What can take such a line out of the reading: a definition, a placeholder, a `[` entity, a link address over lines. */
+const MAY_HIDE_A_LINE = /\]:|\[Interface|&(?:#|lsqb|lbrack)/;
+
+/** A line that opens a link address and does not close it. Each line is searched from its end, so once per line. */
+const opensAddress = (line: string): boolean => line.lastIndexOf("](") > line.lastIndexOf(")");
+
+const mayHideALine = (markdown: string): boolean =>
+  MAY_HIDE_A_LINE.test(markdown) || markdown.split(/[\r\n]/).some(opensAddress);
 
 /**
  * Whether `speechText` of an answer says anything, which is what draws the button. It runs at every render of a turn,
  * so it answers from the source where it can, and parses only an answer the two rules above do not settle.
  */
 export function hasSpeech(markdown: string): boolean {
-  if (SAID_LINE.test(markdown) && !MAY_HIDE_A_LINE.test(markdown)) return true;
+  if (SAID_LINE.test(markdown) && !mayHideALine(markdown)) return true;
   return speechText(markdown) !== "";
 }
 
