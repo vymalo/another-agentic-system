@@ -14,9 +14,14 @@
 //! script matched, so a pattern means here what it meant there.
 
 mod baseline;
+mod browser_agent;
+mod browser_tokens;
+mod caddy;
 mod database;
 mod model_secret;
+mod redis_sessions;
 mod refusals;
+mod sharing;
 mod text;
 mod tool_servers;
 
@@ -42,6 +47,14 @@ pub enum Section {
     Refusals,
     /// One database cluster, the coders' roles and databases, and their goldens
     Database,
+    /// Sharing a thread (ADR 0040)
+    Sharing,
+    /// oauth2-proxy's sessions in Redis
+    RedisSessions,
+    /// Tokens in the browser (ADR 0054)
+    BrowserTokens,
+    /// The browser agent (ADR 0057)
+    BrowserAgent,
 }
 
 /// The values that put the search pod on.
@@ -74,6 +87,8 @@ pub struct Spec {
     pub namespace: &'static str,
     pub base: Base,
     pub args: Vec<String>,
+    /// A second render of the same arguments ([`again`]).
+    pub second: bool,
 }
 
 /// The base render with `args` added.
@@ -83,6 +98,16 @@ pub fn spec(args: &[&str]) -> Spec {
         namespace: "another-agentic-system",
         base: Base::Netcup,
         args: args.iter().map(|a| (*a).to_string()).collect(),
+        second: false,
+    }
+}
+
+/// The same render, run a second time. A check that two renders are the same byte for byte must not
+/// read one render twice: it would pass on a template that renders something new each time.
+pub fn again(spec: Spec) -> Spec {
+    Spec {
+        second: true,
+        ..spec
     }
 }
 
@@ -133,6 +158,8 @@ enum Step {
     Exit(String, Spec, bool),
     /// A check that reads how several renders ended; a failed one does not stop the job.
     Runs(String, Vec<Spec>, RunsCheck),
+    /// As [`Step::Says`], with the other line the script prints: it says how the render ended.
+    Saying(&'static str, &'static str, Spec),
     /// The render is refused, and what it says on stderr holds the fixed text.
     Says(&'static str, &'static str, Spec),
     /// A check that reads no render.
@@ -189,6 +216,11 @@ impl Plan {
         self.steps.push(Step::Says(pattern, desc, spec));
     }
 
+    /// The render fails, and with that reason (not another check's).
+    pub fn refused_saying(&mut self, words: &'static str, desc: &'static str, spec: Spec) {
+        self.steps.push(Step::Saying(words, desc, spec));
+    }
+
     /// The render is refused.
     pub fn refuses(&mut self, name: impl Into<String>, spec: Spec) {
         self.steps.push(Step::Exit(name.into(), spec, false));
@@ -211,9 +243,10 @@ impl Plan {
         let mut specs: Vec<Spec> = Vec::new();
         for step in &self.steps {
             let of_step = match step {
-                Step::Read(spec, _) | Step::Exit(_, spec, _) | Step::Says(_, _, spec) => {
-                    std::slice::from_ref(spec)
-                }
+                Step::Read(spec, _)
+                | Step::Exit(_, spec, _)
+                | Step::Says(_, _, spec)
+                | Step::Saying(_, _, spec) => std::slice::from_ref(spec),
                 Step::Runs(_, specs, _) => specs,
                 Step::Plain(..) => &[],
             };
@@ -260,6 +293,21 @@ impl Plan {
                     } else {
                         let why = format!("not refused, or not for the reason '{pattern}'");
                         sheet.check(&format!("refused: {desc} ({why})"), false);
+                    }
+                }
+                Step::Saying(words, desc, spec) => {
+                    let rendered = &renders[&spec];
+                    let why = rendered.err.trim_end_matches('\n');
+                    if rendered.ok {
+                        sheet.check(&format!("refused: {desc}"), false);
+                    } else if grep(&["-Fq"], words, why)?.0 {
+                        sheet.check(&format!("refused: {desc}"), true);
+                    } else {
+                        let last = why.lines().last().unwrap_or_default();
+                        sheet.check(
+                            &format!("refused: {desc}, but not for that reason: {last}"),
+                            false,
+                        );
                     }
                 }
                 Step::Plain(name, check) => {
@@ -384,6 +432,21 @@ pub fn awk(program: &str, input: &str) -> Result<(bool, String)> {
     filter(awk, program, input)
 }
 
+/// `awk -v <name>=<value>... <program>` over `input`.
+pub fn awk_with(vars: &[(&str, &str)], program: &str, input: &str) -> Result<(bool, String)> {
+    let mut awk = Command::new("awk");
+    for (name, value) in vars {
+        awk.arg("-v").arg(format!("{name}={value}"));
+    }
+    awk.arg(program);
+    filter(awk, program, input)
+}
+
+/// What `program` prints for `input` (`sort`).
+pub fn pipe(program: &str, input: &str) -> Result<String> {
+    Ok(filter(Command::new(program), program, input)?.1)
+}
+
 /// Runs a `grep` or an `awk`: status 0 is a match, 1 is none, and anything else is an error of the
 /// tool (a broken pattern, for one), never "no match": a `lacks` would pass on it.
 fn filter(mut command: Command, pattern: &str, input: &str) -> Result<(bool, String)> {
@@ -418,6 +481,10 @@ pub fn run(section: Section) -> Result<()> {
         Section::ToolServers => tool_servers::plan(&mut plan, &chart),
         Section::Refusals => refusals::plan(&mut plan, &chart),
         Section::Database => database::plan(&mut plan, &chart),
+        Section::Sharing => sharing::plan(&mut plan, &chart),
+        Section::RedisSessions => redis_sessions::plan(&mut plan, &chart),
+        Section::BrowserTokens => browser_tokens::plan(&mut plan, &chart),
+        Section::BrowserAgent => browser_agent::plan(&mut plan, &chart),
     }
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let sheet = plan.run(&|spec| chart.render(spec), jobs)?;
@@ -472,6 +539,29 @@ mod tests {
                 "FAIL again"
             ]
         );
+    }
+
+    #[test]
+    fn a_render_asked_for_again_is_run_again() {
+        let renders = AtomicUsize::new(0);
+        let mut plan = Plan::default();
+        plan.runs("same", vec![spec(&[]), again(spec(&[]))], |r| {
+            Ok(r[0].out == r[1].out)
+        });
+        let sheet = plan
+            .run(
+                &|_| {
+                    let n = renders.fetch_add(1, Ordering::Relaxed);
+                    Ok(Rendered {
+                        ok: true,
+                        out: n.to_string(),
+                        err: String::new(),
+                    })
+                },
+                1,
+            )
+            .unwrap();
+        assert_eq!(sheet.lines, ["FAIL same"]);
     }
 
     #[test]

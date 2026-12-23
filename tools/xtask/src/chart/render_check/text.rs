@@ -56,6 +56,13 @@ pub fn line_after(text: &str, anchor: &str, n: usize, pattern: &str) -> Result<b
     Ok(seen)
 }
 
+/// The lines of the render's Deployments from the one of `name` on: the shell's two `awk`s.
+pub fn workload(render: &str, name: &str) -> Result<String> {
+    let deployments = awk_out("/^kind: Deployment$/ { d = 1 } /^---$/ { d = 0 } d", render)?;
+    let program = format!("/^  name: {name}$/ {{ r = 1 }} r");
+    awk_out(&program, &deployments)
+}
+
 /// The YAML document(s) of one kind (and name, when not empty) of a render, as text.
 pub fn doc(render: &str, kind: &str, name: &str) -> String {
     let (kind, name) = (
