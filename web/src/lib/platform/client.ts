@@ -188,14 +188,15 @@ export async function platformPut<T>(
   return { data, etag: res.headers.get("ETag") };
 }
 
-/** `DELETE` the version that was read. */
+/** `DELETE` the version that was read. The status: 204 is gone, 202 is accepted and not done yet. */
 export async function platformDelete(
   path: `/v1/${string}`,
   etag: string,
   send: Send = authenticatedFetch,
-): Promise<void> {
-  await request(path, "application/cbor", send, {
+): Promise<number> {
+  const res = await request(path, "application/cbor", send, {
     method: "DELETE",
     headers: { "If-Match": etag },
   });
+  return res.status;
 }

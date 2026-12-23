@@ -1,4 +1,4 @@
-import type { AgentKind, AgentSummary } from "@/lib/platform/types";
+import type { AgentDetail, AgentKind, AgentSummary } from "@/lib/platform/types";
 
 /* The words of an agent that the list and the agent's page both say. */
 
@@ -26,4 +26,27 @@ export function moment(iso: string): string {
   return Number.isNaN(at.getTime())
     ? iso
     : `${at.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+type Form = Record<string, unknown>;
+
+const record = (v: unknown): Form | undefined =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Form) : undefined;
+
+/** The agent's form as the API gave it, every member of it: what a save sends back. None: YAML only. */
+export function formOf(agent: AgentDetail): Form | undefined {
+  if (!("form" in agent.representation)) return undefined;
+  return record(record(agent.representation.form)?.form);
+}
+
+/** Whether the form names a Secret key, at the places the API looks: a save then needs `platform:secrets.pick`. */
+export function namesAgentSecret(form: Form): boolean {
+  const kind = record(form.agent);
+  const env = Array.isArray(kind?.env) ? kind.env : [];
+  return [
+    record(kind?.github)?.privateKey,
+    record(kind?.references)?.secret,
+    ...env.map((entry) => record(entry)?.secret),
+    record(form.a2aCardSigning)?.key,
+  ].some((pick) => record(pick) !== undefined);
 }

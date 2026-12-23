@@ -163,7 +163,17 @@ export const platformDataProvider: DataProvider = {
     variables: TVariables;
     meta?: MetaQuery;
   }) => {
-    if (!sharedKind(resource) || typeof meta?.etag !== "string") return unsupported();
+    if (typeof meta?.etag !== "string") return unsupported();
+    if (resource === "agents") {
+      const { data, etag } = await platformPut(
+        agentPath(id),
+        variables,
+        { etag: meta.etag },
+        isAgent,
+      );
+      return { data: { ...data, id, etag } as unknown as TData };
+    }
+    if (!sharedKind(resource)) return unsupported();
     const { data, etag } = await platformPut(
       objectPath(resource, id),
       variables,
@@ -182,8 +192,10 @@ export const platformDataProvider: DataProvider = {
     variables?: TVariables;
     meta?: MetaQuery;
   }) => {
-    if (!sharedKind(resource) || typeof meta?.etag !== "string") return unsupported();
-    await platformDelete(objectPath(resource, id), meta.etag);
-    return { data: { id } as unknown as TData };
+    if (typeof meta?.etag !== "string") return unsupported();
+    if (resource !== "agents" && !sharedKind(resource)) return unsupported();
+    const status = await platformDelete(objectPath(resource, id), meta.etag);
+    // an agent the operator still releases is answered 202: asked, not done
+    return { data: { id, gone: status !== 202 } as unknown as TData };
   },
 };
