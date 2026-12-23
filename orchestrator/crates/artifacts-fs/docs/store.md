@@ -3,6 +3,7 @@
 **`impl ArtifactStore for FsArtifacts`:** `put`, `get`, `delete`, `copy`, `delete_prefix` as the port says; `list_older` for the orphan sweep ([ADR 0094](../../../../docs/architecture/09-architecture-decisions.md)). It has no `has_lifecycle_rule`: a directory has no bucket, so it answers `Unsupported` and `retention.files: bucket` never starts on it.
 
 - `list_older` reads the modification time of the meta file, because a copy is a hard link whose bytes keep their source's age.
+- `delete_prefix_older`, for the file age sweep, reads the same time.
 - A put of content the directory already holds writes nothing, so it keeps the first time.
 - The sweep leaves the objects of a thread whose job runs.
 
