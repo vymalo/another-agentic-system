@@ -11,6 +11,7 @@ import type {
   AgentEvent,
   AgentSummary,
   Condition,
+  Info,
   Me,
   OfferedSecret,
   RevisionSummary,
@@ -186,6 +187,37 @@ spec:
   configRef:
     name: ${name}
 `;
+
+/** `GET /v1/info`: a deployment's defaults for a new agent, a Secret by name only. */
+export const PLATFORM_INFO: Info = {
+  version: "0.1.0",
+  namespace: "another-agentic-system",
+  offerLabel: OFFER_LABEL,
+  defaults: {
+    a2a: { resources: null },
+    a2aBearer: { key: "AGENT_TOKEN", name: "agent-a2a" },
+    allowFrom: [],
+    allowedImageRegistries: ["ghcr.io"],
+    coder: {
+      allowedRepoHosts: ["github.com"],
+      gitAuthor: null,
+      githubApiUrl: null,
+      githubMcp: null,
+      resources: null,
+      workVolume: null,
+    },
+    folder: { resources: null },
+    maxAccessTier: "auto",
+    namespace: "another-agentic-system",
+    offerLabel: OFFER_LABEL,
+    runPodSizeClasses: [],
+    security: { fsGroup: 10001, runAsGroup: 10001, runAsUser: 10001 },
+    store: { cnpg: { instances: 1, storage: { size: "5Gi" } } },
+  },
+  runPodSizeClasses: [],
+  reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+  limits: { maxBodyBytes: 2097152 },
+};
 
 export const newPlatformState = (): PlatformState => ({
   me: { permissions: ["platform:agents.read"] },
@@ -490,7 +522,7 @@ export function handlePlatform(
   const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
   const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
   const picking = path === "/v1/secret-keys";
-  const fixed = path === "/v1/me" || path === "/v1/agents";
+  const fixed = path === "/v1/me" || path === "/v1/info" || path === "/v1/agents";
   if (!fixed && !picking && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
@@ -562,6 +594,7 @@ export function handlePlatform(
     }
     return void send(req, res, 200, object, { ETag: etagOf(state, `${kind}/${item}`) });
   }
+  if (path === "/v1/info") return void send(req, res, 200, PLATFORM_INFO);
   if (!one) return void send(req, res, 200, { agents: state.agents });
   const [, name = "", part] = one;
   const agent = state.agents.find((a) => a.name === name);

@@ -16,6 +16,7 @@
       "/v1/agents/{name}/yaml",
       "/v1/environments",
       "/v1/environments/{name}",
+      "/v1/info",
       "/v1/me",
       "/v1/models",
       "/v1/models/{name}",
@@ -72,6 +73,151 @@
         ],
         "tags": ["platform"],
         "x-permission": null
+      }
+    },
+    "/v1/info": {
+      "get": {
+        "description": "The deployment's namespace, offer label, defaults, size classes of run pods and the body limit.",
+        "operationId": "getInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "defaults": {
+                    "a2a": {
+                      "resources": null
+                    },
+                    "a2aBearer": {
+                      "key": "AGENT_TOKEN",
+                      "name": "agent-a2a"
+                    },
+                    "allowFrom": [],
+                    "allowedImageRegistries": ["ghcr.io"],
+                    "coder": {
+                      "allowedRepoHosts": ["github.com"],
+                      "gitAuthor": null,
+                      "githubApiUrl": null,
+                      "githubMcp": null,
+                      "resources": null,
+                      "workVolume": null
+                    },
+                    "folder": {
+                      "resources": null
+                    },
+                    "maxAccessTier": "auto",
+                    "namespace": "another-agentic-system",
+                    "offerLabel": "agents.vymalo.com/offer",
+                    "runPodSizeClasses": [],
+                    "security": {
+                      "fsGroup": 10001,
+                      "runAsGroup": 10001,
+                      "runAsUser": 10001
+                    },
+                    "store": {
+                      "cnpg": {
+                        "instances": 1,
+                        "storage": {
+                          "size": "5Gi"
+                        }
+                      }
+                    }
+                  },
+                  "limits": {
+                    "maxBodyBytes": 2097152
+                  },
+                  "namespace": "another-agentic-system",
+                  "offerLabel": "agents.vymalo.com/offer",
+                  "reasoningEfforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+                  "runPodSizeClasses": [],
+                  "version": "0.1.0"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "defaults": {
+                    "a2a": {
+                      "resources": null
+                    },
+                    "a2aBearer": {
+                      "key": "AGENT_TOKEN",
+                      "name": "agent-a2a"
+                    },
+                    "allowFrom": [],
+                    "allowedImageRegistries": ["ghcr.io"],
+                    "coder": {
+                      "allowedRepoHosts": ["github.com"],
+                      "gitAuthor": null,
+                      "githubApiUrl": null,
+                      "githubMcp": null,
+                      "resources": null,
+                      "workVolume": null
+                    },
+                    "folder": {
+                      "resources": null
+                    },
+                    "maxAccessTier": "auto",
+                    "namespace": "another-agentic-system",
+                    "offerLabel": "agents.vymalo.com/offer",
+                    "runPodSizeClasses": [],
+                    "security": {
+                      "fsGroup": 10001,
+                      "runAsGroup": 10001,
+                      "runAsUser": 10001
+                    },
+                    "store": {
+                      "cnpg": {
+                        "instances": 1,
+                        "storage": {
+                          "size": "5Gi"
+                        }
+                      }
+                    }
+                  },
+                  "limits": {
+                    "maxBodyBytes": 2097152
+                  },
+                  "namespace": "another-agentic-system",
+                  "offerLabel": "agents.vymalo.com/offer",
+                  "reasoningEfforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+                  "runPodSizeClasses": [],
+                  "version": "0.1.0"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            },
+            "description": "The capabilities."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "The capability document",
+        "tags": ["platform"],
+        "x-permission": "platform:agents.read"
       }
     },
     "/v1/agents": {
@@ -6211,6 +6357,236 @@
           }
         },
         "required": ["keywords"],
+        "type": "object"
+      },
+      "Info": {
+        "additionalProperties": false,
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/Defaults"
+          },
+          "limits": {
+            "additionalProperties": false,
+            "properties": {
+              "maxBodyBytes": {
+                "type": "integer"
+              }
+            },
+            "required": ["maxBodyBytes"],
+            "type": "object"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "offerLabel": {
+            "type": "string"
+          },
+          "reasoningEfforts": {
+            "description": "The reasoning levels a ModelEndpoint may declare (ADR 0063), lowest first.",
+            "items": {
+              "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "runPodSizeClasses": {
+            "description": "The size classes of run pods the operator has; empty: none, and a coder form that asks is refused.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "defaults",
+          "limits",
+          "namespace",
+          "offerLabel",
+          "reasoningEfforts",
+          "runPodSizeClasses",
+          "version"
+        ],
+        "type": "object"
+      },
+      "Defaults": {
+        "additionalProperties": false,
+        "properties": {
+          "a2a": {
+            "additionalProperties": false,
+            "properties": {
+              "resources": {
+                "description": "Kubernetes resource requirements of an image that serves A2A itself (K11b).",
+                "type": ["object", "null"]
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "a2aBearer": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["key", "name"],
+            "type": "object"
+          },
+          "allowFrom": {
+            "description": "Kubernetes NetworkPolicy peers, as in the CRD.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "allowedImageRegistries": {
+            "description": "The registries an agent's own image may come from (an image needs a tag or digest and one of these); null: none is configured, and a form that names an image is refused.",
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "coder": {
+            "additionalProperties": false,
+            "properties": {
+              "allowedRepoHosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "gitAuthor": {
+                "description": "name and email of the commits.",
+                "type": ["object", "null"]
+              },
+              "githubApiUrl": {
+                "type": ["string", "null"]
+              },
+              "githubMcp": {
+                "type": ["object", "null"]
+              },
+              "resources": {
+                "description": "Kubernetes resource requirements.",
+                "type": ["object", "null"]
+              },
+              "workVolume": {
+                "description": "A Kubernetes volume as the CRD says it.",
+                "type": ["object", "null"]
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "folder": {
+            "additionalProperties": false,
+            "properties": {
+              "extraEnv": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Literal variables every folder agent gets; never a secret.",
+                "type": "object"
+              },
+              "files": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Files added at the top of every folder agent's folder, each named `.…`; public material only.",
+                "type": "object"
+              },
+              "resources": {
+                "description": "Kubernetes resource requirements.",
+                "type": ["object", "null"]
+              },
+              "secretEnv": {
+                "description": "Variables every folder agent reads from a Secret key: the reference only.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "secretRef": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["key", "name"],
+                      "type": "object"
+                    }
+                  },
+                  "required": ["name", "secretRef"],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "maxAccessTier": {
+            "description": "The ceiling of the access tier a coder form may set.",
+            "enum": ["plan", "edits", "auto", "bypass"],
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "offerLabel": {
+            "type": "string"
+          },
+          "runPodSizeClasses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "security": {
+            "additionalProperties": false,
+            "properties": {
+              "fsGroup": {
+                "type": ["integer", "null"]
+              },
+              "runAsGroup": {
+                "type": ["integer", "null"]
+              },
+              "runAsUser": {
+                "type": ["integer", "null"]
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "store": {
+            "description": "Exactly one of `cnpg` (a CloudNativePG cluster per agent: instances, storage), `secretRef` (a Secret name pattern), `sharedPostgres` (a database of its own on the operator's one shared cluster, `{}`) and `cnpgRef` (a database on a CloudNativePG Cluster someone else made: `cluster`, and `database` with `secretRef`, each with `{name}`); their members are the operator's CRD members, not repeated here.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "a2a",
+          "a2aBearer",
+          "allowFrom",
+          "allowedImageRegistries",
+          "coder",
+          "folder",
+          "maxAccessTier",
+          "namespace",
+          "offerLabel",
+          "runPodSizeClasses",
+          "security",
+          "store"
+        ],
         "type": "object"
       }
     }

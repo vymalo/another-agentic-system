@@ -4,7 +4,7 @@ import { watchCsp } from "./csp";
 import { animationsDone, aPerson, BASE_URL, MOCK_URL } from "./helpers";
 
 /*
- * The Access page of the admin area (ADR 0045), against the mock's Platform API: by keyboard, a
+ * The Access and Deployment pages of the admin area (ADR 0045), against the mock's Platform API: by keyboard, a
  * change made meanwhile, and on a phone.
  */
 
@@ -70,7 +70,7 @@ test("a change made meanwhile is shown, and nothing is written over", async ({ p
   await expect(page.getByText("Saved.")).toBeVisible();
 });
 
-test("on a phone no page scrolls sideways", async ({ page }, info) => {
+test("on a phone neither page scrolls sideways", async ({ page }, info) => {
   const set = await editor(page, info);
   await set({
     agents: [
@@ -94,6 +94,7 @@ test("on a phone no page scrolls sideways", async ({ page }, info) => {
   for (const [path, shown] of [
     ["/admin/access", "Who may use it"],
     ["/admin/access?agent=a-very-long-agent-name-that-has-to-wrap", "Roles"],
+    ["/admin/deployment", "Version"],
   ] as const) {
     await page.goto(path);
     await expect(page.getByText(shown, { exact: true }).first()).toBeVisible();

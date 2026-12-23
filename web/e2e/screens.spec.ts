@@ -669,7 +669,7 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "admin-tool-server", { full: true });
     });
 
-    test("admin access", async ({ page }) => {
+    test("admin access and deployment", async ({ page }) => {
       const session = `screens-admin-access-${uuidv7()}`;
       await page
         .context()
@@ -686,6 +686,9 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/admin/access?agent=builder");
       await page.getByRole("textbox", { name: "Roles" }).fill("developers\nsupport");
       await shot(page, "admin-access-edit", { full: true });
+      await page.goto("/admin/deployment");
+      await expect(page.getByText("Version", { exact: true })).toBeVisible();
+      await shot(page, "admin-deployment", { full: true });
     });
 
     test("admin model edit", async ({ page }) => {

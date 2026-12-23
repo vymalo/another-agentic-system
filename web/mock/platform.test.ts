@@ -138,6 +138,18 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     },
   );
 
+  it("answers /v1/info as the document says, to who may read agents", async () => {
+    for (const accept of ["application/cbor", "application/json"]) {
+      const answer = await get("/v1/info", "ok", accept);
+      expect(answer.status).toBe(200);
+      check("/v1/info", 200, accept, answer.body);
+    }
+    await set("info-poor", { permissions: [] });
+    const refused = await get("/v1/info", "info-poor");
+    expect(refused.status).toBe(403);
+    check("/v1/info", 403, "application/cbor", refused.body);
+  });
+
   it("keeps the audience that was saved, and refuses one the API would", async () => {
     await set("access", { permissions: ["platform:agents.read", "platform:agents.write"] });
     const read = await get("/v1/agents/builder", "access");

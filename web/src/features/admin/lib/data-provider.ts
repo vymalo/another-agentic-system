@@ -11,6 +11,7 @@ import type {
   AgentEvents,
   AgentList,
   AgentSummary,
+  Info,
   RevisionList,
   SecretKeys,
   SharedObject,
@@ -54,6 +55,13 @@ const isSharedList =
     const rows = (v as Record<string, unknown> | null)?.[member];
     return Array.isArray(rows) && rows.every(isShared);
   };
+
+const isInfo = (v: unknown): v is Info =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as Info).version === "string" &&
+  typeof (v as Info).defaults === "object" &&
+  (v as Info).defaults !== null;
 
 const isSecretKeys = (v: unknown): v is SecretKeys =>
   typeof v === "object" && v !== null && Array.isArray((v as SecretKeys).keys);
@@ -122,6 +130,10 @@ export const platformDataProvider: DataProvider = {
       const { data, etag } = await platformGet(agentPath(id), isAgent);
       // the ETag is what a later save or delete names
       return { data: { ...data, id, etag } as unknown as TData };
+    }
+    if (resource === "info") {
+      const { data } = await platformGet("/v1/info", isInfo);
+      return { data: { ...data, id } as unknown as TData };
     }
     if (resource === "agent-yaml") {
       const { data } = await platformGetYaml(`${agentPath(id)}/yaml`);
