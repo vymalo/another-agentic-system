@@ -131,7 +131,6 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             private_provisioning: _,
             github_targets: _,
             kombi_models: _,
-            model_key_traces: _,
             // never absent
             card_timeout: _,
             stream_poll: _,
@@ -324,4 +323,88 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
         off.erase_account(&ana, key, key).await,
         Err(AppError::NotFound)
     ));
+}
+
+/// Own model keys follow the same rule: what a section that is off left behind goes with the account, as far as that
+/// can be done without the vault and the gateway.
+#[tokio::test]
+async fn an_account_erase_with_own_keys_off_removes_the_rows_that_name_no_key_and_keeps_the_rest() {
+    use orch_ports::{ModelKeyEvent, ModelKeyEventKind, ModelKeyStore};
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let url = db.pinned_url();
+    let app = setup(&config("control-plane", &url, "")).await.unwrap().app;
+    let store =
+        orch_store_postgres::PgModelKeys::from_pool(PgPool::new(url.parse().unwrap(), 2).unwrap());
+    let provider = orch_core::ProviderId::parse("openai").unwrap();
+    let person = |key: &str| Principal {
+        roles: [Role::new("user")].into(),
+        ..Principal::of(UserId::new(key))
+    };
+    let tables = [
+        "model_keys",
+        "model_key_events",
+        "model_key_people",
+        "model_key_locks",
+    ];
+    // one person's offer was refused; another holds a key; a third has nothing at all
+    let (refused, holder, none) = (
+        "refused@example.test",
+        "holder@example.test",
+        "none@example.test",
+    );
+    for (key, id) in [(refused, "a".repeat(32)), (holder, "b".repeat(32))] {
+        let owner = UserId::new(key);
+        store.vault_id(&owner, &id).await.unwrap();
+        store
+            .record(
+                &owner,
+                &ModelKeyEvent {
+                    provider: provider.clone(),
+                    kind: ModelKeyEventKind::Offered,
+                    at: orch_core::Timestamp::from_second(1_000).unwrap(),
+                },
+            )
+            .await
+            .unwrap();
+    }
+    store
+        .put(
+            &UserId::new(holder),
+            &orch_ports::ModelKeyRow {
+                provider: provider.clone(),
+                version: 1,
+                state: orch_core::ModelKeyState::Ready,
+                set_at: orch_core::Timestamp::from_second(1_000).unwrap(),
+                last_used_at: None,
+                models: vec![],
+                daily_cap_tokens: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    app.erase_account(&person(refused), refused, refused)
+        .await
+        .unwrap();
+    // the lease row of the erase itself is dropped just after it
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    for table in tables {
+        assert_eq!(rows(&url, table, "owner = $1", refused).await, 0, "{table}");
+    }
+    assert!(
+        app.erase_account(&person(holder), holder, holder)
+            .await
+            .is_err()
+    );
+    assert_eq!(rows(&url, "model_keys", "owner = $1", holder).await, 1);
+    assert_eq!(
+        rows(&url, "model_key_events", "owner = $1", holder).await,
+        1
+    );
+    // a person with no key at all is not stopped by the section being off
+    app.create_my_memory(&person(none), "a note").await.unwrap();
+    app.erase_account(&person(none), none, none).await.unwrap();
 }

@@ -112,7 +112,7 @@ pub use locale::THREAD_LOCALE_KEY;
 pub use mentions::{THREAD_MENTIONS_KEY, THREAD_TEAM_KEY, THREAD_TEMPORARY_KEY};
 pub use model_keys::{
     DEFAULT_OFFERS_PER_HOUR, KombiModels, ModelKeyRefusal, ModelKeyService, ModelKeySettings,
-    ModelKeyStateView, ModelKeyTraces, ModelKeyView,
+    ModelKeyStateView, ModelKeyView,
 };
 pub use orch_authz::{
     Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,

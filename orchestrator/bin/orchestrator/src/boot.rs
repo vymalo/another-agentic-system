@@ -631,6 +631,7 @@ fn app_config_of(
         orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
         orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
+        orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
     ));
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
@@ -714,10 +715,6 @@ fn app_config_of(
             orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
         ));
     }
-    // What an account erase reads when `ownKeys` was turned off while people still held keys.
-    app_config.model_key_traces = Some(orch_app::ModelKeyTraces::new(
-        orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
-    ));
     // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
     // process that serves routes.
     app_config.cloud_agents = crate::cloud_agents::build_for_role(

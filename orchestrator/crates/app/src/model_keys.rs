@@ -1541,49 +1541,44 @@ impl KombiModels {
     }
 }
 
-/// What a person's own model keys left in the store, read without the key service.
+/// What the store of own model keys says to an account erase while there is no key service (`ownKeys` off), part of
+/// [`EraseStores`](crate::EraseStores).
 #[derive(Clone)]
-pub struct ModelKeyTraces {
+pub(crate) struct ModelKeyTraces {
     inner: Arc<dyn TraceSource>,
 }
 
-impl fmt::Debug for ModelKeyTraces {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("ModelKeyTraces")
-    }
-}
-
 trait TraceSource: Send + Sync {
-    fn owes<'a>(&'a self, owner: &'a UserId) -> BoxFuture<'a, Result<bool, AppError>>;
+    fn erase_if_never_held<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> BoxFuture<'a, Result<Option<u64>, AppError>>;
 }
 
 struct StoreTraces<S>(S);
 
 impl<S: ModelKeyStore> TraceSource for StoreTraces<S> {
-    fn owes<'a>(&'a self, owner: &'a UserId) -> BoxFuture<'a, Result<bool, AppError>> {
-        Box::pin(async move {
-            if !self.0.list(owner).await.map_err(store_error)?.is_empty() {
-                return Ok(true);
-            }
-            // a `cleanup_failed` line is the debt itself: written before a change calls the vault, cleared when it is paid
-            Ok(!self.0.debts(owner).await.map_err(store_error)?.is_empty())
-        })
+    fn erase_if_never_held<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> BoxFuture<'a, Result<Option<u64>, AppError>> {
+        Box::pin(async move { self.0.erase_if_never_held(owner).await.map_err(store_error) })
     }
 }
 
 impl ModelKeyTraces {
     /// The reader over the store of model keys.
-    pub fn new<S: ModelKeyStore>(store: S) -> Self {
+    pub(crate) fn new<S: ModelKeyStore>(store: S) -> Self {
         ModelKeyTraces {
             inner: Arc::new(StoreTraces(store)),
         }
     }
 
-    /// Whether the person has a key, or a clean-up of a key's version still owed.
-    ///
-    /// # Errors
-    /// The store's failures.
-    pub async fn owes(&self, owner: &UserId) -> Result<bool, AppError> {
-        self.inner.owes(owner).await
+    /// [`ModelKeyStore::erase_if_never_held`].
+    pub(crate) async fn erase_if_never_held(
+        &self,
+        owner: &UserId,
+    ) -> Result<Option<u64>, AppError> {
+        self.inner.erase_if_never_held(owner).await
     }
 }

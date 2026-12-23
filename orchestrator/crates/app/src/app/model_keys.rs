@@ -112,20 +112,23 @@ impl<P: Ports> App<P> {
                 service.erase_person(user, entropy).await
             }
             None => {
-                // The deployment turned `ownKeys` off, or never had it. A person who has keys, or a clean-up owed on a
-                // version of one, cannot be erased here: nothing can reach the vault or the gateway, and the rows that
-                // name the keys must stay for the retry. A person with neither is erased as ever.
-                let Some(traces) = &self.cfg.model_key_traces else {
+                // The deployment turned `ownKeys` off, or never had it: nothing can reach the vault or the gateway. A
+                // person who holds nothing there is erased here. One who holds a key, a debt, or once held a key (the
+                // gateway keeps its token counts until it is told to forget) is not: the rows stay, so that the erase
+                // finishes once the section is on again.
+                let Some(stores) = &self.cfg.erase_stores else {
                     return Ok(0);
                 };
-                if traces.owes(user).await? {
-                    tracing::error!(
-                        "an account holds model keys or an unfinished clean-up of one, and ownKeys is off: the erase \
-                         stops and can be repeated once ownKeys is on again"
-                    );
-                    return Err(ModelKeyRefusal::Unavailable.into());
+                match stores.model_keys.erase_if_never_held(user).await? {
+                    Some(erased) => Ok(erased),
+                    None => {
+                        tracing::error!(
+                            "an account holds or once held model keys, and ownKeys is off: the erase stops and can be \
+                             repeated once ownKeys is on again"
+                        );
+                        Err(ModelKeyRefusal::Unavailable.into())
+                    }
                 }
-                Ok(0)
             }
         }
     }

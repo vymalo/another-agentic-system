@@ -333,6 +333,44 @@ pub async fn a_vault_id_is_made_once_and_is_the_owners_alone<S: ModelKeyStore>(s
     assert_eq!(other, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
 }
 
+/// With no key service: what holds nothing at the vault or the gateway goes (no lines at all, or offers alone), and
+/// what may hold something stays whole (a row, a debt, a line of a key that was set once). Another person's stays.
+pub async fn an_erase_with_no_key_service_takes_only_what_never_held_a_key<S: ModelKeyStore>(s: S) {
+    let openai = provider("openai");
+    let line = |kind| ModelKeyEvent {
+        provider: provider("openai"),
+        kind,
+        at: at(1),
+    };
+    // nothing at all
+    assert_eq!(s.erase_if_never_held(&person(1)).await.unwrap(), Some(0));
+    // offers alone
+    s.vault_id(&person(2), &"a".repeat(32)).await.unwrap();
+    s.record(&person(2), &line(ModelKeyEventKind::Offered))
+        .await
+        .unwrap();
+    assert!(s.erase_if_never_held(&person(2)).await.unwrap() > Some(0));
+    assert!(s.events(&person(2)).await.unwrap().is_empty());
+    // a row, with no trail
+    s.put(&person(3), &row("openai", 1, 1)).await.unwrap();
+    assert_eq!(s.erase_if_never_held(&person(3)).await.unwrap(), None);
+    assert!(s.get(&person(3), &openai).await.unwrap().is_some());
+    // a debt
+    s.owe_debt(&person(4), &openai, at(2)).await.unwrap();
+    assert_eq!(s.erase_if_never_held(&person(4)).await.unwrap(), None);
+    assert_eq!(s.debts(&person(4)).await.unwrap().len(), 1);
+    // a key that was set once and deleted cleanly
+    for kind in [
+        ModelKeyEventKind::Offered,
+        ModelKeyEventKind::Set,
+        ModelKeyEventKind::Deleted,
+    ] {
+        s.record(&person(5), &line(kind)).await.unwrap();
+    }
+    assert_eq!(s.erase_if_never_held(&person(5)).await.unwrap(), None);
+    assert_eq!(s.events(&person(5)).await.unwrap().len(), 3);
+}
+
 /// An erase forgets the vault id too: the next one is a new person's.
 pub async fn an_erase_forgets_the_vault_id<S: ModelKeyStore>(s: S) {
     s.vault_id(&person(1), "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")

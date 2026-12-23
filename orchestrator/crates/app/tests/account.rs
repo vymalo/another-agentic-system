@@ -907,7 +907,13 @@ mod model_keys {
                     policy: policy(),
                     account_erase: Some(settings()),
                     model_keys: section_on.then(|| service.clone()),
-                    model_key_traces: Some(orch_app::ModelKeyTraces::new(key_store.clone())),
+                    erase_stores: Some(orch_app::EraseStores::new(
+                        store.clone(),
+                        orch_ports::memory::MemorySignupInvites::new(),
+                        orch_ports::memory::MemoryProfileAssignments::new(),
+                        orch_ports::memory::MemoryPersonRoles::new(),
+                        key_store.clone(),
+                    )),
                     ..AppConfig::default()
                 },
             )
@@ -1072,5 +1078,76 @@ mod model_keys {
         let done = k.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
         assert_eq!(done.threads_erased, 1);
         assert!(!alive(&k.rig.store, id).await);
+    }
+
+    async fn record(k: &KeyRig, kind: orch_ports::ModelKeyEventKind) {
+        k.key_store
+            .record(
+                &UserId::new(ANA),
+                &orch_ports::ModelKeyEvent {
+                    provider: ProviderId::parse("openai").unwrap(),
+                    kind,
+                    at: at(NOW),
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    /// A person whose only offer was refused never held a key: with `ownKeys` off their account is erased and nothing
+    /// that names them is left in the key tables.
+    #[tokio::test]
+    async fn with_ownkeys_off_the_lines_of_a_person_who_never_held_a_key_go_with_the_account() {
+        let off = key_rig_with(false);
+        record(&off, orch_ports::ModelKeyEventKind::Offered).await;
+        thread(
+            &off.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        off.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+        assert!(
+            off.key_store
+                .events(&UserId::new(ANA))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// A person who held a key and deleted it cleanly has nothing in the vault or in a row, and the gateway still keeps
+    /// the token counts of their key, which only a `forget` of everything removes. With `ownKeys` off nothing can ask
+    /// for that, so the erase stops, and finishes once the section is on again.
+    #[tokio::test]
+    async fn with_ownkeys_off_an_account_that_once_held_a_key_waits_for_the_section_to_come_back() {
+        let off = key_rig_with(false);
+        for kind in [
+            orch_ports::ModelKeyEventKind::Offered,
+            orch_ports::ModelKeyEventKind::Set,
+            orch_ports::ModelKeyEventKind::Deleted,
+        ] {
+            record(&off, kind).await;
+        }
+        let id = thread(
+            &off.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        let err = off
+            .rig
+            .app
+            .erase_account(&ana(), ANA, ANA)
+            .await
+            .unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Transient);
+        assert!(alive(&off.rig.store, id).await);
+        assert_eq!(
+            off.key_store.events(&UserId::new(ANA)).await.unwrap().len(),
+            3
+        );
     }
 }

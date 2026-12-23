@@ -1847,7 +1847,7 @@ macro_rules! model_key_store_conformance {
             the_trail_is_the_owners_and_oldest_first
             an_erase_removes_the_owners_rows_and_trail_alone
             a_vault_id_is_made_once_and_is_the_owners_alone
-            an_erase_forgets_the_vault_id the_lock_is_one_at_a_time_per_person
+            an_erase_forgets_the_vault_id an_erase_with_no_key_service_takes_only_what_never_held_a_key the_lock_is_one_at_a_time_per_person
             a_debt_has_an_id_and_only_the_ids_named_are_cleared);
     };
     (@cases $make:path; $($case:ident)*) => {

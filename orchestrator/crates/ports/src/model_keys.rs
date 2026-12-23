@@ -435,6 +435,36 @@ pub trait ModelKeyStore: Send + Sync + 'static {
     /// The store's failures.
     fn erase(&self, owner: &UserId)
     -> impl Future<Output = Result<u64, ModelKeyStoreError>> + Send;
+
+    /// The account erase of a deployment that has no key service now (`ownKeys` is off or was never on), so nothing
+    /// can reach the vault or the gateway. A person who holds nothing there is erased here: no row, no debt, and a
+    /// trail of offers alone (an offer the provider refused never held a key). `Some` with the count of what was
+    /// removed, as [`erase`](Self::erase). `None` when something may still be held: a row, a debt, or a line that
+    /// shows a key was once set, whose token counts the gateway keeps until it is told to forget everything. Nothing
+    /// is removed then, so that turning the section on again can finish the erase. Under the person's lock, so that a
+    /// replica that still has the section on does not set a key in between.
+    ///
+    /// # Errors
+    /// The store's failures, and [`ModelKeyStoreError::Busy`] when the person's lock is not free in a few seconds.
+    fn erase_if_never_held(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<Option<u64>, ModelKeyStoreError>> + Send {
+        async move {
+            let _lock = self.lock(owner, std::time::Duration::from_secs(5)).await?;
+            let held = !self.list(owner).await?.is_empty()
+                || !self.debts(owner).await?.is_empty()
+                || self
+                    .events(owner)
+                    .await?
+                    .iter()
+                    .any(|e| e.kind != ModelKeyEventKind::Offered);
+            if held {
+                return Ok(None);
+            }
+            self.erase(owner).await.map(Some)
+        }
+    }
 }
 
 /// Why the vault did not do what was asked. It holds no key, no path and no token.
