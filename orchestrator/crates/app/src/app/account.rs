@@ -15,6 +15,10 @@
 //! | 5 | the person's files of the account, prompts and their shares, memory notes and grants, team presets, devices and settings | rows keyed by the person |
 //! | 6 | the counts of the usage ledger: owner replaced by a pseudonym, `keep_until` set | the only thing kept (decision 4) |
 //!
+//! Memory notes and grants, sign-up invitations, limit profiles and seen roles go whether or not their section
+//! is on now ([`EraseStores`]). Kill-switch blocks go only with the switch on. They stay with it off, as does
+//! what needs a service that is not configured: see `account-erase.md`.
+//!
 //! **A failure before step 4 touches no content.** A provider, a broker or an agent that cannot be reached
 //! stops the erase with a 503 before any thread is deleted; what was revoked stays revoked (a credential
 //! that is revoked is of no use to anybody), and the call is made again. A failure from step 4 on leaves a
@@ -32,19 +36,25 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hmac::{Hmac, Mac};
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
-    Clock, LinkProvider, NotificationStore, Ports, ScheduleStore, ScheduleStoreError, StoreError,
+    Clock, LinkProvider, MemoryNoteStore, NotificationStore, PersonRoles, Ports,
+    ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
     ThreadListing, ThreadStore, Topic, UsageLedger,
 };
 use orch_user_tools::OwnServers;
 use sha2::Sha256;
 
 use super::App;
+use super::limits::ProfileStore;
+use super::memory::PersonMemoryStore;
+use super::person_roles::PersonRolesStore;
+use super::signup::SignupStore;
 use crate::{AppError, Permission, Requester};
 
 /// The most days `account.erase.keepDays` may be (the configuration refuses more): a hundred years.
@@ -60,6 +70,46 @@ pub struct AccountEraseSettings {
     keep_days: u32,
     identity_note: String,
     key: Vec<u8>,
+}
+
+/// The stores an account erase clears beside the thread store, whether or not the feature that writes them is
+/// on now (ADR 0098): a section an operator turned off leaves its rows, and they still name the person. Only
+/// the erase reads these. A feature that keeps rows naming a person takes a place here: [`EraseStores::new`]
+/// takes them all, so the composition root cannot leave one out.
+///
+/// An application with no `EraseStores` ([`AppConfig::erase_stores`](crate::AppConfig)) erases from the stores
+/// of the features that are on.
+#[derive(Clone)]
+pub struct EraseStores {
+    pub(super) memory: Arc<dyn PersonMemoryStore>,
+    pub(super) signup: Arc<dyn SignupStore>,
+    pub(super) profiles: Arc<dyn ProfileStore>,
+    pub(super) person_roles: Arc<dyn PersonRolesStore>,
+}
+
+impl EraseStores {
+    /// The stores of memory notes and grants, sign-up invitations, limit profiles and seen roles. API keys
+    /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
+    /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
+    pub fn new(
+        memory: impl MemoryNoteStore,
+        signup: impl SignupInvites,
+        profiles: impl ProfileAssignments,
+        person_roles: impl PersonRoles,
+    ) -> Self {
+        EraseStores {
+            memory: Arc::new(memory),
+            signup: Arc::new(signup),
+            profiles: Arc::new(profiles),
+            person_roles: Arc::new(person_roles),
+        }
+    }
+}
+
+impl fmt::Debug for EraseStores {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("EraseStores")
+    }
 }
 
 /// Why [`AccountEraseSettings::new`] refused its arguments. None holds the key.

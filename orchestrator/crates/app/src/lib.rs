@@ -53,8 +53,8 @@ pub use app::{
     ARTIFACT_LIST_WINDOW, ThreadArtifact, ThreadArtifactVersion, ThreadArtifacts, fold_artifacts,
 };
 pub use app::{
-    AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, MAX_KEEP_DAYS,
-    MIN_PSEUDONYM_KEY_BYTES,
+    AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,
+    MAX_KEEP_DAYS, MIN_PSEUDONYM_KEY_BYTES,
 };
 pub use app::{
     AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,

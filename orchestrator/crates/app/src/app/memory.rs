@@ -429,14 +429,11 @@ impl<P: Ports> App<P> {
 
     /// Erases every note and every grant of `owner`, for the erasure of an account. How many rows.
     pub(super) async fn erase_memory_of(&self, owner: &UserId) -> Result<u64, AppError> {
-        let Some(settings) = self.cfg.memory.as_ref() else {
+        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.memory);
+        let Some(store) = kept.or_else(|| self.cfg.memory.as_ref().map(|s| &s.store)) else {
             return Ok(0);
         };
-        let erased = settings
-            .store
-            .delete_all_for(owner)
-            .await
-            .map_err(store_error)?;
+        let erased = store.delete_all_for(owner).await.map_err(store_error)?;
         Ok(erased.notes + erased.grants)
     }
 }
