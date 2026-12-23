@@ -209,7 +209,7 @@ account:
     identityNote: Delete your account at the identity provider of this stack, if it has one.
     pseudonymKeyEnv: ACCOUNT_PSEUDONYM_KEY
 
-# The MCP server: Claude Code, opencode or dev/mcp-e2e.sh reach it through the `edge`, which does not put it behind oauth2-proxy: the
+# The MCP server: Claude Code, opencode or cargo xtask dev e2e mcp reach it through the `edge`, which does not put it behind oauth2-proxy: the
 # server authenticates a static bearer token itself. The token is named by mcp-tokens.yaml and belongs to dev@example.com with the
 # role `user` (one of `auth.roles` below), so the jobs it starts are in that user's chat. `Host` values are the edge's own address
 # (127.0.0.1 or localhost, any port).
@@ -266,7 +266,7 @@ auth:
   # above, the client the mock issuer's public client `dev-web` (dev/mock-oidc, `WEB_CLIENT_ID`), whose access tokens carry `dev-chat` in
   # `aud` like the confidential client's, so `audiences` above holds. A request with `Authorization: DPoP <token>` and a `DPoP` proof is
   # verified here: `htu` is one of `publicOrigins` plus the request's path (the address the CALLER signs, whatever it connects to):
-  #   http://edge:8080                    dev/browser-auth-e2e.sh, which runs inside the compose network
+  #   http://edge:8080                    cargo xtask dev e2e browser-auth, which runs inside the compose network
   #   http://127.0.0.1:8080, localhost    a browser on the host, the edge on its default port
   #   http://127.0.0.1:8081, localhost    a browser on the host with EDGE_PORT=8081 (dev/README.md, "Tokens in the browser")
   dpop:

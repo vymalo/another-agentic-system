@@ -64,11 +64,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result};
 
 use super::docker::Docker;
-use super::questions::{or_none, why};
 use super::rpc::{Arg, Rpc, frames_code};
 use super::scene::{
     curl, events, give_up, holds, made, mock, outcome, person, show, stop, verdict,
 };
+use super::talk::{or_none, said_live, why};
 use super::{
     Env, Sheet, Stop, head, jq, jq_or, jqr, require_tools, reset_journal, uuid, wait_stopped,
 };
@@ -88,15 +88,6 @@ const ANY_CREATION: &str = "/orgs/.*/repos";
 const ANY_PULL: &str = "/repos/.*/pulls";
 const MINTS: &str = "/app/installations/67890/access_tokens";
 
-/// The words the coder spoke in a run. A live delta continues from its offset (UTF-16 code units; the
-/// mock's words are ASCII, so jq's string positions), any other delta is appended.
-const SAID: &str = r#"reduce .[] as $f ({order: [], text: {}};
-      if $f.type == "TEXT_MESSAGE_START" and $f.role == "assistant" then
-        (if (.text | has($f.messageId)) then . else (.order += [$f.messageId] | .text[$f.messageId] = "") end)
-      elif $f.type == "TEXT_MESSAGE_CONTENT" and (.text | has($f.messageId)) then
-        .text[$f.messageId] |= ((if $f.metadata["vymalo.live"].offset != null then .[0:$f.metadata["vymalo.live"].offset] else . end) + $f.delta)
-      else . end)
-    | [.order[] as $id | .text[$id]] | join(" ")"#;
 /// An App given its owners (GITHUB_APP_OWNERS) first finds the owner's installation with its JWT.
 const LOOKUP: &str =
     r#".url | split("?")[0] | test("^/(orgs/[^/]+|repos/[^/]+/[^/]+)/installation$")"#;
@@ -349,7 +340,7 @@ impl Scene<'_> {
         let every = Duration::from_secs(2);
         let run = Run {
             outcome: outcome(&frames)?,
-            said: jqr(SAID, &events(&frames)?)?,
+            said: said_live(&events(&frames)?)?,
             state: wait_stopped(&self.rpc, &self.thread, every, deadline)?,
             events: self.rpc.log_of(&self.thread)?,
             frames,
@@ -1322,17 +1313,6 @@ mod tests {
         }
         let mut sheet = Sheet::new();
         assert_eq!(scenario(&[("CATALOG_FILE", "/nowhere")], &mut sheet)?, 1);
-        Ok(())
-    }
-
-    #[test]
-    fn a_live_delta_replaces_from_its_offset() -> Result<()> {
-        let events = r#"[
-            {"type":"TEXT_MESSAGE_START","role":"assistant","messageId":"m"},
-            {"type":"TEXT_MESSAGE_CONTENT","messageId":"m","delta":"where shold"},
-            {"type":"TEXT_MESSAGE_CONTENT","messageId":"m","delta":"should it go","metadata":{"vymalo.live":{"offset":6}}},
-            {"type":"TEXT_MESSAGE_CONTENT","messageId":"other","delta":"no"}]"#;
-        assert_eq!(jqr(SAID, events)?, "where should it go");
         Ok(())
     }
 

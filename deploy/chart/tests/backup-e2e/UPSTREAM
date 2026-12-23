@@ -1,4 +1,4 @@
-# Where the pins of deploy/chart/tests/backup-e2e/ come from, and what each was verified against. `backup-e2e.sh` reads the `key=value` lines
+# Where the pins of deploy/chart/tests/backup-e2e/ come from, and what each was verified against. `cargo xtask cluster backup-e2e` reads the `key=value` lines
 # (the comments are for people), downloads each chart from its URL and refuses one whose SHA-256 is not the pinned one. The workflow
 # (.github/workflows/backup-e2e.yml) reads `kind_node_image` from here and pins the three tools it installs (kind, kubectl, helm) with their
 # checksums in its own `env`, as kagent-e2e.yml does (dev/kagent/UPSTREAM). Move a pin and its comment together.
@@ -23,9 +23,9 @@
 #     installs its CRDs with `crds.enabled=true` (off by default) and runs a post-install check of the webhook (`startupapicheck`), which `helm --wait` waits for.
 #     That cert-manager 1.21 is tested on Kubernetes 1.35 is *unverified* (its supported-releases page was not found where it was looked for).
 #   * RustFS: the image of compose.yaml's service `rustfs` (rustfs/rustfs:1.0.1-preview.17, the index digest below; Docker Hub answers it for the tag and the
-#     digest), as the chart's own RustFS (templates/rustfs.yaml) and the S3 artifact store's tests run it. backup-e2e.sh refuses a pin that is not compose.yaml's.
+#     digest), as the chart's own RustFS (templates/rustfs.yaml) and the S3 artifact store's tests run it. cargo xtask cluster backup-e2e refuses a pin that is not compose.yaml's.
 #     Run on 2026-10-17 from its image's layers as a process (uid 10001, `RUSTFS_VOLUMES=/data`): `/health/ready` answers 200; a bucket is made with the image's
-#     own curl (8.22.0, SigV4, path style), a second PUT of it answers 200, and ListObjectsV2 with `prefix` and `delimiter` answers the XML backup-e2e.sh reads.
+#     own curl (8.22.0, SigV4, path style), a second PUT of it answers 200, and ListObjectsV2 with `prefix` and `delimiter` answers the XML cargo xtask cluster backup-e2e reads.
 #   * kind v0.33.0, kubectl v1.37.3 and helm v4.3.2: the release assets' checksums, recomputed on 2026-11-27 (kind's .sha256sum, dl.k8s.io's .sha256,
 #     get.helm.sh's .sha256sum), when the owner's floor moved to Kubernetes 1.37 and Helm 4 (ADR 0105). kind and kubectl are the versions
 #     dev/kagent/UPSTREAM pins; helm is the version of deploy.yml, the one the chart is checked with.
@@ -33,14 +33,14 @@
 #   * the facts the assertions rest on are from the operator's and the plugin's sources at the tags above (module zips from proxy.golang.org):
 #       - `ContinuousArchiving` is set on the Cluster by the instance manager's `wal-archive` command after each archive, plugin or not (cloudnative-pg
 #         internal/cmd/manager/walarchive/cmd.go, pkg/management/postgres/webserver/local.go): the plugin sets no condition of its own, and the condition is True
-#         only after a WAL segment was archived, which is why the script switches the segment after it seeds;
+#         only after a WAL segment was archived, which is why the scenario switches the segment after it seeds;
 #       - a Backup made by a ScheduledBackup carries the label `cnpg.io/scheduled-backup=<its name>` (internal/controller/scheduledbackup_controller.go), its
 #         phases are pending, started, running, finalizing, completed, failed and walArchivingFailing (api/v1/backup_types.go), and a plugin backup sets the
 #         Cluster condition `LastBackupSucceeded` (pkg/management/postgres/webserver/plugin_backup.go);
 #       - after each base backup the plugin writes `status.serverRecoveryWindow.<server>.{firstRecoverabilityPoint,lastSuccessfulBackupTime}` of the ObjectStore
 #         (plugin internal/cnpgi/instance/backup.go, recovery_window.go).
 #     That the objects barman-cloud writes are `<prefix>/<server>/base/<backup id>/backup.info` and `<prefix>/<server>/wals/<16 hex>/<segment>[.gz]` is from
-#     barman's documentation and memory, not from a file read here (barman-cloud is Python, in the image): the script prints what it finds when it does not.
+#     barman's documentation and memory, not from a file read here (barman-cloud is Python, in the image): the scenario prints what it finds when it does not.
 #
 # Release assets and charts (URL, then SHA-256 of the file; the Helm repositories' index.yaml carries the same digests for the two CloudNativePG charts and the
 # cert-manager one):

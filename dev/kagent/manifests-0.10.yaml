@@ -6,7 +6,7 @@
 # The ConfigMap `mock-model-mappings` is made by `kagent-up 0.10` from dev/kagent/wiremock/mappings/ (WireMock mappings, the repo's own format).
 ---
 # The scripted model, the same WireMock and mappings as manifests.yaml (made into the ConfigMap `mock-model-mappings` by `kagent-up 0.10` from
-# dev/kagent/wiremock/mappings). A Service with a DNS name. The NodePort is for the host (kind-config-0.10.yaml): the script reads the request journal there.
+# dev/kagent/wiremock/mappings). A Service with a DNS name. The NodePort is for the host (kind-config-0.10.yaml): the scenario reads the request journal there.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

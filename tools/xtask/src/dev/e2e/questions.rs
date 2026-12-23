@@ -18,7 +18,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 
 use super::rpc::{Arg, Reply, Rpc, auth_header, error_code, events_of, frames_code};
-use super::{Env, Sheet, empty_journal, fetch, finished, head, jq, of, taken, uuid, wait_stopped};
+use super::talk::{answered, or_none, outcome, said_live, why};
+use super::{Env, Sheet, empty_journal, finished, head, jq, of, taken, uuid, wait_stopped};
 
 const QUESTIONS: &str = "https://agents.vymalo.com/a2a/extensions/questions/v1";
 
@@ -48,16 +49,6 @@ struct Run {
     frames: String,
 }
 
-/// The words of each assistant message as a client keeps them, the messages joined with a space: a
-/// live delta continues from its `vymalo.live` offset.
-const SAID: &str = r#"reduce .[] as $f ({order: [], text: {}};
-      if $f.type == "TEXT_MESSAGE_START" and $f.role == "assistant" then
-        (if (.text | has($f.messageId)) then . else (.order += [$f.messageId] | .text[$f.messageId] = "") end)
-      elif $f.type == "TEXT_MESSAGE_CONTENT" and (.text | has($f.messageId)) then
-        .text[$f.messageId] |= ((if $f.metadata["vymalo.live"].offset != null then .[0:$f.metadata["vymalo.live"].offset] else . end) + $f.delta)
-      else . end)
-    | [.order[] as $id | .text[$id]] | join(" ")"#;
-
 impl Stack {
     fn post(&self, input: &str) -> Result<(String, Reply)> {
         let reply = self.rpc.frames(
@@ -84,15 +75,8 @@ impl Stack {
             .rpc
             .run_to_end(&self.thread, &reply.body, self.timeout)?;
         let events = events_of(&frames)?;
-        let outcome = of(
-            &events,
-            &[
-                "-rs",
-                r#"[.[] | select(.type == "RUN_FINISHED" or .type == "RUN_ERROR")] | last
-    | if . == null then "" elif .type == "RUN_ERROR" then "error: \(.code // "")" else (.outcome.type // "success") end"#,
-            ],
-        )?;
-        let said = of(&events, &["-rs", SAID])?;
+        let outcome = outcome(&events)?;
+        let said = said_live(&events)?;
         let state = wait_stopped(&self.rpc, &self.thread, Duration::from_secs(2), deadline)?;
         let events = self.rpc.log_of(&self.thread)?;
         let shown = if said.is_empty() { "<nothing>" } else { &said };
@@ -167,15 +151,7 @@ impl Stack {
 
     /// The requests the coder's model mock got for mock-coder, oldest first.
     fn requests(&self) -> Result<String> {
-        let journal = fetch(&format!("{}/__admin/requests", self.openai))?;
-        let (ok, requests) = jq(
-            &[
-                "-c",
-                r#"[.requests | reverse | .[] | {status: .response.status, body: (.request.body | fromjson? // {})} | select(.body.model == "mock-coder")]"#,
-            ],
-            &journal,
-        )?;
-        Ok(if ok { requests } else { "[]".into() })
+        answered(&self.openai, "mock-coder")
     }
 
     fn card(&self, sheet: &mut Sheet) -> Result<()> {
@@ -216,26 +192,6 @@ impl Stack {
         );
         Ok(())
     }
-}
-
-/// What the thread said about a failure, to help whoever reads the log.
-pub(super) fn why(sheet: &mut Sheet, events: &str) -> Result<()> {
-    let lines = of(
-        events,
-        &[
-            "-r",
-            r#".[] | select(.type == "RUN_ERROR" or (.type == "ACTIVITY_SNAPSHOT" and (.activityType == "vymalo.status" or .activityType == "vymalo.error")))
-         | "     \(.type) \(.activityType // "") \(.content.status // "") \(.content.message // .content.detail // .message // "")""#,
-        ],
-    )?;
-    for line in lines.lines().take(20) {
-        sheet.say(line);
-    }
-    Ok(())
-}
-
-pub(super) fn or_none<'a>(text: &'a str, none: &'a str) -> &'a str {
-    if text.is_empty() { none } else { text }
 }
 
 fn body(env: &Env, sheet: &mut Sheet) -> Result<()> {

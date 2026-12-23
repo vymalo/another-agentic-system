@@ -247,12 +247,17 @@ fn verdict(passed: bool) -> Result<()> {
 /// A process of xtask's own that cleans up when this one ends, however it ends: it runs `dev <args>`,
 /// which waits for its standard input to close, and it has a process group of its own, so that the
 /// Ctrl-C or the kill that ends this one does not reach it.
-pub(super) struct Cleaner(Child);
+pub(crate) struct Cleaner(Child);
 
 impl Cleaner {
-    pub(super) fn start(args: &[&OsStr]) -> Result<Self> {
+    pub(crate) fn start(args: &[&OsStr]) -> Result<Self> {
+        Self::start_in("dev", args)
+    }
+
+    /// The same for a job of another group: it runs `<group> <args>`.
+    pub(crate) fn start_in(group: &str, args: &[&OsStr]) -> Result<Self> {
         let child = Command::new(std::env::current_exe().context("find xtask")?)
-            .arg("dev")
+            .arg(group)
             .args(args)
             .current_dir(root())
             .stdin(Stdio::piped())

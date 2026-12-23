@@ -290,6 +290,30 @@ impl Cmd {
         ))
     }
 
+    /// [`Cmd::capture`], with `input` on its standard input.
+    pub fn feed(&self, input: &[u8]) -> Result<(i32, String, String)> {
+        use std::io::Write;
+        let mut child = self
+            .command()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .with_context(|| format!("start {}", self.prog))?;
+        let mut stdin = child.stdin.take().context("no standard input")?;
+        let out = std::thread::scope(|scope| {
+            // It may stop reading before the end: its exit code says whether that is an error.
+            scope.spawn(move || stdin.write_all(input));
+            child.wait_with_output()
+        })
+        .with_context(|| format!("wait for {}", self.prog))?;
+        Ok((
+            out.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+
     /// Runs it, returns its standard output; its standard error stays on the terminal. An exit
     /// code other than 0 is an error, and so is a command that cannot start.
     pub fn output(&self) -> Result<String> {

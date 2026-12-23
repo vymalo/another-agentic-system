@@ -259,7 +259,7 @@ fn last_text(base: &str, text: &str) -> Result<String> {
     )
 }
 
-/// The football example (dev/mentions-e2e.sh, dev/README.md "Mentions"): the researcher, the
+/// The football example (cargo xtask dev e2e mentions, dev/README.md "Mentions"): the researcher, the
 /// browser and the marker `[mock:football]` of the first mock.
 fn football(r: &mut Report, urls: &Urls) -> Result<()> {
     let (researcher, browser, agent) = (&urls.researcher, &urls.browser, &urls.agent);

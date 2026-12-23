@@ -5,7 +5,7 @@ mod ci_webhook;
 mod e2e;
 mod export_thread;
 mod load;
-mod stack_isolation;
+pub(crate) mod stack_isolation;
 mod system_orch;
 mod try_thread;
 
@@ -51,6 +51,9 @@ pub enum Cmd {
     /// Puts away what a scenario of `e2e` left, once its standard input closes
     #[command(hide = true)]
     E2eTidy { args: Vec<String> },
+    /// Puts the coder back after `e2e folder`, once its standard input closes
+    #[command(hide = true)]
+    E2eFolderRestore { dir: PathBuf },
     /// Becomes the orchestrator of $ORCH_BIN for web/e2e-system, with its pid and log under web/e2e-system/.run
     SystemOrch,
 }
@@ -65,6 +68,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::StackIsolationCleanup { work, pid } => stack_isolation::cleanup(&work, pid),
         Cmd::E2eSubRestore { dir } => e2e::restore_sub(&dir),
         Cmd::E2eTidy { args } => e2e::tidy(&args),
+        Cmd::E2eFolderRestore { dir } => e2e::restore_folder(&dir),
         Cmd::Load => load::run(),
         Cmd::SystemOrch => system_orch::run(),
     }

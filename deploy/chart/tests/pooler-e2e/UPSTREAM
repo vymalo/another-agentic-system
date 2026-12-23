@@ -1,4 +1,4 @@
-# Where the pins of deploy/chart/tests/pooler-e2e/ come from, and what each was verified against. `pooler-e2e.sh` reads the `key=value` lines (the comments are
+# Where the pins of deploy/chart/tests/pooler-e2e/ come from, and what each was verified against. `cargo xtask cluster pooler-e2e` reads the `key=value` lines (the comments are
 # for people). Almost everything is read from where it is pinned already, so that one pin has one place:
 #
 #   * the CloudNativePG operator (chart by version and SHA-256), the kind node image and the three tools of the workflow: deploy/chart/tests/backup-e2e/UPSTREAM
@@ -22,7 +22,7 @@
 #     PgBouncer is configured with `[databases] * = host=<cluster>-<type>` and authenticates the client's role by `auth_query` as the user `cnpg_pooler_pgbouncer`
 #     in the database `postgres` (docs/src/connection_pooling.md, "Authentication"): the role's own password, which the app Secret holds. The configuration is
 #     written by the pooler pod's instance manager to /controller/configs/pgbouncer.ini (pkg/management/pgbouncer/config/config.go: ConfigsDir is the scratch directory
-#     /controller plus /configs; pkg/postgres/pgconf.go), read there by the script when the pod lets it; the documentation says the operator also keeps a Secret
+#     /controller plus /configs; pkg/postgres/pgconf.go), read there by the scenario when the pod lets it; the documentation says the operator also keeps a Secret
 #     named like the Pooler, whose keys were not looked at. `ignore_startup_parameters` is `extra_float_digits,options` by default.
 #   * The default PgBouncer image of 1.30.1 is ghcr.io/cloudnative-pg/pgbouncer:1.25.2 (pkg/versions/versions.go, `DefaultPgbouncerImage`): above the 1.21.0 that
 #     `max_prepared_statements` needs (pgbouncer.org/changelog.html). The chart does not set `spec.pgbouncer.image`: the operator's default is the one CloudNativePG
@@ -42,5 +42,5 @@
 #     `cnpg_pgbouncer_stats_total_xact_count{database}` and `cnpg_pgbouncer_stats_total_client_parse_count{database}`, on port 9127 of each pod.
 #   * WireMock 3.13.2: the index digest below, answered by mirror.gcr.io for the tag on 2026-10-28 (Docker Hub answered 429 to the same request).
 #
-# By tag and digest, the same pin as compose.yaml (`x-wiremock`; pooler-e2e.sh compares the whole string):
+# By tag and digest, the same pin as compose.yaml (`x-wiremock`; cargo xtask cluster pooler-e2e compares the whole string):
 wiremock_image=wiremock/wiremock:3.13.2@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3

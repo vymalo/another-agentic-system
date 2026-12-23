@@ -1,5 +1,5 @@
 {
-  "name": "SendStreamingMessage: the marker [mock:football] (the football example, dev/mentions-e2e.sh) -> working, completed with a plot as its answer",
+  "name": "SendStreamingMessage: the marker [mock:football] (the football example, cargo xtask dev e2e mentions) -> working, completed with a plot as its answer",
   "priority": 1,
   "request": {
     "method": "POST",

@@ -13,6 +13,8 @@ pub(super) struct Docker {
     /// The command that is `docker`.
     program: Vec<String>,
     root: PathBuf,
+    /// Variables of every call, beside the ones of this process.
+    envs: Vec<(String, String)>,
 }
 
 impl Docker {
@@ -20,7 +22,27 @@ impl Docker {
         Self {
             program,
             root: root(),
+            envs: Vec::new(),
         }
+    }
+
+    /// The same `docker`, called with `name` set to `value`.
+    pub(super) fn with(&self, name: &str, value: &str) -> Self {
+        let mut envs = self.envs.clone();
+        envs.push((name.into(), value.into()));
+        Self {
+            program: self.program.clone(),
+            root: self.root.clone(),
+            envs,
+        }
+    }
+
+    /// Whether there is a `docker compose` at all.
+    pub(super) fn has_compose(&self) -> bool {
+        self.found()
+            && self
+                .run(&["compose", "version"])
+                .is_ok_and(|out| out.status.success())
     }
 
     pub(super) fn found(&self) -> bool {
@@ -31,6 +53,7 @@ impl Docker {
         Command::new(&self.program[0])
             .args(&self.program[1..])
             .args(args)
+            .envs(self.envs.iter().map(|(name, value)| (name, value)))
             .stdin(Stdio::null())
             .output()
             .context("run docker")

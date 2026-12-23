@@ -483,8 +483,8 @@ pub struct File {
     pub code: String,
     /// The bytes that came; empty when no file did.
     pub bytes: Vec<u8>,
-    /// The first item, without its `data`.
-    head: String,
+    /// The first item, without its `data`: the `head`, the `redirect` or the error.
+    pub head: String,
 }
 
 /// Each frame once: one whose `id` is already there is dropped, and so is the preamble of a reopen

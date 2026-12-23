@@ -1,12 +1,12 @@
-//! The client of the pooler end-to-end, `deploy/chart/tests/pooler-e2e/pooler-e2e.sh`, step 5.
+//! The client of the pooler end-to-end, `cargo xtask cluster pooler-e2e`, step 5.
 //!
-//! The script cannot read CBOR, so this is the one client of the scenario. It is a first-party
+//! The chat API is CBOR (ADR 0125): this is the one client of the scenario. It is a first-party
 //! client: it speaks the generated SDK (`orch-sdk`) with compact field keys, which the wire sends
 //! as CBOR (a procedure's answer) and as a CBOR sequence (the run's stream). It never sends JSON.
 //! The export is a procedure too (`exportThread`, ADR 0133): a stream of file frames.
 //!
 //! One command is one call and its assertions. A failed assertion prints the reason on stderr and
-//! exits 1, so the script stops where the old `curl | jq -e` did. The environment names the
+//! exits 1, so the scenario stops there. The environment names the
 //! orchestrator (`POOLER_E2E_URL`) and the person's token (`POOLER_E2E_TOKEN`); the token is never
 //! printed.
 //!

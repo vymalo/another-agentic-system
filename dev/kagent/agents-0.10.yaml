@@ -1,4 +1,4 @@
-# AGENTS_FILE of the orchestrator in dev/kagent-e2e.sh with KAGENT_VERSION=0.10 (dev/compose.kagent.yaml mounts it over dev/agents.yaml when
+# AGENTS_FILE of the orchestrator in cargo xtask dev e2e kagent with KAGENT_VERSION=0.10 (dev/compose.kagent.yaml mounts it over dev/agents.yaml when
 # KAGENT_AGENTS_FILE names it): ONE agent, a kagent 0.10 agent on the kind cluster of cargo xtask cluster kagent-up 0.10, added by its card URL like any A2A agent
 # (format: orchestrator/agents.example.yaml).
 #

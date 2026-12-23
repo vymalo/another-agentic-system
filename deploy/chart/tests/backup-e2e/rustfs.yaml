@@ -1,8 +1,8 @@
-# The S3 server of backup-e2e.sh: one RustFS, the image of compose.yaml's `rustfs` service (UPSTREAM, `rustfs_image`), on an emptyDir, with a bucket made by a
+# The S3 server of cargo xtask cluster backup-e2e: one RustFS, the image of compose.yaml's `rustfs` service (UPSTREAM, `rustfs_image`), on an emptyDir, with a bucket made by a
 # Job. It is the shape of the chart's own RustFS (templates/rustfs.yaml: the same environment, probes and bucket Job, SigV4 with the image's curl, path style),
-# in the test's namespace, with the test's credentials (the Secret `rustfs-credentials`, which the script makes with random values; they are the sidecar's as
-# well). The script replaces __RUSTFS_IMAGE__, __BUCKET__ and __REGION__ (the bucket and the region are the ones the chart renders for the ObjectStore) and
-# applies the result with `kubectl -n <namespace>`; the label is how the script knows the objects are its own.
+# in the test's namespace, with the test's credentials (the Secret `rustfs-credentials`, which the scenario makes with random values; they are the sidecar's as
+# well). The scenario replaces __RUSTFS_IMAGE__, __BUCKET__ and __REGION__ (the bucket and the region are the ones the chart renders for the ObjectStore) and
+# applies the result with `kubectl -n <namespace>`; the label is how the scenario knows the objects are its own.
 #
 # The volume is an emptyDir: nothing of it outlives the pod, and the test needs nothing to. Its console is off; the version check it makes at startup goes to a
 # proxy port nobody listens on (compose.yaml, "verified 2026-10-09 through a capturing proxy"). The root filesystem is not read-only here (the chart's is: the

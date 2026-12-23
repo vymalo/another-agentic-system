@@ -1,0 +1,81 @@
+name: Platform E2E
+
+# The admin area of the web against the REAL Platform API and its operator: the published charts and images that
+# dev/platform/UPSTREAM pins, in a kind cluster (web/readme/platform-tests.md). The other tests of /admin use a mock.
+# Nothing is uploaded: a failure prints what the cluster says.
+
+on:
+  pull_request:
+    paths:
+      - "web/src/features/admin/**"
+      - "web/src/lib/platform/**"
+      - "web/e2e-platform/**"
+      - "web/playwright.platform.config.ts"
+      - "dev/platform/**"
+      - "dev/mock-oidc/**"
+      - "tools/xtask/src/cluster/platform.rs"
+      - ".github/workflows/platform-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  platform-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
+      - name: Install kind, kubectl and helm at pinned versions (checksums checked)
+        # The same tools and checksums as kagent-e2e.yml: move them together.
+        env:
+          KIND_VERSION: v0.33.0
+          KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+          KUBECTL_VERSION: v1.37.3
+          KUBECTL_SHA256: 9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/bin" "$RUNNER_TEMP/helm"
+          curl -fsSL -o "$RUNNER_TEMP/bin/kind" "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  $RUNNER_TEMP/bin/kind" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/bin/kubectl" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "${KUBECTL_SHA256}  $RUNNER_TEMP/bin/kubectl" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP/helm"
+          cp "$RUNNER_TEMP/helm/linux-amd64/helm" "$RUNNER_TEMP/bin/helm"
+          chmod +x "$RUNNER_TEMP/bin/"*
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: The cluster and the Platform API
+        run: cargo xtask cluster platform-up
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install the web dependencies and the browser
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          (cd .. && cargo xtask ci apt-sources)
+          pnpm exec playwright install --with-deps chromium
+      - name: Playwright against the real Platform API
+        working-directory: web
+        run: pnpm test:e2e:platform
+      - name: What the cluster says
+        if: failure()
+        run: |
+          kubectl --context kind-platform -n platform get agentservices,agentconfigs,modelendpoints,pods -o wide || true
+          kubectl --context kind-platform -n platform get events --sort-by=.lastTimestamp | tail -n 60 || true
+          kubectl --context kind-platform -n platform logs deployment/aap-operator-api --tail=200 || true
+          kubectl --context kind-platform -n platform logs deployment/aap-operator --tail=200 || true
