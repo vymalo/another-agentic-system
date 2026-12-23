@@ -113,6 +113,12 @@ import {
   readQuery,
 } from "./my-usage";
 import {
+  configurePlatform,
+  handlePlatform,
+  newPlatformState,
+  type PlatformState,
+} from "./platform";
+import {
   type Audience,
   type CatalogRef,
   catalogRefOf,
@@ -609,6 +615,17 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     edge: { refreshes: number; signIns: number; signOuts: number };
   };
   const registries = new Map<string, Registry>();
+  /** What each session's Platform API says (`platform.ts`). */
+  const platforms = new Map<string, PlatformState>();
+  const platformOf = (session: string): PlatformState => {
+    let state = platforms.get(session);
+    if (!state) {
+      state = newPlatformState();
+      platforms.set(session, state);
+    }
+    return state;
+  };
+
   const registryOf = (session: string): Registry => {
     let registry = registries.get(session);
     if (!registry) {
@@ -739,6 +756,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     historyDelays.clear();
     historyCalls.clear();
     registries.clear();
+    platforms.clear();
     sessions.reset();
     refuseNext.clear();
     erasedFiles.clear();
@@ -2218,6 +2236,19 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       else commands.set(body.agent, body.params);
       return void res.writeHead(204).end();
     }
+    if (path === "/__mock/platform" && method === "POST") {
+      const of = url.searchParams.has("session") ? session : sessionOf(req);
+      configurePlatform(platformOf(of), await readJson(req));
+      return void res.writeHead(204).end();
+    }
+    if (path.startsWith("/v1/")) {
+      const of = sessionOf(req);
+      const registry = registryOf(of);
+      const signedIn = issuer
+        ? issuer.verifyApi(req, url).ok
+        : registry.signedIn && !registry.stale;
+      return handlePlatform(req, res, path, platformOf(of), signedIn);
+    }
     // What `GET /api/me/usage` answers for this session (ADR 0065): `{ "<YYYY-MM>": MyUsage, "*": MyUsage }`, the body
     // taken whole (see `my-usage.ts`); a month it names none for is an empty, complete one.
     if (path === "/__mock/my-usage" && method === "POST") {
@@ -3663,6 +3694,27 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           text: asked.said,
         },
       );
+    }
+    // `{ failed: "<reason>" }` ends the lead's turn as failed with the agent's reason (`null`: it sent none) and
+    // settles the team as the orchestrator does, in place of the hand-off
+    if (asked.failed !== undefined) {
+      append(created.id, "turn_finished", { type: "agent", name: "adam" }, {
+        member: lead,
+        outcome: "failed",
+        ...(typeof asked.failed === "string" ? { reason: asked.failed } : {}),
+      } as unknown as Event["data"]);
+      append(
+        created.id,
+        "agent_status",
+        { type: "agent", name: "adam" },
+        {
+          status: "failed",
+          detail: "A member of the team failed, and no other turn is running.",
+        },
+      );
+      setState(created, "failed");
+      append(created.id, "thread_state", orchestrator, { state: "failed" });
+      return { threadId: created.id, proposal: 0 };
     }
     // `{ checkpoint: "<reason>" }` seeds a checkpoint of the lead that waits (ADR 0074 decision 11) in place of the hand-off
     if (typeof asked.checkpoint === "string") {

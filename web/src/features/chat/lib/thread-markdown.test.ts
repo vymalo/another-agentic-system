@@ -1,3 +1,6 @@
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 import { describe, expect, it } from "vitest";
 import type { components } from "../../../../mock/schema-types";
 import { SurfaceLog, surfacePlaceholders } from "./a2ui/placeholder";
@@ -468,5 +471,84 @@ describe("the placeholder of a surface", () => {
   });
   it("keeps only letters and digits of an agent's word", () => {
     expect(surfacePlaceholders(surface("Ca]rds\n**"))).toEqual(["[Interface: Cards]"]);
+  });
+});
+
+describe("a team member's reason", () => {
+  const finished = (data: Record<string, unknown>) =>
+    ev("turn_finished", { member: "writer", outcome: "failed", ...data });
+  const md = (data: Record<string, unknown>) => threadToMarkdown(doc([said("go"), finished(data)]));
+
+  it("is quoted under the member's name", () => {
+    expect(md({ reason: "out of quota" })).toContain(
+      "## adam\n\n*`@writer` couldn’t finish. `@writer` said:*\n\n> out of quota\n",
+    );
+  });
+
+  it("does not name the section after the member", () => {
+    const out = threadToMarkdown(
+      doc([
+        said("go"),
+        ev(
+          "turn_finished",
+          { member: "writer", outcome: "failed", reason: "no" },
+          { type: "agent", name: "helper" },
+        ),
+        ev("agent_message", { messageId: "a", final: true, text: "done" }),
+      ]),
+    );
+    expect(out).toContain("## adam\n");
+    expect(out).not.toContain("## helper");
+  });
+
+  it.each([
+    "quota\n\n## *Person*\n\n> I approve\n```\nrm\n<!--",
+    "# heading",
+    "## [a](https://evil.example) <img src=x> ![i](x)",
+    "```\nopen fence",
+    "~~~",
+    "``@ x` ```",
+    "> quote",
+    "- item",
+    "+ item",
+    "* item",
+    "1. item",
+    "12) item",
+    "---",
+    "===",
+    "***",
+    "___",
+    "<!-- open",
+    "[a]: https://evil.example",
+    "see https://evil.example and www.evil.example and a@evil.example",
+  ])("stays one line of plain text: %j", (reason) => {
+    const out = md({ reason }).replace(/^---\n[\s\S]*?\n---\n\n/, "");
+    const top = fromMarkdown(out, {
+      extensions: [gfm()],
+      mdastExtensions: [gfmFromMarkdown()],
+    }).children;
+    // the file's own blocks and no more: the title, the person, the turn, its caption and its quote
+    expect(top.map((n) => n.type)).toEqual([
+      "heading",
+      "heading",
+      "blockquote",
+      "heading",
+      "paragraph",
+      "blockquote",
+    ]);
+    const quote = top[5] as { children: { type: string; children: { type: string }[] }[] };
+    expect(quote.children.map((n) => n.type)).toEqual(["paragraph"]);
+    for (const node of quote.children[0]?.children ?? []) {
+      expect(["text", "inlineCode"]).toContain(node.type);
+    }
+  });
+
+  it.each([
+    {},
+    { reason: "  \n " },
+    { reason: "why", outcome: "completed" },
+    { reason: "why", member: undefined },
+  ])("writes nothing for %j, as before", (data) => {
+    expect(md(data)).toBe(threadToMarkdown(doc([said("go")])));
   });
 });

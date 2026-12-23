@@ -169,6 +169,35 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 )
                 .await;
         };
+        // the job's sandbox caps hold the agents it starts (sys#1077); a task already sent is only followed
+        if row.task_id.is_none()
+            && let Some(caps) = self.app.job_sandbox_caps(&thread.job)
+        {
+            match self.app.check_sandbox_of(&caps, &endpoint).await {
+                Ok(()) => {}
+                Err(e @ crate::AppError::LimitReached { .. }) => {
+                    let reason = format!("the verifier agent was not asked: {e}");
+                    return self
+                        .verifier_down(
+                            &row,
+                            (attempt, verification),
+                            reason,
+                            "sandbox limit".to_owned(),
+                        )
+                        .await;
+                }
+                Err(e) if row.counted_attempts() < self.cfg.max_attempts => {
+                    let after = self.backoff(row.counted_attempts());
+                    return self.retry(&row, after, report(&e)).await;
+                }
+                Err(e) => {
+                    let reason = "the verifier's card could not be read".to_owned();
+                    return self
+                        .verifier_down(&row, (attempt, verification), reason, report(&e))
+                        .await;
+                }
+            }
+        }
         let v = Verification {
             thread: row.thread_id,
             attempt,

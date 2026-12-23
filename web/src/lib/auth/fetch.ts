@@ -1,5 +1,5 @@
 import { noteUpdateRequired, withClientVersion } from "@/lib/api/client-version";
-import { apiOrigin, atApi, isApiPath } from "@/lib/runtime-config";
+import { apiOrigin, atApi, isApiPath, isPlatformRequest } from "@/lib/runtime-config";
 import { observeDate } from "./clock";
 import { authReady } from "./config";
 import { dpopProof } from "./dpop";
@@ -26,7 +26,10 @@ const plain: Send = (request) => globalThis.fetch(request);
 /** The routes outside identity (ADR 0040): a reader of a public link has no token to send. */
 export const isPublicRoute = (pathname: string): boolean => pathname.startsWith("/public/rpc/");
 
-/** A request to the API's own routes at the API's origin (the page's, or the configured one): the only ones that carry a token. */
+/**
+ * A request to the API's own routes at the API's origin (the page's, or the configured one), or to the Platform API's
+ * `/v1` routes at its configured address: the only ones that carry a token.
+ */
 function targetsApi(request: Request): boolean {
   let url: URL;
   try {
@@ -34,6 +37,7 @@ function targetsApi(request: Request): boolean {
   } catch {
     return false;
   }
+  if (isPlatformRequest(url)) return true;
   const api = apiOrigin();
   if (api !== undefined && url.origin !== api) return false;
   return isApiPath(url.pathname) && !isPublicRoute(url.pathname);
@@ -129,7 +133,8 @@ async function signedFetch(given: Request, base: Send, options: AuthOptions): Pr
       attempt = spare ? spare.clone() : request;
       continue;
     }
-    rejected = held.accessToken;
+    // the Platform API's refusal (an audience it lacks, say) is not the session's: the orchestrator's token stays
+    if (!isPlatformRequest(new URL(request.url))) rejected = held.accessToken;
     return res;
   }
 }

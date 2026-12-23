@@ -75,7 +75,7 @@ node tools/agents/sync.mjs                # after editing .agents/agents: writes
 node tools/agents/sync.mjs --check        # (also in CI) every agent link and adapter matches .agents/agents
 cargo xtask ci scan-image IMAGE.tar|REF   # (also in CI, before each image is pushed; needs curl on Linux) Trivy 0.70.0: a fixable HIGH or CRITICAL finding exits 1
 cargo xtask check private-names          # (also in CI) no tracked file names a private repository or its org
-sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml)
+cargo xtask chart render-check     # needs helm: the chart's guarantees on its render and its refusals (also in CI, deploy.yml); name a section to run one, `UPDATE_GOLDEN=1` rewrites its goldens
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
 ORCH_BIN=PATH cargo xtask check dev-config orchestrator   # (also in CI, orchestrator.yml) `orchestrator --check` on dev/orchestrator.yaml; exit 77 without the binary
 cargo xtask check dev-config browser-auth|provisioner   # (also in CI, compose.yml) the derived dev file is dev/orchestrator.yaml plus its marked blocks
@@ -84,12 +84,14 @@ cargo xtask check mocks [URL...]           # (also in CI, compose.yml; needs cur
 cargo xtask check ports [--profile NAME] [--suggest] [FILE...]   # every host port of compose.yaml is free; --suggest prints VAR=free-port lines
 ORCH_BIN=PATH cargo xtask chart config-check   # (also in CI, orchestrator.yml; needs helm) the default render and each feature render (links.github on memory, postgres, redis, redis with a CA ConfigMap; links.github with `person`; see `CASES` in `tools/xtask/src/chart/config_check.rs`) pass `--check`
 cargo xtask chart print-config VALUES docker|bin TARGET [job]   # (also in CI, deploy.yml; needs helm) `--print-config` on the rendered configuration; passes on the exit code
-cargo xtask chart golden chat|db|injector|internal < RENDER   # the documents one golden of deploy/chart/tests/golden holds (render-check.sh)
+cargo xtask chart golden chat|db|injector|internal < RENDER   # the documents one golden of deploy/chart/tests/golden holds (`cargo xtask chart render-check`)
 cargo xtask ci keycloak-import-check      # (also in CI, deploy.yml; needs curl, jq and a Keycloak at KC_URL) imports every export of deploy/keycloak
 cargo xtask ci web-image-smoke IMAGE      # (also in CI, web.yml; needs docker and curl) the web image serves the export with its headers
 cargo xtask ci upload-e2e                 # (also in CI, coder-e2e.yml; needs curl, jq and the stack of dev/compose.upload.yaml) a large file goes by reference to RustFS
 cargo xtask ci screens [check|write|update]   # (also in CI, web.yml and update-screens.yml; needs docker) the committed screenshots, drawn in the image
 cargo xtask dev try-thread TEXT...        # (needs curl, jq and a running stack) one chat thread over AG-UI, its events printed; variables in `tools/xtask/src/dev/try_thread.rs`
+cargo xtask dev ci-webhook --sha SHA ...   # (needs curl, jq, openssl and a running stack) play CI: one signed report to /webhooks/*; --help lists the options
+cargo xtask dev stack-isolation            # (also in CI, compose.yml; needs Docker Compose v2) two compose projects keep their own volumes
 cargo xtask dev load                      # (needs node 22 and the dev stack) the load test, dev/load/load.mjs
 cargo xtask dev system-orch               # (also in CI, system.yml, started by Playwright) becomes $ORCH_BIN, pid and log under web/e2e-system/.run
 cargo xtask desktop homebrew-smoke        # (also in CI, homebrew-smoke.yml; needs brew and node; installs the app) reads VERSION and the four *_SHA

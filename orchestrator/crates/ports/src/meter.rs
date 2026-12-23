@@ -10,7 +10,8 @@
 //! | [`ThreadsMeter`] | [`LimitResource::Threads`] | the count of the person's threads | [`Enforcement::Read`] |
 //! | [`FileStorageMeter`] | [`LimitResource::FileStorage`] | the bytes of the person's files, from the person-files port | [`Enforcement::Read`] |
 //!
-//! Not built, named in the decision: sandbox CPU and sandbox memory (they wait for the run pod's size class).
+//! [`LimitResource::SandboxCpu`] and [`LimitResource::SandboxMemory`] have no meter: a sandbox's size belongs to the
+//! agent, not to what the person used.
 //!
 //! # What an implementation owes
 //!

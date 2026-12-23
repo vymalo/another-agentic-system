@@ -48,6 +48,7 @@ fn ended(ledger: &mut TeamLedger, message: &str) -> orch_core::WrittenTurn {
             outcome: TurnOutcome::Completed,
             final_message: message.to_owned(),
             tool_handoffs: Vec::new(),
+            reason: None,
         })
         .unwrap()
 }

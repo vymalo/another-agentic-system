@@ -9,7 +9,7 @@ node tools/docs-check/check-docs.mjs      # diagrams parse, relative links and i
 npm --prefix tools/agui-conformance ci    # once per clone, for the next line
 node tools/agui-conformance/check.mjs     # AG-UI goldens read cleanly through the reference client
 node tools/agents/sync.mjs --check        # after editing .agents/agents: run without --check to write the links
-sh deploy/chart/tests/render-check.sh     # needs helm: the chart's render and refusals
+cargo xtask chart render-check     # needs helm: the chart's render and refusals
 ```
 
 Then [build and test the orchestrator and web](build-code.md).

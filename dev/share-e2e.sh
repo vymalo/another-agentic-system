@@ -67,7 +67,7 @@
 # Exit status 0 when every check passed.
 #
 # What it cannot assert, and where that is asserted instead: that the EDGE strips `Authorization` and `X-Auth-Request-Email` from the
-# public routes (a client cannot see a header the orchestrator ignores anyway) is `deploy/chart/tests/render-check.sh` for the chart's
+# public routes (a client cannot see a header the orchestrator ignores anyway) is `cargo xtask chart render-check` for the chart's
 # Caddyfile; the limits of the public routes (429, the stream ceiling) are the Rust tests of `orch-api`; `sharing.public.stepIo` and
 # `files: true` are not switched on here. The page in a browser is `web/e2e`, on the web's own mock server.
 #

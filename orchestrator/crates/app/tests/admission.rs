@@ -134,7 +134,7 @@ async fn a_job_past_the_admission_wait_parks_with_retry_after_and_never_fails() 
             limit, in_use, max, ..
         } => {
             assert_eq!(*limit, "runs_at_once");
-            assert_eq!(*in_use, 1, "one unfinished job");
+            assert_eq!(*in_use, Some(1), "one unfinished job");
             assert_eq!(*max, 1);
         }
         other => panic!("not a limit: {other:?}"),
@@ -195,7 +195,7 @@ async fn a_new_threads_first_message_waits_and_parks_without_creating_the_thread
             limit, in_use, max, ..
         } => {
             assert_eq!(*limit, "runs_at_once");
-            assert_eq!(*in_use, 1, "one unfinished job");
+            assert_eq!(*in_use, Some(1), "one unfinished job");
             assert_eq!(*max, 1);
         }
         other => panic!("not a limit: {other:?}"),

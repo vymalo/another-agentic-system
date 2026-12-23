@@ -197,3 +197,16 @@ pub async fn find_answers_the_owner_and_the_form_of_an_id<S: CloudAgentStore>(s:
     assert_eq!(owner, person(2));
     assert!(s.find(&id(1, "zzzzzz")).await.unwrap().is_none());
 }
+
+/// The people the store knows are at least the owners of its rows, each once.
+pub async fn the_people_are_the_owners_of_the_rows_each_once<S: CloudAgentStore>(s: S) {
+    assert!(s.people().await.unwrap().is_empty());
+    for (who, suffix) in [(1, "aaaaaa"), (1, "bbbbbb"), (2, "aaaaaa")] {
+        s.insert(&person(who), &id(who, suffix), &form("One"), at(1))
+            .await
+            .unwrap();
+    }
+    assert_eq!(s.people().await.unwrap(), [person(1), person(2)]);
+    assert!(s.delete(&person(2), &id(2, "aaaaaa")).await.unwrap());
+    assert_eq!(s.people().await.unwrap(), [person(1)]);
+}

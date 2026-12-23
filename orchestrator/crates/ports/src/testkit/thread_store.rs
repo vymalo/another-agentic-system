@@ -3648,6 +3648,10 @@ fn busy_job() -> Job {
         },
         // `docs/api/limits.md`: a run a limit deferred, the allowance it is held to and its stop survive a restart
         deferred_until: Some("2027-01-01T00:00:00Z".parse().unwrap()),
+        sandbox_caps: Some(orch_core::SandboxCaps {
+            cpu_millis: None,
+            memory_bytes: Some(1),
+        }),
         token_cap: Some(orch_core::TokenCap {
             max: 1_000,
             code: "over_limit".to_owned(),

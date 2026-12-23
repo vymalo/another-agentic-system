@@ -1,6 +1,6 @@
 //! `cargo xtask chart files-host-proof`: the public files host, proven on a real RustFS (ADR 0058,
 //! A5.2; step 6c). By hand: needs docker (with compose), helm, node, curl, openssl and sha256sum; CI
-//! does not run it (render-check.sh holds the guarantees on the render, `chart files-host-ci` runs
+//! does not run it (`cargo xtask chart render-check` holds the guarantees on the render, `chart files-host-ci` runs
 //! the Caddyfile against a stub upstream in CI and this proves it on the real server). It begins with
 //! `node presign.mjs selftest`: the signer is only as good as its agreement with object_store's
 //! vectors.

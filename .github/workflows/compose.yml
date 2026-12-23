@@ -13,7 +13,7 @@ name: Compose
 #
 # Which jobs run (card ANR-1682): `scripts` is gated on `dev` (dev/**, which holds every script it shellchecks and every
 # mock server it tests). `mocks` is NOT gated, and that is the finding: it parses the compose files, runs `cargo xtask check mocks`
-# and dev/stack-isolation-e2e.sh, builds the mock web search, compiles orch-e2e's wiremock_agent test (so it reads
+# and `cargo xtask dev stack-isolation`, builds the mock web search, compiles orch-e2e's wiremock_agent test (so it reads
 # orchestrator/crates/{a2a-mapping,agent-a2a,app,core}) — together, every path this workflow triggers on. `gate` is what a
 # required check should name once this repository has branch protection (it has none today).
 
@@ -157,9 +157,9 @@ jobs:
           ORCH_TEST_MOCK_TIERED_URL=http://127.0.0.1:8089 \
           ORCH_TEST_MOCK_SESSIONS_URL=http://127.0.0.1:8102 \
             cargo test -p orch-e2e --test wiremock_agent --locked
-      - name: Two projects keep their own volumes (dev/stack-isolation-e2e.sh)
+      - name: Two projects keep their own volumes (cargo xtask dev stack-isolation)
         # The stack above holds the default ports; the test picks free ones and its own project names.
-        run: dev/stack-isolation-e2e.sh
+        run: cargo xtask dev stack-isolation
       - name: Logs
         if: failure()
         run: docker compose --profile app logs --no-color

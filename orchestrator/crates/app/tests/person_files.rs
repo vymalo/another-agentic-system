@@ -661,7 +661,7 @@ async fn the_file_storage_meter_refuses_the_file_that_would_pass_the_rule_and_ke
         panic!("{error:?}");
     };
     assert_eq!(limit, "file_storage_bytes");
-    assert_eq!(in_use, (PNG.len() * 2 + 1) as u64);
+    assert_eq!(in_use, Some((PNG.len() * 2 + 1) as u64));
     assert_eq!(rule_max, max);
     assert!(retry_after.as_secs() >= 1);
     assert!(!files.contains(&key("alice@example.com", t.id, &sha(&third))));

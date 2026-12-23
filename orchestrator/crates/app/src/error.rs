@@ -234,12 +234,13 @@ pub enum AppError {
     /// (`messages_per_minute` for a message over the role's per-minute window, `runs_at_once` for a
     /// job past the role's admission wait), `max` its value and `in_use` what the person uses of
     /// it. The answer is `429` with `Retry-After`; the job (if any) never fails.
-    #[error("the limit {limit} is reached: {in_use} in use, at most {max}")]
+    #[error("the limit {limit} is reached: {} in use, at most {max}", in_use.map_or_else(|| "unknown".to_owned(), |n| n.to_string()))]
     LimitReached {
         /// The limit's name (`messages_per_minute` or `runs_at_once`).
         limit: &'static str,
-        /// What the person uses of it: the messages in the window, or the unfinished jobs.
-        in_use: u64,
+        /// What the person uses of it: the messages in the window, or the unfinished jobs. For a sandbox limit, the
+        /// agent's own size, absent when it is not known or there is none.
+        in_use: Option<u64>,
         /// The role's limit.
         max: u64,
         /// When to try again: until the oldest message leaves the window, or the role's admission
@@ -719,7 +720,7 @@ mod tests {
             AppError::Contended,
             AppError::LimitReached {
                 limit: "messages_per_minute",
-                in_use: 3,
+                in_use: Some(3),
                 max: 2,
                 retry_after: Duration::from_secs(4),
             },

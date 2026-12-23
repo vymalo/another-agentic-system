@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml by render-check.sh: the GitHub link on (ADR 0064), with the sealed store it needs. Placeholders only.
+# Layered over examples/netcup.values.yaml by `cargo xtask chart render-check`: the GitHub link on (ADR 0064), with the sealed store it needs. Placeholders only.
 orchestrator:
   userSecrets:
     enabled: true

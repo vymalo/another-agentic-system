@@ -70,6 +70,7 @@ impl Log {
                 outcome: TurnOutcome::Completed,
                 final_message: message.to_owned(),
                 tool_handoffs: Vec::new(),
+                reason: None,
             })
             .unwrap();
         for w in &written.events {

@@ -19,6 +19,8 @@ fn resource(r: cfg::LimitResource) -> orch_ports::LimitResource {
         cfg::LimitResource::Tokens => orch_ports::LimitResource::Tokens,
         cfg::LimitResource::Threads => orch_ports::LimitResource::Threads,
         cfg::LimitResource::FileStorage => orch_ports::LimitResource::FileStorage,
+        cfg::LimitResource::SandboxCpu => orch_ports::LimitResource::SandboxCpu,
+        cfg::LimitResource::SandboxMemory => orch_ports::LimitResource::SandboxMemory,
     }
 }
 
@@ -99,6 +101,8 @@ mod tests {
             cfg::LimitResource::Tokens,
             cfg::LimitResource::Threads,
             cfg::LimitResource::FileStorage,
+            cfg::LimitResource::SandboxCpu,
+            cfg::LimitResource::SandboxMemory,
         ];
         let windows = [
             None,
@@ -125,6 +129,8 @@ mod tests {
                         cfg::LimitResource::Tokens => "tokens",
                         cfg::LimitResource::Threads => "threads",
                         cfg::LimitResource::FileStorage => "fileStorage",
+                        cfg::LimitResource::SandboxCpu => "sandboxCpu",
+                        cfg::LimitResource::SandboxMemory => "sandboxMemory",
                     });
                     text.push_str(", max: 1");
                     if let Some(w) = w {

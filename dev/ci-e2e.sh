@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # System-level test of the CI gate (ADR 0017, ADR 0018): a gated job waits for a CI report, a red
 # report sends the agent back, a green one for the new commit finishes the job. It plays CI with
-# dev/ci-webhook.sh, so it exercises the whole path: signature, inbox, watch, gate.
+# `cargo xtask dev ci-webhook`, so it exercises the whole path: signature, inbox, watch, gate.
 #
 #   dev/ci-e2e.sh                          # against the compose `edge` (http://127.0.0.1:8080)
 #   BASE_URL=http://127.0.0.1:8080 AGENT_ID=mock-coder-ci dev/ci-e2e.sh
@@ -61,7 +61,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 fail=0
 
 # What the mock's `red-once` script reports (dev/wiremock/agent): the commit of attempt 1 and of
-# attempt 2, in the repository dev/ci-webhook.sh reports on by default.
+# attempt 2, in the repository `cargo xtask dev ci-webhook` reports on by default.
 FIRST=1111111111111111111111111111111111111111
 SECOND=2222222222222222222222222222222222222222
 
@@ -80,8 +80,8 @@ expect() { # expect DESCRIPTION ACTUAL EXPECTED
   fi
 }
 
-# ci ARGS...: play CI (dev/ci-webhook.sh) against the same base URL; prints its one status line.
-ci() { BASE_URL=$BASE_URL sh "$here/ci-webhook.sh" "$@" | head -n 1; }
+# ci ARGS...: play CI (cargo xtask dev ci-webhook) against the same base URL; prints its one status line.
+ci() { (cd "$here/.." && BASE_URL=$BASE_URL cargo xtask dev ci-webhook "$@") | head -n 1; }
 
 # wait_for DESCRIPTION JQ_EXPR EXPECTED: polls the thread until the jq expression over
 # getThread gives EXPECTED, or TIMEOUT passes.

@@ -1,0 +1,16 @@
+{
+  "name": "Agent card whose usage/v1 entry declares a sandbox: none (sys#1077)",
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/sandbox/none/.well-known/agent-card.json"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-cache"
+    },
+    "bodyFileName": "agent-card-sandbox-none.json"
+  }
+}

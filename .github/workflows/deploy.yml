@@ -32,7 +32,7 @@ on:
       - dev/agents/browser/**
       - dev/Caddyfile
       - docs/api/config.schema.json
-      # The alert rules name the orchestrator's metrics, and render-check.sh reads the names here (ANR-339): a rename must run it.
+      # The alert rules name the orchestrator's metrics, and `cargo xtask chart render-check` reads the names here (ANR-339): a rename must run it.
       - orchestrator/crates/api/src/metrics.rs
       - orchestrator/crates/ports/src/agent_metrics.rs
       - orchestrator/crates/api/src/rpc_metrics.rs
@@ -48,7 +48,7 @@ on:
       - dev/agents/browser/**
       - dev/Caddyfile
       - docs/api/config.schema.json
-      # The alert rules name the orchestrator's metrics, and render-check.sh reads the names here (ANR-339): a rename must run it.
+      # The alert rules name the orchestrator's metrics, and `cargo xtask chart render-check` reads the names here (ANR-339): a rename must run it.
       - orchestrator/crates/api/src/metrics.rs
       - orchestrator/crates/ports/src/agent_metrics.rs
       - orchestrator/crates/api/src/rpc_metrics.rs
@@ -171,7 +171,7 @@ jobs:
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
             -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/coders.values.yaml > /dev/null
       # The BFF-only shape (deploy/chart/tests/bff-only.values.yaml, card ANR-655): the web and the edge off, the orchestrator's
-      # policy admitting the BFF and nothing else, the auth configuration the BFF's own token. render-check.sh asserts it.
+      # policy admitting the BFF and nothing else, the auth configuration the BFF's own token. `cargo xtask chart render-check` asserts it.
       # The test-only identities above are not layered here: this shape has no web host to serve the association documents, and
       # it turns `mobileAppLinks` off for that reason, so the wrapper's own `mobileAppLinks`/`auth.browser` would be refused.
       - name: helm lint and template with the web and the edge off
@@ -182,7 +182,7 @@ jobs:
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
             -f deploy/chart/tests/bff-only.values.yaml > /dev/null
       # The web behind an external edge (deploy/chart/tests/web-external-edge.values.yaml, over the BFF-only shape and the edge's
-      # stamp): this chart's edge off, its web on with tokens in the browser and the API at another origin. render-check.sh asserts it.
+      # stamp): this chart's edge off, its web on with tokens in the browser and the API at another origin. `cargo xtask chart render-check` asserts it.
       - name: helm lint and template with the web behind an external edge
         env:
           AGENTIC_SKIP_MOBILE_LINK_FIXTURE: 1
@@ -296,7 +296,7 @@ jobs:
           helm template another-agentic-system deploy/chart --namespace another-agentic-system \
             -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/pooler.values.yaml > /dev/null
       # The example alert rules (deploy/chart/tests/alerts.values.yaml, ANR-339), the run-pod quota's included: off by default, so this is the render a
-      # deployment with the Prometheus Operator's CRDs gets when it turns them on. render-check.sh holds the metric names against metrics.rs.
+      # deployment with the Prometheus Operator's CRDs gets when it turns them on. `cargo xtask chart render-check` holds the metric names against metrics.rs.
       - name: helm lint and template with the alert rules on
         run: |
           helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml -f deploy/chart/tests/alerts.values.yaml
@@ -307,10 +307,10 @@ jobs:
           if helm template another-agentic-system deploy/chart --namespace another-agentic-system > /dev/null 2>&1; then
             echo "::error::the chart rendered with no host and no issuer"; exit 1
           fi
-      - name: The rendered chart keeps its guarantees
-        run: sh deploy/chart/tests/render-check.sh
-      # What a release packages (ADR 0106, release.yml): `cargo xtask chart release-pin` pins a copy, never the file in git, and the copy renders by version and digest.
       - uses: ./.github/actions/xtask
+      - name: The rendered chart keeps its guarantees
+        run: cargo xtask chart render-check
+      # What a release packages (ADR 0106, release.yml): `cargo xtask chart release-pin` pins a copy, never the file in git, and the copy renders by version and digest.
       - name: release-pin pins only a copy, and the copy renders X.Y.Z@digest
         run: cargo test --locked --manifest-path tools/xtask/Cargo.toml -- --include-ignored chart::release_pin
       # Core kinds against the Kubernetes schemas, the CNPG Cluster, Database, Pooler, ScheduledBackup, the plugin's ObjectStore and the ExternalSecret against the CRD
@@ -507,7 +507,7 @@ jobs:
           cargo xtask chart print-config \
             deploy/chart/examples/netcup.values.yaml,deploy/chart/tests/rustfs.values.yaml,deploy/chart/tests/files-host.values.yaml,deploy/chart/tests/files-host-uploads.values.yaml docker \
             "ghcr.io/vymalo/another-agentic-system/orchestrator:$tag" | grep -q '^  upload:$'
-          # The migration Job on: the orchestrator's configuration is the one without it, byte for byte (render-check.sh asserts it), and the Job's own is that
+          # The migration Job on: the orchestrator's configuration is the one without it, byte for byte (`cargo xtask chart render-check` asserts it), and the Job's own is that
           # configuration with `artifacts` set to the bucket, so the pinned image reads both whatever its tag. What the pinned image may not have is the Job's
           # COMMAND (`artifacts migrate`, ADR 0058 A5.4): it is run below, and only for a tag at or after the commit that built it. A tag before it would exit 2
           # on the first flag, which is no news about the chart.
@@ -535,7 +535,7 @@ jobs:
           elif git merge-base --is-ancestor "$intro" "$tag_sha"; then
             echo "orchestrator.image.tag ($tag) is at or after $short, which reads baseUrl { file }: reading the model-address render"
             # Since ADR 0123 (#816) only the chat and browser agents read the address from the secret: the image must accept the
-            # render, and the orchestrator's own configuration must name no model-base-url file (render-check.sh asserts the same).
+            # render, and the orchestrator's own configuration must name no model-base-url file (`cargo xtask chart render-check` asserts the same).
             printed=$(cargo xtask chart print-config \
               deploy/chart/examples/netcup.values.yaml,deploy/chart/tests/model-secret.values.yaml docker \
               "ghcr.io/vymalo/another-agentic-system/orchestrator:$tag")
@@ -624,7 +624,7 @@ jobs:
             echo "::notice::secrets is not read through the pinned image yet: orchestrator.image.tag ($tag) is before the commit that introduced it ($short). This step reads it by itself at the first bump at or after that commit; until then do not set orchestrator.userSecrets.enabled."
           fi
 
-  # The public files host of RustFS (ADR 0058, A5.2): its Caddyfile is a wall in front of a preview S3 server, and render-check.sh can only read its text
+  # The public files host of RustFS (ADR 0058, A5.2): its Caddyfile is a wall in front of a preview S3 server, and `cargo xtask chart render-check` can only read its text
   # (a `respond` deleted from a block, the goldens regenerated over it, passes). This job RUNS it: `caddy validate` of each shape in the chart's pinned
   # image (edge.image, tag and digest), then that image in front of a stub upstream that logs what reaches it, and a matrix of requests: an OPTIONS never
   # reaches the upstream, a subresource, an unsigned query, a path with a % or outside the key prefix and a method that is not served are refused, a
@@ -647,7 +647,7 @@ jobs:
       - name: The Caddyfiles validate, and the proxy does what the matrix says
         run: cargo xtask chart files-host-ci
 
-  # Gated on `deploy` (deploy/**): shellcheck of deploy/chart/*.sh and deploy/chart/tests/*.sh,
+  # Gated on `deploy` (deploy/**): shellcheck of the scripts of deploy/chart/tests/*-e2e/,
   # the bump-tag tests of tools/xtask (fixtures and the chart's values file) and the Keycloak
   # exports. Every one of them is under deploy/, so a change to dev/Caddyfile, metrics.rs, dev/agents/** or the
   # configuration schema does not need it.
@@ -659,7 +659,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: shellcheck
-        run: shellcheck deploy/chart/tests/*.sh deploy/chart/tests/backup-e2e/*.sh deploy/chart/tests/ratelimit-e2e/*.sh deploy/chart/tests/pooler-e2e/*.sh
+        run: shellcheck deploy/chart/tests/backup-e2e/*.sh deploy/chart/tests/ratelimit-e2e/*.sh deploy/chart/tests/pooler-e2e/*.sh
       - uses: ./.github/actions/xtask
       - name: the tag bump is idempotent and edits only the image tags
         run: cargo test --locked --manifest-path tools/xtask/Cargo.toml chart::bump_tag

@@ -168,12 +168,19 @@ mod tests {
     use super::*;
     use crate::util::{Exit, scratch};
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
 
+    /// Writes a program. `install` makes the file that runs, not this process: a program another test starts holds this
+    /// process's open files until it has started, and Linux does not run a file that is open for writing (ETXTBSY).
     fn stub(path: &Path, body: &str) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        let text = path.with_extension("text");
+        fs::write(&text, format!("#!/bin/sh\n{body}\n")).unwrap();
+        let made = Cmd::new("install")
+            .args(["-m", "755"])
+            .arg(&text)
+            .arg(path)
+            .status();
+        assert_eq!(made.unwrap(), 0, "install {}", path.display());
     }
 
     /// A runner of `os` whose brew, node and uname write their arguments to `calls`.
@@ -298,6 +305,36 @@ esac"#,
         fs::remove_file(&r.layout.linux_brew).unwrap();
         assert_eq!(code(r.run()), 1);
         assert_eq!(r.calls(), "");
+    }
+
+    /// The other tests of this process start programs all the time, so a stub must be safe to run beside them.
+    #[test]
+    fn a_stub_runs_while_other_threads_start_programs() {
+        let dir = scratch("brew-busy");
+        // as these tests do, with a PATH of its own: the child looks through it while it still has this process's files
+        let path = format!("{}/usr/bin:/bin", "/none:".repeat(200));
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        let _ = std::process::Command::new("true")
+                            .env("PATH", &path)
+                            .status();
+                    }
+                });
+            }
+            let failed: Vec<String> = (0..200)
+                .filter_map(|i| {
+                    let program = dir.join(format!("stub-{i}"));
+                    stub(&program, "exit 0");
+                    let run = std::process::Command::new(&program).status();
+                    run.err().map(|e| format!("{i}: {e}"))
+                })
+                .collect();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert_eq!(failed, Vec::<String>::new());
+        });
     }
 
     #[test]

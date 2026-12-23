@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use orch_core::{AgentId, AgentSource};
+use orch_core::{AgentId, AgentSource, SandboxDeclaration};
 use orch_ports::{AgentAudience, AgentEndpoint, FixedRegistry, RegistryEntry};
 
 /// One configured agent.
@@ -40,6 +40,9 @@ pub struct AgentDirectory {
     /// `AGENTS_FILE`, ADR 0049). The configuration has refused an alias that is another id or
     /// alias.
     aliases: BTreeMap<AgentId, AgentId>,
+    /// What the operator states of the sandbox of a configured agent (`sandbox` of an entry of `AGENTS_FILE`,
+    /// sys#1077), by its id. Used only for an agent whose card declares none.
+    sandboxes: BTreeMap<AgentId, SandboxDeclaration>,
 }
 
 impl AgentDirectory {
@@ -48,6 +51,7 @@ impl AgentDirectory {
         AgentDirectory {
             entries,
             aliases: BTreeMap::new(),
+            sandboxes: BTreeMap::new(),
         }
     }
 
@@ -62,6 +66,27 @@ impl AgentDirectory {
             }
         }
         self
+    }
+
+    /// The same directory, with what the operator states of each agent's sandbox. A statement for an agent that is
+    /// not configured is ignored.
+    #[must_use]
+    pub fn with_sandboxes(
+        mut self,
+        sandboxes: impl IntoIterator<Item = (AgentId, SandboxDeclaration)>,
+    ) -> Self {
+        for (id, sandbox) in sandboxes {
+            if self.entries.iter().any(|e| e.endpoint.id == id) {
+                self.sandboxes.insert(id, sandbox);
+            }
+        }
+        self
+    }
+
+    /// The operator's statement for the configured agent with this id or alias; `None` for an agent without one,
+    /// which includes every agent found through a registry.
+    pub fn sandbox_of(&self, id: &AgentId) -> Option<&SandboxDeclaration> {
+        self.sandboxes.get(self.aliases.get(id).unwrap_or(id))
     }
 
     /// The agent with this id, or this alias.

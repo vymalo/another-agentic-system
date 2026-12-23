@@ -3814,7 +3814,11 @@ impl Checker<'_> {
     /// One rule of `limits`: the window, the `onExceed` and the `waitSecs` fit the resource.
     fn limit_rule(&mut self, key: &str, rule: &LimitRule) {
         let windows: &[LimitWindow] = match rule.resource {
-            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
+            LimitResource::RunsAtOnce
+            | LimitResource::Threads
+            | LimitResource::FileStorage
+            | LimitResource::SandboxCpu
+            | LimitResource::SandboxMemory => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         };
@@ -3844,13 +3848,16 @@ impl Checker<'_> {
             LimitResource::Messages | LimitResource::Tokens => {
                 &[LimitOnExceed::Refuse, LimitOnExceed::Pause]
             }
-            LimitResource::Threads | LimitResource::FileStorage => &[LimitOnExceed::Refuse],
+            LimitResource::Threads
+            | LimitResource::FileStorage
+            | LimitResource::SandboxCpu
+            | LimitResource::SandboxMemory => &[LimitOnExceed::Refuse],
         };
         if !allowed.contains(&on_exceed) {
             self.invalid(
                 format!("{key}.onExceed"),
-                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads and \
-                 fileStorage take refuse",
+                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads, \
+                 fileStorage, sandboxCpu and sandboxMemory take refuse",
             );
         }
         match (on_exceed, rule.wait_secs) {
@@ -4488,7 +4495,7 @@ fn is_client_metadata_url(raw: &str) -> bool {
 /// serve at the same origin (the edge's probe, the well-known documents, the web's pages, its
 /// runtime configuration and its files). A test of the binary reads the chart's and the dev stack's
 /// Caddyfiles and the web's routes, and fails when one of their paths is missing here.
-pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 36] = [
+pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 38] = [
     // the orchestrator, and oauth2-proxy's own routes
     "/api",
     "/agui",
@@ -4506,6 +4513,9 @@ pub const CLIENT_METADATA_RESERVED_PATHS: [&str; 36] = [
     // links)
     "/edge-healthz",
     "/.well-known",
+    // the Platform API the edge serves for the admin area, and the admin area itself (ADR 0045)
+    "/v1",
+    "/admin",
     // the web: its pages, its runtime configuration, its files and the static export's own
     "/config.json",
     "/s",

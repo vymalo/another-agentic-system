@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml by the checks (render-check.sh) and by `cargo xtask chart print-config`: a person's own credentials kept in OpenBao
+# Layered over examples/netcup.values.yaml by the checks (`cargo xtask chart render-check`) and by `cargo xtask chart print-config`: a person's own credentials kept in OpenBao
 # (`orchestrator.secrets.store: openbao`, ADR 0046), the token an AWS property and the CA a named Secret. Not a deployment's values.
 orchestrator:
   secrets:

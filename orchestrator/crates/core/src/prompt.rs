@@ -669,7 +669,7 @@ fn is_id(s: &str) -> bool {
 /// Whether `c` is a bidirectional embedding, override or isolate control, or a line or paragraph
 /// separator: U+202A to U+202E, U+2066 to U+2069, U+2028 and U+2029. (The joiners and the left-to-right
 /// and right-to-left marks stay allowed: scripts and emoji need them.)
-fn is_bidi(c: char) -> bool {
+pub(crate) fn is_bidi(c: char) -> bool {
     matches!(u32::from(c), 0x202a..=0x202e | 0x2066..=0x2069 | 0x2028 | 0x2029)
 }
 

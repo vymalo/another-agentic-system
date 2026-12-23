@@ -482,6 +482,38 @@ async fn a_run_under_its_allowance_and_a_deployment_with_no_limits_are_not_touch
     running.shutdown().await;
 }
 
+/// The same stop through the dispatcher, for a helper session the agent opens: it follows the helper's round
+/// and reads the meter after the round's usage report. A followed round's own tokens are not counted (ADR 0072:
+/// the parent's totals hold them), so here the person's other work reaches the allowance while the helper works.
+#[tokio::test]
+async fn a_helper_sessions_round_is_stopped_at_the_safe_point_once_the_allowance_is_reached() {
+    // the parent's turn reports 30 tokens; the helper's round reports after the gate opens
+    let rig = rig(vec![tokens(40, OnExceed::Refuse)]);
+    let running = spawn(&rig, "replica-1");
+    let parent = start_with(&rig, "sessions planner gate").await;
+    wait_state(&rig, parent.id, ThreadState::Done).await;
+    let helper = eventually("the helper is at work", || async {
+        rig.store
+            .child_threads(&alice(), parent.id)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|t| t.state == ThreadState::Working)
+    })
+    .await;
+    spend(&rig, &alice(), 20).await;
+    rig.agent.release_gate();
+    let stopped = eventually("the helper is stopped", || async {
+        held(&log(&rig, helper.id).await).into_iter().next()
+    })
+    .await;
+    assert_eq!(stopped.action, RunLimitAction::Stopped);
+    assert_eq!(stopped.limit, "tokens_per_month");
+    assert_eq!((stopped.in_use, stopped.max), (50, 40));
+    assert!(held(&log(&rig, parent.id).await).is_empty());
+    running.shutdown().await;
+}
+
 async fn start_with(rig: &Rig, text: &str) -> orch_core::ThreadRecord {
     start(rig, text).await
 }

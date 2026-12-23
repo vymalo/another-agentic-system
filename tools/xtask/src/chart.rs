@@ -7,6 +7,7 @@ mod files_host;
 mod golden;
 mod print_config;
 mod release_pin;
+mod render_check;
 
 use std::path::PathBuf;
 
@@ -34,6 +35,11 @@ pub enum Cmd {
         orchestrator: String,
         /// The web image digest, sha256:...
         web: String,
+    },
+    /// The assertions on the rendered chart: every section, or the one named (needs helm, grep, awk, sed, sort and diff)
+    RenderCheck {
+        #[arg(value_enum)]
+        section: Option<render_check::Section>,
     },
     /// The chart's rendered configuration passes the orchestrator's own `--check` (needs helm and ORCH_BIN)
     ConfigCheck,
@@ -73,6 +79,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
             orchestrator,
             web,
         } => release_pin::run(&file, &version, &orchestrator, &web),
+        Cmd::RenderCheck { section } => render_check::run(section),
         Cmd::ConfigCheck => config_check::run(),
         Cmd::PrintConfig {
             values,
