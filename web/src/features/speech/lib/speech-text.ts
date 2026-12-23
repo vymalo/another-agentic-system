@@ -147,6 +147,24 @@ export function speechText(markdown: string): string {
   return blocks(tree.children ?? []).join("\n");
 }
 
+/**
+ * A line whose first letter comes after nothing but block marks (indent, quote, heading, emphasis, list): it is content
+ * of its block, so it is said. Fences (a backtick or `~`, then a language) and brackets are not marks here.
+ */
+const SAID_LINE = /(?:^|[\r\n])(?:[ \t>#*_+-]|\d{1,9}[.)][ \t])*\p{L}/u;
+
+/** What can take such a line out of the reading: a definition, a link address over lines, a placeholder, a `[` entity. */
+const MAY_HIDE_A_LINE = /\]:|\]\([^)\r\n]*[\r\n]|\[Interface|&(?:#|lsqb|lbrack)/;
+
+/**
+ * Whether `speechText` of an answer says anything, which is what draws the button. It runs at every render of a turn,
+ * so it answers from the source where it can, and parses only an answer the two rules above do not settle.
+ */
+export function hasSpeech(markdown: string): boolean {
+  if (SAID_LINE.test(markdown) && !MAY_HIDE_A_LINE.test(markdown)) return true;
+  return speechText(markdown) !== "";
+}
+
 /** How much of an answer one utterance holds. A few hundred characters is a sentence or two: short enough to start
  * speaking at once, long enough not to pause between every sentence. */
 export const SPEECH_CHUNK_CHARS = 240;
