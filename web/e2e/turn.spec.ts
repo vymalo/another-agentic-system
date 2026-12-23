@@ -5,6 +5,7 @@ import {
   conversation,
   expectNoHorizontalScroll,
   hideActivity,
+  MOCK_URL,
   showActivity,
   startThread,
   threadList,
@@ -177,4 +178,28 @@ test("desktop: the sidebar closes and opens, and remembers it", async ({ page, i
     "echo remember the sidebar",
   );
   await expect(threadList(page).getByRole("heading", { name: "Chats" })).toBeVisible();
+});
+
+test("the log's turn takes the running one's place without dropping the focus on its actions", async ({
+  page,
+  request,
+}) => {
+  await startThread(page, "stream-gate write the plan");
+  const regenerate = conversation(page).getByRole("button", { name: "Regenerate" });
+  await regenerate.focus();
+  await expect(regenerate).toBeFocused();
+  await regenerate.hover();
+  const tip = page.locator('[data-slot="tooltip-content"]');
+  await expect(tip).toBeVisible();
+  const thread = page.url().split("/").at(-1);
+  await expect(async () => {
+    const res = await request.post(`${MOCK_URL}/__mock/release?thread=${thread}`);
+    expect(res.status()).toBe(204);
+  }).toPass();
+  await expect(badge(page)).toHaveText("Done", { timeout: 20_000 });
+  await expect(
+    conversation(page).locator('[data-slot="agent-turn"]:not([data-turn-id^="__optimistic__"])'),
+  ).toHaveCount(1);
+  await expect(regenerate).toBeFocused();
+  await expect(tip).toBeVisible();
 });
