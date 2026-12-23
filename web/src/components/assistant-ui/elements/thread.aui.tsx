@@ -20,6 +20,7 @@ import {
 } from "react";
 import { MarkdownText } from "@/components/assistant-ui/elements/markdown-text";
 import { MessageEditor } from "@/components/assistant-ui/elements/message-editor";
+import { StableMessages } from "@/components/assistant-ui/elements/stable-messages";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { TurnActions } from "@/components/assistant-ui/elements/turn-actions";
 import { AgentAvatar } from "@/components/brand/agent-avatar";
@@ -343,11 +344,7 @@ export const Thread: FC<ThreadProps> = ({ loading, empty, pinned = false, childr
               {loading ? null : (
                 <>
                   {earlier?.earlier ? <EarlierRow control={earlier} viewport={viewport} /> : null}
-                  <ThreadPrimitive.Messages>
-                    {({ message }) =>
-                      message.role === "user" ? <UserMessage /> : <AssistantMessage />
-                    }
-                  </ThreadPrimitive.Messages>
+                  <StableMessages UserMessage={UserMessage} AssistantMessage={AssistantMessage} />
                   <StartingTurn />
                 </>
               )}

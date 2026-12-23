@@ -38,6 +38,18 @@ const NONE: QuoteTarget = { available: false, insert: () => {} };
 export const QuoteTargetContext = createContext<QuoteTarget>(NONE);
 const Context = QuoteTargetContext;
 
+/** A selection by its two ends, to tell whether the person has selected something else. */
+type Ends = [Node | null, number, Node | null, number];
+const endsOf = (selection: Selection | null): Ends => [
+  selection?.anchorNode ?? null,
+  selection?.anchorOffset ?? 0,
+  selection?.focusNode ?? null,
+  selection?.focusOffset ?? 0,
+];
+
+/** What the last press of Quote had to say, and the selection it said it about. */
+type Said = { text: string; about: Ends };
+
 /** Quote needs the composer: outside a conversation with one, there is nothing to offer. */
 export const useQuoteTarget = (): QuoteTarget => useContext(Context);
 
@@ -87,11 +99,15 @@ export function QuoteProvider({
 export function QuoteButton({ source, className }: { source: string; className?: string }) {
   const target = useQuoteTarget();
   const button = useRef<HTMLButtonElement>(null);
-  const [said, setSaid] = useState<string | null>(null);
-  // a note about the last press is not about the next selection
+  const [said, setSaid] = useState<Said | null>(null);
+  // A note about the last press is not about the next selection. The event alone does not say there is one: the
+  // browser may report one selection more than once, and the later report can arrive after the press.
   useEffect(() => {
     if (said === null) return;
-    const clear = () => setSaid(null);
+    const clear = () => {
+      const now = endsOf(window.getSelection());
+      if (now.some((end, i) => end !== said.about[i])) setSaid(null);
+    };
     document.addEventListener("selectionchange", clear);
     return () => document.removeEventListener("selectionchange", clear);
   }, [said]);
@@ -99,11 +115,13 @@ export function QuoteButton({ source, className }: { source: string; className?:
 
   const quote = () => {
     const root = button.current?.closest(MESSAGE_ROOT);
+    const about = endsOf(window.getSelection());
+    const say = (text: string | null) => setSaid(text === null ? null : { text, about });
     const picked = root
       ? pickSelection(root, window.getSelection(), source)
       : { kind: "none" as const };
     if (picked.kind === "across") {
-      setSaid(QUOTE_ACROSS);
+      say(QUOTE_ACROSS);
       return;
     }
     const words =
@@ -115,7 +133,7 @@ export function QuoteButton({ source, className }: { source: string; className?:
             ? (picked.source ?? source)
             : source;
     const limited = limitQuote(words);
-    setSaid(limited.cut ? QUOTE_CUT : null);
+    say(limited.cut ? QUOTE_CUT : null);
     target.insert(
       picked.kind === "code" ? quoteCode(limited.text, picked.language) : quoteBlock(limited.text),
     );
@@ -141,7 +159,7 @@ export function QuoteButton({ source, className }: { source: string; className?:
         data-slot="quote-note"
         className={said ? "ms-1 text-xs text-muted-foreground" : "sr-only"}
       >
-        {said}
+        {said?.text}
       </span>
     </>
   );
