@@ -6,10 +6,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 import { InlineStatus, LoadingStatus } from "@/components/inline-status";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
 import type { AgentDetail as Agent, AgentEvent, RevisionSummary } from "@/lib/platform/types";
 import { audienceOf, KINDS, moment, reasonOf } from "../lib/agents";
+import { AgentActions } from "./agent-actions";
 import { Conditions, card } from "./conditions";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
@@ -176,9 +178,27 @@ function Yaml({ name }: { name: string }) {
   );
 }
 
-function Found({ agent }: { agent: Agent }) {
+export const SAVING_LINE = "The change is saved. The operator has not acted on it yet.";
+export const SUSPENDING_LINE = "Suspend is asked for, and not done yet.";
+export const DELETING_LINE = "Delete is asked for, and not done yet.";
+
+/** What the API says is asked and not done. A sleeping agent is `suspended` with no suspend asked: nothing to say. */
+function pendingOf(agent: Agent): string | null {
+  if (agent.deleting || agent.state === "deleting") return DELETING_LINE;
+  if (agent.state === "saving") return SAVING_LINE;
+  return agent.suspend && agent.state !== "suspended" ? SUSPENDING_LINE : null;
+}
+
+function Found({
+  agent,
+  reload,
+}: {
+  agent: Agent & { etag: string };
+  reload: () => Promise<void>;
+}) {
   const reason = reasonOf(agent);
   const reasons = "yamlOnly" in agent.representation ? agent.representation.yamlOnly : [];
+  const pending = pendingOf(agent);
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
@@ -188,6 +208,15 @@ function Found({ agent }: { agent: Agent }) {
       {agent.description ? <p className={quiet}>{agent.description}</p> : null}
       {reason ? <p className="text-sm break-words">{reason}</p> : null}
       {agent.managedBy === "gitops" ? <InlineStatus>{GITOPS_LINE}</InlineStatus> : null}
+      {pending ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <InlineStatus>{pending}</InlineStatus>
+          <Button type="button" variant="outline" size="sm" onClick={() => void reload()}>
+            Read again
+          </Button>
+        </div>
+      ) : null}
+      <AgentActions agent={agent} reload={reload} />
       {reasons.length > 0 ? (
         <div className="text-sm">
           <p>{YAML_ONLY_LINE}</p>
@@ -226,15 +255,21 @@ function Found({ agent }: { agent: Agent }) {
 }
 
 function One({ name }: { name: string }) {
-  const { query, result } = useOne<Agent & { id: string }, PlatformError>({
+  const { query, result } = useOne<Agent & { id: string; etag: string }, PlatformError>({
     resource: "agents",
     id: name,
     errorNotification: false,
   });
-  return <Reading query={query}>{() => (result ? <Found agent={result} /> : null)}</Reading>;
+  const reload = async () => {
+    await query.refetch();
+  };
+  // a read again that fails leaves the page, and what was said about a write, unless the agent is gone
+  const gone = (query.error as PlatformError | null)?.slug === "not-found";
+  if (result && !gone) return <Found agent={result} reload={reload} />;
+  return <Reading query={query}>{() => null}</Reading>;
 }
 
-/** `/admin/agent?name=…`: one agent, read only, for a person `GET /v1/me` says may read agents. */
+/** `/admin/agent?name=…`: one agent, for a person `GET /v1/me` says may read agents. */
 export function AgentDetail() {
   const name = useSearchParams().get("name") ?? "";
   const access = useCan({ resource: "agents", action: "show" });

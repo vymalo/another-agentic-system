@@ -26,6 +26,17 @@ export const WRITE_WORDS = {
     again:
       "Pressing Save again is safe: if the first one got through, you are told that the name is taken.",
   },
+  suspend: {
+    refused: "Not suspended.",
+    unsure: "It is not known whether it was suspended.",
+    again:
+      "Pressing Suspend again is safe: if the first one got through, you are told that it changed.",
+  },
+  resume: {
+    refused: "Not resumed.",
+    unsure: "It is not known whether it was resumed.",
+    again: "Pressing Resume again is safe.",
+  },
   delete: {
     refused: "Not deleted.",
     unsure: "It is not known whether it was deleted.",

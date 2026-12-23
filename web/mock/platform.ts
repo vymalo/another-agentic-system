@@ -16,6 +16,7 @@ import type {
   RevisionSummary,
   SharedObject,
 } from "../src/lib/platform/types";
+import { operate, writeAgent } from "./platform-agents";
 import { PLATFORM_SHARED, SHARED_MEMBERS, SHARED_WHAT } from "./platform-shared";
 import { OFFER_LABEL, SECRET_KEYS, validate } from "./platform-write";
 
@@ -26,6 +27,10 @@ export type PlatformState = {
   shared: Record<string, SharedObject[]>;
   /** How often each object was written, by `<collection>/<name>`: its ETag. */
   versions: Record<string, number>;
+  /** The forms of the agents that were written, by name: what a `GET` answers after. */
+  forms: Record<string, Record<string, unknown>>;
+  /** The operator has not released a deleted agent yet: `DELETE` answers 202. */
+  slowDelete: boolean;
   /** The keys `GET /v1/secret-keys` offers. */
   secretKeys: OfferedSecret[];
   /** `unavailable`: every route answers the API's 503, as when the issuer's keys cannot be fetched. */
@@ -111,7 +116,8 @@ const viewOf = (agent: AgentSummary) => ({
 });
 
 /** The agent as `GET /v1/agents/{name}` answers it. An agent GitOps manages here has a part no form says. */
-export function detailOf(agent: AgentSummary): AgentDetail {
+export function detailOf(agent: AgentSummary, saved?: Record<string, unknown>): AgentDetail {
+  const view = viewOf(agent);
   return {
     ...agent,
     status: {
@@ -128,7 +134,7 @@ export function detailOf(agent: AgentSummary): AgentDetail {
               { object: "AgentService", path: "spec.placement", reason: "no form says it" },
             ],
           }
-        : { form: viewOf(agent) },
+        : { form: saved ? { ...view, form: saved } : view },
   };
 }
 
@@ -186,6 +192,8 @@ export const newPlatformState = (): PlatformState => ({
   agents: structuredClone(PLATFORM_AGENTS),
   shared: structuredClone(PLATFORM_SHARED),
   versions: {},
+  forms: {},
+  slowDelete: false,
   secretKeys: structuredClone(SECRET_KEYS),
   fail: null,
 });
@@ -193,7 +201,7 @@ export const newPlatformState = (): PlatformState => ({
 const bump = (state: PlatformState, at: string) => {
   state.versions[at] = (state.versions[at] ?? 1) + 1;
 };
-const etagOf = (state: PlatformState, at: string) => `"${at}.${state.versions[at] ?? 1}"`;
+export const etagOf = (state: PlatformState, at: string) => `"${at}.${state.versions[at] ?? 1}"`;
 
 /** `POST /__mock/platform`: the members given replace the session's. */
 export function configurePlatform(state: PlatformState, body: unknown): void {
@@ -202,6 +210,9 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   if (next.agents) state.agents = next.agents;
   if (next.shared) state.shared = { ...state.shared, ...next.shared };
   if (next.fail !== undefined) state.fail = next.fail;
+  if (next.slowDelete !== undefined) state.slowDelete = next.slowDelete;
+  const { act } = next as { act?: string };
+  if (act) operate(state, act);
   const { touch, change } = next as { touch?: string; change?: { at: string; form: object } };
   // the operator wrote a status: the version moves, what the object says does not
   if (touch) bump(state, touch);
@@ -235,7 +246,7 @@ function accepted(header: string | undefined): "json" | "cbor" | null {
   return any ? null : "json";
 }
 
-function send(
+export function send(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   status: number,
@@ -252,7 +263,16 @@ function send(
   res.end(cbor ? Buffer.from(encode(value)) : JSON.stringify(value));
 }
 
-const problem = (
+/** A refusal, without the request and the answer. */
+export type Problem = (
+  status: number,
+  slug: string,
+  title: string,
+  detail: string,
+  extra?: Record<string, unknown>,
+) => void;
+
+export const problem = (
   req: http.IncomingMessage,
   res: http.ServerResponse,
   status: number,
@@ -452,9 +472,10 @@ export function handlePlatform(
   if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
-  const writable = kind === "models" && item !== undefined;
+  const agentItem = one && !one[2] ? one[1] : undefined;
+  const writable = (kind === "models" && item !== undefined) || agentItem !== undefined;
   if (req.method !== "GET" && !(writable && (req.method === "PUT" || req.method === "DELETE"))) {
-    // `PUT` and `DELETE` of an object exist there; the mock writes models only
+    // `PUT` and `DELETE` of an object exist there; the mock writes models and agents only
     const allow = (one && !one[2]) || (kind && item) ? "GET, PUT, DELETE" : "GET";
     return void problem(
       req,
@@ -498,6 +519,9 @@ export function handlePlatform(
     }
     return void send(req, res, 200, { offerLabel: OFFER_LABEL, keys: state.secretKeys });
   }
+  if (agentItem !== undefined && req.method !== "GET") {
+    return void writeAgent(req, res, state, agentItem);
+  }
   if (kind && item !== undefined && req.method !== "GET") {
     return void write(req, res, state, kind, item);
   }
@@ -533,5 +557,7 @@ export function handlePlatform(
     });
     return void res.end(yamlOf(name));
   }
-  send(req, res, 200, detailOf(agent), { ETag: '"1"' });
+  send(req, res, 200, detailOf(agent, state.forms[name]), {
+    ETag: etagOf(state, `agents/${name}`),
+  });
 }

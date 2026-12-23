@@ -216,6 +216,66 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     check("/v1/secret-keys", 200, "application/cbor", offered.body);
   });
 
+  it("suspends and deletes an agent, and refuses both, as the document says", async () => {
+    const all = ["platform:agents.read", "platform:agents.write"];
+    await set("boss", { permissions: all });
+    const send = async (
+      method: "PUT" | "DELETE",
+      name: string,
+      ifMatch?: string,
+      form?: object,
+    ) => {
+      const res = await fetch(`${origin}/v1/agents/${name}`, {
+        method,
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=boss",
+          ...(ifMatch ? { "If-Match": ifMatch } : {}),
+        },
+        ...(form ? { body: new Uint8Array(encode(form)) } : {}),
+      });
+      if (res.status !== 204) {
+        const answer = decode(new Uint8Array(await res.arrayBuffer()));
+        const verb = method === "PUT" ? "put" : "delete";
+        check("/v1/agents/{name}", res.status, "application/cbor", answer, verb);
+      }
+      return { status: res.status, etag: res.headers.get("ETag") };
+    };
+    const read = async (name: string) => {
+      const res = await fetch(`${origin}/v1/agents/${name}`, {
+        headers: { Accept: "application/cbor", Cookie: "mock-registry=boss" },
+      });
+      const body = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", body);
+      return { body, etag: res.headers.get("ETag") ?? "" };
+    };
+    const before = await read("chat");
+    const form = { ...before.body.representation.form.form, suspend: true };
+    expect((await send("PUT", "chat", undefined, form)).status).toBe(428);
+    expect((await send("PUT", "chat", before.etag, { ...form, extra: 1 })).status).toBe(400);
+    expect((await send("PUT", "chat", before.etag, form)).status).toBe(200);
+    expect((await send("PUT", "chat", before.etag, form)).status).toBe(412);
+    expect((await read("chat")).body).toMatchObject({ suspend: true, state: "saving" });
+    await set("boss", { act: "chat" });
+    const after = await read("chat");
+    expect(after.body).toMatchObject({ suspend: true, state: "suspended" });
+    expect((await send("PUT", "translator", '"x"', { ...form, name: "translator" })).status).toBe(
+      409,
+    );
+    expect((await send("DELETE", "translator", '"x"')).status).toBe(409);
+    expect((await send("DELETE", "chat", before.etag)).status).toBe(412);
+    await set("boss", { slowDelete: true });
+    expect((await send("DELETE", "chat", after.etag)).status).toBe(202);
+    await set("boss", { act: "chat" });
+    expect((await send("DELETE", "chat", after.etag)).status).toBe(404);
+    const builder = await read("builder");
+    await set("boss", { slowDelete: false });
+    expect((await send("DELETE", "builder", builder.etag)).status).toBe(204);
+    await set("boss", { permissions: ["platform:agents.read"] });
+    expect((await send("DELETE", "triage", '"x"')).status).toBe(403);
+  });
+
   it("has the same kinds as the web", () => {
     expect(Object.fromEntries(SHARED_KINDS.map((k) => [k.slug, k.member]))).toEqual(SHARED_MEMBERS);
   });
