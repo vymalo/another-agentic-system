@@ -72,4 +72,27 @@ describe("the failure callouts", () => {
     );
     expect(container.querySelector("pre")?.textContent).toBe("  --> src/a.ts:3:1\n   |");
   });
+
+  it("quote a team member's reason under its name, as plain text", () => {
+    const hostile = '<img src=x onerror="alert(1)"> **bold** [a](https://example.com)';
+    const { container } = render(
+      <FailedCallout
+        data={{
+          status: "failed",
+          member: "writer",
+          actor: { type: "agent", name: "adam" },
+          detail: hostile,
+        }}
+      />,
+    );
+    const figure = container.querySelector('[data-slot="member-reason"]');
+    expect(figure?.querySelector("figcaption")?.textContent).toBe("@writer said:");
+    expect(figure?.querySelector("blockquote")?.textContent).toBe(hostile);
+    expect(figure?.querySelector("blockquote")?.getAttribute("dir")).toBe("auto");
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("a")).toBeNull();
+    expect(container.textContent).toContain("@writer couldn’t finish");
+    // the team may go on by itself: what to do next is the lead's own callout's to say
+    expect(container.textContent).not.toContain("Write a message");
+  });
 });

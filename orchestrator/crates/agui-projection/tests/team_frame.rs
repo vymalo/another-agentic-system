@@ -289,6 +289,7 @@ fn settled_log() -> Vec<Event> {
                 outcome: TurnOutcome::Completed,
                 result: None,
                 handoff: None,
+                reason: None,
             }),
         ),
         // the run ends at the checkpoint, which suspends the writer's invocation
@@ -328,4 +329,92 @@ fn the_note_that_settles_a_team_opens_no_member_and_is_the_orchestrators() {
     let metadata = note.base.metadata.expect("metadata");
     assert_eq!(metadata.get(MEMBER_KEY), None);
     assert_eq!(metadata["vymalo.actor"]["type"], "system");
+}
+
+fn failed(seq: i64, who: &str, agent_id: &str, reason: Option<&str>) -> Event {
+    event(
+        seq,
+        agent(agent_id),
+        EventBody::TurnFinished(TurnFinishedData {
+            member: name(who),
+            outcome: TurnOutcome::Failed,
+            result: None,
+            handoff: None,
+            reason: reason.map(str::to_owned),
+        }),
+    )
+}
+
+/// Every `vymalo.status` activity: its content, its actor's name and whether it is inside a
+/// subagent.
+fn statuses(frames: &[Frame]) -> Vec<(Value, String, bool)> {
+    frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            Agui::ActivitySnapshot(a) if a.activity_type == "vymalo.status" => Some((
+                Value::Object(a.content.clone()),
+                a.base.metadata.as_ref().unwrap()["vymalo.actor"]["name"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned(),
+                a.subagent_run_id.is_some(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+fn two_members() -> Vec<Event> {
+    vec![
+        first_message("go"),
+        formed(
+            2,
+            vec![
+                member("planner", "agent-planner", ""),
+                member("writer", "agent-writer", ""),
+            ],
+        ),
+    ]
+}
+
+#[test]
+fn a_failed_turn_says_the_members_reason_as_its_own_failed_status() {
+    let mut log = two_members();
+    log.push(turn(3, "writer"));
+    log.push(said(4, "agent-writer", "Draft"));
+    log.push(failed(5, "writer", "agent-writer", Some("out of quota")));
+    let said = statuses(&project(&log));
+    assert_eq!(
+        said,
+        vec![(
+            json!({"status": "failed", "detail": "out of quota", "member": "writer",
+                   "at": "2026-01-01T00:00:05Z"}),
+            "agent-writer".to_owned(),
+            true
+        )]
+    );
+}
+
+#[test]
+fn a_reason_of_a_member_whose_invocation_is_not_open_is_not_put_in_another_members() {
+    let mut log = two_members();
+    log.push(turn(3, "planner"));
+    log.push(said(4, "agent-planner", "Plan"));
+    log.push(turn(5, "writer"));
+    log.push(failed(6, "writer", "agent-writer", Some("out of quota")));
+    let said = statuses(&project(&log));
+    assert_eq!(said.len(), 1);
+    assert_eq!(said[0].1, "agent-writer");
+    assert!(!said[0].2, "not inside the planner's invocation");
+}
+
+#[test]
+fn a_failed_turn_with_no_reason_says_nothing_new() {
+    let mut log = two_members();
+    log.push(turn(3, "writer"));
+    let before = project(&log).len();
+    log.push(failed(4, "writer", "agent-writer", None));
+    let frames = project(&log);
+    assert_eq!(frames.len(), before);
+    assert_eq!(statuses(&frames), vec![]);
 }

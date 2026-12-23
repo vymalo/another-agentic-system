@@ -1,16 +1,18 @@
 import { authReady } from "./config";
-import { authDb, authDbExists } from "./db";
+import { authDb, authDbExists, closeAuthDb } from "./db";
 import { openInBrowser, usesNativeBrowser } from "./desktop";
 import { dpopProof } from "./dpop";
 import { storedKeyPair } from "./keys";
 import { navigation } from "./navigation";
 import { discover } from "./oidc";
+import { setSignOutFailed } from "./sign-out-failed";
 import { sessionId } from "./tokens";
 
 /*
  * Signing out (ADR 0054, decision 11): the refresh token is revoked at the issuer (RFC 7009, with
  * a proof, when the issuer has the endpoint), the rows and the key are deleted, and the page goes
- * to the issuer's end-session endpoint, coming back to the start page.
+ * to the issuer's end-session endpoint, coming back to the start page. When the browser refuses to
+ * delete them the page stays, says so (`sign-out-failed.ts`), and signing out can be tried again.
  */
 
 let leaving = false;
@@ -42,6 +44,7 @@ export async function signOut(): Promise<void> {
   const cfg = await authReady();
   if (!cfg || leaving) return;
   leaving = true;
+  setSignOutFailed(false);
   let endSession: string | undefined;
   try {
     const as = await discover(cfg);
@@ -54,13 +57,21 @@ export async function signOut(): Promise<void> {
   } catch {
     // the issuer is not reachable: the person is still signed out here
   }
-  if (await authDbExists()) {
-    const db = authDb();
-    await db.transaction("rw", db.keys, db.session, db.pending, async () => {
-      await db.keys.clear();
-      await db.session.clear();
-      await db.pending.clear();
-    });
+  try {
+    if (await authDbExists()) {
+      const db = authDb();
+      await db.transaction("rw", db.keys, db.session, db.pending, async () => {
+        await db.keys.clear();
+        await db.session.clear();
+        await db.pending.clear();
+      });
+    }
+  } catch {
+    // a handle whose open failed stays failed: the next attempt opens a new one
+    closeAuthDb();
+    leaving = false;
+    setSignOutFailed(true);
+    return;
   }
   const home = `${window.location.origin}/`;
   if (endSession && usesNativeBrowser()) {

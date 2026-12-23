@@ -385,6 +385,49 @@ test.describe("signing out", () => {
     expect(await stored(page)).toEqual({ exists: true, keys: 0, session: 0, pending: 0 });
     expect(await violations()).toEqual([]);
   });
+
+  test("that cannot clear what the browser keeps says so, and the next click signs out", async ({
+    page,
+    join,
+  }) => {
+    const session = await join();
+    // the browser refuses the clearing transaction until the test allows it (Dexie retries a refusal or two)
+    await page.addInitScript(() => {
+      const transaction = IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction = function (names, mode, options) {
+        const clearing = mode === "readwrite" && Array.from(names as string[]).includes("pending");
+        if (
+          clearing &&
+          Array.from(names as string[]).includes("keys") &&
+          !("clearingAllowed" in window)
+        ) {
+          throw new DOMException("refused", "QuotaExceededError");
+        }
+        return transaction.call(this, names, mode, options);
+      };
+    });
+    await open(page);
+    await page.getByRole("button", { name: /^Account: / }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "Could not clear the sign-in data" }),
+    ).toBeVisible();
+    expect(await stored(page)).toMatchObject({ session: 1, keys: 1 });
+
+    await page.evaluate(() => {
+      Object.assign(window, { clearingAllowed: true });
+    });
+    await page.route(`${ISSUER}/oidc/logout*`, (route) =>
+      route.fulfill({ status: 302, headers: { Location: `${ORIGIN}/auth/sign-out?ended` } }),
+    );
+    // the menu of the first click fades out: a click while it is still there closes it, and opens none
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.getByRole("button", { name: /^Account: / }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(`${ORIGIN}/auth/sign-out?ended`);
+    expect(await stored(page)).toEqual({ exists: true, keys: 0, session: 0, pending: 0 });
+    expect((await stats(session)).revocations).toBeGreaterThanOrEqual(1);
+  });
 });
 
 test.describe("a public share link", () => {

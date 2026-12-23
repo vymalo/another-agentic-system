@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, type ReactNode, useContext } from "react";
+import type { Keyed } from "@/components/assistant-ui/elements/stable-messages";
 import type { KeptFile } from "@/features/chat/lib/files";
 import type { SessionCard, SessionStartCard } from "@/features/sessions/lib/cards";
 import type { CheckpointCard, HandoffCard, TeamCard } from "@/features/teams/lib/cards";
@@ -32,6 +33,11 @@ export type ThreadView = {
    * its place among the turns held and this, so it does not change when older turns load.
    */
   turnsBefore?: number | undefined;
+  /**
+   * The keys of the thread's messages across the runtime's renames, held for the page so that every reader of the
+   * turns (the chat's lines, the panel) knows a turn by the same one.
+   */
+  turnKeys?: { current: Keyed } | undefined;
   /** The thread's kept files before the first turn the transcript holds: an `Image` may name them too. */
   carriedFiles?: readonly KeptFile[] | undefined;
   /** The helper sessions' cards by card id and the starts by request, as the stream said them last (child-sessions/v1). */

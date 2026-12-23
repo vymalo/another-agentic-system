@@ -35,10 +35,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
-use super::rpc::{Arg, Reply, Rpc, auth_header, frames_code};
-use super::{
-    Env, Sheet, empty_journal, envelope, fetch, finished, head, jq, jq_or, jqr, uuid, wait_stopped,
-};
+use super::rpc::{Arg, Reply, Rpc, auth_header};
+use super::utility::signed_message;
+use super::{Env, Sheet, empty_journal, fetch, finished, head, jq, jq_or, jqr, uuid, wait_stopped};
 
 const EVERY: Duration = Duration::from_secs(1);
 
@@ -71,40 +70,7 @@ impl<'a> Config<'a> {
 
     /// One run (a message) on `thread`, to its end, signed as the person's client (ADR 0123).
     fn say(&self, thread: &str, text: &str) -> Result<(String, Reply)> {
-        let message = uuid()?;
-        let input = jq(
-            &[
-                "-n",
-                "--arg",
-                "thread",
-                thread,
-                "--arg",
-                "run",
-                &uuid()?,
-                "--arg",
-                "msg",
-                &message,
-                "--arg",
-                "text",
-                text,
-                r#"{
-    threadId: $thread, runId: $run, state: {}, tools: [], context: [],
-    messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}"#,
-            ],
-            "",
-        )?
-        .1;
-        let envelope = envelope::of(self.root, "chat", thread, &message, text)?;
-        let reply = self.signed.frames(
-            "runAgent",
-            &[
-                Arg::Text("agentId", "chat"),
-                Arg::Json("body", &input),
-                Arg::Text("promptUserSignature", &envelope),
-            ],
-            Some(self.timeout),
-        )?;
-        Ok((frames_code(&reply), reply))
+        signed_message(&self.signed, self.root, "chat", thread, text, self.timeout)
     }
 
     /// The thread's state once it stops moving, empty when it was never read.

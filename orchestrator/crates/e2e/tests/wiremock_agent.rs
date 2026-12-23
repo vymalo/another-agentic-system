@@ -14,20 +14,32 @@
 //! (`mock-verifier` too, for the tests of the verifier agent of the gate, `mock-usage`,
 //! `ORCH_TEST_MOCK_USAGE_URL=http://127.0.0.1:8088`, for token usage, and `mock-tiered`,
 //! `ORCH_TEST_MOCK_TIERED_URL=http://127.0.0.1:8089`, for the access tier, and `mock-sessions`,
-//! `ORCH_TEST_MOCK_SESSIONS_URL=http://127.0.0.1:8102`, for child sessions.)
+//! `ORCH_TEST_MOCK_SESSIONS_URL=http://127.0.0.1:8102`, for child sessions. The sandbox limits read the
+//! cards under `/sandbox/` of `mock-usage`.)
 //!
 //! The store is the in-memory one: the mocks, not persistence, are under test.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
 use orch_api::ApiConfig;
-use orch_app::{AgentDirectory, AgentEntry, App, AppConfig, GateLayer};
-use orch_core::{ACCESS_TIER_EXTENSION, AgentId, CHILD_SESSIONS_EXTENSION};
-use orch_ports::memory::{MemoryStore, MemoryWakeup};
-use orch_ports::{AgentEndpoint, PortSet, SystemClock, UuidV7Ids};
+use orch_app::{
+    AgentDirectory, AgentEntry, App, AppConfig, GateLayer, Inbound, LimitsSettings, NewThread,
+};
+use orch_core::{
+    ACCESS_TIER_EXTENSION, Actor, AgentId, AgentTarget, AskLimits, CHILD_SESSIONS_EXTENSION,
+    Caller, Input, Mention, SandboxDeclaration, ThreadId, ThreadState, UserId,
+};
+use orch_ports::memory::{MemoryProfileAssignments, MemoryStore, MemoryWakeup};
+use orch_ports::{
+    AgentEndpoint, Applies, LimitResource, LimitRule, LimitTable, OnExceed, PortSet, SystemClock,
+    UuidV7Ids,
+};
 use orch_testsupport::{Chat, TestInstance, fast_dispatcher, shape};
 
 const MOCK_URL: &str = "ORCH_TEST_MOCK_AGENT_URL";
@@ -41,11 +53,35 @@ const SESSIONS_URL: &str = "ORCH_TEST_MOCK_SESSIONS_URL";
 const DUMMY_TOKEN: &str = "dev-mock-token";
 const PR_URL: &str = "https://github.com/example/sandbox/pull/1";
 
+/// The application the rigs run.
+type MockApp = App<
+    PortSet<
+        MemoryStore,
+        MemoryWakeup,
+        A2aAgentClient,
+        SystemClock,
+        UuidV7Ids,
+        orch_ports::NoModel,
+        orch_ports::FixedRegistry,
+        orch_auth_header::HeaderAuth,
+        orch_ports::NoArtifacts,
+        orch_ports::NoUserTools,
+        orch_ports::NoPersonFiles,
+    >,
+>;
+
+/// [`Rig::ask`]: the thread's agent, then the asked one, to the thread's id.
+type AskFromASlowJob =
+    Box<dyn Fn(AgentId, AgentId) -> Pin<Box<dyn Future<Output = String> + Send>>>;
+
 /// An orchestrator serving one agent per configured mock, plus a chat client for it.
 struct Rig {
     chat: Chat,
     /// What this process did not apply of the news about sessions.
     child_session_drops: Box<dyn Fn() -> orch_app::ChildSessionStats>,
+    /// Starts a slow job of the first agent that mentions the second, and asks it from inside the job, as
+    /// `ask_agent` does; answers the thread.
+    ask: AskFromASlowJob,
     _instance: TestInstance,
 }
 
@@ -64,6 +100,16 @@ async fn rig(agents: &[(&str, &str)]) -> Rig {
 
 /// A rig whose A2A client reads the parent task for its sessions every `poll` while it streams.
 async fn rig_polling(agents: &[(&str, &str)], poll: Duration) -> Rig {
+    rig_built(agents, poll, None, &[]).await
+}
+
+/// A rig held to `limits`.
+async fn rig_built(
+    agents: &[(&str, &str)],
+    poll: Duration,
+    limits: Option<LimitsSettings>,
+    stated: &[(&str, SandboxDeclaration)],
+) -> Rig {
     let entries = agents
         .iter()
         .map(|(id, base)| AgentEntry {
@@ -82,7 +128,11 @@ async fn rig_polling(agents: &[(&str, &str)], poll: Duration) -> Rig {
         ..A2aConfig::default()
     })
     .unwrap();
-    let directory = AgentDirectory::new(entries);
+    let directory = AgentDirectory::new(entries).with_sandboxes(
+        stated
+            .iter()
+            .map(|(id, sandbox)| (AgentId::new(*id), *sandbox)),
+    );
     let app = Arc::new(
         App::new(
             PortSet {
@@ -101,6 +151,7 @@ async fn rig_polling(agents: &[(&str, &str)], poll: Duration) -> Rig {
             directory,
             AppConfig {
                 stream_poll: Duration::from_millis(100),
+                limits,
                 // `dev/agents.yaml` gates `mock-coder-gated` (its own checks must pass) and
                 // `mock-coder-verified` (the agent `verifier` must pass its commit).
                 target_gates: [
@@ -130,10 +181,15 @@ async fn rig_polling(agents: &[(&str, &str)], poll: Duration) -> Rig {
         ..ApiConfig::default()
     };
     let stats = Arc::clone(&app);
+    let asking = Arc::clone(&app);
     let instance = TestInstance::spawn(app, api, fast_dispatcher(), "orch-mock").await;
     Rig {
         chat: instance.chat("dev@example.com"),
         child_session_drops: Box::new(move || stats.child_session_stats()),
+        ask: Box::new(move |thread_agent, asked| {
+            let app = Arc::clone(&asking);
+            Box::pin(async move { ask_from_a_slow_job(&app, thread_agent, asked).await })
+        }),
         _instance: instance,
     }
 }
@@ -1239,4 +1295,178 @@ async fn a_tier_the_plain_agent_does_not_list_is_refused_before_anything_is_writ
     let (status, problem, _) =
         run_with_tier(&rig.chat, "mock-coder", "fix the test", Some("yolo")).await;
     assert_eq!(status, 400, "{problem}");
+}
+
+/// Starts a thread of `thread_agent` whose message makes the mock work for seconds and mentions `asked`, then asks
+/// `asked` while it works.
+async fn ask_from_a_slow_job(app: &MockApp, thread_agent: AgentId, asked: AgentId) -> String {
+    let thread = ThreadId(uuid::Uuid::now_v7());
+    let user = UserId::new("dev@example.com");
+    let label = format!("@{asked}");
+    app.create_thread_as(
+        &user,
+        thread,
+        NewThread {
+            title: None,
+            target: AgentTarget {
+                agent_id: thread_agent.clone(),
+                release: None,
+            },
+            text: format!("slow {label}"),
+        },
+        Inbound {
+            mentions: vec![Mention {
+                tier_cap: None,
+                agent_id: asked.clone(),
+                start: 5,
+                end: 5 + u32::try_from(label.len()).unwrap(),
+                label,
+                card_url: None,
+            }],
+            ..Inbound::default()
+        },
+    )
+    .await
+    .unwrap();
+    for _ in 0..200 {
+        if app.get_thread(&user, thread).await.unwrap().state == ThreadState::Working {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    app.apply(
+        thread,
+        Input::Ask {
+            actor: Actor::agent(&thread_agent, None),
+            caller: Caller::Main,
+            agent: asked,
+            text: "add a health endpoint".to_owned(),
+            call_key: Some("sandbox".to_owned()),
+            parent_step: None,
+            limits: AskLimits::default(),
+        },
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    thread.to_string()
+}
+
+/// The sandbox cards of `dev/wiremock/usage` (sys#1077): `fits` (500 millicores, 1 GiB), `large` (4000, 8 GiB),
+/// `local` and `none`. `silent` and `stated` are `mock-agent`, whose card declares nothing; the operator states
+/// `none` for `stated`, which is the agent that can work slowly.
+async fn sandbox_rig(usage: &str, plain: &str, resource: LimitResource, max: u64) -> Rig {
+    let base = usage.trim_end_matches('/');
+    let declared = |case: &str| format!("{base}/sandbox/{case}");
+    let (fits, large, local, none) = (
+        declared("fits"),
+        declared("large"),
+        declared("local"),
+        declared("none"),
+    );
+    let rule = LimitRule {
+        resource,
+        window: None,
+        max,
+        applies_to: Applies::Default,
+        on_exceed: OnExceed::Refuse,
+        wait: None,
+    };
+    let limits = LimitsSettings::new(
+        LimitTable::new(vec![rule], BTreeMap::new(), BTreeMap::new()).unwrap(),
+        MemoryProfileAssignments::new(),
+    );
+    rig_built(
+        &[
+            ("sandbox-fits", &fits),
+            ("sandbox-large", &large),
+            ("sandbox-local", &local),
+            ("sandbox-none", &none),
+            ("sandbox-silent", plain),
+            ("sandbox-stated", plain),
+        ],
+        A2aConfig::default().child_sessions_poll,
+        Some(limits),
+        &[("sandbox-stated", SandboxDeclaration::None)],
+    )
+    .await
+}
+
+/// One resource: `max` is what `fits` has, so it passes and `large` does not.
+async fn a_sandbox_rule_over_the_mocks(resource: LimitResource, max: u64, limit: &str, large: u64) {
+    let (Some(plain), Some(usage)) = (mock(MOCK_URL), mock(USAGE_URL)) else {
+        return;
+    };
+    let rig = sandbox_rig(&usage, &plain, resource, max).await;
+    for (agent, in_use) in [
+        ("sandbox-large", Some(large)),
+        ("sandbox-local", None),
+        ("sandbox-silent", None),
+    ] {
+        let (status, body) = rig
+            .chat
+            .try_create_thread(agent, "add a health endpoint", None)
+            .await;
+        assert_eq!(status, 429, "{agent}: {body}");
+        assert_eq!(body["code"], "over_limit", "{body}");
+        // the run route's problem names the limit and the sizes in its detail
+        let size = in_use.map_or_else(|| "unknown".to_owned(), |n: u64| n.to_string());
+        assert_eq!(
+            body["detail"],
+            format!("the limit {limit} is reached: {size} in use, at most {max}"),
+            "{body}"
+        );
+    }
+    let (status, threads) = rig.chat.get("/api/threads").await;
+    assert_eq!(status, 200);
+    assert!(
+        !threads.to_string().contains("add a health endpoint"),
+        "a refusal writes nothing: {threads}"
+    );
+    for agent in ["sandbox-none", "sandbox-fits", "sandbox-stated"] {
+        let id = rig
+            .chat
+            .create_thread(agent, "add a health endpoint", None)
+            .await;
+        rig.chat.wait_state(&id, "done").await;
+    }
+    // an agent asked by the job is held to the caps the job kept, while the thread's agent works
+    let id = (rig.ask)(
+        AgentId::new("sandbox-stated"),
+        AgentId::new("sandbox-large"),
+    )
+    .await;
+    let mut finished = None;
+    for _ in 0..200 {
+        finished = rig
+            .chat
+            .events(&id)
+            .await
+            .into_iter()
+            .find(|e| e["kind"] == "ask_finished");
+        if finished.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let finished = finished.expect("the ask ends");
+    assert!(finished.to_string().contains(limit), "{finished}");
+}
+
+#[tokio::test]
+async fn a_sandbox_cpu_rule_refuses_passes_and_holds_an_asked_agent() {
+    a_sandbox_rule_over_the_mocks(LimitResource::SandboxCpu, 500, "sandbox_cpu_millis", 4000).await;
+}
+
+#[tokio::test]
+async fn a_sandbox_memory_rule_refuses_passes_and_holds_an_asked_agent() {
+    a_sandbox_rule_over_the_mocks(
+        LimitResource::SandboxMemory,
+        1 << 30,
+        "sandbox_memory_bytes",
+        8 << 30,
+    )
+    .await;
 }

@@ -290,7 +290,7 @@ impl Rpc {
             if !reopened.ok() {
                 break;
             }
-            let events = jqr(r#"[.[] | select(.kind == "event")] | length"#, &reopened.body)?;
+            let events = event_count(&reopened.body)?;
             // What the cut stream wrote after its last resume point is said again by the reopen.
             let (ok, joined) = jq(
                 &[
@@ -304,7 +304,7 @@ impl Rpc {
             if ok {
                 frames = joined;
             }
-            if events == "0" {
+            if events == 0 {
                 quiet += 1;
                 if quiet >= 3 {
                     break;
@@ -406,6 +406,16 @@ pub struct File {
     pub bytes: Vec<u8>,
     /// The first item, without its `data`.
     head: String,
+}
+
+/// How many events a reopened stream brought. A count that cannot be read is 0, as the script's
+/// `|| echo 0` had it: it counts towards the reopens that brought nothing.
+fn event_count(frames: &str) -> Result<u64> {
+    let (ok, count) = jq(
+        &["-r", r#"[.[] | select(.kind == "event")] | length"#],
+        frames,
+    )?;
+    Ok(if ok { count.parse().unwrap_or(0) } else { 0 })
 }
 
 /// The bytes of the `data` items of an answer that is a head and data only.
@@ -544,6 +554,15 @@ pub fn frames_code(reply: &Reply) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_that_cannot_be_read_is_no_event() -> Result<()> {
+        for unreadable in ["", "not json", "3"] {
+            assert_eq!(event_count(unreadable)?, 0, "{unreadable}");
+        }
+        assert_eq!(event_count(r#"[{"kind":"event"},{"kind":"cursor"}]"#)?, 1);
+        Ok(())
+    }
 
     #[test]
     fn the_arguments_are_one_object() -> Result<()> {

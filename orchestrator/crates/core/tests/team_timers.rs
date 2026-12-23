@@ -40,6 +40,7 @@ fn schedules(approval: HandoffApproval) -> Vec<(i64, Timer)> {
             outcome: TurnOutcome::Completed,
             final_message: "@a go".to_owned(),
             tool_handoffs: Vec::new(),
+            reason: None,
         })
         .unwrap();
     let (_, commands) = transition(
@@ -98,6 +99,7 @@ fn no_proposal_arms_nothing() {
             outcome: TurnOutcome::Completed,
             final_message: "done".to_owned(),
             tool_handoffs: Vec::new(),
+            reason: None,
         })
         .unwrap();
     let (_, commands) = transition(

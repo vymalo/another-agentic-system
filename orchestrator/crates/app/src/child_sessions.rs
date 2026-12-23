@@ -394,10 +394,16 @@ impl<P: Ports> App<P> {
         prompt: Option<PersonPrompt>,
     ) -> Result<Option<(ThreadRecord, bool)>, AppError> {
         let (mut snapshot, cmds) = start_child_for(report, prompt);
+        // the helper spends the same person's allowance, so it is stopped at it as its parent is; what a limit
+        // has done to the parent's job (a deferral, a stop) is that job's alone
+        snapshot.job.token_cap = parent.job.token_cap.clone();
         // the helper belongs to the same agent as its parent: the person's own agent's context is
         // the one the helper's session lives in, so what is sent for it goes there (ANR-1061); set
         // here, the core's `start_child_for` stays a pure function of the report
         snapshot.job.route = parent.job.route.clone();
+        // and the same sandbox caps (sys#1077): the helper's thread may ask other agents, and its rounds
+        // may be verified, with no message of a person to read the rules at
+        snapshot.job.sandbox_caps = parent.job.sandbox_caps;
         let now = self.ports.clock().now();
         let target = AgentTarget {
             agent_id: parent.target.agent_id.clone(),

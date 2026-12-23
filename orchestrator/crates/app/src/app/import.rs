@@ -76,6 +76,9 @@ impl<P: Ports> App<P> {
         };
         let gate = self.resolve_gate(&target.agent_id, None)?;
         let route = self.ensure_own_agent(user, &target.agent_id).await?;
+        let sandbox = self
+            .check_sandbox(&access, user, &target.agent_id, route.as_ref())
+            .await?;
         let id = ThreadId(self.ports.ids().new_id());
         let now = self.ports.clock().now();
         let turns = u32::try_from(read.turns.len()).unwrap_or(u32::MAX);
@@ -89,6 +92,7 @@ impl<P: Ports> App<P> {
         };
         let (mut next, cmds) = import_commit(user, data, gate);
         next.job.route = route;
+        next.job.sandbox_caps = sandbox;
         let job = (next.job != orch_core::Job::default()).then_some(next.job);
         let commit = self.build_commit(&target, next.state, job, cmds, None, None, now);
         let new = NewThreadRecord {

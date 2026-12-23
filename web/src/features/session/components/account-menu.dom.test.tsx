@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { MeState } from "@/features/me/hooks/use-me";
 import type { ApiMe } from "@/lib/api/types";
 import { setBrowserAuth } from "@/lib/auth/config";
 import { navigation } from "@/lib/auth/navigation";
+import { SIGN_OUT_FAILED, setSignOutFailed } from "@/lib/auth/sign-out-failed";
 
 /*
  * The account menu at the foot of the sidebar, and the no-access screen's button: who the person is and
@@ -71,6 +72,19 @@ async function openMenu() {
 }
 
 describe("the account menu", () => {
+  it("says so under the account when this browser's sign-in data could not be cleared, and offers sign out again", async () => {
+    setBrowserAuth({ issuer: "https://id.example", clientId: "web", scope: "openid" });
+    render(<AccountMenu />, { wrapper: TooltipProvider });
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: SIGN_OUT_LABEL }));
+    act(() => setSignOutFailed(true));
+    expect(screen.getByRole("alert").textContent).toBe(SIGN_OUT_FAILED);
+    await openMenu();
+    const item = screen.getByRole("menuitem", { name: SIGN_OUT_LABEL });
+    expect(item.getAttribute("aria-disabled")).not.toBe("true");
+    act(() => setSignOutFailed(false));
+  });
+
   it("names the person and, with an edge, signs out at oauth2-proxy and comes back to the start page", async () => {
     vi.stubEnv("NEXT_PUBLIC_SIGN_IN_PATH", "/oauth2/start");
     setBrowserAuth(null);

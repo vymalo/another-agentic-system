@@ -138,10 +138,10 @@
 #                     tokens in them) once; the AG-UI stream has the subagent `planner`
 #                     and the vymalo.session card; the agent was asked with the
 #                     extension activated on every call, and for nothing for the child
-#   title             a thread is titled by the orchestrator's model after the        title-e2e.sh
+#   title             a thread is titled by the orchestrator's model after the        xtask: e2e title
 #                     agent's first reply; none or a failing model keeps the first
 #                     words; a person's rename is final
-#   description       a finished job gets the thread a description from its own       description-e2e.sh
+#   description       a finished job gets the thread a description from its own       xtask: e2e description
 #                     model at its own endpoint (guidance from the configuration, the
 #                     core's form, data clause and language line around it); NONE or a
 #                     failing model leaves none; a person's description (or clearing it)
@@ -641,8 +641,8 @@ for s in "$@"; do
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
     team) run team sh "$here/team-e2e.sh" ;;
     team-lead) run team-lead sh "$here/team-lead-e2e.sh" ;;
-    title) run title sh "$here/title-e2e.sh" ;;
-    description) run description sh "$here/description-e2e.sh" ;;
+    title) run title xtask_e2e title ;;
+    description) run description xtask_e2e description ;;
     suggestions) run suggestions xtask_e2e suggestions ;;
     fork) run fork xtask_e2e fork ;;
     rail) run rail xtask_e2e rail ;;

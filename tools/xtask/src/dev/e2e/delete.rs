@@ -38,9 +38,10 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 
 use super::rpc::{Arg, Reply, Rpc, auth_header, error_code};
+use super::utility::signed_message;
 use super::{
-    Env, Sheet, Stop, envelope, finished, head, jq, jqr, message_input, require_agents,
-    require_tools, run_message, uuid, wait,
+    Env, Sheet, Stop, finished, head, jq, jqr, message_input, require_agents, require_tools,
+    run_message, uuid, wait,
 };
 
 const EVERY: Duration = Duration::from_millis(500);
@@ -777,45 +778,15 @@ fn a_late_reply(config: &Config, sheet: &mut Sheet) -> Result<()> {
     // The title is the orchestrator's own model call, made with the person's signed prompt and never
     // without one (ADR 0123): this run is sent as the signing client, with the envelope of its
     // message.
-    let text = "[mock:title-slow] hello there";
-    let message = uuid()?;
-    let input = jq(
-        &[
-            "-nc",
-            "--arg",
-            "thread",
-            &late,
-            "--arg",
-            "run",
-            &uuid()?,
-            "--arg",
-            "msg",
-            &message,
-            "--arg",
-            "text",
-            text,
-            r#"{
-  threadId: $thread, runId: $run, state: {}, tools: [], context: [],
-  messages: [{id: $msg, role: "user", content: $text}], forwardedProps: {}}"#,
-        ],
-        "",
-    )?
-    .1;
-    let envelope = envelope::of(&config.root, "chat", &late, &message, text)?;
-    let reply = config.signing.frames(
-        "runAgent",
-        &[
-            Arg::Text("agentId", "chat"),
-            Arg::Json("body", &input),
-            Arg::Text("promptUserSignature", &envelope),
-        ],
-        Some(config.timeout),
+    let (code, _) = signed_message(
+        &config.signing,
+        &config.root,
+        "chat",
+        &late,
+        "[mock:title-slow] hello there",
+        config.timeout,
     )?;
-    sheet.expect(
-        "the run is accepted",
-        &super::rpc::frames_code(&reply),
-        "200",
-    );
+    sheet.expect("the run is accepted", &code, "200");
     let done = config.reaches(&late, "done")?;
     sheet.check(
         done,

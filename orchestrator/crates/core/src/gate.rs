@@ -558,6 +558,11 @@ pub struct Job {
     /// message the application accepts under a `limits` section sets it again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token_cap: Option<crate::TokenCap>,
+    /// The caps on the sandboxes of the agents this job starts later (asked agents, team members, the verifier),
+    /// from the rules that held when its message was accepted (sys#1077). Belongs to the conversation, as
+    /// [`token_cap`](Self::token_cap) does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sandbox_caps: Option<crate::SandboxCaps>,
     /// Whether a limit stopped this job mid-run: the stop is asked once, however many safe points follow.
     /// Belongs to the job: [`Job::next`] forgets it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -628,6 +633,7 @@ impl Default for Job {
             approval: ApprovalLedger::default(),
             deferred_until: None,
             token_cap: None,
+            sandbox_caps: None,
             limit_stopped: false,
             rests_idle: false,
         }
@@ -696,6 +702,7 @@ impl Job {
             route: self.route.clone(),
             thread_edge_client: self.thread_edge_client.clone(),
             token_cap: self.token_cap.clone(),
+            sandbox_caps: self.sandbox_caps,
             ..Job::default()
         }
     }

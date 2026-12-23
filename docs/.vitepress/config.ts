@@ -104,6 +104,7 @@ const sidebar = [
       tree("guides/operate/rate-limit", ["what", "why-off", "find", "traefik", "enable", "ci"]),
       tree("guides/operate/upgrade-a-release", ["release", "pick", "bump", "rollout", "migrations", "back", "check"]),
       tree("guides/operate/logs-and-traces", ["lines", "filter", "probes", "traces", "other"]),
+      tree("guides/operate/cloud-agents-without-a-row", []),
       tree("guides/operate/troubleshoot", ["secrets", "refused", "migrations", "auth", "rate-limit"]),
       page("guides/operate/admin-area"),
     ]),

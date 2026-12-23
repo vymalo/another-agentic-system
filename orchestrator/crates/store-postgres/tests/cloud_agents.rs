@@ -56,6 +56,29 @@ case!(a_waiting_lock_takes_the_place_when_the_first_ends);
 case!(an_update_replaces_the_form_of_the_owners_row_alone);
 case!(a_forms_skills_are_kept_whole_and_replaced_by_an_update);
 case!(find_answers_the_owner_and_the_form_of_an_id);
+case!(the_people_are_the_owners_of_the_rows_each_once);
+
+/// A person with a thread and no agent is one of the people: the report of agents with no row asks for
+/// them too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_people_include_the_owners_of_threads() {
+    let Some(db) = TestDb::new().await else {
+        eprintln!("skipped: ORCH_TEST_DATABASE_URL is unset");
+        return;
+    };
+    let store = store_in(&db).await;
+    query(
+        "INSERT INTO threads (id, owner, title, agent_id, state, version, rail_rank, created_at, updated_at) \
+         VALUES (gen_random_uuid(), 'thread-only', 't', 'coder', 'queued', 1, 'a', now(), now())",
+    )
+    .execute(store.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        store.people().await.unwrap(),
+        [orch_core::UserId::new("thread-only")]
+    );
+}
 
 /// Two replicas (two pools of one database): the lock of one is the lock of the other, and a person
 /// who holds it in one is `Busy` in the other.

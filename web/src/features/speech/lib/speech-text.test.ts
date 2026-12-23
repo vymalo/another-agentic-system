@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_FORMULA_CHARS } from "@/lib/remark-display-math";
-import { chunkSpeech, SPEECH_CHUNK_CHARS, speechText } from "./speech-text";
+import { chunkSpeech, hasSpeech, SPEECH_CHUNK_CHARS, speechText } from "./speech-text";
 
 /*
  * What Read aloud says of an answer: the words the page shows, not the Markdown it was written in. Headings and
@@ -102,6 +102,64 @@ describe("speechText", () => {
     );
     expect(said).not.toMatch(/[#*`~]|\]\(|https?:\/\//);
   });
+});
+
+describe("hasSpeech", () => {
+  const agrees = (markdown: string) =>
+    expect(hasSpeech(markdown), JSON.stringify(markdown)).toBe(speechText(markdown) !== "");
+
+  it("agrees with speechText on every case above", () => {
+    for (const [, markdown] of cases) agrees(markdown);
+  });
+
+  it.each([
+    "```js\n```",
+    "~~~text\n~~~",
+    "> ```python\n> ```",
+    "- ~~~sh\n  ~~~",
+    "```\u2028abc\n```",
+    "# \n## \n- \n1. \n> ",
+    "[a]:\nhttps://example.com/",
+    '[a]: /u "title\nWords"',
+    "[](\nfoo)",
+    "[ ](url 'a\nb')",
+    "[Interface: Cards\nMermaid]",
+    "&#91;Interface: Cards\nMermaid]",
+    "&lbrack;Interface: Cards\nMermaid]",
+    "[^a]: ",
+    "[^a]: note",
+    "***\n___\n- - -",
+    "<!-- note -->",
+  ])("agrees on %j", agrees);
+
+  it("agrees on texts put together from the marks of Markdown", () => {
+    const parts = [
+      ..."abé1 \n\n\n\t#>*_+-=.)|`~[]():!<&$\\\"'\r",
+      "```",
+      "~~~",
+      "$$",
+      "[Interface: ",
+      "]: ",
+      "[](",
+      "http://x",
+      "&#91;",
+      "<!--",
+      "-->",
+      "|-|\n",
+      "    ",
+      "1. ",
+      "- ",
+      "> ",
+    ];
+    let seed = 1;
+    const next = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    for (let i = 0; i < 20_000; i++) {
+      agrees(Array.from({ length: 1 + next(14) }, () => parts[next(parts.length)]).join(""));
+    }
+  }, 120_000);
 });
 
 const words = (n: number, word = "word") => Array.from({ length: n }, () => word).join(" ");

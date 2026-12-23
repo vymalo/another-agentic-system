@@ -1,10 +1,12 @@
 //! The `CloudAgentStore` testkit against SQLite (ADR 0131, decisions 3 and 5): a store of its own on a
 //! file of its own for every case; no Postgres and no docker.
-#![allow(missing_docs)]
+#![allow(clippy::unwrap_used, missing_docs)]
 
 use orch_cell::OnceCell;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use orch_core::{AgentId, AgentTarget, ThreadId, ThreadState, Timestamp, UserId};
+use orch_ports::{CloudAgentStore, Commit, NewThreadRecord, ThreadStore};
 use orch_store_sqlite::SqliteStore;
 
 fn directory() -> &'static std::path::Path {
@@ -40,3 +42,56 @@ fn make() -> SqliteStore {
 }
 
 orch_ports::cloud_agent_store_conformance!(make);
+
+/// A thread of `owner` with nothing in it, and the commit that makes it.
+fn a_thread(owner: &UserId, n: u128) -> (NewThreadRecord, Commit) {
+    let now = Timestamp::UNIX_EPOCH;
+    let thread = NewThreadRecord {
+        id: ThreadId(uuid::Uuid::from_u128(n)),
+        owner: owner.clone(),
+        title: "a thread".to_owned(),
+        description: None,
+        target: AgentTarget {
+            agent_id: AgentId::new("coder"),
+            release: None,
+        },
+        context_id: None,
+        rail_parent: None,
+        child_of: None,
+        now,
+        temporary: false,
+        main: false,
+        hook: None,
+    };
+    let commit = Commit {
+        new_state: ThreadState::Queued,
+        job: None,
+        events: Vec::new(),
+        outbox: Vec::new(),
+        binding: None,
+        now,
+        lease: None,
+        watches: Vec::new(),
+        timers: Vec::new(),
+        inbox: None,
+        finishes_outbox: None,
+        title: None,
+        description: None,
+        sharing: None,
+        skip_unsent_delegates: false,
+    };
+    (thread, commit)
+}
+
+/// A person with a thread and no agent is one of the people: the report of agents with no row asks for
+/// them too.
+#[tokio::test]
+async fn the_people_include_the_owners_of_threads_each_once() {
+    let store = make();
+    let person = UserId::new("thread-only@example.com");
+    for n in [1, 2] {
+        let (thread, commit) = a_thread(&person, n);
+        store.create_thread(thread, commit).await.unwrap();
+    }
+    assert_eq!(CloudAgentStore::people(&store).await.unwrap(), [person]);
+}

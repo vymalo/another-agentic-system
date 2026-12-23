@@ -241,6 +241,8 @@ test.describe("Quote", () => {
     page,
   }) => {
     await talk(page, "code-math please");
+    // "Done" is the thread's state, not the drawing of the reply: the block the selection is made in may not be there yet
+    await expect(conversation(page).locator("pre code", { hasText: "fn total" })).toBeVisible();
     await page.evaluate(() => {
       const header = document.querySelector(".aui-code-header-root") as HTMLElement;
       const code = header.nextElementSibling?.querySelector("code") as HTMLElement;

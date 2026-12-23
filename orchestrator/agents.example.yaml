@@ -20,6 +20,9 @@
 #             The variable must be set and non-empty, or the orchestrator refuses to start.
 #   agent     local only, required: the kind of in-process agent (`echo`). A local agent has no
 #             card and no token: `cardUrl` and `tokenEnv` next to `transport: local` are errors.
+#   sandbox   optional: the size of one run's sandbox, for an agent whose card declares none, checked against
+#             `sandboxCpu` and `sandboxMemory` limits: { environment: kubernetes | local | none,
+#             limits?: { cpuMillis?, memoryBytes? } }, `limits` with kubernetes only. A card that declares wins.
 #   gate      optional: the verification gate of this agent (ADR 0018), on top of the deployment's
 #             (ORCH_GATE, ORCH_MAX_ATTEMPTS). A job is not done until the required sources pass; a
 #             failure sends the agent back with the findings, up to `maxAttempts` in all.

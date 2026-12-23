@@ -5,6 +5,7 @@
 mod app;
 mod asks;
 mod catalog;
+mod cloud_agent_audit;
 mod cloud_agents;
 mod directory;
 mod dispatcher;
@@ -90,6 +91,7 @@ pub use app::{
 pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_row_id};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
+pub use cloud_agent_audit::{CLOUD_AGENT_CONFIRM_AFTER, CloudAgentAudit};
 pub use cloud_agents::{
     CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,
     CloudAgentService, CloudAgentSettings, CloudAgentView, OfferedModel, OfferedToolServer,

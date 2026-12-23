@@ -162,10 +162,10 @@ async function shot(page: Page, name: string, { hovering = false, full = false }
 
 /**
  * The turn as the log has it. While a job runs the conversation draws an optimistic turn (`data-turn-id`
- * `__optimistic__…`); when the job ends the log's turn takes its place under another id, and everything inside it
- * is mounted again (a graph drawn again, the cards and the answer new elements). The badge says Done in the same
- * commit, so a locator resolved on Done can still hold the old turn's element when it is detached
- * ("Element is not attached to the DOM", ANR-1004). Scroll to or shoot only what is inside the log's own turn.
+ * `__optimistic__…`); when the job ends the log's turn takes its place under another id. The turn's own elements are
+ * kept (`stable-messages.tsx`), but what is inside may still be drawn again, and the badge says Done in the same
+ * commit, so a locator resolved on Done can hold an element that is then detached ("Element is not attached to the
+ * DOM", ANR-1004). Scroll to or shoot only what is inside the log's own turn.
  */
 async function finalTurn(page: Page) {
   const turn = conversation(page).locator(
@@ -645,6 +645,53 @@ for (const scheme of ["light", "dark"] as const) {
       await page.goto("/admin");
       await expect(page.getByRole("heading", { name: "Builder" })).toBeVisible();
       await shot(page, "admin-agents", { full: true });
+    });
+
+    test("admin agent", async ({ page }) => {
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/agent?name=release-notes");
+      await expect(page.getByText("Agent conditions")).toBeVisible();
+      await shot(page, "admin-agent", { full: true });
+    });
+
+    // one list and one object stand for the shared kinds, which are drawn by the same two components
+    test("admin shared kinds", async ({ page }) => {
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/models");
+      await expect(page.getByRole("heading", { name: "Gateway" })).toBeVisible();
+      await shot(page, "admin-models", { full: true });
+      await page.goto("/admin/tool-servers?name=search");
+      await expect(page.getByText("Tools the server lists")).toBeVisible();
+      await shot(page, "admin-tool-server", { full: true });
+    });
+
+    test("admin model edit", async ({ page }) => {
+      const session = `screens-admin-edit-${uuidv7()}`;
+      const set = (body: unknown) =>
+        page.request.post(`${MOCK_URL}/__mock/platform?session=${session}`, { data: body });
+      await page
+        .context()
+        .addCookies([{ name: "mock-registry", value: session, url: "http://127.0.0.1:3000" }]);
+      await set({
+        permissions: ["platform:agents.read", "platform:models.write", "platform:secrets.pick"],
+      });
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/models?name=gateway&edit");
+      await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Gateway");
+      await shot(page, "admin-model-edit", { full: true });
+      await page.getByRole("textbox", { name: "Title" }).fill("Mine");
+      await set({ change: { at: "models/gateway", form: { title: "Theirs" } } });
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByRole("button", { name: /Load the new version/ }).click();
+      await expect(page.getByRole("radio", { name: "Take theirs: Theirs" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+      await shot(page, "admin-model-conflict", { full: true });
     });
 
     // the usage page (ADR 0065): a month with a model and a sandbox shape the deployment does not price, so the total reads "at least"
@@ -1865,8 +1912,8 @@ for (const scheme of ["light", "dark"] as const) {
     test("read aloud: the actions under a finished answer", async ({ page }) => {
       await startThread(page, "Fix the redirect loop after signing in");
       await expect(badge(page)).toHaveText("Done", { timeout: 20_000 });
-      // Hover only when the answer has come to rest. The log's turn replaces the optimistic one just after "Done" and slides
-      // in. A `hover()` that meets it moving tries again with another scroll alignment, the transcript scrolls smoothly
+      // Hover only when the answer has come to rest. The log's turn replaces the optimistic one just after "Done". A
+      // `hover()` that meets the page moving tries again with another scroll alignment, the transcript scrolls smoothly
       // after `hover()` has returned, and a scroll closes the tooltip.
       await finalTurn(page);
       await animationsDone(page);

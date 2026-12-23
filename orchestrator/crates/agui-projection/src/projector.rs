@@ -59,8 +59,8 @@ use orch_core::{
     RunLimitedData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
     SurfaceOp, TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
     ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked,
-    ToolsData, TrustedRequestData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId,
-    UserMessageData, recognise_artifact, serialized_len, text_set,
+    ToolsData, TrustedRequestData, TurnFinishedData, UiActionData, UiCatalogLedger, UiSurfaceData,
+    UiVersion, UserId, UserMessageData, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -1025,6 +1025,14 @@ impl Projector {
                 if roster_changed =>
             {
                 self.on_team_roster(event, &mut out);
+                self.pending_error = pending_error;
+            }
+            // A turn that failed and whose agent said why says it as that member's own failed
+            // status, the frame a failed agent of any thread has; with no reason, nothing.
+            EventBody::TurnFinished(d)
+                if d.outcome == orch_core::TurnOutcome::Failed && d.reason.is_some() =>
+            {
+                self.on_member_failed(event, d, &mut out);
                 self.pending_error = pending_error;
             }
             EventBody::TeamFormed(_)
@@ -2339,6 +2347,28 @@ impl Projector {
         snapshot.replace = Some(true);
         snapshot.base.metadata = Some(actor_metadata(&ev.actor));
         out.push(snapshot.into());
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// A member's turn failed and its agent said why: a `vymalo.status` `failed` activity with
+    /// the words as `detail` and the `member`, the event's actor being the member's agent. It is
+    /// inside the open invocation only when that is this member's: words are never put under
+    /// another member. Unlike an `agent_status`, it ends no invocation and fails no run.
+    fn on_member_failed(&mut self, ev: &Event, d: &TurnFinishedData, out: &mut Vec<agui::Event>) {
+        let opened = self.ensure_run(ev, out);
+        let member = d.member.as_str();
+        let own = self
+            .invocation
+            .as_ref()
+            .is_some_and(|i| i.member.as_deref() == Some(member));
+        if own {
+            self.close_text(out);
+        }
+        let mut content = status_content(AgentStatus::Failed, d.reason.as_deref());
+        content.insert("member".to_owned(), Value::from(member));
+        out.push(self.activity(format!("evt-{}", ev.seq), ACTIVITY_STATUS, content, ev, own));
         if opened {
             self.settle(ev, out);
         }

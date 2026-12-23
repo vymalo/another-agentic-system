@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+
+use orch_core::{SandboxDeclaration, SandboxSize};
+
 use super::*;
 
 #[test]
@@ -164,6 +168,39 @@ fn an_alias_that_is_an_id_or_another_alias_is_refused() {
             matches!(parsed_agents(&yaml), Err(ConfigError::InvalidAgent { .. })),
             "{alias:?}"
         );
+    }
+}
+
+#[test]
+fn an_operator_may_state_an_agents_sandbox_and_a_bad_statement_fails_startup() {
+    let parsed = parsed_agents(
+        "- { id: coder, name: C, cardUrl: 'https://a.example.com/c', sandbox: { environment: kubernetes, limits: { memoryBytes: 1024 } } }\n\
+         - { id: chat, name: Chat, cardUrl: 'https://b.example.com/c' }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        parsed.sandboxes,
+        BTreeMap::from([(
+            AgentId::new("coder"),
+            SandboxDeclaration::Kubernetes(SandboxSize {
+                cpu_millis: None,
+                memory_bytes: Some(1024),
+            })
+        )])
+    );
+    for bad in [
+        "{ environment: docker }",
+        "{ environment: local, limits: {} }",
+        "{ environment: kubernetes, limits: { cpuMillis: 0 } }",
+        "{ environment: kubernetes, limits: { cpu: 500 } }",
+        "{ environment: kubernetes, limit: {} }",
+        "{}",
+        "none",
+    ] {
+        let yaml = format!(
+            "- {{ id: coder, name: C, cardUrl: 'https://a.example.com/c', sandbox: {bad} }}\n"
+        );
+        assert!(parsed_agents(&yaml).is_err(), "{bad}");
     }
 }
 

@@ -20,6 +20,8 @@ export type MockPage = {
   gate: (key: string) => () => void;
   /** Every request the page made: `METHOD /path status`, ids as `:id`. */
   seen: string[];
+  /** Every request the page started, at the call and before any answer (`METHOD /path`): what "nothing was sent" reads. */
+  asked: string[];
   restore: () => Promise<void>;
 };
 
@@ -30,6 +32,7 @@ export async function mockPage(): Promise<MockPage> {
   const RealRequest = globalThis.Request;
   const faked = new Map<string, Faked>();
   const seen: string[] = [];
+  const asked: string[] = [];
   const gates = new Map<string, Promise<void>>();
   const abs = (input: unknown) =>
     typeof input === "string" && input.startsWith("/") ? mock.base + input : input;
@@ -46,6 +49,7 @@ export async function mockPage(): Promise<MockPage> {
       /[0-9a-f]{8}-[0-9a-f-]{27}/g,
       ":id",
     );
+    asked.push(key);
     const answer = faked.get(key);
     if (answer) {
       seen.push(`${key} ${answer.status}`);
@@ -80,6 +84,7 @@ export async function mockPage(): Promise<MockPage> {
       };
     },
     seen,
+    asked,
     restore: async () => {
       globalThis.fetch = realFetch;
       globalThis.Request = RealRequest;
