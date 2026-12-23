@@ -363,7 +363,7 @@
         },
         "maxAgeSeconds": {
           "default": 60,
-          "description": "Seconds old a proof's `iat` may be, 1 to 600 (default 60). A proof's `jti` is remembered for this long and `futureSkewSeconds` more, in the memory of the process.",
+          "description": "Seconds old a proof's `iat` may be, 1 to 600 (default 60). A proof's `jti` is remembered for this long, `futureSkewSeconds` more and one second, in the memory of the process.",
           "format": "uint64",
           "maximum": 600,
           "minimum": 1,
