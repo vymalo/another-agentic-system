@@ -488,8 +488,9 @@ fn sent_from(journal: &str, last: &str) -> Result<Vec<String>> {
     Ok(lines.lines().map(String::from).collect())
 }
 
-/// The context the oldest message ending with `last` was sent in: the one it names, else its own id,
-/// which the mock takes for it. Empty when no message ends so.
+/// The context the newest message ending with `last` was sent in: the one it names, else its own
+/// id, which the mock takes for it. Empty when no message ends so. The newest, as the journal is
+/// never emptied and an earlier run's forks said the same words.
 fn conversation_of(journal: &str, last: &str) -> Result<String> {
     let (_, context) = jq(
         &[
@@ -503,7 +504,7 @@ fn conversation_of(journal: &str, last: &str) -> Result<String> {
      | select(.method == "SendStreamingMessage")
      | .params.message
      | select(.parts[0].text | endswith($last))]
-    | last // empty
+    | first // empty
     | if (.contextId // "") == "" then .messageId else .contextId end"#,
         ],
         journal,
@@ -739,6 +740,31 @@ mod tests {
         assert!(!all_their_own(&[parent, fork]));
         assert!(all_their_own(&["m1".into(), "m2".into()]));
         assert!(!all_their_own(&["m1".into(), String::new()]));
+        Ok(())
+    }
+
+    #[test]
+    fn an_earlier_runs_fork_does_not_stand_for_this_runs() -> Result<()> {
+        let sent = |context: &str, id: &str, text: &str| {
+            let message = format!(
+                r#"{{"messageId":"{id}","contextId":"{context}","parts":[{{"text":"{text}"}}]}}"#
+            );
+            let body =
+                format!(r#"{{"method":"SendStreamingMessage","params":{{"message":{message}}}}}"#)
+                    .replace('"', "\\\"");
+            format!(r#"{{"request":{{"method":"POST","url":"/a2a","body":"{body}"}}}}"#)
+        };
+        // Newest first, as WireMock lists them: this run's fork, sent in its parent's context, its
+        // parent, then the fork of an earlier run, which had a context of its own.
+        let journal = format!(
+            r#"{{"requests":[{},{},{}]}}"#,
+            sent("m3", "m4", "in the fork"),
+            sent("", "m3", "this run's parent"),
+            sent("", "m1", "in the fork")
+        );
+        let parent = conversation_of(&journal, "this run's parent")?;
+        let fork = conversation_of(&journal, "in the fork")?;
+        assert!(!all_their_own(&[parent, fork]));
         Ok(())
     }
 
