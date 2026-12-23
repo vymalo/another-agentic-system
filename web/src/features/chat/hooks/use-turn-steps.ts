@@ -1,5 +1,6 @@
 import { useAuiState } from "@assistant-ui/react";
 import { useMemo } from "react";
+import { stableKeys } from "@/components/assistant-ui/elements/stable-messages";
 import { useAgentNames } from "@/features/agents/components/agent-names-context";
 import { useThreadView } from "@/features/chat/components/thread-view";
 import { buildTurnSteps, type StepMessage, type TurnSteps } from "@/features/chat/lib/step-tree";
@@ -12,10 +13,19 @@ import { buildTurnSteps, type StepMessage, type TurnSteps } from "@/features/cha
  */
 export function useTurnSteps(): readonly TurnSteps[] {
   const messages = useAuiState((s) => s.thread.messages) as readonly StepMessage[];
-  const { state, waiting, agentId, turnsBefore } = useThreadView();
+  const { state, waiting, agentId, turnsBefore, turnKeys } = useThreadView();
   const agentNames = useAgentNames();
-  return useMemo(
-    () => buildTurnSteps(messages, { state, waiting, agentId, agentNames, turnsBefore }),
-    [messages, state, waiting, agentId, agentNames, turnsBefore],
-  );
+  return useMemo(() => {
+    let keys: Map<string, string> | undefined;
+    if (turnKeys) {
+      // the same ids give the same keys, so whichever reader sees a rename first, all of them agree
+      const held = stableKeys(
+        turnKeys.current,
+        messages.map((m) => m.id),
+      );
+      turnKeys.current = held;
+      keys = new Map(held.ids.map((id, i) => [id, held.keys[i] as string]));
+    }
+    return buildTurnSteps(messages, { state, waiting, agentId, agentNames, turnsBefore, keys });
+  }, [messages, state, waiting, agentId, agentNames, turnsBefore, turnKeys]);
 }

@@ -111,3 +111,49 @@ describe("the connected tree over the runtime", () => {
     agent.stop();
   });
 });
+
+describe("a turn the runtime renames", () => {
+  it("keeps what the person opened, and their focus, across the rename at the job's end", async () => {
+    const stream = new LiveStream();
+    const turnKeys = { current: { ids: [] as readonly string[], keys: [] as readonly string[] } };
+    const mounted = mountRuntime(
+      () => sse(stream.body),
+      {},
+      <StepsPanelTestProvider>
+        <ThreadViewProvider
+          value={{ state: "working", waiting: false, agentId: "plain", turnKeys }}
+        >
+          <StepsPanelContent />
+        </ThreadViewProvider>
+      </StepsPanelTestProvider>,
+    );
+    mounted.agent.start();
+    const frames = loadGolden("steps");
+    const end = frames.findIndex((f) => f.event.type === "RUN_FINISHED");
+    const ids = () =>
+      mounted
+        .runtime()
+        .thread.getState()
+        .messages.map((m) => m.id);
+    await act(async () => {
+      stream.frames(frames.slice(0, end));
+    });
+    const opencode = await screen.findByRole("button", { name: /^OpenCode/ });
+    fireEvent.click(opencode);
+    opencode.focus();
+    expect(opencode.getAttribute("aria-expanded")).toBe("true");
+    const before = ids();
+
+    await act(async () => {
+      stream.frames(frames.slice(end));
+    });
+    await waitFor(() => expect(mounted.runtime().thread.getState().isRunning).toBe(false));
+
+    // the rename is what this test is about: without one it shows nothing
+    expect(ids()).not.toEqual(before);
+    expect(screen.getByRole("button", { name: /^OpenCode/ })).toBe(opencode);
+    expect(opencode.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(opencode);
+    mounted.agent.stop();
+  });
+});
