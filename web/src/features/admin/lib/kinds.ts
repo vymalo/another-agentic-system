@@ -230,7 +230,10 @@ export const SHARED_KINDS: readonly SharedKind[] = [
         ),
         list(
           "GitHub tool sidecar",
-          entries(form.githubMcp).map(([name, value]) => `${name} ${text(value) ?? String(value)}`),
+          entries(form.githubMcp).map(
+            ([name, value]) =>
+              `${name} ${(name === "host" ? safeUrl(value) : text(value)) ?? String(value)}`,
+          ),
         ),
         yesNo("Plain HTTP allowed", form.allowInsecureHttp),
       ]),

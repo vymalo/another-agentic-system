@@ -72,3 +72,32 @@ describe("an address that is not http and holds a user name", () => {
     expect(safeUrl("ghe.example:8443")).toBe("ghe.example:8443");
   });
 });
+
+describe("a GitHub host of a tool universe that holds a user name", () => {
+  it("is never on the screen", async () => {
+    address.query = "name=big";
+    ref = "";
+    vi.stubGlobal("fetch", async (request: Request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/v1/me") return cbor({ permissions: ["platform:agents.read"] });
+      const form = { name: "big", githubMcp: { sidecar: true, host: "bot:s3cret@ghe.example" } };
+      const object = {
+        name: "big",
+        title: null,
+        managedBy: "dashboard",
+        deleting: false,
+        usedBy: [],
+        usedByCount: 0,
+        representation: { form },
+      };
+      return cbor(object);
+    });
+    const view = render(
+      <AdminArea section="tool-universes">
+        <SharedSection slug="tool-universes" />
+      </AdminArea>,
+    );
+    await screen.findByText(/host \(hidden\)/);
+    expect(view.baseElement.innerHTML).not.toContain("s3cret");
+  });
+});
