@@ -8,12 +8,19 @@ mod support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use orch_app::{AppConfig, AppError, Creation, Inbound, LimitsRefusal, LimitsSettings, NewThread};
-use orch_core::{
-    Actor, AgentId, AskLimits, AskOutcome, Caller, EventBody, Input, Mention, SandboxCaps,
-    SandboxDeclaration, SandboxSize, ThreadId, ThreadState, UserId,
+use orch_app::{
+    AppConfig, AppError, Creation, GateLayer, Inbound, LimitsRefusal, LimitsSettings, NewThread,
+    StartChildSession,
 };
-use orch_ports::memory::MemoryProfileAssignments;
+use orch_core::{
+    Actor, AgentId, AgentTarget, AgentTaskState, AgentUpdate, AskLimits, AskOutcome, AskRefusal,
+    Caller, CheckpointRules, ChildSessionsOffer, DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS,
+    EventBody, EventKind, HandoffApproval, HandoffDecision, Input, MemberHistory, Mention,
+    RoundReport, SandboxCaps, SandboxDeclaration, SandboxSize, SessionBy, SessionNews,
+    SessionReport, SessionState, TeamMemberInput, TeamPresetInput, ThreadId, ThreadState,
+    TransitionError, UserId,
+};
+use orch_ports::memory::{Call, MemoryProfileAssignments};
 use orch_ports::{Applies, LimitResource, LimitRule, LimitTable, OnExceed, ThreadStore as _};
 use support::*;
 use uuid::Uuid;
@@ -35,25 +42,26 @@ fn memory(max: u64) -> Vec<LimitRule> {
     vec![rule(LimitResource::SandboxMemory, max, Applies::Default)]
 }
 
-fn app(w: &World, rules: Vec<LimitRule>, operator: &[(&str, SandboxDeclaration)]) -> Arc<TestApp> {
+fn config(rules: Vec<LimitRule>) -> AppConfig {
     let limits = LimitsSettings::new(
         LimitTable::new(rules, BTreeMap::new(), BTreeMap::new()).unwrap(),
         MemoryProfileAssignments::new(),
     );
+    AppConfig {
+        limits: Some(limits),
+        stream_poll: std::time::Duration::from_millis(100),
+        ..AppConfig::default()
+    }
+}
+
+fn app(w: &World, rules: Vec<LimitRule>, operator: &[(&str, SandboxDeclaration)]) -> Arc<TestApp> {
     let directory = directory().with_sandboxes(
         operator
             .iter()
             .map(|(id, s)| (AgentId::new(*id), *s))
             .collect::<Vec<_>>(),
     );
-    w.app_with_directory(
-        AppConfig {
-            limits: Some(limits),
-            stream_poll: std::time::Duration::from_millis(100),
-            ..AppConfig::default()
-        },
-        directory,
-    )
+    w.app_with_directory(config(rules), directory)
 }
 
 fn kubernetes(memory_bytes: Option<u64>) -> SandboxDeclaration {
@@ -324,5 +332,300 @@ async fn an_asked_agent_that_does_not_fit_the_jobs_caps_is_not_sent_anything() {
             .iter()
             .any(|c| matches!(c, orch_ports::memory::Call::Send(s) if s.agent.as_str() == "coder")),
         "the asked agent is sent nothing"
+    );
+}
+
+/// No message of the thread's agent is in flight any more, so the test plays its part.
+async fn skip_delegates(w: &World, id: ThreadId) {
+    w.store
+        .skip_unsent_delegates(id, orch_ports::Clock::now(&orch_ports::SystemClock))
+        .await
+        .unwrap();
+}
+
+async fn from_plain(app: &TestApp, id: ThreadId, update: AgentUpdate) {
+    let input = Input::Agent {
+        agent: AgentId::new("plain"),
+        revision: None,
+        update,
+    };
+    app.apply(id, input, None, None, None).await.unwrap();
+}
+
+fn status(state: AgentTaskState) -> AgentUpdate {
+    AgentUpdate::Status {
+        state,
+        detail: None,
+        tier: None,
+    }
+}
+
+fn sent_to(w: &World, agent: &str) -> usize {
+    w.agent
+        .sends()
+        .iter()
+        .filter(|c| matches!(c, Call::Send(s) if s.agent.as_str() == agent))
+        .count()
+}
+
+/// The lead (`plain`) fits the cap, the member `coder` does not: after the approved hand-off, `coder`'s turn
+/// ends and nothing is sent to it.
+#[tokio::test]
+async fn a_team_member_that_does_not_fit_the_jobs_caps_is_not_sent_anything() {
+    let w = World::new();
+    w.agent.set_sandbox("plain", Some(SandboxDeclaration::None));
+    w.agent
+        .set_sandbox("coder", Some(kubernetes(Some(2 * GIB))));
+    let app = app(&w, memory(GIB), &[]);
+    let member = |name: &str, agent: &str| TeamMemberInput {
+        name: name.to_owned(),
+        target: AgentTarget {
+            agent_id: AgentId::new(agent),
+            release: None,
+        },
+        role: format!("the {name}"),
+        history: MemberHistory::AgentKeeps,
+    };
+    let preset = app
+        .create_team_preset(
+            &alice(),
+            TeamPresetInput {
+                name: "duo".to_owned(),
+                title: "A lead and a coder".to_owned(),
+                lead: "lead".to_owned(),
+                members: vec![member("lead", "plain"), member("coder", "coder")],
+                charter: "Build it together.".to_owned(),
+                max_handoffs: DEFAULT_MAX_HANDOFFS,
+                handoff_approval: HandoffApproval::Ask,
+                checkpoints: CheckpointRules::default(),
+                push_tokens: DEFAULT_PUSH_TOKENS,
+                summary: false,
+            },
+        )
+        .await
+        .unwrap();
+    let id = ThreadId(Uuid::now_v7());
+    app.create_thread_as(
+        &alice(),
+        id,
+        NewThread {
+            title: None,
+            target: target("plain"),
+            text: "plan it\n@coder build the parser".to_owned(),
+        },
+        Inbound {
+            team: Some(preset.preset().id().clone()),
+            ..Inbound::default()
+        },
+    )
+    .await
+    .unwrap();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    wait_state(&app, &alice(), id, ThreadState::Blocked).await;
+    app.decide_handoff(&alice(), id, 1, HandoffDecision::Approve)
+        .await
+        .unwrap();
+    eventually("the member's turn is over", || async {
+        let log = events(&app, &alice(), id).await;
+        let over = log
+            .iter()
+            .filter(|e| e.kind() == EventKind::TurnFinished)
+            .count();
+        (over == 2).then_some(())
+    })
+    .await;
+    run.shutdown().await;
+    assert_eq!(sent_to(&w, "plain"), 1);
+    assert_eq!(sent_to(&w, "coder"), 0, "the member is sent nothing");
+}
+
+/// `plain` fits and requires the verifier `coder`, which does not: the verification fails with the reason and
+/// the verifier is sent nothing.
+#[tokio::test]
+async fn a_verifier_that_does_not_fit_the_jobs_caps_is_not_sent_anything() {
+    let w = World::new();
+    w.agent.set_sandbox("plain", Some(SandboxDeclaration::None));
+    w.agent
+        .set_sandbox("coder", Some(kubernetes(Some(2 * GIB))));
+    let gate = GateLayer::from_json(&serde_json::json!({
+        "require": ["verifier"], "verifier": "coder", "maxAttempts": 1,
+    }))
+    .unwrap()
+    .unwrap();
+    let app = w.app_with_directory(
+        AppConfig {
+            target_gates: [(AgentId::new("plain"), gate)].into(),
+            ..config(memory(GIB))
+        },
+        directory(),
+    );
+    let id = start(&app, &alice(), "fix the login", Vec::new())
+        .await
+        .unwrap();
+    skip_delegates(&w, id).await;
+    let branch = serde_json::json!({"repository": "https://github.com/acme/demo.git",
+        "branch": "agent/fix", "commit": "a".repeat(40)});
+    for update in [
+        AgentUpdate::Artifact {
+            name: "branch".into(),
+            mime_type: None,
+            uri: None,
+            text: Some(branch.to_string()),
+        },
+        status(AgentTaskState::Completed),
+    ] {
+        from_plain(&app, id, update).await;
+    }
+    assert_eq!(
+        app.get_thread(&alice(), id).await.unwrap().state,
+        ThreadState::Verifying
+    );
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    eventually("the verification is over", || async {
+        let thread = app.get_thread(&alice(), id).await.unwrap();
+        (thread.state != ThreadState::Verifying).then_some(())
+    })
+    .await;
+    run.shutdown().await;
+    let log = serde_json::to_string(&events(&app, &alice(), id).await).unwrap();
+    assert!(log.contains("sandbox_memory_bytes"), "{log}");
+    assert_eq!(sent_to(&w, "coder"), 0, "the verifier is sent nothing");
+}
+
+/// A helper session the person starts is refused before the start is written or sent.
+#[tokio::test]
+async fn a_helper_session_that_does_not_fit_is_refused_writes_and_sends_nothing() {
+    let w = World::new();
+    w.agent.set_child_sessions(
+        "plain",
+        Some(
+            ChildSessionsOffer::from_params(&serde_json::json!({
+                "agents": [{"name": "planner", "description": "Plans"}], "maxOpen": 16
+            }))
+            .unwrap(),
+        ),
+    );
+    w.agent.set_sandbox("plain", Some(kubernetes(Some(GIB))));
+    let app = app(&w, memory(GIB), &[]);
+    let id = start(&app, &alice(), "echo one", Vec::new()).await.unwrap();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    run.shutdown().await;
+    // the agent is redeployed with a larger sandbox
+    w.agent
+        .set_sandbox("plain", Some(kubernetes(Some(2 * GIB))));
+    let before = events(&app, &alice(), id).await.len();
+    let sends = w.agent.sends().len();
+    let rows = w.store.list_open_outbox(id).await.unwrap().len();
+    let error = app
+        .start_child_session(
+            &alice(),
+            id,
+            StartChildSession {
+                request: "req-1".into(),
+                agent: "planner".into(),
+                description: Some("Find the writers".into()),
+                text: "echo list".into(),
+                keep_open: false,
+                tier: None,
+                signed_prompt: None,
+            },
+        )
+        .await
+        .unwrap_err();
+    refused(&error, Some(2 * GIB), GIB);
+    assert_eq!(events(&app, &alice(), id).await.len(), before);
+    assert_eq!(w.store.list_open_outbox(id).await.unwrap().len(), rows);
+    assert_eq!(w.agent.sends().len(), sends);
+    assert!(
+        w.store
+            .child_threads(&alice(), id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn an_import_that_does_not_fit_is_refused_writes_and_sends_nothing() {
+    let w = World::new();
+    w.agent
+        .set_sandbox("plain", Some(kubernetes(Some(2 * GIB))));
+    let app = app(&w, memory(GIB), &[]);
+    let file = serde_json::to_vec(&serde_json::json!({
+        "format": "another-agentic-system/thread-export", "version": 1,
+        "thread": {"id": "old", "title": "Old chat"},
+        "events": [{"seq": 1, "kind": "user_message", "actor": {"type": "user", "name": "x"},
+                    "data": {"text": "fix it"}}]
+    }))
+    .unwrap();
+    let error = app
+        .import_thread(&alice(), &AgentId::new("plain"), None, &file)
+        .await
+        .unwrap_err();
+    refused(&error, Some(2 * GIB), GIB);
+    nothing_written_nothing_sent(&w, &alice()).await;
+}
+
+/// A helper thread the agent itself opens reads no rules (no person's message), so it keeps its parent's caps.
+/// Today it can ask nobody: an ask needs a mention of the job, and only a person's message makes one.
+#[tokio::test]
+async fn a_helper_the_agent_starts_keeps_its_parents_caps() {
+    let w = World::new();
+    w.agent.set_sandbox("plain", Some(SandboxDeclaration::None));
+    w.agent
+        .set_sandbox("coder", Some(kubernetes(Some(2 * GIB))));
+    let app = app(&w, memory(GIB), &[]);
+    let parent = start(&app, &alice(), "echo hi", Vec::new()).await.unwrap();
+    let report = SessionReport {
+        session: "s1".into(),
+        context_id: "ctx-1/s/s1".into(),
+        agent: "planner".into(),
+        description: "Plan".into(),
+        parent_context_id: None,
+        keep_open: false,
+        by: Some(SessionBy::Agent),
+        state: SessionState::Working,
+        closing: false,
+        round: Some(RoundReport {
+            number: 1,
+            task_id: Some("r-1".into()),
+            state: Some(AgentTaskState::Working),
+        }),
+    };
+    app.child_sessions_news(parent, None, SessionNews::Listed(vec![report]))
+        .await
+        .unwrap();
+    let child = w.store.child_threads(&alice(), parent).await.unwrap()[0].clone();
+    let caps = app
+        .get_thread(&alice(), parent)
+        .await
+        .unwrap()
+        .job
+        .sandbox_caps;
+    assert!(caps.is_some());
+    assert_eq!(child.job.sandbox_caps, caps);
+
+    skip_delegates(&w, parent).await;
+    skip_delegates(&w, child.id).await;
+    let ask = Input::Ask {
+        actor: Actor::agent(&AgentId::new("plain"), None),
+        caller: Caller::Main,
+        agent: AgentId::new("coder"),
+        text: "echo help".to_owned(),
+        call_key: Some("k1".to_owned()),
+        parent_step: None,
+        limits: AskLimits::default(),
+    };
+    let refusal = app
+        .apply(child.id, ask, None, None, None)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            refusal,
+            AppError::Transition(TransitionError::AskRefused(AskRefusal::NotMentioned { .. }))
+        ),
+        "{refusal:?}"
     );
 }

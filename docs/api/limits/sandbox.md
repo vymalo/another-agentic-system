@@ -25,8 +25,9 @@ With no sandbox rule, no card is read for it and nothing changes.
 
 ## When it is checked
 
-- Before a message, a click, an approval, a new thread, a fork or a helper session writes anything.
+- Before a message, a click, an approval, a new thread, a fork, an import or a helper session writes anything.
 - A person's own agent is made or woken first, so a refusal may follow that; it sends the agent no message.
+- A helper session's thread keeps its parent's caps, also one the agent starts.
 - The job keeps the caps. Asked agents, team members and the verifier are checked before they are sent anything.
 - A card never read before may give a 503 once; a retry reads it.
 - Webhook runs carry no roles, so role rules do not bind them, as for every limit.

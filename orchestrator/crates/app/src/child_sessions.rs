@@ -398,6 +398,9 @@ impl<P: Ports> App<P> {
         // the one the helper's session lives in, so what is sent for it goes there (ANR-1061); set
         // here, the core's `start_child_for` stays a pure function of the report
         snapshot.job.route = parent.job.route.clone();
+        // and the same sandbox caps (sys#1077): the helper's thread may ask other agents, and its rounds
+        // may be verified, with no message of a person to read the rules at
+        snapshot.job.sandbox_caps = parent.job.sandbox_caps;
         let now = self.ports.clock().now();
         let target = AgentTarget {
             agent_id: parent.target.agent_id.clone(),
