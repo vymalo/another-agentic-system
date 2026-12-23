@@ -375,6 +375,19 @@ describe("the state of a turn", () => {
     expect(asked?.state).toBe("waiting");
   });
 
+  it("stays paused when another member's failure follows the question in the same message", () => {
+    const failed = data(ACTIVITY.status, {
+      status: "failed",
+      detail: "out of quota",
+      member: "writer",
+      at: AT(2),
+    });
+    const [asked] = build([
+      assistant([status("working"), step("s", "running"), status("input_required"), failed]),
+    ]);
+    expect(asked?.state).toBe("waiting");
+  });
+
   it("holds no running step unless it runs: waiting turns pause theirs, ended turns cancel them", () => {
     function* walk(ns: readonly StepNode[]): Generator<string> {
       for (const x of ns) {

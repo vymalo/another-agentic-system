@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use a2a::AgentCard;
-use orch_core::KnownExtension;
+use orch_core::{KnownExtension, SandboxDeclaration};
 
 /// The [`KnownExtension`]s the card lists, each once whatever the order or the repeats of the card;
 /// empty for a card that lists none.
@@ -22,6 +22,18 @@ pub fn extensions_from_card(card: &AgentCard) -> BTreeSet<KnownExtension> {
         .flatten()
         .filter_map(|e| KnownExtension::from_uri(&e.uri))
         .collect()
+}
+
+/// What the card says under `params.sandbox` of its `usage/v1` entry (sys#1077): `None` when it does not list the URI
+/// exactly, has no `sandbox` member, or has one [`SandboxDeclaration::from_value`] cannot read.
+pub fn sandbox_from_card(card: &AgentCard) -> Option<SandboxDeclaration> {
+    card.capabilities
+        .extensions
+        .iter()
+        .flatten()
+        .find(|e| KnownExtension::from_uri(&e.uri) == Some(KnownExtension::Usage))
+        .and_then(|e| e.params.as_ref()?.get("sandbox"))
+        .and_then(SandboxDeclaration::from_value)
 }
 
 /// The parameters of a **build extension** the card lists, as text (ADR 0053): the first entry of
@@ -222,5 +234,42 @@ mod tests {
         let all = BTreeSet::from(KnownExtension::ALL);
         assert_eq!(extensions_from_card(&card_with(Some(forward))), all);
         assert_eq!(extensions_from_card(&card_with(Some(backward))), all);
+    }
+
+    #[test]
+    fn the_sandbox_is_read_from_the_usage_entry_only() {
+        let card = |uri: &str, params: serde_json::Value| -> AgentCard {
+            serde_json::from_value(serde_json::json!({
+                "name": "a", "description": "a", "version": "1", "supportedInterfaces": [],
+                "defaultInputModes": [], "defaultOutputModes": [], "skills": [],
+                "capabilities": {"extensions": [{"uri": uri, "params": params}]},
+            }))
+            .unwrap()
+        };
+        let usage = KnownExtension::Usage.uri();
+        let limited = serde_json::json!({"sandbox": {"environment": "kubernetes",
+                                                     "limits": {"memoryBytes": 1024}}});
+        assert_eq!(
+            sandbox_from_card(&card(usage, limited.clone())),
+            Some(SandboxDeclaration::Kubernetes(orch_core::SandboxSize {
+                cpu_millis: None,
+                memory_bytes: Some(1024),
+            }))
+        );
+        assert_eq!(
+            sandbox_from_card(&card(&format!("{usage}/"), limited.clone())),
+            None
+        );
+        assert_eq!(
+            sandbox_from_card(&card(KnownExtension::Steps.uri(), limited)),
+            None
+        );
+        for bad in [
+            serde_json::json!({}),
+            serde_json::json!({"sandbox": "none"}),
+            serde_json::json!({"sandbox": {"environment": "kubernetes", "limits": {"cpuMillis": 0}}}),
+        ] {
+            assert_eq!(sandbox_from_card(&card(usage, bad.clone())), None, "{bad}");
+        }
     }
 }

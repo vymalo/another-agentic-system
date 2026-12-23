@@ -119,10 +119,12 @@ describe("a plan across threads, in the app", { timeout: 90_000 }, () => {
 
     // the plan has been on the page for a while (longer than the announcer takes to settle)
     await new Promise((r) => setTimeout(r, 1300));
-    // the person moves to the other thread: the same page, another thread
+    // The person moves to the other thread. The page is keyed by the thread, as `ThreadRoute` keys it: without the key
+    // the old thread's messages are drawn once under the new thread's id, a first copy that b's own plan then
+    // "changes" (announced when the machine takes more than the settle time between the two).
     view.rerender(
       <TooltipProvider>
-        <ChatShell threadId={b} />
+        <ChatShell key={b} threadId={b} />
       </TooltipProvider>,
     );
     await waitFor(() => expect(plans()[0]?.textContent).toContain("ORIGINAL: delete the cache"));

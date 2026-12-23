@@ -1,4 +1,4 @@
-# The dac-plane provisioner on (ADR 0124), for deploy/chart/tests/render-check.sh: the bearer is an existing Secret (a token refresher's), the CA
+# The dac-plane provisioner on (ADR 0124), for `cargo xtask chart render-check`: the bearer is an existing Secret (a token refresher's), the CA
 # a second one. The agent `coder` is the one whose messages make a person's agent; the auth is jwt with `sub`. The image must be built with
 # ORCH_FEATURES=provisioner-dac-plane.
 mobileAppLinks:

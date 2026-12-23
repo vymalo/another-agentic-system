@@ -13,4 +13,4 @@ Part of the [chart](README.md), after [dac-plane](dac-plane.md).
 - The chart restricts no egress of the orchestrator, so it writes no NetworkPolicy rule for the two origins.
 
 [`tests/dac-plane.values.yaml`](tests/dac-plane.values.yaml) and [`tests/dac-plane-property.values.yaml`](tests/dac-plane-property.values.yaml) are the shapes
-`render-check.sh` asserts.
+`cargo xtask chart render-check` asserts.

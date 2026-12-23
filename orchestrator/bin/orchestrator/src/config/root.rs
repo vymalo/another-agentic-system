@@ -11,7 +11,7 @@ use orch_app::{
     AgentEntry, AppConfig, GateLayer, GateRules, InboxConfig, PublicConfig, SharingSettings,
     ToolServerInfo,
 };
-use orch_core::{AgentId, AskLimits, GatePolicy, UserId};
+use orch_core::{AgentId, AskLimits, GatePolicy, SandboxDeclaration, UserId};
 use orch_ports::ToolServerEndpoint;
 #[cfg(feature = "surface-webhook")]
 use orch_surface_webhook::{GenericConfig, GithubConfig};
@@ -85,6 +85,8 @@ pub struct Config {
     /// The `aliases` of the `AGENTS_FILE` entries: each alias with the id of the agent that lists
     /// it (ADR 0049).
     pub agent_aliases: BTreeMap<AgentId, AgentId>,
+    /// The `sandbox` key of the agents that have one, by id (sys#1077).
+    pub agent_sandboxes: BTreeMap<AgentId, SandboxDeclaration>,
     /// `ORCH_ROLE`: which halves this process runs (`adam-host`'s closed enum; default `all`).
     pub role: Role,
     /// `ORCH_SURFACES`: the interaction surfaces to mount, no repeats. Empty only when the
@@ -326,6 +328,7 @@ impl fmt::Debug for Config {
             .field("gate_rules", &self.gate_rules)
             .field("target_gates", &self.target_gates)
             .field("agent_aliases", &self.agent_aliases)
+            .field("agent_sandboxes", &self.agent_sandboxes)
             .field("role", &self.role)
             .field("surfaces", &self.surfaces)
             .field("mcp", &self.mcp)
@@ -534,6 +537,7 @@ impl Config {
             entries: agents,
             gates: target_gates,
             aliases: agent_aliases,
+            sandboxes: agent_sandboxes,
         } = match clean(args.agents_file) {
             Some(path) => {
                 let agents_file = PathBuf::from(path);
@@ -881,6 +885,7 @@ impl Config {
             gate_rules,
             target_gates,
             agent_aliases,
+            agent_sandboxes,
             role,
             surfaces,
             mcp,

@@ -6,6 +6,8 @@ The member is told who the team is and how it hands work on. It is also told wha
 
 What the member says (messages, steps, usage, artifacts) is written as the agent's own words. Its task status is **not** applied: it ends the member's turn, which the ledger writes (`end_team_turn`). The trailing `@member` line is the hand-off.
 
+When the task ends `failed` or `rejected` with words in its status, `turn_finished` keeps them as `reason` ([the log](../teams-v1/log.md)). The orchestrator's log line says only that a reason was there, and its length.
+
 **Not built:** the push of what a member missed, the `hand_off` tool, live text, and a person's steer of a running member.
 
 ## The tools a member has

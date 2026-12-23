@@ -75,6 +75,50 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if and $apiOrigin .Values.networkPolicy.enabled (not $webCallers) -}}
 {{- fail "web.apiOrigin with networkPolicy.enabled needs networkPolicy.webCallers (a namespace and matchLabels each): with this chart's edge off, the web's policy would admit no pod, and the deployment's ingress or gateway is what serves its host" -}}
 {{- end -}}
+{{- /* The Platform API under /v1 (ADR 0045). The browser calls it on the app's own host, so there is no CORS and the policy header is
+       not widened: with this chart's edge the address is this host and the edge sends /v1 to `edge.platformApiUpstream`; behind an external
+       edge it is `web.apiOrigin`, and that edge routes /v1. The upstream is plain http and carries tokens, so it is a Service of this
+       cluster; it is also written into the Caddyfile, so nothing but a name and a port passes. */ -}}
+{{- $platformUrl := default "" .Values.web.platformApiUrl -}}
+{{- if not (kindIs "string" $platformUrl) -}}
+{{- fail (printf "web.platformApiUrl must be a string such as https://chat.example.com, got %v" $platformUrl) -}}
+{{- end -}}
+{{- $upstream := default "" .Values.edge.platformApiUpstream -}}
+{{- if not (kindIs "string" $upstream) -}}
+{{- fail (printf "edge.platformApiUpstream must be a string such as platform-api.namespace.svc:8080, got %v" $upstream) -}}
+{{- end -}}
+{{- if $upstream -}}
+{{- $label := "[a-z0-9]([-a-z0-9]*[a-z0-9])?" -}}
+{{- if or (not (regexMatch (printf "^%s(\\.%s\\.svc(\\.cluster\\.local)?)?:[0-9]{1,5}$" $label $label) $upstream)) (gt (atoi (regexFind "[0-9]+$" $upstream)) 65535) -}}
+{{- fail (printf "edge.platformApiUpstream must be a Service of this cluster and its port, such as platform-api.namespace.svc:8080 (no scheme or path: the edge calls it over plain http, with the person's token), got %q" $upstream) -}}
+{{- end -}}
+{{- if not .Values.edge.enabled -}}
+{{- fail "edge.platformApiUpstream needs edge.enabled: true: it is where this chart's edge sends /v1. An external edge routes /v1 itself" -}}
+{{- end -}}
+{{- if not $platformUrl -}}
+{{- fail "edge.platformApiUpstream needs web.platformApiUrl: without it the web shows no admin area, and the route would be open for nobody" -}}
+{{- end -}}
+{{- end -}}
+{{- if $platformUrl -}}
+{{- if not .Values.web.enabled -}}
+{{- fail "web.platformApiUrl needs web.enabled: true: it goes into the /config.json of this chart's web, which is not rendered" -}}
+{{- end -}}
+{{- if .Values.edge.enabled -}}
+{{- if ne $platformUrl (printf "https://%s" .Values.host) -}}
+{{- fail (printf "web.platformApiUrl must be https://%s, the app's own host, where this chart's edge serves /v1, got %q" .Values.host $platformUrl) -}}
+{{- end -}}
+{{- if not $upstream -}}
+{{- fail "web.platformApiUrl needs edge.platformApiUpstream (the Platform API's Service and port): this chart's edge has nowhere to send /v1" -}}
+{{- end -}}
+{{- else -}}
+{{- if not $apiOrigin -}}
+{{- fail "web.platformApiUrl with edge.enabled: false needs web.apiOrigin: only an external edge can then route /v1" -}}
+{{- end -}}
+{{- if ne $platformUrl $apiOrigin -}}
+{{- fail (printf "web.platformApiUrl must be web.apiOrigin (%q), where the external edge serves the API, got %q" $apiOrigin $platformUrl) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* `server.publicOrigin`, `server.minClientVersion` and `auth.signingClients` (ADR 0087, docs/api/client-version.md). The orchestrator
        checks the same rules when it reads its file; the render says so first, with the chart's key. */ -}}
 {{- $origin := default "" .Values.server.publicOrigin -}}

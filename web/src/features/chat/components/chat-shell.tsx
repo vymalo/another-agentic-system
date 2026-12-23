@@ -4,6 +4,7 @@ import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { RotateCcwIcon } from "lucide-react";
 import Link from "next/link";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Keyed } from "@/components/assistant-ui/elements/stable-messages";
 import { Thread } from "@/components/assistant-ui/elements/thread.aui";
 import { InlineStatus } from "@/components/inline-status";
 import { AgentMenu } from "@/features/agents/components/agent-menu";
@@ -517,6 +518,8 @@ function Chat({ threadId }: { threadId: string | null }) {
     [runtime],
   );
   const mayAnswer = thread != null && me !== null && thread.owner === me.user;
+  // what each turn is known by while the runtime renames it (`useTurnSteps`)
+  const turnKeys = useRef<Keyed>({ ids: [], keys: [] });
   const view = useMemo(
     () => ({
       state,
@@ -526,6 +529,7 @@ function Chat({ threadId }: { threadId: string | null }) {
       catalogVersion: snapshot.uiCatalog?.version,
       forkedFrom: thread?.forkedFrom,
       turnsBefore,
+      turnKeys,
       carriedFiles,
       sessions: snapshot.sessions,
       sessionStarts: snapshot.sessionStarts,

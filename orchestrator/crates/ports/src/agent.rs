@@ -8,8 +8,8 @@ use futures::stream::BoxStream;
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, BoxError, ChildSessionsOffer, Classify, CommandsListing,
     ErrorClass, ForkHistory, KnownExtension, LiveChunk, LocaleListing, PickListings, Releases,
-    TierListing, Timestamp, ToolsGrant, TrustedComponentsOffer, UiActionData, UiDelivery,
-    UiVersion,
+    SandboxDeclaration, TierListing, Timestamp, ToolsGrant, TrustedComponentsOffer, UiActionData,
+    UiDelivery, UiVersion,
 };
 
 use crate::agent_schedules::{AgentScheduleError, ScheduleAnswer, ScheduleCall, ScheduledFiring};
@@ -250,6 +250,9 @@ pub struct AgentCardInfo {
     /// `pause` and `resume` (draft amendment, `docs/api/schedules-v1.md`). `false` when the card does
     /// not list the extension, or lists it without the declaration. Read live (ADR 0008).
     pub schedules_pause: bool,
+    /// The sandbox the card declares under `params.sandbox` of its `usage/v1` entry (sys#1077); `None` when it does
+    /// not list the extension, declares nothing, or declares it badly. Read live (ADR 0008).
+    pub sandbox: Option<SandboxDeclaration>,
 }
 
 impl AgentCardInfo {

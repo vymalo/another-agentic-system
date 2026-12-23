@@ -14,7 +14,7 @@ node = "26"
 # orchestrator.yml and desktop.yml run EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa,
 # whose Dockerfile installs cargo-deny 0.22.2 (verified 2026-12-03, the action's Dockerfile at that commit).
 "aqua:EmbarkStudios/cargo-deny" = "0.22.2"
-# HELM_VERSION and KUBECONFORM_VERSION of deploy.yml (deploy/chart/tests/render-check.sh needs helm).
+# HELM_VERSION and KUBECONFORM_VERSION of deploy.yml (`cargo xtask chart render-check` needs helm).
 "aqua:helm/helm" = "4.3.2"
 "aqua:yannh/kubeconform" = "0.7.0"
 # CI uses the runner image's shellcheck (docs.yml, compose.yml, deploy.yml): 0.9.0 on ubuntu-latest

@@ -2,8 +2,8 @@
 //! inbox `receive` and the run bindings.
 
 use orch_core::{
-    AgentId, Event, EventKind, Input, Origin, ThreadId, ThreadState, WatchKey, check_answer,
-    check_description, check_title, is_commit_hash, repo_key,
+    AgentId, Event, EventKind, Input, Origin, RunTerms, ThreadId, ThreadState, WatchKey,
+    check_answer, check_description, check_title, is_commit_hash, repo_key,
 };
 use orch_ports::{
     BindingUpdate, Clock, Commit, CommitOutcome, IdGen, InboxId, InboxPayload, Lease, NewInbox,
@@ -437,6 +437,7 @@ impl<P: Ports> App<P> {
                 (a, b) => a.or(b),
             };
         }
+        let mut sandbox = thread.job.sandbox_caps;
         // The person's own agent, made or resumed and ready, before what starts its work is written
         // (ANR-806): a message, a Stop & send and an action on a card. A repeat of a request whose
         // key is recorded writes nothing and so asks nothing: it gets the answer it had.
@@ -449,6 +450,15 @@ impl<P: Ports> App<P> {
         ) && !self.is_replay_of_key(id, key.as_deref()).await?
         {
             self.ensure_route(who.user(), &thread).await?;
+            // the agent's sandbox against the person's caps (sys#1077), before anything is written
+            sandbox = self
+                .check_sandbox(
+                    &access,
+                    who.user(),
+                    &thread.target.agent_id,
+                    thread.job.route.as_ref(),
+                )
+                .await?;
         }
         // What starts or continues the agent's work for the person is the owner's act: the servers
         // of their own they may no longer use are taken off the thread with it.
@@ -461,9 +471,20 @@ impl<P: Ports> App<P> {
         ) {
             // the terms of the person's limits go on the job the message starts or continues: a deferral to the
             // turn of a window, and the token allowance the dispatcher keeps the job to
-            if matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. })
-                && let Some(terms) = self.run_terms(&access, who.user(), deferral).await?
-            {
+            let message = matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. });
+            let terms = if message {
+                let had = thread.job.sandbox_caps.is_some();
+                self.run_terms(&access, who.user(), deferral, sandbox, had)
+                    .await?
+            } else {
+                // a click or an approval keeps the job's terms, and takes the caps that hold now
+                (sandbox != thread.job.sandbox_caps).then(|| RunTerms {
+                    defer: None,
+                    token_cap: thread.job.token_cap.clone(),
+                    sandbox,
+                })
+            };
+            if let Some(terms) = terms {
                 input = Input::WithTerms {
                     terms,
                     input: Box::new(input),

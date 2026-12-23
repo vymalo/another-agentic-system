@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml by render-check.sh: the injector as the BRIDGE of ADR 0101 (amended 2026-11-30).
+# Layered over examples/netcup.values.yaml by `cargo xtask chart render-check`: the injector as the BRIDGE of ADR 0101 (amended 2026-11-30).
 # No budget read, the agents identified by NetworkPolicy and not by a token, and an account header the production gateway
 # does not strip. Not a deployment's values: see README.md, "The model-credential injector".
 auth:

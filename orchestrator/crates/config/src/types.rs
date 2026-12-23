@@ -3262,6 +3262,10 @@ pub enum LimitResource {
     /// The bytes of the files the person keeps (their uploads). No `window`. `max` is in bytes. `onExceed`:
     /// `refuse` only.
     FileStorage,
+    /// The largest CPU limit the sandbox of one run may have, in millicores. No `window`. `onExceed`: `refuse` only.
+    SandboxCpu,
+    /// The largest memory limit the sandbox of one run may have, in bytes. No `window`. `onExceed`: `refuse` only.
+    SandboxMemory,
 }
 
 /// The window a rule counts in.

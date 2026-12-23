@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml and tests/sharing.values.yaml by render-check.sh: the public routes' limiter in a Redis. Placeholders only.
+# Layered over examples/netcup.values.yaml and tests/sharing.values.yaml by `cargo xtask chart render-check`: the public routes' limiter in a Redis. Placeholders only.
 sharing:
   rateLimit:
     backend: redis

@@ -9,12 +9,14 @@ import {
   LinkIcon,
   LogOutIcon,
   ScrollTextIcon,
+  ShieldIcon,
   Trash2Icon,
   UsersIcon,
   WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { InlineStatus } from "@/components/inline-status";
 import { ThemeMenu, ThemeRadioGroup } from "@/components/theme/theme-menu";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,8 +36,11 @@ import { LINKS_LABEL } from "@/features/links/lib/links";
 import { useMe } from "@/features/me/hooks/use-me";
 import { holds } from "@/features/me/lib/access";
 import { canSignOut, signOutNow } from "@/lib/api/session";
+import { SIGN_OUT_FAILED } from "@/lib/auth/sign-out-failed";
 import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
+import { useSignOutFailed } from "@/lib/auth/use-sign-out-failed";
 import { languageName } from "@/lib/language";
+import { useAdminLink } from "@/lib/platform/use-admin-link";
 import { useLanguage } from "@/lib/use-language";
 import { DELETE_ACCOUNT_LABEL, DeleteAccountDialog } from "./delete-account-dialog";
 
@@ -48,6 +53,7 @@ export const SCHEDULES_LABEL = "My schedules";
 export const NOTIFICATIONS_LABEL = "Notifications";
 export const TEAMS_LABEL = "My teams";
 export const LANGUAGE_LABEL = "Language";
+export const ADMIN_LABEL = "Admin";
 
 /** Whether this deployment has a sign-in to end; it is known once the page has asked (`useBrowserAuth`). */
 export function useCanSignOut(): boolean {
@@ -105,9 +111,11 @@ export function LanguageRadioGroup() {
 export function AccountMenu() {
   const me = useMe();
   const signOut = useCanSignOut();
+  const admin = useAdminLink();
   // the library is offered when the deployment has one (`prompts` of the configuration): owning prompts needs no permission
   const hasPrompts = usePromptsConfig() !== undefined;
   const [leaving, setLeaving] = useState(false);
+  const failed = useSignOutFailed();
   const [deleting, setDeleting] = useState(false);
   // the dialog opens once the menu has closed: the menu moves the focus as it goes (to its own box, then to its button),
   // and a dialog that opened before would have lost the focus it took
@@ -236,6 +244,15 @@ export function AccountMenu() {
               </Link>
             </DropdownMenuItem>
           ) : null}
+          {/* only where the deployment has a Platform API that lets this person read agents (ADR 0045); not prefetched, so the chat loads nothing of the area */}
+          {admin ? (
+            <DropdownMenuItem asChild>
+              <Link href="/admin" prefetch={false} className="text-foreground no-underline">
+                <ShieldIcon aria-hidden="true" />
+                {ADMIN_LABEL}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuSeparator />
           <ThemeRadioGroup />
           <LanguageRadioGroup />
@@ -254,7 +271,7 @@ export function AccountMenu() {
           {signOut ? <DropdownMenuSeparator /> : null}
           {signOut ? (
             <DropdownMenuItem
-              disabled={leaving}
+              disabled={leaving && !failed}
               onSelect={() => {
                 if (signOutNow() !== "none") setLeaving(true);
               }}
@@ -265,6 +282,11 @@ export function AccountMenu() {
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {failed ? (
+        <InlineStatus tone="error" role="alert">
+          {SIGN_OUT_FAILED}
+        </InlineStatus>
+      ) : null}
       {person && deleting ? (
         <DeleteAccountDialog user={person.user} onClose={() => setDeleting(false)} />
       ) : null}
@@ -276,18 +298,26 @@ export function AccountMenu() {
 export function SignOutButton() {
   const signOut = useCanSignOut();
   const [leaving, setLeaving] = useState(false);
+  const failed = useSignOutFailed();
   if (!signOut) return null;
   return (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={leaving}
-      onClick={() => {
-        if (signOutNow() !== "none") setLeaving(true);
-      }}
-    >
-      <LogOutIcon aria-hidden="true" />
-      {SIGN_OUT_LABEL}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={leaving && !failed}
+        onClick={() => {
+          if (signOutNow() !== "none") setLeaving(true);
+        }}
+      >
+        <LogOutIcon aria-hidden="true" />
+        {SIGN_OUT_LABEL}
+      </Button>
+      {failed ? (
+        <InlineStatus tone="error" role="alert">
+          {SIGN_OUT_FAILED}
+        </InlineStatus>
+      ) : null}
+    </>
   );
 }

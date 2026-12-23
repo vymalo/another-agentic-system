@@ -322,6 +322,18 @@ impl ArtifactStore for MemoryArtifacts {
         })
     }
 
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        self.objects.with(|objects| {
+            let held = objects.len();
+            objects.retain(|key, stored| key.thread() != thread || stored.kept_at >= before);
+            Ok((held - objects.len()) as u64)
+        })
+    }
+
     async fn has_lifecycle_rule(&self) -> Result<bool, ArtifactError> {
         self.lifecycle_rule.ok_or(ArtifactError::Unsupported)
     }

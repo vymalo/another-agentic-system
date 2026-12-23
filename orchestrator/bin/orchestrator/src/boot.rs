@@ -21,7 +21,8 @@
 //!   (ADR 0065), and the inbox sweep, which removes the finished inbox rows and the idle watches
 //!   older than `retention.inboxDays`, and the file age sweep, which removes the files of a thread idle
 //!   past `retention.filesDays`, and the orphan sweep, which removes the objects no artifact names
-//!   older than `retention.orphanFilesDays`, both where an artifact store is configured (ADR 0094).
+//!   older than `retention.orphanFilesDays`, both where an artifact store is configured (ADR 0094), and, where
+//!   `cloudAgents` is configured, the report of cloud agents the platform holds with no row here.
 //!
 //! Every component is a future that ends when its `CancellationToken` is cancelled. [`run`]
 //! registers them with [`adam_host::Host`], the supervisor every adam-rs host shares: it starts
@@ -47,9 +48,10 @@ use orch_ports::{
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
 use orch_workers::{
-    FileSweepConfig, FileSweepWorker, InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig,
-    OrphanSweepWorker, PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig,
-    ThreadSweepWorker, UsageSweepConfig, UsageSweepWorker,
+    CloudAgentAuditConfig, CloudAgentAuditWorker, FileSweepConfig, FileSweepWorker,
+    InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig, OrphanSweepWorker, PurgeConfig,
+    PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker,
+    UsageSweepConfig, UsageSweepWorker,
 };
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
@@ -724,6 +726,13 @@ fn app_config_of(
         store,
         model_keys,
     )?;
+    // The report of cloud agents the platform holds with no row here: built where the sweeps run.
+    app_config.cloud_agent_audit = crate::cloud_agents::audit_for_role(
+        cfg.role,
+        cfg.cloud_agents.as_ref(),
+        cfg.provisioner.as_ref(),
+        store,
+    )?;
     // The skills catalogue (`marketplace`): read once from its folders, with the size limits of a Kombi's
     // skills; a folder that breaks a rule refuses the start.
     app_config.skill_marketplace = crate::skill_marketplace::load(
@@ -877,7 +886,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     }
 
     // The database is migrated and reachable by now, so the app starts ready.
-    let directory = AgentDirectory::new(cfg.agents.clone()).with_aliases(cfg.agent_aliases.clone());
+    let directory = AgentDirectory::new(cfg.agents.clone())
+        .with_aliases(cfg.agent_aliases.clone())
+        .with_sandboxes(cfg.agent_sandboxes.clone());
     let platform = platform_registry(cfg)?;
     // Every role: a worker keeps the files an agent hands over, the control plane serves them.
     let artifacts = ConfiguredArtifacts::build(cfg.artifacts.as_ref())
@@ -1821,6 +1832,23 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
         usage_sweep.run(stop).await;
         Ok(())
     });
+
+    // The report of cloud agents with no row runs only where `cloudAgents` is configured. It only
+    // lists and reads: nothing is deleted.
+    let host = if app.has_cloud_agent_audit() {
+        let audit = CloudAgentAuditWorker::new(Arc::clone(&app), CloudAgentAuditConfig::default());
+        let mark = MarkStopping(Arc::clone(&app));
+        host.worker(
+            "the report of cloud agents with no row",
+            move |stop| async move {
+                let _mark = mark;
+                audit.run(stop).await;
+                Ok(())
+            },
+        )
+    } else {
+        host
+    };
 
     let thread_sweep = thread_sweep_worker(&app);
     let mark = MarkStopping(Arc::clone(&app));

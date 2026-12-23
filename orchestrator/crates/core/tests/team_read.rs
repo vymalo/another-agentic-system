@@ -265,6 +265,7 @@ fn steps_notes_results_and_checkpoints_are_labelled_and_never_carry_a_tool_input
                 outcome: TurnOutcome::Completed,
                 result: Some("built".into()),
                 handoff: None,
+                reason: None,
             }),
         ),
         event(

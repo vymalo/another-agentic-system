@@ -5,7 +5,7 @@ Part of the [chart](../README.md). Needs Helm 4.3.2 (CI's version, the only majo
 ```sh
 helm lint deploy/chart -f deploy/chart/examples/netcup.values.yaml
 helm template another-agentic-system deploy/chart --namespace another-agentic-system -f deploy/chart/examples/netcup.values.yaml
-sh deploy/chart/tests/render-check.sh                     # the guarantees, asserted on the render and on the refusals
+cargo xtask chart render-check                     # the guarantees, asserted on the render and on the refusals
 cargo test --manifest-path tools/xtask/Cargo.toml chart::bump_tag   # the tag bump
 cargo test --manifest-path tools/xtask/Cargo.toml -- --ignored chart::release_pin   # a release pins a copy by version and digest (needs git and helm)
 cargo xtask chart print-config deploy/chart/examples/netcup.values.yaml bin ./orchestrator            # a local binary reads the rendered configuration

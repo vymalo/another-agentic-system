@@ -97,6 +97,9 @@ on:
       - ".github/workflows/coder-e2e.yml"
       # the check of the `vendored` job
       - "tools/xtask/src/check/vendored.rs"
+      # the scenarios run `cargo xtask dev <job>` (export-thread, ci-webhook)
+      - "tools/xtask/src/dev/**"
+      - "tools/xtask/src/ci/upload_e2e.rs"
   push:
     branches: [main]
     paths:
@@ -109,6 +112,9 @@ on:
       - ".github/workflows/coder-e2e.yml"
       # the check of the `vendored` job
       - "tools/xtask/src/check/vendored.rs"
+      # the scenarios run `cargo xtask dev <job>` (export-thread, ci-webhook)
+      - "tools/xtask/src/dev/**"
+      - "tools/xtask/src/ci/upload_e2e.rs"
   workflow_dispatch:
 
 permissions:
@@ -223,7 +229,7 @@ jobs:
         # and its answer shown live, then completed by the log's message), red once -> sent back -> green and red always -> failed (the mock
         # agent behind `mock-coder-gated`, which a run may not weaken), the verifier's findings -> rework -> pass
         # (`mock-coder-verified`), an MCP client following a job with progress, and a signed CI report that sends an
-        # agent back and then ends the job (`mock-coder-ci`, dev/ci-webhook.sh through the edge's /webhooks/*), and, last, the
+        # agent back and then ends the job (`mock-coder-ci`, `cargo xtask dev ci-webhook` through the edge's /webhooks/*), and, last, the
         # coder restarted by `docker compose up -d --no-build coder` on a copy of dev/coder/agent that gives it another name
         # (dev/agent-folder-e2e.sh: a folder change needs a restart, no rebuild), then put back on its own folder. Before that, the coder's
         # workspaces (dev/workspace-e2e.sh): a task that names no repository is built in a scratch project and the coder asks where to put it;

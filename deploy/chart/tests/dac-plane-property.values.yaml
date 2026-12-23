@@ -1,4 +1,4 @@
-# The dac-plane provisioner on, the bearer from the AWS secret (deploy/chart/tests/render-check.sh): layered over dac-plane.values.yaml, with no CA.
+# The dac-plane provisioner on, the bearer from the AWS secret (`cargo xtask chart render-check`): layered over dac-plane.values.yaml, with no CA.
 orchestrator:
   dacPlaneProvisioner:
     bearerToken:

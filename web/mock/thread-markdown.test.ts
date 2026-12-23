@@ -315,6 +315,7 @@ describe("the page says what the code writes", () => {
       WORDS.stopped,
       WORDS.failed,
       WORDS.failedWith,
+      WORDS.memberFailed,
       WORDS.error,
       WORDS.used,
       WORDS.step,

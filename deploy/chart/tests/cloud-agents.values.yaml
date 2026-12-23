@@ -1,4 +1,4 @@
-# A person's own cloud agents on (ADR 0131), for deploy/chart/tests/render-check.sh: on top of provisioner.values.yaml, which it
+# A person's own cloud agents on (ADR 0131), for `cargo xtask chart render-check`: on top of provisioner.values.yaml, which it
 # needs (a cloud agent is made through the provisioner). No limit: a deployment sets none unless it asks.
 orchestrator:
   cloudAgents:

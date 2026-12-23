@@ -3,9 +3,11 @@
 
 mod bump_tag;
 mod config_check;
+mod files_host;
 mod golden;
 mod print_config;
 mod release_pin;
+mod render_check;
 
 use std::path::PathBuf;
 
@@ -34,6 +36,11 @@ pub enum Cmd {
         /// The web image digest, sha256:...
         web: String,
     },
+    /// The assertions on the rendered chart: every section, or the one named (needs helm, grep, awk, sed, sort and diff)
+    RenderCheck {
+        #[arg(value_enum)]
+        section: Option<render_check::Section>,
+    },
     /// The chart's rendered configuration passes the orchestrator's own `--check` (needs helm and ORCH_BIN)
     ConfigCheck,
     /// Runs `orchestrator --print-config` on the configuration the chart renders, with dummy secrets
@@ -47,6 +54,10 @@ pub enum Cmd {
         /// `job`: run the command of the migration Job instead
         job: Option<String>,
     },
+    /// The files host's Caddyfile, run in the chart's pinned image in front of a stub upstream (needs docker, helm, python3 and curl)
+    FilesHostCi,
+    /// The files host proven on a real RustFS, by hand (needs docker compose, helm, node, curl, openssl and sha256sum)
+    FilesHostProof,
     /// From a render on stdin, the documents one golden file holds, without the labels that move with the chart's version
     Golden {
         /// chat, db, injector or internal
@@ -68,6 +79,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
             orchestrator,
             web,
         } => release_pin::run(&file, &version, &orchestrator, &web),
+        Cmd::RenderCheck { section } => render_check::run(section),
         Cmd::ConfigCheck => config_check::run(),
         Cmd::PrintConfig {
             values,
@@ -76,6 +88,8 @@ pub fn run(cmd: Cmd) -> Result<()> {
             job,
         } => print_config::run(&values, &mode, &target, job.as_deref()),
         Cmd::Golden { kind } => golden::run(kind),
+        Cmd::FilesHostCi => files_host::ci::run(),
+        Cmd::FilesHostProof => files_host::proof::run(),
     }
 }
 

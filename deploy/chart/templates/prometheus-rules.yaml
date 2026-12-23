@@ -2,7 +2,7 @@
 # Example alert rules for "running out" (ANR-339; deploy/chart/README.md, "Alert rules"): a `PrometheusRule`, a custom resource of the Prometheus Operator's
 # CRDs. OFF by default, so the chart assumes no monitoring stack. The thresholds are starting points, not measurements. The chart adds no scrape: the rules
 # read what the deployment's Prometheus already collects from `GET /metrics` (the orchestrator) and, for the run-pod quota, from the cluster's own exporter.
-# Every `orch`, `dispatcher` and `db_pool` name here is one `orchestrator/crates/api/src/metrics.rs` emits (tests/render-check.sh holds that).
+# Every `orch`, `dispatcher` and `db_pool` name here is one `orchestrator/crates/api/src/metrics.rs` emits (`cargo xtask chart render-check` holds that).
 {{- $root := dict "root" . "component" "alerts" }}
 {{- $a := .Values.alerts }}
 apiVersion: monitoring.coreos.com/v1

@@ -6573,6 +6573,7 @@ secrets:
                 "/config.json",
                 "/.well-known",
                 "/edge-healthz",
+                "/v1",
                 "/brand",
                 "/threads",
                 "/auth",

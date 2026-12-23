@@ -339,6 +339,7 @@ macro_rules! artifact_store_conformance {
             delete_prefix_removes_every_file_of_the_thread_and_no_other
             delete_prefix_twice_is_the_same_as_once
             delete_prefix_removes_a_thread_of_many_files
+            delete_prefix_older_removes_only_the_threads_files_kept_before_the_time
             read_prefix_is_the_start_of_the_file read_prefix_of_a_missing_file_is_none
             a_listing_by_age_names_the_files_kept_before_a_time
             a_listing_pages_in_key_order_after_a_cursor
@@ -1822,7 +1823,7 @@ macro_rules! cloud_agent_store_conformance {
             a_waiting_lock_takes_the_place_when_the_first_ends
             an_update_replaces_the_form_of_the_owners_row_alone
             a_forms_skills_are_kept_whole_and_replaced_by_an_update
-            find_answers_the_owner_and_the_form_of_an_id);
+            find_answers_the_owner_and_the_form_of_an_id the_people_are_the_owners_of_the_rows_each_once);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(

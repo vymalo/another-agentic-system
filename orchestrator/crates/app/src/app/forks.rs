@@ -280,6 +280,18 @@ impl<P: Ports> App<P> {
             // the name the platform answered with is the route, as for a first message
             route = Some(own);
         }
+        // the fork's agent against the forker's caps (sys#1077); a fork with no message has not made their own
+        // agent yet, and its card can be read only once it is there
+        if !has_message
+            && route.is_some()
+            && self.sandbox_caps(&access, user).await?.is_some()
+            && let Some(own) = self.ensure_own_agent(user, &target.agent_id).await?
+        {
+            route = Some(own);
+        }
+        let sandbox = self
+            .check_sandbox(&access, user, &target.agent_id, route.as_ref())
+            .await?;
         // the wait may have taken seconds: the fork's message is stamped when it is written
         let now = if has_message {
             self.ports.clock().now()
@@ -313,6 +325,7 @@ impl<P: Ports> App<P> {
                 cmds.extend(detach);
             }
             next.job.route = route;
+            next.job.sandbox_caps = sandbox;
             // the request that made the fork is the one that created the thread
             next.job.thread_edge_client = who.edge_client().cloned();
             (next, cmds)

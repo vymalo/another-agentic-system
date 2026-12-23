@@ -165,6 +165,14 @@ impl<P: Ports> App<P> {
             Err(e) => return Err(e.into()),
         }
         let route = self.ensure_own_agent(user, &req.target.agent_id).await?;
+        // The agent's sandbox against the person's caps (sys#1077): after their own agent is there, before
+        // anything is written. A firing the agent ran already is told, not started.
+        let sandbox = if inbound.agent_firing.is_none() {
+            self.check_sandbox(&access, user, &req.target.agent_id, route.as_ref())
+                .await?
+        } else {
+            None
+        };
         // the wait may have taken seconds: the message is stamped when it is written, after it
         let now = self.ports.clock().now();
         // a firing the agent ran already is told, not delegated (an agent's schedule)
@@ -193,7 +201,10 @@ impl<P: Ports> App<P> {
         // the terms of the person's limits go on the job the first message starts (not on a firing the agent ran)
         let first = match first {
             message @ Input::UserMessage { .. } => {
-                match self.run_terms(&access, user, deferral).await? {
+                match self
+                    .run_terms(&access, user, deferral, sandbox, false)
+                    .await?
+                {
                     Some(terms) => Input::WithTerms {
                         terms,
                         input: Box::new(message),
@@ -287,7 +298,7 @@ impl<P: Ports> App<P> {
                             if waited >= limit.wait {
                                 return Err(AppError::LimitReached {
                                     limit: "runs_at_once",
-                                    in_use: u64::from(running),
+                                    in_use: Some(u64::from(running)),
                                     max: u64::from(limit.runs_at_once),
                                     retry_after: super::limits::retry_of(limit.wait),
                                 });
@@ -357,9 +368,13 @@ impl<P: Ports> App<P> {
         self.check_signup(&access, who).await?;
         self.check_thread_limit(&access, user).await?;
         let route = self.ensure_own_agent(user, &agent).await?;
+        let sandbox = self
+            .check_sandbox(&access, user, &agent, route.as_ref())
+            .await?;
         let now = self.ports.clock().now();
         let mut job = Job::with_gate(self.resolve_gate(&agent, None)?);
         job.route = route;
+        job.sandbox_caps = sandbox;
         job.thread_edge_client = who.edge_client().cloned();
         let commit = self.build_commit(
             &target,

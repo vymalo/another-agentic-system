@@ -314,6 +314,9 @@ pub struct AppConfig {
     /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
     /// answer `cloud_agents_off`.
     pub cloud_agents: Option<crate::CloudAgentService>,
+    /// The report of cloud agents on the platform with no row here, where this process runs the
+    /// sweeps and `cloudAgents` is configured. It only reports.
+    pub cloud_agent_audit: Option<crate::CloudAgentAudit>,
     /// A person's own model key (`cloudAgents.ownKeys` of the configuration): the service that sets, lists
     /// and deletes the keys. `None` (the default) offers none; the four procedures then answer
     /// `model_keys_off`.
@@ -433,6 +436,7 @@ impl Default for AppConfig {
             account_erase: None,
             erase_stores: None,
             cloud_agents: None,
+            cloud_agent_audit: None,
             model_keys: None,
             kombi_models: None,
             skill_marketplace: None,

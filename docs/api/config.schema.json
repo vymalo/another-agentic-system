@@ -1443,7 +1443,9 @@
         "messages",
         "tokens",
         "threads",
-        "fileStorage"
+        "fileStorage",
+        "sandboxCpu",
+        "sandboxMemory"
       ],
       "type": "string"
     },
