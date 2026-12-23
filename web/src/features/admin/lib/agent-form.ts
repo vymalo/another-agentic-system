@@ -366,7 +366,10 @@ export function unflatten(flat: Form): Form {
   }
   if (kind === "a2a") {
     if (agent().image === undefined) form = put(form, "agent.image", "");
-    if (envKeys(flat).length) form = { ...form, agent: { ...agent(), env: envOf(flat) } };
+    // a list that was not taken apart is kept: nothing beside it replaces it
+    if (envKeys(flat).length && agent().env === undefined) {
+      form = { ...form, agent: { ...agent(), env: envOf(flat) } };
+    }
   }
   return form;
 }

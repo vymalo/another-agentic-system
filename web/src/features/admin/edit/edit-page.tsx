@@ -143,17 +143,7 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
         setConflict({ step: "stale" });
       } else {
         const { place } = target;
-        if (place && error instanceof PlatformError) {
-          const fieldErrors = error.fieldErrors.map((e) => ({
-            ...e,
-            field: place(e.field, values),
-          }));
-          const moved = new PlatformError(error.kind, error.status, error.message, {
-            slug: error.slug,
-            errors: fieldErrors,
-          });
-          setRefusal(refusalOf(moved, keys));
-        } else setRefusal(refusalOf(error, keys));
+        setRefusal(refusalOf(error, keys, place && ((field) => place(field, values))));
       }
     } finally {
       setBusy(false);

@@ -147,7 +147,8 @@ export function AgentEdit({ name, version }: { name?: string; version: Version }
     after: (draft, change) =>
       kind === "folder" ? (
         <AddFile draft={draft} change={change} />
-      ) : kind === "a2a" ? (
+      ) : kind === "a2a" && !(draft.agent as Form).env ? (
+        // a list the page could not take apart takes no variable beside it
         <AddVariable draft={draft} change={change} />
       ) : null,
     place: kind === "a2a" ? placeVariable : undefined,

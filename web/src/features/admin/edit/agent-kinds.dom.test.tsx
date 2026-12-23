@@ -371,3 +371,51 @@ describe("who may use it", () => {
     expect(screen.queryByText(/This lets more people in/)).toBeNull();
   });
 });
+
+describe("what the A2A form must not lose", () => {
+  beforeEach(() => {
+    form = A2A();
+  });
+
+  it("names the permission a refused save lacked", async () => {
+    await open();
+    refusal = {
+      type: "urn:vymalo:agents:problem:forbidden",
+      status: 403,
+      permission: "platform:secrets.pick",
+    };
+    press("Save");
+    expect(await screen.findByText(/it needs the permission platform:secrets\.pick/)).toBeTruthy();
+  });
+
+  it("offers no new variable beside a list it cannot take apart, and keeps the list", async () => {
+    const twice = [
+      { name: "MODE", value: "a" },
+      { name: "MODE", value: "b" },
+    ];
+    form.agent.env = twice;
+    await open();
+    expect(screen.queryByRole("textbox", { name: "New variable name" })).toBeNull();
+    type("Title", "Better");
+    await save();
+    expect(sent[0]?.body.agent.env).toStrictEqual(twice);
+  });
+
+  it("forgets the other way of a variable once another version is loaded", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("radio", { name: "From a Secret" })[0] as HTMLElement);
+    refusal = stale;
+    await save();
+    const theirs = A2A();
+    theirs.agent.env = [
+      { name: "MODE", value: "their-new" },
+      { name: "TOKEN", secret: KEY },
+    ];
+    await reload(theirs);
+    fireEvent.click(await screen.findByRole("radio", { name: /Keep mine/ }));
+    fireEvent.click(screen.getAllByRole("radio", { name: "Plain value" })[0] as HTMLElement);
+    // an empty box to type in, and nothing of the version before it said to be kept
+    expect(box("Value of MODE").value).toBe("");
+    expect(screen.queryByRole("button", { name: "Replace the value of MODE" })).toBeNull();
+  });
+});

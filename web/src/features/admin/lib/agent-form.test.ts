@@ -62,3 +62,15 @@ describe("the coder form as the page holds it", () => {
     expect(keys(["standard"])).toContain("agent.runPodSizeClass");
   });
 });
+
+describe("a variable list the page cannot take apart", () => {
+  it("is never replaced by a variable beside it", () => {
+    const env = [
+      { name: "A", value: "1" },
+      { name: "A", value: "2" },
+    ];
+    const flat = flatten({ agent: { kind: "a2a", image: "i:1", env } });
+    const added = { ...flat, "agent.env[B]": { value: "3" } };
+    expect((unflatten(added).agent as { env: unknown }).env).toStrictEqual(env);
+  });
+});
