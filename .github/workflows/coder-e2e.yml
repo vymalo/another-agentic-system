@@ -97,6 +97,9 @@ on:
       - ".github/workflows/coder-e2e.yml"
       # the check of the `vendored` job
       - "tools/xtask/src/check/vendored.rs"
+      # dev/coder-e2e.sh runs `cargo xtask dev export-thread`
+      - "tools/xtask/src/dev/export_thread.rs"
+      - "tools/xtask/src/ci/upload_e2e.rs"
   push:
     branches: [main]
     paths:
@@ -109,6 +112,9 @@ on:
       - ".github/workflows/coder-e2e.yml"
       # the check of the `vendored` job
       - "tools/xtask/src/check/vendored.rs"
+      # dev/coder-e2e.sh runs `cargo xtask dev export-thread`
+      - "tools/xtask/src/dev/export_thread.rs"
+      - "tools/xtask/src/ci/upload_e2e.rs"
   workflow_dispatch:
 
 permissions:

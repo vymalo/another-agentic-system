@@ -400,7 +400,7 @@ esac
 # A folder with `subagents/` is offered the session tools beside the synchronous ones, so the chat starts its planner with
 # `subagent_start` and `keep_open: true`: the round runs as a job of a child thread of its own, adam reads the round's report back into
 # the chat's turn (a `subagent_read` with `wait: true` at the end of the turn, then the report), and the chat answers once it has it.
-# The script `[mock:plan-session]` says all of that (dev/check-agent-mocks.sh plays it turn by turn); here the real adam decides. The
+# The script `[mock:plan-session]` says all of that (cargo xtask check agent-mocks plays it turn by turn); here the real adam decides. The
 # session is ONE child thread of the parent, however many rounds it has: a round is a job of that thread, never a thread of its own.
 echo "== the chat's planner as a kept-open session"
 say chat "Organise a team offsite. [mock:plan-session]"

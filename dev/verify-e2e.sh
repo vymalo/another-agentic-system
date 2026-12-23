@@ -115,7 +115,7 @@ expect "the job at the end: done, attempt 2 of 3, the gate, the second commit" \
 wait_state "$THREAD" "done"
 expect "the thread of the resource API: done, and the job with it" \
   "$(rpc getThread threadId="$THREAD" | jq -r '[.state, .job.attempt, .job.maxAttempts, (.job.gate | join("+"))] | join(" ")')" "done 2 3 agent_checks"
-expect "its export (dev/export-thread.sh): the whole job, the commit that passed, and a log with the rework in it" \
+expect "its export (cargo xtask dev export-thread): the whole job, the commit that passed, and a log with the rework in it" \
   "$(export_json "$THREAD" | jq -r '[.format, .version, .job.attempt, .job.pushed.commit[0:7], (.events | length > 0), ([.events[] | select(.kind == "rework")] | length)] | join(" ")')" \
   "another-agentic-system/thread-export 1 2 2222222 true 1"
 

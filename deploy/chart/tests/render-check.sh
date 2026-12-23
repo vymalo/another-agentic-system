@@ -1556,7 +1556,7 @@ config_of config.yaml "$cfg"
 # Off: nothing of it is rendered and the orchestrator's configuration has none of its keys (the pinned image need not know them). On: a Traefik
 # Ingress with TLS in front of a small Caddy proxy (the edge's pinned image) in front of the RustFS Service, and the proxy is the wall: only the
 # artifact keys, only GET, HEAD, OPTIONS (PUT only with uploads), only a signed query, the three security headers, CORS for the listed origins
-# alone, no query string in its logs. tests/files-host-proof.sh runs this Caddyfile against a real RustFS; the goldens pin its text
+# alone, no query string in its logs. `cargo xtask chart files-host-proof` runs this Caddyfile against a real RustFS; the goldens pin its text
 # (regenerate them with `UPDATE_GOLDEN=1 sh deploy/chart/tests/render-check.sh`, and read the diff).
 fh_values="$chart/tests/files-host.values.yaml"
 fhu_values="$chart/tests/files-host-uploads.values.yaml"
