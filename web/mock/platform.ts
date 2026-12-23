@@ -219,6 +219,14 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   // somebody else saved
   if (change) {
     const [collection = "", name = ""] = change.at.split("/");
+    const agent = collection === "agents" ? state.agents.find((a) => a.name === name) : undefined;
+    if (agent) {
+      const view = detailOf(agent, state.forms[name]).representation;
+      const form = "form" in view ? (view.form.form as Record<string, unknown>) : {};
+      state.forms[name] = { ...form, ...change.form };
+      agent.audience = (state.forms[name].audience as string[] | undefined) ?? null;
+      bump(state, change.at);
+    }
     const found = state.shared[collection]?.find((o) => o.name === name);
     if (found && "form" in found.representation) {
       Object.assign(found.representation.form, change.form);
@@ -482,7 +490,8 @@ export function handlePlatform(
   const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
   const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
   const picking = path === "/v1/secret-keys";
-  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !one && !kind) {
+  const fixed = path === "/v1/me" || path === "/v1/agents";
+  if (!fixed && !picking && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   const agentItem = one && !one[2] ? one[1] : undefined;

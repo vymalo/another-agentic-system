@@ -6,6 +6,7 @@ import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlatformError } from "@/lib/platform/client";
 import type { SharedObject } from "@/lib/platform/types";
+import { widening } from "../lib/audience";
 import { isObjectName, platformDataProvider } from "../lib/data-provider";
 import type { Form, SharedKind } from "../lib/kinds";
 import { FieldRow } from "./fields";
@@ -83,6 +84,8 @@ export function EditPage({
   const viewOf = (object: string) => `${list}?name=${encodeURIComponent(object)}`;
   const back = name === undefined ? list : viewOf(name);
   const keys = fields.map((f) => f.key);
+  // a policy says who may use every agent that names it
+  const more = kind.slug === "policies" ? widening(base.form.audience, draft.audience) : null;
   // members this page draws no control for: sent back as read, and named so the person knows of them
   const undrawn = undrawnIn(fields, base.form);
   const undecided =
@@ -203,6 +206,9 @@ export function EditPage({
           onChange={(value) => settle(field.key, "mine", value)}
         />
       ))}
+      <p aria-live="polite" className="text-sm font-medium break-all">
+        {more}
+      </p>
       {undrawn.length > 0 ? (
         <p className="text-sm break-words text-muted-foreground">
           {UNDRAWN_LINE} {undrawn.join(", ")}.

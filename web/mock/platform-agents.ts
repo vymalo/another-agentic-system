@@ -66,6 +66,17 @@ export async function writeAgent(
     if (namesAgentSecret(form) && !state.me.permissions.includes("platform:secrets.pick")) {
       return forbidden("platform:secrets.pick");
     }
+    const audience = (form.audience ?? []) as string[];
+    const bad = audience.findIndex((value) => !/^[!-~]{1,64}$/.test(value));
+    if (bad >= 0 || (audience.includes("*") && audience.length > 1)) {
+      const error =
+        bad >= 0
+          ? { field: `audience[${bad}]`, message: "is 1 to 64 visible ASCII characters" }
+          : { field: "audience", message: "`*` admits everyone and is only allowed alone" };
+      return refuse(422, "validation", "The form is not valid", "1 field is not valid", {
+        errors: [error],
+      });
+    }
     if (form.name !== name) {
       return refuse(422, "validation", "The form is not valid", "1 field is not valid", {
         errors: [{ field: "name", message: "is the name in the path" }],
@@ -98,7 +109,8 @@ export async function writeAgent(
     return send(req, res, 202, found, { ETag: etagOf(state, at) });
   }
   state.forms[name] = form;
-  Object.assign(found, { suspend: form.suspend === true, state: "saving" });
+  const audience = (form.audience as string[] | undefined) ?? null;
+  Object.assign(found, { suspend: form.suspend === true, state: "saving", audience });
   bump(state, at);
   send(req, res, 200, detailOf(found, form), { ETag: etagOf(state, at) });
 }

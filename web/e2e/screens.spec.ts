@@ -669,6 +669,25 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "admin-tool-server", { full: true });
     });
 
+    test("admin access", async ({ page }) => {
+      const session = `screens-admin-access-${uuidv7()}`;
+      await page
+        .context()
+        .addCookies([{ name: "mock-registry", value: session, url: "http://127.0.0.1:3000" }]);
+      await page.request.post(`${MOCK_URL}/__mock/platform?session=${session}`, {
+        data: { permissions: ["platform:agents.read", "platform:agents.write"] },
+      });
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/access");
+      await expect(page.getByRole("columnheader", { name: "Agent" })).toBeVisible();
+      await shot(page, "admin-access", { full: true });
+      await page.goto("/admin/access?agent=builder");
+      await page.getByRole("textbox", { name: "Roles" }).fill("developers\nsupport");
+      await shot(page, "admin-access-edit", { full: true });
+    });
+
     test("admin model edit", async ({ page }) => {
       const session = `screens-admin-edit-${uuidv7()}`;
       const set = (body: unknown) =>

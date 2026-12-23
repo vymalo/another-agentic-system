@@ -138,6 +138,32 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     },
   );
 
+  it("keeps the audience that was saved, and refuses one the API would", async () => {
+    await set("access", { permissions: ["platform:agents.read", "platform:agents.write"] });
+    const read = await get("/v1/agents/builder", "access");
+    const put = async (audience: string[], etag: string) => {
+      const res = await fetch(`${origin}/v1/agents/builder`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=access",
+          "If-Match": etag,
+        },
+        body: new Uint8Array(encode({ ...read.body.representation.form.form, audience })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      return res;
+    };
+    expect((await put(["*", "a"], '"agents/builder.1"')).status).toBe(422);
+    expect((await put(["support"], '"agents/builder.1"')).status).toBe(200);
+    expect((await put(["support"], '"agents/builder.1"')).status).toBe(412);
+    await set("access", { change: { at: "agents/builder", form: { audience: ["ops"] } } });
+    const { body } = await get("/v1/agents/builder", "access");
+    expect(body.audience).toEqual(["ops"]);
+  });
+
   it("writes a model, and refuses a write, as the document says", async () => {
     const all = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
     await set("writer", { permissions: all });
