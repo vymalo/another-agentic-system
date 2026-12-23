@@ -50,4 +50,12 @@ Environments need `platform:environments.write` and security profiles need `plat
 
 Tool universes need `platform:tooluniverses.write` and routes need `platform:routes.write`. Each box that lets more people or more tools through says so beside it. A universe is not deleted while an agent names it or another universe builds on it. A route's **Public** box only asks the route provider for leave. Off does not by itself keep the hostnames inside the cluster's network.
 
-An agent is only suspended, resumed or deleted. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
+## Create or change a coder
+
+With `platform:agents.write`, the list of agents has **New coder**, and a coder the dashboard manages has **Edit**. A coder names the GitHub App's private key, so saving one also needs `platform:secrets.pick`. Without it the form shows what is there and cannot be saved.
+
+Each box that gives the coder more reach says so beside it. A member the page does not draw is saved as it is, and the page names it. The environment, security profile, tool universe and policy are among those. Of the other kinds of agent, only who may use them can be changed, on **Access**.
+
+A save can be refused as changed although only the agent's status moved. The page then says so, and you save again.
+
+**Unverified:** no deployment has run this yet; the tests use the web's mock server.

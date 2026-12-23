@@ -257,3 +257,30 @@ for (const scheme of ["light", "dark"] as const) {
     await clean();
   });
 }
+
+const CODERS = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
+
+test("a coder is created and then edited by keyboard alone", async ({ page }, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: CODERS });
+  const violations = await watchCsp(page);
+  await page.goto("/admin");
+  await page.getByRole("link", { name: "New coder" }).press("Enter");
+  const box = (name: string) => page.getByRole("textbox", { name, exact: true });
+  await box("Name").pressSequentially("fixer");
+  await box("Title").pressSequentially("Fixer");
+  await page.getByRole("combobox", { name: "Model endpoint" }).selectOption("gateway");
+  await box("Model alias").pressSequentially("a-model");
+  await box("GitHub App client ID").pressSequentially("Iv1.x");
+  await page.getByRole("combobox", { name: "GitHub App private key" }).selectOption({ index: 1 });
+  await box("Owners").pressSequentially("example");
+  await animationsDone(page);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/agent?name=fixer`);
+  await page.getByRole("link", { name: "Edit" }).press("Enter");
+  await retitle(page, "Fixes things");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Fixes things" })).toBeVisible();
+  expect(await violations()).toEqual([]);
+});

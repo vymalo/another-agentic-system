@@ -97,6 +97,14 @@ export function safeUrl(value: unknown): string | undefined {
 }
 
 /**
+ * A list that was read with something in it that may be a credential. It stays in the draft in this shape, which no
+ * control draws and no typing makes, so only what was read is ever hidden.
+ */
+export type KeptList = { keptHidden: unknown[] };
+
+export const isKeptList = (v: unknown): v is KeptList => Array.isArray(record(v).keptHidden);
+
+/**
  * An image reference, drawn only when it is one: a repository, an optional tag and digest. Anything else (a user
  * name in front of an `@`, a query) could hold a credential and is not drawn.
  */

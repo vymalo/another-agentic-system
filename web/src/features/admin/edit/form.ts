@@ -1,6 +1,6 @@
 import { PlatformError } from "@/lib/platform/client";
 import type { FieldError } from "@/lib/platform/types";
-import { type EditField, type Form, safeImage, safeUrl } from "../lib/kinds";
+import { type EditField, type Form, isKeptList, safeImage, safeUrl } from "../lib/kinds";
 
 /* What the edit screens do with a form, without React: compare, merge after a conflict, say and place errors. */
 
@@ -225,6 +225,7 @@ const itemWords = (field: EditField, value: unknown) =>
 /** One member as words, for the conflict screen. Nothing that could be a credential is said. */
 export function say(field: EditField | undefined, member: unknown): string {
   const value = field && field.type !== "lines" ? heldBy(field, member) : member;
+  if (isKeptList(value)) return "A list that is not shown here";
   if (field?.type === "flag") return value ? "Yes" : "No";
   if (value === undefined || value === null || value === "") return "Nothing";
   if (field?.type === "image") return safeImage(value) ?? "Nothing";

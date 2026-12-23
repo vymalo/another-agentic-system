@@ -8,7 +8,8 @@ import { animationsDone, aPerson, BASE_URL, MOCK_URL } from "./helpers";
  * change made meanwhile, and on a phone.
  */
 
-const EDITOR = ["platform:agents.read", "platform:agents.write"];
+// the mock's Builder is a coder, which names a Secret
+const EDITOR = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
 
 async function editor(page: Page, info: TestInfo) {
   const person = await aPerson(page, info);

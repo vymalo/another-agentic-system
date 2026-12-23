@@ -75,151 +75,6 @@
         "x-permission": null
       }
     },
-    "/v1/info": {
-      "get": {
-        "description": "The deployment's namespace, offer label, defaults, size classes of run pods and the body limit.",
-        "operationId": "getInfo",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/cbor": {
-                "example": {
-                  "defaults": {
-                    "a2a": {
-                      "resources": null
-                    },
-                    "a2aBearer": {
-                      "key": "AGENT_TOKEN",
-                      "name": "agent-a2a"
-                    },
-                    "allowFrom": [],
-                    "allowedImageRegistries": ["ghcr.io"],
-                    "coder": {
-                      "allowedRepoHosts": ["github.com"],
-                      "gitAuthor": null,
-                      "githubApiUrl": null,
-                      "githubMcp": null,
-                      "resources": null,
-                      "workVolume": null
-                    },
-                    "folder": {
-                      "resources": null
-                    },
-                    "maxAccessTier": "auto",
-                    "namespace": "another-agentic-system",
-                    "offerLabel": "agents.vymalo.com/offer",
-                    "runPodSizeClasses": [],
-                    "security": {
-                      "fsGroup": 10001,
-                      "runAsGroup": 10001,
-                      "runAsUser": 10001
-                    },
-                    "store": {
-                      "cnpg": {
-                        "instances": 1,
-                        "storage": {
-                          "size": "5Gi"
-                        }
-                      }
-                    }
-                  },
-                  "limits": {
-                    "maxBodyBytes": 2097152
-                  },
-                  "namespace": "another-agentic-system",
-                  "offerLabel": "agents.vymalo.com/offer",
-                  "reasoningEfforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-                  "runPodSizeClasses": [],
-                  "version": "0.1.0"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/Info"
-                }
-              },
-              "application/json": {
-                "example": {
-                  "defaults": {
-                    "a2a": {
-                      "resources": null
-                    },
-                    "a2aBearer": {
-                      "key": "AGENT_TOKEN",
-                      "name": "agent-a2a"
-                    },
-                    "allowFrom": [],
-                    "allowedImageRegistries": ["ghcr.io"],
-                    "coder": {
-                      "allowedRepoHosts": ["github.com"],
-                      "gitAuthor": null,
-                      "githubApiUrl": null,
-                      "githubMcp": null,
-                      "resources": null,
-                      "workVolume": null
-                    },
-                    "folder": {
-                      "resources": null
-                    },
-                    "maxAccessTier": "auto",
-                    "namespace": "another-agentic-system",
-                    "offerLabel": "agents.vymalo.com/offer",
-                    "runPodSizeClasses": [],
-                    "security": {
-                      "fsGroup": 10001,
-                      "runAsGroup": 10001,
-                      "runAsUser": 10001
-                    },
-                    "store": {
-                      "cnpg": {
-                        "instances": 1,
-                        "storage": {
-                          "size": "5Gi"
-                        }
-                      }
-                    }
-                  },
-                  "limits": {
-                    "maxBodyBytes": 2097152
-                  },
-                  "namespace": "another-agentic-system",
-                  "offerLabel": "agents.vymalo.com/offer",
-                  "reasoningEfforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
-                  "runPodSizeClasses": [],
-                  "version": "0.1.0"
-                },
-                "schema": {
-                  "$ref": "#/components/schemas/Info"
-                }
-              }
-            },
-            "description": "The capabilities."
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Problem401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem403"
-          },
-          "503": {
-            "$ref": "#/components/responses/Problem503"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "dpop": []
-          }
-        ],
-        "summary": "The capability document",
-        "tags": ["platform"],
-        "x-permission": "platform:agents.read"
-      }
-    },
     "/v1/agents": {
       "get": {
         "operationId": "listAgents",
@@ -3814,6 +3669,151 @@
         ],
         "tags": ["platform"],
         "x-permission": "platform:secrets.pick"
+      }
+    },
+    "/v1/info": {
+      "get": {
+        "description": "The deployment's namespace, offer label, defaults, size classes of run pods and the body limit.",
+        "operationId": "getInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "defaults": {
+                    "a2a": {
+                      "resources": null
+                    },
+                    "a2aBearer": {
+                      "key": "AGENT_TOKEN",
+                      "name": "agent-a2a"
+                    },
+                    "allowFrom": [],
+                    "allowedImageRegistries": ["ghcr.io"],
+                    "coder": {
+                      "allowedRepoHosts": ["github.com"],
+                      "gitAuthor": null,
+                      "githubApiUrl": null,
+                      "githubMcp": null,
+                      "resources": null,
+                      "workVolume": null
+                    },
+                    "folder": {
+                      "resources": null
+                    },
+                    "maxAccessTier": "auto",
+                    "namespace": "another-agentic-system",
+                    "offerLabel": "agents.vymalo.com/offer",
+                    "runPodSizeClasses": [],
+                    "security": {
+                      "fsGroup": 10001,
+                      "runAsGroup": 10001,
+                      "runAsUser": 10001
+                    },
+                    "store": {
+                      "cnpg": {
+                        "instances": 1,
+                        "storage": {
+                          "size": "5Gi"
+                        }
+                      }
+                    }
+                  },
+                  "limits": {
+                    "maxBodyBytes": 2097152
+                  },
+                  "namespace": "another-agentic-system",
+                  "offerLabel": "agents.vymalo.com/offer",
+                  "reasoningEfforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+                  "runPodSizeClasses": [],
+                  "version": "0.1.0"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "defaults": {
+                    "a2a": {
+                      "resources": null
+                    },
+                    "a2aBearer": {
+                      "key": "AGENT_TOKEN",
+                      "name": "agent-a2a"
+                    },
+                    "allowFrom": [],
+                    "allowedImageRegistries": ["ghcr.io"],
+                    "coder": {
+                      "allowedRepoHosts": ["github.com"],
+                      "gitAuthor": null,
+                      "githubApiUrl": null,
+                      "githubMcp": null,
+                      "resources": null,
+                      "workVolume": null
+                    },
+                    "folder": {
+                      "resources": null
+                    },
+                    "maxAccessTier": "auto",
+                    "namespace": "another-agentic-system",
+                    "offerLabel": "agents.vymalo.com/offer",
+                    "runPodSizeClasses": [],
+                    "security": {
+                      "fsGroup": 10001,
+                      "runAsGroup": 10001,
+                      "runAsUser": 10001
+                    },
+                    "store": {
+                      "cnpg": {
+                        "instances": 1,
+                        "storage": {
+                          "size": "5Gi"
+                        }
+                      }
+                    }
+                  },
+                  "limits": {
+                    "maxBodyBytes": 2097152
+                  },
+                  "namespace": "another-agentic-system",
+                  "offerLabel": "agents.vymalo.com/offer",
+                  "reasoningEfforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+                  "runPodSizeClasses": [],
+                  "version": "0.1.0"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Info"
+                }
+              }
+            },
+            "description": "The capabilities."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "The capability document",
+        "tags": ["platform"],
+        "x-permission": "platform:agents.read"
       }
     }
   },

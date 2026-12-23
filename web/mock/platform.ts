@@ -89,6 +89,24 @@ export const PLATFORM_AGENTS: AgentSummary[] = [
   }),
 ];
 
+/** The form of a coder, with a member the page does not draw. */
+const CODER = {
+  model: { endpoint: "gateway", model: "a-model", contextWindow: 200000 },
+  toolServers: ["search"],
+  agent: {
+    kind: "coder",
+    github: {
+      appId: "Iv1.mock",
+      privateKey: { secret: "vault", key: "github-app" },
+      owners: ["example"],
+    },
+    createRepoOwners: [],
+    workers: null,
+    prDraft: null,
+    opencodeModel: null,
+  },
+};
+
 /** A form of the agent as the API writes one: the read screens draw none of it. */
 const viewOf = (agent: AgentSummary) => ({
   deployment: {
@@ -113,6 +131,7 @@ const viewOf = (agent: AgentSummary) => ({
     tags: agent.tags,
     title: agent.title ?? agent.name,
     toolServers: [],
+    ...(agent.kind === "coder" ? structuredClone(CODER) : {}),
   },
 });
 
@@ -188,7 +207,7 @@ spec:
     name: ${name}
 `;
 
-/** `GET /v1/info`: a deployment's defaults for a new agent, a Secret by name only. */
+/** `GET /v1/info` of a deployment that lets a coder have run pods and any access tier. A Secret by name only. */
 export const PLATFORM_INFO: Info = {
   version: "0.1.0",
   namespace: "another-agentic-system",
@@ -197,7 +216,7 @@ export const PLATFORM_INFO: Info = {
     a2a: { resources: null },
     a2aBearer: { key: "AGENT_TOKEN", name: "agent-a2a" },
     allowFrom: [],
-    allowedImageRegistries: ["ghcr.io"],
+    allowedImageRegistries: null,
     coder: {
       allowedRepoHosts: ["github.com"],
       gitAuthor: null,
@@ -207,14 +226,14 @@ export const PLATFORM_INFO: Info = {
       workVolume: null,
     },
     folder: { resources: null },
-    maxAccessTier: "auto",
+    maxAccessTier: "bypass",
     namespace: "another-agentic-system",
     offerLabel: OFFER_LABEL,
-    runPodSizeClasses: [],
+    runPodSizeClasses: ["standard"],
     security: { fsGroup: 10001, runAsGroup: 10001, runAsUser: 10001 },
     store: { cnpg: { instances: 1, storage: { size: "5Gi" } } },
   },
-  runPodSizeClasses: [],
+  runPodSizeClasses: ["standard"],
   reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
   limits: { maxBodyBytes: 2097152 },
 };
@@ -522,8 +541,8 @@ export function handlePlatform(
   const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
   const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
   const picking = path === "/v1/secret-keys";
-  const fixed = path === "/v1/me" || path === "/v1/info" || path === "/v1/agents";
-  if (!fixed && !picking && !one && !kind) {
+  const info = path === "/v1/info";
+  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !info && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   const agentItem = one && !one[2] ? one[1] : undefined;
@@ -582,6 +601,7 @@ export function handlePlatform(
   }
   const needed = "platform:agents.read";
   if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
+  if (info) return void send(req, res, 200, PLATFORM_INFO);
   if (kind) {
     // not paginated: the whole namespace, in one answer
     const objects = state.shared[kind] ?? [];
@@ -594,7 +614,6 @@ export function handlePlatform(
     }
     return void send(req, res, 200, object, { ETag: etagOf(state, `${kind}/${item}`) });
   }
-  if (path === "/v1/info") return void send(req, res, 200, PLATFORM_INFO);
   if (!one) return void send(req, res, 200, { agents: state.agents });
   const [, name = "", part] = one;
   const agent = state.agents.find((a) => a.name === name);

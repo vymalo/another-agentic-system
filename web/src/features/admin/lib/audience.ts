@@ -42,5 +42,11 @@ export function widening(before: unknown, after: unknown): string | null {
     : null;
 }
 
+/** `widening` of the `audience` of two forms. */
+export const audienceWidening = (
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): string | null => widening(before.audience, after.audience);
+
 /** A person's own cloud agent (`k-<owner>-<suffix>`), which the chat keeps to its owner. */
 export const isCloudAgent = (name: string): boolean => /^k-[0-9a-f]{24}-[0-9a-z]{6}$/.test(name);

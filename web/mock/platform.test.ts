@@ -151,7 +151,8 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
   });
 
   it("keeps the audience that was saved, and refuses one the API would", async () => {
-    await set("access", { permissions: ["platform:agents.read", "platform:agents.write"] });
+    const all = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
+    await set("access", { permissions: all });
     const read = await get("/v1/agents/builder", "access");
     const put = async (audience: string[], etag: string) => {
       const res = await fetch(`${origin}/v1/agents/builder`, {
@@ -357,6 +358,35 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     expect((await send("DELETE", "builder", builder.etag)).status).toBe(204);
     await set("boss", { permissions: ["platform:agents.read"] });
     expect((await send("DELETE", "triage", '"x"')).status).toBe(403);
+  });
+
+  it("answers what there is to choose from, and creates a coder once, as the document says", async () => {
+    await set("new", { permissions: ["platform:agents.read", "platform:agents.write"] });
+    const info = await get("/v1/info", "new");
+    check("/v1/info", 200, "application/cbor", info.body);
+    const create = async (name: string, form: object) => {
+      const res = await fetch(`${origin}/v1/agents/${name}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=new",
+          "If-None-Match": "*",
+        },
+        body: new Uint8Array(encode(form)),
+      });
+      const body = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", body, "put");
+      return res.status;
+    };
+    const form = (await get("/v1/agents/builder", "new")).body.representation.form.form;
+    await set("new", {
+      permissions: ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"],
+    });
+    expect(await create("builder", form)).toBe(409);
+    expect(await create("fixer", { ...form, name: "fixer", title: "" })).toBe(422);
+    expect(await create("fixer", { ...form, name: "fixer" })).toBe(201);
+    expect((await get("/v1/agents/fixer", "new")).status).toBe(200);
   });
 
   it("has the same kinds as the web", () => {

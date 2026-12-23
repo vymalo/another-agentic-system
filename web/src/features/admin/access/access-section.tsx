@@ -15,13 +15,13 @@ import {
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
 import type { SharedObject } from "@/lib/platform/types";
 import { NoAccess, PlatformProblem } from "../components/platform-problem";
-import { isCloudAgent, OWNER_WORDS, reachWords } from "../lib/audience";
+import { accessOf } from "../lib/agent-access";
+import { isCloudAgent } from "../lib/audience";
 import type { AgentRow } from "../lib/data-provider";
 import { AccessEdit } from "./access-edit";
 
 export const RULE_LINE =
   "Administrators of the chat may use every agent here, except a person's own cloud agent. An audience never gives more than a person's chat role allows.";
-export const UNKNOWN_WORDS = "Not known: its policy has no form";
 
 const policyLink = (name: string) => (
   <Link href={`/admin/policies?name=${encodeURIComponent(name)}`} prefetch={false}>
@@ -32,23 +32,16 @@ const policyLink = (name: string) => (
 /** One agent: who may use it, where that is set, and the way to change it. */
 function Row({
   agent,
-  policy,
+  policies,
   mayEdit,
 }: {
   agent: AgentRow;
-  policy: SharedObject | undefined;
+  policies: readonly SharedObject[];
   mayEdit: boolean;
 }) {
   const title = agent.title || agent.name;
   const owned = isCloudAgent(agent.name);
-  const form = policy && "form" in policy.representation ? policy.representation.form : null;
-  const words = owned
-    ? OWNER_WORDS
-    : policy
-      ? form
-        ? reachWords(form.audience)
-        : UNKNOWN_WORDS
-      : reachWords(agent.audience);
+  const { words, policy } = accessOf(agent, policies);
   const editable = !owned && !policy && agent.managedBy === "dashboard" && !agent.deleting;
   return (
     <TableRow data-agent={agent.name}>
@@ -68,7 +61,7 @@ function Row({
       </th>
       <TableCell className="align-top break-words whitespace-normal">
         <p>{words}</p>
-        {policy && !owned ? <p className="text-xs">{policyLink(policy.name)}</p> : null}
+        {policy ? <p className="text-xs">{policyLink(policy.name)}</p> : null}
         {agent.managedBy === "gitops" ? (
           <p className="text-xs text-muted-foreground">GitOps (read only)</p>
         ) : null}
@@ -135,7 +128,7 @@ function AccessTable() {
               <Row
                 key={agent.name}
                 agent={agent}
-                policy={policies.result.data.find((p) => p.usedBy.includes(agent.name))}
+                policies={policies.result.data}
                 mayEdit={mayEdit}
               />
             ))}

@@ -37,6 +37,7 @@ beforeEach(() => {
   answers = {
     "/v1/me": me(["platform:agents.read"]),
     "/v1/agents": agents(PLATFORM_AGENTS),
+    "/v1/policies": () => cbor({ policies: [] }),
   };
   setRuntimeConfig({ platformApiUrl: PLATFORM });
   resetPlatformMe();
@@ -76,7 +77,7 @@ describe("the admin area", () => {
     expect(screen.getByText("waiting for the runtime to start")).toBeTruthy();
     expect(screen.getByText("GitOps (read only)")).toBeTruthy();
     expect(screen.getByText("Administrators only")).toBeTruthy();
-    expect(asked).toEqual([`${PLATFORM}/v1/me`, `${PLATFORM}/v1/agents`]);
+    expect(asked).toEqual(["me", "agents", "policies"].map((path) => `${PLATFORM}/v1/${path}`));
   });
 
   it("would see Refine's telemetry if it were on (the test above is not blind)", async () => {

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPlatformMe } from "@/lib/platform/access";
 import { setRuntimeConfig } from "@/lib/runtime-config";
 import { AdminArea } from "../components/admin-area";
+import { AgentDetail } from "../components/agent-detail";
+import { AgentsList } from "../components/agents-list";
 import { SharedSection } from "../components/shared-section";
 import { AccessSection } from "./access-section";
 
@@ -27,6 +29,7 @@ let version = 1;
 let sent: { body: Record<string, unknown>; match: string | null }[] = [];
 let refusal: Record<string, unknown> | null = null;
 let asked: string[] = [];
+let policiesFail = false;
 
 const cbor = (value: unknown, status = 200) =>
   new Response(new Uint8Array(encode(value)), {
@@ -67,6 +70,7 @@ async function answer(request: Request): Promise<Response> {
   if (pathname === "/v1/me") return cbor({ permissions });
   if (pathname === "/v1/agents") return cbor({ agents: Object.keys(audiences).map(summary) });
   if (pathname === "/v1/policies") {
+    if (policiesFail) return cbor({ type: "urn:vymalo:agents:problem:unavailable" }, 503);
     return cbor({
       policies: [
         policy("team", ["developers", "ops"], ["by-policy"]),
@@ -122,6 +126,7 @@ beforeEach(() => {
   sent = [];
   refusal = null;
   asked = [];
+  policiesFail = false;
   address.went = [];
   setRuntimeConfig({ platformApiUrl: "https://app.test" });
   resetPlatformMe();
@@ -332,7 +337,56 @@ describe("changing a policy", () => {
     );
     const box = await screen.findByRole("textbox", { name: "Audience" });
     expect(screen.queryByText(/This lets more people in/)).toBeNull();
-    fireEvent.change(box, { target: { value: "*" } });
-    expect(screen.getByText(/This lets more people in/).textContent).toContain("everyone");
+    fireEvent.change(box, { target: { value: "developers\nsupport\n" } });
+    expect(screen.getByText(/This lets more people in/).textContent).toContain("role support.");
+  });
+});
+
+describe("the agents list, where a policy decides", () => {
+  const list = () =>
+    render(
+      <AdminArea>
+        <AgentsList />
+      </AdminArea>,
+    );
+  const card = async (name: string) =>
+    (await screen.findByRole("heading", { name })).closest("li") as HTMLElement;
+
+  it("says the policy's audience", async () => {
+    list();
+    expect((await card("by-policy")).textContent).toContain("developers, ops");
+    expect((await card("by-policy")).textContent).not.toContain("Administrators only");
+    expect((await card("fresh")).textContent).toContain("Administrators only");
+    expect((await card(CLOUD)).textContent).toContain("Only the person it belongs to");
+  });
+
+  it("says it is not known when the policies cannot be read, never administrators only", async () => {
+    policiesFail = true;
+    list();
+    expect((await card("by-policy")).textContent).toContain("Not known");
+    expect((await card("fresh")).textContent).not.toContain("Administrators only");
+    // an agent with an audience of its own names no policy
+    expect((await card("builder")).textContent).toContain("developers");
+  });
+});
+
+describe("an agent's page, where a policy decides", () => {
+  const page = async (name: string) => {
+    address.query = `name=${name}`;
+    render(
+      <AdminArea>
+        <AgentDetail />
+      </AdminArea>,
+    );
+    return (await screen.findByText("Audience")).nextElementSibling as HTMLElement;
+  };
+
+  it("says the policy's audience", async () => {
+    expect((await page("by-policy")).textContent).toBe("developers, ops");
+  });
+
+  it("says it is not known when the policies cannot be read", async () => {
+    policiesFail = true;
+    expect((await page("by-policy")).textContent).toContain("Not known");
   });
 });

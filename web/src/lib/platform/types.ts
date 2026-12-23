@@ -111,8 +111,12 @@ export type Info = {
   version: string;
   namespace: string;
   offerLabel: string;
-  /** The deployment's defaults for a new agent, as its configuration says them: read member by member. */
-  defaults: Record<string, unknown>;
+  /** The deployment's defaults for a new agent, as its configuration says them: the other members are read one by one. */
+  defaults: {
+    maxAccessTier?: string;
+    allowedImageRegistries?: string[] | null;
+    [member: string]: unknown;
+  };
   runPodSizeClasses: string[];
   reasoningEfforts: string[];
   limits: { maxBodyBytes: number };

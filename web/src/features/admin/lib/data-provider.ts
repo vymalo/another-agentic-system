@@ -60,6 +60,8 @@ const isInfo = (v: unknown): v is Info =>
   typeof v === "object" &&
   v !== null &&
   typeof (v as Info).version === "string" &&
+  Array.isArray((v as Info).runPodSizeClasses) &&
+  Array.isArray((v as Info).reasoningEfforts) &&
   typeof (v as Info).defaults === "object" &&
   (v as Info).defaults !== null;
 
@@ -154,12 +156,13 @@ export const platformDataProvider: DataProvider = {
     variables: TVariables;
   }) => {
     const { name } = variables as { name?: unknown };
-    if (!sharedKind(resource)) return unsupported();
+    const is = resource === "agents" ? isAgent : sharedKind(resource) ? isShared : undefined;
+    if (!is) return unsupported();
     const { data, etag } = await platformPut(
       objectPath(resource, name),
       variables,
       { create: true },
-      isShared,
+      is as (v: unknown) => v is AgentDetail | SharedObject,
     );
     return { data: { ...data, id: data.name, etag } as unknown as TData };
   },
