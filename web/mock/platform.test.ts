@@ -435,6 +435,61 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     expect((await send("DELETE", "triage", '"x"')).status).toBe(403);
   });
 
+  it("stops an agent whose settings are refused, and takes no other save of it", async () => {
+    await set("stop", { permissions: ["platform:agents.read", "platform:agents.write"] });
+    await set("stop", { change: { at: "agents/chat", form: { environment: "gone" } } });
+    const read = async () => {
+      const res = await fetch(`${origin}/v1/agents/chat`, {
+        headers: { Accept: "application/cbor", Cookie: "mock-registry=stop" },
+      });
+      const body = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", body);
+      return { body, etag: res.headers.get("ETag") ?? "" };
+    };
+    const put = async (more: object) => {
+      const now = await read();
+      const res = await fetch(`${origin}/v1/agents/chat`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=stop",
+          "If-Match": now.etag,
+        },
+        body: new Uint8Array(encode({ ...now.body.representation.form.form, ...more })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      return { status: res.status, body: answer };
+    };
+    const refused = {
+      status: 422,
+      body: { errors: [{ field: "environment", message: "names an object that is not there" }] },
+    };
+
+    expect(await put({})).toMatchObject(refused);
+    expect(await put({ suspend: true, title: "Other" })).toMatchObject(refused);
+    expect((await put({ suspend: true })).status).toBe(200);
+    expect((await read()).body).toMatchObject({ suspend: true, state: "saving" });
+
+    await set("stop", { act: "chat" });
+    const stopped = (await read()).body;
+    expect(stopped).toMatchObject({
+      suspend: true,
+      state: "blocked",
+      status: { runtime: { phase: "Suspended" } },
+    });
+    expect(stopped.conditions).toMatchObject([
+      { type: "Ready", status: "False", reason: "ConfigInvalid" },
+      { type: "ConfigResolved", status: "False" },
+      { type: "RuntimeReady", status: "False", reason: "Suspended" },
+    ]);
+
+    expect(await put({ suspend: false })).toMatchObject(refused);
+    // already stopped: the same form again is no suspend-only save
+    expect(await put({})).toMatchObject(refused);
+  });
+
   it("answers what there is to choose from, and creates a coder once, as the document says", async () => {
     await set("new", { permissions: ["platform:agents.read", "platform:agents.write"] });
     const info = await get("/v1/info", "new");

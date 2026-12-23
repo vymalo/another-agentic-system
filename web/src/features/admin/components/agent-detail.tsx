@@ -187,11 +187,17 @@ function Yaml({ name }: { name: string }) {
 export const SAVING_LINE = "The change is saved. The operator has not acted on it yet.";
 export const SUSPENDING_LINE = "Suspend is asked for, and not done yet.";
 export const DELETING_LINE = "Delete is asked for, and not done yet.";
+export const STOPPED_LINE = "It is stopped. It stays stopped until its settings are fixed.";
+
+/** A blocked agent never reaches the state `suspended`: only the runtime's phase says it is stopped. */
+const stoppedBlocked = (agent: Agent) =>
+  agent.state === "blocked" && agent.status?.runtime?.phase === "Suspended";
 
 /** What the API says is asked and not done. A sleeping agent is `suspended` with no suspend asked: nothing to say. */
 function pendingOf(agent: Agent): string | null {
   if (agent.deleting || agent.state === "deleting") return DELETING_LINE;
   if (agent.state === "saving") return SAVING_LINE;
+  if (stoppedBlocked(agent)) return null;
   return agent.suspend && agent.state !== "suspended" ? SUSPENDING_LINE : null;
 }
 
@@ -214,6 +220,9 @@ function Found({
       </div>
       {agent.description ? <p className={quiet}>{agent.description}</p> : null}
       {reason ? <p className="text-sm break-words">{reason}</p> : null}
+      {stoppedBlocked(agent) && !agent.deleting ? (
+        <InlineStatus>{STOPPED_LINE}</InlineStatus>
+      ) : null}
       {agent.managedBy === "gitops" ? <InlineStatus>{GITOPS_LINE}</InlineStatus> : null}
       {pending ? (
         <div className="flex flex-wrap items-center gap-2">

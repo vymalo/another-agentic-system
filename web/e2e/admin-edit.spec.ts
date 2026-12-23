@@ -323,3 +323,31 @@ test("a folder agent and an A2A agent are created by keyboard", async ({ page },
   await expect(page).toHaveURL(`${BASE_URL}/admin/agent?name=remote`);
   expect(await violations()).toEqual([]);
 });
+
+test("an agent whose settings are refused can be suspended, and is said to be stopped", async ({
+  page,
+}, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: ["platform:agents.read", "platform:agents.write"] });
+  await set({ change: { at: "agents/chat", form: { environment: "gone" } } });
+  await set({ act: "chat" });
+  await page.goto("/admin/agent?name=chat");
+  const why = page.getByText("names an object that is not there").first();
+  await expect(why).toBeVisible();
+
+  await page.getByRole("button", { name: "Suspend" }).press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("button", { name: "Suspend" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await set({ act: "chat" });
+  await page.getByRole("button", { name: "Read again" }).press("Enter");
+
+  const stopped = page.getByText("It is stopped. It stays stopped until its settings are fixed.");
+  await expect(stopped).toBeVisible();
+  await expect(why).toBeVisible();
+  await expect(page.getByText("Suspend is asked for", { exact: false })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Resume" }).press("Enter");
+  await expect(page.getByText("Not resumed.")).toBeVisible();
+  await expect(stopped).toBeVisible();
+});

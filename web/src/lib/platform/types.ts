@@ -44,7 +44,11 @@ export type Unrepresentable = { object: string; path: string; reason: string };
 
 export type AgentDetail = AgentSummary & {
   /** The operator's own status, passed through: any of its members may be absent. */
-  status: { conditions?: Condition[]; endpoints?: Record<string, unknown> } | null;
+  status: {
+    conditions?: Condition[];
+    endpoints?: Record<string, unknown>;
+    runtime?: { phase?: string; replicas?: number };
+  } | null;
   configStatus: { conditions?: Condition[]; observedGeneration?: number } | null;
   /** The form is for the edit screens: the read screens only tell the two apart. */
   representation: { form: Record<string, unknown> } | { yamlOnly: Unrepresentable[] };
