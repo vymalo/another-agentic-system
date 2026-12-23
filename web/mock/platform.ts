@@ -143,7 +143,7 @@ const viewOf = (agent: AgentSummary) => ({
     volumes: [],
   },
   form: {
-    agent: { files: {}, kind: "folder" },
+    agent: { files: { "instructions.md": "Answer briefly.\n" }, kind: "folder" },
     allowInsecureHttp: false,
     audience: agent.audience,
     description: agent.description,

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { coderFields, coderUndrawn, flatten, unflatten } from "./coder";
+import {
+  agentFields as coderFields,
+  agentUndrawn as coderUndrawn,
+  flatten,
+  unflatten,
+} from "./agent-form";
 
 const KEY = { secret: "s", key: "k" };
 const FORM = {
