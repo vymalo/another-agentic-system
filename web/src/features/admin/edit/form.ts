@@ -279,12 +279,20 @@ export type Refusal = {
 const about = (error: FieldError, key: string) =>
   error.field === key || error.field.startsWith(`${key}.`) || error.field.startsWith(`${key}[`);
 
-/** A refused or failed write in words. The API's own sentence is shown where it says more than ours. */
-export function refusalOf(error: unknown, keys: readonly string[]): Refusal {
+/**
+ * A refused or failed write in words. The API's own sentence is shown where it says more than ours. `place` says a
+ * refused field as the page names it.
+ */
+export function refusalOf(
+  error: unknown,
+  keys: readonly string[],
+  place: (field: string) => string = (field) => field,
+): Refusal {
   const e = error instanceof PlatformError ? error : undefined;
   const fields: Record<string, string[]> = {};
   const rest: string[] = [];
-  for (const one of e?.fieldErrors ?? []) {
+  for (const refused of e?.fieldErrors ?? []) {
+    const one = { ...refused, field: place(refused.field) };
     const key = keys.find((k) => about(one, k));
     const at = one.field && one.field !== key ? `${one.field}: ` : "";
     if (key) {
