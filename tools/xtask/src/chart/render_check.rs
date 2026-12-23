@@ -14,7 +14,11 @@
 //! script matched, so a pattern means here what it meant there.
 
 mod baseline;
+mod database;
+mod model_secret;
+mod refusals;
 mod text;
+mod tool_servers;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -30,7 +34,27 @@ use crate::util::{Exit, TempDir, root};
 pub enum Section {
     /// The base render and what the values drive: secrets, configuration, exposure, images, pods, network policies
     Baseline,
+    /// The model's address from the AWS secret (`model.baseUrlFromSecret`)
+    ModelSecret,
+    /// Web search and the tool servers
+    ToolServers,
+    /// What `_validate.tpl` stops
+    Refusals,
+    /// One database cluster, the coders' roles and databases, and their goldens
+    Database,
 }
+
+/// The values that put the search pod on.
+const WS_ON: [&str; 8] = [
+    "--set",
+    "webSearch.enabled=true",
+    "--set",
+    "webSearch.image.tag=sha-abc1234",
+    "--set",
+    "webSearch.searxngUrl=http://searxng.search.svc:8080",
+    "--set",
+    "webSearch.searxngTo[0].podSelector.matchLabels.app=searxng",
+];
 
 /// The values file under every render of a [`Spec`].
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
@@ -39,6 +63,8 @@ pub enum Base {
     Netcup,
     /// examples/netcup.values.yaml as it is: the mobile app links on, with placeholders.
     NetcupAsIs,
+    /// A values file with an issuer and no host.
+    NoHost,
 }
 
 /// One `helm template`: what decides its output.
@@ -57,6 +83,16 @@ pub fn spec(args: &[&str]) -> Spec {
         namespace: "another-agentic-system",
         base: Base::Netcup,
         args: args.iter().map(|a| (*a).to_string()).collect(),
+    }
+}
+
+/// `helm template <release> <chart> --namespace <namespace>` on the base values, with `args` added.
+/// An empty namespace is left to helm.
+pub fn bare(release: &'static str, namespace: &'static str, args: &[&str]) -> Spec {
+    Spec {
+        release,
+        namespace,
+        ..spec(args)
     }
 }
 
@@ -88,12 +124,17 @@ impl Sheet {
 }
 
 type Checks = Box<dyn FnOnce(&mut Sheet, &str) -> Result<()>>;
+type RunsCheck = Box<dyn FnOnce(&[&Rendered]) -> Result<bool>>;
 
 enum Step {
     /// The render must succeed (the job stops if it does not); the checks read it.
     Read(Spec, Checks),
     /// `check <name> renders ...` and `check <name> fails renders ...`.
     Exit(String, Spec, bool),
+    /// A check that reads how several renders ended; a failed one does not stop the job.
+    Runs(String, Vec<Spec>, RunsCheck),
+    /// The render is refused, and what it says on stderr holds the fixed text.
+    Says(&'static str, &'static str, Spec),
     /// A check that reads no render.
     Plain(String, Box<dyn FnOnce() -> Result<bool>>),
 }
@@ -111,6 +152,41 @@ impl Plan {
         checks: impl FnOnce(&mut Sheet, &str) -> Result<()> + 'static,
     ) {
         self.steps.push(Step::Read(spec, Box::new(checks)));
+    }
+
+    /// The render must succeed; nothing reads it (yet).
+    pub fn require(&mut self, spec: Spec) {
+        self.read(spec, |_, _| Ok(()));
+    }
+
+    /// One check on the render, which must succeed.
+    pub fn check(
+        &mut self,
+        name: &'static str,
+        spec: Spec,
+        check: impl FnOnce(&str) -> Result<bool> + 'static,
+    ) {
+        self.read(spec, move |sheet, out| {
+            let passed = check(out)?;
+            sheet.check(name, passed);
+            Ok(())
+        });
+    }
+
+    pub fn runs(
+        &mut self,
+        name: impl Into<String>,
+        specs: Vec<Spec>,
+        check: impl FnOnce(&[&Rendered]) -> Result<bool> + 'static,
+    ) {
+        self.steps
+            .push(Step::Runs(name.into(), specs, Box::new(check)));
+    }
+
+    /// The render is refused AND the refusal says `pattern`, so a render that fails for another
+    /// reason does not pass for this one.
+    pub fn refused_says(&mut self, pattern: &'static str, desc: &'static str, spec: Spec) {
+        self.steps.push(Step::Says(pattern, desc, spec));
     }
 
     /// The render is refused.
@@ -134,10 +210,17 @@ impl Plan {
     fn specs(&self) -> Vec<Spec> {
         let mut specs: Vec<Spec> = Vec::new();
         for step in &self.steps {
-            if let Step::Read(spec, _) | Step::Exit(_, spec, _) = step
-                && !specs.contains(spec)
-            {
-                specs.push(spec.clone());
+            let of_step = match step {
+                Step::Read(spec, _) | Step::Exit(_, spec, _) | Step::Says(_, _, spec) => {
+                    std::slice::from_ref(spec)
+                }
+                Step::Runs(_, specs, _) => specs,
+                Step::Plain(..) => &[],
+            };
+            for spec in of_step {
+                if !specs.contains(spec) {
+                    specs.push(spec.clone());
+                }
             }
         }
         specs
@@ -166,6 +249,19 @@ impl Plan {
                     checks(&mut sheet, &rendered.out)?;
                 }
                 Step::Exit(name, spec, want) => sheet.check(&name, renders[&spec].ok == want),
+                Step::Runs(name, specs, check) => {
+                    let ended: Vec<&Rendered> = specs.iter().map(|s| &renders[s]).collect();
+                    let passed = check(&ended)?;
+                    sheet.check(&name, passed);
+                }
+                Step::Says(pattern, desc, spec) => {
+                    if grep(&["-Fq"], pattern, &renders[&spec].err)?.0 {
+                        sheet.check(&format!("refused: {desc}"), true);
+                    } else {
+                        let why = format!("not refused, or not for the reason '{pattern}'");
+                        sheet.check(&format!("refused: {desc} ({why})"), false);
+                    }
+                }
                 Step::Plain(name, check) => {
                     let passed = check()?;
                     sheet.check(&name, passed);
@@ -210,6 +306,7 @@ pub struct Chart {
     pub dir: PathBuf,
     netcup: PathBuf,
     netcup_off: PathBuf,
+    no_host: PathBuf,
     /// Where a section writes a values file of its own.
     pub tmp: TempDir,
 }
@@ -223,23 +320,38 @@ impl Chart {
         let mut base = std::fs::read(&netcup).context("read the netcup values")?;
         base.extend_from_slice(b"\nmobileAppLinks:\n  enabled: false\n");
         std::fs::write(&netcup_off, base)?;
+        let no_host = tmp.path().join("no-host.values.yaml");
+        std::fs::write(
+            &no_host,
+            "auth:\n  issuer: https://auth.example.org/realms/x\n",
+        )?;
         Ok(Self {
             dir,
             netcup,
             netcup_off,
+            no_host,
             tmp,
         })
+    }
+
+    /// The path of a file of the chart, as a helm argument.
+    pub fn file(&self, path: &str) -> String {
+        self.dir.join(path).display().to_string()
     }
 
     fn render(&self, spec: &Spec) -> Result<Rendered> {
         let base = match spec.base {
             Base::Netcup => &self.netcup_off,
             Base::NetcupAsIs => &self.netcup,
+            Base::NoHost => &self.no_host,
         };
-        let out = Command::new("helm")
-            .args(["template", spec.release])
-            .arg(&self.dir)
-            .args(["--namespace", spec.namespace, "-f"])
+        let mut helm = Command::new("helm");
+        helm.args(["template", spec.release]).arg(&self.dir);
+        if !spec.namespace.is_empty() {
+            helm.args(["--namespace", spec.namespace]);
+        }
+        let out = helm
+            .arg("-f")
             .arg(base)
             .args(&spec.args)
             // deploy.yml wraps Helm to give positive CI renders test-only mobile identities. These
@@ -260,24 +372,41 @@ impl Chart {
 
 /// `grep <options> -- <pattern>` over `input`: whether it matched, and what it printed.
 pub fn grep(options: &[&str], pattern: &str, input: &str) -> Result<(bool, String)> {
-    let mut child = Command::new("grep")
-        .args(options)
-        .arg("--")
-        .arg(pattern)
+    let mut grep = Command::new("grep");
+    grep.args(options).arg("--").arg(pattern);
+    filter(grep, pattern, input)
+}
+
+/// `awk <program>` over `input`: whether it left with 0, and what it printed.
+pub fn awk(program: &str, input: &str) -> Result<(bool, String)> {
+    let mut awk = Command::new("awk");
+    awk.arg(program);
+    filter(awk, program, input)
+}
+
+/// Runs a `grep` or an `awk`: status 0 is a match, 1 is none, and anything else is an error of the
+/// tool (a broken pattern, for one), never "no match": a `lacks` would pass on it.
+fn filter(mut command: Command, pattern: &str, input: &str) -> Result<(bool, String)> {
+    let tool = command.get_program().to_string_lossy().into_owned();
+    let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .context("start grep")?;
+        .with_context(|| format!("start {tool}"))?;
     let mut stdin = child.stdin.take().context("no standard input")?;
     let input = input.to_owned();
     let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let out = child.wait_with_output().context("run grep")?;
+    let out = child
+        .wait_with_output()
+        .with_context(|| format!("run {tool}"))?;
     // `grep -q` stops at the first match and closes the pipe: not an error here.
     let _ = writer.join();
-    Ok((
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-    ))
+    let matched = match out.status.code() {
+        Some(0) => true,
+        Some(1) => false,
+        _ => anyhow::bail!("{tool} failed ({}) on the pattern {pattern:?}", out.status),
+    };
+    Ok((matched, String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
 pub fn run(section: Section) -> Result<()> {
@@ -285,6 +414,10 @@ pub fn run(section: Section) -> Result<()> {
     let mut plan = Plan::default();
     match section {
         Section::Baseline => baseline::plan(&mut plan, &chart)?,
+        Section::ModelSecret => model_secret::plan(&mut plan, &chart),
+        Section::ToolServers => tool_servers::plan(&mut plan, &chart),
+        Section::Refusals => refusals::plan(&mut plan, &chart),
+        Section::Database => database::plan(&mut plan, &chart),
     }
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let sheet = plan.run(&|spec| chart.render(spec), jobs)?;
@@ -363,5 +496,14 @@ mod tests {
         assert!(grep(&["-Eq"], "^a{2}(b|c)$", "x\naab\n").unwrap().0);
         assert!(!grep(&["-Eq"], "^a{2}$", "a\n").unwrap().0);
         assert!(!grep(&["-Eq"], "", "").unwrap().0);
+    }
+
+    #[test]
+    fn a_broken_pattern_is_an_error_that_names_it_and_not_a_missing_match() {
+        let broken = grep(&["-Eq"], "(unclosed", "x\n").unwrap_err();
+        assert!(broken.to_string().contains("(unclosed"), "{broken}");
+        let broken = awk("/(/ {", "x\n").unwrap_err();
+        assert!(broken.to_string().contains("awk failed"), "{broken}");
+        assert!(!awk("END { exit 1 }", "").unwrap().0);
     }
 }

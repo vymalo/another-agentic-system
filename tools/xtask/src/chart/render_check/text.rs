@@ -2,7 +2,12 @@
 
 use anyhow::Result;
 
-use super::grep;
+use super::{awk, grep};
+
+/// What `awk <program>` prints for `text`.
+pub fn awk_out(program: &str, text: &str) -> Result<String> {
+    Ok(awk(program, text)?.1)
+}
 
 /// `grep -Eq -- <pattern>`.
 pub fn has(text: &str, pattern: &str) -> Result<bool> {
