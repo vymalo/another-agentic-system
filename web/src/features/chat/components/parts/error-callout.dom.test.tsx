@@ -92,5 +92,7 @@ describe("the failure callouts", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("a")).toBeNull();
     expect(container.textContent).toContain("@writer couldn’t finish");
+    // the team may go on by itself: what to do next is the lead's own callout's to say
+    expect(container.textContent).not.toContain("Write a message");
   });
 });

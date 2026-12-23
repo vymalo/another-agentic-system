@@ -308,8 +308,10 @@ function endedOnQuestion(message: StepMessage): boolean {
   for (let i = message.content.length - 1; i >= 0; i--) {
     const part = message.content[i];
     if (part?.type !== "data" || part.name !== STATUS_PART) continue;
-    const status = parseStatus(part.data)?.status;
-    return status === "input_required" || status === "auth_required";
+    const said = parseStatus(part.data);
+    // a team member's failure is that member's word, not this turn's (`member`)
+    if (said?.member) continue;
+    return said?.status === "input_required" || said?.status === "auth_required";
   }
   return false;
 }

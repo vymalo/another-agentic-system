@@ -101,15 +101,13 @@ export function ErrorCallout({ data }: { data: ErrorContent }) {
 
 /**
  * The agent said it failed: its reason, and that the thread goes on with the next message. A team member's reason
- * is quoted under its name, so it never reads as the app's own message.
+ * is quoted under its name, so it never reads as the app's own message. It has no hint: the rest of the team may
+ * go on by itself, and when the team stops, the lead's own callout follows and says what to do.
  */
 export function FailedCallout({ data }: { data: StatusContent }) {
   if (data.member && data.detail?.trim()) {
     return (
-      <Callout
-        title={<>@{data.member} couldn’t finish</>}
-        hint="Write a message to try again or change course."
-      >
+      <Callout title={<>@{data.member} couldn’t finish</>}>
         <figure data-slot="member-reason">
           <figcaption className="text-[0.8125rem] text-muted-foreground">
             @{data.member} said:
