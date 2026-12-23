@@ -62,7 +62,11 @@ use crate::route::FileRoute;
 /// (`metadata["vymalo.questions"]`, a one-question `text` set when the agent sent none) and the
 /// answer schema generated from it, where 3 carried only a `{text}` schema. The frames of a log
 /// that already held such an interrupt therefore changed.
-pub const PROJECTION_VERSION: u32 = 4;
+///
+/// 5 (2026-12-23, `approvals/v1`): the answer of a held call ends its wait, so a run that opens after
+/// it no longer finishes on the answered interrupt, where 4 closed it at once on that interrupt. The
+/// frames of a log that already held such an answer therefore changed.
+pub const PROJECTION_VERSION: u32 = 5;
 
 /// The most chains the fold keeps for a thread whose turns do not bound it (a thread with no
 /// person's message, a webhook or CI driven one): older chains are dropped.

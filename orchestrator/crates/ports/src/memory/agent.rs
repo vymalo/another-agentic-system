@@ -1275,8 +1275,25 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
         shared.push_status(&task, Completed, None);
         return;
     }
+    // The person answered the call `again-1`: the agent holds its next call at once, and says nothing
+    // before it, no `working` either (as an agent whose reply holds several calls, after a refusal).
+    if script == "approval" && text.contains(" again-1 ") {
+        shared.push_approval(&task, "again-2");
+        shared.push_status(&task, InputRequired, Some("Write notes.md?"));
+        return;
+    }
+    // The same after an answered question: the answer is the next ask's word, and no `working`.
+    if script == "ask-again-now" && resumed {
+        shared.push_status(&task, InputRequired, Some("Which file?"));
+        return;
+    }
     shared.push_status(&task, Working, None);
     match script.as_str() {
+        "ask-again-now" => shared.push_status(&task, InputRequired, Some("Which branch?")),
+        "approve-again" if !resumed => {
+            shared.push_approval(&task, "again-1");
+            shared.push_status(&task, InputRequired, Some("Write notes.md?"));
+        }
         "ask" if !resumed => shared.push_status(&task, InputRequired, Some("Which branch?")),
         "ask-gate" if !resumed => {
             shared.gate.notified().await;
