@@ -148,7 +148,10 @@ fn has_line(request: &str, tag: &str) -> Result<String> {
     Ok(if ok { out } else { format!("{out}false") })
 }
 
-/// `true` when the tag leaked into the stable prefix.
+/// `true` when the tag leaked into the stable prefix: the system prompt. The chat speaks Chat
+/// Completions (`MODEL_WIRE: chat` in compose.yaml), which puts it in a `system` (or `developer`)
+/// message and has no top-level `system`; the language turn is a `user` message after the history.
+/// A request with no system prompt at all proves nothing, so it says so and the check fails.
 fn tag_in_system(request: &str, tag: &str) -> Result<String> {
     let (ok, out) = jq(
         &[
@@ -156,7 +159,8 @@ fn tag_in_system(request: &str, tag: &str) -> Result<String> {
             "--arg",
             "t",
             tag,
-            r#"(((.system // "") | tostring) | contains($t))"#,
+            r#"[(.system // empty), ((.messages // [])[] | select(.role == "system" or .role == "developer") | .content)]
+     | if length == 0 then "no system prompt" else (tostring | contains($t)) end"#,
         ],
         request,
     )?;
@@ -425,9 +429,24 @@ mod tests {
 
     #[test]
     fn the_line_and_the_prefix_are_told_apart() -> Result<()> {
-        let request = r#"{"system":"x","messages":[{"content":"interface language is de-DE"}]}"#;
-        assert_eq!(has_line(request, "de-DE")?, "true");
-        assert_eq!(tag_in_system(request, "de-DE")?, "false");
+        let turn = r#"{"role":"user","content":"interface language is de-DE"}"#;
+        let request = format!(r#"{{"messages":[{{"role":"system","content":"x"}},{turn}]}}"#);
+        assert_eq!(has_line(&request, "de-DE")?, "true");
+        assert_eq!(tag_in_system(&request, "de-DE")?, "false");
+        Ok(())
+    }
+
+    #[test]
+    fn a_tag_in_the_system_prompt_is_caught_wherever_the_wire_puts_it() -> Result<()> {
+        for request in [
+            r#"{"messages":[{"role":"system","content":"speak de-DE"}]}"#,
+            r#"{"messages":[{"role":"developer","content":[{"type":"text","text":"de-DE"}]}]}"#,
+            r#"{"system":"speak de-DE","messages":[]}"#,
+        ] {
+            assert_eq!(tag_in_system(request, "de-DE")?, "true", "{request}");
+        }
+        let none = r#"{"messages":[{"role":"user","content":"hi"}]}"#;
+        assert_eq!(tag_in_system(none, "de-DE")?, "no system prompt");
         Ok(())
     }
 }
