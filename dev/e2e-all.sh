@@ -146,7 +146,7 @@
 #                     core's form, data clause and language line around it); NONE or a
 #                     failing model leaves none; a person's description (or clearing it)
 #                     is final and a fork has it; getConfig
-#   fork              a finished thread is forked through the API; the first message  fork-e2e.sh
+#   fork              a finished thread is forked through the API; the first message  xtask: e2e fork
 #                     of the fork reaches the agent with the conversation it continues
 #                     in front of it (read from the mock agent's request journal),
 #                     the next one does not, and the parent's own message is plain
@@ -644,7 +644,7 @@ for s in "$@"; do
     title) run title sh "$here/title-e2e.sh" ;;
     description) run description sh "$here/description-e2e.sh" ;;
     suggestions) run suggestions xtask_e2e suggestions ;;
-    fork) run fork sh "$here/fork-e2e.sh" ;;
+    fork) run fork xtask_e2e fork ;;
     rail) run rail sh "$here/rail-e2e.sh" ;;
     search) run search sh "$here/search-e2e.sh" ;;
     prompts) run prompts sh "$here/prompts-e2e.sh" ;;

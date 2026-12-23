@@ -6,6 +6,7 @@
 
 mod ci;
 mod commands;
+mod fork;
 mod gate;
 mod greeting;
 mod locale;
@@ -61,6 +62,8 @@ pub enum Scenario {
     PickReal,
     /// The coder's commands/v1: listed, expanded by the agent, never logged expanded
     Commands,
+    /// A fork of a thread, and what its agent is told
+    Fork,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -456,6 +459,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Pick => pick::run(env, &mut Sheet::new()),
         Scenario::PickReal => pick_real::run(env, &mut Sheet::new()),
         Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
+        Scenario::Fork => fork::run(env, &mut Sheet::new()),
     }
 }
 

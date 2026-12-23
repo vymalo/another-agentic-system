@@ -42,7 +42,6 @@ dev/coder/git-server/seed/local/sandbox/check.sh
 dev/delete-e2e.sh
 dev/description-e2e.sh
 dev/e2e-all.sh
-dev/fork-e2e.sh
 dev/kagent-e2e.sh
 dev/lib/rpc.sh
 dev/mcp-e2e.sh
