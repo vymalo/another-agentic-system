@@ -46,12 +46,9 @@ dev/e2e-all.sh
 dev/fork-e2e.sh
 dev/kagent-e2e.sh
 dev/lib/rpc.sh
-dev/locale-e2e.sh
-dev/locale-real-e2e.sh
 dev/mcp-e2e.sh
 dev/mentions-e2e.sh
 dev/notify-e2e.sh
-dev/pick-e2e.sh
 dev/pick-real-e2e.sh
 dev/prompt-envelope-e2e.sh
 dev/prompts-e2e.sh

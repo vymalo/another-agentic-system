@@ -7,6 +7,9 @@
 mod ci;
 mod gate;
 mod greeting;
+mod locale;
+mod locale_real;
+mod pick;
 mod reasoning;
 mod rpc;
 mod suggestions;
@@ -46,6 +49,12 @@ pub enum Scenario {
     TierReal,
     /// The suggestions after a job's final answer
     Suggestions,
+    /// The interface locale of a message, against a WireMock agent
+    Locale,
+    /// The interface locale on a real adam agent (needs node 22)
+    LocaleReal,
+    /// The model and effort of a message, against a WireMock agent
+    Pick,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -312,6 +321,60 @@ fn empty_journal(sheet: &mut Sheet, base: &str) -> Result<bool> {
     Ok(status == "200")
 }
 
+/// Exit 2 when one of the agents a scenario needs is not listed.
+fn require_agents(rpc: &rpc::Rpc, needed: &[&str]) -> Result<()> {
+    let agents = listed_agents(rpc)?;
+    for agent in needed {
+        if !format!(" {agents} ").contains(&format!(" {agent} ")) {
+            eprintln!(
+                "the agent '{agent}' is not listed by listAgents (it lists: {}): is this the app profile of compose.yaml, with dev/agents.yaml?",
+                if agents.is_empty() { "none" } else { &agents }
+            );
+            return Err(Stop(2).into());
+        }
+    }
+    Ok(())
+}
+
+/// One run (one message) on `thread`, to its end within `seconds`, with `props` as its
+/// forwardedProps: what `rpc_frames_code` printed, and the answer.
+fn run_message(
+    rpc: &rpc::Rpc,
+    agent: &str,
+    thread: &str,
+    text: &str,
+    props: &str,
+    seconds: u64,
+) -> Result<(String, rpc::Reply)> {
+    let input = message_input(thread, text, props)?;
+    let reply = rpc.frames(
+        "runAgent",
+        &[
+            rpc::Arg::Text("agentId", agent),
+            rpc::Arg::Json("body", &input),
+        ],
+        Some(seconds),
+    )?;
+    Ok((rpc::frames_code(&reply), reply))
+}
+
+/// An agent's card as its own service serves it (`curl --fail-with-body`): the body, also of an
+/// error, and what curl said.
+fn agent_card(url: &str, token: &str) -> Result<(String, String)> {
+    let out = Command::new("curl")
+        .args(["--fail-with-body", "-sS", "--max-time", "30"])
+        .arg(format!("{url}/.well-known/agent-card.json"))
+        .args(["-H", &format!("authorization: Bearer {token}")])
+        .output()
+        .context("run curl")?;
+    let text = |bytes: &[u8]| {
+        String::from_utf8_lossy(bytes)
+            .trim_end_matches('\n')
+            .to_string()
+    };
+    Ok((text(&out.stdout), text(&out.stderr)))
+}
+
 /// The RunAgentInput of one message, with `props` (JSON) as its forwardedProps.
 fn message_input(thread: &str, text: &str, props: &str) -> Result<String> {
     let (run, message) = (uuid()?, uuid()?);
@@ -382,6 +445,9 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Tier => tier::run(env, &mut Sheet::new()),
         Scenario::TierReal => tier_real::run(env, &mut Sheet::new()),
         Scenario::Suggestions => suggestions::run(env, &root(), &mut Sheet::new()),
+        Scenario::Locale => locale::run(env, &mut Sheet::new()),
+        Scenario::LocaleReal => locale_real::run(env, &root(), &mut Sheet::new()),
+        Scenario::Pick => pick::run(env, &mut Sheet::new()),
     }
 }
 

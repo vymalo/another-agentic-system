@@ -2,7 +2,7 @@
 
 Part of [the locale extension (v1)](../locale-v1.md).
 
-`dev/locale-e2e.sh` plays the client, and a WireMock agent plays the agent side. A build is tested for:
+`cargo xtask dev e2e locale` plays the client, and a WireMock agent plays the agent side. A build is tested for:
 
 - A card that does not list the URI gets no header, no `message.extensions` and no metadata. The request is the plain one, with or without a locale.
 - A message that names no locale activates nothing and carries no member, even on an agent that lists it.

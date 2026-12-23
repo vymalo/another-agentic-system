@@ -109,7 +109,7 @@
 #                     reaches the model with `reasoning_effort: high`, the thread's default
 #                     level reaches it too, and a level the card does not offer is a 422
 #                     `reasoning_not_offered` with nothing written
-#   locale-real       the interface language on a REAL adam agent (ADR 0069): the chat's   locale-real-e2e.sh
+#   locale-real       the interface language on a REAL adam agent (ADR 0069): the chat's   xtask: e2e locale-real
 #                     card lists locale/v1 with the deployment's tag (DEFAULT_LOCALE of
 #                     compose.yaml), a message naming de-DE reaches the model as one more turn
 #                     after the history and never in `system`, a thread that names none gets no
@@ -121,7 +121,7 @@
 #                     of adam list the folder's three commands, chat lists none, the
 #                     coder's first model request holds `/explain acme/app` expanded,
 #                     and `//explain acme/app` reaches it as the literal text
-#   locale            the interface locale (ADR 0085): mock-locale (a WireMock agent    locale-e2e.sh
+#   locale            the interface locale (ADR 0085): mock-locale (a WireMock agent    xtask: e2e locale
 #                     that lists locale/v1) is sent the tag a message names, with the
 #                     extension activated and the tag in its metadata, and answers in it;
 #                     a message that names none activates nothing and carries no member;
@@ -633,11 +633,11 @@ for s in "$@"; do
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
     tier) run tier xtask_e2e tier ;;
     tier-real) run tier-real xtask_e2e tier-real ;;
-    pick) run pick sh "$here/pick-e2e.sh" ;;
+    pick) run pick xtask_e2e pick ;;
     pick-real) run pick-real sh "$here/pick-real-e2e.sh" ;;
     commands) run commands sh "$here/commands-e2e.sh" ;;
-    locale) run locale sh "$here/locale-e2e.sh" ;;
-    locale-real) run locale-real sh "$here/locale-real-e2e.sh" ;;
+    locale) run locale xtask_e2e locale ;;
+    locale-real) run locale-real xtask_e2e locale-real ;;
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
     team) run team sh "$here/team-e2e.sh" ;;
     team-lead) run team-lead sh "$here/team-lead-e2e.sh" ;;

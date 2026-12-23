@@ -403,6 +403,20 @@ pub fn error_message(body: &str) -> Result<String> {
     .1)
 }
 
+/// The old Problem's `code` of an error body, empty when it has none (`rpc_error_code`):
+/// `details.code` of a 401 or a 403, the word that leads the message of any other.
+pub fn error_code(body: &str) -> Result<String> {
+    Ok(jq(
+        &[
+            "-r",
+            r#"(if type == "array" then (map(select(type == "object" and (has("kind") | not))) | first // {}) else . end)
+    | (.error // .) | (.details.code // ((.message // "") | capture("^(?<c>[a-z0-9_]+): ").c)) // empty"#,
+        ],
+        body,
+    )?
+    .1)
+}
+
 /// The detail of an error body: its message without the `<code>: ` that leads it
 /// (`rpc_error_detail`).
 pub fn error_detail(body: &str) -> Result<String> {

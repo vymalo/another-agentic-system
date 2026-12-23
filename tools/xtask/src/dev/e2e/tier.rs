@@ -34,7 +34,7 @@ use anyhow::Result;
 
 use super::rpc::{Arg, Reply, Rpc, auth_header, error_detail, frames_code};
 use super::{
-    Env, Sheet, Stop, empty_journal, fetch, finished, jq, jqr, listed_agents, message_input,
+    Env, Sheet, empty_journal, fetch, finished, jq, jqr, message_input, require_agents,
     require_tools, uuid, wait_state,
 };
 
@@ -139,16 +139,7 @@ fn body(env: &Env, sheet: &mut Sheet) -> Result<()> {
     let config = Config::of(env)?;
     require_tools(&["curl", "jq"])?;
 
-    let agents = listed_agents(&config.rpc)?;
-    for a in ["mock-tiered", "mock-coder"] {
-        if !format!(" {agents} ").contains(&format!(" {a} ")) {
-            eprintln!(
-                "the agent '{a}' is not listed by listAgents (it lists: {}): is this the app profile of compose.yaml, with dev/agents.yaml?",
-                if agents.is_empty() { "none" } else { &agents }
-            );
-            return Err(Stop(2).into());
-        }
-    }
+    require_agents(&config.rpc, &["mock-tiered", "mock-coder"])?;
     sheet.ok("listAgents lists mock-tiered and mock-coder");
     empty_journal(sheet, &config.tiered)?;
     empty_journal(sheet, &config.coder)?;
