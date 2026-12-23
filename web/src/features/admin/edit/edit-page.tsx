@@ -61,8 +61,13 @@ export type EditTarget = {
   intro?: ReactNode;
   /** What to say before this draft is saved, when it lets more people in. */
   more?: (base: Form, draft: Form) => string | null;
-  /** Why saving cannot work for this person, said above the button. */
-  blocked?: string;
+  /** Why this draft cannot be saved by this person, said above the button. */
+  blocked?: (draft: Form) => string | undefined;
+  /** What is drawn under one field, and after all of them: they may change which members the draft has. */
+  extra?: (field: EditField, draft: Form, change: (next: Form) => void) => ReactNode;
+  after?: (draft: Form, change: (next: Form) => void) => ReactNode;
+  /** A refusal's field as the draft names it, from what was sent. */
+  place?: (field: string, sent: Form) => string;
 };
 
 /**
@@ -94,6 +99,8 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
     conflict?.step === "merged" && conflict.conflicts.some((k) => !conflict.choices[k]);
   const blocked = undecided || conflict?.step === "stale" || conflict?.step === "read-only";
 
+  const cannot = target.blocked?.(draft);
+
   /** A choice, or typing in the field, which is keeping mine: both settle the conflict. */
   const settle = (key: string, side: Side, value: unknown) => {
     setDraft((d) => withMember(d, key, value));
@@ -110,7 +117,7 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || blocked || target.blocked) return;
+    if (busy || blocked || cannot) return;
     const typed = toSend(fields, base.form, draft);
     // a name that is no name never reaches a path of the API
     const made = String(typed.name ?? "");
@@ -134,7 +141,10 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
     } catch (error) {
       if (error instanceof PlatformError && error.slug === "stale") {
         setConflict({ step: "stale" });
-      } else setRefusal(refusalOf(error, keys));
+      } else {
+        const { place } = target;
+        setRefusal(refusalOf(error, keys, place && ((field) => place(field, values))));
+      }
     } finally {
       setBusy(false);
     }
@@ -202,8 +212,10 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
           mayPick={mayPick}
           errors={refusal?.fields[field.key] ?? []}
           onChange={(value) => settle(field.key, "mine", value)}
+          extra={target.extra?.(field, draft, setDraft)}
         />
       ))}
+      {target.after?.(draft, setDraft)}
       <p aria-live="polite" className="text-sm font-medium break-words">
         {more}
       </p>
@@ -215,8 +227,8 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
         <Button
           type="submit"
-          disabled={busy || blocked || Boolean(target.blocked)}
-          aria-describedby={target.blocked ? "edit-blocked" : undecided ? "edit-choose" : undefined}
+          disabled={busy || blocked || Boolean(cannot)}
+          aria-describedby={cannot ? "edit-blocked" : undecided ? "edit-choose" : undefined}
         >
           {busy ? "Saving" : "Save"}
         </Button>
@@ -228,9 +240,9 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {dirty ? "Unsaved changes" : "No changes"}
         </p>
-        {target.blocked ? (
+        {cannot ? (
           <p id="edit-blocked" className="w-full text-sm">
-            {target.blocked}
+            {cannot}
           </p>
         ) : null}
         {undecided ? (

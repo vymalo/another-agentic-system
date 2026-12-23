@@ -1,6 +1,13 @@
 import { PlatformError } from "@/lib/platform/client";
 import type { FieldError } from "@/lib/platform/types";
-import { type EditField, type Form, isKeptList, safeImage, safeUrl } from "../lib/kinds";
+import {
+  type EditField,
+  type Form,
+  isKeptList,
+  isKeptValue,
+  safeImage,
+  safeUrl,
+} from "../lib/kinds";
 
 /* What the edit screens do with a form, without React: compare, merge after a conflict, say and place errors. */
 
@@ -222,10 +229,18 @@ const itemWords = (field: EditField, value: unknown) =>
     )
     .join(", ");
 
+const envWords = (value: unknown) => {
+  if (value === undefined) return "Nothing";
+  if (isKeptValue(value)) return "A value that is not shown here";
+  const { value: plain, secret } = value as { value?: string; secret?: unknown };
+  return secret ? secretWords(secret) : (plain ?? "Nothing");
+};
+
 /** One member as words, for the conflict screen. Nothing that could be a credential is said. */
 export function say(field: EditField | undefined, member: unknown): string {
   const value = field && field.type !== "lines" ? heldBy(field, member) : member;
   if (isKeptList(value)) return "A list that is not shown here";
+  if (field?.type === "env") return envWords(value);
   if (field?.type === "flag") return value ? "Yes" : "No";
   if (value === undefined || value === null || value === "") return "Nothing";
   if (field?.type === "image") return safeImage(value) ?? "Nothing";
@@ -263,12 +278,20 @@ export type Refusal = {
 const about = (error: FieldError, key: string) =>
   error.field === key || error.field.startsWith(`${key}.`) || error.field.startsWith(`${key}[`);
 
-/** A refused or failed write in words. The API's own sentence is shown where it says more than ours. */
-export function refusalOf(error: unknown, keys: readonly string[]): Refusal {
+/**
+ * A refused or failed write in words. The API's own sentence is shown where it says more than ours. `place` says a
+ * refused field as the page names it.
+ */
+export function refusalOf(
+  error: unknown,
+  keys: readonly string[],
+  place: (field: string) => string = (field) => field,
+): Refusal {
   const e = error instanceof PlatformError ? error : undefined;
   const fields: Record<string, string[]> = {};
   const rest: string[] = [];
-  for (const one of e?.fieldErrors ?? []) {
+  for (const refused of e?.fieldErrors ?? []) {
+    const one = { ...refused, field: place(refused.field) };
     const key = keys.find((k) => about(one, k));
     const at = one.field && one.field !== key ? `${one.field}: ` : "";
     if (key) {

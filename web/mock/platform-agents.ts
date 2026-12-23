@@ -24,17 +24,34 @@ const bump = (state: PlatformState, at: string) => {
 /** A few of the API's rules for a coder, at the fields it names. */
 function check(form: Record<string, unknown>, state: PlatformState): FieldError[] {
   const coder = form.agent as
-    | { kind?: string; github?: { appId?: string; privateKey?: Pick; owners?: string[] } }
+    | {
+        kind?: string;
+        github?: { appId?: string; privateKey?: Pick; owners?: string[] };
+        files?: Record<string, string>;
+        image?: string;
+      }
     | undefined;
-  if (coder?.kind !== "coder") return [];
+  if (coder?.kind === undefined) return [];
   const errors: FieldError[] = [];
   const add = (field: string, message: string) => errors.push({ field, message });
   if (!/^[a-z][a-z0-9-]{0,38}[a-z0-9]$/.test(String(form.name)))
     add("name", "is 2 to 40 characters");
   if (!String(form.title ?? "").trim()) add("title", "is 1 to 80 characters");
+  if (coder.kind === "a2a") {
+    if (!/[:@]/.test(coder.image ?? "")) add("agent.image", "name a tag or a digest");
+    return errors;
+  }
   const model = form.model as { endpoint?: string; model?: string } | undefined;
   if (!model?.endpoint) add("model.endpoint", "name a model endpoint");
   if (!model?.model) add("model.model", "name a model alias");
+  if (coder.kind === "folder") {
+    const paths = Object.keys(coder.files ?? {});
+    for (const path of paths.filter((p) => p === "mcp.json" || p.endsWith("/mcp.json"))) {
+      add(`agent.files[${path}]`, "is not part of the folder");
+    }
+    if (!paths.includes("instructions.md")) add("agent.files", "no instructions.md");
+    return errors;
+  }
   if (!coder.github?.appId) add("agent.github.appId", "name the GitHub App's id");
   const key = coder.github?.privateKey;
   const offered = state.secretKeys.some(
@@ -133,7 +150,7 @@ export async function writeAgent(
       title: String(form.title),
       description: (form.description ?? null) as string | null,
       configDigest: null,
-      kind: "coder",
+      kind: (form.agent as { kind: AgentSummary["kind"] }).kind,
       state: "saving",
       suspend: false,
       deleting: false,

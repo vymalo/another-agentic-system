@@ -3,7 +3,8 @@
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { type EditField, type Form, isImageRef } from "../lib/kinds";
+import { inside } from "../lib/agent-form";
+import { type EditField, type Form, isImageRef, isKeptValue } from "../lib/kinds";
 import { AddressText, isKeptHidden } from "./address-text";
 
 import { claims, heldBy, linesOf, memberOf, withLines } from "./form";
@@ -40,6 +41,12 @@ function drawsWords({ field, form, loaded, mayPick }: Props): boolean {
     return isKeptImage(heldBy(field, form[field.key]), heldBy(field, loaded[field.key]));
   }
   if (field.type === "secret") return !mayPick;
+  if (field.type === "env") {
+    const value = form[field.key];
+    return (
+      isKeptValue(value) || (!mayPick && (value as { secret?: unknown })?.secret !== undefined)
+    );
+  }
   if (field.type === "url") return isKeptHidden(form[field.key], loaded[field.key]);
   return (
     field.type === "address" && isKeptHidden(textOf(form[field.key]), textOf(loaded[field.key]))
@@ -117,6 +124,18 @@ function Control(props: Props & Described) {
   const invalid = props.errors.length > 0 ? true : undefined;
   const common = { id, "aria-describedby": describedBy, "aria-invalid": invalid };
   if (field.type === "address") return <Address {...props} />;
+  if (field.type === "env") return <EnvValue {...props} />;
+  if (field.type === "file") {
+    return (
+      <textarea
+        {...common}
+        className={`${area} min-h-40`}
+        spellCheck={false}
+        value={String(form[field.key] ?? "")}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    );
+  }
   if (field.type === "secret") {
     return (
       <SecretPicker
@@ -250,6 +269,82 @@ function Control(props: Props & Described) {
         change(!field.required && event.target.value === "" ? undefined : event.target.value)
       }
     />
+  );
+}
+
+const HIDDEN_VALUE_LINE =
+  "The value is not shown here: it may be a credential. It is saved as it is unless you replace it.";
+
+/** A variable's value: plain, or a Secret key by name. A plain value that was read is not put in a control. */
+function EnvValue({ field, form, mayPick, onChange, describedBy, errors }: Props & Described) {
+  const id = fieldId(field.key);
+  const name = inside(field.key);
+  const value = form[field.key];
+  const { value: plain, secret } = (value ?? {}) as { value?: string; secret?: unknown };
+  const bySecret = secret !== undefined;
+  // what was there the other way of saying it, so that switching back and forth loses nothing
+  const [other, setOther] = useState<unknown>();
+  const change = (next: boolean) => {
+    if (next === bySecret) return;
+    setOther(value);
+    onChange(other ?? (next ? { secret: { secret: "", key: "" } } : { value: "" }));
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      {mayPick ? (
+        <fieldset className="flex gap-4 text-sm">
+          <legend className="sr-only">How {name} is given</legend>
+          {[
+            [false, "Plain value"],
+            [true, "From a Secret"],
+          ].map(([how, label]) => (
+            <label key={String(label)} className="flex items-center gap-1.5">
+              <input
+                type="radio"
+                name={`${id}-how`}
+                checked={bySecret === how}
+                onChange={() => change(how as boolean)}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {bySecret ? (
+        <SecretPicker
+          id={id}
+          value={secret}
+          optional={false}
+          mayPick={mayPick}
+          describedBy={describedBy}
+          onChange={(pick) => onChange({ secret: pick ?? { secret: "", key: "" } })}
+        />
+      ) : isKeptValue(value) ? (
+        <div className="flex flex-col items-start gap-1 text-sm">
+          <p className="text-muted-foreground">{HIDDEN_VALUE_LINE}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-describedby={describedBy}
+            onClick={() => onChange({ value: "" })}
+          >
+            Replace the value of {name}
+          </Button>
+        </div>
+      ) : (
+        <Input
+          id={id}
+          aria-label={`Value of ${name}`}
+          aria-describedby={describedBy}
+          aria-invalid={errors.length > 0 ? true : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          value={plain ?? ""}
+          onChange={(event) => onChange({ value: event.target.value })}
+        />
+      )}
+    </div>
   );
 }
 

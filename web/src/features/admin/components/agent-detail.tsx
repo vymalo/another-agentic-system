@@ -11,10 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
 import type { AgentDetail as Agent, AgentEvent, RevisionSummary } from "@/lib/platform/types";
 import type { Version } from "../edit/edit-page";
+import { flatten, isFormKind } from "../lib/agent-form";
 import { KINDS, moment, reasonOf } from "../lib/agents";
-import { flatten } from "../lib/coder";
 import { AgentActions } from "./agent-actions";
-import { CoderEdit, coderFormOf } from "./coder-edit";
+import { AgentEdit, editableForm, newAgent } from "./agent-edit";
 import { Conditions, card } from "./conditions";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
@@ -42,9 +42,6 @@ function Reading({ query, children }: Read<ReactNode>) {
 }
 
 const quiet = "text-sm text-muted-foreground";
-
-/** What a new coder starts with: nothing that was not filled in is sent. */
-const NEW_CODER = { name: "", title: "" };
 
 function Status({ agent }: { agent: Agent }) {
   const access = useAccess([agent]);
@@ -226,7 +223,7 @@ function Found({
           </Button>
         </div>
       ) : null}
-      {writes.data?.can && coderFormOf(agent) ? (
+      {writes.data?.can && editableForm(agent) ? (
         <Button asChild variant="outline" size="sm" className="self-start">
           <Link href={`/admin/agent?name=${encodeURIComponent(agent.name)}&edit`} prefetch={false}>
             Edit
@@ -286,12 +283,12 @@ function One({ name }: { name: string }) {
   const writes = useCan({ resource: "agents", action: "edit" });
   // what was on screen when the edit began: a read behind it changes nothing typed
   const [held, setHeld] = useState<Version | null>(null);
-  const form = result ? coderFormOf(result) : undefined;
+  const form = result ? editableForm(result) : undefined;
   if (editing && !held && result && form && writes.data?.can && !query.isFetching) {
     setHeld({ form: flatten(form), etag: result.etag });
   }
   if (!editing && held) setHeld(null);
-  if (editing && held) return <CoderEdit name={name} version={held} />;
+  if (editing && held) return <AgentEdit name={name} version={held} />;
   if (result && !gone) return <Found agent={result} reload={reload} />;
   return <Reading query={query}>{() => null}</Reading>;
 }
@@ -301,6 +298,9 @@ export function AgentDetail() {
   const params = useSearchParams();
   const name = params.get("name") ?? "";
   const creating = !params.has("name") && params.has("new");
+  // `?new` alone is a coder
+  const asked = params.get("new");
+  const kind = isFormKind(asked) ? asked : "coder";
   const access = useCan({ resource: "agents", action: "show" });
   const create = useCan({ resource: "agents", action: "create" });
   return (
@@ -316,7 +316,7 @@ export function AgentDetail() {
       {access.data && !access.data.can ? <NoAccess permission={PERMISSION_AGENTS_READ} /> : null}
       {access.data?.can && !creating ? <One key={name} name={name} /> : null}
       {access.data?.can && creating && create.data?.can ? (
-        <CoderEdit version={{ form: NEW_CODER, etag: null }} />
+        <AgentEdit key={kind} version={{ form: flatten(newAgent(kind)), etag: null }} />
       ) : null}
       {access.data?.can && creating && create.data && !create.data.can ? (
         <NoAccess permission="platform:agents.write" />
