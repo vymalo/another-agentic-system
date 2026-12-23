@@ -248,7 +248,7 @@ function Editor({ name, loaded }: { name: string; loaded: { form: Form; etag: st
             value={choice.text}
             onChange={(event) => choose({ ...choice, text: event.target.value })}
           />
-          <p id="access-hint" className="text-xs break-all text-muted-foreground">
+          <p id="access-hint" className="text-xs break-words text-muted-foreground">
             One role on each line, as the sign-in issuer names it. By convention agent.use:{name}.
           </p>
           {audience === undefined ? <p className="text-sm">{NO_ROLE_LINE}</p> : null}
@@ -263,7 +263,7 @@ function Editor({ name, loaded }: { name: string; loaded: { form: Form; etag: st
           ))}
         </ul>
       ) : null}
-      <p id="access-more" aria-live="polite" className="text-sm font-medium break-all">
+      <p id="access-more" aria-live="polite" className="text-sm font-medium break-words">
         {more}
       </p>
       {secret ? <p className="text-sm">{NEEDS_PICK_LINE}</p> : null}

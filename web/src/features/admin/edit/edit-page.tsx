@@ -206,7 +206,7 @@ export function EditPage({
           onChange={(value) => settle(field.key, "mine", value)}
         />
       ))}
-      <p aria-live="polite" className="text-sm font-medium break-all">
+      <p aria-live="polite" className="text-sm font-medium break-words">
         {more}
       </p>
       {undrawn.length > 0 ? (
