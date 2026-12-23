@@ -738,10 +738,17 @@ mod tests {
 
     #[test]
     fn a_stack_without_the_agent_is_a_setup_error() -> Result<()> {
-        let base = answering(|_, _| (200, r#"[{"id":"chat"}]"#.into()))?;
+        let base = answering(|_, path| {
+            let body = if path == "/token" {
+                r#"{"access_token":"t"}"#
+            } else {
+                r#"[{"id":"chat"}]"#
+            };
+            (200, body.into())
+        })?;
         let env = Env::of(&[
             ("BASE_URL", &base),
-            ("AUTH_BEARER", "t"),
+            ("OIDC_URL", &base),
             ("MOCK_GITHUB_PERSON_URL", &base),
             ("MOCK_OPENAI_URL", &base),
             ("GIT_SERVER_URL", &base),
