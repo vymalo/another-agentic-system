@@ -17,11 +17,23 @@ data:
     {"applinks":{"details":[{"appID":{{ .Values.mobileAppLinks.ios.appId | quote }},"components":[{"/":"/mobile/auth/callback","comment":"another-agentic-system mobile OAuth callback"}]}]}}
 ---
 {{- end }}
+{{- if or .Values.web.apiOrigin .Values.web.platformApiUrl }}
+{{- $config := dict }}
+{{- if .Values.web.apiOrigin }}
+{{- $config = dict "apiOrigin" .Values.web.apiOrigin "signIn" "redirect" "issuer" .Values.auth.issuer "clientId" .Values.auth.browser.clientId "scope" .Values.auth.browser.scope }}
+{{- end }}
+{{- with .Values.web.platformApiUrl }}
+{{- $_ := set $config "platformApiUrl" . }}
+{{- end }}
 {{- if .Values.web.apiOrigin }}
 # The web behind an external edge (`web.apiOrigin`): the deployment's runtime configuration (web/src/lib/runtime-config.ts, ADR 0047),
 # served at /config.json in place of the image's empty one. The page calls the API at `apiOrigin` and signs in with a redirect to the
 # issuer and back to /auth/callback on its own host. The issuer, the client and the scope are `getPublicAuth`'s answer, which the page
 # then never asks: an external edge answers no request without a credential. No secret: origins, names and a mode.
+{{- else }}
+# The deployment's runtime configuration (web/src/lib/runtime-config.ts), served at /config.json in place of the image's empty one:
+# the address of the Platform API (ADR 0045), which is the page's own host. No secret.
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -30,7 +42,7 @@ metadata:
     {{- include "agentic.labels" $root | nindent 4 }}
 data:
   config.json: |
-    {{- dict "apiOrigin" .Values.web.apiOrigin "signIn" "redirect" "issuer" .Values.auth.issuer "clientId" .Values.auth.browser.clientId "scope" .Values.auth.browser.scope | toJson | nindent 4 }}
+    {{- $config | toJson | nindent 4 }}
 ---
 {{- end }}
 # The chat surface: the web's static export served by Caddy (web/Caddyfile, ADR 0047). It holds no secret and no
@@ -55,7 +67,9 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
-        {{- if .Values.web.apiOrigin }}
+        {{- if .Values.web.platformApiUrl }}
+        checksum/config: {{ printf "%s\n%s\n%s\n%s\n%s" .Values.web.platformApiUrl .Values.web.apiOrigin .Values.auth.issuer .Values.auth.browser.clientId .Values.auth.browser.scope | sha256sum }}
+        {{- else if .Values.web.apiOrigin }}
         checksum/config: {{ printf "%s\n%s\n%s\n%s" .Values.web.apiOrigin .Values.auth.issuer .Values.auth.browser.clientId .Values.auth.browser.scope | sha256sum }}
         {{- end }}
         {{- if .Values.mobileAppLinks.enabled }}
@@ -131,7 +145,7 @@ spec:
               mountPath: /srv/mobile-app-links
               readOnly: true
             {{- end }}
-            {{- if .Values.web.apiOrigin }}
+            {{- if or .Values.web.apiOrigin .Values.web.platformApiUrl }}
             - name: config
               mountPath: /srv/config.json
               subPath: config.json
@@ -149,7 +163,7 @@ spec:
           configMap:
             name: {{ $name }}-mobile-app-links
         {{- end }}
-        {{- if .Values.web.apiOrigin }}
+        {{- if or .Values.web.apiOrigin .Values.web.platformApiUrl }}
         - name: config
           configMap:
             name: {{ $name }}-config

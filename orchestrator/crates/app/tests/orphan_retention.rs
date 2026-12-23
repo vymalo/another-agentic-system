@@ -78,6 +78,13 @@ impl ArtifactStore for Switched {
     async fn delete_prefix(&self, thread: ThreadId) -> Result<u64, ArtifactError> {
         self.inner.delete_prefix(thread).await
     }
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        self.inner.delete_prefix_older(thread, before).await
+    }
     async fn list_older(
         &self,
         before: Timestamp,

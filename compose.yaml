@@ -797,7 +797,7 @@ services:
   # http://mock-mcp-search:8080/mcp, one tool `web_search` with an icon, answering the canned results of
   # dev/mock-mcp-search/results.json, so that an agent that searches the web, and a web search attached to a chat,
   # run offline. It requires `Authorization: Bearer dev-search-token`. From the host: http://127.0.0.1:8096/mcp
-  # (dev/check-agent-mocks.sh probes it; GET /__journal lists the calls it has had, and every request that reached it, with the `Host` it named).
+  # (`cargo xtask check agent-mocks` probes it; GET /__journal lists the calls it has had, and every request that reached it, with the `Host` it named).
   # It is also the server of the MCP servers people add for themselves (ADR 0046, dev/user-tools-relay-e2e.sh), under two names:
   # `mock-mcp-search`, which dev/orchestrator.yaml's `userToolServers.egress.allow` names EXACTLY (so the private address it resolves to is allowed),
   # and `mock-mcp-search.strangers.test`, an alias of the same container that the allow list admits only by a `*.strangers.test` entry, which never

@@ -1,4 +1,4 @@
-// A SigV4 query presigner for S3, dependency-free (node:crypto), for tests/files-host-proof.sh. It signs what
+// A SigV4 query presigner for S3, dependency-free (node:crypto), for `cargo xtask chart files-host-proof`. It signs what
 // the orchestrator's S3 store signs with object_store 0.14.2 (orchestrator/crates/artifacts-s3): the query members
 // X-Amz-Algorithm, -Credential, -Date, -Expires and -SignedHeaders, UNSIGNED-PAYLOAD, the host with its port, the extra
 // query members and the signed headers it is given, and then X-Amz-Signature. It prints the URL.

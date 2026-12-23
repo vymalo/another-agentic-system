@@ -44,6 +44,6 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
 ## Runners and helpers
 
 - `verify-e2e.sh`, `verifier-e2e.sh`, `ci-e2e.sh`, `mcp-e2e.sh`, `split-e2e.sh`, plus `e2e-all.sh` (all but split and
-  kagent). Also `cargo xtask check mocks` and `check-agent-mocks.sh`.
-- `export-thread.sh` saves a thread as one JSON file to send a developer: the script form of the web's Export JSON.
-- CI runs them in `coder-e2e.yml`, and `check mocks` in `compose.yml`. `dev/README.md` documents the scenarios.
+  kagent). Also `cargo xtask check mocks` and `check agent-mocks`.
+- `cargo xtask dev export-thread` saves a thread as one JSON file to send a developer: the command form of the web's Export JSON.
+- CI runs them in `coder-e2e.yml`, and `check mocks` and `check agent-mocks` in `compose.yml`. `dev/README.md` documents the scenarios.
