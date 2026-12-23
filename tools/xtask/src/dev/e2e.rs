@@ -4,19 +4,24 @@
 //!
 //! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
 
+mod account;
 mod agent_schedules;
 mod ci;
 mod commands;
 mod description;
+mod docker;
 mod gate;
 mod greeting;
 mod locale;
 mod locale_real;
 mod pick;
 mod pick_real;
+mod prompt_envelope;
+mod prompts;
 mod reasoning;
 mod rpc;
 mod schedules;
+mod search;
 mod steer;
 mod sub;
 mod suggestions;
@@ -80,6 +85,14 @@ pub enum Scenario {
     Schedules,
     /// A schedule the agent keeps (schedules/v1)
     AgentSchedules,
+    /// A person's prompt library, its sharing and its MCP side
+    Prompts,
+    /// Searching a person's own threads
+    Search,
+    /// The person's signed prompt on its way to the agent (needs python3)
+    PromptEnvelope,
+    /// Deleting an account erases the person (needs docker compose)
+    Account,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -97,6 +110,16 @@ impl Env {
             None => std::env::vars().collect(),
         };
         table.insert(name.to_string(), value.to_string());
+        Self(Some(table))
+    }
+
+    /// The same variables, with none of `names` set (`unset`).
+    fn without(&self, names: &[&str]) -> Self {
+        let mut table = match &self.0 {
+            Some(table) => table.clone(),
+            None => std::env::vars().collect(),
+        };
+        table.retain(|name, _| !names.contains(&name.as_str()));
         Self(Some(table))
     }
 
@@ -481,6 +504,10 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Sub => sub::run(env, &mut Sheet::new()),
         Scenario::Schedules => schedules::run(env, &mut Sheet::new()),
         Scenario::AgentSchedules => agent_schedules::run(env, &mut Sheet::new()),
+        Scenario::Prompts => prompts::run(env, &mut Sheet::new()),
+        Scenario::Search => search::run(env, &mut Sheet::new()),
+        Scenario::PromptEnvelope => prompt_envelope::run(env, &root(), &mut Sheet::new()),
+        Scenario::Account => account::run(env, &mut Sheet::new()),
     }
 }
 

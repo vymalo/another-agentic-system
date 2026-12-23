@@ -135,7 +135,10 @@ impl Rpc {
             .arg(format!("{}/rpc/procedure.{procedure}", self.base))
             .args(["-H", "content-type: application/json"])
             .args(["-H", "accept: application/json"])
-            .args(["--data-binary", "@-", "-H", &self.auth])
+            .args(["--data-binary", "@-"])
+            // An empty line is a call with no sign-in.
+            .args((!self.auth.is_empty()).then_some("-H"))
+            .args((!self.auth.is_empty()).then_some(&self.auth))
             .stdin(Stdio::from(std::fs::File::open(&request)?))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -303,6 +306,12 @@ impl Rpc {
     /// `export_json THREAD`: the export of a thread. A success is the document; a failure is what
     /// the script would have read on stdout (the first item of the answer) with `error` saying why.
     pub fn export(&self, thread: &str) -> Result<Reply> {
+        Ok(self.export_coded(thread)?.1)
+    }
+
+    /// [`Rpc::export`], with the status `rpc_file` printed: 200, or the one the old route would
+    /// have answered for the refusal (`broken` for a file that is not whole).
+    pub fn export_coded(&self, thread: &str) -> Result<(String, Reply)> {
         let (status, body, _) = self.post(
             "exportThread",
             &[Arg::Text("threadId", thread)],
@@ -326,11 +335,12 @@ impl Rpc {
             if let Some(bytes) = bytes_of(&body)? {
                 let size = jq(&["-r", ".size // empty"], &first)?.1;
                 if size.is_empty() || size == bytes.len().to_string() {
-                    return Ok(Reply {
+                    let reply = Reply {
                         status: "200".into(),
                         body: String::from_utf8_lossy(&bytes).into_owned(),
                         error: String::new(),
-                    });
+                    };
+                    return Ok(("200".into(), reply));
                 }
             }
             code = "broken".into();
@@ -349,14 +359,15 @@ impl Rpc {
             )?
             .1;
         }
-        Ok(Reply {
+        let reply = Reply {
             status,
             error: format!(
                 "rpc: exportThread gave no file: {code} {}",
                 head(&first, 300)
             ),
             body: first,
-        })
+        };
+        Ok((code, reply))
     }
 }
 

@@ -156,7 +156,7 @@
 #                     is left out and brought back where it was, a fork is nested under
 #                     its parent and ejected on request; none of it is in the log, and
 #                     another person's request is a 404
-#   search            a person searches their own threads (ADR 0068): `POST              search-e2e.sh
+#   search            a person searches their own threads (ADR 0068): `POST              xtask: e2e search
 #                     searchThreads` finds a thread by a word of its title, its
 #                     description or a message, by a prefix, with accents folded and the
 #                     agent's final answer included; every term in one document; a
@@ -185,7 +185,7 @@
 #                     the agent ran comes back as a task and lands in the thread
 #                     (origin `schedule`, the agent's answer) with no new message to
 #                     the agent; delete removes it
-#   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      prompts-e2e.sh
+#   prompts           a person's prompt library (ADR 0070): `createPrompt` saves a      xtask: e2e prompts
 #                     prompt with variables that are questions of the UI catalog (a
 #                     select and a scale), lists summaries without bodies, renders the
 #                     text on the server from the answers (the option's label, nothing
@@ -200,7 +200,7 @@
 #                     a person without the permission is 403 for sharing and can still
 #                     unshare; the limit of 100; a delete with a stale revision is 409;
 #                     no word of a prompt is in the orchestrator's log
-#   prompt-envelope   the person's signed prompt (ADR 0123): a token whose azp is      prompt-envelope-e2e.sh
+#   prompt-envelope   the person's signed prompt (ADR 0123): a token whose azp is      xtask: e2e prompt-envelope
 #                     dev-signing, the one client auth.signingClients names, signs a run
 #                     with a COSE envelope in Prompt-User-Signature; mock-coder (whose
 #                     card lists prompt-statement/v1) is sent {user, binding}: the
@@ -217,7 +217,7 @@
 #                     once) and keeps a fork whole, with its own copy of the files; a
 #                     second delete is 404; a model's late reply for a deleted thread
 #                     is dropped and counted (needs docker: it reads the artifact volume)
-#   account           deleting an account erases the person (ADR 0098, issue 294): a    account-e2e.sh
+#   account           deleting an account erases the person (ADR 0098, issue 294): a    xtask: e2e account
 #                     person without account.delete is 403, another person's account is
 #                     404, a wrong confirmation is 400 and a thread that works is 409
 #                     account_busy, each touching nothing; the erase removes the threads
@@ -646,13 +646,13 @@ for s in "$@"; do
     suggestions) run suggestions xtask_e2e suggestions ;;
     fork) run fork sh "$here/fork-e2e.sh" ;;
     rail) run rail sh "$here/rail-e2e.sh" ;;
-    search) run search sh "$here/search-e2e.sh" ;;
-    prompts) run prompts sh "$here/prompts-e2e.sh" ;;
+    search) run search xtask_e2e search ;;
+    prompts) run prompts xtask_e2e prompts ;;
     schedules) run schedules xtask_e2e schedules ;;
     agent-schedules) run agent-schedules xtask_e2e agent-schedules ;;
-    prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
+    prompt-envelope) run prompt-envelope xtask_e2e prompt-envelope ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
-    account) run account sh "$here/account-e2e.sh" ;;
+    account) run account xtask_e2e account ;;
     share) run share sh "$here/share-e2e.sh" ;;
     sub) run sub xtask_e2e sub ;;
     registry) run registry sh "$here/registry-e2e.sh" ;;

@@ -212,7 +212,7 @@ push:
     testOnly: true
     testOnlyEgressAllow: [mock-push]
 
-# Deleting an account (ADR 0098, docs/api/config/account/account.md, dev/account-e2e.sh): a person who holds `account.delete` (the role `eraser` below; no other
+# Deleting an account (ADR 0098, docs/api/config/account/account.md, cargo xtask dev e2e account): a person who holds `account.delete` (the role `eraser` below; no other
 # role does) erases everything of theirs with `deleteAccount`. The counts of their usage stay, under a pseudonym made with the key `ACCOUNT_PSEUDONYM_KEY`
 # (a dummy of compose.yaml), for `keepDays`. Every role checks the section, so every role gets the variable. Take the section out and the procedure is
 # a 404; the role below still parses.
@@ -252,9 +252,9 @@ webhooks:
 #   tool-maker a user who also holds `tools.user.add` (ADR 0046): adds, edits and re-keys MCP servers of their own. No other role does: a
 #              deployment gives the permission to the roles it chooses, and `admin` does not imply it (dev/user-tools-e2e.sh)
 #   eraser     a user who also holds `tools.user.add` (a person with a server to erase) and `account.delete` (ADR 0098): erases their own account. No
-#              other role does (dev/account-e2e.sh)
+#              other role does (cargo xtask dev e2e account)
 #   prompt-sharer a user who also holds `prompts.share` (ADR 0070): shares a prompt of their own with roles. No other role does: `admin` does not
-#              imply it (dev/prompts-e2e.sh)
+#              imply it (cargo xtask dev e2e prompts)
 # Each lists `thread.share` (ADR 0040) and `thread.delete` (ADR 0043): a role that lists its permissions does not get them by itself, and
 # without `thread.delete` a person cannot delete a thread (403), which is how a deployment holds threads for a legal reason.
 # The roles are the `roles` claim of the token. A valid token with none of them (`guest@example.com`) gets `defaultRole`.
