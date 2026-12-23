@@ -84,8 +84,21 @@ const PLATFORM_PERMISSIONS: [&str; 10] = [
     "platform:policies.write",
     "platform:routes.write",
 ];
-/// Each composite role and how many of [`PLATFORM_PERMISSIONS`], from the first, it holds.
-const COMPOSITES: [(&str, usize); 3] = [("platform-viewer", 1), ("agent-editor", 5), ("admin", 10)];
+/// Each composite role and the permissions it holds, by name. `agent-editor` has no
+/// `platform:secrets.pick`: naming a secret key stays with an administrator.
+const COMPOSITES: [(&str, &[&str]); 3] = [
+    ("platform-viewer", &["platform:agents.read"]),
+    (
+        "agent-editor",
+        &[
+            "platform:agents.read",
+            "platform:agents.write",
+            "platform:models.write",
+            "platform:toolproviders.write",
+        ],
+    ),
+    ("admin", &PLATFORM_PERMISSIONS),
+];
 /// A person of the check: the username, the groups joined, the client roles given directly, and
 /// the roles their access token must carry besides the permissions of those composites.
 const PEOPLE: [(&str, &[&str], &[&str]); 4] = [
@@ -350,7 +363,7 @@ impl Check {
 /// The permissions the composite `role` holds, sorted.
 fn permissions_of(role: &str) -> Vec<&'static str> {
     let held = COMPOSITES.iter().find(|(name, _)| *name == role);
-    let mut all: Vec<&str> = PLATFORM_PERMISSIONS[..held.map_or(0, |(_, n)| *n)].to_vec();
+    let mut all: Vec<&str> = held.map_or_else(Vec::new, |(_, held)| held.to_vec());
     all.sort_unstable();
     all
 }

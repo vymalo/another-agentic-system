@@ -5,10 +5,10 @@ Part of the [Keycloak README](../README.md). The Platform API checks single perm
 | Role | Holds |
 |---|---|
 | `platform-viewer` | `agents.read`: read the dashboard |
-| `agent-editor` | the above, `agents.write`, `models.write`, `toolproviders.write`, `secrets.pick` |
+| `agent-editor` | the above, `agents.write`, `models.write`, `toolproviders.write` |
 | `admin` | every `platform:` permission, so `agentic-admins` too, on a fresh import |
 
-`secrets.pick` lists the offered secret keys by name, never a value. Naming one in a write sends that key to what the object configures, such as a model's address.
+`secrets.pick` lists the offered secret keys by name, never a value. Naming one in a write sends that key to what the object configures, such as a model's address. So only `admin` holds it. An editor cannot save an agent, model or tool server whose form names a secret key: the Platform API answers 403 with `platform:secrets.pick`. An administrator can.
 
 ## A realm that already has `admin`
 
