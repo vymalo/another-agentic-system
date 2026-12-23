@@ -13,7 +13,7 @@
  * [`isInterfaceTag`] and [`localeProps`] are pure, so the send and the tests say the same thing;
  * [`interfaceTag`] is the one read of the page, at send time and never at module load. The module
  * imports nothing on purpose: `web/scripts/run-forwarded-props.mjs` loads it in plain Node for the
- * stack scenario, so a dependency here (React, `next/*`) would break `dev/locale-real-e2e.sh`.
+ * stack scenario, so a dependency here (React, `next/*`) would break `cargo xtask dev e2e locale-real`.
  */
 
 /** `forwardedProps["vymalo.locale"]` of a run that carries a message: the page's BCP 47 tag. */

@@ -12,6 +12,7 @@ import type { SharedObject } from "@/lib/platform/types";
 import { DeleteButton } from "../edit/delete-button";
 import { EditPage, type Version } from "../edit/edit-page";
 import { namesSecret } from "../edit/form";
+import { sharedTarget } from "../edit/shared-target";
 import type { SharedKind } from "../lib/kinds";
 import { Conditions } from "./conditions";
 import { PlatformProblem } from "./platform-problem";
@@ -158,7 +159,7 @@ export function SharedDetail({
       {query.isError && !open ? (
         <PlatformProblem error={query.error} retry={() => void query.refetch()} what={kind.one} />
       ) : null}
-      {open ? <EditPage kind={kind} name={name} version={held} /> : null}
+      {open ? <EditPage target={sharedTarget(kind, name)} version={held} /> : null}
       {result && !query.isError && !open && !waiting ? (
         <>
           {writable ? (

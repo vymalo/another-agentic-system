@@ -1,4 +1,4 @@
-//! `[mock:slow]` (dev/steer-e2e.sh), `[mock:think]` (dev/reasoning-e2e.sh, ADR 0044) and the
+//! `[mock:slow]` (dev/steer-e2e.sh), `[mock:think]` (cargo xtask dev e2e reasoning, ADR 0044) and the
 //! orchestrator's own model calls: the title, the description and the suggestions of a thread
 //! (ADR 0005, ADR 0035, ADR 0123).
 //!

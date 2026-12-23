@@ -15,11 +15,11 @@
 #      the instructions, `card.name: Cody`);
 #   2. restarts the coder on the copy: `CODER_AGENT_DIR=<copy> docker compose --profile app up -d --no-build
 #      --wait coder`. The same image, no build, only a new container;
-#   3. checks the coder's own card (public, on CODER_PORT) names Cody, then runs dev/greeting-e2e.sh against the
+#   3. checks the coder's own card (public, on CODER_PORT) names Cody, then runs cargo xtask dev e2e greeting against the
 #      copy: a new thread says "hi" and the answer is "I'm Cody", and the system prompt the model got says
 #      "Your name is Cody.";
 #   4. puts the coder back on the folder it was on (also when a check failed, or on Ctrl-C: a trap) and runs
-#      dev/greeting-e2e.sh against that folder again: "I'm Adam" (the vendored folder's name).
+#      cargo xtask dev e2e greeting against that folder again: "I'm Adam" (the vendored folder's name).
 # A greeting right after a restart can meet a connection the orchestrator still holds to the old container; each
 # greeting is tried up to three times, five seconds apart, and fails only when all three fail.
 #
@@ -32,9 +32,9 @@
 #                              as the folder to copy, and put back at the end
 #   CODER_PORT       8090      where the coder's card is served on this machine
 #   NEW_NAME         Cody      the name of the copy
-#   the variables of dev/greeting-e2e.sh (BASE_URL, EDGE_PORT, AUTH_EMAIL, MOCK_OPENAI_PORT, ...), passed through
+#   the variables of cargo xtask dev e2e greeting (BASE_URL, EDGE_PORT, AUTH_EMAIL, MOCK_OPENAI_PORT, ...), passed through
 #
-# Needs curl, jq, docker compose. Verified by CI only, in .github/workflows/coder-e2e.yml. It is for the offline
+# Needs curl, jq, docker compose, cargo. Verified by CI only, in .github/workflows/coder-e2e.yml. It is for the offline
 # stack (compose.yaml): restarting the coder of `-f compose.live.yaml` with this command would drop the override.
 set -eu
 
@@ -90,11 +90,12 @@ restore() {
 trap restore EXIT
 trap 'exit 130' INT TERM
 
-# greet FOLDER: dev/greeting-e2e.sh against the folder the coder runs on, up to three tries.
+# greet FOLDER: cargo xtask dev e2e greeting against the folder the coder runs on, up to three tries.
 greet() {
   try=1
   while :; do
-    if AGENT_DIR=$1 sh "$root/dev/greeting-e2e.sh" >"$tmp/greeting.out" 2>&1; then
+    # cargo finds its alias from the repository root, so the folder is made absolute first.
+    if (folder=$(cd "$1" && pwd) && cd "$root" && AGENT_DIR=$folder cargo xtask dev e2e greeting) >"$tmp/greeting.out" 2>&1; then
       sed 's/^/     /' "$tmp/greeting.out"
       return 0
     fi
@@ -147,7 +148,7 @@ fi
 # --- 3. the new name ------------------------------------------------------------------------------------
 after=$(card_name)
 if [ "$after" = "$new_name" ]; then ok "the coder's card now says: $after"; else bad "the coder's card says '${after:-nothing}', want $new_name"; fi
-if greet "$copy"; then ok "a new thread: \"hi\" gets \"I'm $new_name\" (dev/greeting-e2e.sh)"; else bad "the greeting after the restart on the copy failed (output above)"; fi
+if greet "$copy"; then ok "a new thread: \"hi\" gets \"I'm $new_name\" (cargo xtask dev e2e greeting)"; else bad "the greeting after the restart on the copy failed (output above)"; fi
 
 # --- 4. put it back --------------------------------------------------------------------------------------
 restart_needed=0

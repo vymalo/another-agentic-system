@@ -7,9 +7,10 @@
 #   dev/e2e-all.sh verify mcp                             # only these
 #   VERBOSE=1 dev/e2e-all.sh                              # stream every script's own output
 #
-# The scenarios, each one script of this directory (the header of a script says exactly what it asserts):
+# The scenarios, each one script of this directory, or `cargo xtask dev e2e <scenario>` where the last column says `xtask:`
+# (the header of a script, or of tools/xtask/src/dev/e2e/<scenario>.rs, says exactly what it asserts):
 #
-#   greeting          "hi" gets a greeting that says the coder's name, not a task    greeting-e2e.sh
+#   greeting          "hi" gets a greeting that says the coder's name, not a task    xtask: e2e greeting
 #   agents            three agents (coder, chat, researcher); each answers in its     agents-e2e.sh
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once and waits for its report, and
@@ -35,7 +36,7 @@
 #                     request ends with it, in one job with no second one after the
 #                     turn; Stop & send ends the task `canceled` within 5 s, job 2
 #                     starts and continues it, and the abandoned job is never judged
-#   reasoning         a model that thinks before it answers (the chat on a model that  reasoning-e2e.sh
+#   reasoning         a model that thinks before it answers (the chat on a model that  xtask: e2e reasoning
 #                     writes `reasoning_content`, `[mock:think]`): the AG-UI stream has
 #                     one reasoning span, in the order the protocol requires and before
 #                     the reply, the log one `agent_reasoning` with the whole text and
@@ -78,7 +79,7 @@
 #                     month and ?owner= is 400; a bad month is 400, no token 401; one
 #                     thread is deleted and the answer is the same; none of the threads'
 #                     words in it
-#   tier              the access tier (ADR 0061): mock-tiered (a WireMock agent that   tier-e2e.sh
+#   tier              the access tier (ADR 0061): mock-tiered (a WireMock agent that   xtask: e2e tier
 #                     lists access-tier/v1) has its tiers in the capabilities; a message
 #                     that names one is logged with it, sent under the extension's URI
 #                     with the extension activated, and the tier the agent echoes is
@@ -86,7 +87,7 @@
 #                     names none activates nothing; a word that is not a tier is 400 and
 #                     a tier for mock-coder, whose card does not list it, is 422, with no
 #                     thread written
-#   tier-real         the access tier on the REAL coder (ADR 0061): coder-share (adam-coder, no     tier-real-e2e.sh
+#   tier-real         the access tier on the REAL coder (ADR 0061): coder-share (adam-coder, no     xtask: e2e tier-real
 #                     gate) lists plan, edits and auto in its capabilities (MAX_ACCESS_TIER is
 #                     unset: the cap is auto); the same two scripted calls (start_scratch,
 #                     write_file) are refused at plan, with the coder's own result in the model's
@@ -97,7 +98,7 @@
 #                     both extensions activated and each member in its metadata; each message names its own and one that names none carries
 #                     no member; an alias or level the card does not offer, and a model for mock-coder, are typed 422s carrying `offered`
 #                     before anything is written
-#   pick-real         the model pick and the reasoning level on a REAL adam agent          pick-real-e2e.sh
+#   pick-real         the model pick and the reasoning level on a REAL adam agent          xtask: e2e pick-real
 #                     (ADR 0086): the chat's card lists model-pick/v1 with the two aliases
 #                     of dev/model-profiles.json (MODEL_ALIASES_FILE) and reasoning/v1
 #                     with the levels and the default that same file declares; GET
@@ -108,7 +109,7 @@
 #                     reaches the model with `reasoning_effort: high`, the thread's default
 #                     level reaches it too, and a level the card does not offer is a 422
 #                     `reasoning_not_offered` with nothing written
-#   locale-real       the interface language on a REAL adam agent (ADR 0069): the chat's   locale-real-e2e.sh
+#   locale-real       the interface language on a REAL adam agent (ADR 0069): the chat's   xtask: e2e locale-real
 #                     card lists locale/v1 with the deployment's tag (DEFAULT_LOCALE of
 #                     compose.yaml), a message naming de-DE reaches the model as one more turn
 #                     after the history and never in `system`, a thread that names none gets no
@@ -116,11 +117,11 @@
 #                     the run body is the web's own (web/scripts/run-forwarded-props.mjs), which puts an
 #                     interface tag under vymalo.locale and refuses one it would not send, and
 #                     getConfig carries ui.languages, the list the web's picker offers (ANR-957)
-#   commands          commands/v1 on the REAL coder (ADR 0079): the capabilities            commands-e2e.sh
+#   commands          commands/v1 on the REAL coder (ADR 0079): the capabilities            xtask: e2e commands
 #                     of adam list the folder's three commands, chat lists none, the
 #                     coder's first model request holds `/explain acme/app` expanded,
 #                     and `//explain acme/app` reaches it as the literal text
-#   locale            the interface locale (ADR 0085): mock-locale (a WireMock agent    locale-e2e.sh
+#   locale            the interface locale (ADR 0085): mock-locale (a WireMock agent    xtask: e2e locale
 #                     that lists locale/v1) is sent the tag a message names, with the
 #                     extension activated and the tag in its metadata, and answers in it;
 #                     a message that names none activates nothing and carries no member;
@@ -137,10 +138,10 @@
 #                     tokens in them) once; the AG-UI stream has the subagent `planner`
 #                     and the vymalo.session card; the agent was asked with the
 #                     extension activated on every call, and for nothing for the child
-#   title             a thread is titled by the orchestrator's model after the        title-e2e.sh
+#   title             a thread is titled by the orchestrator's model after the        xtask: e2e title
 #                     agent's first reply; none or a failing model keeps the first
 #                     words; a person's rename is final
-#   description       a finished job gets the thread a description from its own       description-e2e.sh
+#   description       a finished job gets the thread a description from its own       xtask: e2e description
 #                     model at its own endpoint (guidance from the configuration, the
 #                     core's form, data clause and language line around it); NONE or a
 #                     failing model leaves none; a person's description (or clearing it)
@@ -314,11 +315,11 @@
 #                     serves the bytes (right type, nosniff, sandbox CSP, the SVG
 #                     sanitized, a download the original) to the owner and 404s
 #                     another user, another thread and a wrong hash
-#   verify            red once -> rework -> green; red always -> failed; the gate    verify-e2e.sh
+#   verify            red once -> rework -> green; red always -> failed; the gate    xtask: e2e verify
 #                     cannot be weakened by a run
-#   verifier          the verifier finds fault -> rework -> the verifier passes      verifier-e2e.sh
+#   verifier          the verifier finds fault -> rework -> the verifier passes      xtask: e2e verifier
 #   mcp               an MCP client starts a job and follows it, with progress       mcp-e2e.sh
-#   ci                a signed CI report sends the agent back, then ends the job     ci-e2e.sh
+#   ci                a signed CI report sends the agent back, then ends the job     xtask: e2e ci
 #   folder            the coder restarted on a copy of its agent folder with another  agent-folder-e2e.sh
 #                     name says that name, then on its own folder says its own again
 #
@@ -346,7 +347,7 @@
 # run `folder` on the default stack.)
 #
 # Exit status: 0 when no scenario failed (a skip is not a failure), 1 when one did, 2 on a usage error or
-# when the stack is not there. Needs curl, jq, git and openssl (and docker compose, to print logs, for `delete`, which reads the
+# when the stack is not there. Needs curl, jq, git and openssl, cargo for the `xtask:` scenarios (and docker compose, to print logs, for `delete`, which reads the
 # artifact volume and the metrics through it, and for `share`, which restarts the orchestrator).
 set -eu
 
@@ -613,32 +614,36 @@ run() {
   esac
 }
 
+# xtask_e2e NAME: a scenario that is a job of the xtask. cargo finds its alias from the repository root.
+# shellcheck disable=SC2317 # called through run
+xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
+
 for s in "$@"; do
   case $s in
-    greeting) run greeting sh "$here/greeting-e2e.sh" ;;
+    greeting) run greeting xtask_e2e greeting ;;
     agents) run agents sh "$here/agents-e2e.sh" ;;
     questions) run questions sh "$here/questions-e2e.sh" ;;
     cards) run cards sh "$here/cards-e2e.sh" ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
     steer) run steer sh "$here/steer-e2e.sh" ;;
-    reasoning) run reasoning sh "$here/reasoning-e2e.sh" ;;
+    reasoning) run reasoning xtask_e2e reasoning ;;
     mentions) run mentions sh "$here/mentions-e2e.sh" ;;
     browser) run browser sh "$here/browser-e2e.sh" ;;
     usage) run usage sh "$here/usage-e2e.sh" ;;
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
-    tier) run tier sh "$here/tier-e2e.sh" ;;
-    tier-real) run tier-real sh "$here/tier-real-e2e.sh" ;;
-    pick) run pick sh "$here/pick-e2e.sh" ;;
-    pick-real) run pick-real sh "$here/pick-real-e2e.sh" ;;
-    commands) run commands sh "$here/commands-e2e.sh" ;;
-    locale) run locale sh "$here/locale-e2e.sh" ;;
-    locale-real) run locale-real sh "$here/locale-real-e2e.sh" ;;
+    tier) run tier xtask_e2e tier ;;
+    tier-real) run tier-real xtask_e2e tier-real ;;
+    pick) run pick xtask_e2e pick ;;
+    pick-real) run pick-real xtask_e2e pick-real ;;
+    commands) run commands xtask_e2e commands ;;
+    locale) run locale xtask_e2e locale ;;
+    locale-real) run locale-real xtask_e2e locale-real ;;
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
     team) run team sh "$here/team-e2e.sh" ;;
     team-lead) run team-lead sh "$here/team-lead-e2e.sh" ;;
-    title) run title sh "$here/title-e2e.sh" ;;
-    description) run description sh "$here/description-e2e.sh" ;;
-    suggestions) run suggestions sh "$here/suggestions-e2e.sh" ;;
+    title) run title xtask_e2e title ;;
+    description) run description xtask_e2e description ;;
+    suggestions) run suggestions xtask_e2e suggestions ;;
     fork) run fork sh "$here/fork-e2e.sh" ;;
     rail) run rail sh "$here/rail-e2e.sh" ;;
     search) run search sh "$here/search-e2e.sh" ;;
@@ -659,10 +664,10 @@ for s in "$@"; do
     coder) run coder sh "$here/coder-e2e.sh" ;;
     workspace) run workspace sh "$here/workspace-e2e.sh" ;;
     artifact) run artifact sh "$here/artifact-e2e.sh" ;;
-    verify) run verify sh "$here/verify-e2e.sh" ;;
-    verifier) run verifier sh "$here/verifier-e2e.sh" ;;
+    verify) run verify xtask_e2e verify ;;
+    verifier) run verifier xtask_e2e verifier ;;
     mcp) run mcp sh "$here/mcp-e2e.sh" ;;
-    ci) run ci sh "$here/ci-e2e.sh" ;;
+    ci) run ci xtask_e2e ci ;;
     folder) run folder sh "$here/agent-folder-e2e.sh" ;;
   esac
 done

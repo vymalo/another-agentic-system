@@ -10,4 +10,4 @@ Part of [access tier (v1)](../access-tier-v1.md).
 
 - Which A2A error an agent answers for an unhonoured tier.
 - Whether kagent rejects an unknown metadata key. Nothing is sent to a card without the URI.
-- The scenario against the real coder, `dev/tier-real-e2e.sh`. Its first run is CI's `Coder E2E`.
+- The scenario against the real coder, `cargo xtask dev e2e tier-real`. Its first run is CI's `Coder E2E`.

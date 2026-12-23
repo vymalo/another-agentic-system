@@ -4,17 +4,21 @@ import { useCan, useList, useOne } from "@refinedev/core";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { InlineStatus, LoadingStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
 import type { AgentDetail as Agent, AgentEvent, RevisionSummary } from "@/lib/platform/types";
-import { audienceOf, KINDS, moment, reasonOf } from "../lib/agents";
+import type { Version } from "../edit/edit-page";
+import { flatten, isFormKind } from "../lib/agent-form";
+import { KINDS, moment, reasonOf } from "../lib/agents";
 import { AgentActions } from "./agent-actions";
+import { AgentEdit, editableForm, newAgent } from "./agent-edit";
 import { Conditions, card } from "./conditions";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
+import { useAccess } from "./use-access";
 
 export const NO_EVENTS_LINE = "The cluster holds no events about this agent.";
 export const NO_REVISIONS_LINE = "No revisions. Only an agent with release channels has them.";
@@ -40,18 +44,20 @@ function Reading({ query, children }: Read<ReactNode>) {
 const quiet = "text-sm text-muted-foreground";
 
 function Status({ agent }: { agent: Agent }) {
+  const access = useAccess([agent]);
   const endpoints = Object.entries(agent.status?.endpoints ?? {}).filter(
     (entry): entry is [string, string] => typeof entry[1] === "string",
   );
   const rows: [string, string][] = [
     ["Name", agent.name],
     ["Kind", agent.kind ? KINDS[agent.kind] : "Unknown"],
-    ["Audience", audienceOf(agent.audience)],
+    ["Audience", access.of(agent).words],
     ["Managed by", agent.managedBy === "gitops" ? "GitOps" : "Dashboard"],
     ...(agent.tags.length > 0 ? [["Tags", agent.tags.join(", ")] as [string, string]] : []),
     ...(agent.configDigest ? [["Configuration", agent.configDigest] as [string, string]] : []),
     ...endpoints,
   ];
+  if (access.pending) return <LoadingStatus>Loading</LoadingStatus>;
   return (
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -197,6 +203,7 @@ function Found({
   reload: () => Promise<void>;
 }) {
   const reason = reasonOf(agent);
+  const writes = useCan({ resource: "agents", action: "edit" });
   const reasons = "yamlOnly" in agent.representation ? agent.representation.yamlOnly : [];
   const pending = pendingOf(agent);
   return (
@@ -215,6 +222,13 @@ function Found({
             Read again
           </Button>
         </div>
+      ) : null}
+      {writes.data?.can && editableForm(agent) ? (
+        <Button asChild variant="outline" size="sm" className="self-start">
+          <Link href={`/admin/agent?name=${encodeURIComponent(agent.name)}&edit`} prefetch={false}>
+            Edit
+          </Link>
+        </Button>
       ) : null}
       <AgentActions agent={agent} reload={reload} />
       {reasons.length > 0 ? (
@@ -265,14 +279,30 @@ function One({ name }: { name: string }) {
   };
   // a read again that fails leaves the page, and what was said about a write, unless the agent is gone
   const gone = (query.error as PlatformError | null)?.slug === "not-found";
+  const editing = useSearchParams().has("edit");
+  const writes = useCan({ resource: "agents", action: "edit" });
+  // what was on screen when the edit began: a read behind it changes nothing typed
+  const [held, setHeld] = useState<Version | null>(null);
+  const form = result ? editableForm(result) : undefined;
+  if (editing && !held && result && form && writes.data?.can && !query.isFetching) {
+    setHeld({ form: flatten(form), etag: result.etag, seen: result });
+  }
+  if (!editing && held) setHeld(null);
+  if (editing && held) return <AgentEdit name={name} version={held} />;
   if (result && !gone) return <Found agent={result} reload={reload} />;
   return <Reading query={query}>{() => null}</Reading>;
 }
 
 /** `/admin/agent?name=…`: one agent, for a person `GET /v1/me` says may read agents. */
 export function AgentDetail() {
-  const name = useSearchParams().get("name") ?? "";
+  const params = useSearchParams();
+  const name = params.get("name") ?? "";
+  const creating = !params.has("name") && params.has("new");
+  // `?new` alone is a coder
+  const asked = params.get("new");
+  const kind = isFormKind(asked) ? asked : "coder";
   const access = useCan({ resource: "agents", action: "show" });
+  const create = useCan({ resource: "agents", action: "create" });
   return (
     <div className="flex flex-col gap-4">
       <Link href="/admin" className="inline-flex items-center gap-1 self-start text-sm">
@@ -284,7 +314,13 @@ export function AgentDetail() {
         <PlatformProblem error={access.error} retry={() => void access.refetch()} />
       ) : null}
       {access.data && !access.data.can ? <NoAccess permission={PERMISSION_AGENTS_READ} /> : null}
-      {access.data?.can ? <One key={name} name={name} /> : null}
+      {access.data?.can && !creating ? <One key={name} name={name} /> : null}
+      {access.data?.can && creating && create.data?.can ? (
+        <AgentEdit key={kind} version={{ form: flatten(newAgent(kind)), etag: null }} />
+      ) : null}
+      {access.data?.can && creating && create.data && !create.data.can ? (
+        <NoAccess permission="platform:agents.write" />
+      ) : null}
     </div>
   );
 }

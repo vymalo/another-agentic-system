@@ -8,6 +8,8 @@ import { SHARED_KINDS } from "../lib/kinds";
 const SECTIONS = [
   { slug: "agents", label: "Agents", href: "/admin" },
   ...SHARED_KINDS.map(({ slug, label }) => ({ slug, label, href: `/admin/${slug}` })),
+  { slug: "access", label: "Access", href: "/admin/access" },
+  { slug: "deployment", label: "Deployment", href: "/admin/deployment" },
 ];
 
 /** The sections of the admin area, for a person who may read them. The links wrap: a phone never scrolls sideways. */

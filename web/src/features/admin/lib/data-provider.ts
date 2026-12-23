@@ -11,11 +11,13 @@ import type {
   AgentEvents,
   AgentList,
   AgentSummary,
+  Info,
   RevisionList,
   SecretKeys,
   SharedObject,
 } from "@/lib/platform/types";
 import { runtimeConfig } from "@/lib/runtime-config";
+import { type SeenAgent, writeAgent } from "./agent-write";
 import { sharedKind } from "./kinds";
 
 /*
@@ -55,6 +57,15 @@ const isSharedList =
     return Array.isArray(rows) && rows.every(isShared);
   };
 
+const isInfo = (v: unknown): v is Info =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as Info).version === "string" &&
+  Array.isArray((v as Info).runPodSizeClasses) &&
+  Array.isArray((v as Info).reasoningEfforts) &&
+  typeof (v as Info).defaults === "object" &&
+  (v as Info).defaults !== null;
+
 const isSecretKeys = (v: unknown): v is SecretKeys =>
   typeof v === "object" && v !== null && Array.isArray((v as SecretKeys).keys);
 
@@ -69,6 +80,20 @@ function objectPath(collection: string, name: unknown): `/v1/${string}` {
   return `/v1/${collection}/${name}`;
 }
 const agentPath = (name: unknown) => objectPath("agents", name);
+
+/** A save or a delete of one agent, on the version `meta` names; `meta.seen` is the agent the person saw then. */
+const agentWrite = <T>(
+  id: BaseKey,
+  etag: string,
+  meta: MetaQuery,
+  write: (tag: string) => Promise<T>,
+) =>
+  writeAgent(
+    write,
+    () => platformGet(agentPath(id), isAgent),
+    etag,
+    meta.seen as SeenAgent | undefined,
+  );
 
 const unsupported = async (): Promise<never> => {
   throw new PlatformError("failed", 0, "the admin area cannot do this yet");
@@ -123,6 +148,10 @@ export const platformDataProvider: DataProvider = {
       // the ETag is what a later save or delete names
       return { data: { ...data, id, etag } as unknown as TData };
     }
+    if (resource === "info") {
+      const { data } = await platformGet("/v1/info", isInfo);
+      return { data: { ...data, id } as unknown as TData };
+    }
     if (resource === "agent-yaml") {
       const { data } = await platformGetYaml(`${agentPath(id)}/yaml`);
       return { data: { id, yaml: data } as unknown as TData };
@@ -142,12 +171,13 @@ export const platformDataProvider: DataProvider = {
     variables: TVariables;
   }) => {
     const { name } = variables as { name?: unknown };
-    if (!sharedKind(resource)) return unsupported();
+    const is = resource === "agents" ? isAgent : sharedKind(resource) ? isShared : undefined;
+    if (!is) return unsupported();
     const { data, etag } = await platformPut(
       objectPath(resource, name),
       variables,
       { create: true },
-      isShared,
+      is as (v: unknown) => v is AgentDetail | SharedObject,
     );
     return { data: { ...data, id: data.name, etag } as unknown as TData };
   },
@@ -165,11 +195,8 @@ export const platformDataProvider: DataProvider = {
   }) => {
     if (typeof meta?.etag !== "string") return unsupported();
     if (resource === "agents") {
-      const { data, etag } = await platformPut(
-        agentPath(id),
-        variables,
-        { etag: meta.etag },
-        isAgent,
+      const { data, etag } = await agentWrite(id, meta.etag, meta, (tag) =>
+        platformPut(agentPath(id), variables, { etag: tag }, isAgent),
       );
       return { data: { ...data, id, etag } as unknown as TData };
     }
@@ -194,7 +221,11 @@ export const platformDataProvider: DataProvider = {
   }) => {
     if (typeof meta?.etag !== "string") return unsupported();
     if (resource !== "agents" && !sharedKind(resource)) return unsupported();
-    const status = await platformDelete(objectPath(resource, id), meta.etag);
+    const path = objectPath(resource, id);
+    const status =
+      resource === "agents"
+        ? await agentWrite(id, meta.etag, meta, (tag) => platformDelete(path, tag))
+        : await platformDelete(path, meta.etag);
     // an agent the operator still releases is answered 202: asked, not done
     return { data: { id, gone: status !== 202 } as unknown as TData };
   },

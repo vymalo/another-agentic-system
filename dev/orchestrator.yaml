@@ -58,7 +58,7 @@ agents:
 #     (here 2, so one exchange is enough; the default is 4). `system` replaces the core's guidance for the task: what to write
 #     and in what style. The core still adds the form of the answer, the data clause, the fence around the conversation and
 #     the language line, last, whatever it says. A person's edit of the description is final.
-# The two tasks use two endpoints on the same mock, one with `/v1` in its URL and one without, so dev/description-e2e.sh can
+# The two tasks use two endpoints on the same mock, one with `/v1` in its URL and one without, so cargo xtask dev e2e description can
 # tell from the mock's request journal which task asked at which endpoint. Take `tasks.description` out and no description
 # is ever asked; take `tasks.title` out and titles are off (compose.live.yaml asks the real model for titles).
 # The orchestrator's own leaf (ADR 0126), made by `leaf-init` in compose.yaml. It signs each model call below; the model endpoints are the
@@ -83,7 +83,7 @@ tasks:
     maxTokens: 120
     recompute: { minNewMessages: 2 }
   # The next things the person could say, after a job's final answer (ADR 0035, amended 2026-11-28; ANR-1407). Off
-  # unless this section is here: no `tasks.suggestions`, no row and no model call. `dev/suggestions-e2e.sh` proves the
+  # unless this section is here: no `tasks.suggestions`, no row and no model call. `cargo xtask dev e2e suggestions` proves the
   # three suggestions, the language line, none on a timeout, and that a fork inherits none.
   suggestions:
     endpoint: small
