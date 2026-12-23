@@ -27,7 +27,7 @@
 #
 # Other profiles (each is opt-in, none is part of `app`):
 #
-#   split        two workers beside the orchestrator as a control plane (ADR 0015); `dev/split-e2e.sh`
+#   split        two workers beside the orchestrator as a control plane (ADR 0015); `cargo xtask dev e2e split`
 #                kills the worker that holds a task and checks that the other one finishes it:
 #                  ORCHESTRATOR_ROLE=control-plane docker compose --profile app --profile split up -d --build --wait
 #                `orchestrator` is `all` (its own dispatcher) unless ORCHESTRATOR_ROLE says otherwise; the
@@ -61,7 +61,7 @@ x-wiremock: &wiremock
 x-orchestrator: &orchestrator
   build:
     context: ./orchestrator
-    # The window tools on the FAKE adapter (ADR 0092, dev/windows-e2e.sh): a Cargo feature of the binary, off in the image that ships. The
+    # The window tools on the FAKE adapter (ADR 0092, cargo xtask dev e2e windows): a Cargo feature of the binary, off in the image that ships. The
     # coder-e2e workflow builds the image with the same argument (.github/workflows/coder-e2e.yml).
     args:
       ORCH_FEATURES: window-fake
@@ -73,7 +73,7 @@ x-orchestrator: &orchestrator
     - orchestrator-artifacts:/var/lib/orchestrator/artifacts
     # The orchestrator's own leaf (`leaf` of dev/orchestrator.yaml, ADR 0126), made by `leaf-init`.
     - orchestrator-leaf:/etc/orchestrator/leaf:ro
-    # The dev CA of the mock push service (`push` of dev/orchestrator.yaml, dev/notify-e2e.sh), made by `mock-push-init`: the only root `SSL_CERT_FILE` names.
+    # The dev CA of the mock push service (`push` of dev/orchestrator.yaml, cargo xtask dev e2e notify), made by `mock-push-init`: the only root `SSL_CERT_FILE` names.
     - mock-push-tls:/etc/orchestrator/push-tls:ro
   depends_on:
     # The leaf exists before the orchestrator starts, and the shim its model calls go through is up.
@@ -125,10 +125,10 @@ x-orchestrator-env: &orchestrator-env
   ACCOUNT_PSEUDONYM_KEY: ${ACCOUNT_PSEUDONYM_KEY:-dev-account-pseudonym-key-0123456789abcdef0123456789abcdef} # local development only
   # The credentials of the tool server a person may attach to a conversation (`toolServers` of dev/orchestrator.yaml, ADR 0024): the
   # bearer of `mock-mcp-search` (its MOCK_MCP_TOKEN) and the value of the header `X-Search-Tenant` that the orchestrator sends it, which the
-  # mock journals and dev/tools-e2e.sh reads, and looks for in everything the system says (it must never be there). Every role reads them.
+  # mock journals and cargo xtask dev e2e tools reads, and looks for in everything the system says (it must never be there). Every role reads them.
   WEBSEARCH_TOKEN: dev-search-token # local development only
   WEBSEARCH_TENANT: dev-tenant-5c1f0a7e # local development only
-  # Push notifications (`push` of dev/orchestrator.yaml, ADR 0077, dev/notify-e2e.sh): the key the digest of a device's address is made with (at least
+  # Push notifications (`push` of dev/orchestrator.yaml, ADR 0077, cargo xtask dev e2e notify): the key the digest of a device's address is made with (at least
   # 32 bytes) and the VAPID private key (32 octets, base64url). Both are made up for this stack: a real deployment makes its own (`npx web-push
   # generate-vapid-keys`). EVERY role gets them (every role checks the section). `SSL_CERT_FILE` makes the dev CA of `mock-push` the one root the
   # orchestrator trusts for https (nothing else of this stack is https); it is for this stack only.
@@ -395,7 +395,7 @@ services:
   # The platform's agent registry (agent-registry/v1, ADR 0022) as a WireMock stub: a linkset that lists `platform-coder` (for
   # everybody) at the card of `mock-agent-releases` and, at the card of `mock-agent`, three agents that show what an item's `audience`
   # does (ADR 0045): one for the holders of a role value, one with no audience (administrators only) and one with a malformed audience
-  # (the same). The orchestrator reads it (AGENT_REGISTRY_URL); dev/registry-e2e.sh changes it through WireMock's admin API (adds an
+  # (the same). The orchestrator reads it (AGENT_REGISTRY_URL); cargo xtask dev e2e registry changes it through WireMock's admin API (adds an
   # agent, makes it answer 503) and checks the picker follows, and who is listed which agent.
   mock-registry:
     <<: *wiremock
@@ -541,7 +541,7 @@ services:
 
   # Two workers for the `split` profile: the dispatcher and a probes-and-metrics port, no API. The instance
   # id is the service name, so `lease_owner` in the outbox says which worker holds a task
-  # (dev/split-e2e.sh reads it). A 5 s lease (the binary's minimum is 3) lets the survivor take a killed
+  # (cargo xtask dev e2e split reads it). A 5 s lease (the binary's minimum is 3) lets the survivor take a killed
   # worker's task over within seconds instead of 30. No published port and no healthcheck, like `orchestrator`.
   # The workers read the same dev/orchestrator.yaml. The 5 s lease is `dispatcher.outboxLeaseSecs`, one key a profile cannot
   # change in a file, so it stays the variable OUTBOX_LEASE_SECS (a warning at startup names it; ADR 0034, open question 44).
@@ -782,7 +782,7 @@ services:
       GIT_SERVER_URL: http://git-server:8080
       # `<owner>/*` is every repository of that owner, found through git-server's `/__repos/` on every pass (a repository the
       # coder created on request is watched as soon as it exists). local/library is not watched on purpose: it is seeded and
-      # only read, and dev/workspace-e2e.sh tells from git-server's log whether anything asked for it.
+      # only read, and cargo xtask dev e2e workspace tells from git-server's log whether anything asked for it.
       MOCK_CI_REPOS: "local/sandbox scratch/*"
       WEBHOOK_URL: http://edge:8080
       WEBHOOK_SECRET: dev-webhook-secret-0123456789abcdef0123 # WEBHOOK_GITHUB_SECRETS / WEBHOOK_GENERIC_SECRETS of `orchestrator`
@@ -798,7 +798,7 @@ services:
   # dev/mock-mcp-search/results.json, so that an agent that searches the web, and a web search attached to a chat,
   # run offline. It requires `Authorization: Bearer dev-search-token`. From the host: http://127.0.0.1:8096/mcp
   # (`cargo xtask check agent-mocks` probes it; GET /__journal lists the calls it has had, and every request that reached it, with the `Host` it named).
-  # It is also the server of the MCP servers people add for themselves (ADR 0046, dev/user-tools-relay-e2e.sh), under two names:
+  # It is also the server of the MCP servers people add for themselves (ADR 0046, cargo xtask dev e2e user-tools-relay), under two names:
   # `mock-mcp-search`, which dev/orchestrator.yaml's `userToolServers.egress.allow` names EXACTLY (so the private address it resolves to is allowed),
   # and `mock-mcp-search.strangers.test`, an alias of the same container that the allow list admits only by a `*.strangers.test` entry, which never
   # lifts the ban on a private address: a stranger's name that resolves into the cluster. A person's token is any that starts with
@@ -836,7 +836,7 @@ services:
     restart: "no"
 
   # A mock Web Push service (dev/mock-push, dev/README.md "Mock push service"): https at https://mock-push:8443 with the certificate of
-  # `mock-push-init`, the push service a device of dev/notify-e2e.sh points at. It verifies the VAPID token and the aes128gcm body of every push,
+  # `mock-push-init`, the push service a device of cargo xtask dev e2e notify points at. It verifies the VAPID token and the aes128gcm body of every push,
   # decrypts it for a device the script registered with it, and records what it got (GET /__admin/deliveries). The host `mock-push` is the one
   # `push.webPush.testOnlyEgressAllow` of dev/orchestrator.yaml names, so that it passes the egress guard of ADR 0046 although it resolves to a private
   # address. From the host: https://127.0.0.1:8107 with `--cacert` the CA (`docker compose cp`, dev/README.md).
@@ -881,7 +881,7 @@ services:
   # `CREATE_REPO_OWNERS`, before it creates one (`create_repository`): both questions are forms when the screen's catalog is there.
   # It reads GitHub over MCP (read only: the `mcp.json` of its folder, here the mock `mock-github-mcp`), and it holds the credential
   # of its own: a token (`GITHUB_TOKEN`), or a GitHub App (`GITHUB_APP_*`: its key and the owners it may act for, no installation
-  # ID, dev/compose.github-app.yaml). Neither ever goes through the orchestrator, A2A or the log (dev/workspace-e2e.sh; dev/README.md,
+  # ID, dev/compose.github-app.yaml). Neither ever goes through the orchestrator, A2A or the log (cargo xtask dev e2e workspace; dev/README.md,
   # "Workspaces"). Since 4edee18 (adam-rs ADR 0017) the real GitHub server is the `github-mcp` sidecar below, over http with no credential
   # of its own: the coder sends the token of each call (a placeholder to list the tools).
   # Since d56dd94 a tool call's step carries its `input` and its `output` (steps/v1, redacted and cut; an MCP tool's `title` is its label),

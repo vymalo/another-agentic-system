@@ -4,7 +4,7 @@ Part of [The mock push service and the notification scenario](README.md).
 
 The name `mock-push` resolves to a private address, which the egress guard of ADR 0046 refuses. `push.webPush.testOnly` and `push.webPush.testOnlyEgressAllow` in `orchestrator.yaml` let that one host through. A real deployment sets neither: the file is refused in production, and the orchestrator logs a warning while they are set. The script also checks that the guard still refuses `http`, a private address and `localhost`.
 
-The script then:
+The scenario then:
 
 1. registers two devices (A and B) for `notify@example.com`;
 2. makes `mock-coder` ask a question while no stream is open. Each device must get one push with exactly `{v, id, kind, thread, count}`, and `getNotification` must say the same;

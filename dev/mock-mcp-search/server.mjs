@@ -23,10 +23,10 @@
 // the tool, `{"calls": [{"tool", "arguments", "at", "bearer", "headers", "host", "token_sha256"}], "requests": [...]}`, and
 // DELETE /__journal empties both. `bearer` is true when the call carried the token the server requires (a call without it is a
 // 401 and is not journaled; false when no token is required), `headers` holds the request headers named `X-*` (lower-cased), the
-// way an orchestrator's `toolServers[].headers` reach a server (dev/tools-e2e.sh reads them to prove the configured header was
+// way an orchestrator's `toolServers[].headers` reach a server (cargo xtask dev e2e tools reads them to prove the configured header was
 // sent), `host` is the `Host` header the call was made to (so a scenario can tell which NAME of this server was used), and
 // `token_sha256` is the SHA-256 of the bearer token the call carried, in hex (null when it carried none): the token itself is
-// never kept, and a scenario that knows the token it gave an orchestrator compares digests (dev/user-tools-relay-e2e.sh).
+// never kept, and a scenario that knows the token it gave an orchestrator compares digests (cargo xtask dev e2e user-tools-relay).
 // `requests` lists EVERY request that reached /mcp, whatever came of it (the handshake, a notification, a 401, a GET):
 // `{"at", "method", "host", "rpc", "token_sha256"}` (`rpc` is the JSON-RPC method when the body was read, else null; the digest is
 // of the bearer token the request carried, a refused one too), which is how a scenario shows that nothing at all, not even a

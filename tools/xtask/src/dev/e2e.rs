@@ -16,17 +16,23 @@ mod gate;
 mod greeting;
 mod locale;
 mod locale_real;
+mod notify;
 mod pick;
 mod pick_real;
 mod prompt_envelope;
 mod prompts;
+mod provisioner;
 mod questions;
 mod rail;
 mod rbac;
 mod reasoning;
+mod registry;
 mod rpc;
+mod scene;
 mod schedules;
 mod search;
+mod share;
+mod split;
 mod steer;
 mod sub;
 mod suggestions;
@@ -34,14 +40,21 @@ mod team;
 mod team_lead;
 #[cfg(test)]
 mod testing;
+mod tidy;
 mod tier;
 mod tier_real;
 mod title;
+mod tools;
 mod usage;
+mod usage_ledger;
+mod user_tools;
+mod user_tools_relay;
 mod utility;
 mod verifier;
 mod verify;
 mod wait;
+mod windows;
+mod workspace;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -117,6 +130,28 @@ pub enum Scenario {
     Rail,
     /// Deleting a thread, its files and its link (needs docker)
     Delete,
+    /// A push notification, from the thread to the device (needs node)
+    Notify,
+    /// A person's own agent, made, resumed and waited for (needs dev/compose.provisioner.yaml)
+    Provisioner,
+    /// The platform's agent registry: read live, down, and who sees what
+    Registry,
+    /// A thread shared by a revocable link, through the edge (needs docker compose)
+    Share,
+    /// The split roles: a worker is killed and the other one finishes (needs docker compose)
+    Split,
+    /// An attached tool: called once, then taken away
+    Tools,
+    /// What a person's agents spent in a month
+    UsageLedger,
+    /// The MCP servers people add themselves
+    UserTools,
+    /// An agent calls a person's own MCP server
+    UserToolsRelay,
+    /// A window opened, looked at and closed by an agent
+    Windows,
+    /// The coder's workspaces: a repository it creates, a second one it adds (needs git)
+    Workspace,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -551,11 +586,24 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Fork => fork::run(env, &mut Sheet::new()),
         Scenario::Rail => rail::run(env, &mut Sheet::new()),
         Scenario::Delete => delete::run(env, &root(), &mut Sheet::new()),
+        Scenario::Notify => notify::run(env, &mut Sheet::new()),
+        Scenario::Provisioner => provisioner::run(env, &mut Sheet::new()),
+        Scenario::Registry => registry::run(env, &root(), &mut Sheet::new()),
+        Scenario::Share => share::run(env, &mut Sheet::new()),
+        Scenario::Split => split::run(env, &root(), &mut Sheet::new()),
+        Scenario::Tools => tools::run(env, &root(), &mut Sheet::new()),
+        Scenario::UsageLedger => usage_ledger::run(env, &mut Sheet::new()),
+        Scenario::UserTools => user_tools::run(env, &mut Sheet::new()),
+        Scenario::UserToolsRelay => user_tools_relay::run(env, &mut Sheet::new()),
+        Scenario::Windows => windows::run(env, &mut Sheet::new()),
+        Scenario::Workspace => workspace::run(env, &mut Sheet::new()),
     }
 }
 
 /// `dev e2e-sub-restore`: puts the stack back once the `sub` scenario that started it has ended.
 pub(super) use sub::restore as restore_sub;
+/// `dev e2e-tidy`: puts away what a scenario left, once it has ended.
+pub(super) use tidy::tidy;
 
 pub fn run(scenario: Scenario) -> Result<()> {
     match exit_code(scenario, &Env::process())? {

@@ -97,7 +97,7 @@ With it off none of this is in the file (the render is the one of a chart that h
 	# path: HEAD is not let through (the orchestrator answers it 405 anyway, so a prefetch cannot spend a state), and no other route
 	# under /api/user-tool-servers becomes public. Caddy's `path` matcher is wider than a string comparison (case, a doubled `/`, `%2F`,
 	# dot segments), and the request goes on as it came; that is fail closed, because the orchestrator's router matches the path
-	# exactly and its fallback is behind the identity layer (the long comment of dev/Caddyfile, and dev/user-tools-e2e.sh, say it
+	# exactly and its fallback is behind the identity layer (the long comment of dev/Caddyfile, and cargo xtask dev e2e user-tools, say it
 	# at length). A public path added here later must be as exact on the orchestrator's side as the callback is.
 	@oauthCallback {
 		method GET

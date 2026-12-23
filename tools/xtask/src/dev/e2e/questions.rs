@@ -219,7 +219,7 @@ impl Stack {
 }
 
 /// What the thread said about a failure, to help whoever reads the log.
-fn why(sheet: &mut Sheet, events: &str) -> Result<()> {
+pub(super) fn why(sheet: &mut Sheet, events: &str) -> Result<()> {
     let lines = of(
         events,
         &[
@@ -234,7 +234,7 @@ fn why(sheet: &mut Sheet, events: &str) -> Result<()> {
     Ok(())
 }
 
-fn or_none<'a>(text: &'a str, none: &'a str) -> &'a str {
+pub(super) fn or_none<'a>(text: &'a str, none: &'a str) -> &'a str {
     if text.is_empty() { none } else { text }
 }
 

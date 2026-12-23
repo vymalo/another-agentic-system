@@ -11,7 +11,7 @@ Everything else stays strict: `https` is required, and every other private, loop
 
 ## The end-to-end scenario
 
-[`dev/notify-e2e.sh`](../../../dev/notify-e2e.sh) runs the path on the local stack ([mock push service](../../../dev/mock-push/README.md)). It checks that:
+`cargo xtask dev e2e notify` runs the path on the local stack ([mock push service](../../../dev/mock-push/README.md)). It checks that:
 
 - a thread that waits pushes `needs_you` to each device with exactly `{v, id, kind, thread, count}`, and `getNotification` answers the same;
 - a device that shows the thread gets no push while the person's other device does;

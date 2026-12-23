@@ -7,7 +7,7 @@ name: Compose
 # workflows already build; here they are only validated with `docker compose config` (every profile, and the
 # live override compose.live.yaml against .env.example). They are RUN by the
 # Coder E2E workflow (coder-e2e.yml), which also checks the mocks vendored under dev/coder and runs the
-# split roles (dev/split-e2e.sh).
+# split roles (cargo xtask dev e2e split).
 #
 # Path filters mean this check must not be made "required" for unrelated PRs.
 #

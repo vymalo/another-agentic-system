@@ -2,7 +2,7 @@
 
 Built: `WindowTools` in `orchestrator/crates/surface-thread-tools` (`src/window.rs`), a provider of the thread's endpoint over the `Window` port. The binary mounts it with the **fake adapter** of `orch-window` only with the Cargo feature `window-fake` (off by default, not in the shipped image). `GET /api/config` then has `windows: {"adapters": ["fake"]}`.
 
-Proved by `crates/surface-thread-tools/tests/windows.rs` and `dev/windows-e2e.sh`.
+Proved by `crates/surface-thread-tools/tests/windows.rs` and `cargo xtask dev e2e windows`.
 
 Where the code differs from the contract:
 

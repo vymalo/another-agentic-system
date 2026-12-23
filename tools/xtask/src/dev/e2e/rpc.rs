@@ -62,6 +62,7 @@ pub fn auth_header(env: &Env, email: &str) -> Result<String> {
 }
 
 /// One member of the arguments of a procedure.
+#[derive(Clone, Copy)]
 pub enum Arg<'a> {
     /// `name=text`
     Text(&'a str, &'a str),
@@ -106,9 +107,14 @@ impl Reply {
     }
 }
 
+#[derive(Clone)]
 pub struct Rpc {
     base: String,
+    /// `/rpc`, or `/public/rpc` for the procedures of public.cstack.
+    prefix: &'static str,
     auth: String,
+    /// More header lines (`-a LINE`).
+    extra: Vec<String>,
     /// `--max-time` of a call that does not say its own (`RPC_TIMEOUT`).
     timeout: u64,
 }
@@ -117,9 +123,52 @@ impl Rpc {
     pub fn new(env: &Env, base: &str, auth: String) -> Result<Self> {
         Ok(Self {
             base: base.strip_suffix('/').unwrap_or(base).to_string(),
+            prefix: "/rpc",
             auth,
+            extra: Vec::new(),
             timeout: env.seconds("RPC_TIMEOUT", 60)?,
         })
+    }
+
+    /// The same stack, asked as the person of `auth` (`-H LINE`); empty is nobody.
+    pub fn sending(&self, auth: &str) -> Self {
+        Self {
+            auth: auth.to_string(),
+            ..self.clone()
+        }
+    }
+
+    /// The public schema of the same stack, asked by nobody (`-p`).
+    pub fn public(&self) -> Self {
+        Self {
+            prefix: "/public/rpc",
+            ..self.sending("")
+        }
+    }
+
+    /// Whether it asks the public schema.
+    pub fn is_public(&self) -> bool {
+        self.prefix == "/public/rpc"
+    }
+
+    /// The header line it sends.
+    pub fn auth(&self) -> &str {
+        &self.auth
+    }
+
+    /// The same, with one more header line (`-a LINE`).
+    pub fn also(&self, line: &str) -> Self {
+        let mut more = self.clone();
+        more.extra.push(line.to_string());
+        more
+    }
+
+    /// The same, with `seconds` for a call that does not say its own (`-t SECONDS`).
+    pub fn within(&self, seconds: u64) -> Self {
+        Self {
+            timeout: seconds,
+            ..self.clone()
+        }
     }
 
     /// The POST of one procedure, under way.
@@ -131,14 +180,20 @@ impl Rpc {
         let child = Command::new("curl")
             .args(["-sS", "--max-time", &seconds.to_string(), "-o"])
             .arg(dir.path().join("answer"))
+            .arg("-D")
+            .arg(dir.path().join("headers"))
             .args(["-w", "%{http_code}", "-X", "POST"])
-            .arg(format!("{}/rpc/procedure.{procedure}", self.base))
+            .arg(format!(
+                "{}{}/procedure.{procedure}",
+                self.base, self.prefix
+            ))
             .args(["-H", "content-type: application/json"])
             .args(["-H", "accept: application/json"])
             .args(["--data-binary", "@-"])
             // An empty line is a call with no sign-in.
             .args((!self.auth.is_empty()).then_some("-H"))
             .args((!self.auth.is_empty()).then_some(&self.auth))
+            .args(self.extra.iter().flat_map(|line| ["-H", line]))
             .stdin(Stdio::from(std::fs::File::open(&request)?))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -202,9 +257,21 @@ impl Rpc {
 
     /// `rpc PROC ARGS`: a success is any 2xx, and its body has no `null` member.
     pub fn call(&self, procedure: &str, args: &[Arg]) -> Result<Reply> {
-        let (status, mut body, said) = self.post(procedure, args, self.timeout)?;
+        Ok(self.call_with_headers(procedure, args, false)?.0)
+    }
+
+    /// [`Rpc::call`] and the response headers; `nulls` keeps the `null` members (`RPC_KEEP_NULLS`).
+    pub fn call_with_headers(
+        &self,
+        procedure: &str,
+        args: &[Arg],
+        nulls: bool,
+    ) -> Result<(Reply, String)> {
+        let answer = self.start(procedure, args, self.timeout)?.answer()?;
+        let (status, mut body, said) = (answer.status, answer.body, answer.said);
         let mut error = String::new();
-        if status.len() == 3 && status.starts_with('2') {
+        let success = status.len() == 3 && status.starts_with('2');
+        if success && !nulls {
             let (ok, sparse) = jq(
                 &[
                     "-c",
@@ -215,21 +282,35 @@ impl Rpc {
             if ok {
                 body = sparse;
             }
-        } else {
+        } else if !success {
             error = Self::failed(procedure, &status, &said);
         }
-        Ok(Reply {
+        let reply = Reply {
             status,
             body: body.trim_end_matches('\n').to_string(),
             error,
-        })
+        };
+        Ok((reply, answer.headers))
     }
 
     /// `rpc_frames -t SECONDS PROC ARGS`: the frames of a stream, a success when the status is 200
     /// and every item is a frame.
     pub fn frames(&self, procedure: &str, args: &[Arg], seconds: Option<u64>) -> Result<Reply> {
-        let answer = self.post(procedure, args, seconds.unwrap_or(self.timeout))?;
-        frames_reply(procedure, answer)
+        Ok(self.frames_with_headers(procedure, args, seconds)?.0)
+    }
+
+    /// [`Rpc::frames`] and the response headers.
+    pub fn frames_with_headers(
+        &self,
+        procedure: &str,
+        args: &[Arg],
+        seconds: Option<u64>,
+    ) -> Result<(Reply, String)> {
+        let answer = self
+            .start(procedure, args, seconds.unwrap_or(self.timeout))?
+            .answer()?;
+        let reply = frames_reply(procedure, (answer.status, answer.body, answer.said))?;
+        Ok((reply, answer.headers))
     }
 
     /// `rpc_run_to_end`: read the run of `thread` that `frames` (what the runAgent answered) began
@@ -502,7 +583,12 @@ impl Pending {
     }
 
     /// The status (`000` when nothing answered), the body as it came, and what curl said.
-    pub fn wait(mut self) -> Result<(String, String, String)> {
+    pub fn wait(self) -> Result<(String, String, String)> {
+        let answer = self.answer()?;
+        Ok((answer.status, answer.body, answer.said))
+    }
+
+    fn answer(mut self) -> Result<Answer> {
         let child = self.child.take().context("the call was waited for")?;
         let out = child
             .wait_with_output()
@@ -511,13 +597,26 @@ impl Pending {
         if status.is_empty() {
             status = "000".into();
         }
-        let answer = std::fs::read(self.dir.path().join("answer")).unwrap_or_default();
-        Ok((
+        let kept = |name: &str| {
+            let bytes = std::fs::read(self.dir.path().join(name)).unwrap_or_default();
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        Ok(Answer {
             status,
-            String::from_utf8_lossy(&answer).into_owned(),
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        ))
+            body: kept("answer"),
+            headers: kept("headers"),
+            said: String::from_utf8_lossy(&out.stderr).into_owned(),
+        })
     }
+}
+
+/// What came back for one POST.
+struct Answer {
+    status: String,
+    body: String,
+    headers: String,
+    /// What curl said on stderr.
+    said: String,
 }
 
 impl Drop for Pending {

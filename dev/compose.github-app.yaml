@@ -1,7 +1,7 @@
 # The coder as a GitHub App instead of a token (compose override).
 #
 #   docker compose -f compose.yaml -f dev/compose.github-app.yaml --profile app up -d --build --wait
-#   GITHUB_AUTH=app dev/coder-e2e.sh     # and dev/workspace-e2e.sh: they assert the trade and the token it gives
+#   GITHUB_AUTH=app dev/coder-e2e.sh     # and cargo xtask dev e2e workspace: they assert the trade and the token it gives
 #
 # `GITHUB_TOKEN` is turned off (a token or an App, never both), and the coder gets GITHUB_APP_ID, the path
 # of a private key and **GITHUB_APP_OWNERS, with no GITHUB_APP_INSTALLATION_ID** (ADR 0017 of adam-rs): the App
@@ -11,7 +11,7 @@
 # 67891), and trades the JWT for that installation's token (`POST /app/installations/67890/access_tokens`)
 # that git, the REST API and the GitHub MCP server's calls (the mock) are then given. The owners are the
 # accounts the coder may act for and none other: `local` (the repositories of git-server), `scratch` (what the
-# scratch and create-repo scenarios of dev/workspace-e2e.sh publish to) and `other-org` (as upstream's, so the
+# scratch and create-repo scenarios of cargo xtask dev e2e workspace publish to) and `other-org` (as upstream's, so the
 # vendored mock's second installation is reachable). Pinned mode (GITHUB_APP_INSTALLATION_ID) is covered by the
 # tests of adam-rs. `dev/coder-e2e.sh` with GITHUB_AUTH=app asserts the lookup and the trade. The credential is the
 # coder's own, in its environment: nothing of it goes through the orchestrator, A2A or the log. (Copied from adam-rs
