@@ -1,11 +1,12 @@
 import type { BaseKey, BaseRecord, DataProvider, MetaQuery } from "@refinedev/core";
-import { PlatformError, platformGet, platformGetYaml } from "@/lib/platform/client";
+import { PlatformError, platformGet, platformGetYaml, platformPut } from "@/lib/platform/client";
 import type {
   AgentDetail,
   AgentEvents,
   AgentList,
   AgentSummary,
   RevisionList,
+  SecretKeys,
   SharedObject,
 } from "@/lib/platform/types";
 import { runtimeConfig } from "@/lib/runtime-config";
@@ -47,6 +48,9 @@ const isSharedList =
     const rows = (v as Record<string, unknown> | null)?.[member];
     return Array.isArray(rows) && rows.every(isShared);
   };
+
+const isSecretKeys = (v: unknown): v is SecretKeys =>
+  typeof v === "object" && v !== null && Array.isArray((v as SecretKeys).keys);
 
 /** A Kubernetes object's name. Anything else (`..`, a slash) never reaches a path of the API. */
 export const isObjectName = (name: string): boolean =>
@@ -90,6 +94,10 @@ export const platformDataProvider: DataProvider = {
       const { data } = await platformGet(`${agentPath(meta?.agent)}/revisions`, isRevisions);
       return list(data.revisions.map((revision) => ({ ...revision, id: revision.name })));
     }
+    if (resource === "secret-keys") {
+      const { data } = await platformGet("/v1/secret-keys", isSecretKeys);
+      return list(data.keys);
+    }
     const kind = sharedKind(resource);
     if (kind) {
       const { data } = await platformGet(`/v1/${kind.slug}`, isSharedList(kind.member));
@@ -120,6 +128,26 @@ export const platformDataProvider: DataProvider = {
     return unsupported();
   },
   create: unsupported,
-  update: unsupported,
+  // a whole form, conditional on the version that was read (`meta.etag`)
+  update: async <TData extends BaseRecord = BaseRecord, TVariables = object>({
+    resource,
+    id,
+    variables,
+    meta,
+  }: {
+    resource: string;
+    id: BaseKey;
+    variables: TVariables;
+    meta?: MetaQuery;
+  }) => {
+    if (!sharedKind(resource) || typeof meta?.etag !== "string") return unsupported();
+    const { data, etag } = await platformPut(
+      objectPath(resource, id),
+      variables,
+      { etag: meta.etag },
+      isShared,
+    );
+    return { data: { ...data, id, etag } as unknown as TData };
+  },
   deleteOne: unsupported,
 };

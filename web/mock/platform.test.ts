@@ -8,7 +8,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
-import { decode } from "cborg";
+import { decode, encode } from "cborg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SHARED_KINDS } from "../src/features/admin/lib/kinds";
 import { platformGetYaml } from "../src/lib/platform/client";
@@ -26,9 +26,9 @@ ajv.addSchema(spec, "platform");
 const pointer = (part: string) => part.replaceAll("~", "~0").replaceAll("/", "~1");
 
 /** The body against the schema the document gives this path, status and media type. */
-function check(path: string, status: number, type: string, body: unknown) {
-  let response = spec.paths[path].get.responses[String(status)];
-  let at = `platform#/paths/${pointer(path)}/get/responses/${status}`;
+function check(path: string, status: number, type: string, body: unknown, method = "get") {
+  let response = spec.paths[path][method].responses[String(status)];
+  let at = `platform#/paths/${pointer(path)}/${method}/responses/${status}`;
   expect(response, `${path} documents ${status}`).toBeDefined();
   if (response.$ref) {
     at = `platform${response.$ref}`;
@@ -135,8 +135,65 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       check(`/v1/${kind}`, 401, "application/cbor", signedOut.body);
       const write = await fetch(`${origin}/v1/${kind}/x`, { method: "POST" });
       expect([write.status, write.headers.get("Allow")]).toEqual([405, "GET, PUT, DELETE"]);
+      if (kind !== "models") {
+        const put = await fetch(`${origin}/v1/${kind}/x`, { method: "PUT" });
+        expect(put.status).toBe(405);
+      }
     },
   );
+
+  it("writes a model, and refuses a write, as the document says", async () => {
+    const all = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
+    await set("writer", { permissions: all });
+    const put = async (name: string, body: unknown, headers: Record<string, string>) => {
+      const res = await fetch(`${origin}/v1/models/${name}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=writer",
+          ...headers,
+        },
+        body: new Uint8Array(encode(body)),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/models/{name}", res.status, "application/cbor", answer, "put");
+      return { status: res.status, etag: res.headers.get("ETag") };
+    };
+    const form = { name: "new-one", title: "New", baseUrl: { value: "https://a.example/v1" } };
+    expect((await put("new-one", form, {})).status).toBe(428);
+    const created = await put("new-one", form, { "If-None-Match": "*" });
+    expect(created.status).toBe(201);
+    expect((await put("new-one", form, { "If-None-Match": "*" })).status).toBe(409);
+    const match = { "If-Match": created.etag ?? "" };
+    const saved = await put("new-one", { ...form, title: "Again" }, match);
+    expect(saved.status).toBe(200);
+    expect(saved.etag).not.toBe(created.etag);
+    expect((await put("new-one", form, match)).status).toBe(412);
+    const now = { "If-Match": saved.etag ?? "" };
+    expect((await put("new-one", { ...form, title: "" }, now)).status).toBe(422);
+    expect((await put("new-one", { ...form, extra: 1 }, now)).status).toBe(400);
+    expect(
+      (
+        await put(
+          "gateway",
+          { ...form, name: "gateway", models: [] },
+          { "If-Match": '"models/gateway.1"' },
+        )
+      ).status,
+    ).toBe(409);
+    await set("writer", { touch: "models/new-one" });
+    expect((await put("new-one", form, now)).status).toBe(412);
+    await set("writer", { permissions: ["platform:agents.read", "platform:models.write"] });
+    const picking = { ...form, apiKey: { secret: "agent-models", key: "GATEWAY_API_KEY" } };
+    expect((await put("new-one", picking, now)).status).toBe(403);
+    const keys = await get("/v1/secret-keys", "writer");
+    expect(keys.status).toBe(403);
+    check("/v1/secret-keys", 403, "application/cbor", keys.body);
+    await set("writer", { permissions: all });
+    const offered = await get("/v1/secret-keys", "writer");
+    check("/v1/secret-keys", 200, "application/cbor", offered.body);
+  });
 
   it("has the same kinds as the web", () => {
     expect(Object.fromEntries(SHARED_KINDS.map((k) => [k.slug, k.member]))).toEqual(SHARED_MEMBERS);

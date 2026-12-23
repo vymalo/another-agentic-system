@@ -1,0 +1,120 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { watchCsp } from "./csp";
+import { animationsDone, aPerson, BASE_URL, MOCK_URL } from "./helpers";
+
+/*
+ * Editing a model in the admin area (ADR 0045), by keyboard, against the mock's Platform API: save, a change made
+ * meanwhile, and leaving with unsaved changes.
+ */
+
+const WRITER = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
+const EDIT = "/admin/models?name=gateway&edit";
+
+async function writer(page: Page, info: TestInfo) {
+  const person = await aPerson(page, info);
+  const session = person.cookie.split("=")[1];
+  const set = async (body: unknown) => {
+    const res = await page.request.post(`${MOCK_URL}/__mock/platform?session=${session}`, {
+      data: body,
+    });
+    expect(res.ok()).toBe(true);
+  };
+  await set({ permissions: WRITER });
+  await page.route("**/config.json", (route) =>
+    route.fulfill({ json: { platformApiUrl: BASE_URL } }),
+  );
+  return set;
+}
+
+const title = (page: Page) => page.getByRole("textbox", { name: "Title" });
+
+async function retitle(page: Page, text: string) {
+  await title(page).press("ControlOrMeta+a");
+  await title(page).pressSequentially(text);
+}
+
+test("a model is edited and saved by keyboard alone", async ({ page }, info) => {
+  await writer(page, info);
+  const violations = await watchCsp(page);
+  await page.goto("/admin/models?name=gateway");
+  await page.getByRole("link", { name: "Edit" }).press("Enter");
+  await retitle(page, "Main gateway");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/models?name=gateway`);
+  await expect(page.getByRole("heading", { name: "Main gateway" })).toBeVisible();
+  // the extra history entry of the unsaved changes is gone: back is the page before the form
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE_URL}/admin/models?name=gateway`);
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  expect(await violations()).toEqual([]);
+});
+
+test("a change made meanwhile is shown, and nothing typed is lost", async ({ page }, info) => {
+  const set = await writer(page, info);
+  await page.goto(EDIT);
+  await retitle(page, "Mine");
+  await set({ change: { at: "models/gateway", form: { title: "Theirs" } } });
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await page.getByRole("button", { name: /Load the new version/ }).press("Enter");
+  await expect(title(page)).toHaveValue("Mine");
+  await page.getByRole("radio", { name: "Take theirs: Theirs" }).press("Space");
+  await expect(title(page)).toHaveValue("Theirs");
+  await page.getByRole("radio", { name: "Keep mine: Mine" }).press("Space");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Mine" })).toBeVisible();
+});
+
+test("leaving with changes asks first: a link and the browser's back", async ({ page }, info) => {
+  await writer(page, info);
+  await page.goto("/admin/models");
+  await page.getByRole("link", { name: "Gateway", exact: true }).press("Enter");
+  await page.getByRole("link", { name: "Edit" }).press("Enter");
+  await retitle(page, "Mine");
+  const asked = page.getByRole("alertdialog", { name: "Leave without saving?" });
+  for (const leave of [
+    () => page.getByRole("link", { name: "Policies" }).press("Enter"),
+    () => page.goBack(),
+  ]) {
+    await leave();
+    await expect(asked).toBeVisible();
+    await asked.getByRole("button", { name: "Stay" }).press("Enter");
+    await expect(asked).toBeHidden();
+    await expect(title(page)).toHaveValue("Mine");
+  }
+  await page.goBack();
+  await asked.getByRole("button", { name: "Leave" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Edit" }).press("Enter");
+  await retitle(page, "Again");
+  await page.getByRole("link", { name: "Policies" }).press("Enter");
+  await asked.getByRole("button", { name: "Leave" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/policies`);
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`axe (${scheme}): the form and a conflict are clean and do not scroll sideways`, async ({
+    page,
+  }, info) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const set = await writer(page, info);
+    const clean = async () => {
+      await animationsDone(page);
+      const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+      expect(
+        results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+      ).toEqual([]);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    };
+    await page.goto(EDIT);
+    await retitle(page, "Mine");
+    await clean();
+    await set({ change: { at: "models/gateway", form: { title: "Theirs" } } });
+    await page.getByRole("button", { name: "Save" }).press("Enter");
+    await page.getByRole("button", { name: /Load the new version/ }).press("Enter");
+    await page.getByRole("radio", { name: "Take theirs: Theirs" }).waitFor();
+    await clean();
+  });
+}

@@ -4,7 +4,7 @@ sidebarTitle: Turn on the admin area
 
 # Turn on the admin area
 
-The web has an admin area at `/admin` that shows the agents of the Platform API and what they share. It is read only, and it is off until `/config.json` names that API ([ADR 0045](../../architecture/09-architecture-decisions.md)).
+The web has an admin area at `/admin` that shows the agents of the Platform API and what they share. It is off until `/config.json` names that API ([ADR 0045](../../architecture/09-architecture-decisions.md)).
 
 ## The key
 
@@ -30,4 +30,10 @@ In browser mode the page signs each `/v1` request with DPoP, so the Platform API
 
 Each agent shows its name, state, kind, audience, who manages it and its tags. An agent that is not ready also shows why. Its page adds conditions, events, revisions and YAML.
 
-Models, tool servers, environments, security profiles, tool universes, policies and routes each have a list and a page. A secret shows as the names of its Secret and key. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
+Models, tool servers, environments, security profiles, tool universes, policies and routes each have a list and a page. A secret shows as the names of its Secret and key.
+
+## Change a model
+
+With `platform:models.write`, a model the dashboard manages has an **Edit** button. A model that names a Secret needs `platform:secrets.pick` too. No page takes a secret's value.
+
+If the model changed while you were editing, nothing is overwritten. Load the new version, choose field by field, and save again. Everything else in the admin area is read only. **Unverified:** no deployment has run this yet; the tests use the web's mock server.

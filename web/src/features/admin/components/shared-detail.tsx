@@ -1,12 +1,16 @@
 "use client";
 
-import { useOne } from "@refinedev/core";
+import { useCan, useOne } from "@refinedev/core";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { InlineStatus, LoadingStatus } from "@/components/inline-status";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import type { PlatformError } from "@/lib/platform/client";
 import type { SharedObject } from "@/lib/platform/types";
+import { EditPage, type Version } from "../edit/edit-page";
+import { namesSecret } from "../edit/form";
 import type { SharedKind } from "../lib/kinds";
 import { Conditions } from "./conditions";
 import { PlatformProblem } from "./platform-problem";
@@ -14,6 +18,8 @@ import { PlatformProblem } from "./platform-problem";
 export const SHARED_GITOPS_LINE = "GitOps manages this object: it is read only here.";
 export const SHARED_YAML_ONLY_LINE = "Parts of this object have no form, so they are not shown.";
 export const NOT_USED_LINE = "No agent uses it.";
+export const NEEDS_PICK_LINE =
+  "Changing it needs the permission platform:secrets.pick too, because it names a Secret.";
 
 const agentLink = (name: string) => (
   <Link href={`/admin/agent?name=${encodeURIComponent(name)}`} prefetch={false}>
@@ -94,13 +100,47 @@ function Found({ kind, object }: { kind: SharedKind; object: SharedObject }) {
   );
 }
 
-/** One object of a shared kind, read only. */
-export function SharedDetail({ kind, name }: { kind: SharedKind; name: string }) {
-  const { query, result } = useOne<SharedObject & { id: string }, PlatformError>({
+/**
+ * One object of a shared kind: read only, or its edit form for a person who may change it. The check is a hint for
+ * the screen; the Platform API decides every write.
+ */
+export function SharedDetail({
+  kind,
+  name,
+  editing,
+}: {
+  kind: SharedKind;
+  name: string;
+  editing: boolean;
+}) {
+  const edit = useCan({ resource: kind.slug, action: "edit" });
+  const pick = useCan({ resource: "secret-keys", action: "list" });
+  const mayEdit = edit.data?.can === true;
+  const mayPick = pick.data?.can === true;
+  // once the form is open it stays: a read behind it must not take what the person typed off the screen
+  const [held, setHeld] = useState<Version>();
+  const { query, result } = useOne<SharedObject & { id: string; etag: string }, PlatformError>({
     resource: kind.slug,
     id: name,
     errorNotification: false,
   });
+  const form = result && "form" in result.representation ? result.representation.form : undefined;
+  // what GitOps manages, what is going away and what no form says is read only, whoever asks
+  const writable =
+    kind.edit !== undefined &&
+    mayEdit &&
+    result?.managedBy === "dashboard" &&
+    !result.deleting &&
+    form !== undefined;
+  const needsPick = writable && !mayPick && namesSecret(kind.edit?.fields ?? [], form);
+  const editable = writable && !needsPick;
+  const settled = !edit.isPending && !pick.isPending && !query.isFetching;
+  if (editing && !held && settled && editable && form && result) {
+    setHeld({ form, etag: result.etag });
+  }
+  if (!editing && held) setHeld(undefined);
+  const open = editing && held !== undefined;
+  const waiting = editing && !held && (!settled || editable);
   return (
     <>
       <Link
@@ -111,11 +151,29 @@ export function SharedDetail({ kind, name }: { kind: SharedKind; name: string })
         <ArrowLeftIcon aria-hidden="true" className="size-4" />
         All {kind.label.toLowerCase()}
       </Link>
-      {query.isPending ? <LoadingStatus>Loading</LoadingStatus> : null}
-      {query.isError ? (
+      {query.isPending || (waiting && !query.isError) ? (
+        <LoadingStatus>Loading</LoadingStatus>
+      ) : null}
+      {query.isError && !open ? (
         <PlatformProblem error={query.error} retry={() => void query.refetch()} what={kind.one} />
       ) : null}
-      {result && !query.isError ? <Found kind={kind} object={result} /> : null}
+      {open ? <EditPage kind={kind} name={name} version={held} /> : null}
+      {result && !query.isError && !open && !waiting ? (
+        <>
+          {editable ? (
+            <Button asChild variant="outline" size="sm" className="self-start">
+              <Link
+                href={`/admin/${kind.slug}?name=${encodeURIComponent(name)}&edit`}
+                prefetch={false}
+              >
+                Edit
+              </Link>
+            </Button>
+          ) : null}
+          {needsPick ? <p className="text-sm text-muted-foreground">{NEEDS_PICK_LINE}</p> : null}
+          <Found kind={kind} object={result} />
+        </>
+      ) : null}
     </>
   );
 }

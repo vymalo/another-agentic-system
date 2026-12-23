@@ -97,3 +97,11 @@ export type SharedObject = {
   /** The form, whose shape is the kind's, or why the object has none. A secret is in it by name only. */
   representation: { form: Record<string, unknown> } | { yamlOnly: Unrepresentable[] };
 };
+
+/** A form field the API refused (422), by its path in the form: `title`, `baseUrl.value`, `models[1]`. */
+export type FieldError = { field: string; message: string };
+
+/** A Secret key the forms may name. Never a value. `key` null: the Secret takes any key name, typed by hand. */
+export type OfferedSecret = { externalSecret: string; secret: string; key: string | null };
+
+export type SecretKeys = { offerLabel: string; keys: OfferedSecret[] };

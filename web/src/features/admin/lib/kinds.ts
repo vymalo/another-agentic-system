@@ -22,9 +22,23 @@ export type SharedKind = {
   summary: (form: Form) => Field[];
   /** The whole of what the form says. */
   fields: (form: Form) => Field[];
+  /** How it is changed. A kind without it is read only. */
+  edit?: { permission: string; fields: readonly EditField[] };
 };
 
 export type Form = Record<string, unknown>;
+
+/**
+ * One member of a form that the edit page draws. The others are sent back as they were read.
+ * `address`: `{value}` or `{secret: {secret, key}}`. `secret`: `{secret, key}`, or absent.
+ */
+export type EditField = {
+  key: string;
+  label: string;
+  type: "text" | "lines" | "address" | "secret";
+  required?: boolean;
+  hint?: string;
+};
 
 const record = (v: unknown): Form =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Form) : {};
@@ -90,6 +104,15 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Models",
     one: "model",
     usedByAgents: true,
+    edit: {
+      permission: "platform:models.write",
+      fields: [
+        { key: "title", label: "Title", type: "text", required: true },
+        { key: "baseUrl", label: "Base URL", type: "address", required: true },
+        { key: "apiKey", label: "API key", type: "secret" },
+        { key: "models", label: "Models", type: "lines", hint: "One alias on each line." },
+      ],
+    },
     summary: (form) => set([baseUrl(form), list("Models", strings(form.models))]),
     fields: (form) =>
       set([

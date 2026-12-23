@@ -669,6 +669,30 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "admin-tool-server", { full: true });
     });
 
+    test("admin model edit", async ({ page }) => {
+      const session = `screens-admin-edit-${uuidv7()}`;
+      const set = (body: unknown) =>
+        page.request.post(`${MOCK_URL}/__mock/platform?session=${session}`, { data: body });
+      await page
+        .context()
+        .addCookies([{ name: "mock-registry", value: session, url: "http://127.0.0.1:3000" }]);
+      await set({
+        permissions: ["platform:agents.read", "platform:models.write", "platform:secrets.pick"],
+      });
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/models?name=gateway&edit");
+      await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Gateway");
+      await shot(page, "admin-model-edit", { full: true });
+      await page.getByRole("textbox", { name: "Title" }).fill("Mine");
+      await set({ change: { at: "models/gateway", form: { title: "Theirs" } } });
+      await page.getByRole("button", { name: "Save" }).click();
+      await page.getByRole("button", { name: /Load the new version/ }).click();
+      await expect(page.getByRole("radio", { name: "Take theirs: Theirs" })).toBeVisible();
+      await shot(page, "admin-model-conflict", { full: true });
+    });
+
     // the usage page (ADR 0065): a month with a model and a sandbox shape the deployment does not price, so the total reads "at least"
     test("usage page", async ({ page, context }) => {
       const session = `screens-usage-${uuidv7()}`;

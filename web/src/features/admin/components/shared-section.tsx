@@ -12,7 +12,8 @@ import { SharedList } from "./shared-list";
 /** `/admin/<kind>` lists a shared kind; `?name=` shows one of them. Both for a person who may read agents. */
 export function SharedSection({ slug }: { slug: string }) {
   const kind = sharedKind(slug);
-  const name = useSearchParams().get("name");
+  const params = useSearchParams();
+  const name = params.get("name");
   const access = useCan({ resource: slug, action: name === null ? "list" : "show" });
   if (!kind) return null;
   return (
@@ -27,7 +28,7 @@ export function SharedSection({ slug }: { slug: string }) {
         name === null ? (
           <SharedList kind={kind} />
         ) : (
-          <SharedDetail key={name} kind={kind} name={name} />
+          <SharedDetail key={name} kind={kind} name={name} editing={params.has("edit")} />
         )
       ) : null}
     </section>

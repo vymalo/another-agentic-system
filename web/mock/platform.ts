@@ -5,23 +5,29 @@
  * API's OpenAPI document. A test sets what a session sees with `POST /__mock/platform`.
  */
 import type http from "node:http";
-import { encode } from "cborg";
+import { decode, encode } from "cborg";
 import type {
   AgentDetail,
   AgentEvent,
   AgentSummary,
   Condition,
   Me,
+  OfferedSecret,
   RevisionSummary,
   SharedObject,
 } from "../src/lib/platform/types";
 import { PLATFORM_SHARED, SHARED_MEMBERS, SHARED_WHAT } from "./platform-shared";
+import { OFFER_LABEL, SECRET_KEYS, validate } from "./platform-write";
 
 export type PlatformState = {
   me: Me;
   agents: AgentSummary[];
   /** The objects of each shared kind, by the path's collection. */
   shared: Record<string, SharedObject[]>;
+  /** How often each object was written, by `<collection>/<name>`: its ETag. */
+  versions: Record<string, number>;
+  /** The keys `GET /v1/secret-keys` offers. */
+  secretKeys: OfferedSecret[];
   /** `unavailable`: every route answers the API's 503, as when the issuer's keys cannot be fetched. */
   fail: "unavailable" | null;
 };
@@ -179,8 +185,15 @@ export const newPlatformState = (): PlatformState => ({
   me: { permissions: ["platform:agents.read"] },
   agents: structuredClone(PLATFORM_AGENTS),
   shared: structuredClone(PLATFORM_SHARED),
+  versions: {},
+  secretKeys: structuredClone(SECRET_KEYS),
   fail: null,
 });
+
+const bump = (state: PlatformState, at: string) => {
+  state.versions[at] = (state.versions[at] ?? 1) + 1;
+};
+const etagOf = (state: PlatformState, at: string) => `"${at}.${state.versions[at] ?? 1}"`;
 
 /** `POST /__mock/platform`: the members given replace the session's. */
 export function configurePlatform(state: PlatformState, body: unknown): void {
@@ -189,6 +202,18 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   if (next.agents) state.agents = next.agents;
   if (next.shared) state.shared = { ...state.shared, ...next.shared };
   if (next.fail !== undefined) state.fail = next.fail;
+  const { touch, change } = next as { touch?: string; change?: { at: string; form: object } };
+  // the operator wrote a status: the version moves, what the object says does not
+  if (touch) bump(state, touch);
+  // somebody else saved
+  if (change) {
+    const [collection = "", name = ""] = change.at.split("/");
+    const found = state.shared[collection]?.find((o) => o.name === name);
+    if (found && "form" in found.representation) {
+      Object.assign(found.representation.form, change.form);
+      bump(state, change.at);
+    }
+  }
 }
 
 /**
@@ -245,6 +270,129 @@ const problem = (
     headers,
   );
 
+const forbidden = (req: http.IncomingMessage, res: http.ServerResponse, permission: string) =>
+  problem(req, res, 403, "forbidden", "Forbidden", `this needs the permission ${permission}`, {
+    permission,
+  });
+
+/** `PUT` of a model, in the order the API decides it. */
+async function write(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  state: PlatformState,
+  collection: string,
+  name: string,
+) {
+  const refuse = (
+    status: number,
+    slug: string,
+    title: string,
+    detail: string,
+    extra: Record<string, unknown> = {},
+  ) => problem(req, res, status, slug, title, detail, extra);
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(chunk as Buffer);
+  const needed = "platform:models.write";
+  if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
+  const type = String(req.headers["content-type"] ?? "").split(";")[0];
+  if (type !== "application/cbor" && type !== "application/json") {
+    const detail = "send the form as application/json";
+    return void refuse(415, "unsupported-media-type", "Unsupported media type", detail);
+  }
+  const match = req.headers["if-match"];
+  const create = req.headers["if-none-match"] === "*";
+  if (!create && typeof match !== "string") {
+    const detail = "a write is conditional: send If-None-Match: * or If-Match";
+    return void refuse(428, "precondition-required", "A precondition is required", detail);
+  }
+  let form: Record<string, unknown>;
+  try {
+    const body = Buffer.concat(chunks);
+    form = type === "application/cbor" ? decode(body) : JSON.parse(body.toString());
+  } catch {
+    return void refuse(400, "invalid-body", "The body is not a form", "the body is not a form");
+  }
+  const known = ["name", "title", "baseUrl", "apiKey", "models", "reasoning"];
+  const unknown = Object.keys(form).find(
+    (k) => ![...known, "reasoningWires", "reasoningBudgets"].includes(k),
+  );
+  if (unknown) {
+    const detail = `the form has no member ${unknown}`;
+    return void refuse(400, "invalid-body", "The body is not a form", detail);
+  }
+  const picks = [form.apiKey, (form.baseUrl as { secret?: unknown } | undefined)?.secret]
+    .filter(Boolean)
+    .map((p) => p as { secret: string; key: string });
+  if (picks.length > 0 && !state.me.permissions.includes("platform:secrets.pick")) {
+    return void forbidden(req, res, "platform:secrets.pick");
+  }
+  const invalid = (errors: { field: string; message: string }[]) => {
+    const detail =
+      errors.length === 1 ? "1 field is not valid" : `${errors.length} fields are not valid`;
+    refuse(422, "validation", "The form is not valid", detail, { errors });
+  };
+  if (form.name !== name) {
+    return void invalid([{ field: "name", message: "is the name in the path" }]);
+  }
+  const objects = state.shared[collection] ?? [];
+  const current = objects.find((o) => o.name === name);
+  const at = `${collection}/${name}`;
+  if (!create) {
+    if (!current)
+      return void refuse(404, "not-found", "Not found", `there is no model named ${name}`);
+    if (current.managedBy === "gitops") {
+      const detail = `model ${name} is managed by GitOps: it is read-only here`;
+      return void refuse(409, "managed-by-gitops", "Managed by GitOps", detail);
+    }
+    if (current.deleting) {
+      return void refuse(409, "deleting", "Being deleted", `model ${name} is being deleted`);
+    }
+    if (match !== etagOf(state, at)) {
+      return void refuse(412, "stale", "The object changed", "read it again");
+    }
+    if (!("form" in current.representation)) {
+      return void refuse(409, "yaml-only", "No form can save this object", "change it as YAML", {
+        reasons: current.representation.yamlOnly,
+      });
+    }
+  }
+  const errors = validate(form, state.secretKeys);
+  if (errors.length > 0) return void invalid(errors);
+  if (create && current) {
+    return void refuse(409, "already-exists", "Already exists", `model ${name} already exists`);
+  }
+  // `breaks-agents`: an agent that names the model asks for an alias it no longer offers
+  const usedBy = current?.usedBy ?? [];
+  if (usedBy.length > 0 && Array.isArray(form.models) && form.models.length === 0) {
+    const detail = "agents that name this object would be refused after this change";
+    return void refuse(
+      409,
+      "breaks-agents",
+      "The change breaks agents that use the object",
+      detail,
+      {
+        agentCount: usedBy.length,
+        agents: usedBy,
+        errors: [{ field: "model.model", message: "is not offered by the endpoint" }],
+      },
+    );
+  }
+  const object: SharedObject = {
+    ...(current ?? { managedBy: "dashboard", deleting: false, usedBy: [], usedByCount: 0 }),
+    name,
+    title: String(form.title),
+    representation: { form },
+  };
+  state.shared[collection] = current
+    ? objects.map((o) => (o === current ? object : o))
+    : [...objects, object];
+  bump(state, at);
+  send(req, res, create ? 201 : 200, object, {
+    ETag: etagOf(state, at),
+    ...(create ? { Location: `/v1/${collection}/${name}` } : {}),
+  });
+}
+
 /** `signedIn`: what the caller's identity check said. */
 export function handlePlatform(
   req: http.IncomingMessage,
@@ -261,11 +409,13 @@ export function handlePlatform(
   const one = /^\/v1\/agents\/([^/]+)(\/events|\/revisions|\/yaml)?$/.exec(path);
   const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
   const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
-  if (path !== "/v1/me" && path !== "/v1/agents" && !one && !kind) {
+  const picking = path === "/v1/secret-keys";
+  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
-  if (req.method !== "GET") {
-    // `PUT` and `DELETE` of an object exist there; the mock holds the reads only
+  const writable = kind === "models" && item !== undefined;
+  if (req.method !== "GET" && !(writable && req.method === "PUT")) {
+    // `PUT` and `DELETE` of an object exist there; the mock writes models only
     const allow = (one && !one[2]) || (kind && item) ? "GET, PUT, DELETE" : "GET";
     return void problem(
       req,
@@ -303,12 +453,17 @@ export function handlePlatform(
     );
   }
   if (path === "/v1/me") return void send(req, res, 200, state.me);
-  const needed = "platform:agents.read";
-  if (!state.me.permissions.includes(needed)) {
-    return void problem(req, res, 403, "forbidden", "Forbidden", `it needs ${needed}`, {
-      permission: needed,
-    });
+  if (path === "/v1/secret-keys") {
+    if (!state.me.permissions.includes("platform:secrets.pick")) {
+      return void forbidden(req, res, "platform:secrets.pick");
+    }
+    return void send(req, res, 200, { offerLabel: OFFER_LABEL, keys: state.secretKeys });
   }
+  if (kind && item !== undefined && req.method !== "GET") {
+    return void write(req, res, state, kind, item);
+  }
+  const needed = "platform:agents.read";
+  if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
   if (kind) {
     // not paginated: the whole namespace, in one answer
     const objects = state.shared[kind] ?? [];
@@ -319,7 +474,7 @@ export function handlePlatform(
       const detail = `there is no ${SHARED_WHAT[kind]} named ${item}`;
       return void problem(req, res, 404, "not-found", "Not found", detail);
     }
-    return void send(req, res, 200, object, { ETag: '"1"' });
+    return void send(req, res, 200, object, { ETag: etagOf(state, `${kind}/${item}`) });
   }
   if (!one) return void send(req, res, 200, { agents: state.agents });
   const [, name = "", part] = one;

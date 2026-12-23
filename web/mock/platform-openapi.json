@@ -23,6 +23,7 @@
       "/v1/policies/{name}",
       "/v1/routes",
       "/v1/routes/{name}",
+      "/v1/secret-keys",
       "/v1/security-profiles",
       "/v1/security-profiles/{name}",
       "/v1/tool-servers",
@@ -445,6 +446,125 @@
         ],
         "tags": ["models"],
         "x-permission": "platform:agents.read"
+      },
+      "put": {
+        "operationId": "putModel",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/cbor": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelEndpointForm"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelEndpointForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDetail"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDetail"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["models"],
+        "x-permission": "platform:models.write",
+        "x-secrets-pick": "platform:secrets.pick"
       }
     },
     "/v1/tool-servers": {
@@ -1082,6 +1202,53 @@
         "tags": ["routes"],
         "x-permission": "platform:agents.read"
       }
+    },
+    "/v1/secret-keys": {
+      "get": {
+        "operationId": "listSecretKeys",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretKeys"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretKeys"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["platform"],
+        "x-permission": "platform:secrets.pick"
+      }
     }
   },
   "components": {
@@ -1090,9 +1257,31 @@
         "schema": {
           "type": "string"
         }
+      },
+      "Location": {
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "parameters": {
+      "IfMatch": {
+        "in": "header",
+        "name": "If-Match",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IfNoneMatch": {
+        "in": "header",
+        "name": "If-None-Match",
+        "required": false,
+        "schema": {
+          "enum": ["*"],
+          "type": "string"
+        }
+      },
       "name": {
         "in": "path",
         "name": "name",
@@ -1185,6 +1374,111 @@
         },
         "headers": {},
         "x-problem-types": ["not-found", "no-such-route"]
+      },
+      "Problem409": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": [
+          "already-exists",
+          "owner-limit",
+          "managed-by-gitops",
+          "referenced",
+          "deleting",
+          "conflict",
+          "yaml-only",
+          "breaks-agents"
+        ]
+      },
+      "Problem412": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["stale"]
+      },
+      "Problem413": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["payload-too-large"]
+      },
+      "Problem415": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["unsupported-media-type"]
+      },
+      "Problem422": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["validation"]
+      },
+      "Problem428": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["precondition-required"]
       },
       "Problem500": {
         "content": {
@@ -2453,6 +2747,22 @@
         "required": ["clientId", "issuer"],
         "type": "object"
       },
+      "OfferedSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "externalSecret": {
+            "type": "string"
+          },
+          "key": {
+            "type": ["string", "null"]
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": ["externalSecret", "key", "secret"],
+        "type": "object"
+      },
       "Owner": {
         "enum": ["dashboard", "gitops"],
         "type": "string"
@@ -2849,6 +3159,22 @@
           }
         },
         "required": ["routes"],
+        "type": "object"
+      },
+      "SecretKeys": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedSecret"
+            },
+            "type": "array"
+          },
+          "offerLabel": {
+            "type": "string"
+          }
+        },
+        "required": ["keys", "offerLabel"],
         "type": "object"
       },
       "SecretPick": {
