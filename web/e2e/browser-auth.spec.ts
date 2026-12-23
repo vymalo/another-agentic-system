@@ -420,6 +420,8 @@ test.describe("signing out", () => {
     await page.route(`${ISSUER}/oidc/logout*`, (route) =>
       route.fulfill({ status: 302, headers: { Location: `${ORIGIN}/auth/sign-out?ended` } }),
     );
+    // the menu of the first click fades out: a click while it is still there closes it, and opens none
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await page.getByRole("button", { name: /^Account: / }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(page).toHaveURL(`${ORIGIN}/auth/sign-out?ended`);
