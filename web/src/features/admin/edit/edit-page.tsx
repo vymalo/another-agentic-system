@@ -42,8 +42,9 @@ const NAME_FIELD = {
 export const BAD_NAME_LINE = "Use lower-case letters, digits and `-`.";
 
 /**
- * The edit screen of one object, or of a new one: the whole loaded form is kept and sent back, the drawn fields being the only ones
- * that change. A save is conditional on the version that was read, and nothing here saves twice by itself.
+ * The edit screen of one object, or of a new one: the whole loaded form is kept and sent back, the drawn fields
+ * being the only ones that change. A save is conditional on the version that was read, and nothing here saves
+ * twice by itself.
  */
 export function EditPage({
   kind,
