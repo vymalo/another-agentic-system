@@ -505,6 +505,13 @@ pub struct Job {
     /// existed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tier_cap: Option<AccessTier>,
+    /// The model and reasoning effort of the newest message of this job that named one (ADR 0086), as resolved with the
+    /// thread's default. What the orchestrator sends on the person's behalf is sent with it, so that a rework does not
+    /// run on another model. An own model (`own.`) is paid with the person's key and only their message carries the
+    /// signature for that, so such a send stops instead (ADR 0137). Belongs to the job: [`Job::next`] forgets it. A
+    /// ledger stored before the field existed has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<ModelPick>,
     /// The agents the job's agents asked (ADR 0026, `ask_agent`): who asked whom, and how each ask
     /// stands, in the order they were accepted. Belongs to the job: [`Job::next`] forgets it, and no
     /// ask runs once the job's task has ended (see [`crate::ask`]). A ledger stored before the
@@ -575,6 +582,10 @@ pub struct Job {
     pub rests_idle: bool,
 }
 
+/// Why a job on a person's own model stops where the orchestrator would have had to send the next step itself: the
+/// gateway spends a person's key only on a run that carries their signature, which only their message has (ADR 0137).
+pub const OWN_MODEL_NEEDS_MESSAGE: &str = "your own model needs a new message from you to continue";
+
 /// The most bytes of text a stopping job holds for the next one ([`Job::after_stop`]): the
 /// messages sent after Stop & send, joined. A message that would take it over is refused
 /// ([`TransitionError::TextTooLong`](crate::TransitionError::TextTooLong)).
@@ -623,6 +634,7 @@ impl Default for Job {
             after_stop_pick: None,
             tier: None,
             tier_cap: None,
+            pick: None,
             asks: Vec::new(),
             usage: UsageLedger::default(),
             sessions: SessionLedger::default(),
@@ -647,6 +659,14 @@ impl Job {
             gate,
             ..Job::default()
         }
+    }
+
+    /// Whether the job runs on a person's own model ([`Job::pick`]).
+    pub fn on_own_model(&self) -> bool {
+        self.pick
+            .as_ref()
+            .and_then(|pick| pick.model.as_ref())
+            .is_some_and(|model| crate::model_key::is_own_model(model.as_str()))
     }
 
     /// Records that a message of the job mentioned `mentions` (ADR 0026): the agents may be asked

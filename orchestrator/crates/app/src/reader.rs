@@ -74,6 +74,48 @@ fn scrub(text: &mut String) {
     }
 }
 
+/// What a reader is told instead of a person's own model (`own.<provider>.<slug>`): the name says which provider the
+/// person holds a key of and which model they chose (ADR 0137).
+const OWN: &str = "own";
+
+/// `text` with every own model name in it shown as `own`. A full stop that ends a sentence is not the name's.
+fn scrub_own_names(text: &str) -> Cow<'_, str> {
+    let part = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
+    let mut out = String::new();
+    let mut copied = 0;
+    for (at, _) in text.match_indices("own.") {
+        if at < copied || (at > 0 && part(text.as_bytes()[at - 1])) {
+            continue;
+        }
+        let run = text[at..].bytes().take_while(|b| part(*b)).count();
+        let name = text[at..at + run].trim_end_matches('.').len();
+        if name > "own.".len() {
+            out.push_str(&text[copied..at]);
+            out.push_str(OWN);
+            copied = at + name;
+        }
+    }
+    if copied == 0 {
+        return Cow::Borrowed(text);
+    }
+    out.push_str(&text[copied..]);
+    Cow::Owned(out)
+}
+
+fn hide_own_names(text: &mut String) {
+    if let Cow::Owned(hidden) = scrub_own_names(text) {
+        *text = hidden;
+    }
+}
+
+/// A usage line of an own model says `own`, and not whose provider it was.
+fn hide_own_usage(model: &mut String, provider: &mut Option<String>) {
+    if orch_core::is_own_model(model) {
+        *model = OWN.to_owned();
+        *provider = None;
+    }
+}
+
 /// Who is reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReaderAudience {
@@ -151,14 +193,17 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         EventBody::UserMessage(message) => {
             let mut message = message.clone();
             message.parts.clear();
+            if let Some(pick) = &mut message.pick
+                && pick.model.as_ref().is_some_and(|m| orch_core::is_own_model(m.as_str()))
+            {
+                pick.model = orch_core::ModelId::parse(OWN).ok();
+            }
             EventBody::UserMessage(message)
         }
         // What is said: kept. An imported conversation (`thread-import/v1`) is words the owner brought.
         EventBody::AgentMessage(_)
         | EventBody::ThreadImported(_)
-        | EventBody::AgentStatus(_)
         | EventBody::ThreadState(_)
-        | EventBody::Error(_)
         | EventBody::UiSurface(_)
         | EventBody::UiAction(_)
         | EventBody::CiResult(_)
@@ -169,10 +214,31 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         | EventBody::ToolsAttached(_)
         | EventBody::ToolsDetached(_)
         | EventBody::AskStarted(_)
-        | EventBody::AskFinished(_)
+        | EventBody::AskFinished(_) => event.body.clone(),
+        // A failure may name the model that was refused.
+        EventBody::Error(error) => {
+            let mut error = error.clone();
+            hide_own_names(&mut error.message);
+            EventBody::Error(error)
+        }
+        EventBody::AgentStatus(status) => {
+            let mut status = status.clone();
+            status.detail.iter_mut().for_each(hide_own_names);
+            EventBody::AgentStatus(status)
+        }
         // Token counts: labels and numbers, no words (ADR 0056).
-        | EventBody::ModelUsage(_)
-        | EventBody::ModelUsageTotal(_) => event.body.clone(),
+        EventBody::ModelUsage(usage) => {
+            let mut usage = usage.clone();
+            hide_own_usage(&mut usage.model, &mut usage.provider);
+            EventBody::ModelUsage(usage)
+        }
+        EventBody::ModelUsageTotal(total) => {
+            let mut total = total.clone();
+            for line in &mut total.totals {
+                hide_own_usage(&mut line.model, &mut line.provider);
+            }
+            EventBody::ModelUsageTotal(total)
+        }
         // What the gate found, where the agent's disk may be named.
         EventBody::CheckResult(check) => {
             let mut check = check.clone();
@@ -1032,6 +1098,52 @@ mod tests {
                 for word in ["pinned", "archived", "nested", "rail", "0000000000zz"] {
                     assert!(!text.contains(word), "{word} in {text}");
                 }
+            }
+        }
+    }
+
+    /// A person's own model names their provider and their choice: a reader is told `own` and no more.
+    #[test]
+    fn a_reader_is_not_told_which_own_model_the_owner_used() {
+        let name = "own.openai.gpt-5";
+        let mut message = UserMessageData::new("try own.openai.gpt-5 please");
+        message.pick = orch_core::ModelPick::model(name).ok();
+        let usage: orch_core::ModelUsageData = serde_json::from_value(json!({
+            "job": 1, "agent": "coder", "task": "t", "call": "c", "provider": "openai", "model": name,
+            "inputTokens": 1, "outputTokens": 1, "totalTokens": 2
+        }))
+        .unwrap();
+        let total: orch_core::ModelUsageTotalData = serde_json::from_value(json!({
+            "job": 1, "agent": "coder", "task": "t",
+            "totals": [{"provider": "openai", "model": name, "inputTokens": 1, "outputTokens": 1, "totalTokens": 2},
+                       {"provider": "openai", "model": "gpt-5", "inputTokens": 1, "outputTokens": 1, "totalTokens": 2}]
+        }))
+        .unwrap();
+        let error = orch_core::ErrorData {
+            message: format!("this agent does not offer the model '{name}'."),
+            retryable: false,
+        };
+        for body in [
+            EventBody::UserMessage(message),
+            EventBody::ModelUsage(Box::new(usage)),
+            EventBody::ModelUsageTotal(total),
+            EventBody::Error(error),
+        ] {
+            let seen = reader_event(&ev(1, owner(), body), &ReaderRules::internal()).body;
+            let shown = match &seen {
+                // the person's own words stay as written
+                EventBody::UserMessage(m) => serde_json::to_string(&m.pick).unwrap(),
+                other => format!("{other:?}"),
+            };
+            assert!(
+                !shown.contains(name) && !shown.contains("gpt-5'"),
+                "{shown}"
+            );
+            assert!(shown.contains("own"), "{shown}");
+            if let EventBody::ModelUsageTotal(total) = &seen {
+                assert_eq!(total.totals[1].model, "gpt-5");
+                assert_eq!(total.totals[1].provider.as_deref(), Some("openai"));
+                assert_eq!(total.totals[0].provider, None);
             }
         }
     }

@@ -31,8 +31,8 @@ use crate::event::{
 };
 use crate::gate::{
     CheckResult, CheckSource, CheckStatus, CiReport, Hold, Job, MAX_AFTER_STOP_BYTES,
-    MAX_SUMMARY_BYTES, PushedRef, Recognised, Snapshot, Timer, Verdict, WatchKey, add_task_message,
-    cap_findings, recognise_artifact, repo_key, truncate_to,
+    MAX_SUMMARY_BYTES, OWN_MODEL_NEEDS_MESSAGE, PushedRef, Recognised, Snapshot, Timer, Verdict,
+    WatchKey, add_task_message, cap_findings, recognise_artifact, repo_key, truncate_to,
 };
 use crate::ids::{AgentId, ThreadId, UserId};
 use crate::locale::LocaleHint;
@@ -1513,6 +1513,13 @@ fn answered_in(parts: &[MessagePart]) -> Option<crate::QuestionsAnsweredData> {
     })
 }
 
+/// Keeps the pick of a message on the job ([`Job::pick`]): one that names none leaves the last.
+fn note_pick(job: &mut Job, pick: Option<&ModelPick>) {
+    if pick.is_some() {
+        job.pick = pick.cloned();
+    }
+}
+
 /// A message that goes to the agent as a delegation (the thread is blocked, being verified or
 /// finished, or the message starts a job): the catalog it carried, the message, the delegation.
 fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
@@ -1521,6 +1528,7 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.edge_client = said.edge.cloned();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    note_pick(job, said.pick.as_ref());
     job.signed_prompt = said.signed_prompt.cloned();
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
     job.note_mentions(said.mentions);
@@ -1548,6 +1556,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.answer.reset();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    note_pick(job, said.pick.as_ref());
     job.signed_prompt = said.signed_prompt.cloned();
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
     // The agents of a message sent while the job runs may be asked for from then on (ADR 0026).
@@ -1629,6 +1638,7 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     }
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    note_pick(job, said.pick.as_ref());
     job.signed_prompt = said.signed_prompt.cloned();
     let (record, _) = deliver(job, said.user, said.catalog.as_ref());
     let mut cmds: Vec<Command> = record.into_iter().collect();
@@ -1659,6 +1669,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
     job.edge_client = edge;
     job.tier = tier;
     job.tier_cap = tier_cap;
+    note_pick(job, pick.as_ref());
     job.signed_prompt = signed_prompt.clone();
     note_task(job, &text);
     // The next job starts with the mentions of the messages that stopped this one (ADR 0026).
@@ -1714,6 +1725,7 @@ fn redelegate(
     job.answer.reset();
     job.tier = tier;
     job.tier_cap = tier_cap;
+    note_pick(job, pick.as_ref());
     job.signed_prompt = signed_prompt.cloned();
     job.note_mentions(mentions);
     Command::Delegate {
@@ -1756,6 +1768,7 @@ fn redelegation(
         // follows continues it
         job.tier = tier;
         job.tier_cap = tier_cap;
+        note_pick(job, pick.as_ref());
         job.signed_prompt = signed_prompt.cloned();
         Vec::new()
     } else {
@@ -2425,6 +2438,21 @@ fn decide(
                 state,
                 ui_action(job, user, action, catalog, *tier, *tier_cap),
             )),
+            // The agent's task is over while its work is verified: the action would open a new one, with no prompt of
+            // the person, which only their own message can give (ADR 0137).
+            ThreadState::Blocked | ThreadState::Verifying
+                if job.on_own_model()
+                    && (state == ThreadState::Verifying || job.hold.is_some()) =>
+            {
+                job.hold = None;
+                Ok((
+                    ThreadState::Failed,
+                    vec![
+                        error_event(OWN_MODEL_NEEDS_MESSAGE, false),
+                        entered(ThreadState::Failed),
+                    ],
+                ))
+            }
             ThreadState::Blocked | ThreadState::Verifying => {
                 job.hold = None;
                 Ok((
@@ -2616,6 +2644,7 @@ fn decide(
                 // the held messages are the job's now, and so is the tier they named
                 job.tier = tier;
                 job.tier_cap = tier_cap;
+                note_pick(job, pick.as_ref());
                 job.signed_prompt = signed_prompt.clone();
                 note_task(job, &text);
                 // The stop did not happen: the held messages are those of the job that goes on.

@@ -424,6 +424,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 },
                 after_stop_locale: None,
                 after_stop_pick: None,
+                pick: None,
                 number: 3,
                 gate: gate.clone(),
                 attempt: 2,

@@ -7,9 +7,9 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{
     Actor, AgentId, AgentStatus, AgentStatusData, AgentTarget, AgentTaskState, CheckResult,
     CheckSource, CheckStatus, CiConclusion, CiProvider, CiReport, Classify, ErrorClass, Event,
-    EventBody, EventKind, GatePolicy, Hold, Job, Origin, PushedRef, ReworkData, SourceFindings,
-    SuggestionsLedger, ThreadId, ThreadState, Timer, UiCatalogData, UiCatalogLedger, UiDelivery,
-    UserId, UserMessageData, WatchKey,
+    EventBody, EventKind, GatePolicy, Hold, Job, ModelPick, Origin, PushedRef, ReworkData,
+    SourceFindings, SuggestionsLedger, ThreadId, ThreadState, Timer, UiCatalogData,
+    UiCatalogLedger, UiDelivery, UserId, UserMessageData, WatchKey,
 };
 use uuid::Uuid;
 
@@ -3625,6 +3625,7 @@ fn busy_job() -> Job {
         signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..bGF0ZXN0")),
         after_stop_locale: None,
         after_stop_pick: None,
+        pick: Some(ModelPick::model("fast").unwrap()),
         number: 3,
         gate,
         attempt: 2,

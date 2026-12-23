@@ -16,7 +16,7 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{
     AccessTier, AgentId, AgentTaskState, AgentUpdate, Classify, Event, EventKind, ForkHistory,
     Input, Mention, SessionNews, ThreadId, ThreadState, ToolsGrant, TransitionError, UsageUpdate,
-    UserId, fork_history, report,
+    UserId, fork_history, is_own_model, report,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, BindingUpdate, ClaimOrder,
@@ -824,7 +824,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let picked = ctx.pick.as_ref().and_then(|pick| pick.model.as_ref());
         match self.app.card_pick_listings(&ctx.endpoint).await {
             Ok(listings) => {
-                let endpoint = listings.model.offer()?.endpoint_for(picked)?;
+                let offer = listings.model.offer()?;
+                // A person's own model is in no card's choices. The agent calls it over its own model endpoint, so the run is
+                // bound as one that picked nothing.
+                let listed = picked.filter(|m| !is_own_model(m.as_str()) || offer.offers(m));
+                let endpoint = offer.endpoint_for(listed)?;
                 Some(endpoint.to_owned())
             }
             Err(e) => {
@@ -939,6 +943,30 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 }
                 Err(e) => return Err(e.into()),
             }
+        }
+        // The pick of a message was checked when it was written. A row that waits (queued, deferred by a limit, tried
+        // again) is checked again here, just before it goes out (ADR 0137).
+        if let OutboxPayload::Delegate { pick, .. } | OutboxPayload::Steer { pick, .. } =
+            &row.payload
+            && let Some(model) = pick.as_ref().and_then(|pick| pick.model.as_ref())
+            && is_own_model(model.as_str())
+            && !self
+                .app
+                .owns_model_of(&thread.owner, model.as_str())
+                .await?
+        {
+            tracing::warn!(id = %row.id, "a row picks an own model that no ready key of the thread's owner lists");
+            let refusal = orch_core::PickRefusal::ModelNotOffered {
+                picked: model.as_str().to_owned(),
+                offered: Vec::new(),
+            };
+            self.give_up_wake(
+                row,
+                refusal.to_string(),
+                "own model: no ready key".to_owned(),
+            )
+            .await?;
+            return Ok(None);
         }
         // The registry is read now, for every row: an agent the platform removed is dead-lettered
         // when the registry answers without it (ADR 0022), and a registry that cannot answer

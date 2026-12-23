@@ -25,8 +25,8 @@ use std::fmt::Write as _;
 
 use crate::event::{Actor, ErrorData, EventBody};
 use crate::gate::{
-    CheckResult, CheckSource, CheckStatus, Hold, Job, PushedRef, ReworkData, SourceFindings, Timer,
-    truncate_to,
+    CheckResult, CheckSource, CheckStatus, Hold, Job, OWN_MODEL_NEEDS_MESSAGE, PushedRef,
+    ReworkData, SourceFindings, Timer, truncate_to,
 };
 use crate::thread::ThreadState;
 use crate::transition::{Command, append, entered};
@@ -330,6 +330,22 @@ pub(crate) fn conclude(
         .collect();
     if !failed.is_empty() {
         let max = job.gate.max();
+        // A rework is the orchestrator's own words and carries no signature of the person, so a job on their own model
+        // cannot be sent back to work: it stops, and never runs on a platform model instead (ADR 0137).
+        if job.attempt < max && job.on_own_model() {
+            cmds.push(append(
+                Actor::system(),
+                EventBody::Error(ErrorData {
+                    message: format!(
+                        "{}; {OWN_MODEL_NEEDS_MESSAGE}",
+                        failure_message(job.attempt, &failed)
+                    ),
+                    retryable: false,
+                }),
+            ));
+            cmds.push(entered(ThreadState::Failed));
+            return (ThreadState::Failed, cmds);
+        }
         if job.attempt < max {
             let next = job.attempt + 1;
             cmds.push(append(
@@ -358,7 +374,7 @@ pub(crate) fn conclude(
                 tier: job.tier,
                 tier_cap: job.tier_cap,
                 locale: None,
-                pick: None,
+                pick: job.pick.clone(),
                 // the core's own words, not the person's: no envelope goes with them
                 signed_prompt: None,
                 // and no client: a rework names none
