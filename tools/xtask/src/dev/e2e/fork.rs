@@ -488,6 +488,37 @@ fn sent_from(journal: &str, last: &str) -> Result<Vec<String>> {
     Ok(lines.lines().map(String::from).collect())
 }
 
+/// The context the oldest message ending with `last` was sent in: the one it names, else its own id,
+/// which the mock takes for it. Empty when no message ends so.
+fn conversation_of(journal: &str, last: &str) -> Result<String> {
+    let (_, context) = jq(
+        &[
+            "-r",
+            "--arg",
+            "last",
+            last,
+            r#"[.requests[]
+     | select(.request.method == "POST" and .request.url == "/a2a")
+     | (.request.body | fromjson? // empty)
+     | select(.method == "SendStreamingMessage")
+     | .params.message
+     | select(.parts[0].text | endswith($last))]
+    | last // empty
+    | if (.contextId // "") == "" then .messageId else .contextId end"#,
+        ],
+        journal,
+    )?;
+    Ok(context)
+}
+
+/// Whether each thread was found, and no two in one conversation.
+fn all_their_own(conversations: &[String]) -> bool {
+    conversations
+        .iter()
+        .enumerate()
+        .all(|(i, c)| !c.is_empty() && !conversations.iter().skip(i + 1).any(|d| d == c))
+}
+
 /// `jq -r <program>` over one of the sent messages (a JSON string), with `--arg` values.
 fn over(message: &str, args: &[(&str, &str)], program: &str) -> Result<String> {
     let mut jq_args = vec!["-r"];
@@ -585,10 +616,18 @@ fn what_was_sent(config: &Config, sheet: &mut Sheet, t: &Threads) -> Result<()> 
         line(&parent, 0),
         &as_json,
     );
-    let different = t.parent != t.fork.thread && t.fork.thread != t.rest;
+    let conversations = [
+        conversation_of(&seen, &t.marker)?,
+        conversation_of(&seen, "now continue in the fork")?,
+        conversation_of(&seen, "now continue by REST")?,
+    ];
     sheet.expect(
         "the threads are different (each its own conversation with the agent)",
-        if different { "different" } else { "" },
+        if all_their_own(&conversations) {
+            "different"
+        } else {
+            ""
+        },
         "different",
     );
     Ok(())
@@ -677,6 +716,29 @@ mod tests {
             sheet.lines.last().map(String::as_str),
             Some("fork e2e FAILED")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_fork_in_its_parents_conversation_is_not_its_own() -> Result<()> {
+        let sent = |context: &str, id: &str, text: &str| {
+            let body = format!(
+                r#"{{"method":"SendStreamingMessage","params":{{"message":{{"messageId":"{id}","contextId":"{context}","parts":[{{"text":"{text}"}}]}}}}}}"#
+            );
+            let body = body.replace('"', "\\\"");
+            format!(r#"{{"request":{{"method":"POST","url":"/a2a","body":"{body}"}}}}"#)
+        };
+        let journal = format!(
+            r#"{{"requests":[{},{}]}}"#,
+            sent("m1", "m2", "in the fork"),
+            sent("", "m1", "the parent")
+        );
+        let parent = conversation_of(&journal, "the parent")?;
+        let fork = conversation_of(&journal, "in the fork")?;
+        assert_eq!((parent.as_str(), fork.as_str()), ("m1", "m1"));
+        assert!(!all_their_own(&[parent, fork]));
+        assert!(all_their_own(&["m1".into(), "m2".into()]));
+        assert!(!all_their_own(&["m1".into(), String::new()]));
         Ok(())
     }
 
