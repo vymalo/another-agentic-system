@@ -664,3 +664,89 @@ async fn the_thread_meter_is_off_without_a_rule_and_a_failing_count_refuses() {
     assert_eq!(threads_allowed(&on2, &alice(), 5).await, 5);
     drop(on);
 }
+
+/// Tells the parent of a helper session the agent opened, and returns the helper's thread.
+async fn helper_of(
+    w: &World,
+    app: &TestApp,
+    parent: ThreadId,
+    session: &str,
+) -> orch_core::ThreadRecord {
+    use orch_core::{AgentTaskState, RoundReport, SessionNews, SessionReport, SessionState};
+
+    app.child_sessions_news(
+        parent,
+        None,
+        SessionNews::Listed(vec![SessionReport {
+            session: session.into(),
+            context_id: format!("ctx-1/s/{session}"),
+            agent: "planner".into(),
+            description: "Plan".into(),
+            parent_context_id: None,
+            keep_open: false,
+            by: None,
+            state: SessionState::Working,
+            closing: false,
+            round: Some(RoundReport {
+                number: 1,
+                task_id: Some(format!("r-{session}")),
+                state: Some(AgentTaskState::Working),
+            }),
+        }]),
+    )
+    .await
+    .unwrap();
+    w.store
+        .child_threads(&alice(), parent)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|t| t.child_of.as_ref().is_some_and(|c| c.session == session))
+        .unwrap()
+}
+
+/// A helper session's thread is made with no message of a person, so it takes its parent's token cap, and
+/// nothing a limit did to the parent's job.
+#[tokio::test]
+async fn a_helper_session_takes_its_parents_token_cap_and_not_its_stop() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let table = LimitTable::new(
+        vec![tokens(100, OnExceed::Refuse, Applies::Default)],
+        BTreeMap::new(),
+        BTreeMap::new(),
+    )
+    .unwrap();
+    let on = app(&w, Some(table), &store);
+    let parent = create(&on, &alice(), "plain", "hello").await;
+    let first = helper_of(&w, &on, parent.id, "s1").await;
+    assert!(first.job.token_cap.is_some());
+    assert_eq!(first.job.token_cap, parent.job.token_cap);
+    spend(&w, &alice(), 1000).await;
+    assert!(
+        on.enforce_run_limit(parent.id, None).await.unwrap(),
+        "the parent"
+    );
+    assert!(
+        on.enforce_run_limit(first.id, None).await.unwrap(),
+        "the helper"
+    );
+    // a helper opened after the parent was stopped is not marked stopped: it is stopped at its own safe point
+    let parent = on.get_thread(&alice(), parent.id).await.unwrap();
+    assert!(parent.job.limit_stopped);
+    let second = helper_of(&w, &on, parent.id, "s2").await;
+    assert_eq!(second.job.token_cap, parent.job.token_cap);
+    assert!(!second.job.limit_stopped);
+    assert_eq!(second.job.deferred_until, None);
+    assert!(on.enforce_run_limit(second.id, None).await.unwrap());
+}
+
+#[tokio::test]
+async fn a_helper_of_a_parent_with_no_token_cap_has_none() {
+    let w = World::new();
+    let store = MemoryProfileAssignments::new();
+    let off = app(&w, None, &store);
+    let parent = create(&off, &alice(), "plain", "hello").await;
+    let helper = helper_of(&w, &off, parent.id, "s1").await;
+    assert_eq!(helper.job.token_cap, None);
+}
