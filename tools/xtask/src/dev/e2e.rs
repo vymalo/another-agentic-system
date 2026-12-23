@@ -16,6 +16,7 @@ mod gate;
 mod greeting;
 mod locale;
 mod locale_real;
+mod person;
 mod pick;
 mod pick_real;
 mod prompt_envelope;
@@ -69,6 +70,8 @@ pub enum Scenario {
     Tier,
     /// The access tier against the real coder
     TierReal,
+    /// A linked GitHub account, and the real coder asking GitHub as that person (needs docker compose)
+    Person,
     /// The suggestions after a job's final answer
     Suggestions,
     /// The interface locale of a message, against a WireMock agent
@@ -527,6 +530,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Reasoning => reasoning::run(env, &mut Sheet::new()),
         Scenario::Tier => tier::run(env, &mut Sheet::new()),
         Scenario::TierReal => tier_real::run(env, &mut Sheet::new()),
+        Scenario::Person => person::run(env, &mut Sheet::new()),
         Scenario::Suggestions => suggestions::run(env, &root(), &mut Sheet::new()),
         Scenario::Locale => locale::run(env, &mut Sheet::new()),
         Scenario::LocaleReal => locale_real::run(env, &root(), &mut Sheet::new()),

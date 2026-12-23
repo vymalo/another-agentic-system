@@ -93,6 +93,14 @@
 #                     write_file) are refused at plan, with the coder's own result in the model's
 #                     next request, and allowed at edits; the coder's echo of the tier is logged
 #                     on its status; bypass, above the cap, is a 422 and writes nothing
+#   person            a linked GitHub account on the REAL coder (ADR 0064): coder-person asks a mock      xtask: e2e person
+#                     GitHub, with the person's own leased token, before it clones or pushes: an
+#                     unlinked person is refused; after linking, a repository they may push to is
+#                     worked on, one they cannot see is refused with nothing cloned, one they may
+#                     only read is not pushed to; a 401 leads to one new lease; GitHub down is a
+#                     refusal and never the coder's own credential; a deleted thread leaves the
+#                     link, an unlink deletes the grant; no token is in an answer, a log or a
+#                     database (needs docker: it reads the git server's log)
 #   pick              the model and the reasoning effort of a message (ADR 0086): mock-pick (a WireMock agent that lists model-pick/v1 and
 #                     reasoning/v1) is read from listAgents; a message that names an alias and a level is logged with it and sent with
 #                     both extensions activated and each member in its metadata; each message names its own and one that names none carries
@@ -358,7 +366,7 @@ base=${base%/}
 . "$here/lib/rpc.sh"
 export BASE_URL="$base"
 
-all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real pick pick-real commands locale locale-real child-sessions team team-lead title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay notify windows coder workspace artifact verify verifier mcp ci folder"
+all="greeting agents questions cards tools steer reasoning mentions browser usage usage-ledger tier tier-real person pick pick-real commands locale locale-real child-sessions team team-lead title description suggestions fork rail search prompts prompt-envelope schedules agent-schedules delete account share sub registry rbac user-tools user-tools-relay notify windows coder workspace artifact verify verifier mcp ci folder"
 # shellcheck disable=SC2086 # the list is words on purpose
 [ "$#" -gt 0 ] || set -- $all
 for s in "$@"; do
@@ -484,6 +492,11 @@ for s in "$@"; do
       case " $agents " in
         *" coder-share "*) ;;
         *) echo "scenario tier-real needs the agent 'coder-share', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
+      esac ;;
+    person)
+      case " $agents " in
+        *" coder-person "*) ;;
+        *) echo "scenario person needs the agent 'coder-person', which listAgents does not list (it lists: ${agents:-none}): is this the app profile of compose.yaml, with dev/agents.yaml?" >&2; exit 2 ;;
       esac ;;
     pick)
       for a in mock-pick mock-coder; do
@@ -633,6 +646,7 @@ for s in "$@"; do
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
     tier) run tier xtask_e2e tier ;;
     tier-real) run tier-real xtask_e2e tier-real ;;
+    person) run person xtask_e2e person ;;
     pick) run pick xtask_e2e pick ;;
     pick-real) run pick-real xtask_e2e pick-real ;;
     commands) run commands xtask_e2e commands ;;

@@ -39,6 +39,13 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
   - The thread has one file artifact, in the frames and the log, and it is a reference. Frames, log and export hold no bucket URL, signature or `uploadId`.
   - The owner reads the same bytes inline and as a download. Another user gets 404.
   - It is not in `e2e-all.sh` because it needs the override. Unrun until CI has run it.
+- `cargo xtask dev e2e person` — a linked GitHub account on the real coder (ADR 0064). `coder-person` is told who the person is and holds a lease key. Its GitHub is `mock-github-person` (`dev/wiremock/github-person`); its script is `[mock:person]` (`dev/wiremock/coder-person`)
+  - With no link, the clone is refused, the step says so, and GitHub is not asked. After the unlink the same holds, and the grant is deleted at GitHub.
+  - A repository the person may push to is cloned, pushed and has a pull request. One lease serves it all, and a token about to end is refreshed first.
+  - A repository GitHub answers 404 for is refused, and the git server's log shows no request of the coder. One the person may only read is cloned and not pushed.
+  - A 401 leads to one new lease. With the mock stopped the coder refuses, and never uses its own credential.
+  - Deleting a thread leaves the link. No planted token is in an answer, a frame, an export, a model request, a log or a dump of the two databases.
+  - It needs docker: it reads the git server's log and stops the mock. Not proven: GitHub.com, the web's `/links` page, and lease renewal, which `dev/orchestrator.yaml` turns off because the pinned coder refuses an answer that offers it.
 - `kagent-e2e.sh` — needs a kind cluster and the override above, `KAGENT_VERSION=0.10` or `1.x`: the orchestrator against a kagent agent over plain A2A 1.0, the agent is listed, a first message that names no contextId is answered and the thread's binding adopts kagent's context (ADR 0055: kagent refuses one it did not assign), a second continues it, the run starts and finishes; a call with no bearer and a made-up contextId are recorded as findings; 1.x adds a paused task shown as `blocked`; CI is `kagent-e2e.yml`, the light 0.10 job on every pull request that touches the A2A client, the dispatcher or the stores, the 1.x job weekly
 
 ## Runners and helpers

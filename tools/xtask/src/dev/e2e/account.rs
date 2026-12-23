@@ -29,8 +29,8 @@
 //! * NO SECRET: the two tokens this run planted are in no answer and in no line of the
 //!   orchestrator's log.
 //!
-//! Not covered here: the GitHub link of ADR 0064 (the stack has no `links` section); it is tested in
-//! orchestrator/crates/app/tests/account.rs.
+//! Not covered here: the GitHub link of ADR 0064 at the deletion of an account; it is tested in
+//! orchestrator/crates/app/tests/account.rs, and the link itself in `cargo xtask dev e2e person`.
 //!
 //! Variables: `BASE_URL` (http://127.0.0.1:${EDGE_PORT:-8080}), `ORCH_SERVICE` (orchestrator),
 //! `MOCK_HOST` (mock-mcp-search, the one host `userToolServers.egress.allow` names),

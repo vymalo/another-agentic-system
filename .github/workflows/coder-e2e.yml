@@ -42,6 +42,8 @@ name: Coder E2E
 #              under the extension's URI, the tier the agent echoes is logged, a tier the plain agent does not list is refused before anything is written),
 #              the access tier on the real coder (cargo xtask dev e2e tier-real: `coder-share`'s capabilities list the tiers up to its cap; the scripted `[mock:tier]` write is refused by the coder at `plan` and
 #              allowed at `edits`; a tier above the cap is a 422 and writes nothing),
+#              a linked GitHub account on the real coder (cargo xtask dev e2e person: `coder-person` asks a mock GitHub, with the person's own leased token, before it clones
+#              or pushes; unlinked, not visible, read-only, a rejected token, GitHub down and an unlink are each refused, and no token is in a log, an export or a database),
 #              the model and the reasoning effort of a message (cargo xtask dev e2e pick: `mock-pick`, a WireMock agent that lists model-pick/v1 and reasoning/v1;
 #              a message that names an alias and a level is logged with it and sent with both extensions activated, a pick the card does not offer is a
 #              typed 422 carrying `offered` and writes nothing),
@@ -411,7 +413,7 @@ jobs:
           # The logs of the containers a later step recreated, saved just before that step's `up`: the logs below are only of the containers that exist now.
           cargo xtask ci compose-diag print || true
           docker compose logs --no-color --timestamps || true
-          for m in 8091 8092 8083 8094 8085 8081 8086 8087; do
+          for m in 8091 8092 8109 8083 8094 8085 8081 8086 8087; do
             echo "== journal of the mock on port $m"
             curl -s "http://127.0.0.1:$m/__admin/requests" | jq -c '.requests[] | {method: .request.method, url: .request.url, status: .response.status, body: (.request.body // "" | .[0:300])}' || true
           done
