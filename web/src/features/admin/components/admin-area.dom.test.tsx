@@ -7,11 +7,17 @@ import { resetPlatformMe } from "@/lib/platform/access";
 import type { AgentSummary } from "@/lib/platform/types";
 import { setRuntimeConfig } from "@/lib/runtime-config";
 import { PLATFORM_AGENTS } from "../../../../mock/platform";
-import { AdminArea } from "./admin-area";
-import { NO_AGENTS_LINE } from "./agents-list";
+import { AdminArea as Area } from "./admin-area";
+import { AgentsList, NO_AGENTS_LINE } from "./agents-list";
 import { NO_ACCESS_LINE, UNAVAILABLE_LINE, UNREACHABLE_LINE } from "./platform-problem";
 
 const PLATFORM = "https://app.test";
+
+const AdminArea = () => (
+  <Area>
+    <AgentsList />
+  </Area>
+);
 
 /** Every URL the page asked for, by `fetch` or by loading an image (how Refine's telemetry reports). */
 let asked: string[] = [];

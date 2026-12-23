@@ -1,12 +1,19 @@
 /*
- * A stand-in for the Platform API (`GET /v1/me`, `GET /v1/agents`), served by the mock on its own origin and reached
+ * A stand-in for the Platform API (`GET /v1/me` and the reads of `/v1/agents`), served by the mock on its own origin and reached
  * through the static server, as a deployment's edge sends `/v1/*`. The shapes are the web's hand-written ones
  * (`lib/platform/types.ts`), and `platform.test.ts` checks the answers against `platform-openapi.json`, a part of the
  * API's OpenAPI document. A test sets what a session sees with `POST /__mock/platform`.
  */
 import type http from "node:http";
 import { encode } from "cborg";
-import type { AgentSummary, Condition, Me } from "../src/lib/platform/types";
+import type {
+  AgentDetail,
+  AgentEvent,
+  AgentSummary,
+  Condition,
+  Me,
+  RevisionSummary,
+} from "../src/lib/platform/types";
 
 export type PlatformState = {
   me: Me;
@@ -65,6 +72,104 @@ export const PLATFORM_AGENTS: AgentSummary[] = [
     conditions: [condition("ConfigResolved", false, "the model endpoint it names does not exist")],
   }),
 ];
+
+/** A form of the agent as the API writes one: the read screens draw none of it. */
+const viewOf = (agent: AgentSummary) => ({
+  deployment: {
+    a2aBearer: { key: "AGENT_TOKEN", name: "agent-a2a" },
+    allowFrom: [],
+    coder: { allowedRepoHosts: [], gitAuthor: null, githubApiUrl: null },
+    githubMcp: null,
+    resources: null,
+    security: { fsGroup: 10001, runAsGroup: 10001, runAsUser: 10001 },
+    store: { cnpg: { instances: 1, storage: { size: "5Gi" } } },
+    volumes: [],
+  },
+  form: {
+    agent: { files: {}, kind: "folder" },
+    allowInsecureHttp: false,
+    audience: agent.audience,
+    description: agent.description,
+    image: null,
+    model: { endpoint: "gateway", model: "a-model" },
+    name: agent.name,
+    suspend: agent.suspend,
+    tags: agent.tags,
+    title: agent.title ?? agent.name,
+    toolServers: [],
+  },
+});
+
+/** The agent as `GET /v1/agents/{name}` answers it. An agent GitOps manages here has a part no form says. */
+export function detailOf(agent: AgentSummary): AgentDetail {
+  return {
+    ...agent,
+    status: {
+      conditions: agent.conditions,
+      ...(agent.state === "ready"
+        ? { endpoints: { a2a: `http://${agent.name}.agents.svc:8080` } }
+        : {}),
+    },
+    configStatus: { observedGeneration: 1 },
+    representation:
+      agent.managedBy === "gitops"
+        ? {
+            yamlOnly: [
+              { object: "AgentService", path: "spec.placement", reason: "no form says it" },
+            ],
+          }
+        : { form: viewOf(agent) },
+  };
+}
+
+const event = (type: string, reason: string, message: string, name: string): AgentEvent => ({
+  type,
+  reason,
+  message,
+  object: { kind: "Pod", name: `${name}-0` },
+  by: "name",
+  count: 3,
+  firstSeen: "2026-11-14T10:00:05Z",
+  lastSeen: "2026-11-14T10:07:41Z",
+});
+
+const eventsOf = (agent: AgentSummary): AgentEvent[] =>
+  agent.state === "ready" || agent.state === "suspended"
+    ? []
+    : [
+        event("Warning", "BackOff", "Back-off restarting the failed container", agent.name),
+        event("Normal", "Scheduled", "Assigned the pod to a node", agent.name),
+      ];
+
+/** Only `chat` has release channels here. */
+const revisionsOf = (name: string): RevisionSummary[] =>
+  name !== "chat"
+    ? []
+    : [2, 1].map((number) => ({
+        name: `${name}-r${number}`,
+        number,
+        service: name,
+        configRef: name,
+        digest: `sha256:${String(number).repeat(64)}`,
+        harness: "adam-rs",
+        image: "registry.example/agent:1",
+        conditions: [
+          {
+            ...condition("Reproducible", true, "the recorded config gives the recorded digest"),
+            reason: "Reproduced",
+          },
+        ],
+      }));
+
+const yamlOf = (name: string) =>
+  `apiVersion: agents.vymalo.com/v1alpha1
+kind: AgentService
+metadata:
+  name: ${name}
+spec:
+  configRef:
+    name: ${name}
+`;
 
 export const newPlatformState = (): PlatformState => ({
   me: { permissions: ["platform:agents.read"] },
@@ -137,7 +242,8 @@ export function handlePlatform(
       },
     );
   }
-  if (path !== "/v1/me" && path !== "/v1/agents") {
+  const one = /^\/v1\/agents\/([^/]+)(\/events|\/revisions|\/yaml)?$/.exec(path);
+  if (path !== "/v1/me" && path !== "/v1/agents" && !one) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   if (!signedIn) {
@@ -171,5 +277,19 @@ export function handlePlatform(
       permission: needed,
     });
   }
-  send(req, res, 200, { agents: state.agents });
+  if (!one) return void send(req, res, 200, { agents: state.agents });
+  const [, name = "", part] = one;
+  const agent = state.agents.find((a) => a.name === name);
+  if (!agent) {
+    return void problem(req, res, 404, "not-found", "Not found", "there is no such object");
+  }
+  if (part === "/events") {
+    return void send(req, res, 200, { events: eventsOf(agent), incomplete: false });
+  }
+  if (part === "/revisions") return void send(req, res, 200, { revisions: revisionsOf(name) });
+  if (part === "/yaml") {
+    res.writeHead(200, { "Content-Type": "application/yaml", ETag: '"1"' });
+    return void res.end(yamlOf(name));
+  }
+  send(req, res, 200, detailOf(agent), { ETag: '"1"' });
 }

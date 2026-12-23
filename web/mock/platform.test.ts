@@ -79,6 +79,30 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     },
   );
 
+  it("answers an agent's detail, events and revisions as the document says", async () => {
+    for (const { name } of PLATFORM_AGENTS) {
+      for (const [path, part] of [
+        ["/v1/agents/{name}", ""],
+        ["/v1/agents/{name}/events", "/events"],
+        ["/v1/agents/{name}/revisions", "/revisions"],
+      ] as const) {
+        const answer = await get(`/v1/agents/${name}${part}`, "ok");
+        expect(answer.status, `${name}${part}`).toBe(200);
+        check(path, 200, "application/cbor", answer.body);
+      }
+    }
+    const yaml = await fetch(`${origin}/v1/agents/chat/yaml`, {
+      headers: { Cookie: "mock-registry=ok" },
+    });
+    expect(yaml.headers.get("Content-Type")).toBe("application/yaml");
+    expect(Object.keys(spec.paths["/v1/agents/{name}/yaml"].get.responses["200"].content)).toEqual([
+      "application/yaml",
+    ]);
+    const missing = await get("/v1/agents/nobody", "ok");
+    expect(missing.status).toBe(404);
+    check("/v1/agents/{name}", 404, "application/cbor", missing.body);
+  });
+
   it("serves fixtures with every kind and several states", () => {
     expect(new Set(PLATFORM_AGENTS.map((a) => a.kind))).toEqual(
       new Set(["coder", "folder", "a2a", null]),

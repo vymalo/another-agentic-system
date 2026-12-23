@@ -7,8 +7,15 @@
   "x-source": {
     "repository": "vymalo/another-agentic-platform",
     "file": "docs/api/platform-api-v1.openapi.json",
-    "commit": "544af6e15a8fec9b344e22689eaa1843c3d55611",
-    "kept": ["/v1/agents", "/v1/me"]
+    "commit": "a59ddb23c05696303861091aaebfe142f53fdcf9",
+    "kept": [
+      "/v1/agents",
+      "/v1/agents/{name}",
+      "/v1/agents/{name}/events",
+      "/v1/agents/{name}/revisions",
+      "/v1/agents/{name}/yaml",
+      "/v1/me"
+    ]
   },
   "paths": {
     "/v1/me": {
@@ -98,9 +105,248 @@
         "tags": ["agents"],
         "x-permission": "platform:agents.read"
       }
+    },
+    "/v1/agents/{name}": {
+      "get": {
+        "operationId": "getAgent",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDetail"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDetail"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["agents"],
+        "x-permission": "platform:agents.read"
+      }
+    },
+    "/v1/agents/{name}/events": {
+      "get": {
+        "operationId": "listAgentEvents",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEvents"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["agents"],
+        "x-permission": "platform:agents.read"
+      }
+    },
+    "/v1/agents/{name}/revisions": {
+      "get": {
+        "operationId": "listAgentRevisions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionList"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["agents"],
+        "x-permission": "platform:agents.read"
+      }
+    },
+    "/v1/agents/{name}/yaml": {
+      "get": {
+        "operationId": "getAgentYaml",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/yaml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["agents"],
+        "x-permission": "platform:agents.read"
+      }
     }
   },
   "components": {
+    "headers": {
+      "ETag": {
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "parameters": {
+      "name": {
+        "in": "path",
+        "name": "name",
+        "required": true,
+        "schema": {
+          "minLength": 1,
+          "type": "string"
+        }
+      }
+    },
     "responses": {
       "Problem400": {
         "content": {
@@ -168,6 +414,22 @@
         },
         "x-problem-types": ["forbidden"]
       },
+      "Problem404": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["not-found", "no-such-route"]
+      },
       "Problem500": {
         "content": {
           "application/cbor": {
@@ -208,6 +470,403 @@
       }
     },
     "schemas": {
+      "A2aEnvForm": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "secret": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SecretPick"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["name"],
+        "type": "object"
+      },
+      "A2aPushForm": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedUrls": {
+            "items": {
+              "maxLength": 512,
+              "minLength": 1,
+              "pattern": "^[^,\\s]+$",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "type": "array"
+          },
+          "giveUpAfterSecs": {
+            "maximum": 604800,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "requestTimeoutSecs": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": ["allowedUrls"],
+        "type": "object"
+      },
+      "A2aSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "cardPath": {
+            "type": "string"
+          },
+          "env": {
+            "items": {
+              "$ref": "#/components/schemas/A2aEnvForm"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "healthPath": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "a2a"
+          },
+          "port": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": ["image", "kind"],
+        "type": "object"
+      },
+      "AgentDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "configDigest": {
+            "type": ["string", "null"]
+          },
+          "configStatus": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConfigStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deleting": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "kind": {
+            "enum": ["coder", "folder", "a2a", null],
+            "type": ["string", "null"]
+          },
+          "managedBy": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "name": {
+            "type": "string"
+          },
+          "representation": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "form": {
+                    "$ref": "#/components/schemas/AgentView"
+                  }
+                },
+                "required": ["form"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "yamlOnly": {
+                    "items": {
+                      "$ref": "#/components/schemas/Unrepresentable"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": ["yamlOnly"],
+                "type": "object"
+              }
+            ]
+          },
+          "state": {
+            "enum": ["saving", "blocked", "degraded", "ready", "suspended", "deleting"],
+            "type": "string"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ServiceStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suspend": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "audience",
+          "conditions",
+          "configDigest",
+          "configStatus",
+          "deleting",
+          "description",
+          "kind",
+          "managedBy",
+          "name",
+          "representation",
+          "state",
+          "status",
+          "suspend",
+          "tags",
+          "title"
+        ],
+        "type": "object"
+      },
+      "AgentEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "enum": ["uid", "name"],
+            "type": "string"
+          },
+          "count": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "firstSeen": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+            "type": "string"
+          },
+          "lastSeen": {
+            "format": "date-time",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "object": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "maxLength": 253,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 253,
+                "type": "string"
+              }
+            },
+            "required": ["kind", "name"],
+            "type": "object"
+          },
+          "reason": {
+            "maxLength": 253,
+            "type": "string"
+          },
+          "type": {
+            "enum": ["Normal", "Warning"],
+            "type": "string"
+          }
+        },
+        "required": ["by", "count", "firstSeen", "lastSeen", "message", "object", "reason", "type"],
+        "type": "object"
+      },
+      "AgentEvents": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEvent"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "incomplete": {
+            "type": "boolean"
+          }
+        },
+        "required": ["events", "incomplete"],
+        "type": "object"
+      },
+      "AgentForm": {
+        "additionalProperties": false,
+        "properties": {
+          "a2aCardSigning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CardSigningForm"
+              }
+            ]
+          },
+          "a2aPush": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/A2aPushForm"
+              }
+            ]
+          },
+          "account": {
+            "type": ["string", "null"]
+          },
+          "agent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CoderSettings"
+              },
+              {
+                "$ref": "#/components/schemas/FolderSettings"
+              },
+              {
+                "$ref": "#/components/schemas/A2aSettings"
+              }
+            ]
+          },
+          "allowInsecureHttp": {
+            "type": "boolean"
+          },
+          "audience": {
+            "items": {
+              "pattern": "^[!-~]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": ["array", "null"]
+          },
+          "description": {
+            "maxLength": 500,
+            "type": ["string", "null"]
+          },
+          "environment": {
+            "type": "string"
+          },
+          "idleTimeout": {
+            "pattern": "^[1-9][0-9]*[smh]$",
+            "type": "string"
+          },
+          "image": {
+            "type": ["string", "null"]
+          },
+          "maxParallelToolCalls": {
+            "maximum": 32,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "model": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ModelChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "pattern": "^[a-z][a-z0-9-]{0,38}[a-z0-9]$",
+            "type": "string"
+          },
+          "owner": {
+            "type": ["string", "null"]
+          },
+          "policy": {
+            "type": "string"
+          },
+          "securityProfile": {
+            "type": "string"
+          },
+          "sessions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SessionsForm"
+              }
+            ]
+          },
+          "suspend": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "toolServers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "toolUniverse": {
+            "type": "string"
+          },
+          "uploadsInlineMaxBytes": {
+            "format": "int64",
+            "maximum": 268435456,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": ["agent", "name", "title"],
+        "type": "object"
+      },
       "AgentList": {
         "additionalProperties": false,
         "properties": {
@@ -288,6 +947,94 @@
         ],
         "type": "object"
       },
+      "AgentView": {
+        "additionalProperties": false,
+        "properties": {
+          "deployment": {
+            "$ref": "#/components/schemas/Deployment"
+          },
+          "form": {
+            "$ref": "#/components/schemas/AgentForm"
+          }
+        },
+        "required": ["deployment", "form"],
+        "type": "object"
+      },
+      "CardSigningForm": {
+        "additionalProperties": false,
+        "properties": {
+          "jku": {
+            "maxLength": 512,
+            "minLength": 1,
+            "pattern": "^https://[!-~]+$",
+            "type": "string"
+          },
+          "key": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SecretPick"
+              }
+            ]
+          },
+          "keyId": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["key"],
+        "type": "object"
+      },
+      "CoderSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "createRepoOwners": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "github": {
+            "$ref": "#/components/schemas/GithubApp"
+          },
+          "kind": {
+            "const": "coder"
+          },
+          "languageServers": {
+            "type": "boolean"
+          },
+          "maxAccessTier": {
+            "enum": ["plan", "edits", "auto", "bypass"],
+            "type": "string"
+          },
+          "opencodeModel": {
+            "type": ["string", "null"]
+          },
+          "prDraft": {
+            "type": ["boolean", "null"]
+          },
+          "references": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferencesConfigMap"
+              },
+              {
+                "$ref": "#/components/schemas/ReferencesSecret"
+              }
+            ]
+          },
+          "runPodSizeClass": {
+            "type": "string"
+          },
+          "workers": {
+            "maximum": 16,
+            "minimum": 1,
+            "type": ["integer", "null"]
+          }
+        },
+        "required": ["github", "kind"],
+        "type": "object"
+      },
       "Condition": {
         "additionalProperties": false,
         "properties": {
@@ -315,6 +1062,115 @@
         "required": ["type", "status", "reason", "message", "lastTransitionTime"],
         "type": "object"
       },
+      "ConfigStatus": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "observedGeneration": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Deployment": {
+        "additionalProperties": false,
+        "properties": {
+          "a2aBearer": {
+            "type": ["object", "null"]
+          },
+          "allowFrom": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "coder": {
+            "additionalProperties": false,
+            "properties": {
+              "allowedRepoHosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "gitAuthor": {
+                "type": ["object", "null"]
+              },
+              "githubApiUrl": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "githubMcp": {
+            "type": ["object", "null"]
+          },
+          "resources": {
+            "type": ["object", "null"]
+          },
+          "security": {
+            "additionalProperties": false,
+            "properties": {
+              "fsGroup": {
+                "type": ["integer", "null"]
+              },
+              "runAsGroup": {
+                "type": ["integer", "null"]
+              },
+              "runAsUser": {
+                "type": ["integer", "null"]
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "store": {
+            "type": "object"
+          },
+          "volumes": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "a2aBearer",
+          "allowFrom",
+          "coder",
+          "githubMcp",
+          "resources",
+          "security",
+          "store",
+          "volumes"
+        ],
+        "type": "object"
+      },
+      "FolderSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "kind": {
+            "const": "folder"
+          },
+          "maxAccessTier": {
+            "enum": ["plan", "edits", "auto", "bypass"],
+            "type": "string"
+          }
+        },
+        "required": ["files", "kind"],
+        "type": "object"
+      },
       "FormError": {
         "additionalProperties": false,
         "properties": {
@@ -328,6 +1184,26 @@
         "required": ["field", "message"],
         "type": "object"
       },
+      "GithubApp": {
+        "additionalProperties": false,
+        "properties": {
+          "appId": {
+            "type": "string"
+          },
+          "owners": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "privateKey": {
+            "$ref": "#/components/schemas/SecretPick"
+          }
+        },
+        "required": ["appId", "owners", "privateKey"],
+        "type": "object"
+      },
       "Me": {
         "additionalProperties": false,
         "properties": {
@@ -339,6 +1215,92 @@
           }
         },
         "required": ["permissions"],
+        "type": "object"
+      },
+      "ModelChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "enum": ["key", "injector", "device", null],
+            "type": ["string", "null"]
+          },
+          "contextWindow": {
+            "format": "int64",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": ["integer", "null"]
+          },
+          "echoReasoning": {
+            "enum": ["reasoning_content", "reasoning", null],
+            "type": ["string", "null"]
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "extraBody": {
+            "additionalProperties": true,
+            "maxProperties": 64,
+            "type": ["object", "null"]
+          },
+          "inputModalities": {
+            "items": {
+              "enum": ["text", "image"],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "type": ["array", "null"],
+            "uniqueItems": true
+          },
+          "model": {
+            "type": "string"
+          },
+          "oauth": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OauthForm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "promptCacheKey": {
+            "enum": ["off", "conversation", null],
+            "type": ["string", "null"]
+          },
+          "reasoningEffort": {
+            "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null],
+            "type": ["string", "null"]
+          },
+          "wire": {
+            "enum": ["responses", "chat", null],
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["endpoint", "model"],
+        "type": "object"
+      },
+      "OauthForm": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "issuer": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "scope": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["clientId", "issuer"],
         "type": "object"
       },
       "Owner": {
@@ -459,6 +1421,168 @@
           }
         },
         "required": ["type", "title", "status", "detail"],
+        "type": "object"
+      },
+      "ReferencesConfigMap": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "const": "configMap"
+          },
+          "key": {
+            "maxLength": 253,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._-]+$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["from", "key", "name"],
+        "type": "object"
+      },
+      "ReferencesSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "const": "secret"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/SecretPick"
+          }
+        },
+        "required": ["from", "secret"],
+        "type": "object"
+      },
+      "RevisionList": {
+        "additionalProperties": false,
+        "properties": {
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/RevisionSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["revisions"],
+        "type": "object"
+      },
+      "RevisionSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "configRef": {
+            "type": ["string", "null"]
+          },
+          "digest": {
+            "pattern": "^sha256:[0-9a-f]{64}$",
+            "type": ["string", "null"]
+          },
+          "harness": {
+            "enum": ["adam-rs", "a2a", null],
+            "type": ["string", "null"]
+          },
+          "image": {
+            "type": ["string", "null"]
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conditions",
+          "configRef",
+          "digest",
+          "harness",
+          "image",
+          "name",
+          "number",
+          "service"
+        ],
+        "type": "object"
+      },
+      "SecretPick": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "secret"],
+        "type": "object"
+      },
+      "ServiceStatus": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "config": {
+            "type": "object"
+          },
+          "endpoints": {
+            "type": "object"
+          },
+          "observedGeneration": {
+            "type": "integer"
+          },
+          "runtime": {
+            "type": "object"
+          },
+          "sleep": {
+            "type": "object"
+          },
+          "state": {
+            "enum": ["Ready", "Degraded", "Suspended", "Blocked"],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SessionsForm": {
+        "additionalProperties": false,
+        "properties": {
+          "idleDays": {
+            "maximum": 365,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxOpen": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxRounds": {
+            "maximum": 200,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "maxWorking": {
+            "maximum": 32,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [],
         "type": "object"
       },
       "Unrepresentable": {

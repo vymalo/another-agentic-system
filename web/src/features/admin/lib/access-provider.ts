@@ -5,6 +5,7 @@ import { PERMISSION_AGENTS_READ } from "@/lib/platform/client";
 /** The permission each screen needs, by Refine's resource and action. What is not listed is refused. */
 const NEEDED: Readonly<Record<string, string>> = {
   "agents/list": PERMISSION_AGENTS_READ,
+  "agents/show": PERMISSION_AGENTS_READ,
 };
 
 /** What `GET /v1/me` lists, as Refine asks it. A hint for the screens: the Platform API checks every request. */

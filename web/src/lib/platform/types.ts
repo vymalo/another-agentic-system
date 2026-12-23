@@ -38,3 +38,41 @@ export type AgentSummary = {
 };
 
 export type AgentList = { agents: AgentSummary[] };
+
+/** A form cannot say this part of the object, so it can only be read as YAML. */
+export type Unrepresentable = { object: string; path: string; reason: string };
+
+export type AgentDetail = AgentSummary & {
+  /** The operator's own status, passed through: any of its members may be absent. */
+  status: { conditions?: Condition[]; endpoints?: Record<string, unknown> } | null;
+  configStatus: { conditions?: Condition[]; observedGeneration?: number } | null;
+  /** The form is for the edit screens: the read screens only tell the two apart. */
+  representation: { form: Record<string, unknown> } | { yamlOnly: Unrepresentable[] };
+};
+
+export type AgentEvent = {
+  type: string;
+  reason: string;
+  /** The cluster's own text: untrusted, drawn as text only. */
+  message: string;
+  object: { kind: string; name: string };
+  by: "uid" | "name";
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
+};
+
+export type AgentEvents = { events: AgentEvent[]; incomplete: boolean };
+
+export type RevisionSummary = {
+  name: string;
+  number: number;
+  service: string;
+  configRef: string | null;
+  digest: string | null;
+  harness: string | null;
+  image: string | null;
+  conditions: Condition[];
+};
+
+export type RevisionList = { revisions: RevisionSummary[] };

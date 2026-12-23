@@ -4,7 +4,7 @@ import { watchCsp } from "./csp";
 import { animationsDone, aPerson, BASE_URL, MOCK_URL, openThreadList } from "./helpers";
 
 /*
- * The admin area's agents list (ADR 0045), against the mock's Platform API, which the static server reaches under
+ * The admin area's agents (ADR 0045), against the mock's Platform API, which the static server reaches under
  * `/v1` as a deployment's edge does. The area exists only when `/config.json` holds `platformApiUrl`.
  */
 
@@ -88,9 +88,54 @@ test("an API that cannot answer is said, and read again on request", async ({ pa
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
+test("a name in the list opens the agent, with its events and YAML", async ({ page }, info) => {
+  await aPerson(page, info);
+  await configured(page);
+  await page.goto("/admin");
+  await page.getByRole("link", { name: "Release notes" }).click();
+  await expect(page).toHaveURL(`${BASE_URL}/admin/agent?name=release-notes`);
+  await expect(page.getByRole("heading", { name: "Release notes" })).toBeVisible();
+  await page.getByRole("tab", { name: "Events" }).click();
+  await expect(page.getByText("Back-off restarting the failed container")).toBeVisible();
+  await page.getByRole("tab", { name: "YAML" }).click();
+  await expect(page.getByRole("region", { name: "YAML of release-notes" })).toContainText(
+    "kind: AgentService",
+  );
+  await page.getByRole("link", { name: "All agents" }).click();
+  await expect(page.getByRole("heading", { name: "Builder" })).toBeVisible();
+});
+
+test("with no platformApiUrl an agent's address is not found either", async ({ page }, info) => {
+  await aPerson(page, info);
+  const requests = requestsOf(page);
+  await page.goto("/admin/agent?name=chat");
+  await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
+  expect(requests.filter((url) => url.pathname.startsWith("/v1/"))).toEqual([]);
+});
+
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`accessibility (${scheme})`, () => {
     test.use({ colorScheme: scheme, contextOptions: { reducedMotion: "reduce" } });
+
+    test("axe: each tab of an agent has no serious violations and does not scroll sideways", async ({
+      page,
+    }, info) => {
+      await aPerson(page, info);
+      await configured(page);
+      await page.goto("/admin/agent?name=chat");
+      for (const name of ["Status", "Events", "Revisions", "YAML"]) {
+        await page.getByRole("tab", { name }).click();
+        await expect(page.getByRole("tabpanel")).not.toContainText("Loading");
+        await animationsDone(page);
+        const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+        expect(
+          results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+        ).toEqual([]);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        ).toBe(true);
+      }
+    });
 
     test("axe: the agents list has no serious violations and does not scroll sideways", async ({
       page,

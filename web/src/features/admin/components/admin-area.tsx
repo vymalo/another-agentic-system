@@ -3,14 +3,13 @@
 import { Refine } from "@refinedev/core";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import NotFound from "@/app/not-found";
 import { Button } from "@/components/ui/button";
 import { SignInGate } from "@/features/session/components/sign-in-screen";
 import { runtimeReady } from "@/lib/runtime-config";
 import { platformAccessProvider } from "../lib/access-provider";
 import { platformDataProvider } from "../lib/data-provider";
-import { AgentsList } from "./agents-list";
 
 const RESOURCES = [{ name: "agents" }];
 
@@ -24,7 +23,7 @@ const OPTIONS = {
   reactQuery: { clientConfig: { defaultOptions: { queries: { retry: false } } } },
 };
 
-export function AdminShell() {
+function AdminShell({ children }: { children: ReactNode }) {
   return (
     <Refine
       dataProvider={platformDataProvider}
@@ -42,17 +41,17 @@ export function AdminShell() {
           </Button>
           <h1 className="text-[1.75rem] leading-tight font-medium tracking-tight">Admin</h1>
         </header>
-        <AgentsList />
+        {children}
       </main>
     </Refine>
   );
 }
 
 /**
- * `/admin` (ADR 0045). With no `platformApiUrl` there is no such page and nothing is asked. The export is one static
+ * A page of the admin area (ADR 0045). With no `platformApiUrl` there is no such page and nothing is asked. The export is one static
  * page, so this is decided in the browser, once the runtime configuration is in.
  */
-export function AdminArea() {
+export function AdminArea({ children }: { children: ReactNode }) {
   const [on, setOn] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -67,7 +66,7 @@ export function AdminArea() {
   if (!on) return <NotFound />;
   return (
     <SignInGate>
-      <AdminShell />
+      <AdminShell>{children}</AdminShell>
     </SignInGate>
   );
 }

@@ -88,19 +88,14 @@ async function refusal(res: Response): Promise<PlatformError> {
   });
 }
 
-/** `GET` a path of the Platform API. `is` says whether the decoded answer is what the caller reads. */
-export async function platformGet<T>(
-  path: `/v1/${string}`,
-  is: (data: unknown) => data is T,
-  send: Send = authenticatedFetch,
-): Promise<Answer<T>> {
+async function request(path: `/v1/${string}`, accept: string, send: Send): Promise<Response> {
   const { platformApiUrl } = await runtimeReady();
   if (!platformApiUrl) throw new PlatformError("unreachable", 0, "no Platform API is configured");
   let res: Response;
   try {
     res = await send(
       new Request(`${platformApiUrl}${path}`, {
-        headers: { Accept: "application/cbor" },
+        headers: { Accept: accept },
         cache: "no-store",
         signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
@@ -109,8 +104,33 @@ export async function platformGet<T>(
     throw new PlatformError("unreachable", 0, "the request got no answer", { cause });
   }
   if (!res.ok) throw await refusal(res);
+  return res;
+}
+
+// anything else than the API (a page served for an unrouted path) is no answer of it
+const foreign = (status: number) =>
+  new PlatformError("unreachable", status, "the answer is not the API's");
+
+/** `GET` a path of the Platform API. `is` says whether the decoded answer is what the caller reads. */
+export async function platformGet<T>(
+  path: `/v1/${string}`,
+  is: (data: unknown) => data is T,
+  send: Send = authenticatedFetch,
+): Promise<Answer<T>> {
+  const res = await request(path, "application/cbor", send);
   const data = await body(res);
-  // anything else than the API (a page served for an unrouted path) is no answer of it
-  if (!is(data)) throw new PlatformError("unreachable", res.status, "the answer is not the API's");
+  if (!is(data)) throw foreign(res.status);
   return { data, etag: res.headers.get("ETag") };
+}
+
+/** `GET` an agent's YAML: the one answer of the API that is text. */
+export async function platformGetYaml(
+  path: `/v1/${string}`,
+  send: Send = authenticatedFetch,
+): Promise<Answer<string>> {
+  const res = await request(path, "application/yaml", send);
+  if (!(res.headers.get("Content-Type") ?? "").startsWith("application/yaml")) {
+    throw foreign(res.status);
+  }
+  return { data: await res.text(), etag: res.headers.get("ETag") };
 }

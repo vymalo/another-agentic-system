@@ -647,6 +647,15 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "admin-agents", { full: true });
     });
 
+    test("admin agent", async ({ page }) => {
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/agent?name=release-notes");
+      await expect(page.getByText("Agent conditions")).toBeVisible();
+      await shot(page, "admin-agent", { full: true });
+    });
+
     // the usage page (ADR 0065): a month with a model and a sandbox shape the deployment does not price, so the total reads "at least"
     test("usage page", async ({ page, context }) => {
       const session = `screens-usage-${uuidv7()}`;
