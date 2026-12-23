@@ -136,7 +136,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// The body of [`Self::team_person_turn`], boxed by it (see [`Dispatcher::process`]).
     async fn team_person_turn_body(&self, row: OutboxItem) -> Done {
-        let OutboxPayload::Delegate { text, .. } = row.payload.clone() else {
+        let OutboxPayload::Delegate { text, pick, .. } = row.payload.clone() else {
             return self
                 .finish(
                     &row,
@@ -146,6 +146,21 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 )
                 .await;
         };
+        // A member's turn carries no pick and no prompt of the person, so it cannot spend their key: stop, rather than
+        // run on another model (ADR 0137).
+        if pick
+            .and_then(|pick| pick.model)
+            .is_some_and(|model| orch_core::is_own_model(model.as_str()))
+        {
+            self.give_up(
+                &row,
+                "a team thread does not run on your own model".to_owned(),
+                "own model on a team thread".to_owned(),
+                false,
+            )
+            .await?;
+            return Ok(());
+        }
         let ledger = match self.app.team_ledger(row.thread_id).await {
             Ok(ledger) => ledger,
             Err(AppError::NotFound | AppError::Arrangement { .. }) => {

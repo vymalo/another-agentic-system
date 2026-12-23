@@ -17,4 +17,4 @@
 
 `id` is a neutral alias the agent defines (1 to 64 characters of `a-z0-9._-`), never a provider model id, and carries no price.
 
-More: [the card's `endpoint`](model-pick-v1/endpoint.md), [the agent's own model](model-pick-v1/efforts.md), [levels of a picked model](model-pick-v1/levels.md), [the message and refusals](model-pick-v1/message.md), [storage](model-pick-v1/stored.md), [conformance](model-pick-v1/conformance.md).
+More: [the card's `endpoint`](model-pick-v1/endpoint.md), [the agent's own model](model-pick-v1/efforts.md), [levels of a picked model](model-pick-v1/levels.md), [the message and refusals](model-pick-v1/message.md), [a person's own model](model-pick-v1/own.md), [storage](model-pick-v1/stored.md), [conformance](model-pick-v1/conformance.md).

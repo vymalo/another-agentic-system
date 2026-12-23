@@ -192,7 +192,7 @@ impl<P: Ports> App<P> {
             edge: None,
         };
         match self
-            .submit_with_hook(owner, thread, input, Some(key), hook)
+            .submit_with_hook(owner, thread, input, Some(key), hook, true)
             .await?
         {
             ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate => Ok(()),

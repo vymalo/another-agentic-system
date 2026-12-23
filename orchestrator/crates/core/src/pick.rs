@@ -8,6 +8,7 @@
 //! written ([`PickListings::check`]), because a person who chose "deep" must not silently get the
 //! default. Everything here is pure: the card is read by an adapter and handed in.
 
+use crate::model_key::own_model_provider;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -455,11 +456,27 @@ impl PickListings {
     /// the agent's own `reasoning/v1` levels are (even `efforts: []`), but only when `reasoning/v1`
     /// is listed, because that is the extension the level travels under.
     ///
+    /// A person's own model (`own.<provider>.<slug>`) is the one model a card need not list: it passes on the model axis
+    /// when the card lists `model-pick/v1`, and takes no level unless the card lists the name, because the card says which
+    /// levels its own models take and nothing says which a person's model takes. **This says nothing about whose name it
+    /// is**: the caller checks the owner.
+    ///
     /// # Errors
     /// [`PickRefusal`] naming the first axis (model, then effort) that the card does not offer.
     pub fn check(&self, pick: &ModelPick) -> Result<(), PickRefusal> {
         if let Some(model) = &pick.model {
             let offer = self.model.offer();
+            let unlisted_own = offer.is_some_and(|o| !o.offers(model))
+                && own_model_provider(model.as_str()).is_some();
+            if unlisted_own {
+                if let Some(level) = pick.reasoning_effort {
+                    return Err(PickRefusal::ReasoningNotOffered {
+                        picked: level.to_string(),
+                        offered: Vec::new(),
+                    });
+                }
+                return Ok(());
+            }
             if !offer.is_some_and(|o| o.offers(model)) {
                 return Err(PickRefusal::ModelNotOffered {
                     picked: model.to_string(),
@@ -524,6 +541,42 @@ mod tests {
                 EffortOffer::from_params(&json!({"efforts": ["low", "high"], "default": "low"}))
                     .unwrap(),
             ),
+        }
+    }
+
+    #[test]
+    fn a_persons_own_model_need_not_be_listed_and_takes_no_level() {
+        let own = ModelPick::model("own.openai.gpt-5").unwrap();
+        listings().check(&own).unwrap();
+        // only where the card lists model-pick at all, well formed
+        for model in [Listing::Absent, Listing::Malformed] {
+            let none = PickListings {
+                model,
+                ..listings()
+            };
+            assert!(none.check(&own).is_err());
+        }
+        let with_level = ModelPick {
+            reasoning_effort: Some(ReasoningEffort::Low),
+            ..own
+        };
+        assert_eq!(
+            listings().check(&with_level),
+            Err(PickRefusal::ReasoningNotOffered {
+                picked: "low".into(),
+                offered: Vec::new()
+            })
+        );
+        for lookalike in [
+            "own.",
+            "own.openai",
+            "own.openai.",
+            "own.-x.m",
+            "own..m",
+            "mine.openai.m",
+        ] {
+            let pick = ModelPick::model(lookalike).unwrap();
+            assert!(listings().check(&pick).is_err(), "{lookalike}");
         }
     }
 

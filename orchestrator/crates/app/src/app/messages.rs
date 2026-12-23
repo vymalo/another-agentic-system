@@ -185,7 +185,7 @@ impl<P: Ports> App<P> {
         input: Input,
         key: Option<String>,
     ) -> Result<ApplyOutcome, AppError> {
-        Box::pin(self.submit_with_hook(who, id, input, key, None)).await
+        Box::pin(self.submit_with_hook(who, id, input, key, None, false)).await
     }
 
     /// [`submit`](Self::submit) of a message a GitHub delivery wrote: `hook` is the delivery's own origin, stamped on
@@ -197,6 +197,7 @@ impl<P: Ports> App<P> {
         mut input: Input,
         key: Option<String>,
         hook: Option<orch_core::HookOrigin>,
+        from_github: bool,
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
         let thread = self.writable_thread(&access, id).await?;
@@ -406,9 +407,26 @@ impl<P: Ports> App<P> {
             // The model and effort (ADR 0086): the message's own over the thread's default, checked
             // against the live card, and written on the message as resolved.
             let default = self.ports.store().thread_pick(id).await?;
-            *pick = self
-                .resolve_pick(who.user(), &thread.target.agent_id, pick.take(), &default)
-                .await?;
+            let named = pick.take();
+            let unnamed = named.is_none();
+            *pick = match self
+                .resolve_pick(who.user(), &thread.target.agent_id, named, &default)
+                .await
+            {
+                // A GitHub delivery has nobody to refuse to: its message is written with the thread's default, and the
+                // dispatcher, which checks an own pick before it sends, fails the run where the owner sees why.
+                Err(AppError::PickNotOffered(_))
+                    if from_github
+                        && unnamed
+                        && default
+                            .model
+                            .as_ref()
+                            .is_some_and(|m| orch_core::is_own_model(m.as_str())) =>
+                {
+                    Some(default.clone())
+                }
+                resolved => resolved?,
+            };
         }
         // The action of a person on a surface continues the job's task: its tier is the job's,
         // lowered to the person's cap and the agent's card as an answer's is. What a surface put
