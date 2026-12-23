@@ -33,7 +33,7 @@ export type Form = Record<string, unknown>;
  * `address`: `{value}` or `{secret: {secret, key}}`. `secret`: `{secret, key}`, or absent. `url`: a string.
  * `lines`: a list of strings, or with `wrap` the object `{[wrap]: list}`, absent when the list is empty.
  * `flag`: a boolean. `headers`: by header name, `{prefix?, secret: {secret, key}}`. `number`, `select`: what
- * they say. `image`: a reference. `group`: an object of `items`; `list`: an array of objects of `items`, each item's
+ * they say. `shared`: the name of a shared object, or absent (`pick` says what can be chosen). `image`: a reference. `group`: an object of `items`; `list`: an array of objects of `items`, each item's
  * `key` a dotted path. `wrap` (text, image, flag, lines): the value is that member of an object.
  */
 export type FieldType =
@@ -49,7 +49,10 @@ export type FieldType =
   | "headers"
   | "group"
   | "list"
-  | "map";
+  | "map"
+  | "shared"
+  | "file"
+  | "env";
 
 export type EditField = {
   key: string;
@@ -68,6 +71,14 @@ export type EditField = {
   absentWhenOff?: true;
   required?: boolean;
   hint?: string;
+  /** Said under the hint when what is chosen gives more reach. */
+  note?: string;
+  /** A `shared`: the names to choose from, and whether they could be read. */
+  pick?: {
+    state: "loading" | "ready" | "forbidden" | "failed";
+    names: readonly string[];
+    retry: () => void;
+  };
 };
 
 const record = (v: unknown): Form =>
@@ -103,6 +114,11 @@ export function safeUrl(value: unknown): string | undefined {
 export type KeptList = { keptHidden: unknown[] };
 
 export const isKeptList = (v: unknown): v is KeptList => Array.isArray(record(v).keptHidden);
+
+/** A variable's plain value as it was read: it may be a credential, so it stays in this shape until replaced. */
+export type KeptValue = { keptValue: string };
+
+export const isKeptValue = (v: unknown): v is KeptValue => typeof record(v).keptValue === "string";
 
 /**
  * An image reference, drawn only when it is one: a repository, an optional tag and digest. Anything else (a user

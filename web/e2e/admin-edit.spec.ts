@@ -274,6 +274,8 @@ test("a coder is created and then edited by keyboard alone", async ({ page }, in
   await box("GitHub App client ID").pressSequentially("Iv1.x");
   await page.getByRole("combobox", { name: "GitHub App private key" }).selectOption({ index: 1 });
   await box("Owners").pressSequentially("example");
+  await page.getByRole("combobox", { name: "Policy" }).selectOption("developers");
+  await page.getByRole("combobox", { name: "Security profile" }).selectOption("restricted");
   await animationsDone(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Save" }).press("Enter");
@@ -282,5 +284,42 @@ test("a coder is created and then edited by keyboard alone", async ({ page }, in
   await retitle(page, "Fixes things");
   await page.getByRole("button", { name: "Save" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Fixes things" })).toBeVisible();
+  expect(await violations()).toEqual([]);
+});
+
+test("a folder agent and an A2A agent are created by keyboard", async ({ page }, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: CODERS });
+  const violations = await watchCsp(page);
+  const box = (name: string) => page.getByRole("textbox", { name, exact: true });
+  const clean = async () => {
+    await animationsDone(page);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  };
+  await page.goto("/admin");
+  await page.getByRole("link", { name: "New folder agent" }).press("Enter");
+  await box("Name").pressSequentially("writer");
+  await box("Title").pressSequentially("Writer");
+  await page.getByRole("combobox", { name: "Model endpoint" }).selectOption("gateway");
+  await box("Model alias").pressSequentially("a-model");
+  await box("File instructions.md").pressSequentially("Be brief.");
+  await box("New file name").pressSequentially("skills/a.md");
+  await box("New file name").press("Enter");
+  await box("File skills/a.md").pressSequentially("A skill.");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/agent?name=writer`);
+
+  await page.goto("/admin");
+  await page.getByRole("link", { name: "New A2A agent" }).press("Enter");
+  await box("Name").pressSequentially("remote");
+  await box("Title").pressSequentially("Remote");
+  await box("Image").pressSequentially("registry.example/agent:1");
+  await box("New variable name").pressSequentially("MODE");
+  await box("New variable name").press("Enter");
+  await box("Value of MODE").pressSequentially("fast");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/agent?name=remote`);
   expect(await violations()).toEqual([]);
 });

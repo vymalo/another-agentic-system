@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { coderFields, coderUndrawn, flatten, unflatten } from "./coder";
+import {
+  agentFields as coderFields,
+  agentUndrawn as coderUndrawn,
+  flatten,
+  unflatten,
+} from "./agent-form";
 
 const KEY = { secret: "s", key: "k" };
 const FORM = {
@@ -55,5 +60,17 @@ describe("the coder form as the page holds it", () => {
       coderFields(flatten(FORM), { ...OFFERED, classes }).map((f) => f.key);
     expect(keys([])).not.toContain("agent.runPodSizeClass");
     expect(keys(["standard"])).toContain("agent.runPodSizeClass");
+  });
+});
+
+describe("a variable list the page cannot take apart", () => {
+  it("is never replaced by a variable beside it", () => {
+    const env = [
+      { name: "A", value: "1" },
+      { name: "A", value: "2" },
+    ];
+    const flat = flatten({ agent: { kind: "a2a", image: "i:1", env } });
+    const added = { ...flat, "agent.env[B]": { value: "3" } };
+    expect((unflatten(added).agent as { env: unknown }).env).toStrictEqual(env);
   });
 });

@@ -1,9 +1,16 @@
-import { type EditField, type Form, isKeptList, safeUrl } from "./kinds";
+import { type EditField, type Form, isKeptList, isKeptValue, safeUrl } from "./kinds";
+import { stoodFor, withoutEmptied } from "./shared-picks";
 
 /*
- * The coder's form on the edit page. The Platform API's form is nested; the page's is flat, one member for each box,
- * so that a conflict and a refusal are said box by box. What no box draws stays where it was.
+ * The agent forms on the edit page. The Platform API's form is nested; the page's is flat, one member for each box,
+ * one for each file of a folder and one for each variable of an A2A image, so that a conflict and a refusal are
+ * said box by box. What no box draws stays where it was.
  */
+
+export type AgentFormKind = "coder" | "folder" | "a2a";
+
+export const isFormKind = (v: unknown): v is AgentFormKind =>
+  v === "coder" || v === "folder" || v === "a2a";
 
 const record = (v: unknown): Form =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Form) : {};
@@ -41,7 +48,7 @@ const onOff = (key: string, label: string, hint: string): EditField => ({
 /** The members the form keeps as words, and the API as booleans. */
 const BOOLEANS = ["agent.prDraft", "agent.languageServers"];
 
-const FIELDS: readonly EditField[] = [
+const EVERY: readonly EditField[] = [
   { key: "title", label: "Title", type: "text", required: true },
   { key: "description", label: "Description", type: "text" },
   { key: "tags", label: "Tags", type: "lines", hint: "One on each line: words joined by `-`." },
@@ -178,18 +185,116 @@ const FIELDS: readonly EditField[] = [
   { key: "a2aCardSigning.jku", label: "Key set address", type: "url" },
 ];
 
-const DRAWN = FIELDS.map((f) => f.key);
+/** The boxes of the other two kinds that a coder has none of. */
+const OWN: readonly EditField[] = [
+  {
+    key: "agent.maxAccessTier",
+    label: "Highest access a person may pick",
+    type: "select",
+    options: [
+      ["plan", "Plan"],
+      ["edits", "Edits"],
+      ["auto", "Auto"],
+      ["bypass", "Bypass"],
+    ],
+    hint: "How far a person may let it act on its own in one message. None: auto, or the deployment's limit when lower.",
+  },
+  {
+    key: "agent.image",
+    label: "Image",
+    type: "image",
+    required: true,
+    hint: "It serves the agent and reads every variable below. Name a tag or a digest.",
+  },
+  { key: "agent.port", label: "Port", type: "number", hint: "None: 8080." },
+  {
+    key: "agent.cardPath",
+    label: "Card path",
+    type: "text",
+    hint: "Where it serves its agent card. None: the platform's default.",
+  },
+  {
+    key: "agent.healthPath",
+    label: "Health path",
+    type: "text",
+    hint: "Answers 200 while it serves.",
+  },
+];
+
+const keys = (...lists: string[][]) => lists.flat();
+const BASE = ["title", "description", "tags"];
+const ADAM = EVERY.map((f) => f.key).filter((k) => !k.startsWith("agent.") && !BASE.includes(k));
+
+/** The boxes of each kind, in the order they are drawn. */
+const KIND_KEYS: Record<AgentFormKind, readonly string[]> = {
+  coder: EVERY.map((f) => f.key),
+  folder: keys(BASE, ["model.endpoint", "model.model", "agent.maxAccessTier"], ADAM.slice(2)),
+  a2a: keys(BASE, ["audience", "agent.image", "agent.port", "agent.cardPath", "agent.healthPath"]),
+};
+
+const FOLDER_HINTS: Record<string, string> = {
+  image: "None: the operator's agent image. It runs the agent and sees what the agent sees.",
+  "model.endpoint": "The model service. It receives the agent's prompts and files.",
+};
+
+/** The fields of a kind, before anything is taken away. */
+const fieldsOfKind = (kind: AgentFormKind): EditField[] =>
+  KIND_KEYS[kind].map((key) => {
+    const own = kind === "coder" ? undefined : OWN.find((f) => f.key === key);
+    const field = own ?? (EVERY.find((f) => f.key === key) as EditField);
+    const hint = kind === "folder" ? FOLDER_HINTS[key] : undefined;
+    return hint ? { ...field, hint } : field;
+  });
+
+export const FILE_PREFIX = "agent.files[";
+export const ENV_PREFIX = "agent.env[";
+/** The name inside `agent.files[…]` or `agent.env[…]`. */
+export const inside = (key: string) => key.slice(key.indexOf("[") + 1, -1);
+
+const fileField = (key: string): EditField => ({
+  key,
+  label: `File ${inside(key)}`,
+  type: "file",
+});
+
+const envField = (key: string): EditField => ({
+  key,
+  label: `Variable ${inside(key)}`,
+  type: "env",
+});
+
+export const fileKeys = (draft: Form) =>
+  Object.keys(draft).filter((k) => k.startsWith(FILE_PREFIX));
+export const envKeys = (draft: Form) => Object.keys(draft).filter((k) => k.startsWith(ENV_PREFIX));
+
+/** A variable as the page holds it. */
+function envValue({ value, secret }: Form): unknown {
+  if (secret !== undefined && secret !== null) return { secret };
+  return typeof value === "string" ? { keptValue: value } : { value: "" };
+}
+
+/** Every name once: otherwise two variables would become one. */
+const named = (env: unknown[]) => {
+  const names = env.map((v) => record(v).name);
+  return names.every((n) => typeof n === "string") && new Set(names).size === names.length;
+};
 
 const WEBHOOKS = "a2aPush.allowedUrls";
 
 /** A webhook address with a user name or a query in it could hold a credential: the list read is then not drawn. */
 const holdsHidden = (urls: unknown) => Array.isArray(urls) && urls.some((u) => safeUrl(u) !== u);
 
+const kindOf = (form: Form): AgentFormKind => {
+  const kind = at(form, "agent.kind");
+  return isFormKind(kind) ? kind : "coder";
+};
+
 /** The API's form as the page's. A member a box draws moves to its own key; `null` is the same as absent. */
 export function flatten(form: Form): Form {
+  const kind = kindOf(form);
   let rest = form;
   const flat: Form = {};
-  for (const key of DRAWN) {
+  for (const key of KIND_KEYS[kind]) {
     const value = at(form, key);
     if (value === undefined) continue;
     rest = put(rest, key, undefined);
@@ -197,16 +302,49 @@ export function flatten(form: Form): Form {
     flat[key] = BOOLEANS.includes(key) ? String(value) : value;
     if (key === WEBHOOKS && holdsHidden(value)) flat[key] = { keptHidden: value };
   }
+  const files = at(form, "agent.files");
+  if (kind === "folder" && files !== undefined) {
+    rest = put(rest, "agent.files", undefined);
+    // the instructions first, then by name: the answer's own order is the wire's
+    const first = (path: string) => (path === "instructions.md" ? 0 : 1);
+    const sorted = Object.entries(record(files)).sort(
+      ([a], [b]) => first(a) - first(b) || a.localeCompare(b),
+    );
+    for (const [path, content] of sorted) {
+      flat[`${FILE_PREFIX}${path}]`] = content;
+    }
+  }
+  const env = at(form, "agent.env");
+  if (kind === "a2a" && Array.isArray(env) && named(env)) {
+    rest = put(rest, "agent.env", undefined);
+    for (const variable of env.map(record)) {
+      flat[`${ENV_PREFIX}${variable.name}]`] = envValue(variable);
+    }
+  }
   return { ...rest, ...flat };
 }
 
+/** The variables as the API takes them, in the page's order. */
+const envOf = (flat: Form) =>
+  envKeys(flat).map((key) => {
+    const value = flat[key];
+    return {
+      name: inside(key),
+      ...(isKeptValue(value) ? { value: value.keptValue } : record(value)),
+    };
+  });
+
 /** The page's form as the API's. */
 export function unflatten(flat: Form): Form {
-  let form = Object.fromEntries(Object.entries(flat).filter(([k]) => !DRAWN.includes(k)));
-  form = put(form, "agent.kind", "coder");
+  const kind = kindOf(flat);
+  const drawn = KIND_KEYS[kind];
+  const own = (k: string) =>
+    !drawn.includes(k) && !k.startsWith(FILE_PREFIX) && !k.startsWith(ENV_PREFIX);
+  let form = Object.fromEntries(Object.entries(flat).filter(([k]) => own(k)));
+  form = put(form, "agent.kind", kind);
   const from = flat["agent.references.from"];
-  if (from === undefined) form = put(form, "agent.references", undefined);
-  for (const key of DRAWN) {
+  if (kind === "coder" && from === undefined) form = put(form, "agent.references", undefined);
+  for (const key of drawn) {
     let value = flat[key];
     if (value === undefined) continue;
     if (key.startsWith("agent.references.") && key !== "agent.references.from") {
@@ -216,20 +354,26 @@ export function unflatten(flat: Form): Form {
     }
     if (BOOLEANS.includes(key)) value = value === "true";
     if (isKeptList(value)) value = value.keptHidden;
-    // an address or image emptied, and a list of webhooks emptied: not sent
+    // an address or image emptied, and a list of webhooks emptied: not sent; the API names a missing A2A image
     if (value === "" && (key === "a2aCardSigning.jku" || key === "image")) continue;
     if (key === WEBHOOKS && Array.isArray(value) && value.length === 0) continue;
     form = put(form, key, value);
   }
-  return form;
+  // not by path: a file's name has dots in it
+  const agent = () => record(form.agent);
+  if (kind === "folder") {
+    const files = fileKeys(flat).map((k) => [inside(k), flat[k]]);
+    form = { ...form, agent: { ...agent(), files: Object.fromEntries(files) } };
+  }
+  if (kind === "a2a") {
+    if (agent().image === undefined) form = put(form, "agent.image", "");
+    // a list that was not taken apart is kept: nothing beside it replaces it
+    if (envKeys(flat).length && agent().env === undefined) {
+      form = { ...form, agent: { ...agent(), env: envOf(flat) } };
+    }
+  }
+  return withoutEmptied(form);
 }
-
-/** A shared object stands for these: the Platform API refuses both, so there is no box. */
-const STOOD_FOR: Record<string, readonly string[]> = {
-  environment: ["image"],
-  toolUniverse: ["toolServers", "allowInsecureHttp"],
-  policy: ["audience"],
-};
 
 export type Offered = {
   endpoints: readonly string[];
@@ -243,40 +387,50 @@ export type Offered = {
 const TIERS = ["plan", "edits", "auto", "bypass"];
 
 /** The boxes of this draft, with what can be chosen now. */
-export function coderFields(draft: Form, offered: Offered): EditField[] {
-  const stood = Object.entries(STOOD_FOR).flatMap(([member, keys]) => (draft[member] ? keys : []));
+export function agentFields(draft: Form, offered: Offered): EditField[] {
+  const stood = stoodFor(draft);
   const from = draft["agent.references.from"];
-  return FIELDS.filter(({ key }) => {
-    if (stood.includes(key)) return false;
-    if (key === "image") return offered.images !== false || draft[key] !== undefined;
-    // the two numbers beside it hide nothing, and stay
-    if (key === WEBHOOKS && isKeptList(draft[key])) return false;
-    if (key === "agent.references.name" || key === "agent.references.key")
-      return from === "configMap";
-    if (key === "agent.references.secret") return from === "secret";
-    // nothing to choose and nothing chosen: no box
-    if (key === "agent.runPodSizeClass") {
-      return offered.classes.length > 0 || draft[key] !== undefined;
-    }
-    return true;
-  }).map((field) => {
-    if (field.key === "model.endpoint") {
-      return { ...field, options: offered.endpoints.map((e) => [e, e] as const) };
-    }
-    if (field.key === "agent.runPodSizeClass") {
-      return { ...field, options: offered.classes.map((c) => [c, c] as const) };
-    }
-    if (field.key === "agent.maxAccessTier") {
-      const cap = TIERS.indexOf(offered.maxTier ?? "auto");
-      return { ...field, options: field.options?.filter(([tier]) => TIERS.indexOf(tier) <= cap) };
-    }
-    return field;
-  });
+  const kind = kindOf(draft);
+  const boxes = fieldsOfKind(kind)
+    .filter(({ key }) => {
+      if (stood.includes(key)) return false;
+      if (key === "image") return offered.images !== false || draft[key] !== undefined;
+      // the two numbers beside it hide nothing, and stay
+      if (key === WEBHOOKS && isKeptList(draft[key])) return false;
+      if (key === "agent.references.name" || key === "agent.references.key")
+        return from === "configMap";
+      if (key === "agent.references.secret") return from === "secret";
+      // nothing to choose and nothing chosen: no box
+      if (key === "agent.runPodSizeClass") {
+        return offered.classes.length > 0 || draft[key] !== undefined;
+      }
+      return true;
+    })
+    .map((field) => {
+      if (field.key === "model.endpoint") {
+        return { ...field, options: offered.endpoints.map((e) => [e, e] as const) };
+      }
+      if (field.key === "agent.runPodSizeClass") {
+        return { ...field, options: offered.classes.map((c) => [c, c] as const) };
+      }
+      if (field.key === "agent.maxAccessTier") {
+        const cap = TIERS.indexOf(offered.maxTier ?? "auto");
+        return { ...field, options: field.options?.filter(([tier]) => TIERS.indexOf(tier) <= cap) };
+      }
+      return field;
+    });
+  if (kind === "folder") return [...fileKeys(draft).map(fileField), ...boxes];
+  if (kind === "a2a") return [...boxes, ...envKeys(draft).map(envField)];
+  return boxes;
 }
 
 /** The names of what no box draws, down to the values, as paths. */
-export function coderUndrawn(flat: Form, fields: readonly EditField[]): string[] {
+export function agentUndrawn(flat: Form, fields: readonly EditField[]): string[] {
   const drawn = new Set(fields.map((f) => f.key));
+  // drawn file by file and variable by variable, a removed one included
+  const kind = kindOf(flat);
+  if (kind === "folder") drawn.add("agent.files");
+  if (kind === "a2a" && !at(flat, "agent.env")) drawn.add("agent.env");
   const names: string[] = [];
   const walk = (value: unknown, path: string) => {
     if (value === null || value === undefined || drawn.has(path)) return;

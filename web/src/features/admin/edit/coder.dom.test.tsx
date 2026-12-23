@@ -176,9 +176,9 @@ describe("who may change a coder", () => {
     expect(await screen.findByRole("link", { name: "New coder" })).toBeTruthy();
   });
 
-  it("offers no Edit for another kind", async () => {
-    kind = "folder";
-    form = { name: "builder", title: "Builder", agent: { kind: "folder", files: {} } };
+  it("offers no Edit for a kind this page does not know", async () => {
+    kind = "something-new";
+    form = { name: "builder", title: "Builder", agent: { kind: "something-new" } };
     open("name=builder&edit");
     await screen.findByRole("heading", { name: "Builder" });
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -399,7 +399,9 @@ describe("what gives an agent more reach", () => {
       expect(screen.queryByRole("textbox", { name })).toBeNull();
     }
     expect(screen.queryByRole("checkbox", { name: /plain http/ })).toBeNull();
-    expect(screen.getByText(/not shown here:/).textContent).toContain("environment");
+    // the three names are in boxes of their own now, not among the members that are not shown
+    expect(screen.getByText(/not shown here:/).textContent).not.toContain("environment");
+    expect(document.body.textContent).toContain("large");
   });
 });
 

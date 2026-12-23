@@ -24,17 +24,34 @@ const bump = (state: PlatformState, at: string) => {
 /** A few of the API's rules for a coder, at the fields it names. */
 function check(form: Record<string, unknown>, state: PlatformState): FieldError[] {
   const coder = form.agent as
-    | { kind?: string; github?: { appId?: string; privateKey?: Pick; owners?: string[] } }
+    | {
+        kind?: string;
+        github?: { appId?: string; privateKey?: Pick; owners?: string[] };
+        files?: Record<string, string>;
+        image?: string;
+      }
     | undefined;
-  if (coder?.kind !== "coder") return [];
+  if (coder?.kind === undefined) return [];
   const errors: FieldError[] = [];
   const add = (field: string, message: string) => errors.push({ field, message });
   if (!/^[a-z][a-z0-9-]{0,38}[a-z0-9]$/.test(String(form.name)))
     add("name", "is 2 to 40 characters");
   if (!String(form.title ?? "").trim()) add("title", "is 1 to 80 characters");
+  if (coder.kind === "a2a") {
+    if (!/[:@]/.test(coder.image ?? "")) add("agent.image", "name a tag or a digest");
+    return errors;
+  }
   const model = form.model as { endpoint?: string; model?: string } | undefined;
   if (!model?.endpoint) add("model.endpoint", "name a model endpoint");
   if (!model?.model) add("model.model", "name a model alias");
+  if (coder.kind === "folder") {
+    const paths = Object.keys(coder.files ?? {});
+    for (const path of paths.filter((p) => p === "mcp.json" || p.endsWith("/mcp.json"))) {
+      add(`agent.files[${path}]`, "is not part of the folder");
+    }
+    if (!paths.includes("instructions.md")) add("agent.files", "no instructions.md");
+    return errors;
+  }
   if (!coder.github?.appId) add("agent.github.appId", "name the GitHub App's id");
   const key = coder.github?.privateKey;
   const offered = state.secretKeys.some(
@@ -49,6 +66,35 @@ function check(form: Record<string, unknown>, state: PlatformState): FieldError[
     }
   });
   return errors;
+}
+
+/** The shared objects a form names: each there, and never beside what it stands for. */
+function checkShared(form: Record<string, unknown>, state: PlatformState): FieldError[] {
+  const tools = (form.toolServers as string[] | undefined)?.length || form.allowInsecureHttp;
+  const rows: [field: string, collection: string, beside: unknown][] = [
+    ["environment", "environments", form.image != null && "`image`"],
+    ["securityProfile", "security-profiles", false],
+    ["toolUniverse", "tool-universes", tools && "`toolServers` and `allowInsecureHttp`"],
+    // an empty list is a list: the API refuses it too
+    ["policy", "policies", form.audience != null && "`audience`"],
+  ];
+  return rows.flatMap(([field, collection, beside]) => {
+    const name = form[field];
+    if (name == null) return [];
+    const a2a = (form.agent as { kind?: string } | undefined)?.kind === "a2a";
+    if (a2a && field === "toolUniverse") {
+      return [{ field, message: "an A2A image gets no tools from the platform" }];
+    }
+    if (beside) return [{ field, message: `is exclusive with ${beside}: set one` }];
+    const there = state.shared[collection]?.find((o) => o.name === name);
+    if (!there) return [{ field, message: "names an object that is not there" }];
+    const held = "form" in there.representation ? there.representation.form : {};
+    const { image, cache, volumes } = held as Record<string, unknown>;
+    const unfit = image || cache || (Array.isArray(volumes) && volumes.length > 0);
+    return a2a && field === "environment" && unfit
+      ? [{ field, message: "an A2A image takes no image, cache or volumes" }]
+      : [];
+  });
 }
 
 const invalid = (refuse: Problem, errors: FieldError[]) =>
@@ -120,7 +166,7 @@ export async function writeAgent(
     }
   }
   const found: AgentSummary | undefined = state.agents.find((a) => a.name === name);
-  const errors = form ? check(form, state) : [];
+  const errors = form ? [...check(form, state), ...checkShared(form, state)] : [];
   if (create) {
     if (found) {
       return refuse(409, "already-exists", "Already exists", `agent ${name} already exists`);
@@ -133,7 +179,7 @@ export async function writeAgent(
       title: String(form.title),
       description: (form.description ?? null) as string | null,
       configDigest: null,
-      kind: "coder",
+      kind: (form.agent as { kind: AgentSummary["kind"] }).kind,
       state: "saving",
       suspend: false,
       deleting: false,
