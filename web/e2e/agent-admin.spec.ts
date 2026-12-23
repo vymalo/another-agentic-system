@@ -38,6 +38,7 @@ test("an agent is suspended after a question, and resumed without one", async ({
   await button(page, "Suspend").press("Enter");
   const asked = page.getByRole("alertdialog", { name: "Suspend chat?" });
   await expect(asked).toBeVisible();
+  await scan(page);
   await page.keyboard.press("Escape");
   await expect(button(page, "Suspend")).toBeFocused();
   await button(page, "Suspend").press("Enter");
