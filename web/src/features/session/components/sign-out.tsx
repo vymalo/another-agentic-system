@@ -2,10 +2,13 @@
 
 import { LogOutIcon } from "lucide-react";
 import { useState } from "react";
+import { InlineStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
 import { edgeSignOutUrl } from "@/lib/api/session";
 import { signOut } from "@/lib/auth/sign-out";
+import { SIGN_OUT_FAILED } from "@/lib/auth/sign-out-failed";
 import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
+import { useSignOutFailed } from "@/lib/auth/use-sign-out-failed";
 
 /**
  * Signing out (`/auth/sign-out`, ADR 0054, decision 11): the refresh token is revoked at the issuer,
@@ -17,6 +20,7 @@ import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
 export function SignOut() {
   const cfg = useBrowserAuth();
   const [busy, setBusy] = useState(false);
+  const failed = useSignOutFailed();
   const edge = edgeSignOutUrl();
   return (
     <main className="flex min-h-dvh items-center justify-center p-6">
@@ -30,7 +34,7 @@ export function SignOut() {
             <Button
               type="button"
               className="mt-4"
-              disabled={busy}
+              disabled={busy && !failed}
               onClick={() => {
                 setBusy(true);
                 void signOut();
@@ -39,6 +43,11 @@ export function SignOut() {
               <LogOutIcon aria-hidden="true" />
               Sign out
             </Button>
+            {failed ? (
+              <InlineStatus tone="error" role="alert">
+                {SIGN_OUT_FAILED}
+              </InlineStatus>
+            ) : null}
           </>
         ) : cfg === null && edge ? (
           <a href={edge} className="mt-3 inline-block text-sm underline underline-offset-3">
