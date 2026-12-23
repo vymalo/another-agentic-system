@@ -34,11 +34,12 @@
 //! resets the stack) instead of failing on a report that goes to the first job; `CI_E2E_FORCE=1` runs
 //! anyway.
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
 
 use super::rpc::{Arg, Pending, Rpc, auth_header, events_of};
+use super::wait::{self, Limit};
 use super::{Env, Sheet, Stop, code, jq, jqr, uuid};
 use crate::dev::ci_webhook;
 
@@ -99,9 +100,7 @@ impl<'a> Config<'a> {
         jqr(program, &reply.body)
     }
 
-    /// Polls the thread until `program` over getThread gives `want`: `TIMEOUT * 5` looks. A stack
-    /// that does not answer would take as many calls of `RPC_TIMEOUT` each, so the wait then ends
-    /// once `TIMEOUT` seconds have passed.
+    /// Polls the thread until `program` over getThread gives `want`: `TIMEOUT * 5` looks.
     fn wait_for(
         &self,
         sheet: &mut Sheet,
@@ -110,33 +109,27 @@ impl<'a> Config<'a> {
         program: &str,
         want: &str,
     ) -> Result<()> {
-        let started = Instant::now();
-        let limit = self.timeout.saturating_mul(5);
-        let mut looks = 0;
-        loop {
-            let reply = self
-                .rpc
-                .call("getThread", &[Arg::Text("threadId", thread)])?;
-            let got = jqr(program, &reply.body)?;
-            if got == want {
-                sheet.ok(name);
-                return Ok(());
-            }
-            looks += 1;
-            let silent =
-                reply.status == "000" && started.elapsed() >= Duration::from_secs(self.timeout);
-            if looks >= limit || silent {
-                sheet.bad(&format!(
-                    "{name}: expected '{want}', still '{got}' after {}s",
-                    self.timeout
-                ));
-                eprintln!(
-                    "      (a stack that has run this script before watches these commits for the earlier job: docker compose down -v)"
-                );
-                return Err(Stop(1).into());
-            }
-            std::thread::sleep(POLL);
+        let limit = Limit::Looks {
+            looks: self.timeout.saturating_mul(5),
+            silent_after: Duration::from_secs(self.timeout),
+        };
+        let mut got = String::new();
+        let (reached, _) = wait::for_thread(&self.rpc, thread, POLL, limit, |reply| {
+            got = jqr(program, &reply.body)?;
+            Ok(got == want)
+        })?;
+        if reached {
+            sheet.ok(name);
+            return Ok(());
         }
+        sheet.bad(&format!(
+            "{name}: expected '{want}', still '{got}' after {}s",
+            self.timeout
+        ));
+        eprintln!(
+            "      (a stack that has run this script before watches these commits for the earlier job: docker compose down -v)"
+        );
+        Err(Stop(1).into())
     }
 }
 
@@ -446,6 +439,8 @@ fn the_cards(config: &Config, sheet: &mut Sheet, thread: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::super::testing::{answering, silent};
     use super::*;
 

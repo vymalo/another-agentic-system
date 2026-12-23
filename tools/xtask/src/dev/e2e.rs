@@ -13,6 +13,7 @@ mod rpc;
 mod testing;
 mod verifier;
 mod verify;
+mod wait;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -229,16 +230,15 @@ fn fetch_ok(url: &str) -> Result<String> {
 /// Asks for the thread's state every 2 s until it has stopped or `deadline` passed; the last state,
 /// empty when it was never read.
 fn wait_stopped(rpc: &rpc::Rpc, thread: &str, deadline: Instant) -> Result<String> {
-    loop {
-        let reply = rpc.call("getThread", &[rpc::Arg::Text("threadId", thread)])?;
-        let state = jqr(".state // empty", &reply.body)?;
-        if ["done", "blocked", "failed", "cancelled"].contains(&state.as_str())
-            || Instant::now() >= deadline
-        {
-            return Ok(state);
-        }
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    let stopped = |state: &str| ["done", "blocked", "failed", "cancelled"].contains(&state);
+    let (_, reply) = wait::for_thread(
+        rpc,
+        thread,
+        Duration::from_secs(2),
+        wait::Limit::Until(deadline),
+        |reply| Ok(stopped(&jqr(".state // empty", &reply.body)?)),
+    )?;
+    jqr(".state // empty", &reply.body)
 }
 
 /// The output of `curl -s --max-time 30 <url>`; empty when there is none.

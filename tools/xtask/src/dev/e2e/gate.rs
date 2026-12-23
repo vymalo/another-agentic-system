@@ -6,11 +6,12 @@ use std::time::Duration;
 use anyhow::Result;
 
 use super::rpc::{Arg, Reply, Rpc, auth_header, error_message, events_of, frames_code};
+use super::wait::{self, Limit};
 use super::{Env, Sheet, Stop, head, jq, jqr, uuid};
 
 /// How often a thread's state is asked for, and how many times: as in the scripts.
 const POLL: Duration = Duration::from_millis(200);
-const POLLS: u32 = 100;
+const POLLS: u64 = 100;
 
 pub(super) struct Gate {
     pub rpc: Rpc,
@@ -102,14 +103,18 @@ impl Gate {
 
     /// Waits until the resource API's view catches up with the stream.
     pub fn wait_state(&self, sheet: &mut Sheet, thread: &str, state: &str) -> Result<()> {
-        let mut polls = 0;
-        while jqr(".state", &self.get_thread(thread)?.body)? != state {
-            polls += 1;
-            if polls >= POLLS {
-                sheet.bad(&format!("thread {thread} never reached {state}"));
-                break;
+        let limit = Limit::Looks {
+            looks: POLLS,
+            silent_after: Duration::from_secs(self.timeout),
+        };
+        let (reached, _) = wait::for_thread(&self.rpc, thread, POLL, limit, |reply| {
+            if !reply.ok() {
+                eprintln!("{}", reply.error);
             }
-            std::thread::sleep(POLL);
+            Ok(jqr(".state", &reply.body)? == state)
+        })?;
+        if !reached {
+            sheet.bad(&format!("thread {thread} never reached {state}"));
         }
         Ok(())
     }
