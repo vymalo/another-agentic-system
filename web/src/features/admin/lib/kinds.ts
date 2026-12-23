@@ -43,6 +43,8 @@ export function safeUrl(value: unknown): string | undefined {
   if (raw === undefined) return undefined;
   try {
     const url = new URL(raw);
+    // `user:password@host` reads as the scheme `user:`: only http and https have their parts where they look.
+    if (!/^https?:$/.test(url.protocol)) return /[@?#]/.test(raw) ? "(hidden)" : raw;
     if (!url.username && !url.password && !url.search && !url.hash) return raw;
     return `${url.protocol}//${url.host}${url.pathname} (parts hidden)`;
   } catch {

@@ -4,7 +4,7 @@ import { encode } from "cborg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetPlatformMe } from "@/lib/platform/access";
 import { setRuntimeConfig } from "@/lib/runtime-config";
-import { safeImage } from "../lib/kinds";
+import { safeImage, safeUrl } from "../lib/kinds";
 import { AdminArea } from "./admin-area";
 import { SharedSection } from "./shared-section";
 
@@ -63,5 +63,12 @@ describe("an image address that holds a user name", () => {
     for (const other of ["u:p@r.example/a", "https://u:p@r.example/a", "r.example/a?token=x"]) {
       expect(safeImage(other)).toBe("(hidden)");
     }
+  });
+});
+
+describe("an address that is not http and holds a user name", () => {
+  it("is not drawn: `user:password@host` reads as a scheme", () => {
+    expect(safeUrl("u:s3cret@ghe.example")).toBe("(hidden)");
+    expect(safeUrl("ghe.example:8443")).toBe("ghe.example:8443");
   });
 });
