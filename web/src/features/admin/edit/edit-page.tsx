@@ -49,7 +49,7 @@ export type EditTarget = {
   one: string;
   /** Absent for a new object, which names itself. */
   name?: string;
-  fields: (draft: Form) => readonly EditField[];
+  fields: (draft: Form, base?: Form) => readonly EditField[];
   /** What no box draws, by name. */
   undrawn: (fields: readonly EditField[], form: Form) => string[];
   /** The draft as the API's form. */
@@ -61,6 +61,8 @@ export type EditTarget = {
   intro?: ReactNode;
   /** What to say before this draft is saved, when it lets more people in. */
   more?: (base: Form, draft: Form) => string | null;
+  /** Why the API would refuse this draft as it is, said before a save. */
+  refuses?: (draft: Form) => string | null;
   /** Why saving cannot work for this person, said above the button. */
   blocked?: string;
 };
@@ -83,11 +85,12 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
   const { mutateAsync: create } = useCreate();
   const dirty = !same(base.form, draft);
   const guard = useLeaveGuard(dirty);
-  const own = target.fields(draft);
+  const own = target.fields(draft, base.form);
   const fields = creating ? [NAME_FIELD, ...own] : own;
   const keys = fields.map((f) => f.key);
   // what is sent is compared: a line still being typed is no role
   const more = target.more?.(base.form, toSend(fields, base.form, draft)) ?? null;
+  const refused = target.refuses?.(toSend(fields, base.form, draft)) ?? null;
   // members this page draws no control for: sent back as read, and named so the person knows of them
   const undrawn = target.undrawn(fields, base.form);
   const undecided =
@@ -110,7 +113,7 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || blocked || target.blocked) return;
+    if (busy || blocked || refused || target.blocked) return;
     const typed = toSend(fields, base.form, draft);
     // a name that is no name never reaches a path of the API
     const made = String(typed.name ?? "");
@@ -215,8 +218,16 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
         <Button
           type="submit"
-          disabled={busy || blocked || Boolean(target.blocked)}
-          aria-describedby={target.blocked ? "edit-blocked" : undecided ? "edit-choose" : undefined}
+          disabled={busy || blocked || Boolean(target.blocked) || Boolean(refused)}
+          aria-describedby={
+            target.blocked
+              ? "edit-blocked"
+              : undecided
+                ? "edit-choose"
+                : refused
+                  ? "edit-refused"
+                  : undefined
+          }
         >
           {busy ? "Saving" : "Save"}
         </Button>
@@ -231,6 +242,11 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
         {target.blocked ? (
           <p id="edit-blocked" className="w-full text-sm">
             {target.blocked}
+          </p>
+        ) : null}
+        {refused ? (
+          <p id="edit-refused" role="status" className="w-full text-sm">
+            {refused}
           </p>
         ) : null}
         {undecided ? (

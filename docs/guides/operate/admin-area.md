@@ -54,7 +54,13 @@ Tool universes need `platform:tooluniverses.write` and routes need `platform:rou
 
 With `platform:agents.write`, the list of agents has **New coder**, and a coder the dashboard manages has **Edit**. A coder names the GitHub App's private key, so saving one also needs `platform:secrets.pick`. Without it the form shows what is there and cannot be saved.
 
-Each box that gives the coder more reach says so beside it. A member the page does not draw is saved as it is, and the page names it. The environment, security profile, tool universe and policy are among those. Of the other kinds of agent, only who may use them can be changed, on **Access**.
+Each box that gives the coder more reach says so beside it. A member the page does not draw is saved as it is, and the page names it. Of the other kinds of agent, only who may use them can be changed, on **Access**.
+
+A coder can name one shared **Environment**, **Security profile**, **Tool universe** and **Policy**, or **None**.
+
+- A name the list lacks stays chosen and is sent unchanged.
+- A list that cannot be read is not changed. It can be read again.
+- An environment replaces the image box. A tool universe replaces the tool servers, and a policy the roles. Fill both, and the page will not save.
 
 A save can be refused as changed although only the agent's status moved. The page then says so, and you save again.
 

@@ -384,7 +384,9 @@ describe("what gives an agent more reach", () => {
       expect(screen.queryByRole("textbox", { name })).toBeNull();
     }
     expect(screen.queryByRole("checkbox", { name: /plain http/ })).toBeNull();
-    expect(screen.getByText(/not shown here:/).textContent).toContain("environment");
+    // the three names are in boxes of their own now, not among the members that are not shown
+    expect(screen.getByText(/not shown here:/).textContent).not.toContain("environment");
+    expect(document.body.textContent).toContain("large");
   });
 });
 

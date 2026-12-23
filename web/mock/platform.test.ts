@@ -177,6 +177,37 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     expect(body.audience).toEqual(["ops"]);
   });
 
+  it("refuses a shared object beside what it stands for, and one that is not there", async () => {
+    const all = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
+    await set("shared", { permissions: all });
+    const read = await get("/v1/agents/builder", "shared");
+    const { audience, toolServers, image, ...form } = read.body.representation.form.form;
+    const put = async (more: Record<string, unknown>) => {
+      const res = await fetch(`${origin}/v1/agents/builder`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=shared",
+          "If-Match": '"agents/builder.1"',
+        },
+        body: new Uint8Array(encode({ ...form, ...more })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      const errors = (answer as { errors?: { field: string }[] }).errors ?? [];
+      return [res.status, ...errors.map((e) => e.field)];
+    };
+    expect(await put({ policy: "developers", audience: [] })).toEqual([422, "policy"]);
+    expect(await put({ toolUniverse: "coding", toolServers: ["search"] })).toEqual([
+      422,
+      "toolUniverse",
+    ]);
+    expect(await put({ environment: "large", image: "a/b:1" })).toEqual([422, "environment"]);
+    expect(await put({ securityProfile: "gone" })).toEqual([422, "securityProfile"]);
+    expect(await put({ securityProfile: "restricted", policy: "developers" })).toEqual([200]);
+  });
+
   it("writes a model, and refuses a write, as the document says", async () => {
     const all = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
     await set("writer", { permissions: all });

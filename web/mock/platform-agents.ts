@@ -51,6 +51,25 @@ function check(form: Record<string, unknown>, state: PlatformState): FieldError[
   return errors;
 }
 
+/** The shared objects a form names: each there, and never beside what it stands for. */
+function checkShared(form: Record<string, unknown>, state: PlatformState): FieldError[] {
+  const tools = (form.toolServers as string[] | undefined)?.length || form.allowInsecureHttp;
+  const rows: [field: string, collection: string, beside: unknown][] = [
+    ["environment", "environments", form.image != null && "`image`"],
+    ["securityProfile", "security-profiles", false],
+    ["toolUniverse", "tool-universes", tools && "`toolServers` and `allowInsecureHttp`"],
+    // an empty list is a list: the API refuses it too
+    ["policy", "policies", form.audience != null && "`audience`"],
+  ];
+  return rows.flatMap(([field, collection, beside]) => {
+    const name = form[field];
+    if (name == null) return [];
+    if (beside) return [{ field, message: `is exclusive with ${beside}: set one` }];
+    const there = state.shared[collection]?.some((o) => o.name === name);
+    return there ? [] : [{ field, message: "names an object that is not there" }];
+  });
+}
+
 const invalid = (refuse: Problem, errors: FieldError[]) =>
   refuse(422, "validation", "The form is not valid", "the form is not valid", { errors });
 
@@ -120,7 +139,7 @@ export async function writeAgent(
     }
   }
   const found: AgentSummary | undefined = state.agents.find((a) => a.name === name);
-  const errors = form ? check(form, state) : [];
+  const errors = form ? [...check(form, state), ...checkShared(form, state)] : [];
   if (create) {
     if (found) {
       return refuse(409, "already-exists", "Already exists", `agent ${name} already exists`);

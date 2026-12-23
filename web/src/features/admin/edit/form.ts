@@ -226,6 +226,7 @@ const itemWords = (field: EditField, value: unknown) =>
 export function say(field: EditField | undefined, member: unknown): string {
   const value = field && field.type !== "lines" ? heldBy(field, member) : member;
   if (isKeptList(value)) return "A list that is not shown here";
+  if (field?.type === "shared" && typeof value === "object" && value) return "Set inline";
   if (field?.type === "flag") return value ? "Yes" : "No";
   if (value === undefined || value === null || value === "") return "Nothing";
   if (field?.type === "image") return safeImage(value) ?? "Nothing";

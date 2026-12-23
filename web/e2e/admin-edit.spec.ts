@@ -274,6 +274,8 @@ test("a coder is created and then edited by keyboard alone", async ({ page }, in
   await box("GitHub App client ID").pressSequentially("Iv1.x");
   await page.getByRole("combobox", { name: "GitHub App private key" }).selectOption({ index: 1 });
   await box("Owners").pressSequentially("example");
+  await page.getByRole("combobox", { name: "Policy" }).selectOption("developers");
+  await page.getByRole("combobox", { name: "Security profile" }).selectOption("restricted");
   await animationsDone(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "Save" }).press("Enter");

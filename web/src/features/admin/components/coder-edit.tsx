@@ -6,10 +6,11 @@ import type { PlatformError } from "@/lib/platform/client";
 import type { AgentDetail, Info, SharedObject } from "@/lib/platform/types";
 import { EditPage, type EditTarget, type Version } from "../edit/edit-page";
 import { formOf } from "../lib/agents";
-import { audienceWidening } from "../lib/audience";
 import { coderFields, coderUndrawn, flatten, unflatten } from "../lib/coder";
 import { platformDataProvider } from "../lib/data-provider";
+import { peopleWidening, pickFields, refusedTogether, withPicks } from "../lib/shared-picks";
 import { PlatformProblem } from "./platform-problem";
+import { useSharedPicks } from "./use-shared-picks";
 
 export const PICK_BLOCKED_LINE =
   "A coder names the GitHub App's private key, so saving it needs the permission platform:secrets.pick, which you do not have. An administrator can give it to you.";
@@ -35,6 +36,7 @@ export function CoderEdit({ name, version }: { name?: string; version: Version }
     id: "deployment",
     errorNotification: false,
   });
+  const catalogs = useSharedPicks();
   if (models.query.isPending || info.query.isPending || picks.isPending) {
     return <LoadingStatus>Loading</LoadingStatus>;
   }
@@ -58,10 +60,12 @@ export function CoderEdit({ name, version }: { name?: string; version: Version }
     resource: "agents",
     one: "coder",
     name,
-    fields: (draft) => coderFields(draft, offered),
+    fields: (draft, base = version.form) =>
+      withPicks(coderFields(draft, offered), pickFields(draft, base, catalogs, info.result)),
     undrawn: (fields, form) => coderUndrawn(form, fields),
     send: unflatten,
-    more: audienceWidening,
+    more: (base, draft) => peopleWidening(base, draft, catalogs.policy),
+    refuses: refusedTogether,
     reread: async () => {
       const { data } = await platformDataProvider.getOne<Read>({
         resource: "agents",

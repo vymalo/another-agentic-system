@@ -10,6 +10,7 @@ import { claims, heldBy, linesOf, memberOf, withLines } from "./form";
 import { Headers } from "./headers";
 import { Items, Scalar } from "./items";
 import { SecretPicker } from "./secret-picker";
+import { isWords, SharedPick } from "./shared-pick";
 
 export { HIDDEN_LINE } from "./address-text";
 export const HIDDEN_IMAGE_LINE =
@@ -36,6 +37,7 @@ const isKeptImage = (value: unknown, before: unknown) =>
 /** Whether the row draws words or a set of controls where its one control would be: a label then names nothing. */
 function drawsWords({ field, form, loaded, mayPick }: Props): boolean {
   if (["headers", "group", "list", "map"].includes(field.type)) return true;
+  if (field.type === "shared") return isWords(field, form[field.key]);
   if (field.type === "image") {
     return isKeptImage(heldBy(field, form[field.key]), heldBy(field, loaded[field.key]));
   }
@@ -117,6 +119,18 @@ function Control(props: Props & Described) {
   const invalid = props.errors.length > 0 ? true : undefined;
   const common = { id, "aria-describedby": describedBy, "aria-invalid": invalid };
   if (field.type === "address") return <Address {...props} />;
+  if (field.type === "shared") {
+    return (
+      <SharedPick
+        id={id}
+        field={field}
+        value={form[field.key]}
+        loaded={props.loaded[field.key]}
+        describedBy={describedBy}
+        onChange={onChange}
+      />
+    );
+  }
   if (field.type === "secret") {
     return (
       <SecretPicker
@@ -270,6 +284,11 @@ export function FieldRow(props: Props & { extra?: ReactNode }) {
       </Name>
       <Control {...props} describedBy={described} />
       {field.hint ? <p className="text-xs text-muted-foreground">{field.hint}</p> : null}
+      {field.type === "shared" ? (
+        <p aria-live="polite" className="text-sm font-medium break-words">
+          {field.note}
+        </p>
+      ) : null}
       {described ? (
         <ul id={described} className="text-sm text-destructive">
           {messages.map((message) => (

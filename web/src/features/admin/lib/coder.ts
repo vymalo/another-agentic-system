@@ -1,4 +1,5 @@
 import { type EditField, type Form, isKeptList, safeUrl } from "./kinds";
+import { stoodFor, withoutEmptied } from "./shared-picks";
 
 /*
  * The coder's form on the edit page. The Platform API's form is nested; the page's is flat, one member for each box,
@@ -221,15 +222,8 @@ export function unflatten(flat: Form): Form {
     if (key === WEBHOOKS && Array.isArray(value) && value.length === 0) continue;
     form = put(form, key, value);
   }
-  return form;
+  return withoutEmptied(form);
 }
-
-/** A shared object stands for these: the Platform API refuses both, so there is no box. */
-const STOOD_FOR: Record<string, readonly string[]> = {
-  environment: ["image"],
-  toolUniverse: ["toolServers", "allowInsecureHttp"],
-  policy: ["audience"],
-};
 
 export type Offered = {
   endpoints: readonly string[];
@@ -244,7 +238,7 @@ const TIERS = ["plan", "edits", "auto", "bypass"];
 
 /** The boxes of this draft, with what can be chosen now. */
 export function coderFields(draft: Form, offered: Offered): EditField[] {
-  const stood = Object.entries(STOOD_FOR).flatMap(([member, keys]) => (draft[member] ? keys : []));
+  const stood = stoodFor(draft);
   const from = draft["agent.references.from"];
   return FIELDS.filter(({ key }) => {
     if (stood.includes(key)) return false;
