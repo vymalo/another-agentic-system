@@ -1,6 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import { aPerson, badge, expectNoHorizontalScroll, MOCK_URL, type Person } from "./helpers";
+import {
+  animationsDone,
+  aPerson,
+  badge,
+  expectNoHorizontalScroll,
+  MOCK_URL,
+  type Person,
+} from "./helpers";
 
 /*
  * A team's thread (ADR 0074), against the mock: the hand-off card and the checkpoint card a member's ask makes
@@ -165,4 +172,32 @@ test("a new chat offers the person's presets, and none when they have none", asy
   await page.getByRole("textbox", { name: "Message" }).fill("echo with a team");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page).toHaveURL(/\/threads\/[0-9a-f-]{36}$/);
+});
+
+test("a member that failed has its reason quoted as its own words, and a hostile one is only text", async ({
+  page,
+}, info) => {
+  const person = await aPerson(page, info);
+  const { threadId } = await teamThread(person, {
+    failed: `out of quota <img src=x onerror="alert(1)"> **not bold** ${"long ".repeat(150)}`,
+  });
+  await page.goto(`/threads/${threadId}`);
+  const quote = page.locator('[data-slot="member-reason"]');
+  await expect(quote).toBeVisible();
+  await expect(quote.locator("figcaption")).toHaveText("@lead said:");
+  await expect(quote.locator("blockquote")).toContainText('<img src=x onerror="alert(1)">');
+  await expect(quote.locator("img, strong")).toHaveCount(0);
+  await quote.getByText("Show details").click();
+  await animationsDone(page);
+  await expectNoHorizontalScroll(page);
+  const scan = await new AxeBuilder({ page }).include('[data-slot="error-callout"]').analyze();
+  expect(scan.violations).toEqual([]);
+});
+
+test("a member that failed without a reason adds no quote", async ({ page }, info) => {
+  const person = await aPerson(page, info);
+  const { threadId } = await teamThread(person, { failed: null });
+  await page.goto(`/threads/${threadId}`);
+  await expect(page.locator('[data-slot="error-callout"]')).toHaveCount(1);
+  await expect(page.locator('[data-slot="member-reason"]')).toHaveCount(0);
 });

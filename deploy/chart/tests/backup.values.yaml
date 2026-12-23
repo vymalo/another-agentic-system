@@ -1,8 +1,8 @@
-# Layered over examples/netcup.values.yaml by the checks (render-check.sh, deploy.yml): continuous backups of the database cluster to an
+# Layered over examples/netcup.values.yaml by the checks (`cargo xtask chart render-check`, deploy.yml): continuous backups of the database cluster to an
 # S3-compatible server (an endpoint), with every knob away from its default, so the render shows each one. Not a deployment's values: see
 # README.md, "Backups", for what a deployment sets (and the two AWS properties to add first). The bucket and the endpoint are made up. Values that
 # could be swapped for one another differ on purpose (the WAL's and the base backup's compression, the two checksum settings, the requests and the limit),
-# so that render-check.sh can tell which key holds which; the server name is the one a restore under the original name would set (README.md, "Restore").
+# so that `cargo xtask chart render-check` can tell which key holds which; the server name is the one a restore under the original name would set (README.md, "Restore").
 backup:
   enabled: true
   s3:

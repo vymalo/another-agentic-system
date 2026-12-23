@@ -14,7 +14,7 @@ export const SCROLL_FROM = 50;
 export type ExpansionState = {
   /** The turns open by the person's choice, or because the shell asked to show them. */
   turns: ReadonlySet<string>;
-  /** Per node (`<turn id>/<node id>`): how many of its latest children are listed; none is closed. */
+  /** Per node (`<turn key>/<node id>`): how many of its latest children are listed; none is closed. */
   nodes: ReadonlyMap<string, number>;
   /**
    * The person opened or closed a turn: from then on the pane stops following the turn that is

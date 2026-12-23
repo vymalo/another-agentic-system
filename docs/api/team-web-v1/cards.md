@@ -22,6 +22,10 @@ The owner has one button, Continue: a call of `decideCheckpoint` with the card's
 
 The header of each turn names the member, then the agent: `planner · mock-team-planner`. The member comes from `vymalo.member` in the metadata of the turn's `SUBAGENT_STARTED` ([team frame](../team-frame-v1/member-of-a-message.md)). A turn with no member, and any thread that is no team's, shows the agent's name.
 
+## A member that failed
+
+A turn that failed with a reason shows "@name couldn't finish", then "@name said:" and the reason as a quote. It is plain text, and a long one is behind "Show details". With no reason, nothing is added.
+
 ## Not drawn yet
 
 - Adding or removing a member of a running team: no route does it.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuiState } from "@assistant-ui/react";
-import { createContext, type ReactNode, useContext, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useSyncExternalStore } from "react";
 import { agentNamed } from "@/features/agents/lib/selection";
 import type { ApiAgent } from "@/lib/api/types";
 import { type Mention, parseMentions, segments } from "../lib/mentions";
@@ -12,7 +12,9 @@ const Context = createContext<Known>({ store: null, agents: [] });
 
 /** What a bubble needs to draw mentions: the ones this page sent (by message id) and the agents' names. */
 export function MentionsProvider({ store, agents, children }: Known & { children: ReactNode }) {
-  return <Context.Provider value={{ store, agents }}>{children}</Context.Provider>;
+  // every message of the transcript reads this: a new object would draw them all again with each render of the shell
+  const value = useMemo(() => ({ store, agents }), [store, agents]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
 /**

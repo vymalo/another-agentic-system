@@ -98,6 +98,7 @@ fn a_deferred_message_is_logged_delegated_and_held_until_the_window_turns() {
         ThreadState::Cancelled,
     ] {
         let terms = RunTerms {
+            sandbox: None,
             defer: Some(deferral()),
             token_cap: Some(cap()),
         };
@@ -131,6 +132,7 @@ fn a_deferred_message_is_logged_delegated_and_held_until_the_window_turns() {
 #[test]
 fn a_first_message_of_a_thread_can_be_deferred() {
     let terms = RunTerms {
+        sandbox: None,
         defer: Some(deferral()),
         token_cap: None,
     };
@@ -146,6 +148,7 @@ fn a_first_message_of_a_thread_can_be_deferred() {
 fn a_message_steered_into_a_running_job_has_nothing_to_defer() {
     // the application refuses such a message under `pause`; were one sent, the core holds nothing
     let terms = RunTerms {
+        sandbox: None,
         defer: Some(deferral()),
         token_cap: None,
     };
@@ -162,6 +165,7 @@ fn a_message_steered_into_a_running_job_has_nothing_to_defer() {
 #[test]
 fn the_allowance_is_kept_on_the_job_and_goes_on_to_the_next_one() {
     let terms = RunTerms {
+        sandbox: None,
         defer: None,
         token_cap: Some(cap()),
     };

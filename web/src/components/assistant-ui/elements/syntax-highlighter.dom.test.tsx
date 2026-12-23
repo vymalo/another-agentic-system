@@ -54,6 +54,35 @@ describe("SyntaxHighlighter", () => {
     expect(keyword?.style.getPropertyValue("--shiki-dark")).toMatch(/^#/);
   });
 
+  // the highlighter is the one that is late: the test says when it answers, so the order is fixed
+  it("does not replace the text a person has selected: the colours wait until the selection leaves", async () => {
+    let answer: (lines: highlight.Token[][]) => void = () => {};
+    const late = new Promise<highlight.Token[][]>((resolve) => {
+      answer = resolve;
+    });
+    vi.spyOn(highlight, "highlightCode").mockReturnValue(late);
+    render(<Block code={RUST} />);
+
+    const text = codeEl().firstChild as Text;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 7);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+
+    await act(async () => answer([[{ content: RUST, style: {} }]]));
+    expect(coloured()).toBe(false);
+    expect(codeEl().firstChild).toBe(text);
+    expect(window.getSelection()?.toString()).toBe("fn main");
+
+    act(() => {
+      window.getSelection()?.removeAllRanges();
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(coloured()).toBe(true);
+    expect(codeEl().textContent).toBe(RUST);
+  });
+
   it("an unknown language stays plain text", async () => {
     const spy = vi.spyOn(highlight, "highlightCode");
     render(<Block language="brainfuck" code="+++[>+<-]" />);

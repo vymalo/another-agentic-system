@@ -18,4 +18,4 @@ Threads and files have no window and no moment when room frees: they fall only w
 - A fork's copy of the files its messages name: the copy counts, but a fork is never refused for it.
 - The same upload twice: it is one file.
 
-Two requests at once may both pass a `threads` or `fileStorage` rule by one item: these are read before the write, not admitted inside it. Sandbox CPU and memory meters are not built; they wait for the run pod to report its size class.
+Two requests at once may both pass a `threads` or `fileStorage` rule by one item: these are read before the write, not admitted inside it. [Sandbox](sandbox.md) rules have no meter: a sandbox's size belongs to the agent.

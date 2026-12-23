@@ -25,6 +25,7 @@ fn ends(who: &str, message: &str) -> TurnEnd {
         outcome: TurnOutcome::Completed,
         final_message: message.to_owned(),
         tool_handoffs: Vec::new(),
+        reason: None,
     }
 }
 

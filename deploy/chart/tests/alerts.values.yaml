@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml by deploy/chart/tests/render-check.sh ("Example alert rules", ANR-339) and rendered by deploy.yml: the rules ON,
+# Layered over examples/netcup.values.yaml by `cargo xtask chart render-check` ("Example alert rules", ANR-339) and rendered by deploy.yml: the rules ON,
 # the run-pod quota's included, with numbers that are not the chart's defaults, so that a check that finds a number finds the one it set.
 alerts:
   enabled: true

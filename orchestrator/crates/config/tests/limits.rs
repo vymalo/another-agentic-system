@@ -104,6 +104,27 @@ fn a_rule_must_fit_its_resource() {
         ("{ resource: threads, max: 0 }", "max"),
         ("{ resource: threads, max: 1, onExceed: pause }", "onExceed"),
         ("{ resource: threads, max: 1, onExceed: queue }", "onExceed"),
+        (
+            "{ resource: sandboxCpu, max: 1, onExceed: queue }",
+            "onExceed",
+        ),
+        (
+            "{ resource: sandboxCpu, max: 1, onExceed: pause }",
+            "onExceed",
+        ),
+        (
+            "{ resource: sandboxMemory, max: 1, onExceed: queue }",
+            "onExceed",
+        ),
+        (
+            "{ resource: sandboxMemory, max: 1, onExceed: pause }",
+            "onExceed",
+        ),
+        (
+            "{ resource: sandboxMemory, max: 1, window: month }",
+            "window",
+        ),
+        ("{ resource: sandboxCpu, max: 0 }", "max"),
         ("{ resource: fileStorage, window: month, max: 1 }", "window"),
         ("{ resource: fileStorage, max: 0 }", "max"),
         (

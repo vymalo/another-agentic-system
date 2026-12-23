@@ -4,9 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use orch_app::{AgentEntry, GateLayer};
-use orch_core::AgentId;
+use orch_core::{AgentId, SandboxDeclaration};
 use orch_ports::AgentEndpoint;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::error::ConfigError;
@@ -74,6 +74,26 @@ pub(super) struct AgentSpec {
     pub(super) agent: Option<String>,
     /// The verification gate of this target (ADR 0018), on top of the deployment's.
     pub(super) gate: Option<GateLayer>,
+    /// The sandbox of an agent whose card declares none (sys#1077): the shape of the card's `params.sandbox`.
+    pub(super) sandbox: Option<SandboxSpec>,
+}
+
+/// The `sandbox` key of an entry, as written. Unknown keys are refused: a mistyped limit must not read as none.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct SandboxSpec {
+    environment: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    limits: Option<SandboxLimitsSpec>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct SandboxLimitsSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cpu_millis: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    memory_bytes: Option<u64>,
 }
 
 /// A kind of agent hosted in the orchestrator's own process (`transport: local`, ADR 0015).
@@ -186,6 +206,8 @@ pub(super) struct ParsedAgents {
     pub(super) gates: BTreeMap<AgentId, GateLayer>,
     /// Alias to the id of the entry that lists it (ADR 0049).
     pub(super) aliases: BTreeMap<AgentId, AgentId>,
+    /// The `sandbox` key of each entry that has one, by the entry's id.
+    pub(super) sandboxes: BTreeMap<AgentId, SandboxDeclaration>,
 }
 
 /// The entries of the YAML list, the `gate` key of each that has one and the aliases.
@@ -212,6 +234,7 @@ pub(super) fn parse_agents_full(
 
     let mut entries: Vec<AgentEntry> = Vec::with_capacity(specs.len());
     let mut gates: BTreeMap<AgentId, GateLayer> = BTreeMap::new();
+    let mut sandboxes: BTreeMap<AgentId, SandboxDeclaration> = BTreeMap::new();
     let mut aliases: BTreeMap<AgentId, AgentId> = BTreeMap::new();
     // Every id, then every alias: an alias must not be the id of any entry, whichever is first in
     // the file, nor the alias of another.
@@ -269,6 +292,19 @@ pub(super) fn parse_agents_full(
             TransportKind::A2a => a2a_endpoint(&spec, &env)?,
             TransportKind::Local => local_endpoint(&spec, &local_compiled_in)?,
         };
+        if let Some(sandbox) = &spec.sandbox {
+            let declaration = serde_json::to_value(sandbox)
+                .ok()
+                .and_then(|value| SandboxDeclaration::from_value(&value))
+                .ok_or_else(|| {
+                    invalid(
+                        &spec.id,
+                        "sandbox: environment is kubernetes, local or none; limits go with kubernetes only and \
+                         are integers from 1 to 2^53 - 1",
+                    )
+                })?;
+            sandboxes.insert(AgentId::new(spec.id.clone()), declaration);
+        }
         if let Some(layer) = spec.gate {
             gates.insert(AgentId::new(spec.id.clone()), layer);
         }
@@ -281,6 +317,7 @@ pub(super) fn parse_agents_full(
         entries,
         gates,
         aliases,
+        sandboxes,
     })
 }
 

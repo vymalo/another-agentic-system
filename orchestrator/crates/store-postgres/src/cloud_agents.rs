@@ -8,7 +8,7 @@
 //!   `SET LOCAL lock_timeout`, so a caller that cannot take the lock within the bound gets
 //!   [`CloudAgentStoreError::Busy`]. A lock in a transaction, and not a session lock, holds behind a
 //!   transaction-mode pooler. The lock is held only around the platform's write, never for a read.
-//! - **Every statement names the owner** and binds every value as a parameter: another person's row is
+//! - **Every statement about one person's rows names the owner** and binds every value as a parameter: another person's row is
 //!   not there, and no text of a caller is part of a statement.
 //! - **A driver's error that carries a row is not kept as the source**: the failure is the server's
 //!   message and SQLSTATE ([`DbFailure`]), which hold no value of the form.
@@ -202,6 +202,17 @@ impl CloudAgentStore for PgCloudAgents {
                 ))
             })
             .transpose()
+    }
+
+    async fn people(&self) -> Result<Vec<UserId>, CloudAgentStoreError> {
+        // `UNION` keeps each once. A thread's owner is a person who may have had an agent.
+        let people: Vec<(String,)> = query_as(
+            "SELECT owner FROM cloud_agents UNION SELECT owner FROM threads ORDER BY owner",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        Ok(people.into_iter().map(|(p,)| UserId::new(&p)).collect())
     }
 
     async fn delete(

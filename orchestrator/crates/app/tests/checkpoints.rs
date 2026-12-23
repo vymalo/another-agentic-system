@@ -320,6 +320,7 @@ async fn the_end_of_a_turn_with_a_line_writes_a_checkpoint_and_blocks_the_thread
                 outcome: TurnOutcome::Completed,
                 final_message: "done\n[checkpoint: check the diff]".into(),
                 tool_handoffs: Vec::new(),
+                reason: None,
             },
         )
         .await

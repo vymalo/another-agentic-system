@@ -18,6 +18,25 @@ impl<P: Ports> App<P> {
         self.cfg.cloud_agents.is_some()
     }
 
+    /// One pass of the report of cloud agents with no row ([`CloudAgentAudit`](crate::CloudAgentAudit));
+    /// nothing where this process has none. It waits `pause` between two people.
+    pub async fn audit_cloud_agents(&self, pause: std::time::Duration) {
+        if let Some(audit) = &self.cfg.cloud_agent_audit {
+            audit.pass(|| self.ports.clock().now(), pause).await;
+        }
+    }
+
+    /// Whether this process has a report of cloud agents with no row to run.
+    pub fn has_cloud_agent_audit(&self) -> bool {
+        self.cfg.cloud_agent_audit.is_some()
+    }
+
+    /// `cloud_agents_without_row`: what the last pass of this process counted; `None` when it cannot say
+    /// or this process runs no report.
+    pub fn cloud_agents_without_row(&self) -> Option<u64> {
+        self.cfg.cloud_agent_audit.as_ref()?.count()
+    }
+
     fn cloud_agent_service(&self) -> Result<&CloudAgentService, AppError> {
         self.cfg
             .cloud_agents

@@ -177,6 +177,14 @@ impl<P: Ports> App<P> {
         // a repeat of a start that is recorded writes nothing and asks nothing.
         if !self.is_replay_of_key(parent, Some(&key)).await? {
             self.ensure_route(who.user(), &thread).await?;
+            // a helper session is a thread of its own, run by the same agent (sys#1077)
+            self.check_sandbox(
+                &access,
+                who.user(),
+                &thread.target.agent_id,
+                thread.job.route.as_ref(),
+            )
+            .await?;
         }
         let input = Input::StartSession {
             user: who.user().clone(),

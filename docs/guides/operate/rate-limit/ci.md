@@ -2,7 +2,7 @@
 
 Part of [Limit one client's rate](../rate-limit.md).
 
-`tests/render-check.sh` holds the render. Off: nothing. On: the `Middleware` with the numbers, and the annotation naming it in the release's namespace, ours before the deployer's. The deployer's other annotations are kept, and every refusal is checked (each check was broken once on purpose). `deploy.yml` validates the `Middleware` against the vendored CRD schema.
+`cargo xtask chart render-check` holds the render. Off: nothing. On: the `Middleware` with the numbers, and the annotation naming it in the release's namespace, ours before the deployer's. The deployer's other annotations are kept, and every refusal is checked (each check was broken once on purpose). `deploy.yml` validates the `Middleware` against the vendored CRD schema.
 
 [`ratelimit-e2e`](../../../../.github/workflows/ratelimit-e2e.yml) runs a real Traefik on kind (the chart pinned by version and SHA-256). It uses the chart's `Ingress` and `Middleware`, a pinned whoami and three client pods. It asserts:
 

@@ -134,6 +134,19 @@ pub(crate) fn render_usage(stats: &UsageStats) -> String {
     out
 }
 
+/// The cloud agents the platform holds with no row here, as this process's last report counted them:
+/// `cloud_agents_without_row`, a gauge with no label. Left out when the process cannot say, so an unknown
+/// is never a zero.
+pub(crate) fn render_cloud_agents(without_row: Option<u64>) -> String {
+    without_row.map_or_else(String::new, |n| {
+        format!(
+            "# HELP cloud_agents_without_row Cloud agents on the platform that no row here names, at this process's last complete report.\n\
+             # TYPE cloud_agents_without_row gauge\n\
+             cloud_agents_without_row {n}\n"
+        )
+    })
+}
+
 /// What the retention sweeps removed (ADR 0094): `retention_removed_total{class}`, the class one of
 /// `threads`, `inbox`, `watches`, `agent_journal`, `files_by_age` and `orphan_files`. Every class
 /// is listed, at `0` before its first removal. The class is the only label: no thread, person,
@@ -391,6 +404,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_accounts(state.app.accounts_erased()));
             text.push_str(&render_usage(&state.app.usage_stats()));
             text.push_str(&render_retention(&state.app.retention_stats()));
+            text.push_str(&render_cloud_agents(state.app.cloud_agents_without_row()));
             text.push_str(&render_answer_reports(&state.app.answer_report_stats()));
             text.push_str(&render_schedules(&state.app.schedule_stats()));
             text.push_str(&render_api_keys(&state.app.api_key_stats()));
@@ -739,6 +753,13 @@ shared_reads_total{visibility=\"public\"} 9
              # TYPE usage_tasks_swept_total counter\n\
              usage_tasks_swept_total 17\n"
         );
+    }
+
+    #[test]
+    fn an_unknown_count_of_cloud_agents_is_no_sample_and_a_known_one_has_no_label() {
+        assert_eq!(render_cloud_agents(None), "");
+        assert!(render_cloud_agents(Some(0)).ends_with("\ncloud_agents_without_row 0\n"));
+        assert!(render_cloud_agents(Some(2)).ends_with("\ncloud_agents_without_row 2\n"));
     }
 
     #[test]

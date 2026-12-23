@@ -82,7 +82,7 @@ Each phase is one pull request per repository. A phase does not start before the
 | Phase | This repository | Depends on | Guardrail |
 |---|---|---|---|
 | 1 | `tools/ci/json-paths.txt` lists the seven paths above; `tools/ci/no-json-requests.sh` fails on a JSON request type or encoder in a first-party client crate that the list does not name, and on a list that grew. Recording tests per client crate. | none | the script itself, shown failing on a planted `.json(` first |
-| 2 | Parts on the compact wire (data parts, references, byte strings); the chart's `coder`, `chat` and `browser` move to `wire: compact`; `render-check.sh` refuses `wire: a2a` for an agent the chart deploys | adam-rs phase 3 | the render check, and path 2 leaves the list |
+| 2 | Parts on the compact wire (data parts, references, byte strings); the chart's `coder`, `chat` and `browser` move to `wire: compact`; `cargo xtask chart render-check` refuses `wire: a2a` for an agent the chart deploys | adam-rs phase 3 | the render check, and path 2 leaves the list |
 | 3 | Thread tools over the compact signed wire, inner CBOR | adam-rs phase 5; the owner's answer on MCP | a listener test that refuses JSON on a signed call; path 6 leaves the list |
 | 4 | The web's codec writes CBOR; `Accept` names CBOR | none | a Playwright route check that every `/rpc` request is CBOR; path 1 leaves the list |
 | 5 | The broker's routes take and answer CBOR; the run client, the provisioner (signed, `Accept: application/cbor`) and the utility model call (inner CBOR) leave JSON | platform phase 2; the model endpoint's CBOR | paths 3, 4, 5 and 7 leave the list |

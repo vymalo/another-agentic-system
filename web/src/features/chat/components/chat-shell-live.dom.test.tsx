@@ -104,7 +104,7 @@ async function makeThread(text: string, agent = "reviewer"): Promise<string> {
 }
 
 /**
- * Lets a held reply (`stream-gate`, `stream-abandon`) go on. The mock says 409 until the reply has
+ * Lets a held reply (`stream-gate`, `stream-gate-grow`, `stream-held`, `stream-words-gate`, `stream-abandon`) go on. The mock says 409 until the reply has
  * come to the place where it waits, which is what this waits for.
  */
 async function release(threadId: string) {
@@ -130,7 +130,8 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
     // the mock holds the reply after its fifth piece until `release`: what the test looks at is
     // there as long as it needs, whatever the machine's speed (a reply that plays on its own is
     // over in three seconds, which a loaded machine can spend before the page has drawn it)
-    const id = await makeThread("stream-gate write the plan");
+    // held after the first piece too: the growth is seen only by a page that has the draft before the rest is said
+    const id = await makeThread("stream-gate-grow write the plan");
     shell(id);
 
     // a draft in the agent's turn, with the first words, busy and silent for a screen reader
@@ -145,6 +146,7 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
     expect(first.startsWith("I'll start with the failing test")).toBe(true);
 
     // it grows
+    await release(id);
     await waitFor(() =>
       expect((drafts()[0]?.textContent ?? "").length).toBeGreaterThan(first.length),
     );
@@ -164,10 +166,13 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
     expect(times("when it is green.")).toBe(1);
   });
 
+  // held until released: a reply that plays on its own is over in a second, and a page that connects after its pieces
+  // were said (a loaded machine) never draws a draft
   it("stream: the golden's three pieces, one message at the end", async () => {
-    const id = await makeThread("stream write fibonacci in rust");
+    const id = await makeThread("stream-held write fibonacci in rust");
     shell(id);
     await waitFor(() => expect(drafts()[0]?.textContent).toContain("Fib"));
+    await release(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     await waitFor(() => expect(drafts()).toHaveLength(0));
     expect(replies().map((r) => r.textContent)).toEqual(["Fibonacci in Rust."]);
@@ -178,9 +183,10 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
   // tool call turn out to be working text: the draft leaves the column and is a note in Activity.
   // The reply that ends the turn is the answer: its draft stays, and is the one message.
   it("stream-words: a draft that ends as working text leaves the column for Activity; the reply stays", async () => {
-    const id = await makeThread("stream-words go");
+    const id = await makeThread("stream-words-gate go");
     shell(id);
     await waitFor(() => expect(drafts()[0]?.textContent).toContain("Let me run"));
+    await release(id);
     const activity = () =>
       within(screen.getByRole("complementary", { name: "Thread details" })).getByRole("tabpanel", {
         name: "Activity",
@@ -198,7 +204,9 @@ describe("live text, in the app", { timeout: 60_000 }, () => {
       "Let me run the tests first.",
     );
     // the reply is written as a draft of the answer, and stays as the one reply
+    await release(id);
     await waitFor(() => expect(drafts()[0]?.textContent).toContain("Streaming a reply"));
+    await release(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     await waitFor(() => expect(drafts()).toHaveLength(0));
     expect(replies().map((r) => r.textContent)).toEqual([

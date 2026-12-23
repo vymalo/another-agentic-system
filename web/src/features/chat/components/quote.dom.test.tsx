@@ -7,7 +7,7 @@ import { QuoteButton, QuoteTargetContext } from "./quote";
 
 /*
  * The two promises of Quote that only the component keeps: it says when a quote was cut at its bound, and the note about a
- * selection across messages goes at the next selection.
+ * selection across messages stays while that selection does, and goes at the next one.
  */
 
 afterEach(cleanup);
@@ -87,7 +87,18 @@ describe("the note about a selection across messages", () => {
     expect(note().textContent).toBe(QUOTE_ACROSS);
     expect(insert).not.toHaveBeenCalled();
 
+    // the browser reports the same selection once more, after the press: the note is still about it
     await act(async () => {
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(note().textContent).toBe(QUOTE_ACROSS);
+
+    const next = document.createRange();
+    next.setStart(document.getElementById("second")?.firstChild as Node, 0);
+    next.setEnd(document.getElementById("second")?.firstChild as Node, 3);
+    await act(async () => {
+      selection?.removeAllRanges();
+      selection?.addRange(next);
       document.dispatchEvent(new Event("selectionchange"));
     });
     expect(note().textContent).toBe("");

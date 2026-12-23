@@ -1,6 +1,6 @@
 # The leaf's render checks
 
-Part of the [chart](README.md), after [the leaf](leaf.md). `tests/render-check.sh` asserts:
+Part of the [chart](README.md), after [the leaf](leaf.md). `cargo xtask chart render-check` asserts:
 
 - The pod runs as `orchestrator.serviceAccount.name` and never automounts the API token.
 - With the leaf on: one projected token for the audience at the default path, `leaf.source: issuer`, and no key anywhere. With it off: none of that.

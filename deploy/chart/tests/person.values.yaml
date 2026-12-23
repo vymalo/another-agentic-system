@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml and tests/links-github.values.yaml by render-check.sh: the `person` section on (ADR 0064). Placeholders only.
+# Layered over examples/netcup.values.yaml and tests/links-github.values.yaml by `cargo xtask chart render-check`: the `person` section on (ADR 0064). Placeholders only.
 orchestrator:
   person:
     enabled: true

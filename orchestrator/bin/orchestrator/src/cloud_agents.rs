@@ -174,6 +174,35 @@ impl CloudAgents for Unwired {
     }
 }
 
+/// The report of cloud agents on the platform with no row here, or `None` when the section is absent or
+/// this process runs no sweeps. It asks the platform through the adapter the procedures use, with the
+/// same credential, and only lists. A build with no platform adapter has nothing to ask.
+pub fn audit_for_role(
+    role: Role,
+    settings: Option<&CloudAgentsSettings>,
+    provisioner: Option<&crate::provisioner::ProvisionerSettings>,
+    store: &orch_store_postgres::PgStore,
+) -> Result<Option<orch_app::CloudAgentAudit>, crate::config::ConfigError> {
+    let (Some(settings), Role::All | Role::Worker) = (settings, role) else {
+        return Ok(None);
+    };
+    #[cfg(feature = "provisioner-platform")]
+    {
+        let provisioner = provisioner.ok_or(crate::config::ConfigError::Invalid {
+            var: "cloudAgents",
+            reason: "needs the provisioner section".to_owned(),
+        })?;
+        let platform = crate::provisioner::build_with_cloud_agents(provisioner, Some(settings))?;
+        let rows = orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone());
+        Ok(Some(orch_app::CloudAgentAudit::new(rows, platform)))
+    }
+    #[cfg(not(feature = "provisioner-platform"))]
+    {
+        let _ = (settings, provisioner, store);
+        Ok(None)
+    }
+}
+
 /// The service for `settings`, or `None` when the section is absent or this process serves no routes.
 pub fn build_for_role(
     role: Role,

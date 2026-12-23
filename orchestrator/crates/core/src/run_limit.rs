@@ -106,6 +106,8 @@ pub struct RunTerms {
     /// the job so that the dispatcher can stop the job when the person's use crosses it. The dispatcher has no
     /// requester and so no roles: the cap is read when the person's message is accepted.
     pub token_cap: Option<TokenCap>,
+    /// The caps the person's rules put on the sandboxes of the job (sys#1077); `None` when no sandbox rule holds.
+    pub sandbox: Option<crate::SandboxCaps>,
 }
 
 /// The token allowance a job is held to, as the rule said when the job's message was accepted.

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { InlineStatus } from "@/components/inline-status";
 import { ThemeMenu, ThemeRadioGroup } from "@/components/theme/theme-menu";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,7 +36,9 @@ import { LINKS_LABEL } from "@/features/links/lib/links";
 import { useMe } from "@/features/me/hooks/use-me";
 import { holds } from "@/features/me/lib/access";
 import { canSignOut, signOutNow } from "@/lib/api/session";
+import { SIGN_OUT_FAILED } from "@/lib/auth/sign-out-failed";
 import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
+import { useSignOutFailed } from "@/lib/auth/use-sign-out-failed";
 import { languageName } from "@/lib/language";
 import { useAdminLink } from "@/lib/platform/use-admin-link";
 import { useLanguage } from "@/lib/use-language";
@@ -112,6 +115,7 @@ export function AccountMenu() {
   // the library is offered when the deployment has one (`prompts` of the configuration): owning prompts needs no permission
   const hasPrompts = usePromptsConfig() !== undefined;
   const [leaving, setLeaving] = useState(false);
+  const failed = useSignOutFailed();
   const [deleting, setDeleting] = useState(false);
   // the dialog opens once the menu has closed: the menu moves the focus as it goes (to its own box, then to its button),
   // and a dialog that opened before would have lost the focus it took
@@ -267,7 +271,7 @@ export function AccountMenu() {
           {signOut ? <DropdownMenuSeparator /> : null}
           {signOut ? (
             <DropdownMenuItem
-              disabled={leaving}
+              disabled={leaving && !failed}
               onSelect={() => {
                 if (signOutNow() !== "none") setLeaving(true);
               }}
@@ -278,6 +282,11 @@ export function AccountMenu() {
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      {failed ? (
+        <InlineStatus tone="error" role="alert">
+          {SIGN_OUT_FAILED}
+        </InlineStatus>
+      ) : null}
       {person && deleting ? (
         <DeleteAccountDialog user={person.user} onClose={() => setDeleting(false)} />
       ) : null}
@@ -289,18 +298,26 @@ export function AccountMenu() {
 export function SignOutButton() {
   const signOut = useCanSignOut();
   const [leaving, setLeaving] = useState(false);
+  const failed = useSignOutFailed();
   if (!signOut) return null;
   return (
-    <Button
-      type="button"
-      variant="outline"
-      disabled={leaving}
-      onClick={() => {
-        if (signOutNow() !== "none") setLeaving(true);
-      }}
-    >
-      <LogOutIcon aria-hidden="true" />
-      {SIGN_OUT_LABEL}
-    </Button>
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={leaving && !failed}
+        onClick={() => {
+          if (signOutNow() !== "none") setLeaving(true);
+        }}
+      >
+        <LogOutIcon aria-hidden="true" />
+        {SIGN_OUT_LABEL}
+      </Button>
+      {failed ? (
+        <InlineStatus tone="error" role="alert">
+          {SIGN_OUT_FAILED}
+        </InlineStatus>
+      ) : null}
+    </>
   );
 }

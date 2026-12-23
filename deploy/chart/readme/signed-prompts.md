@@ -12,4 +12,4 @@ Three values, each written to the orchestrator's file only when set; the default
 
 `templates/_validate.tpl` refuses a list with no origin, a malformed origin or version, a duplicate and an overlong list. The
 orchestrator refuses the same when it reads its file. [`tests/signing.values.yaml`](../tests/signing.values.yaml) is the production shape.
-`render-check.sh` asserts the render with and without it, and each refusal.
+`cargo xtask chart render-check` asserts the render with and without it, and each refusal.
