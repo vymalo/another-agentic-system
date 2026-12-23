@@ -19,6 +19,10 @@ mod migrate;
 mod model;
 mod model_keys;
 mod owners;
+/// The per-test schema helper of the Postgres store's own tests, shared instead of copied.
+#[cfg(test)]
+#[path = "../../../crates/store-postgres/tests/support/mod.rs"]
+mod pgdb;
 mod profile;
 mod provisioner;
 #[cfg(feature = "provisioner-dac-plane")]

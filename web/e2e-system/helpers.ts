@@ -26,7 +26,15 @@ import {
   threadRows,
 } from "../e2e/helpers";
 import { uuidv7 } from "../src/lib/uuid";
-import { DATABASE_URL, FAKE_CONTROL, ORCH, ORCH_SCRIPT, orchestratorEnv, RUN_DIR } from "./env";
+import {
+  DATABASE_URL,
+  FAKE_CONTROL,
+  ORCH,
+  ORCH_COMMAND,
+  orchestratorEnv,
+  REPO_ROOT,
+  RUN_DIR,
+} from "./env";
 
 export {
   activityTab,
@@ -273,7 +281,9 @@ export async function killOrchestrator() {
 
 /** Starts a new orchestrator like the one Playwright started, and waits until it is ready. */
 export async function startOrchestrator() {
-  const child = spawn("sh", [ORCH_SCRIPT], {
+  const [cargo, ...args] = ORCH_COMMAND;
+  const child = spawn(cargo, args, {
+    cwd: REPO_ROOT,
     env: { ...process.env, ...orchestratorEnv(), ORCH_LOG_APPEND: "1" },
     detached: true,
     stdio: "ignore",

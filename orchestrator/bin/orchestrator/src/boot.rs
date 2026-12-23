@@ -600,6 +600,161 @@ struct Shared {
     local: Option<Local>,
 }
 
+/// What the application is configured with in this process: the file's settings and the stores behind them.
+///
+/// A worker fires schedules and drives jobs, so whatever refuses or limits a person there is built for every
+/// role. Only what nothing but a route reads is left out of a worker.
+fn app_config_of(
+    cfg: &Config,
+    store: &PgStore,
+    links: Option<orch_app::LinkSettings>,
+    model_keys: Option<orch_app::ModelKeyService>,
+    #[cfg(feature = "push-webpush")] devices: Option<orch_app::DeviceSettings>,
+) -> anyhow::Result<orch_app::AppConfig> {
+    #[cfg_attr(
+        not(any(feature = "provisioner-platform", feature = "provisioner-dac-plane")),
+        allow(unused_mut)
+    )]
+    let mut app_config = cfg.app_config();
+    app_config.links = links;
+    // The API keys a person may make (ADR 0083, `ApiKeyCreate`): kept as digests in the thread store's own
+    // pool. Every role: a schedule made with a key reads it at each firing, and a firing that finds no store
+    // of keys takes the key for revoked. The permission `apikey.create`, which no role holds by default, is
+    // what lets a person make one.
+    app_config.api_keys = Some(orch_app::ApiKeySettings::new(
+        orch_store_postgres::PgApiKeys::from_pool(store.pool().clone()),
+    ));
+    // What an account erase clears (ADR 0098), built whatever the file has: a section that was on once left rows
+    // that name people. Only the erase reads these, so a section that is absent stays off.
+    app_config.erase_stores = Some(orch_app::EraseStores::new(
+        store.clone(),
+        orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
+        orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
+        orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
+    ));
+    // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
+    // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
+    // Every role: a schedule fires with the roles its owner still holds, not the ones they had when they made it.
+    if cfg
+        .auth
+        .jwt
+        .as_ref()
+        .is_some_and(|jwt| jwt.roles_claim.is_some())
+    {
+        app_config.person_roles = Some(orch_app::PersonRolesSettings::new(
+            orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
+            cfg.auth.follow_roles_max_age_hours,
+        ));
+    }
+    // The sign-up gate (issue #295): present only when the file has a `signup` section, and kept in the thread
+    // store's own pool. Every role: a schedule's firing is asked too. Without the section nothing is read and no
+    // answer changes.
+    if let Some(signup) = cfg.signup.as_ref() {
+        let mut settings = orch_app::SignupSettings::new(
+            orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
+            signup.invite_days,
+        );
+        // The operator's verification hook (`signup.hook`): only a route redeems an invitation, so only a
+        // process that serves routes asks it. Built here so that a client that cannot be made stops the process
+        // at startup (78), and not at a person's first redemption.
+        if let Some(hook) = cfg
+            .signup_hook
+            .clone()
+            .filter(|_| cfg.role.runs_control_plane())
+        {
+            let hook = orch_signup_hook::HttpHook::new(hook).map_err(|e| ConfigError::Invalid {
+                var: "signup.hook",
+                reason: e.to_string(),
+            })?;
+            settings = settings.with_hook(Arc::new(hook));
+            tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
+        }
+        app_config.signup = Some(settings);
+    }
+    // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
+    // store's own pool. Every role: schedules fire on workers. Without the section nothing is read and no
+    // answer changes.
+    if cfg.kill_switch.is_some() {
+        app_config.kill_switch = Some(orch_app::KillSwitchSettings::new(
+            orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
+        ));
+    }
+    // A person's memory (ADR 0091, M1): present only when the file has a `memory` section, kept in the thread
+    // store's own pool. Only a process that serves routes: nothing a worker runs reads a note or a grant.
+    // Without the section no note is kept and no answer changes.
+    if cfg.memory.is_some() && cfg.role.runs_control_plane() {
+        app_config.memory = Some(orch_app::PersonMemorySettings::new(store.clone()));
+    }
+    // The limits (issue #282): present only when the file has a `limits` section, with the assignments kept in
+    // the thread store's own pool. Every role: a scheduled run is held to them like any other. Without the
+    // section nothing is read and no answer changes.
+    if let Some(limits) = cfg.limits.as_ref() {
+        app_config.limits = Some(crate::limits::settings(
+            limits,
+            orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
+        )?);
+    }
+    #[cfg(feature = "push-webpush")]
+    {
+        app_config.devices = devices;
+    }
+    // A message to an agent that lists `identity/v1` tells it which account the person linked, read now from
+    // the link rows (ADR 0064); with no `links.github` no link can exist and none is read.
+    if cfg.links.is_some() {
+        app_config.identity = app_config
+            .identity
+            .take()
+            .map(|identity| identity.with_links(crate::links::link_source(store)));
+    }
+    app_config.model_keys = model_keys.clone();
+    // What the check of an own-model run reads, in every role: which Kombi an agent is, from the rows alone, so that a
+    // worker that serves no routes still knows a run is on an own model.
+    if cfg.cloud_agents.is_some() {
+        app_config.kombi_models = Some(orch_app::KombiModels::new(
+            orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
+        ));
+    }
+    // What an account erase reads when `ownKeys` was turned off while people still held keys.
+    app_config.model_key_traces = Some(orch_app::ModelKeyTraces::new(
+        orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
+    ));
+    // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
+    // process that serves routes.
+    app_config.cloud_agents = crate::cloud_agents::build_for_role(
+        cfg.role,
+        cfg.cloud_agents.as_ref(),
+        cfg.provisioner.as_ref(),
+        store,
+        model_keys,
+    )?;
+    // The skills catalogue (`marketplace`): read once from its folders, with the size limits of a Kombi's
+    // skills; a folder that breaks a rule refuses the start.
+    app_config.skill_marketplace = crate::skill_marketplace::load(
+        cfg.marketplace.as_ref(),
+        &cfg.cloud_agents
+            .as_ref()
+            .map_or_else(orch_core::SkillLimits::default, |c| c.offer.skills),
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
+    // A person's own agents (ANR-806): built from the file here, so that a bad `provisioner` section
+    // stops the process at startup (78) and not at a person's first message, and handed to the
+    // application, whose message path makes or resumes the agent before it dispatches.
+    #[cfg(feature = "provisioner-platform")]
+    if let Some(settings) = &cfg.provisioner {
+        app_config.provisioning = Some(crate::provisioner::provisioning(settings)?);
+    }
+    #[cfg(feature = "provisioner-dac-plane")]
+    if let Some(settings) = &cfg.dac_plane_provisioner {
+        app_config.private_provisioning = Some(settings.build()?);
+    }
+    // Which Kombi an App's GitHub event is for (ADR 0136): the inbox worker's, so built wherever the section is.
+    #[cfg(feature = "surface-webhook-github-apps")]
+    if let Some(settings) = &cfg.github_apps {
+        app_config.github_targets = Some(crate::github_apps::targets(settings));
+    }
+    Ok(app_config)
+}
+
 /// Connects, migrates and builds the [`App`] every role runs on.
 async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     // The orchestrator's own leaf (ADR 0126): the holder asks the source at once and renews the leaf at two thirds
@@ -783,149 +938,22 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         cfg.database_direct_url.as_deref(),
     ))
     .await?;
-    // A person's own agents (ANR-806): built from the file here, so that a bad `provisioner` section
-    // stops the process at startup (78) and not at a person's first message, and handed to the
-    // application, whose message path makes or resumes the agent before it dispatches.
-    #[cfg_attr(
-        not(any(feature = "provisioner-platform", feature = "provisioner-dac-plane")),
-        allow(unused_mut)
-    )]
-    let mut app_config = cfg.app_config();
-    app_config.links = links;
-    // The API keys a person may make (ADR 0083, `ApiKeyCreate`): kept as digests in the thread store's own
-    // pool, and only by a process that serves routes. The permission `apikey.create`, which no role holds by
-    // default, is what lets a person make one.
-    if cfg.role.runs_control_plane() {
-        app_config.api_keys = Some(orch_app::ApiKeySettings::new(
-            orch_store_postgres::PgApiKeys::from_pool(store.pool().clone()),
-        ));
-    }
-    // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own pool,
-    // by a process that serves routes, and only where the deployment reads a roles claim: without one it cannot
-    // know roles and keeps none.
-    if cfg.role.runs_control_plane()
-        && cfg
-            .auth
-            .jwt
-            .as_ref()
-            .is_some_and(|jwt| jwt.roles_claim.is_some())
-    {
-        app_config.person_roles = Some(orch_app::PersonRolesSettings::new(
-            orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
-            cfg.auth.follow_roles_max_age_hours,
-        ));
-    }
-    // The sign-up gate (issue #295): present only when the file has a `signup` section, and kept in the thread
-    // store's own pool, by a process that serves routes. Without the section nothing is read and no answer
-    // changes.
-    if let Some(signup) = cfg.signup.as_ref()
-        && cfg.role.runs_control_plane()
-    {
-        let mut settings = orch_app::SignupSettings::new(
-            orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
-            signup.invite_days,
-        );
-        // The operator's verification hook (`signup.hook`): built here so that a client that cannot be made
-        // stops the process at startup (78), and not at a person's first redemption.
-        if let Some(hook) = cfg.signup_hook.clone() {
-            let hook = orch_signup_hook::HttpHook::new(hook).map_err(|e| ConfigError::Invalid {
-                var: "signup.hook",
-                reason: e.to_string(),
-            })?;
-            settings = settings.with_hook(Arc::new(hook));
-            tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
-        }
-        app_config.signup = Some(settings);
-    }
-    // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
-    // store's own pool, by a process that serves routes. Without the section nothing is read and no answer
-    // changes.
-    if cfg.kill_switch.is_some() && cfg.role.runs_control_plane() {
-        app_config.kill_switch = Some(orch_app::KillSwitchSettings::new(
-            orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
-        ));
-    }
-    // A person's memory (ADR 0091, M1): present only when the file has a `memory` section, kept in the thread
-    // store's own pool, by a process that serves routes. Without the section no note is kept and no answer changes.
-    if cfg.memory.is_some() && cfg.role.runs_control_plane() {
-        app_config.memory = Some(orch_app::PersonMemorySettings::new(store.clone()));
-    }
-    // The limits (issue #282): present only when the file has a `limits` section, with the assignments kept in the
-    // thread store's own pool, by a process that serves routes. Without the section nothing is read
-    // and no answer changes.
-    if let Some(limits) = cfg
-        .limits
-        .as_ref()
-        .filter(|_| cfg.role.runs_control_plane())
-    {
-        app_config.limits = Some(crate::limits::settings(
-            limits,
-            orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
-        )?);
-    }
-    #[cfg(feature = "push-webpush")]
-    {
-        app_config.devices = devices;
-    }
-    // A message to an agent that lists `identity/v1` tells it which account the person linked, read now from
-    // the link rows (ADR 0064); with no `links.github` no link can exist and none is read.
-    if cfg.links.is_some() {
-        app_config.identity = app_config
-            .identity
-            .take()
-            .map(|identity| identity.with_links(crate::links::link_source(&store)));
-    }
-    // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
-    // process that serves routes.
     // A person's own model keys (ADR 0137): built when `ownKeys` is configured, by a process that serves routes,
-    // whether or not Kombis are on.
+    // whether or not Kombis are on. It needs the orchestrator's leaf, so it is built here.
     let model_keys = crate::model_keys::build_for_role(
         cfg.role,
         cfg.own_keys.as_ref(),
         &store,
         signing.clone(),
     )?;
-    app_config.model_keys = model_keys.clone();
-    // What the check of an own-model run reads, in every role: which Kombi an agent is, from the rows alone, so that a
-    // worker that serves no routes still knows a run is on an own model. And what an account erase reads when `ownKeys`
-    // was turned off while people still held keys.
-    if cfg.cloud_agents.is_some() {
-        app_config.kombi_models = Some(orch_app::KombiModels::new(
-            orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
-        ));
-    }
-    app_config.model_key_traces = Some(orch_app::ModelKeyTraces::new(
-        orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
-    ));
-    app_config.cloud_agents = crate::cloud_agents::build_for_role(
-        cfg.role,
-        cfg.cloud_agents.as_ref(),
-        cfg.provisioner.as_ref(),
+    let app_config = app_config_of(
+        cfg,
         &store,
+        links,
         model_keys,
+        #[cfg(feature = "push-webpush")]
+        devices,
     )?;
-    // The skills catalogue (`marketplace`): read once from its folders, with the size limits of a Kombi's
-    // skills; a folder that breaks a rule refuses the start.
-    app_config.skill_marketplace = crate::skill_marketplace::load(
-        cfg.marketplace.as_ref(),
-        &cfg.cloud_agents
-            .as_ref()
-            .map_or_else(orch_core::SkillLimits::default, |c| c.offer.skills),
-    )
-    .map_err(|e| anyhow::anyhow!(e))?;
-    #[cfg(feature = "provisioner-platform")]
-    if let Some(settings) = &cfg.provisioner {
-        app_config.provisioning = Some(crate::provisioner::provisioning(settings)?);
-    }
-    #[cfg(feature = "provisioner-dac-plane")]
-    if let Some(settings) = &cfg.dac_plane_provisioner {
-        app_config.private_provisioning = Some(settings.build()?);
-    }
-    // Which Kombi an App's GitHub event is for (ADR 0136): the inbox worker's, so built wherever the section is.
-    #[cfg(feature = "surface-webhook-github-apps")]
-    if let Some(settings) = &cfg.github_apps {
-        app_config.github_targets = Some(crate::github_apps::targets(settings));
-    }
     let app: Arc<App<Stack>> = Arc::new(
         App::new(
             PortSet {
@@ -1864,6 +1892,10 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     tracing::info!("stopped");
     outcome.map_err(Into::into)
 }
+
+// They configure a roles claim, which only a build that verifies tokens accepts.
+#[cfg(all(test, feature = "auth-jwt"))]
+mod role_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

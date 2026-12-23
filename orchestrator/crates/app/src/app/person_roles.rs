@@ -270,14 +270,17 @@ impl<P: Ports> App<P> {
 
     /// Deletes the roles last seen for `owner`, for the erasure of an account. How many.
     pub(super) async fn erase_person_roles_of(&self, owner: &UserId) -> Result<u64, AppError> {
-        let Some(settings) = self.cfg.person_roles.as_ref() else {
+        let settings = self.cfg.person_roles.as_ref();
+        if let Some(settings) = settings {
+            settings.memo.with(|memo| {
+                memo.remove(owner);
+            });
+        }
+        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.person_roles);
+        let Some(store) = kept.or_else(|| settings.map(|s| &s.store)) else {
             return Ok(0);
         };
-        settings.memo.with(|memo| {
-            memo.remove(owner);
-        });
-        settings
-            .store
+        store
             .erase_person(owner)
             .await
             .map_err(|e| AppError::Store(StoreError::unavailable(e)))

@@ -53,7 +53,7 @@ use std::future::Future;
 use orch_core::{BoxError, Classify, ErrorClass, Timestamp, UserId};
 
 use orch_core::{ForgetInput, Grant, MemorySettings, Note, ReadInput, ReadResult, SaveInput};
-pub use orch_core::{MAX_NOTES, MAX_READ_NOTES};
+pub use orch_core::{MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES};
 
 /// Why a store refused or failed. None holds a note's words or an owner.
 #[derive(Debug, thiserror::Error)]
@@ -62,6 +62,12 @@ pub enum MemoryNoteStoreError {
     /// The person already holds [`MAX_NOTES`]. Nothing was written.
     #[error("a person holds at most {limit} notes")]
     TooMany {
+        /// The limit.
+        limit: usize,
+    },
+    /// The person already holds a grant for [`MAX_MEMORY_AGENTS`] agents. Nothing was written.
+    #[error("a person holds grants for at most {limit} agents")]
+    TooManyAgents {
         /// The limit.
         limit: usize,
     },
@@ -124,6 +130,7 @@ impl MemoryNoteStoreError {
                 source: Some(source.into()),
             },
             other @ (MemoryNoteStoreError::TooMany { .. }
+            | MemoryNoteStoreError::TooManyAgents { .. }
             | MemoryNoteStoreError::Exists
             | MemoryNoteStoreError::Corrupt(_)) => other,
         }
@@ -133,9 +140,9 @@ impl MemoryNoteStoreError {
 impl Classify for MemoryNoteStoreError {
     fn class(&self) -> ErrorClass {
         match self {
-            MemoryNoteStoreError::TooMany { .. } | MemoryNoteStoreError::Exists => {
-                ErrorClass::Rejected
-            }
+            MemoryNoteStoreError::TooMany { .. }
+            | MemoryNoteStoreError::TooManyAgents { .. }
+            | MemoryNoteStoreError::Exists => ErrorClass::Rejected,
             MemoryNoteStoreError::Unavailable { .. } => ErrorClass::Transient,
             MemoryNoteStoreError::Corrupt(_) => ErrorClass::Corrupt,
             MemoryNoteStoreError::Internal { .. } => ErrorClass::Internal,
@@ -220,7 +227,10 @@ pub trait MemoryNoteStore: Send + Sync + 'static {
     ) -> impl Future<Output = Result<MemorySettings, MemoryNoteStoreError>> + Send;
 
     /// Sets what `owner` lets `agent` do (replacing the earlier grant of that agent). `agent` is
-    /// not empty.
+    /// not empty. A grant for an agent the person holds none for is refused as
+    /// [`TooManyAgents`](MemoryNoteStoreError::TooManyAgents) when they hold
+    /// [`MAX_MEMORY_AGENTS`]; the count and the write are one decision, so writers racing for the
+    /// last place take turns. Changing a held grant always works.
     fn set_memory_grant(
         &self,
         owner: &UserId,

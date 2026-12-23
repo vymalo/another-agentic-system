@@ -111,11 +111,12 @@ export function usePush(): PushState {
     if (!deviceId) return;
     setBusy(true);
     setMessage(null);
-    const { error, response } = await api.sendTestPush({ deviceId });
+    // a call that cannot be made at all throws (`rpc.ts`): it reads as a push that was not sent
+    const sent = await api.sendTestPush({ deviceId }).catch(() => undefined);
     setBusy(false);
-    if (!error) return;
+    if (sent && !sent.error) return;
     setMessage(
-      response.status === 429
+      sent?.response.status === 429
         ? "Too many test notifications. Wait a moment, then try again."
         : "The test notification was not sent. Try again.",
     );

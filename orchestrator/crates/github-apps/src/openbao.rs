@@ -136,6 +136,23 @@ fn failed(what: &str) -> GithubAppsError {
     GithubAppsError(format!("OpenBao: {what}"))
 }
 
+/// The body of `response`, at most [`MAX_BODY`]: read chunk by chunk, so a longer one is refused as
+/// soon as it passes the cap and the rest is never read.
+async fn capped(
+    mut response: reqwest::Response,
+    unreadable: &str,
+    too_large: &str,
+) -> Result<Vec<u8>, GithubAppsError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| failed(unreadable))? {
+        if chunk.len() > MAX_BODY - body.len() {
+            return Err(failed(too_large));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 impl OpenBaoWebhookSecrets {
     /// A reader for `cfg`.
     ///
@@ -219,13 +236,12 @@ impl OpenBaoWebhookSecrets {
                     }
                     _ => return Err(failed("the login failed")),
                 }
-                let body = response
-                    .bytes()
-                    .await
-                    .map_err(|_| failed("the login answer is unreadable"))?;
-                if body.len() > MAX_BODY {
-                    return Err(failed("the login answer is too large"));
-                }
+                let body = capped(
+                    response,
+                    "the login answer is unreadable",
+                    "the login answer is too large",
+                )
+                .await?;
                 let login: Login = serde_json::from_slice(&body)
                     .map_err(|_| failed("the login answer is not what was expected"))?;
                 Ok(SecretString::from(login.auth.client_token))
@@ -264,13 +280,12 @@ impl OpenBaoWebhookSecrets {
                 .map_err(|_| failed("the read did not reach it"))?;
             match response.status() {
                 StatusCode::OK => {
-                    let body = response
-                        .bytes()
-                        .await
-                        .map_err(|_| failed("the read answer is unreadable"))?;
-                    if body.len() > MAX_BODY {
-                        return Err(failed("the read answer is too large"));
-                    }
+                    let body = capped(
+                        response,
+                        "the read answer is unreadable",
+                        "the read answer is too large",
+                    )
+                    .await?;
                     let read: Read = serde_json::from_slice(&body)
                         .map_err(|_| failed("the read answer is not what was expected"))?;
                     let secret = read

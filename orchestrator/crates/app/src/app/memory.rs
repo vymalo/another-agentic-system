@@ -46,8 +46,8 @@ use crate::{AppError, Requester};
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// The most agents one person may hold a grant for: a grant is a row, and the table is not for
-/// unbounded text.
-pub const MAX_MEMORY_AGENTS: usize = 100;
+/// unbounded text. The store holds it ([`MemoryNoteStore::set_memory_grant`]).
+pub use orch_core::MAX_MEMORY_AGENTS;
 
 /// The longest agent id a grant may name, in bytes (the column's bound).
 pub const MAX_MEMORY_AGENT_BYTES: usize = 128;
@@ -231,6 +231,9 @@ fn store_error(error: MemoryNoteStoreError) -> AppError {
     match error {
         // the id is made here and random; a collision that survived the retries is a fault, not the person's
         MemoryNoteStoreError::TooMany { .. } => AppError::Memory(MemoryRefusal::TooMany),
+        MemoryNoteStoreError::TooManyAgents { .. } => {
+            AppError::Memory(MemoryRefusal::TooManyAgents)
+        }
         MemoryNoteStoreError::Internal { .. } | MemoryNoteStoreError::Corrupt(_) => {
             AppError::internal("the memory store refused a request")
         }
@@ -417,13 +420,6 @@ impl<P: Ports> App<P> {
     ) -> Result<MemorySettings, AppError> {
         let store = self.memory_store()?;
         let agent = agent_name(agent)?;
-        let held = store
-            .memory_settings(who.user())
-            .await
-            .map_err(store_error)?;
-        if held.grant(agent).is_none() && held.agents.len() >= MAX_MEMORY_AGENTS {
-            return Err(AppError::Memory(MemoryRefusal::TooManyAgents));
-        }
         store
             .set_memory_grant(who.user(), agent, Grant { read, write })
             .await
@@ -433,14 +429,11 @@ impl<P: Ports> App<P> {
 
     /// Erases every note and every grant of `owner`, for the erasure of an account. How many rows.
     pub(super) async fn erase_memory_of(&self, owner: &UserId) -> Result<u64, AppError> {
-        let Some(settings) = self.cfg.memory.as_ref() else {
+        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.memory);
+        let Some(store) = kept.or_else(|| self.cfg.memory.as_ref().map(|s| &s.store)) else {
             return Ok(0);
         };
-        let erased = settings
-            .store
-            .delete_all_for(owner)
-            .await
-            .map_err(store_error)?;
+        let erased = store.delete_all_for(owner).await.map_err(store_error)?;
         Ok(erased.notes + erased.grants)
     }
 }
