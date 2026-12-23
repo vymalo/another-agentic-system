@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml by the checks (render-check.sh, deploy.yml): two coders, one per GitHub owner, each with a
+# Layered over examples/netcup.values.yaml by the checks (`cargo xtask chart render-check`, deploy.yml): two coders, one per GitHub owner, each with a
 # database of the one cluster and a token of its own, and the roles that name them. Not a deployment's values: see README.md,
 # "Several coders, one per GitHub owner", which this is the render of. (`agents` is replaced as a whole, so it lists every agent.)
 sharedDatabase:

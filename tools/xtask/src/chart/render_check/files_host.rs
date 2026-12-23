@@ -7,7 +7,7 @@
 //! artifact keys, only GET, HEAD, OPTIONS (PUT only with uploads), only a signed query, the three
 //! security headers, CORS for the listed origins alone, no query string in its logs.
 //! `cargo xtask chart files-host-proof` runs this Caddyfile against a real RustFS; the goldens pin
-//! its text (regenerate them with `UPDATE_GOLDEN=1 sh deploy/chart/tests/render-check.sh`, and read
+//! its text (regenerate them with `UPDATE_GOLDEN=1 cargo xtask chart render-check`, and read
 //! the diff).
 
 use anyhow::{Context, Result};

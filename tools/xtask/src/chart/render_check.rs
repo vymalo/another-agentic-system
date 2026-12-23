@@ -1,7 +1,8 @@
-//! `cargo xtask chart render-check <section>`: assertions on the rendered chart, the properties the
+//! `cargo xtask chart render-check [section]`: assertions on the rendered chart, the properties the
 //! design depends on, so a careless edit to the templates or values fails CI instead of exposing the
-//! deployment. `deploy/chart/tests/render-check.sh` is the entry point: it calls this job for each
-//! section that has moved here (#1120). Needs helm and grep.
+//! deployment. With no section it runs every section in the order of [`Section`], as the deploy
+//! workflow does, and fails if a check of any of them fails or a render the checks read does.
+//! Needs helm, grep, awk, sed, sort and diff.
 //!
 //! The base render is examples/netcup.values.yaml (the values of the Application on netcup, with
 //! placeholders for the model) with the mobile app links off: most cases prove an optional subsystem
@@ -13,6 +14,7 @@
 //! print one `ok` or `FAIL` line each. A text match is a real `grep` on the same text the shell
 //! script matched, so a pattern means here what it meant there.
 
+mod agent_listener;
 mod agent_names;
 mod agent_registry;
 mod alerts;
@@ -21,6 +23,7 @@ mod backups;
 mod base_path;
 mod baseline;
 mod bff_only;
+mod binary_check;
 mod browser_agent;
 mod browser_tokens;
 mod caddy;
@@ -30,19 +33,28 @@ mod cors;
 mod dac_plane;
 mod database;
 mod db_scaling;
+mod edge_stamp;
+mod external_database;
+mod external_edge;
 mod files_host;
+mod github_link;
 mod injector;
 mod leaf;
 mod migrate;
 mod mobile_links;
 mod model_secret;
 mod openbao;
+mod person;
+mod platform_api;
+mod policy;
 mod provisioner;
 mod rate_limit;
 mod redis_sessions;
 mod refusals;
+mod replicas;
 mod run_routes;
 mod sharing;
+mod shipped_values;
 mod text;
 mod tool_servers;
 mod user_secrets;
@@ -51,6 +63,7 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use clap::ValueEnum;
@@ -121,6 +134,26 @@ pub enum Section {
     BffOnly,
     /// `orchestrator.basePath` and `networkPolicy.callers`
     BasePath,
+    /// An external database (`database.external`)
+    ExternalDatabase,
+    /// Several orchestrator replicas, and its pool and statement bound
+    Replicas,
+    /// The edge's identity stamp (`auth.mode`), its NetworkPolicy and the agent verify
+    EdgeStamp,
+    /// The agents' listener
+    AgentListener,
+    /// The shipped values.yaml, signing clients and follow roles
+    ShippedValues,
+    /// The web behind an external edge (`web.apiOrigin`)
+    ExternalEdge,
+    /// The GitHub link (`orchestrator.links.github`)
+    GithubLink,
+    /// The lease Redis CA and the `person` section
+    Person,
+    /// The Platform API under /v1
+    PlatformApi,
+    /// The configuration the orchestrator binary accepts (needs `ORCH_BIN`; skipped without it)
+    BinaryCheck,
 }
 
 /// The values that put the search pod on.
@@ -209,8 +242,12 @@ impl Sheet {
             self.failed = true;
             format!("FAIL {name}")
         };
+        self.say(&line);
+    }
+
+    fn say(&mut self, line: &str) {
         println!("{line}");
-        self.lines.push(line);
+        self.lines.push(line.to_string());
     }
 }
 
@@ -230,6 +267,8 @@ enum Step {
     Says(&'static str, &'static str, Spec),
     /// A check that reads no render.
     Plain(String, Box<dyn FnOnce() -> Result<bool>>),
+    /// A line that says what was not checked.
+    Note(&'static str),
 }
 
 /// The steps of a section, in the order their lines are printed.
@@ -305,6 +344,10 @@ impl Plan {
         self.steps.push(Step::Plain(name.into(), Box::new(check)));
     }
 
+    pub fn note(&mut self, line: &'static str) {
+        self.steps.push(Step::Note(line));
+    }
+
     fn specs(&self) -> Vec<Spec> {
         let mut specs: Vec<Spec> = Vec::new();
         for step in &self.steps {
@@ -314,7 +357,7 @@ impl Plan {
                 | Step::Says(_, _, spec)
                 | Step::Saying(_, _, spec) => std::slice::from_ref(spec),
                 Step::Runs(_, specs, _) => specs,
-                Step::Plain(..) => &[],
+                Step::Plain(..) | Step::Note(_) => &[],
             };
             for spec in of_step {
                 if !specs.contains(spec) {
@@ -380,6 +423,7 @@ impl Plan {
                     let passed = check()?;
                     sheet.check(&name, passed);
                 }
+                Step::Note(line) => sheet.say(line),
             }
         }
         Ok(sheet)
@@ -576,45 +620,96 @@ fn filter(mut command: Command, pattern: &str, input: &str) -> Result<(bool, Str
     Ok((matched, String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
-pub fn run(section: Section) -> Result<()> {
-    let chart = std::sync::Arc::new(Chart::new()?);
-    let mut plan = Plan::default();
+/// The steps of one section.
+fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> {
     match section {
-        Section::Baseline => baseline::plan(&mut plan, &chart)?,
-        Section::ModelSecret => model_secret::plan(&mut plan, &chart),
-        Section::ToolServers => tool_servers::plan(&mut plan, &chart),
-        Section::Refusals => refusals::plan(&mut plan, &chart),
-        Section::Database => database::plan(&mut plan, &chart),
-        Section::Sharing => sharing::plan(&mut plan, &chart),
-        Section::RedisSessions => redis_sessions::plan(&mut plan, &chart),
-        Section::BrowserTokens => browser_tokens::plan(&mut plan, &chart),
-        Section::BrowserAgent => browser_agent::plan(&mut plan, &chart),
-        Section::ArtifactsS3 => artifacts_s3::plan(&mut plan, &chart),
-        Section::FilesHost => files_host::plan(&mut plan, &chart),
-        Section::Migrate => migrate::plan(&mut plan, &chart),
-        Section::UserSecrets => user_secrets::plan(&mut plan, &chart),
-        Section::Cors => cors::plan(&mut plan, &chart),
-        Section::MobileLinks => mobile_links::plan(&mut plan, &chart),
-        Section::Backups => backups::plan(&mut plan, &chart),
-        Section::ChatFolder => chat_folder::plan(&mut plan, &chart),
-        Section::AgentNames => agent_names::plan(&mut plan, &chart),
-        Section::RateLimit => rate_limit::plan(&mut plan, &chart),
-        Section::Alerts => alerts::plan(&mut plan, &chart),
-        Section::DbScaling => db_scaling::plan(&mut plan, &chart),
-        Section::RunRoutes => run_routes::plan(&mut plan, &chart),
-        Section::AgentRegistry => agent_registry::plan(&mut plan, &chart),
-        Section::Provisioner => provisioner::plan(&mut plan, &chart),
-        Section::CloudAgents => cloud_agents::plan(&mut plan, &chart),
-        Section::Leaf => leaf::plan(&mut plan, &chart),
-        Section::DacPlane => dac_plane::plan(&mut plan, &chart),
-        Section::Openbao => openbao::plan(&mut plan, &chart),
-        Section::Injector => injector::plan(&mut plan, &chart),
-        Section::BffOnly => bff_only::plan(&mut plan, &chart),
-        Section::BasePath => base_path::plan(&mut plan, &chart),
+        Section::Baseline => baseline::plan(plan, chart)?,
+        Section::ModelSecret => model_secret::plan(plan, chart),
+        Section::ToolServers => tool_servers::plan(plan, chart),
+        Section::Refusals => refusals::plan(plan, chart),
+        Section::Database => database::plan(plan, chart),
+        Section::Sharing => sharing::plan(plan, chart),
+        Section::RedisSessions => redis_sessions::plan(plan, chart),
+        Section::BrowserTokens => browser_tokens::plan(plan, chart),
+        Section::BrowserAgent => browser_agent::plan(plan, chart),
+        Section::ArtifactsS3 => artifacts_s3::plan(plan, chart),
+        Section::FilesHost => files_host::plan(plan, chart),
+        Section::Migrate => migrate::plan(plan, chart),
+        Section::UserSecrets => user_secrets::plan(plan, chart),
+        Section::Cors => cors::plan(plan, chart),
+        Section::MobileLinks => mobile_links::plan(plan, chart),
+        Section::Backups => backups::plan(plan, chart),
+        Section::ChatFolder => chat_folder::plan(plan, chart),
+        Section::AgentNames => agent_names::plan(plan, chart),
+        Section::RateLimit => rate_limit::plan(plan, chart),
+        Section::Alerts => alerts::plan(plan, chart),
+        Section::DbScaling => db_scaling::plan(plan, chart),
+        Section::RunRoutes => run_routes::plan(plan, chart),
+        Section::AgentRegistry => agent_registry::plan(plan, chart),
+        Section::Provisioner => provisioner::plan(plan, chart),
+        Section::CloudAgents => cloud_agents::plan(plan, chart),
+        Section::Leaf => leaf::plan(plan, chart),
+        Section::DacPlane => dac_plane::plan(plan, chart),
+        Section::Openbao => openbao::plan(plan, chart),
+        Section::Injector => injector::plan(plan, chart),
+        Section::BffOnly => bff_only::plan(plan, chart),
+        Section::BasePath => base_path::plan(plan, chart),
+        Section::ExternalDatabase => external_database::plan(plan, chart),
+        Section::Replicas => replicas::plan(plan, chart),
+        Section::EdgeStamp => edge_stamp::plan(plan, chart),
+        Section::AgentListener => agent_listener::plan(plan, chart),
+        Section::ShippedValues => shipped_values::plan(plan, chart),
+        Section::ExternalEdge => external_edge::plan(plan, chart),
+        Section::GithubLink => github_link::plan(plan, chart),
+        Section::Person => person::plan(plan, chart),
+        Section::PlatformApi => platform_api::plan(plan, chart),
+        Section::BinaryCheck => binary_check::plan(plan, chart),
     }
+    Ok(())
+}
+
+/// Runs the sections one after the other, each to its end whatever became of the others, and says
+/// whether any failed: a check, or a render that checks read (which ends its own section).
+fn run_sections(
+    sections: &[Section],
+    jobs: usize,
+    plan_of: impl Fn(Section, &mut Plan) -> Result<()>,
+    render: &(dyn Fn(&Spec) -> Result<Rendered> + Sync),
+) -> bool {
+    let mut failed = false;
+    for &section in sections {
+        let mut plan = Plan::default();
+        match plan_of(section, &mut plan).and_then(|()| plan.run(render, jobs)) {
+            Ok(sheet) => failed |= sheet.failed,
+            Err(error) => {
+                // `Exit` has said why already.
+                if !error.is::<Exit>() {
+                    eprintln!("Error: {error:?}");
+                }
+                failed = true;
+            }
+        }
+    }
+    failed
+}
+
+pub fn run(section: Option<Section>) -> Result<()> {
+    let chart = Arc::new(Chart::new()?);
+    let sections = match &section {
+        Some(one) => std::slice::from_ref(one),
+        None => Section::value_variants(),
+    };
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let sheet = plan.run(&|spec| chart.render(spec), jobs)?;
-    if sheet.failed {
+    let failed = run_sections(
+        sections,
+        jobs,
+        |section, plan| plan_of(section, plan, &chart),
+        &|spec| chart.render(spec),
+    );
+    if section.is_none() {
+        println!("render checks {}", if failed { "FAILED" } else { "passed" });
+    }
+    if failed {
         return Err(Exit(1).into());
     }
     Ok(())
@@ -705,6 +800,88 @@ mod tests {
             1,
         );
         assert!(failed.is_err());
+    }
+
+    /// A section whose one render is read by one check.
+    fn reading(section: Section, plan: &mut Plan) -> Result<()> {
+        let args = match section {
+            Section::Baseline => "broken",
+            Section::Sharing => "fails-the-check",
+            _ => "fine",
+        };
+        plan.read(spec(&[args]), move |sheet, out| {
+            sheet.check(args, out != "fails-the-check");
+            Ok(())
+        });
+        Ok(())
+    }
+
+    /// Runs [`reading`] over `sections`: whether it failed, and the sections it planned.
+    fn run_reading(sections: &[Section]) -> (bool, Vec<Section>) {
+        let planned = std::cell::RefCell::new(Vec::new());
+        let failed = run_sections(
+            sections,
+            2,
+            |section, plan| {
+                planned.borrow_mut().push(section);
+                reading(section, plan)
+            },
+            &|s| {
+                Ok(Rendered {
+                    ok: s.args != ["broken"],
+                    out: s.args.concat(),
+                    err: String::new(),
+                })
+            },
+        );
+        (failed, planned.into_inner())
+    }
+
+    #[test]
+    fn sections_that_all_pass_do_not_fail() {
+        let sections = [Section::Cors, Section::Alerts];
+        assert_eq!(run_reading(&sections), (false, sections.to_vec()));
+    }
+
+    #[test]
+    fn a_failed_check_fails_the_run_and_the_later_sections_still_run() {
+        let sections = [Section::Cors, Section::Sharing, Section::Alerts];
+        assert_eq!(run_reading(&sections), (true, sections.to_vec()));
+    }
+
+    #[test]
+    fn a_failed_render_that_is_read_fails_the_run_and_the_later_sections_still_run() {
+        let sections = [Section::Cors, Section::Baseline, Section::Alerts];
+        assert_eq!(run_reading(&sections), (true, sections.to_vec()));
+    }
+
+    #[test]
+    fn a_section_that_cannot_be_planned_fails_the_run() {
+        let failed = run_sections(
+            &[Section::Cors],
+            1,
+            |_, _| anyhow::bail!("no chart"),
+            &|_| unreachable!(),
+        );
+        assert!(failed);
+    }
+
+    #[test]
+    fn every_section_runs_in_the_order_the_script_had() {
+        let names: Vec<String> = Section::value_variants()
+            .iter()
+            .filter_map(|s| s.to_possible_value())
+            .map(|v| v.get_name().to_string())
+            .collect();
+        assert_eq!(
+            names.join(" "),
+            "baseline model-secret tool-servers refusals database sharing redis-sessions \
+             browser-tokens browser-agent artifacts-s3 files-host migrate user-secrets cors \
+             mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
+             agent-registry provisioner cloud-agents leaf dac-plane openbao injector bff-only \
+             base-path external-database replicas edge-stamp agent-listener shipped-values \
+             external-edge github-link person platform-api binary-check"
+        );
     }
 
     #[test]

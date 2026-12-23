@@ -1,4 +1,4 @@
-# Layered over examples/netcup.values.yaml by the checks (render-check.sh) and by `cargo xtask chart print-config`: the platform's agent registry beside
+# Layered over examples/netcup.values.yaml by the checks (`cargo xtask chart render-check`) and by `cargo xtask chart print-config`: the platform's agent registry beside
 # the agents file. Not a deployment's values.
 orchestrator:
   agents:

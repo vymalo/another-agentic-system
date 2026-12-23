@@ -1,7 +1,7 @@
 //! `chart config-check`: the chart's rendered configuration passes the binary's own `--check`
 //! (docs/api/config.md).
 //!
-//! `render-check.sh` proves what the chart renders; this proves that what it renders is a file the
+//! `cargo xtask chart render-check` proves what the chart renders; this proves that what it renders is a file the
 //! orchestrator accepts: the `config.yaml` of the ConfigMap is written out, every `{ file: ... }` of
 //! the deployment's Secret volume is pointed at a dummy file of the right shape, the agents'
 //! `tokenEnv` variables are set to dummy bearers, and the binary loads it, resolves the references
@@ -81,7 +81,7 @@ const SECRETS: [(&str, &str); 13] = [
 ];
 
 /// One render of the chart: the default one, then one per feature that the default leaves off.
-/// `values` are files of `deploy/chart/tests/` layered over the base (as `render-check.sh` does);
+/// `values` are files of `deploy/chart/tests/` layered over the base (as `cargo xtask chart render-check` does);
 /// `sets` are `--set` pairs for what a values file cannot hold alone.
 struct Case {
     name: &'static str,
@@ -160,7 +160,7 @@ pub fn run() -> Result<()> {
 
 /// Renders the chart for one case and runs `--check` on its configuration, in `dir`.
 fn check_case(bin: &str, chart: &Path, dir: &Path, case: &Case) -> Result<()> {
-    // The fixture `render-check.sh` uses: the netcup values, with mobile links off so the render
+    // The fixture `cargo xtask chart render-check` uses: the netcup values, with mobile links off so the render
     // needs no app identities.
     let mut base = fs::read_to_string(chart.join("examples/netcup.values.yaml"))
         .context("read examples/netcup.values.yaml")?;

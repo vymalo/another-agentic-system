@@ -36,10 +36,10 @@ pub enum Cmd {
         /// The web image digest, sha256:...
         web: String,
     },
-    /// The assertions of one section on the rendered chart, as render-check.sh calls it (needs helm and grep)
+    /// The assertions on the rendered chart: every section, or the one named (needs helm, grep, awk, sed, sort and diff)
     RenderCheck {
         #[arg(value_enum)]
-        section: render_check::Section,
+        section: Option<render_check::Section>,
     },
     /// The chart's rendered configuration passes the orchestrator's own `--check` (needs helm and ORCH_BIN)
     ConfigCheck,
