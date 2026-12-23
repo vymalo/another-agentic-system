@@ -484,7 +484,7 @@ frames() {
 }
 
 # rail_children: how many threads of the person's list are children of the parent (`childOf.threadId`); the list is shared with every
-# other thread of the person, so ask for a page large enough for it (dev/rail-e2e.sh, dev/delete-e2e.sh).
+# other thread of the person, so ask for a page large enough for it (cargo xtask dev e2e rail, dev/delete-e2e.sh).
 rail_children() {
   rpc listThreads order=rail limit:=100 2>/dev/null | jq -r --arg p "$ps_parent" '[.[] | select(.childOf.threadId == $p)] | length' 2>/dev/null || echo "?"
 }

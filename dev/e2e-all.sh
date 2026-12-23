@@ -150,7 +150,7 @@
 #                     of the fork reaches the agent with the conversation it continues
 #                     in front of it (read from the mock agent's request journal),
 #                     the next one does not, and the parent's own message is plain
-#   rail              the person's own list of threads (ADR 0042): pin, order, archive  rail-e2e.sh
+#   rail              the person's own list of threads (ADR 0042): pin, order, archive  xtask: e2e rail
 #                     and eject over the API: the pinned come first in `order=rail`, a
 #                     thread is put on top, before or after another, an archived one
 #                     is left out and brought back where it was, a fork is nested under
@@ -645,7 +645,7 @@ for s in "$@"; do
     description) run description sh "$here/description-e2e.sh" ;;
     suggestions) run suggestions xtask_e2e suggestions ;;
     fork) run fork xtask_e2e fork ;;
-    rail) run rail sh "$here/rail-e2e.sh" ;;
+    rail) run rail xtask_e2e rail ;;
     search) run search sh "$here/search-e2e.sh" ;;
     prompts) run prompts sh "$here/prompts-e2e.sh" ;;
     schedules) run schedules sh "$here/schedules-e2e.sh" ;;

@@ -51,7 +51,6 @@ dev/prompt-envelope-e2e.sh
 dev/prompts-e2e.sh
 dev/provisioner-e2e.sh
 dev/questions-e2e.sh
-dev/rail-e2e.sh
 dev/rbac-e2e.sh
 dev/registry-e2e.sh
 dev/schedules-e2e.sh

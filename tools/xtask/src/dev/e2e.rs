@@ -13,6 +13,7 @@ mod locale;
 mod locale_real;
 mod pick;
 mod pick_real;
+mod rail;
 mod reasoning;
 mod rpc;
 mod suggestions;
@@ -64,6 +65,8 @@ pub enum Scenario {
     Commands,
     /// A fork of a thread, and what its agent is told
     Fork,
+    /// The person's own list of threads: pin, order, archive, eject
+    Rail,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -460,6 +463,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::PickReal => pick_real::run(env, &mut Sheet::new()),
         Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
         Scenario::Fork => fork::run(env, &mut Sheet::new()),
+        Scenario::Rail => rail::run(env, &mut Sheet::new()),
     }
 }
 
