@@ -61,3 +61,25 @@ test("a call that is not signed is refused, and a signed stream is a 501", async
   assert.equal(r.seen.length, 0);
   r.close();
 });
+
+test("a body over the limit is read to its end, then refused with 413", async () => {
+  const r = await rig();
+  const req = http.request({ host: "127.0.0.1", port: r.port, path: "/v1/responses", method: "POST", headers: { "content-type": MEDIA } });
+  let answered = false;
+  const answer = new Promise((resolve, reject) => {
+    req.on("response", (res) => {
+      answered = true;
+      res.resume();
+      resolve(res.statusCode);
+    });
+    req.on("error", reject);
+  });
+  // over the 4 MiB limit, with the upload still open
+  req.write(Buffer.alloc(5 * 1024 * 1024));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(answered, false, "answered while the body was still arriving");
+  req.end(Buffer.alloc(3 * 1024 * 1024));
+  assert.equal(await answer, 413);
+  assert.equal(r.seen.length, 0);
+  r.close();
+});
