@@ -3,9 +3,10 @@
  * `saving` until a test lets "the operator" act (`POST /__mock/platform` with `act`), as in a cluster.
  */
 import type http from "node:http";
+import { isDeepStrictEqual } from "node:util";
 import { decode } from "cborg";
 import { namesAgentSecret } from "../src/features/admin/lib/agents";
-import type { AgentSummary, FieldError } from "../src/lib/platform/types";
+import type { AgentSummary, Condition, FieldError } from "../src/lib/platform/types";
 import { detailOf, etagOf, type PlatformState, type Problem, problem, send } from "./platform";
 
 type Pick = { secret?: string; key?: string };
@@ -106,12 +107,33 @@ function checkShared(form: Record<string, unknown>, state: PlatformState): Field
 const invalid = (refuse: Problem, errors: FieldError[]) =>
   refuse(422, "validation", "The form is not valid", "the form is not valid", { errors });
 
-/** The operator acts on what was saved. */
+/** The condition of a blocked agent that is not true. */
+const not = (type: string, reason: string, message: string): Condition => ({
+  type,
+  status: "False",
+  reason,
+  message,
+  lastTransitionTime: "2026-11-14T10:00:00Z",
+});
+
+/** The operator acts on what was saved. Settings it refuses block the agent, and `suspend` still stops it. */
 export function operate(state: PlatformState, name: string): void {
   const found = state.agents.find((a) => a.name === name);
   if (!found) return;
   if (found.deleting) state.agents = state.agents.filter((a) => a !== found);
-  else found.state = found.suspend ? "suspended" : "ready";
+  else {
+    const form = state.forms[name];
+    const [refused] = form ? [...check(form, state), ...checkShared(form, state)] : [];
+    if (refused) {
+      const why = `${refused.field}: ${refused.message}`;
+      found.state = "blocked";
+      found.conditions = [
+        not("Ready", "ConfigInvalid", why),
+        not("ConfigResolved", "ConfigInvalid", why),
+        ...(found.suspend ? [not("RuntimeReady", "Suspended", "scaled to zero on purpose")] : []),
+      ];
+    } else found.state = found.suspend ? "suspended" : "ready";
+  }
   bump(state, `agents/${name}`);
 }
 
@@ -225,7 +247,11 @@ export async function writeAgent(
     bump(state, at);
     return send(req, res, 202, found, { ETag: etagOf(state, at) });
   }
-  if (errors.length > 0) return invalid(refuse, errors);
+  // a save that only turns `suspend` on is not validated: an agent with refused settings can then be stopped
+  const view = detailOf(found, state.forms[name]).representation;
+  const stored = "form" in view ? (view.form.form as Record<string, unknown>) : {};
+  const stops = stored.suspend === false && isDeepStrictEqual(form, { ...stored, suspend: true });
+  if (errors.length > 0 && !stops) return invalid(refuse, errors);
   state.forms[name] = form;
   if (typeof form.title === "string") found.title = form.title;
   const audience = (form.audience as string[] | undefined) ?? null;

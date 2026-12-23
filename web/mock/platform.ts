@@ -138,6 +138,9 @@ const viewOf = (agent: AgentSummary) => ({
 /** The agent as `GET /v1/agents/{name}` answers it. An agent GitOps manages here has a part no form says. */
 export function detailOf(agent: AgentSummary, saved?: Record<string, unknown>): AgentDetail {
   const view = viewOf(agent);
+  const stopped =
+    agent.state === "blocked" &&
+    agent.conditions.some((c) => c.type === "RuntimeReady" && c.reason === "Suspended");
   return {
     ...agent,
     status: {
@@ -145,6 +148,7 @@ export function detailOf(agent: AgentSummary, saved?: Record<string, unknown>): 
       ...(agent.state === "ready"
         ? { endpoints: { a2a: `http://${agent.name}.agents.svc:8080` } }
         : {}),
+      ...(stopped ? { runtime: { phase: "Suspended", replicas: 0 } } : {}),
     },
     configStatus: { observedGeneration: 1 },
     representation:

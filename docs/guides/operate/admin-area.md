@@ -38,7 +38,7 @@ Models, tool servers, environments, security profiles, tool universes, policies 
 
 With `platform:agents.write`, an agent the dashboard manages has **Suspend** or **Resume**, and **Delete**. An agent that names a Secret needs `platform:secrets.pick` to suspend or resume. An agent without a form can only be deleted.
 
-Suspend stops the agent; work that runs is not waited for. Delete asks for the agent's name. The data of an agent with a form is kept, by default for 90 days.
+Suspend stops the agent; work that runs is not waited for. It also works when the platform refuses the agent's settings. The agent then stays stopped until the settings are fixed. Delete asks for the agent's name. The data of an agent with a form is kept, by default for 90 days.
 
 ## Change the shared kinds
 

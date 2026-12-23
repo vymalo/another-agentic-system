@@ -16,7 +16,13 @@ import {
   SUSPEND_LINES,
   UNKNOWN_DATA_LINE,
 } from "./agent-actions";
-import { AgentDetail, DELETING_LINE, SAVING_LINE, SUSPENDING_LINE } from "./agent-detail";
+import {
+  AgentDetail,
+  DELETING_LINE,
+  SAVING_LINE,
+  STOPPED_LINE,
+  SUSPENDING_LINE,
+} from "./agent-detail";
 
 const address = vi.hoisted(() => ({ went: [] as string[] }));
 vi.mock("next/navigation", () => ({
@@ -238,6 +244,36 @@ describe("suspend and resume", () => {
     agent = { ...agent, state: "blocked" };
     press("Read again");
     expect(await screen.findByText(SUSPENDING_LINE)).toBeTruthy();
+  });
+
+  const WHY = "the model endpoint it names does not exist";
+  const blocked = (runtimeReason: string, phase: string): Partial<Agent> => ({
+    suspend: true,
+    state: "blocked",
+    conditions: [
+      { type: "Ready", status: "False", reason: "ConfigInvalid", message: WHY },
+      { type: "RuntimeReady", status: "False", reason: runtimeReason, message: "" },
+    ].map((c) => ({ ...c, status: "False" as const, lastTransitionTime: "2026-11-14T10:00:00Z" })),
+    status: { runtime: { phase } },
+  });
+
+  it.each([
+    ["refused settings", "Suspended"],
+    ["a name held by another object", "NameConflict"],
+  ])("says a blocked agent is stopped, and why it is blocked: %s", async (_, reason) => {
+    agent = withForm({ ...FORM, suspend: true }, blocked(reason, "Suspended"));
+    await open();
+    expect(await screen.findByText(STOPPED_LINE)).toBeTruthy();
+    expect(screen.getAllByText(WHY).length).toBeGreaterThan(0);
+    expect(screen.queryByText(SUSPENDING_LINE)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read again" })).toBeNull();
+  });
+
+  it("says suspend is not done while the status does not say the agent is stopped", async () => {
+    agent = withForm({ ...FORM, suspend: true }, blocked("Degraded", "Degraded"));
+    await open();
+    expect(await screen.findByText(SUSPENDING_LINE)).toBeTruthy();
+    expect(screen.queryByText(STOPPED_LINE)).toBeNull();
   });
 
   it("resumes without a question", async () => {
