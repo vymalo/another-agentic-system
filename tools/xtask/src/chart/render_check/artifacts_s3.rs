@@ -7,7 +7,6 @@ use super::text::{
 };
 use super::{Chart, Plan};
 use super::{grep, spec};
-use crate::util::Exit;
 
 pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     let file = |path: &str| chart.file(path);
@@ -160,10 +159,11 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     plan.require(spec(&["-f", &rf_values]));
     plan.check("RustFS on: a StatefulSet, a Service, a hook Job, an ExternalSecret and a NetworkPolicy of its own, still no Secret", spec(&["-f", &rf_values]), |out| { Ok(has(out, "^kind: StatefulSet$")? && has(out, "^kind: Job$")? && lacks(out, "^kind: Secret$")? && count(out, "^kind: ExternalSecret$", 5)? && count(out, "^kind: NetworkPolicy$", 6)?) });
     plan.check("RustFS on: the configuration is its Service and its bucket, in the path (no virtual host)", spec(&["-f", &rf_values]), |out| { let cfg = &config_of(out, "config.yaml"); all_in(cfg, &[r#"^    bucket: "artifacts"$"#, r#"^    endpoint: "http://another-agentic-rustfs\.another-agentic-system\.svc:9000"$"#]) });
-    plan.read(spec(&["-f", &rf_values]), |s, out| { s.check("RustFS on: every image is ours by commit or a tag with a digest, RustFS by tag and digest", grep(&["-Fq"], &format!("image: \"{RUSTFS_IMAGE}\""), out)?.0);
-// The shell runs `images_ok` after `&&`, outside the check: an unpinned image stops it.
-if !images_ok(out)? { return Err(Exit(1).into()); }
-Ok(()) });
+    plan.check(
+        "RustFS on: every image is ours by commit or a tag with a digest, RustFS by tag and digest",
+        spec(&["-f", &rf_values]),
+        |out| Ok(grep(&["-Fq"], &format!("image: \"{RUSTFS_IMAGE}\""), out)?.0 && images_ok(out)?),
+    );
     plan.check(
         "RustFS on: no secret-named variable has a literal value",
         spec(&["-f", &rf_values]),

@@ -429,10 +429,10 @@ fn rl_deployer_kept_off(plan: &mut Plan, name: &'static str) {
     });
 }
 
-/// `grep -v`: any line that is not a Middleware's or an Ingress's passes it. Kept as the shell had it.
+/// The render succeeds and no line of it is a Middleware's or an Ingress's kind.
 fn rl_no_ingress_no_middleware(plan: &mut Plan, name: &'static str) {
     plan.runs(name, vec![spec(&["--set", "ingress.enabled=false"])], |r| {
-        Ok(grep(&["-Eqv"], "^kind: (Middleware|Ingress)$", &r[0].out)?.0)
+        Ok(r[0].ok && lacks(&r[0].out, "^kind: (Middleware|Ingress)$")?)
     });
 }
 

@@ -1,6 +1,6 @@
 //! A person's own cloud agents.
 
-use super::text::{all_in, awk_out, config_of, has, lacks, read};
+use super::text::{all_in, awk_out, config_of, has, lacks, plain_secret_in_config, read};
 use super::{Chart, Plan};
 use super::{grep, spec};
 
@@ -35,9 +35,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             lacks(cfg, "^  limit:|tierHeader")
         },
     );
-    // The script also had `test -z "$(plain_secret_in_config)"` here, inside `sh -c`, where that function does not exist:
-    // it always passed. Only the grep says anything, as before.
-    plan.check("cloud agents on: the provisioner is still there and every secret key of the configuration is still a reference", spec(&["-f", &prov_values, "-f", &ca_values]), |out| { let cfg = &config_of(out, "config.yaml"); has(cfg, "^provisioner:$") });
+    plan.check("cloud agents on: the provisioner is still there and every secret key of the configuration is still a reference", spec(&["-f", &prov_values, "-f", &ca_values]), |out| { let cfg = &config_of(out, "config.yaml"); Ok(has(cfg, "^provisioner:$")? && plain_secret_in_config(cfg)?.is_empty()) });
     plan.require(spec(&["-f", &prov_values, "-f", &ca_values, "--set-json", r#"orchestrator.cloudAgents.limit={"tierHeader":"x-edge-tier","tiers":{"basic":2},"unknown":1}"#]));
     plan.check("cloud agents on with a limit: the optional limit is written as given", spec(&["-f", &prov_values, "-f", &ca_values, "--set-json", r#"orchestrator.cloudAgents.limit={"tierHeader":"x-edge-tier","tiers":{"basic":2},"unknown":1}"#]), |out| { let cfg = &config_of(out, "config.yaml"); all_in(cfg, &["^  limit:$", "^    tierHeader: x-edge-tier$", "^      basic: 2$", "^    unknown: 1$"]) });
     plan.refused_says(

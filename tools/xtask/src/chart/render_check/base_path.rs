@@ -74,7 +74,6 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             )
         },
     );
-    // `grep -c` of nothing is 0, so a render that fails passes too.
     plan.runs(
         "base path /: the same render as the default (no key)",
         vec![spec(&[
@@ -83,7 +82,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             "--set",
             "orchestrator.basePath=/",
         ])],
-        |r| Ok(matching(&r[0].out, "^      basePath:")? == 0),
+        |r| Ok(r[0].ok && matching(&r[0].out, "^      basePath:")? == 0),
     );
     plan.refused_saying(
         "orchestrator.basePath other than / needs edge.enabled: false",

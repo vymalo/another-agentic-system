@@ -27,10 +27,10 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     );
     plan.check(
         "run routes off by default: the config has no server.internal key",
-        spec(&["-f", &file("tests/pooler.values.yaml")]),
+        spec(&[]),
         |out| {
             let cfg = &config_of(out, "config.yaml");
-            lacks(cfg, "^  internal:$")
+            Ok(has(cfg, "^server:$")? && lacks(cfg, "^  internal:$")?)
         },
     );
     {
