@@ -8,9 +8,10 @@
 //! | # | Step | Why here |
 //! |---|---|---|
 //! | 0 | the permission, the account, the confirmation, whether a job works | nothing is touched before the person has been told no |
-//! | 1 | the GitHub link: revoked at GitHub, then removed | what lives elsewhere goes first, so no credential is left that nobody can name (ADR 0064) |
-//! | 2 | the person's own MCP servers: revoked at the broker, then deleted | the same (ADR 0046) |
-//! | 3 | the person's schedules: deleted at the agent that keeps them, then here | nothing fires into a thread that is about to go (ADR 0074) |
+//! | 1 | the person's cloud agents: deleted at the platform, then here (ADR 0131) | the same; first, so that a platform that fails stops the erase before anything is gone |
+//! | 2 | the GitHub link: revoked at GitHub, then removed | what lives elsewhere goes first, so no credential is left that nobody can name (ADR 0064) |
+//! | 3a | the person's own MCP servers: revoked at the broker, then deleted | the same (ADR 0046) |
+//! | 3b | the person's schedules: deleted at the agent that keeps them, then here | nothing fires into a thread that is about to go (ADR 0074) |
 //! | 4 | every thread, in **batches** of one transaction each, a thread with its edits and children in one batch, then its files | ADR 0043's erase |
 //! | 5 | the person's files of the account, prompts and their shares, memory notes and grants, team presets, devices and settings | rows keyed by the person |
 //! | 6 | the counts of the usage ledger: owner replaced by a pseudonym, `keep_until` set | the only thing kept (decision 4) |
@@ -45,7 +46,7 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
     Clock, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore, PersonRoles, Ports,
-    ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
+    Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
     ThreadListing, ThreadStore, Topic, UsageLedger,
 };
 use orch_user_tools::OwnServers;
@@ -56,6 +57,7 @@ use super::limits::ProfileStore;
 use super::memory::PersonMemoryStore;
 use super::person_roles::PersonRolesStore;
 use super::signup::SignupStore;
+use crate::cloud_agents::CloudAgentRefusal;
 use crate::model_keys::ModelKeyTraces;
 use crate::{AppError, Permission, Requester};
 
@@ -241,6 +243,7 @@ impl AccountCounters {
 /// How many records a step found, so that an erase that found none at all is the second call (404).
 #[derive(Default)]
 struct Found {
+    agents: u64,
     link: u64,
     servers: u64,
     schedules: u64,
@@ -256,7 +259,8 @@ struct Found {
 
 impl Found {
     fn nothing(&self) -> bool {
-        self.link == 0
+        self.agents == 0
+            && self.link == 0
             && self.servers == 0
             && self.schedules == 0
             && self.threads == 0
@@ -276,6 +280,18 @@ const PAGE: u32 = 500;
 /// The most threads one transaction of the erase deletes, a family (a thread, its edits and its
 /// children, which the store deletes together) never split: a family larger than this is one batch.
 const ERASE_BATCH: usize = 100;
+
+/// Every way the platform or the person's lock can stop the delete of an agent is one answer to an erase:
+/// try again (503). A refusal is the deployment's fault, so it is logged for the operator.
+fn platform_failed(error: AppError) -> AppError {
+    let AppError::CloudAgent(refusal) = &error else {
+        return error;
+    };
+    if matches!(refusal, CloudAgentRefusal::PlatformRefused) {
+        tracing::error!("the platform refused to delete the agents of an account being erased");
+    }
+    CloudAgentRefusal::Unavailable.into()
+}
 
 /// The thread `thread` was made from by an edit, or is the child of: the one the store demands go in
 /// the same transaction. A fork stands alone and has none.
@@ -358,6 +374,9 @@ impl<P: Ports> App<P> {
     /// - [`AppError::Block`] with `Blocked` while the kill switch holds a block for the caller: 403
     ///   `person_blocked`, with nothing touched.
     /// - [`AccountRefusal::Busy`] while a thread of the caller works.
+    /// - [`AppError::CloudAgent`] with `Unavailable` when the platform cannot be reached or refuses to
+    ///   delete one of the person's cloud agents: no record of the person has been erased (an agent already
+    ///   deleted stays deleted).
     /// - [`AppError::Link`] with `ProviderUnavailable` when GitHub cannot be asked to revoke the link,
     ///   and [`AppError::UserTool`] with `CredentialsUnavailable` when the broker cannot revoke a
     ///   server's credential: nothing of the person's content has been erased.
@@ -402,6 +421,8 @@ impl<P: Ports> App<P> {
         // Stop-first: every schedule of the person stops before anything is erased, so a firing that is in flight
         // cannot claim, and create a thread, after the erase.
         self.stop_schedules_of_person(user).await?;
+        // The first of the outside revocations: a platform that fails leaves every record of the person.
+        let agents = self.erase_cloud_agents(user).await?;
         let link = self.erase_links(user).await?;
         let servers = self.erase_servers(who).await?;
         // the person's own model keys are revoked here with the other outside revocations, before anything of the
@@ -434,6 +455,7 @@ impl<P: Ports> App<P> {
             .pseudonymise_erased(user, &settings.pseudonym(user), kept_until)
             .await?;
         let found = Found {
+            agents,
             link,
             servers,
             schedules,
@@ -454,6 +476,7 @@ impl<P: Ports> App<P> {
         tracing::info!(
             threads = threads,
             files_pending = pending,
+            agents = found.agents,
             servers = found.servers,
             prompts = found.prompts,
             kept_counts = found.counts,
@@ -496,7 +519,37 @@ impl<P: Ports> App<P> {
             .count())
     }
 
-    /// Step 1: the links. GitHub's grant is revoked at GitHub and then removed (ADR 0064); a provider that
+    /// Step 1: the person's cloud agents, each deleted as `deleteCloudAgent` deletes it (ADR 0131): at the
+    /// platform, then its row. An agent the platform no longer has is deleted. Without the `cloudAgents`
+    /// section the platform cannot be asked, and the rows stay. Returns how many agents went.
+    async fn erase_cloud_agents(&self, owner: &UserId) -> Result<u64, AppError> {
+        if !self.cloud_agents_enabled() {
+            return Ok(0);
+        }
+        let person = Principal::of(owner.clone());
+        let mut found = 0;
+        // read again: an agent made while this was deleting is the person's too
+        for _ in 0..self.cfg.max_commit_attempts.max(1) {
+            let agents = self
+                .list_my_cloud_agents(&person)
+                .await
+                .map_err(platform_failed)?;
+            if agents.is_empty() {
+                return Ok(found);
+            }
+            for agent in agents {
+                match self.delete_cloud_agent(&person, agent.id.as_str()).await {
+                    Ok(()) => found += 1,
+                    // gone since it was listed: the person's own delete
+                    Err(AppError::CloudAgent(CloudAgentRefusal::NotFound)) => {}
+                    Err(e) => return Err(platform_failed(e)),
+                }
+            }
+        }
+        Err(AppError::Contended)
+    }
+
+    /// Step 2: the links. GitHub's grant is revoked at GitHub and then removed (ADR 0064); a provider that
     /// cannot be reached stops the erase (503), so a grant is never left that nobody can name. A
     /// deployment that links nothing has none to revoke. Returns how many links there were.
     async fn erase_links(&self, owner: &UserId) -> Result<u64, AppError> {
@@ -522,7 +575,7 @@ impl<P: Ports> App<P> {
         Ok(found)
     }
 
-    /// Step 2: the person's own MCP servers, each revoked at the broker and then deleted (ADR 0046).
+    /// Step 3a: the person's own MCP servers, each revoked at the broker and then deleted (ADR 0046).
     async fn erase_servers(&self, who: &impl Requester) -> Result<u64, AppError> {
         let servers = match self.list_own_tool_servers(who).await? {
             OwnServers::Listed(servers) => servers,
@@ -556,7 +609,7 @@ impl<P: Ports> App<P> {
         Ok(found)
     }
 
-    /// Step 3: the person's schedules, deleted at the agent that keeps them and then here.
+    /// Step 3b: the person's schedules, deleted at the agent that keeps them and then here.
     async fn erase_schedules(&self, who: &impl Requester) -> Result<u64, AppError> {
         let owner = who.user();
         let schedules = match self.ports.store().list_schedules(owner, None).await {

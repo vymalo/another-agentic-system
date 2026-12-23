@@ -68,7 +68,8 @@ fn confirm_of(uri: &Uri) -> String {
 /// because the files of some threads may follow. 400 `confirmation_mismatch`, 403 without
 /// `account.delete`, 404 for any account that is not the caller's (an administrator's included), for a
 /// deployment that does not erase accounts and for one with nothing left (the second call), 409
-/// `account_busy` while a thread works, 503 when GitHub, the broker, an agent or a store cannot be reached.
+/// `account_busy` while a thread works, 503 when the platform of the cloud agents cannot be reached or
+/// refuses, or GitHub, the broker, an agent or a store cannot be reached.
 pub(crate) async fn delete<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
