@@ -2,7 +2,7 @@
 //! step 6c). It needs docker, helm, python3 and curl, and no RustFS: the proxy is put in front of a
 //! stub upstream that logs what reaches it (deploy/chart/tests/files-host-stub.py).
 //!
-//! render-check.sh asserts the text of the Caddyfile, and a text can be wrong in a way no line shows
+//! `cargo xtask chart render-check` asserts the text of the Caddyfile, and a text can be wrong in a way no line shows
 //! (a `respond` deleted from a block, the goldens regenerated over it). This runs the Caddyfile and
 //! asserts what it DOES:
 //!   1. renders the chart three ways (the default shape; uploads on, `maxBytes` cut to 1024, with two

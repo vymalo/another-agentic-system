@@ -1,5 +1,5 @@
 # The BFF-only shape (card ANR-655): the orchestrator whose only caller is a BFF of the deployment's, with this chart's web and
-# edge turned off. render-check.sh asserts what is not rendered, which peer the orchestrator's policy admits, and the auth
+# edge turned off. `cargo xtask chart render-check` asserts what is not rendered, which peer the orchestrator's policy admits, and the auth
 # configuration; deploy.yml has the pinned orchestrator image read the configuration with `--print-config`.
 # Layered over examples/netcup.values.yaml. Not a deployment's values: the host, the issuer, the BFF's namespace and labels are
 # the deployment's own, and none of them is real here.

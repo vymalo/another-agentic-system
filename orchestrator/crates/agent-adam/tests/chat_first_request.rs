@@ -283,7 +283,7 @@ fn files(root: &Path) -> Vec<PathBuf> {
 }
 
 /// The chart serves a copy of this folder, flattened into ConfigMap keys by
-/// `deploy/chart/templates/chat.yaml`. `deploy/chart/tests/render-check.sh` compares the two too
+/// `deploy/chart/templates/chat.yaml`. `cargo xtask chart render-check` compares the two too
 /// (`deploy.yml`); this test says the same where a `cargo test` sees it, so a change to the folder
 /// that forgets the chart fails here first.
 ///

@@ -1,6 +1,6 @@
 //! `chart golden <chat|db|injector|internal>`: from a render on stdin, the documents one golden
 //! file of `deploy/chart/tests/golden/` holds (the work of the four `*-objects.sh` filters), without
-//! the two labels that move with the chart's own version. `render-check.sh` compares the output
+//! the two labels that move with the chart's own version. `cargo xtask chart render-check` compares the output
 //! with the golden; a change to what a golden holds regenerates it, on purpose.
 
 use std::io::{Read, Write};

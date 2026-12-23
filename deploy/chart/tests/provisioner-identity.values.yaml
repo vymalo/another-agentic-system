@@ -1,4 +1,4 @@
-# The provisioner's pod identity and CA bundles on (ANR-810), for deploy/chart/tests/render-check.sh: layered over
+# The provisioner's pod identity and CA bundles on (ANR-810), for `cargo xtask chart render-check`: layered over
 # provisioner.values.yaml. The pod runs as the service account `orchestrator` (OpenBao's role binds aas-orchestrator/orchestrator),
 # mounts one projected token for OpenBao's audience, and mounts the two CA bundles at the paths the configuration names.
 orchestrator:

@@ -13,4 +13,4 @@ Off by default: no `links` key and no property asked of the AWS secret. On, it n
 | `leaseRateLimit.redis.urlProperty`, `cluster`, `prefix` | `leaseRateLimit.redis` | Only with `backend: redis` |
 | `leaseRateLimit.redis.caConfigMap` (`name`, `key`) | `redis.caFile` | A ConfigMap key with the PEM CA of a `rediss://` server. Mounted at `/run/secrets/lease-redis-ca` |
 
-The render refuses what the orchestrator refuses. `render-check.sh` asserts the render and each refusal. Layer `tests/links-github.values.yaml` to try it. The agents' keys are in [the person section](person.md).
+The render refuses what the orchestrator refuses. `cargo xtask chart render-check` asserts the render and each refusal. Layer `tests/links-github.values.yaml` to try it. The agents' keys are in [the person section](person.md).
