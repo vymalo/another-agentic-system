@@ -704,4 +704,240 @@ mod own_names {
         assert!(log.contains(words), "{log}");
         assert_eq!(sent(&w), [Some(own("own.openai.gpt-5"))]);
     }
+
+    async fn forget(keys: &ModelKeyService) {
+        keys.delete(
+            &Principal::of(alice()),
+            "openai",
+            "2026-12-19T11:00:00Z".parse().unwrap(),
+            [8; 16],
+        )
+        .await
+        .unwrap();
+    }
+
+    async fn events_of(app: &TestApp, thread: ThreadId) -> String {
+        serde_json::to_string(&app.export_thread(&alice(), thread).await.unwrap().events).unwrap()
+    }
+
+    /// The pick was checked when the message was written. A row that waits (queued, deferred, tried again) is checked
+    /// again when it goes out.
+    #[tokio::test]
+    async fn a_queued_message_is_not_sent_once_the_key_is_gone_and_the_run_says_why() {
+        let w = unlisting();
+        let (app, keys) = with_keys(&w).await;
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("hi"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        forget(&keys).await;
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Failed).await;
+        run.shutdown().await;
+        assert!(sent(&w).is_empty(), "{:?}", sent(&w));
+        let log = events_of(&app, thread).await;
+        assert!(
+            log.contains("does not offer the model 'own.openai.gpt-5'"),
+            "{log}"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_edit_and_a_fork_check_an_own_name_again() {
+        let w = unlisting();
+        let (app, keys) = with_keys(&w).await;
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("hi"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Done).await;
+        run.shutdown().await;
+        let events = app.export_thread(&alice(), thread).await.unwrap().events;
+        let seq = events
+            .iter()
+            .find(|e| e.kind() == EventKind::UserMessage)
+            .unwrap()
+            .seq;
+        let edit = || ForkRequest {
+            at: ForkAt::Replace {
+                seq,
+                text: "again".into(),
+                message_id: None,
+                tier: None,
+                locale: None,
+                pick: None,
+                signed_prompt: None,
+            },
+            target: None,
+            id: None,
+        };
+        let fork = |pick| ForkRequest {
+            at: ForkAt::AfterTurn {
+                seq: events.last().unwrap().seq,
+                first: Some(FirstMessage {
+                    text: "next".into(),
+                    message_id: None,
+                    run_id: None,
+                    origin: Origin::Agui,
+                    ui_catalog: None,
+                    mentions: Vec::new(),
+                    tier: None,
+                    locale: None,
+                    pick: Some(pick),
+                    signed_prompt: None,
+                }),
+            },
+            target: None,
+            id: None,
+        };
+        let edited = app.fork_thread(&alice(), thread, edit()).await.unwrap();
+        assert_eq!(
+            recorded(&w, edited.thread.id).await,
+            [Some(own("own.openai.gpt-5"))]
+        );
+        let err = app
+            .fork_thread(&alice(), thread, fork(own("own.openai.other")))
+            .await
+            .unwrap_err();
+        assert_eq!(refusal_code(&err), "model_not_offered");
+
+        forget(&keys).await;
+        let err = app.fork_thread(&alice(), thread, edit()).await.unwrap_err();
+        assert_eq!(refusal_code(&err), "model_not_offered");
+        let err = app
+            .fork_thread(&alice(), thread, fork(own("own.openai.gpt-5")))
+            .await
+            .unwrap_err();
+        assert_eq!(refusal_code(&err), "model_not_offered");
+    }
+
+    /// A team's lead turn carries no prompt of the person to a member, so it cannot spend their key: it stops.
+    #[tokio::test]
+    async fn a_team_thread_does_not_run_on_an_own_model() {
+        use orch_core::{CheckpointRules, DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS};
+        use orch_core::{HandoffApproval, MemberHistory, TeamMemberInput, TeamPresetInput};
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        let member = TeamMemberInput {
+            name: "lead".to_owned(),
+            target: target("plain"),
+            role: "the lead".to_owned(),
+            history: MemberHistory::AgentKeeps,
+        };
+        let preset = app
+            .create_team_preset(
+                &alice(),
+                TeamPresetInput {
+                    name: "solo".to_owned(),
+                    title: "A lead".to_owned(),
+                    lead: "lead".to_owned(),
+                    members: vec![
+                        member,
+                        TeamMemberInput {
+                            name: "coder".to_owned(),
+                            target: target("coder"),
+                            role: "the coder".to_owned(),
+                            history: MemberHistory::AgentKeeps,
+                        },
+                    ],
+                    charter: "Build it.".to_owned(),
+                    max_handoffs: DEFAULT_MAX_HANDOFFS,
+                    handoff_approval: HandoffApproval::Ask,
+                    checkpoints: CheckpointRules::default(),
+                    push_tokens: DEFAULT_PUSH_TOKENS,
+                    summary: false,
+                },
+            )
+            .await
+            .unwrap();
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("hi"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                team: Some(preset.preset().id().clone()),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Failed).await;
+        run.shutdown().await;
+        assert!(sent(&w).is_empty(), "{:?}", sent(&w));
+        assert!(
+            events_of(&app, thread)
+                .await
+                .contains("a team thread does not run on your own model")
+        );
+    }
+
+    /// A schedule's message is checked like any other. After the key is removed the firing is refused, nothing is
+    /// written, and the schedule says it was refused.
+    #[tokio::test]
+    async fn a_schedules_thread_on_an_own_model_takes_no_message_once_the_key_is_gone() {
+        use orch_app::{NewSchedule, TimetableInput};
+        let w = unlisting();
+        let (app, keys) = with_keys(&w).await;
+        let me = Principal::of(alice());
+        let s = app
+            .create_schedule(
+                &me,
+                NewSchedule {
+                    agent: target("plain").agent_id,
+                    prompt: "summarise".to_owned(),
+                    timetable: TimetableInput::Cron {
+                        expr: "0 9 * * *".to_owned(),
+                        zone: "UTC".to_owned(),
+                    },
+                    source: None,
+                },
+            )
+            .await
+            .unwrap();
+        let due = s.next_due.unwrap();
+        let day = jiff::SignedDuration::from_hours(24);
+        assert_eq!(app.fire_due_schedules(due, 10).await, 1);
+        let thread = app.get_schedule(&me, &s.id).await.unwrap().thread.unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Done).await;
+        app.set_thread_pick(
+            &alice(),
+            thread,
+            Some(ModelId::parse("own.openai.gpt-5").ok()),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(app.fire_due_schedules(due + day, 10).await, 1);
+        wait_state(&app, &alice(), thread, ThreadState::Done).await;
+        let sends = sent(&w).len();
+        let written = recorded(&w, thread).await.len();
+        forget(&keys).await;
+        assert_eq!(app.fire_due_schedules(due + day + day, 10).await, 0);
+        run.shutdown().await;
+        assert_eq!(sent(&w).len(), sends);
+        assert_eq!(recorded(&w, thread).await.len(), written);
+        let now = app.get_schedule(&me, &s.id).await.unwrap();
+        assert!(now.last_refusal.is_some(), "{now:?}");
+    }
 }

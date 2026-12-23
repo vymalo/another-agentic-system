@@ -21,7 +21,7 @@ use orch_ports::{
     UntrustedText,
 };
 use serde_json::json;
-use support::{alice, bob, directory, target};
+use support::{Running, alice, bob, directory, eventually, fast, keys_of, target};
 
 const SHA: &str = "cccccccccccccccccccccccccccccccccccccccc";
 const OWNER: &str = "alice@example.com";
@@ -50,6 +50,7 @@ impl GithubTargets for ByKombi {
 }
 
 struct Rig {
+    agent: ScriptedAgent,
     store: MemoryStore,
     clock: FixedClock,
     app: Arc<App<Ports>>,
@@ -58,7 +59,12 @@ struct Rig {
 
 impl Rig {
     fn new() -> Self {
+        Self::with(None)
+    }
+
+    fn with(model_keys: Option<orch_app::ModelKeyService>) -> Self {
         let store = MemoryStore::new();
+        let agent = ScriptedAgent::new();
         let clock = FixedClock::new("2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap());
         let cfg = AppConfig {
             gate: GatePolicy {
@@ -69,6 +75,7 @@ impl Rig {
                 ..GatePolicy::requiring([CheckSource::Ci])
             },
             github_targets: Some(Arc::new(ByKombi)),
+            model_keys,
             ..AppConfig::default()
         };
         let app = Arc::new(
@@ -77,7 +84,7 @@ impl Rig {
                     artifacts: orch_ports::NoArtifacts,
                     store: store.clone(),
                     wakeup: MemoryWakeup::new(),
-                    agents: ScriptedAgent::new(),
+                    agents: agent.clone(),
                     clock: clock.clone(),
                     ids: SeqIds::default(),
                     model: orch_ports::NoModel,
@@ -93,6 +100,7 @@ impl Rig {
         );
         let worker = InboxWorker::new(Arc::clone(&app), InboxConfig::default(), "w1");
         Rig {
+            agent,
             store,
             clock,
             app,
@@ -614,5 +622,76 @@ async fn a_message_a_person_typed_has_no_origin() {
     assert_eq!(
         hooks_of_messages(&rig, made.id).await,
         vec![serde_json::Value::Null]
+    );
+}
+
+/// The owner set their own model as the thread's default and then removed the key. A comment on GitHub cannot be
+/// answered with an error, so the run it starts fails in the thread, where the owner sees why.
+#[tokio::test]
+async fn a_comment_on_a_thread_whose_own_model_key_is_gone_fails_the_run_where_the_owner_sees_it() {
+    use orch_core::{ModelId, ModelPickOffer};
+    use orch_ports::Principal;
+    let keys = keys_of(&alice()).await;
+    let rig = Rig::with(Some(keys.clone()));
+    rig.agent.set_pick(
+        "plain",
+        ModelPickOffer::from_params(&json!({"choices": [{"id": "fast"}]})),
+        None,
+    );
+    rig.deliver(
+        "d-1",
+        comment(Decision::Start, "gh-issue:77#5", "@bot look"),
+    )
+    .await;
+    assert_eq!(rig.worker.tick().await, 1);
+    let thread = rig.threads(&alice()).await.remove(0);
+    rig.app
+        .set_thread_pick(
+            &alice(),
+            thread.id,
+            Some(ModelId::parse("own.openai.gpt-5").ok()),
+            None,
+        )
+        .await
+        .unwrap();
+    keys.delete(
+        &Principal::of(alice()),
+        "openai",
+        "2026-12-19T11:00:00Z".parse().unwrap(),
+        [8; 16],
+    )
+    .await
+    .unwrap();
+    let mut next = comment(Decision::Start, "gh-issue:77#5", "@bot and the lint too");
+    next.delivery = "d-2".to_owned();
+    rig.deliver("d-2", next).await;
+    assert_eq!(rig.worker.tick().await, 1);
+    assert_eq!(rig.applied(&["d-2"]).await, 1);
+    assert_eq!(
+        rig.texts(thread.id).await.len(),
+        2,
+        "the comment is in the thread"
+    );
+
+    let token = tokio_util::sync::CancellationToken::new();
+    let dispatcher = orch_app::Dispatcher::new(Arc::clone(&rig.app), fast(), "d1");
+    let handle = tokio::spawn(dispatcher.run(token.clone()));
+    let run = Running { handle, token };
+    eventually("the run fails", || async {
+        let state = rig.app.get_thread(&alice(), thread.id).await.unwrap().state;
+        (state == orch_core::ThreadState::Failed).then_some(())
+    })
+    .await;
+    run.shutdown().await;
+    let events = rig
+        .app
+        .export_thread(&alice(), thread.id)
+        .await
+        .unwrap()
+        .events;
+    let log = serde_json::to_string(&events).unwrap();
+    assert!(
+        log.contains("does not offer the model 'own.openai.gpt-5'"),
+        "{log}"
     );
 }
