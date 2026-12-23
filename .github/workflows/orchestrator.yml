@@ -465,25 +465,29 @@ jobs:
           fi
 
   # ADR 0076 E5 (sys#382): the embedded set must compile for the platforms an application targets, and its size is
-  # reported so that growth is seen in a pull request. One runner per target: the Apple targets need Xcode's SDK, so they
-  # run on macOS (arm64); Android compiles SQLite with the NDK that ubuntu-latest carries. The cost is the point of the
-  # `rust` gate: four release builds, about 5 to 10 minutes each in parallel.
+  # reported so that growth is seen in a pull request. The Apple targets need Xcode's SDK, so they run on macOS (arm64);
+  # Android compiles SQLite with the NDK that ubuntu-latest carries. The two Apple targets share ONE job and build one
+  # after the other: GitHub's Mac runners are scarce, and a job that waits too long for one is cancelled. The second
+  # build runs even when the first failed (`!cancelled()`), and a failure of either fails the job. The cost is the point
+  # of the `rust` gate: four release builds on three runners.
   embed-targets:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    name: embed-targets (${{ matrix.target }})
+    name: embed-targets (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
+          - name: x86_64-unknown-linux-gnu
+            target: x86_64-unknown-linux-gnu
             runner: ubuntu-latest
-          - target: aarch64-linux-android
+          - name: aarch64-linux-android
+            target: aarch64-linux-android
             runner: ubuntu-latest
-          - target: aarch64-apple-darwin
-            runner: macos-26
-          - target: aarch64-apple-ios
+          - name: apple
+            target: aarch64-apple-darwin
+            second_target: aarch64-apple-ios
             runner: macos-26
     env:
       CARGO_TERM_COLOR: always
@@ -495,10 +499,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "orchestrator -> target"
-          key: ${{ matrix.target }}
+          key: ${{ matrix.name }}
       - uses: ./.github/actions/xtask
-      - name: Build the embedded set and report its size
+      - name: Build the embedded set for ${{ matrix.target }} and report its size
         run: cargo xtask ci embed-targets "${{ matrix.target }}"
+      - name: Build the embedded set for ${{ matrix.second_target }} and report its size
+        if: ${{ !cancelled() && matrix.second_target }}
+        run: cargo xtask ci embed-targets "${{ matrix.second_target }}"
 
   # Gated on `rust` (25 min, the biggest cost this gate saves). What it runs: orch-store-postgres, orch-secrets-pg,
   # orch-secrets-openbao, orch-agent-adam (`--test direct`), orch-e2e and the binary with `agent-local`, through a real
