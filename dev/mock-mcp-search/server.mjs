@@ -9,7 +9,7 @@
 // probes for it is refused (400 for its MCP-Protocol-Version, -32601 without it) and falls back to `initialize`.
 //
 // Written by hand, with no dependencies, instead of with the official SDK (91 packages, 29 MB and a lockfile
-// to keep, for the same protocol revision). server.test.mjs and dev/check-agent-mocks.sh hold it to the
+// to keep, for the same protocol revision). server.test.mjs and `cargo xtask check agent-mocks` hold it to the
 // protocol, and it was run against two independent clients: rmcp 3.5 (adam-rs's adam-mcp, and the one the
 // orchestrator uses) and the official TypeScript SDK's.
 //

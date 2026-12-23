@@ -77,6 +77,8 @@ struct Inner {
     interlopers: std::collections::VecDeque<(ThreadId, Commit)>,
     /// Failures the next `create_thread`s return instead of running (fault injection).
     create_faults: std::collections::VecDeque<StoreError>,
+    /// Failures the next `finish_files_erased`s return instead of running (fault injection).
+    finish_files_faults: std::collections::VecDeque<StoreError>,
     /// Commits refused because the outbox or inbox claim they carried was no longer held.
     fenced_commits: usize,
     /// The `thread_purges` table: threads deleted whose files are still to be erased.
@@ -322,6 +324,15 @@ impl MemoryStore {
         self.inner.with(|inner| {
             for _ in 0..n {
                 inner.create_faults.push_back(error());
+            }
+        })
+    }
+
+    /// The next `n` calls of `finish_files_erased` fail with `error()` and write nothing.
+    pub fn fail_next_finish_files_erased(&self, n: usize, error: impl Fn() -> StoreError) {
+        self.inner.with(|inner| {
+            for _ in 0..n {
+                inner.finish_files_faults.push_back(error());
             }
         })
     }
@@ -1769,6 +1780,9 @@ impl ThreadStore for MemoryStore {
         _now: Timestamp,
     ) -> Result<(), StoreError> {
         self.inner.with(|inner| {
+            if let Some(fault) = inner.finish_files_faults.pop_front() {
+                return Err(fault);
+            }
             if let Some(mark) = inner.files_erased.get_mut(&thread) {
                 mark.finished = true;
             }

@@ -212,6 +212,50 @@ With it off none of this is in the file (the render is the one of a chart that h
 		}
 	}
 {{- end }}
+{{- with .Values.edge.platformApiUpstream }}
+
+	# The Platform API (ADR 0045), `/v1/*` on the app's own host: the page calls it with the sign-in it uses for `/rpc`, so there is no
+	# CORS. The platform checks the token and the permission of every request. Only a raw target of plain `/v1` segments is let through:
+	# Caddy's `path` matcher reads the decoded, cleaned path, but the target goes on as it came, so a dot segment, an encoded character or a
+	# doubled slash is answered 404 here. The names in these paths are Kubernetes names, which need no encoding. The session cookie is
+	# oauth2-proxy's and stays here. The `/v1/owners` routes are for workloads: they need a permission no person holds (ADR 0045).
+	@platformRefused {
+		path /v1/*
+		not vars_regexp {http.request.orig_uri} `^/v1(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+(\?.*)?$`
+	}
+	handle @platformRefused {
+		respond "not found" 404
+	}
+{{- if include "agentic.browser" $ }}
+
+	# Tokens in the browser (ADR 0054): a DPoP request is the platform's to verify (token and proof), never oauth2-proxy's, as for `/rpc`.
+	@platformDpop {
+		path /v1/*
+		header Authorization "DPoP *"
+	}
+	handle @platformDpop {
+		reverse_proxy {{ . }} {
+			header_up -X-Auth-Request-Email
+			header_up -Cookie
+			flush_interval -1
+			request_buffers 8MiB
+		}
+	}
+{{- end }}
+
+	handle /v1/* {
+		forward_auth {{ include "agentic.component" (dict "root" $ "component" "oauth2-proxy") }}:4180 {
+			uri /oauth2/auth
+			copy_headers Authorization
+		}
+		reverse_proxy {{ . }} {
+			header_up -X-Auth-Request-Email
+			header_up -Cookie
+			flush_interval -1
+			request_buffers 8MiB
+		}
+	}
+{{- end }}
 
 	# The resource API. `header_up -X-Auth-Request-Email` drops a client's copy of the old identity header: the orchestrator
 	# (`auth.mode: jwt`) reads no header. Server-sent events must not be buffered.

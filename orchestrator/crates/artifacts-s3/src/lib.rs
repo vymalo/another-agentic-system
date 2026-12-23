@@ -48,8 +48,8 @@ use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::path::Path;
 use object_store::signer::{HeaderName, HeaderValue, Method, SignedUrlOptions, Signer as _};
 use object_store::{
-    Attribute, Attributes, ClientOptions, ObjectStore, ObjectStoreExt as _, PutOptions, PutPayload,
-    RetryConfig,
+    Attribute, Attributes, ClientOptions, ObjectMeta, ObjectStore, ObjectStoreExt as _, PutOptions,
+    PutPayload, RetryConfig,
 };
 use orch_core::ThreadId;
 use orch_ports::{
@@ -266,6 +266,40 @@ impl S3Artifacts {
         })
     }
 
+    /// Removes the thread's objects, only those kept before `before` when it is given; how many.
+    async fn delete_thread_objects(
+        &self,
+        thread: ThreadId,
+        before: Option<Timestamp>,
+    ) -> Result<u64, ArtifactError> {
+        // The thread's own part of the bucket: `[<prefix>/]threads/<uuid>/`, which a listing under
+        // the path (it lists whole path segments, so no other thread's) pages through. Each object
+        // is one `DELETE` (the bulk call is turned off, see `new`), twenty at a time.
+        let thread = thread.to_string();
+        let prefix: Path = self
+            .prefix
+            .iter()
+            .map(String::as_str)
+            .chain(["threads", thread.as_str()])
+            .collect();
+        let objects = self
+            .store
+            .list(Some(&prefix))
+            // an object whose time cannot be told is not old
+            .try_filter(move |object| {
+                futures::future::ready(
+                    before.is_none_or(|before| kept_at(object).is_some_and(|at| at < before)),
+                )
+            })
+            .map_ok(|meta| meta.location)
+            .boxed();
+        self.store
+            .delete_stream(objects)
+            .try_fold(0u64, |n, _| futures::future::ready(Ok(n + 1)))
+            .await
+            .map_err(|e| map_error(e, "removed"))
+    }
+
     /// The object path of a key: the prefix, then `threads/<uuid>/<hash>`.
     fn path_of(&self, key: &ArtifactKey) -> Path {
         let thread = key.thread().to_string();
@@ -327,6 +361,15 @@ fn strip_secrets(text: &str, config: &S3Config) -> String {
         }
     }
     text
+}
+
+/// `LastModified`: the server's word for when the object was last written or copied.
+fn kept_at(object: &ObjectMeta) -> Option<Timestamp> {
+    Timestamp::new(
+        object.last_modified.timestamp(),
+        i32::try_from(object.last_modified.timestamp_subsec_nanos()).unwrap_or(0),
+    )
+    .ok()
 }
 
 /// The port's error for one of the library's.
@@ -472,26 +515,15 @@ impl ArtifactStore for S3Artifacts {
     }
 
     async fn delete_prefix(&self, thread: ThreadId) -> Result<u64, ArtifactError> {
-        // The thread's own part of the bucket: `[<prefix>/]threads/<uuid>/`, which a listing under
-        // the path (it lists whole path segments, so no other thread's) pages through. Each object
-        // is one `DELETE` (the bulk call is turned off, see `new`), twenty at a time.
-        let thread = thread.to_string();
-        let prefix: Path = self
-            .prefix
-            .iter()
-            .map(String::as_str)
-            .chain(["threads", thread.as_str()])
-            .collect();
-        let objects = self
-            .store
-            .list(Some(&prefix))
-            .map_ok(|meta| meta.location)
-            .boxed();
-        self.store
-            .delete_stream(objects)
-            .try_fold(0u64, |n, _| futures::future::ready(Ok(n + 1)))
-            .await
-            .map_err(|e| map_error(e, "removed"))
+        self.delete_thread_objects(thread, None).await
+    }
+
+    async fn delete_prefix_older(
+        &self,
+        thread: ThreadId,
+        before: jiff::Timestamp,
+    ) -> Result<u64, ArtifactError> {
+        self.delete_thread_objects(thread, Some(before)).await
     }
 
     async fn list_older(
@@ -522,11 +554,7 @@ impl ArtifactStore for S3Artifacts {
                 Ok(None) => break,
                 Err(e) => return Err(map_error(e, "listed")),
             };
-            // `LastModified` is the server's word for when the object was last written or copied
-            let Ok(kept) = jiff::Timestamp::new(
-                object.last_modified.timestamp(),
-                i32::try_from(object.last_modified.timestamp_subsec_nanos()).unwrap_or(0),
-            ) else {
+            let Some(kept) = kept_at(&object) else {
                 continue;
             };
             if kept >= before {
