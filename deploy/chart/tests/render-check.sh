@@ -140,7 +140,6 @@ section browser-tokens
 section browser-agent
 
 # Helpers of those sections that later ones use too.
-br_values="$chart/tests/browser.values.yaml"
 T=$(printf '\t')
 # The edge's Caddyfile, from its ConfigMap (the lines are indented by four spaces; Caddy's own indent is tabs).
 # Comments are left out: they say what the routes are, in the words the checks look for.
