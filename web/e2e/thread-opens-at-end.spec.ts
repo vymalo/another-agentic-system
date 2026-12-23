@@ -100,14 +100,16 @@ for (const { mode, shown, how } of MODES) {
       await expect(page.locator(USER)).toHaveCount(shown, { timeout: 120_000 });
       await expect.poll(() => fromBottom(page)).toBeLessThanOrEqual(1);
 
-      // the person reads something far above, and then writes
+      // the person reads something far above, and then writes. The words get a short answer (the mock's `echo`): the message is
+      // in view only while the reply under it is shorter than the screen, and a longer one (`Fix …`, the coder's) pushes it
+      // out before or after the page is looked at, by how fast the reply plays
       await page.locator(VIEWPORT).evaluate((el) => el.scrollTo({ top: 0, behavior: "instant" }));
       await expect.poll(() => fromBottom(page)).toBeGreaterThan(1000);
-      await page.getByLabel("Message", { exact: true }).fill("Fix the next thing");
+      await page.getByLabel("Message", { exact: true }).fill("And the next thing");
       await page.getByRole("button", { name: "Send" }).click();
 
       // the run starts, and the page follows it to the end
-      const next = conversation(page).getByText("Fix the next thing", { exact: true });
+      const next = conversation(page).getByText("And the next thing", { exact: true });
       await expect(next).toBeVisible();
       await expect.poll(() => fromBottom(page), { timeout: 15_000 }).toBeLessThanOrEqual(1);
       await expect(next).toBeInViewport();
