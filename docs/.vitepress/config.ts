@@ -105,6 +105,7 @@ const sidebar = [
       tree("guides/operate/upgrade-a-release", ["release", "pick", "bump", "rollout", "migrations", "back", "check"]),
       tree("guides/operate/logs-and-traces", ["lines", "filter", "probes", "traces", "other"]),
       tree("guides/operate/troubleshoot", ["secrets", "refused", "migrations", "auth", "rate-limit"]),
+      page("guides/operate/admin-area"),
     ]),
     group("Use", [tree("guides/run-a-team-chat-locally", ["team", "preset", "chat", "checkpoint", "log", "lead"])]),
     group("Extend", []),

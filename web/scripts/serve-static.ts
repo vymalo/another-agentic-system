@@ -106,6 +106,8 @@ const server = http.createServer(async (req, res) => {
     pathname.startsWith("/rpc/") ||
     pathname.startsWith("/public/rpc/") ||
     pathname.startsWith("/api/") ||
+    // the Platform API's routes, which the edge of a deployment sends to it (`platformApiUrl`)
+    pathname.startsWith("/v1/") ||
     (edge && pathname.startsWith("/oauth2/"));
   if (api && proxied) return forward(req, res, api);
   if (req.method !== "GET" && req.method !== "HEAD") {
