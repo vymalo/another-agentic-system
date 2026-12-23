@@ -125,7 +125,6 @@ fn query_and(q: &str, rest: &str) -> Result<String> {
     Ok(jq(&["-cn", "--arg", "q", q, &program], "")?.1)
 }
 
-/// `jq <args> <program>` over `input`.
 /// The ids of the results among this run's threads, in order, comma-separated.
 fn ids_of(mine: &str, page: &str) -> Result<String> {
     of(
