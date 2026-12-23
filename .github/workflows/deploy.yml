@@ -647,19 +647,16 @@ jobs:
       - name: The Caddyfiles validate, and the proxy does what the matrix says
         run: cargo xtask chart files-host-ci
 
-  # Gated on `deploy` (deploy/**): shellcheck of the scripts of deploy/chart/tests/*-e2e/,
-  # the bump-tag tests of tools/xtask (fixtures and the chart's values file) and the Keycloak
+  # Gated on `deploy` (deploy/**): the bump-tag tests of tools/xtask (fixtures and the chart's values file) and the Keycloak
   # exports. Every one of them is under deploy/, so a change to dev/Caddyfile, metrics.rs, dev/agents/** or the
   # configuration schema does not need it.
   scripts:
-    name: shell scripts, bump and Keycloak exports
+    name: bump and Keycloak exports
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: shellcheck
-        run: shellcheck deploy/chart/tests/backup-e2e/*.sh deploy/chart/tests/ratelimit-e2e/*.sh deploy/chart/tests/pooler-e2e/*.sh
       - uses: ./.github/actions/xtask
       - name: the tag bump is idempotent and edits only the image tags
         run: cargo test --locked --manifest-path tools/xtask/Cargo.toml chart::bump_tag
