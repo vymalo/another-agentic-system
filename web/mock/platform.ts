@@ -1,5 +1,5 @@
 /*
- * A stand-in for the Platform API (`GET /v1/me` and the reads of `/v1/agents`), served by the mock on its own origin and reached
+ * A stand-in for the Platform API (`GET /v1/me` and the reads of `/v1/agents` and the shared kinds), served by the mock on its own origin and reached
  * through the static server, as a deployment's edge sends `/v1/*`. The shapes are the web's hand-written ones
  * (`lib/platform/types.ts`), and `platform.test.ts` checks the answers against `platform-openapi.json`, a part of the
  * API's OpenAPI document. A test sets what a session sees with `POST /__mock/platform`.
@@ -13,11 +13,15 @@ import type {
   Condition,
   Me,
   RevisionSummary,
+  SharedObject,
 } from "../src/lib/platform/types";
+import { PLATFORM_SHARED, SHARED_MEMBERS, SHARED_WHAT } from "./platform-shared";
 
 export type PlatformState = {
   me: Me;
   agents: AgentSummary[];
+  /** The objects of each shared kind, by the path's collection. */
+  shared: Record<string, SharedObject[]>;
   /** `unavailable`: every route answers the API's 503, as when the issuer's keys cannot be fetched. */
   fail: "unavailable" | null;
 };
@@ -174,6 +178,7 @@ spec:
 export const newPlatformState = (): PlatformState => ({
   me: { permissions: ["platform:agents.read"] },
   agents: structuredClone(PLATFORM_AGENTS),
+  shared: structuredClone(PLATFORM_SHARED),
   fail: null,
 });
 
@@ -182,6 +187,7 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   const next = (body ?? {}) as Partial<PlatformState> & { permissions?: string[] };
   if (next.permissions) state.me = { permissions: next.permissions };
   if (next.agents) state.agents = next.agents;
+  if (next.shared) state.shared = { ...state.shared, ...next.shared };
   if (next.fail !== undefined) state.fail = next.fail;
 }
 
@@ -253,12 +259,14 @@ export function handlePlatform(
     return void problem(req, res, 406, "not-acceptable", "Not acceptable", detail);
   }
   const one = /^\/v1\/agents\/([^/]+)(\/events|\/revisions|\/yaml)?$/.exec(path);
-  if (path !== "/v1/me" && path !== "/v1/agents" && !one) {
+  const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
+  const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
+  if (path !== "/v1/me" && path !== "/v1/agents" && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   if (req.method !== "GET") {
-    // `PUT` and `DELETE` of an agent exist there; the mock holds the reads only
-    const allow = one && !one[2] ? "GET, PUT, DELETE" : "GET";
+    // `PUT` and `DELETE` of an object exist there; the mock holds the reads only
+    const allow = (one && !one[2]) || (kind && item) ? "GET, PUT, DELETE" : "GET";
     return void problem(
       req,
       res,
@@ -300,6 +308,18 @@ export function handlePlatform(
     return void problem(req, res, 403, "forbidden", "Forbidden", `it needs ${needed}`, {
       permission: needed,
     });
+  }
+  if (kind) {
+    // not paginated: the whole namespace, in one answer
+    const objects = state.shared[kind] ?? [];
+    const member = SHARED_MEMBERS[kind] ?? kind;
+    if (item === undefined) return void send(req, res, 200, { [member]: objects });
+    const object = objects.find((o) => o.name === item);
+    if (!object) {
+      const detail = `there is no ${SHARED_WHAT[kind]} named ${item}`;
+      return void problem(req, res, 404, "not-found", "Not found", detail);
+    }
+    return void send(req, res, 200, object, { ETag: '"1"' });
   }
   if (!one) return void send(req, res, 200, { agents: state.agents });
   const [, name = "", part] = one;

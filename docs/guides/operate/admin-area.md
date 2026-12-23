@@ -4,7 +4,7 @@ sidebarTitle: Turn on the admin area
 
 # Turn on the admin area
 
-The web has an admin area at `/admin` that shows the agents of the Platform API. It is read only, and it is off until `/config.json` names that API ([ADR 0045](../../architecture/09-architecture-decisions.md)).
+The web has an admin area at `/admin` that shows the agents of the Platform API and what they share. It is read only, and it is off until `/config.json` names that API ([ADR 0045](../../architecture/09-architecture-decisions.md)).
 
 ## The key
 
@@ -28,4 +28,6 @@ In browser mode the page signs each `/v1` request with DPoP, so the Platform API
 
 ## What you see
 
-Each agent shows its name, state, kind, audience, who manages it and its tags. An agent that is not ready also shows why. Its page adds conditions, events, revisions and YAML. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
+Each agent shows its name, state, kind, audience, who manages it and its tags. An agent that is not ready also shows why. Its page adds conditions, events, revisions and YAML.
+
+Models, tool servers, environments, security profiles, tool universes, policies and routes each have a list and a page. A secret shows as the names of its Secret and key. **Unverified:** no deployment has run this yet; the tests use the web's mock server.

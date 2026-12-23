@@ -10,8 +10,10 @@ import { SignInGate } from "@/features/session/components/sign-in-screen";
 import { runtimeReady } from "@/lib/runtime-config";
 import { platformAccessProvider } from "../lib/access-provider";
 import { platformDataProvider } from "../lib/data-provider";
+import { SHARED_KINDS } from "../lib/kinds";
+import { AdminNav } from "./admin-nav";
 
-const RESOURCES = [{ name: "agents" }];
+const RESOURCES = ["agents", ...SHARED_KINDS.map((k) => k.slug)].map((name) => ({ name }));
 
 /*
  * Refine, headless: the data and access layer only. Its telemetry (a request to Refine's own server) is off, and
@@ -23,7 +25,7 @@ const OPTIONS = {
   reactQuery: { clientConfig: { defaultOptions: { queries: { retry: false } } } },
 };
 
-function AdminShell({ children }: { children: ReactNode }) {
+function AdminShell({ section, children }: { section: string; children: ReactNode }) {
   return (
     <Refine
       dataProvider={platformDataProvider}
@@ -40,6 +42,7 @@ function AdminShell({ children }: { children: ReactNode }) {
             </Link>
           </Button>
           <h1 className="text-[1.75rem] leading-tight font-medium tracking-tight">Admin</h1>
+          <AdminNav section={section} />
         </header>
         {children}
       </main>
@@ -51,7 +54,13 @@ function AdminShell({ children }: { children: ReactNode }) {
  * A page of the admin area (ADR 0045). With no `platformApiUrl` there is no such page and nothing is asked. The export is one static
  * page, so this is decided in the browser, once the runtime configuration is in.
  */
-export function AdminArea({ children }: { children: ReactNode }) {
+export function AdminArea({
+  section = "agents",
+  children,
+}: {
+  section?: string;
+  children: ReactNode;
+}) {
   const [on, setOn] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -66,7 +75,7 @@ export function AdminArea({ children }: { children: ReactNode }) {
   if (!on) return <NotFound />;
   return (
     <SignInGate>
-      <AdminShell>{children}</AdminShell>
+      <AdminShell section={section}>{children}</AdminShell>
     </SignInGate>
   );
 }

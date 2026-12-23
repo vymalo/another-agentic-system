@@ -8,13 +8,9 @@ import type { ReactNode } from "react";
 import { InlineStatus, LoadingStatus } from "@/components/inline-status";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
-import type {
-  AgentDetail as Agent,
-  AgentEvent,
-  Condition,
-  RevisionSummary,
-} from "@/lib/platform/types";
+import type { AgentDetail as Agent, AgentEvent, RevisionSummary } from "@/lib/platform/types";
 import { audienceOf, KINDS, moment, reasonOf } from "../lib/agents";
+import { Conditions, card } from "./conditions";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
 
@@ -40,31 +36,6 @@ function Reading({ query, children }: Read<ReactNode>) {
 }
 
 const quiet = "text-sm text-muted-foreground";
-const card = "flex flex-col divide-y divide-border rounded-xl border bg-card text-card-foreground";
-
-function Conditions({ title, conditions }: { title: string; conditions: Condition[] }) {
-  if (conditions.length === 0) return null;
-  return (
-    <section className="flex flex-col gap-2">
-      <h3 className="text-sm font-medium">{title}</h3>
-      <ul className={card}>
-        {conditions.map((c) => (
-          <li key={c.type} className="flex flex-col gap-0.5 px-4 py-2 text-sm">
-            <p>
-              <span className="font-medium">{c.type}</span>{" "}
-              <span className={c.status === "False" ? "text-destructive" : "text-muted-foreground"}>
-                {c.status}
-              </span>
-              <span className="text-muted-foreground"> · {c.reason}</span>
-            </p>
-            {c.message ? <p className="break-words">{c.message}</p> : null}
-            <p className="text-xs text-muted-foreground">Since {moment(c.lastTransitionTime)}</p>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 function Status({ agent }: { agent: Agent }) {
   const endpoints = Object.entries(agent.status?.endpoints ?? {}).filter(

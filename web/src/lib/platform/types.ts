@@ -76,3 +76,24 @@ export type RevisionSummary = {
 };
 
 export type RevisionList = { revisions: RevisionSummary[] };
+
+/** One object of a kind that agents share (a model, a tool server, …), as its `GET` and its list answer it. */
+export type SharedObject = {
+  name: string;
+  title: string | null;
+  managedBy: "dashboard" | "gitops";
+  deleting: boolean;
+  /** The agents that name it. A route is named by none. */
+  usedBy: string[];
+  usedByCount: number;
+  /** What the operator observed; absent before it wrote anything. */
+  status?: {
+    conditions: Condition[];
+    usedBy: string[];
+    observedGeneration?: number;
+    /** The tools of a tool server the deployment probes. */
+    probe?: { tools: string[]; toolsMore?: number; incomplete?: boolean };
+  };
+  /** The form, whose shape is the kind's, or why the object has none. A secret is in it by name only. */
+  representation: { form: Record<string, unknown> } | { yamlOnly: Unrepresentable[] };
+};

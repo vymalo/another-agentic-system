@@ -10,9 +10,11 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { decode } from "cborg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { SHARED_KINDS } from "../src/features/admin/lib/kinds";
 import { platformGetYaml } from "../src/lib/platform/client";
 import { setRuntimeConfig } from "../src/lib/runtime-config";
 import { PLATFORM_AGENTS } from "./platform";
+import { PLATFORM_SHARED, SHARED_MEMBERS } from "./platform-shared";
 import { createMockServer } from "./server";
 
 const spec = JSON.parse(readFileSync(new URL("./platform-openapi.json", import.meta.url), "utf8"));
@@ -106,6 +108,40 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     check("/v1/agents/{name}", 404, "application/cbor", missing.body);
   });
 
+  it.each(Object.keys(SHARED_MEMBERS))(
+    "answers /v1/%s, each of its objects and a missing one as the document says",
+    async (kind) => {
+      for (const accept of ["application/cbor", "application/json"]) {
+        const list = await get(`/v1/${kind}`, "ok", accept);
+        expect(list.status).toBe(200);
+        check(`/v1/${kind}`, 200, accept, list.body);
+      }
+      expect(PLATFORM_SHARED[kind]?.length).toBeGreaterThan(0);
+      for (const { name } of PLATFORM_SHARED[kind] ?? []) {
+        const one = await get(`/v1/${kind}/${name}`, "ok");
+        expect(one.status, name).toBe(200);
+        check(`/v1/${kind}/{name}`, 200, "application/cbor", one.body);
+      }
+      const missing = await get(`/v1/${kind}/nobody`, "ok");
+      expect(missing.status).toBe(404);
+      check(`/v1/${kind}/{name}`, 404, "application/cbor", missing.body);
+      await set("shared-poor", { permissions: [] });
+      const refused = await get(`/v1/${kind}`, "shared-poor");
+      expect(refused.status).toBe(403);
+      check(`/v1/${kind}`, 403, "application/cbor", refused.body);
+      await fetch(`${origin}/__mock/config?session=shared-gone&signedIn=false`, { method: "POST" });
+      const signedOut = await get(`/v1/${kind}`, "shared-gone");
+      expect(signedOut.status).toBe(401);
+      check(`/v1/${kind}`, 401, "application/cbor", signedOut.body);
+      const write = await fetch(`${origin}/v1/${kind}/x`, { method: "POST" });
+      expect([write.status, write.headers.get("Allow")]).toEqual([405, "GET, PUT, DELETE"]);
+    },
+  );
+
+  it("has the same kinds as the web", () => {
+    expect(Object.fromEntries(SHARED_KINDS.map((k) => [k.slug, k.member]))).toEqual(SHARED_MEMBERS);
+  });
+
   it("negotiates as the API does, on every route", async () => {
     const paths = ["", "/chat", "/chat/events", "/chat/revisions", "/chat/yaml"];
     const at = (path: string, accept: string | null) =>
@@ -119,7 +155,8 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
           })
           .on("error", reject);
       });
-    for (const path of ["/v1/me", ...paths.map((p) => `/v1/agents${p}`)]) {
+    const shared = Object.keys(SHARED_MEMBERS).map((kind) => `/v1/${kind}`);
+    for (const path of ["/v1/me", ...paths.map((p) => `/v1/agents${p}`), ...shared]) {
       const yaml = path.endsWith("/yaml");
       for (const [accept, type] of [
         [null, "application/json"],

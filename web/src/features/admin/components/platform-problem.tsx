@@ -6,15 +6,25 @@ import { PERMISSION_AGENTS_READ, PlatformError } from "@/lib/platform/client";
 export const UNREACHABLE_LINE = "The Platform API cannot be reached.";
 export const UNAVAILABLE_LINE = "The Platform API cannot answer right now.";
 export const SIGNED_OUT_LINE = "The Platform API did not accept your sign-in.";
-export const NO_AGENT_LINE = "There is no agent of that name.";
+export const noSuchLine = (what: string) => `There is no ${what} of that name.`;
+export const NO_AGENT_LINE = noSuchLine("agent");
 export const NO_ACCESS_LINE = "You do not have access to this part of the admin area.";
 
 /** Why an admin screen has nothing to show, with what there is to do about it. */
-export function PlatformProblem({ error, retry }: { error: unknown; retry: () => void }) {
+export function PlatformProblem({
+  error,
+  retry,
+  what = "agent",
+}: {
+  error: unknown;
+  retry: () => void;
+  /** What a 404 says is missing. */
+  what?: string;
+}) {
   const again = { label: "Try again", onClick: retry };
   const kind = error instanceof PlatformError ? error.kind : "failed";
   if (error instanceof PlatformError && error.slug === "not-found") {
-    return <InlineStatus role="status">{NO_AGENT_LINE}</InlineStatus>;
+    return <InlineStatus role="status">{noSuchLine(what)}</InlineStatus>;
   }
   if (kind === "forbidden") {
     const needed = (error as PlatformError).permission ?? PERMISSION_AGENTS_READ;

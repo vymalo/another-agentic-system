@@ -6,8 +6,10 @@ import type {
   AgentList,
   AgentSummary,
   RevisionList,
+  SharedObject,
 } from "@/lib/platform/types";
 import { runtimeConfig } from "@/lib/runtime-config";
+import { sharedKind } from "./kinds";
 
 /*
  * Refine's data provider over the Platform API (plain REST over Kubernetes objects). Read only so far: each later
@@ -31,16 +33,32 @@ const isEvents = (v: unknown): v is AgentEvents =>
 const isRevisions = (v: unknown): v is RevisionList =>
   typeof v === "object" && v !== null && Array.isArray((v as RevisionList).revisions);
 
+const isShared = (v: unknown): v is SharedObject =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as SharedObject).name === "string" &&
+  Array.isArray((v as SharedObject).usedBy) &&
+  typeof (v as SharedObject).representation === "object";
+
+/** A list of a shared kind is one member, named by the kind. */
+const isSharedList =
+  (member: string) =>
+  (v: unknown): v is Record<string, SharedObject[]> => {
+    const rows = (v as Record<string, unknown> | null)?.[member];
+    return Array.isArray(rows) && rows.every(isShared);
+  };
+
 /** A Kubernetes object's name. Anything else (`..`, a slash) never reaches a path of the API. */
-export const isAgentName = (name: string): boolean =>
+export const isObjectName = (name: string): boolean =>
   /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(name);
 
-function agentPath(name: unknown): `/v1/agents/${string}` {
-  if (typeof name !== "string" || !isAgentName(name)) {
-    throw new PlatformError("failed", 404, "that is no agent's name", { slug: "not-found" });
+function objectPath(collection: string, name: unknown): `/v1/${string}` {
+  if (typeof name !== "string" || !isObjectName(name)) {
+    throw new PlatformError("failed", 404, "that is no object's name", { slug: "not-found" });
   }
-  return `/v1/agents/${name}`;
+  return `/v1/${collection}/${name}`;
 }
+const agentPath = (name: unknown) => objectPath("agents", name);
 
 const unsupported = async (): Promise<never> => {
   throw new PlatformError("failed", 0, "the admin area cannot do this yet");
@@ -72,6 +90,11 @@ export const platformDataProvider: DataProvider = {
       const { data } = await platformGet(`${agentPath(meta?.agent)}/revisions`, isRevisions);
       return list(data.revisions.map((revision) => ({ ...revision, id: revision.name })));
     }
+    const kind = sharedKind(resource);
+    if (kind) {
+      const { data } = await platformGet(`/v1/${kind.slug}`, isSharedList(kind.member));
+      return list((data[kind.member] ?? []).map((row) => ({ ...row, id: row.name })));
+    }
     return unsupported();
   },
   getOne: async <TData extends BaseRecord = BaseRecord>({
@@ -89,6 +112,10 @@ export const platformDataProvider: DataProvider = {
     if (resource === "agent-yaml") {
       const { data } = await platformGetYaml(`${agentPath(id)}/yaml`);
       return { data: { id, yaml: data } as unknown as TData };
+    }
+    if (sharedKind(resource)) {
+      const { data, etag } = await platformGet(objectPath(resource, id), isShared);
+      return { data: { ...data, id, etag } as unknown as TData };
     }
     return unsupported();
   },

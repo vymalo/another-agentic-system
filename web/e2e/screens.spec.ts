@@ -656,6 +656,19 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "admin-agent", { full: true });
     });
 
+    // one list and one object stand for the shared kinds, which are drawn by the same two components
+    test("admin shared kinds", async ({ page }) => {
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/models");
+      await expect(page.getByRole("heading", { name: "Gateway" })).toBeVisible();
+      await shot(page, "admin-models", { full: true });
+      await page.goto("/admin/tool-servers?name=search");
+      await expect(page.getByText("Tools the server lists")).toBeVisible();
+      await shot(page, "admin-tool-server", { full: true });
+    });
+
     // the usage page (ADR 0065): a month with a model and a sandbox shape the deployment does not price, so the total reads "at least"
     test("usage page", async ({ page, context }) => {
       const session = `screens-usage-${uuidv7()}`;
