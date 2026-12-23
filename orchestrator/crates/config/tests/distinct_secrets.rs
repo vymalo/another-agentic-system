@@ -223,8 +223,10 @@ fn the_token_of_openbao_is_another_key_too() {
 /// address, so this variant has no `signup`.
 #[test]
 fn the_meter_and_the_provisioner_have_keys_of_their_own_too() {
+    // without the sign-up gate: it needs people named by e-mail, and own keys need `sub`
+    let base = FILE.replace(SIGNUP, "");
     let file = format!(
-        "{FILE}\
+        "{base}\
 auth:
   mode: jwt
   jwt:
@@ -258,4 +260,27 @@ provisioner:
         refused(&file, own, OTHERS[22]);
         refused(&file, own, OTHERS[23]);
     }
+}
+
+/// Own model keys add no secret of their own (the vault is reached with the pod's service-account token and the
+/// gateway with the orchestrator's leaf), so a file with `ownKeys` on loads when the keys are distinct, and the rule
+/// still refuses a reused key with it on.
+#[test]
+fn with_own_keys_on_distinct_keys_load_and_a_reused_one_is_still_refused() {
+    // without the sign-up gate: it needs people named by e-mail, and own keys need `sub`
+    let base = FILE.replace(SIGNUP, "");
+    let file = format!(
+        "{base}\
+auth: {{ mode: jwt, jwt: {{ issuer: 'https://idp.example.test/r', audiences: [web], userClaim: sub }} }}
+leaf: {{ source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }}
+ownKeys:
+  providers: [openai]
+  vault: {{ address: 'https://bao.example.test:8200', authRole: orchestrator }}
+  gateway: {{ url: 'https://gateway.example.test:8443', audience: 'https://gateway.example.test' }}
+"
+    );
+    if let Err(errors) = load(&file, &env(None)) {
+        panic!("{errors:?}");
+    }
+    refused(&file, OWN[0], OTHERS[5]);
 }
