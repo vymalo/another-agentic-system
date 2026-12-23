@@ -171,6 +171,25 @@ impl CloudAgentStore for SqliteStore {
         .map_err(port_err)
     }
 
+    async fn people(&self) -> Result<Vec<UserId>, CloudAgentStoreError> {
+        self.call(move |conn| {
+            // `UNION` keeps each once. A thread's owner is a person who may have had an agent.
+            let mut statement = conn
+                .prepare(
+                    "SELECT owner FROM cloud_agents UNION SELECT owner FROM threads ORDER BY owner",
+                )
+                .map_err(store_err)?;
+            let people = statement
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(store_err)?;
+            people
+                .map(|p| Ok(UserId::new(&p.map_err(store_err)?)))
+                .collect()
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn delete(
         &self,
         owner: &UserId,

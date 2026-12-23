@@ -14,7 +14,7 @@ No label holds a person, a thread, a key, a token or a secret. A label is one of
 
 - [Load](metrics/load.md): outbox, slots, pools, streams.
 - [Time and drops](metrics/time.md): durations, folding, dropped input.
-- [Threads and history](metrics/threads.md): threads, history, deletion, retention, sharing.
+- [Threads and history](metrics/threads.md): threads, history, deletion, retention, sharing, cloud agents.
 - [Usage, keys and schedules](metrics/usage-keys-schedules.md): usage reports, API keys, schedules, answer reports.
 
 The orchestrator exports no metric of the edge or the database server. Scrape those from their own endpoints.
