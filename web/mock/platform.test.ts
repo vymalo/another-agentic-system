@@ -138,6 +138,45 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     },
   );
 
+  it("answers /v1/info as the document says, to who may read agents", async () => {
+    for (const accept of ["application/cbor", "application/json"]) {
+      const answer = await get("/v1/info", "ok", accept);
+      expect(answer.status).toBe(200);
+      check("/v1/info", 200, accept, answer.body);
+    }
+    await set("info-poor", { permissions: [] });
+    const refused = await get("/v1/info", "info-poor");
+    expect(refused.status).toBe(403);
+    check("/v1/info", 403, "application/cbor", refused.body);
+  });
+
+  it("keeps the audience that was saved, and refuses one the API would", async () => {
+    const all = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
+    await set("access", { permissions: all });
+    const read = await get("/v1/agents/builder", "access");
+    const put = async (audience: string[], etag: string) => {
+      const res = await fetch(`${origin}/v1/agents/builder`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=access",
+          "If-Match": etag,
+        },
+        body: new Uint8Array(encode({ ...read.body.representation.form.form, audience })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      return res;
+    };
+    expect((await put(["*", "a"], '"agents/builder.1"')).status).toBe(422);
+    expect((await put(["support"], '"agents/builder.1"')).status).toBe(200);
+    expect((await put(["support"], '"agents/builder.1"')).status).toBe(412);
+    await set("access", { change: { at: "agents/builder", form: { audience: ["ops"] } } });
+    const { body } = await get("/v1/agents/builder", "access");
+    expect(body.audience).toEqual(["ops"]);
+  });
+
   it("writes a model, and refuses a write, as the document says", async () => {
     const all = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
     await set("writer", { permissions: all });

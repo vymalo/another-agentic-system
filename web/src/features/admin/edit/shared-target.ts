@@ -1,4 +1,5 @@
 import type { SharedObject } from "@/lib/platform/types";
+import { audienceWidening } from "../lib/audience";
 import { platformDataProvider } from "../lib/data-provider";
 import type { SharedKind } from "../lib/kinds";
 import type { EditTarget } from "./edit-page";
@@ -28,5 +29,10 @@ export function sharedTarget(kind: SharedKind, name?: string): EditTarget {
     back: name === undefined ? list : view(name),
     view,
     intro: kind.edit?.intro,
+    // a new object is named by no agent yet
+    more:
+      name !== undefined && kind.edit?.fields.some((f) => f.key === "audience")
+        ? audienceWidening
+        : undefined,
   };
 }

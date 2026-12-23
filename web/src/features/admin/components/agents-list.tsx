@@ -5,14 +5,15 @@ import Link from "next/link";
 import { LoadingStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
-import { audienceOf, KINDS, reasonOf } from "../lib/agents";
+import { KINDS, reasonOf } from "../lib/agents";
 import type { AgentRow } from "../lib/data-provider";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
+import { useAccess } from "./use-access";
 
 export const NO_AGENTS_LINE = "There are no agents yet.";
 
-function Row({ agent }: { agent: AgentRow }) {
+function Row({ agent, audience }: { agent: AgentRow; audience: string }) {
   const reason = reasonOf(agent);
   const title = agent.title || agent.name;
   return (
@@ -40,7 +41,7 @@ function Row({ agent }: { agent: AgentRow }) {
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {[
           ["Kind", agent.kind ? KINDS[agent.kind] : "Unknown"],
-          ["Audience", audienceOf(agent.audience)],
+          ["Audience", audience],
           ["Managed by", agent.managedBy === "gitops" ? "GitOps (read only)" : "Dashboard"],
           ...(agent.tags.length > 0 ? [["Tags", agent.tags.join(", ")]] : []),
         ].map(([term, value]) => (
@@ -60,7 +61,8 @@ function Rows() {
     pagination: { mode: "off" },
     errorNotification: false,
   });
-  if (query.isPending) return <LoadingStatus>Loading agents</LoadingStatus>;
+  const access = useAccess(result.data);
+  if (query.isPending || access.pending) return <LoadingStatus>Loading agents</LoadingStatus>;
   if (query.isError) {
     return <PlatformProblem error={query.error} retry={() => void query.refetch()} />;
   }
@@ -70,7 +72,7 @@ function Rows() {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-xl border bg-card text-card-foreground">
       {result.data.map((agent) => (
-        <Row key={agent.name} agent={agent} />
+        <Row key={agent.name} agent={agent} audience={access.of(agent).words} />
       ))}
     </ul>
   );

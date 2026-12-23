@@ -73,13 +73,17 @@ const agent = () => ({
 async function answer(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === "/v1/me") return cbor({ permissions });
-  if (pathname === "/v1/info") return cbor({ runPodSizeClasses: [], defaults: {} });
+  if (pathname === "/v1/info") {
+    const rest = { version: "1", namespace: "agents", offerLabel: "x", reasoningEfforts: [] };
+    return cbor({ ...rest, runPodSizeClasses: [], defaults: {}, limits: { maxBodyBytes: 1 } });
+  }
   if (pathname === "/v1/models") {
     return cbor({ models: [{ name: "gateway", usedBy: [], representation: {} }] });
   }
   if (pathname === "/v1/secret-keys") {
     return cbor({ offerLabel: "x", keys: [{ externalSecret: "t", ...KEY }] });
   }
+  if (pathname === "/v1/policies") return cbor({ policies: [] });
   if (pathname === "/v1/agents") return cbor({ agents: [agent()] });
   if (request.method === "PUT") {
     const body = decode(new Uint8Array(await request.arrayBuffer())) as Form;
@@ -350,5 +354,20 @@ describe("an A2A image", () => {
       title: "Writer",
       agent: { kind: "a2a", image: "registry.example/agent:2" },
     });
+  });
+});
+
+describe("who may use it", () => {
+  it.each([
+    ["folder", FOLDER],
+    ["A2A", A2A],
+  ])("says beside a %s agent's form that more people get in", async (_, made) => {
+    form = made();
+    await open();
+    expect(screen.queryByText(/This lets more people in/)).toBeNull();
+    type("Who may use it", "support\n");
+    expect(screen.getByText(/This lets more people in/).textContent).toContain("role support.");
+    type("Who may use it", "");
+    expect(screen.queryByText(/This lets more people in/)).toBeNull();
   });
 });

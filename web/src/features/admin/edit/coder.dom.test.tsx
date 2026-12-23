@@ -78,7 +78,15 @@ async function answer(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   asked.push(pathname);
   if (pathname === "/v1/me") return cbor({ permissions });
-  if (pathname === "/v1/info") return cbor({ runPodSizeClasses: classes, defaults });
+  if (pathname === "/v1/info") {
+    const rest = { version: "1", namespace: "agents", offerLabel: "x", reasoningEfforts: [] };
+    return cbor({
+      ...rest,
+      runPodSizeClasses: classes,
+      defaults,
+      limits: { maxBodyBytes: 1 },
+    });
+  }
   if (pathname === "/v1/models")
     return cbor({ models: [{ name: "gateway", usedBy: [], representation: {} }] });
   if (pathname === "/v1/secret-keys") {
@@ -377,6 +385,17 @@ describe("what gives an agent more reach", () => {
     }
     expect(screen.queryByRole("checkbox", { name: /plain http/ })).toBeNull();
     expect(screen.getByText(/not shown here:/).textContent).toContain("environment");
+  });
+});
+
+describe("who may use a coder", () => {
+  it("says beside the form that more people get in, also with a line still being typed", async () => {
+    await edit();
+    expect(screen.queryByText(/This lets more people in/)).toBeNull();
+    type("Who may use it", "agent.use:builder\nsupport\n");
+    expect(screen.getByText(/This lets more people in/).textContent).toContain("role support.");
+    type("Who may use it", "");
+    expect(screen.queryByText(/This lets more people in/)).toBeNull();
   });
 });
 

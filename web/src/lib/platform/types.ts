@@ -106,8 +106,18 @@ export type OfferedSecret = { externalSecret: string; secret: string; key: strin
 
 export type SecretKeys = { offerLabel: string; keys: OfferedSecret[] };
 
-/** What `GET /v1/info` says that the screens use. */
-export type PlatformInfo = {
+/** `GET /v1/info`: what this deployment offers. A Secret is in it by name only. */
+export type Info = {
+  version: string;
+  namespace: string;
+  offerLabel: string;
+  /** The deployment's defaults for a new agent, as its configuration says them: the other members are read one by one. */
+  defaults: {
+    maxAccessTier?: string;
+    allowedImageRegistries?: string[] | null;
+    [member: string]: unknown;
+  };
   runPodSizeClasses: string[];
-  defaults?: { maxAccessTier?: string; allowedImageRegistries?: string[] | null };
+  reasoningEfforts: string[];
+  limits: { maxBodyBytes: number };
 };

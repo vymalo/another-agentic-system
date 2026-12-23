@@ -12,12 +12,13 @@ import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/clien
 import type { AgentDetail as Agent, AgentEvent, RevisionSummary } from "@/lib/platform/types";
 import type { Version } from "../edit/edit-page";
 import { flatten, isFormKind } from "../lib/agent-form";
-import { audienceOf, KINDS, moment, reasonOf } from "../lib/agents";
+import { KINDS, moment, reasonOf } from "../lib/agents";
 import { AgentActions } from "./agent-actions";
 import { AgentEdit, editableForm, newAgent } from "./agent-edit";
 import { Conditions, card } from "./conditions";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
+import { useAccess } from "./use-access";
 
 export const NO_EVENTS_LINE = "The cluster holds no events about this agent.";
 export const NO_REVISIONS_LINE = "No revisions. Only an agent with release channels has them.";
@@ -43,18 +44,20 @@ function Reading({ query, children }: Read<ReactNode>) {
 const quiet = "text-sm text-muted-foreground";
 
 function Status({ agent }: { agent: Agent }) {
+  const access = useAccess([agent]);
   const endpoints = Object.entries(agent.status?.endpoints ?? {}).filter(
     (entry): entry is [string, string] => typeof entry[1] === "string",
   );
   const rows: [string, string][] = [
     ["Name", agent.name],
     ["Kind", agent.kind ? KINDS[agent.kind] : "Unknown"],
-    ["Audience", audienceOf(agent.audience)],
+    ["Audience", access.of(agent).words],
     ["Managed by", agent.managedBy === "gitops" ? "GitOps" : "Dashboard"],
     ...(agent.tags.length > 0 ? [["Tags", agent.tags.join(", ")] as [string, string]] : []),
     ...(agent.configDigest ? [["Configuration", agent.configDigest] as [string, string]] : []),
     ...endpoints,
   ];
+  if (access.pending) return <LoadingStatus>Loading</LoadingStatus>;
   return (
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

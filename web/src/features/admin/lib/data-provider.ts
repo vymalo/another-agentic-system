@@ -11,7 +11,7 @@ import type {
   AgentEvents,
   AgentList,
   AgentSummary,
-  PlatformInfo,
+  Info,
   RevisionList,
   SecretKeys,
   SharedObject,
@@ -48,9 +48,6 @@ const isShared = (v: unknown): v is SharedObject =>
   Array.isArray((v as SharedObject).usedBy) &&
   typeof (v as SharedObject).representation === "object";
 
-const isInfo = (v: unknown): v is PlatformInfo =>
-  typeof v === "object" && v !== null && Array.isArray((v as PlatformInfo).runPodSizeClasses);
-
 /** A list of a shared kind is one member, named by the kind. */
 const isSharedList =
   (member: string) =>
@@ -58,6 +55,15 @@ const isSharedList =
     const rows = (v as Record<string, unknown> | null)?.[member];
     return Array.isArray(rows) && rows.every(isShared);
   };
+
+const isInfo = (v: unknown): v is Info =>
+  typeof v === "object" &&
+  v !== null &&
+  typeof (v as Info).version === "string" &&
+  Array.isArray((v as Info).runPodSizeClasses) &&
+  Array.isArray((v as Info).reasoningEfforts) &&
+  typeof (v as Info).defaults === "object" &&
+  (v as Info).defaults !== null;
 
 const isSecretKeys = (v: unknown): v is SecretKeys =>
   typeof v === "object" && v !== null && Array.isArray((v as SecretKeys).keys);
@@ -127,13 +133,13 @@ export const platformDataProvider: DataProvider = {
       // the ETag is what a later save or delete names
       return { data: { ...data, id, etag } as unknown as TData };
     }
+    if (resource === "info") {
+      const { data } = await platformGet("/v1/info", isInfo);
+      return { data: { ...data, id } as unknown as TData };
+    }
     if (resource === "agent-yaml") {
       const { data } = await platformGetYaml(`${agentPath(id)}/yaml`);
       return { data: { id, yaml: data } as unknown as TData };
-    }
-    if (resource === "platform-info") {
-      const { data } = await platformGet("/v1/info", isInfo);
-      return { data: { ...data, id } as unknown as TData };
     }
     if (sharedKind(resource)) {
       const { data, etag } = await platformGet(objectPath(resource, id), isShared);

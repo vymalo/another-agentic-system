@@ -4,7 +4,7 @@ import { useCan, useList, useOne } from "@refinedev/core";
 import type { ReactNode } from "react";
 import { LoadingStatus } from "@/components/inline-status";
 import type { PlatformError } from "@/lib/platform/client";
-import type { AgentDetail, PlatformInfo, SharedObject } from "@/lib/platform/types";
+import type { AgentDetail, Info, SharedObject } from "@/lib/platform/types";
 import { EditPage, type EditTarget, type Version } from "../edit/edit-page";
 import {
   type AgentFormKind,
@@ -16,6 +16,7 @@ import {
   unflatten,
 } from "../lib/agent-form";
 import { formOf } from "../lib/agents";
+import { audienceWidening } from "../lib/audience";
 import { platformDataProvider } from "../lib/data-provider";
 import type { Form } from "../lib/kinds";
 import { AddFile, AddVariable, FileActions, VariableActions } from "./agent-extras";
@@ -86,9 +87,9 @@ export function AgentEdit({ name, version }: { name?: string; version: Version }
     pagination: { mode: "off" },
     errorNotification: false,
   });
-  const info = useOne<PlatformInfo & { id: string }, PlatformError>({
-    resource: "platform-info",
-    id: "info",
+  const info = useOne<Info & { id: string }, PlatformError>({
+    resource: "info",
+    id: "deployment",
     errorNotification: false,
   });
   if (models.query.isPending || info.query.isPending || picks.isPending) {
@@ -124,6 +125,7 @@ export function AgentEdit({ name, version }: { name?: string; version: Version }
     fields: (draft) => agentFields(draft, offered),
     undrawn: (fields, form) => agentUndrawn(form, fields),
     send: unflatten,
+    more: audienceWidening,
     reread: async () => {
       const { data } = await platformDataProvider.getOne<Read>({
         resource: "agents",

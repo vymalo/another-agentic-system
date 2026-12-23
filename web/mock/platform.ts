@@ -11,6 +11,7 @@ import type {
   AgentEvent,
   AgentSummary,
   Condition,
+  Info,
   Me,
   OfferedSecret,
   RevisionSummary,
@@ -87,30 +88,6 @@ export const PLATFORM_AGENTS: AgentSummary[] = [
     conditions: [condition("ConfigResolved", false, "the model endpoint it names does not exist")],
   }),
 ];
-
-/** `GET /v1/info` of a deployment that lets a coder have run pods and any access tier. */
-const INFO = {
-  version: "0.0.0",
-  namespace: "agents",
-  offerLabel: OFFER_LABEL,
-  reasoningEfforts: [],
-  runPodSizeClasses: ["standard"],
-  limits: { maxBodyBytes: 1048576 },
-  defaults: {
-    namespace: "agents",
-    offerLabel: OFFER_LABEL,
-    store: {},
-    a2aBearer: { name: "agent-a2a", key: "AGENT_TOKEN" },
-    allowFrom: [],
-    security: {},
-    coder: {},
-    folder: {},
-    a2a: {},
-    allowedImageRegistries: null,
-    runPodSizeClasses: ["standard"],
-    maxAccessTier: "bypass",
-  },
-};
 
 /** The form of a coder, with a member the page does not draw. */
 const CODER = {
@@ -230,6 +207,37 @@ spec:
     name: ${name}
 `;
 
+/** `GET /v1/info` of a deployment that lets a coder have run pods and any access tier. A Secret by name only. */
+export const PLATFORM_INFO: Info = {
+  version: "0.1.0",
+  namespace: "another-agentic-system",
+  offerLabel: OFFER_LABEL,
+  defaults: {
+    a2a: { resources: null },
+    a2aBearer: { key: "AGENT_TOKEN", name: "agent-a2a" },
+    allowFrom: [],
+    allowedImageRegistries: null,
+    coder: {
+      allowedRepoHosts: ["github.com"],
+      gitAuthor: null,
+      githubApiUrl: null,
+      githubMcp: null,
+      resources: null,
+      workVolume: null,
+    },
+    folder: { resources: null },
+    maxAccessTier: "bypass",
+    namespace: "another-agentic-system",
+    offerLabel: OFFER_LABEL,
+    runPodSizeClasses: ["standard"],
+    security: { fsGroup: 10001, runAsGroup: 10001, runAsUser: 10001 },
+    store: { cnpg: { instances: 1, storage: { size: "5Gi" } } },
+  },
+  runPodSizeClasses: ["standard"],
+  reasoningEfforts: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+  limits: { maxBodyBytes: 2097152 },
+};
+
 export const newPlatformState = (): PlatformState => ({
   me: { permissions: ["platform:agents.read"] },
   agents: structuredClone(PLATFORM_AGENTS),
@@ -262,6 +270,14 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   // somebody else saved
   if (change) {
     const [collection = "", name = ""] = change.at.split("/");
+    const agent = collection === "agents" ? state.agents.find((a) => a.name === name) : undefined;
+    if (agent) {
+      const view = detailOf(agent, state.forms[name]).representation;
+      const form = "form" in view ? (view.form.form as Record<string, unknown>) : {};
+      state.forms[name] = { ...form, ...change.form };
+      agent.audience = (state.forms[name].audience as string[] | undefined) ?? null;
+      bump(state, change.at);
+    }
     const found = state.shared[collection]?.find((o) => o.name === name);
     if (found && "form" in found.representation) {
       Object.assign(found.representation.form, change.form);
@@ -585,7 +601,7 @@ export function handlePlatform(
   }
   const needed = "platform:agents.read";
   if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
-  if (info) return void send(req, res, 200, INFO);
+  if (info) return void send(req, res, 200, PLATFORM_INFO);
   if (kind) {
     // not paginated: the whole namespace, in one answer
     const objects = state.shared[kind] ?? [];

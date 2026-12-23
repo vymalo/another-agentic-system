@@ -59,6 +59,8 @@ export type EditTarget = {
   back: string;
   view: (name: string) => string;
   intro?: ReactNode;
+  /** What to say before this draft is saved, when it lets more people in. */
+  more?: (base: Form, draft: Form) => string | null;
   /** Why this draft cannot be saved by this person, said above the button. */
   blocked?: (draft: Form) => string | undefined;
   /** What is drawn under one field, and after all of them: they may change which members the draft has. */
@@ -89,6 +91,8 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
   const own = target.fields(draft);
   const fields = creating ? [NAME_FIELD, ...own] : own;
   const keys = fields.map((f) => f.key);
+  // what is sent is compared: a line still being typed is no role
+  const more = target.more?.(base.form, toSend(fields, base.form, draft)) ?? null;
   // members this page draws no control for: sent back as read, and named so the person knows of them
   const undrawn = target.undrawn(fields, base.form);
   const undecided =
@@ -222,6 +226,9 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
         />
       ))}
       {target.after?.(draft, setDraft)}
+      <p aria-live="polite" className="text-sm font-medium break-words">
+        {more}
+      </p>
       {undrawn.length > 0 ? (
         <p className="text-sm break-words text-muted-foreground">
           {UNDRAWN_LINE} {undrawn.join(", ")}.

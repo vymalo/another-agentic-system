@@ -32,6 +32,8 @@ Each agent shows its name, state, kind, audience, who manages it and its tags. A
 
 Models, tool servers, environments, security profiles, tool universes, policies and routes each have a list and a page. A secret shows as the names of its Secret and key.
 
+**Access** lists who may use each agent. With `platform:agents.write`, one agent's audience is changed there, and a change that lets more people in says so first. **Deployment** shows what `GET /v1/info` offers.
+
 ## Suspend, resume or delete an agent
 
 With `platform:agents.write`, an agent the dashboard manages has **Suspend** or **Resume**, and **Delete**. An agent that names a Secret needs `platform:secrets.pick` to suspend or resume. An agent without a form can only be deleted.
