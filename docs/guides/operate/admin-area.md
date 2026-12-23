@@ -67,4 +67,6 @@ An agent can name one shared **Environment**, **Security profile** and **Policy*
 
 When only the operator's status moved, the page reads the agent again and sends your save, suspend or delete once more. It sends at most three times. If anything else differs, or the status keeps moving, nothing more is written and you decide.
 
-**Unverified:** no deployment has run this yet; the tests use the web's mock server.
+**Verified 2026-12-23** in a throwaway cluster, with the Platform API built from its v0.21.0 source. These pages create, edit and delete agents and models, and create and delete the other shared kinds. They also suspend a blocked agent.
+
+**Unverified:** no deployment has run this yet, and sign-in with DPoP was not part of that run.

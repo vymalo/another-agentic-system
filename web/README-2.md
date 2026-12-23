@@ -14,4 +14,5 @@ the log replayed.
 - [Scripts](readme/scripts.md)
 - [The API: CrateStack RPC](readme/the-api-cratestack-rpc.md)
 - [System tests](readme/system-tests.md)
+- [Platform tests](readme/platform-tests.md)
 - [The full description](readme/the-full-description.md)

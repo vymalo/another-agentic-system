@@ -1,0 +1,11 @@
+# The Platform API that web/e2e-platform runs against. `cargo xtask cluster platform-up` reads the `key=value` lines
+# and refuses a chart whose digest is not the one below. The charts name the operator's and the API's images.
+#
+# VERIFIED 2026-12-23: the digests are the Docker-Content-Digest that ghcr.io's registry API answers for the tag 0.21.0 of
+#   oci://ghcr.io/vymalo/another-agentic-platform/charts/aap-operator-crds
+#   oci://ghcr.io/vymalo/another-agentic-platform/charts/aap-operator
+# The node image is the one of dev/kagent/UPSTREAM: move them together.
+platform_version=0.21.0
+platform_crds_digest=sha256:83ea8c75d28800af2b8afced9adec36e5dccab5df0128660aa436e1dd118f1ca
+platform_digest=sha256:2b0deacaba1b700d9b4e942aa6a070edecdc98ec0a65c9e608a308a8c5e18bc9
+kind_node_image=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

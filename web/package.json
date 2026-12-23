@@ -31,6 +31,7 @@
     "test:e2e:session": "playwright test -c playwright.session.config.ts",
     "test:e2e:browser": "playwright test -c playwright.browser-auth.config.ts",
     "test:e2e:system": "playwright test -c playwright.system.config.ts",
+    "test:e2e:platform": "playwright test -c playwright.platform.config.ts",
     "screens": "playwright test -c playwright.screens.config.ts",
     "catalog:lock": "tsx scripts/catalog-lock.ts",
     "brand:icons": "node scripts/brand-icons.mjs"
