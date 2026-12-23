@@ -5,7 +5,7 @@ mod ci_webhook;
 mod e2e;
 mod export_thread;
 mod load;
-mod stack_isolation;
+pub(crate) mod stack_isolation;
 mod system_orch;
 mod try_thread;
 

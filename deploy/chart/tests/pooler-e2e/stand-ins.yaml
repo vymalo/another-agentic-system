@@ -1,0 +1,109 @@
+# The stand-ins of `cargo xtask cluster pooler-e2e`: a mock OpenID Connect issuer, a mock A2A agent and a pod with curl.
+# The scenario puts its pinned images in the place of the __NAMES__.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oidc
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: oidc}}
+  template:
+    metadata:
+      labels: {app: oidc}
+    spec:
+      containers:
+        - name: oidc
+          image: __NODE_IMAGE__
+          # server.mjs starts only when it is the main module by its own path (import.meta.url against argv[1]), and a ConfigMap volume is made of symlinks, which node
+          # resolves: from there the file is a different path and the process ends with status 0 and says nothing. So both files are copied to a plain directory first.
+          command: ["sh", "-c", "cp /src/server.mjs /src/users.json /work/ && exec node /work/server.mjs"]
+          securityContext: {runAsUser: 1000, runAsNonRoot: true, allowPrivilegeEscalation: false}
+          env:
+            - {name: PORT, value: "8080"}
+            # The issuer the orchestrator is configured with in this run (the scenario changes that one line of the chart's ConfigMap) and the client the chart's audience names.
+            - {name: ISSUER, value: "http://oidc:8080"}
+            - {name: CLIENT_ID, value: another-agentic}
+            - name: CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: oidc-client, key: CLIENT_SECRET}}
+            - {name: ROLES_CLAIM, value: agentic_roles}
+            - {name: WEB_CLIENT_ID, value: ""}
+            - {name: MOCK_OIDC_USERS, value: /work/users.json}
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 3}
+          volumeMounts:
+            - {name: src, mountPath: /src, readOnly: true}
+            - {name: work, mountPath: /work}
+      volumes:
+        - name: src
+          configMap: {name: oidc-app}
+        - name: work
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oidc
+spec:
+  selector: {app: oidc}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-agent
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mock-agent}}
+  template:
+    metadata:
+      labels: {app: mock-agent}
+    spec:
+      # The stubs are copied out of the ConfigMaps (a volume of symlinks, with the hidden directories Kubernetes keeps in it, which WireMock would read as a second set) into plain directories (the glob skips the hidden ones).
+      initContainers:
+        - name: stubs
+          image: __WIREMOCK_IMAGE__
+          command: ["sh", "-c", "cp -L /src/mappings/* /dst/mappings/ && cp -L /src/files/* /dst/files/"]
+          volumeMounts:
+            - {name: src-mappings, mountPath: /src/mappings, readOnly: true}
+            - {name: src-files, mountPath: /src/files, readOnly: true}
+            - {name: mappings, mountPath: /dst/mappings}
+            - {name: files, mountPath: /dst/files}
+      containers:
+        - name: wiremock
+          image: __WIREMOCK_IMAGE__
+          # The arguments compose.yaml's x-wiremock gives every mock: the stubs fill their answers in from the request (the card's interface URL follows the Host header).
+          args: ["--global-response-templating", "--disable-banner"]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /__admin/health, port: 8080}, periodSeconds: 3}
+          volumeMounts:
+            - {name: mappings, mountPath: /home/wiremock/mappings}
+            - {name: files, mountPath: /home/wiremock/__files}
+      volumes:
+        - name: src-mappings
+          configMap: {name: mock-agent-mappings}
+        - name: src-files
+          configMap: {name: mock-agent-files}
+        - name: mappings
+          emptyDir: {}
+        - name: files
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-agent
+spec:
+  selector: {app: mock-agent}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: curl-client
+  labels: {app: curl-client}
+spec:
+  terminationGracePeriodSeconds: 0
+  containers:
+    - name: curl
+      image: __CURL_IMAGE__
+      command: ["sleep", "3600"]

@@ -1,4 +1,4 @@
-//! `cluster kagent-up` and `cluster kagent-down`: what `dev/kagent-e2e.sh` needs on the Kubernetes
+//! `cluster kagent-up` and `cluster kagent-down`: what `cargo xtask dev e2e kagent` needs on the Kubernetes
 //! side (dev/README.md, "kagent"): a kind cluster, kagent and one agent, `kagent/hello`, on a
 //! scripted OpenAI-compatible model. Safe to run again: every step is an upgrade or an apply.
 //!

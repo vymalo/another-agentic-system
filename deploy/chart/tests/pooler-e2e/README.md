@@ -3,9 +3,9 @@
 Does what the chart renders for `database.instances: 3` and `database.pooler.enabled` run, with the orchestrator migrating and listening direct and sending requests through the pooler? This directory answers on a throwaway [kind](https://kind.sigs.k8s.io/) cluster. Values and URLs: [Scale the database](../../../../docs/guides/operate/scale-the-database.md); the orchestrator's side: [`config`](../../../../docs/api/config/database/database-pooler.md).
 
 ```sh
-sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh render   # helm only: the objects it would apply, checked
+cargo xtask cluster pooler-e2e render   # helm only: the objects it would apply, checked
 (cd orchestrator && cargo build --release --locked -p orch-pooler-e2e)   # the client of step 5
-sh deploy/chart/tests/pooler-e2e/pooler-e2e.sh          # from the repository root, kubectl at a kind cluster
+cargo xtask cluster pooler-e2e          # from the repository root, kubectl at a kind cluster
 ```
 
 CI is [`pooler-e2e.yml`](../../../../.github/workflows/pooler-e2e.yml): on changes to the database or orchestrator templates, the mocks, this directory or `orchestrator/crates/pooler-e2e`; weekly; on demand.

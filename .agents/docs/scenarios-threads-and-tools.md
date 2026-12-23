@@ -44,7 +44,7 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
   - The thread has one file artifact, in the frames and the log, and it is a reference. Frames, log and export hold no bucket URL, signature or `uploadId`.
   - The owner reads the same bytes inline and as a download. Another user gets 404.
   - It is not in `e2e-all.sh` because it needs the override. Unrun until CI has run it.
-- `kagent-e2e.sh` — needs a kind cluster and the override above, `KAGENT_VERSION=0.10` or `1.x`: the orchestrator against a kagent agent over plain A2A 1.0, the agent is listed, a first message that names no contextId is answered and the thread's binding adopts kagent's context (ADR 0055: kagent refuses one it did not assign), a second continues it, the run starts and finishes; a call with no bearer and a made-up contextId are recorded as findings; 1.x adds a paused task shown as `blocked`; CI is `kagent-e2e.yml`, the light 0.10 job on every pull request that touches the A2A client, the dispatcher or the stores, the 1.x job weekly
+- `cargo xtask dev e2e kagent` — needs a kind cluster and the override above, `KAGENT_VERSION=0.10` or `1.x`. The orchestrator talks to a kagent agent over plain A2A 1.0. The agent is listed. A first message that names no contextId is answered, and the thread's binding adopts kagent's context (ADR 0055: kagent refuses one it did not assign). A second message continues it, and the run starts and finishes. A call with no bearer and a made-up contextId are recorded as findings. 1.x adds a paused task shown as `blocked`. CI is `kagent-e2e.yml`: the light 0.10 job runs on every pull request that touches the A2A client, the dispatcher or the stores. The 1.x job runs weekly.
 
 ## Runners and helpers
 

@@ -14,4 +14,4 @@ A build is tested for (`FakeAgent` word `tiered` plays the agent):
 - A `maxTier` on a role that cannot invoke is refused.
 - No tier on an `ask_agent` child or a verifier task.
 - The agent echoes the tier, refuses an unhonoured one, never inherits across tasks, declines an act above its tier.
-- `dev/kagent-e2e.sh` passes unchanged.
+- `cargo xtask dev e2e kagent` passes unchanged.

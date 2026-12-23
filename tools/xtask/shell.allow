@@ -23,13 +23,9 @@ web/scripts/screens-compare.sh
 web/scripts/screens-select.sh
 # Follow-up groups: not yet ported (see the pull request that introduced this file).
 apps/tauri/scripts/verify-macos-release.sh
-deploy/chart/tests/backup-e2e/backup-e2e.sh
-deploy/chart/tests/pooler-e2e/pooler-e2e.sh
-deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh
 dev/auth-header.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/e2e-all.sh
-dev/kagent-e2e.sh
 dev/lib/rpc.sh
 dev/notify-e2e.sh
 dev/provisioner-e2e.sh

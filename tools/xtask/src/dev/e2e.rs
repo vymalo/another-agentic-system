@@ -23,6 +23,7 @@ mod folder;
 mod fork;
 mod gate;
 mod greeting;
+mod kagent;
 mod locale;
 mod locale_real;
 mod mcp;
@@ -151,6 +152,8 @@ pub enum Scenario {
     Coder,
     /// Three agents mentioned in one message
     Mentions,
+    /// A kagent agent over plain A2A (needs a kind cluster of `cluster kagent-up` and dev/compose.kagent.yaml)
+    Kagent,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -611,6 +614,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Mcp => mcp::run(env, &mut Sheet::new()),
         Scenario::Coder => coder::run(env, &mut Sheet::new()),
         Scenario::Mentions => mentions::run(env, &mut Sheet::new()),
+        Scenario::Kagent => kagent::run(env, &mut Sheet::new()),
     }
 }
 

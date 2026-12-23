@@ -1,13 +1,18 @@
-//! `cargo xtask cluster <job>`: the jobs that drive a kind cluster (kagent, the Agent Router spike
-//! and the injector bridge). Add a variant to `Cmd` and a line to `run`; a job with real code gets
-//! its own file under `cluster/`. Cluster runs are proven by CI only: the tests here cover the
+//! `cargo xtask cluster <job>`: the jobs that drive a kind cluster (kagent, the Agent Router spike,
+//! the injector bridge and the end-to-end scenarios of the chart). Add a variant to
+//! `Cmd` and a line to `run`; a job with real code gets its own file under `cluster/`. Cluster runs are proven by CI only: the tests here cover the
 //! parsing, the commands built and the pure helpers, none of them needs a cluster.
 
+mod backup;
 mod bridge;
 mod journal;
 mod kagent;
 mod kagent_check;
+mod pooler;
+mod postgres;
+mod ratelimit;
 mod spike;
+mod throwaway;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -39,6 +44,29 @@ pub enum Cmd {
     Spike,
     /// The injector bridge's proof: the chart's own injector objects in the bridge mode, on the cluster's controllers
     SpikeBridge,
+    /// The chart's database backups, taken and restored on the current kind cluster
+    BackupE2e {
+        /// render: only print the objects it would apply, and check them (needs helm, no cluster)
+        mode: Option<Mode>,
+    },
+    /// The chart's database of three instances behind its pooler, with the orchestrator on it, on the current kind cluster
+    PoolerE2e {
+        /// render: only print the objects it would apply, and check them (needs helm, no cluster)
+        mode: Option<Mode>,
+    },
+    /// The chart's limit per client address, in a real Traefik on the current kind cluster
+    RatelimitE2e {
+        /// render: only print the objects it would apply, and check them (needs helm, no cluster)
+        mode: Option<Mode>,
+    },
+    /// Undoes what one of the three made, once its standard input closes
+    #[command(hide = true)]
+    E2eUndo { scenario: String, work: PathBuf },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Mode {
+    Render,
 }
 
 pub fn run(cmd: Cmd) -> Result<()> {
@@ -50,6 +78,19 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::SpikeDown => spike::down(),
         Cmd::Spike => spike::prove(),
         Cmd::SpikeBridge => bridge::run(),
+        Cmd::BackupE2e { mode: None } => throwaway::run(&backup::SCENARIO),
+        Cmd::BackupE2e { .. } => throwaway::verdict(backup::render_only()),
+        Cmd::PoolerE2e { mode: None } => throwaway::run(&pooler::SCENARIO),
+        Cmd::PoolerE2e { .. } => throwaway::verdict(pooler::render_only()),
+        Cmd::RatelimitE2e { mode: None } => throwaway::run(&ratelimit::SCENARIO),
+        Cmd::RatelimitE2e { .. } => throwaway::verdict(ratelimit::render_only()),
+        Cmd::E2eUndo { scenario, work } => {
+            let all = [&backup::SCENARIO, &pooler::SCENARIO, &ratelimit::SCENARIO];
+            match all.into_iter().find(|s| s.name == scenario) {
+                Some(scenario) => throwaway::undo(scenario, &work),
+                None => crate::util::refuse!("no scenario {scenario}"),
+            }
+        }
     }
 }
 

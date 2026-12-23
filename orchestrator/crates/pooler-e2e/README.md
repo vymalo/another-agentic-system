@@ -1,6 +1,6 @@
 # orch-pooler-e2e
 
-The client of step 5 of the pooler end-to-end, [`pooler-e2e.sh`](../../../deploy/chart/tests/pooler-e2e/README.md). The chat API is CrateStack RPC in CBOR ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md)) and a shell cannot read CBOR. So the script calls this binary, `pooler-e2e-client`, once per call. It is a first-party client. The generated [`orch-sdk`](../sdk/README.md) with compact field keys, sending CBOR and reading the run's stream as a CBOR sequence. It never sends JSON.
+The client of step 5 of the pooler end-to-end, [`cargo xtask cluster pooler-e2e`](../../../deploy/chart/tests/pooler-e2e/README.md). The chat API is CrateStack RPC in CBOR ([ADR 0125](../../../docs/architecture/09-architecture-decisions.md)) so the scenario calls this binary, `pooler-e2e-client`, once per call. It is a first-party client. The generated [`orch-sdk`](../sdk/README.md) with compact field keys, sending CBOR and reading the run's stream as a CBOR sequence. It never sends JSON.
 
 A leaf over `orch-sdk`; only a test depends on it. `orch-e2e`'s `tests/pooler_client.rs` runs every command against an instance over real HTTP, so a wire or schema change shows on a pull request.
 

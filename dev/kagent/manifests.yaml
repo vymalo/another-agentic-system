@@ -7,7 +7,7 @@
 ---
 # The scripted model. A Service with a DNS name, never an IP: Substrate's egress policy admits the model's scheme, DNS name and port, and
 # "IP-address destinations are unsupported" (kagent docs/architecture/credential-injection.md). The NodePort is for the host (kind-config.yaml):
-# the script reads the request journal there.
+# the scenario reads the request journal there.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -88,7 +88,7 @@ spec:
     snapshotPolicy:
       location: gs://ate-snapshots/kagent/
 ---
-# The behaviour: a model and one line of instructions. No tools of its own (the runtime has `ask_user`, which the script uses for the
+# The behaviour: a model and one line of instructions. No tools of its own (the runtime has `ask_user`, which the scenario uses for the
 # human-in-the-loop probe), no skills, no sub-agents.
 apiVersion: api.kagent.dev/v1alpha3
 kind: AgentTemplate

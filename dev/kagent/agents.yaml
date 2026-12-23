@@ -1,4 +1,4 @@
-# AGENTS_FILE of the orchestrator in dev/kagent-e2e.sh (dev/compose.kagent.yaml mounts it over dev/agents.yaml): ONE agent, a kagent 1.x
+# AGENTS_FILE of the orchestrator in cargo xtask dev e2e kagent (dev/compose.kagent.yaml mounts it over dev/agents.yaml): ONE agent, a kagent 1.x
 # agent on the kind cluster of cargo xtask cluster kagent-up, added by its card URL like any A2A agent (format: orchestrator/agents.example.yaml).
 #
 # The card is served by kagent's controller, which is the A2A gateway of every agent: GET /agents/{namespace}/{name}/.well-known/agent-card.json.
