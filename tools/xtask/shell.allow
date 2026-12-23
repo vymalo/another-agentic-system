@@ -39,7 +39,6 @@ dev/chat-browser-e2e.sh
 dev/child-sessions-e2e.sh
 dev/coder-e2e.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
-dev/delete-e2e.sh
 dev/description-e2e.sh
 dev/e2e-all.sh
 dev/kagent-e2e.sh

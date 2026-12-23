@@ -6,6 +6,8 @@
 
 mod ci;
 mod commands;
+mod delete;
+mod envelope;
 mod fork;
 mod gate;
 mod greeting;
@@ -67,6 +69,8 @@ pub enum Scenario {
     Fork,
     /// The person's own list of threads: pin, order, archive, eject
     Rail,
+    /// Deleting a thread, its files and its link (needs docker)
+    Delete,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -464,6 +468,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
         Scenario::Fork => fork::run(env, &mut Sheet::new()),
         Scenario::Rail => rail::run(env, &mut Sheet::new()),
+        Scenario::Delete => delete::run(env, &root(), &mut Sheet::new()),
     }
 }
 

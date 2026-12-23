@@ -166,7 +166,7 @@ settle() {
   done
 }
 
-purges_pending() { # the orchestrator's thread_purges_pending, or `none` (read from inside the stack, as dev/delete-e2e.sh does)
+purges_pending() { # the orchestrator's thread_purges_pending, or `none` (read from inside the stack, as cargo xtask dev e2e delete does)
   docker compose exec -T edge wget -qO- "http://$service:8080/metrics" 2>/dev/null |
     awk '$1 == "thread_purges_pending" { print $2; found = 1 } END { if (!found) print "none" }'
 }

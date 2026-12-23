@@ -325,11 +325,28 @@ impl Rpc {
     /// `export_json THREAD`: the export of a thread. A success is the document; a failure is what
     /// the script would have read on stdout (the first item of the answer) with `error` saying why.
     pub fn export(&self, thread: &str) -> Result<Reply> {
-        let (status, body, _) = self.post(
-            "exportThread",
-            &[Arg::Text("threadId", thread)],
-            self.timeout,
-        )?;
+        let file = self.file("exportThread", &[Arg::Text("threadId", thread)])?;
+        if file.code == "200" {
+            return Ok(Reply {
+                status: "200".into(),
+                body: String::from_utf8_lossy(&file.bytes).into_owned(),
+                error: String::new(),
+            });
+        }
+        Ok(Reply {
+            status: file.status,
+            error: format!(
+                "rpc: exportThread gave no file: {} {}",
+                file.code,
+                head(&file.head, 300)
+            ),
+            body: file.head,
+        })
+    }
+
+    /// `rpc_file`: a file procedure, a stream of `FileFrame` items.
+    pub fn file(&self, procedure: &str, args: &[Arg]) -> Result<File> {
+        let (status, body, _) = self.post(procedure, args, self.timeout)?;
         let (ok, first) = jq(
             &[
                 "-c",
@@ -344,18 +361,16 @@ impl Rpc {
         };
         let kind = jq(&["-r", r#".kind // "error""#], &first)?.1;
         let mut code = status.clone();
+        let mut bytes = Vec::new();
         if status.starts_with('2') && kind == "head" {
-            if let Some(bytes) = bytes_of(&body)? {
-                let size = jq(&["-r", ".size // empty"], &first)?.1;
-                if size.is_empty() || size == bytes.len().to_string() {
-                    return Ok(Reply {
-                        status: "200".into(),
-                        body: String::from_utf8_lossy(&bytes).into_owned(),
-                        error: String::new(),
-                    });
-                }
-            }
             code = "broken".into();
+            if let Some(whole) = bytes_of(&body)? {
+                let size = jq(&["-r", ".size // empty"], &first)?.1;
+                if size.is_empty() || size == whole.len().to_string() {
+                    code = "200".into();
+                }
+                bytes = whole;
+            }
         } else if status.starts_with('2') && kind == "redirect" {
             code = "302".into();
         } else if status.starts_with('2') {
@@ -371,15 +386,26 @@ impl Rpc {
             )?
             .1;
         }
-        Ok(Reply {
+        Ok(File {
             status,
-            error: format!(
-                "rpc: exportThread gave no file: {code} {}",
-                head(&first, 300)
-            ),
-            body: first,
+            code,
+            bytes,
+            head: first,
         })
     }
+}
+
+/// What a file procedure answered.
+pub struct File {
+    /// The HTTP status; `000` when nothing answered.
+    status: String,
+    /// The status the old route would have answered: `200` for a whole file, `302` for a redirect,
+    /// that of the refusal, or `broken`.
+    pub code: String,
+    /// The bytes that came; empty when no file did.
+    pub bytes: Vec<u8>,
+    /// The first item, without its `data`.
+    head: String,
 }
 
 /// The bytes of the `data` items of an answer that is a head and data only.

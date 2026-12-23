@@ -31,13 +31,14 @@
 //! seconds to wait for a thread to stop), `RPC_TIMEOUT` (60).
 
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 
 use super::rpc::{Arg, Reply, Rpc, auth_header, frames_code};
-use super::{Env, Sheet, empty_journal, fetch, finished, head, jq, jq_or, jqr, uuid, wait_stopped};
+use super::{
+    Env, Sheet, empty_journal, envelope, fetch, finished, head, jq, jq_or, jqr, uuid, wait_stopped,
+};
 
 const EVERY: Duration = Duration::from_secs(1);
 
@@ -93,18 +94,7 @@ impl<'a> Config<'a> {
             "",
         )?
         .1;
-        let out = Command::new("python3")
-            .arg("-I")
-            .arg(self.root.join("dev/prompt-envelope.py"))
-            .args(["chat", thread, &message, text])
-            .output()
-            .context("run python3")?;
-        eprint!("{}", String::from_utf8_lossy(&out.stderr));
-        let envelope = String::from_utf8_lossy(&out.stdout)
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_string();
+        let envelope = envelope::of(self.root, "chat", thread, &message, text)?;
         let reply = self.signed.frames(
             "runAgent",
             &[

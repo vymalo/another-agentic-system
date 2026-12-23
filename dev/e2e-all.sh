@@ -210,7 +210,7 @@
 #                     prompt_signature_invalid with nothing written or sent; a token
 #                     whose azp is dev-chat is never refused, and an envelope that does
 #                     not cover its run is dropped, never sent without its binding
-#   delete            deleting a thread erases it (ADR 0043): a thread that works is   delete-e2e.sh
+#   delete            deleting a thread erases it (ADR 0043): a thread that works is   xtask: e2e delete
 #                     refused (409 thread_active), a cancelled one is deleted (204);
 #                     another person's delete is a 404 that changes nothing; the owner's
 #                     erases the thread with its files (the volume), its link (404 at
@@ -651,7 +651,7 @@ for s in "$@"; do
     schedules) run schedules sh "$here/schedules-e2e.sh" ;;
     agent-schedules) run agent-schedules sh "$here/agent-schedules-e2e.sh" ;;
     prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
-    delete) run delete sh "$here/delete-e2e.sh" ;;
+    delete) run delete xtask_e2e delete ;;
     account) run account sh "$here/account-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;
     sub) run sub sh "$here/sub-e2e.sh" ;;

@@ -11,7 +11,7 @@
 # The people are users of dev/mock-oidc/users.json. `eraser@example.com` and `eraser-2@example.com` hold the role `eraser` of
 # dev/orchestrator.yaml (the only role with `account.delete`, and with `tools.user.add` for the server each adds). `someone-else@example.com` and
 # `admin@example.com` do not hold `account.delete`. The section `account.erase` of the same file turns the procedure on and names the
-# operator's words about the identity provider (`identityNote`). The agents are those of delete-e2e.sh: `chat` (the scripted `[mock:slow]` keeps
+# operator's words about the identity provider (`identityNote`). The agents are those of cargo xtask dev e2e delete: `chat` (the scripted `[mock:slow]` keeps
 # a task `working`) and `coder-share` (it makes an SVG, a PNG and a JSON file and shares them, so the orchestrator keeps three files under
 # `threads/<thread>/` of the artifact volume, ADR 0032). The script speaks AG-UI to start a run, as the web does, and the procedures of
 # orchestrator/schema/chat.cstack for the rest: `deleteAccount`, `createUserToolServer`, `listUserToolServers`, `shareThread`,
@@ -47,7 +47,7 @@
 #
 # It reads the artifact volume with a throwaway container of the image of the `postgres` service (the orchestrator's own image is
 # distroless and has no shell), the database with `docker compose exec postgres psql` and the metrics through `docker compose exec edge wget`,
-# as dev/delete-e2e.sh and dev/user-tools-e2e.sh do, so it needs docker and a stack started with docker compose from this repository. It erases
+# as cargo xtask dev e2e delete and dev/user-tools-e2e.sh do, so it needs docker and a stack started with docker compose from this repository. It erases
 # the accounts it makes, `eraser-2`'s at the end. Needs curl and jq (and python3 for a v7 UUID; /proc or uuidgen, which make a v4, are the
 # fallback). Verified by CI only, in .github/workflows/coder-e2e.yml; the stack could not be run where this script was written, so it has been
 # read and shellchecked, not run.
@@ -169,7 +169,7 @@ files_in() { # files_in THREAD: how many kept files (a 64 hex digit name) the vo
 }
 compose() { docker compose -f "$root/compose.yaml" --profile app "$@"; }
 sql() { compose exec -T postgres psql -U postgres -d orch -At -c "$1" 2>/dev/null; }
-metric() { # metric NAME: the value of a sample of the orchestrator's /metrics (read from inside the stack, as delete-e2e.sh does)
+metric() { # metric NAME: the value of a sample of the orchestrator's /metrics (read from inside the stack, as cargo xtask dev e2e delete does)
   docker compose exec -T edge wget -qO- "http://$service:8080/metrics" 2>/dev/null |
     awk -v name="$1" '$1 == name { print $2; found = 1 } END { if (!found) print "none" }'
 }
