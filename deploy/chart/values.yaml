@@ -890,6 +890,10 @@ web:
   # security policy may connect to it. An https origin, lower case, no path or trailing slash (README.md, "The web behind an
   # external edge").
   apiOrigin: ""
+  # The Platform API's address as the browser calls it, for the admin area (ADR 0045): the app's own host, `https://<host>`, or
+  # `web.apiOrigin` behind an external edge. Empty (the default): no admin area. The web serves it as `platformApiUrl` in its
+  # `/config.json`. With this chart's edge, set `edge.platformApiUpstream` with it (readme/platform-api.md).
+  platformApiUrl: ""
   resources:
     requests:
       cpu: 50m
@@ -1164,6 +1168,9 @@ edge:
   # default. Off, the edge, oauth2-proxy and the Ingress are not rendered, and `ingress.enabled` and `auth.browser.enabled`
   # cannot be on (templates/_validate.tpl): a deployment whose own BFF is the only caller of the orchestrator.
   enabled: true
+  # The Platform API's Service and port, such as `platform-api.namespace.svc:8080`: the edge then sends `/v1/*` there, behind the same
+  # sign-in as `/rpc` (readme/platform-api.md). Empty (the default): no such route. Needs `web.platformApiUrl`.
+  platformApiUpstream: ""
   # 2.11.4 (verified 2026-10-03, Docker Hub and mirror.gcr.io: the digest is the image index of the -alpine tag).
   image:
     repository: caddy
