@@ -30,7 +30,7 @@
 #     and the orchestrator's GitHub webhook). When the thread does not end `done`, the last lines of the
 #     orchestrator's and mock-ci's logs are printed (the watch key of the pushed commit and of the report,
 #     for a mismatch of repository spelling or commit);
-#   * the thread exports (dev/export-thread.sh, exportThread): a version 1 `thread-export` whose
+#   * the thread exports (cargo xtask dev export-thread, exportThread): a version 1 `thread-export` whose
 #     job holds the pushed commit and the agent's checks passed on it, and whose log is not empty;
 #   * the coder's work is a tree of steps (`steps/v1`, adam-rs e1d77be; docs/api/agui/steps/nested-steps.md): the calls of
 #     prepare_workspace, run_checks, commit_and_push and open_pull_request are `vymalo.step` activities labelled with each tool's title
@@ -305,10 +305,10 @@ else
 fi
 
 # --- the export: what the owner sends a developer (exportThread) -------------------
-# dev/export-thread.sh is the script a person runs; it also checks the document's format, version and that its
+# cargo xtask dev export-thread is the command a person runs; it also checks the document's format, version and that its
 # log has no gap. The job in it is the whole ledger: the pushed commit and what each source said about it.
-if BASE_URL=$base AUTH_EMAIL=$email sh "$root/dev/export-thread.sh" "$thread" "$tmp/export.json" 2>"$tmp/export.err"; then
-  ok "dev/export-thread.sh saved the thread ($(tail -n 1 "$tmp/export.err" | sed 's/^thread [0-9a-f-]*: //'))"
+if (cd "$root" && BASE_URL=$base AUTH_EMAIL=$email cargo xtask dev export-thread "$thread" "$tmp/export.json") 2>"$tmp/export.err"; then
+  ok "cargo xtask dev export-thread saved the thread ($(tail -n 1 "$tmp/export.err" | sed 's/^thread [0-9a-f-]*: //'))"
   export_facts=$(jq -r '[.format, "v\(.version)", "events>0=\(.events | length > 0)", "state=\(.thread.state)",
     "pushed=\(.job.pushed.commit // "none")",
     "checks=\([.job.results[]? | select(.source == "agent_checks") | "\(.status)@\(.commit)"] | join(","))"] | join(" ")' "$tmp/export.json" 2>/dev/null || true)
@@ -318,7 +318,7 @@ if BASE_URL=$base AUTH_EMAIL=$email sh "$root/dev/export-thread.sh" "$thread" "$
     bad "the export says '${export_facts:-nothing}', want a v1 thread-export, done, pushed=${commit:-<commit>}, checks=passed@${commit:-<commit>}"
   fi
 else
-  bad "dev/export-thread.sh failed: $(head -c 300 "$tmp/export.err")"
+  bad "cargo xtask dev export-thread failed: $(head -c 300 "$tmp/export.err")"
 fi
 
 # --- nested steps: the coder's work as a tree (steps/v1, adam-rs e1d77be) --------------------------------------------
