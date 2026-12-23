@@ -1125,7 +1125,7 @@ impl ThreadStore for RacyStore {
             -> Result<bool, StoreError>;
         complete_outbox(lease: &orch_ports::Lease, outcome: orch_ports::OutboxFinal, now: Timestamp)
             -> Result<bool, StoreError>;
-        requeue_as_delegate(lease: &orch_ports::Lease, now: Timestamp) -> Result<bool, StoreError>;
+        requeue_as_delegate(lease: &orch_ports::Lease, job_pick: Option<orch_core::ModelPick>, now: Timestamp) -> Result<bool, StoreError>;
         enqueue_outbox(thread: ThreadId, rows: Vec<orch_ports::NewOutbox>, now: Timestamp)
             -> Result<u32, StoreError>;
         skip_unsent_delegates(thread: ThreadId, now: Timestamp) -> Result<u32, StoreError>;

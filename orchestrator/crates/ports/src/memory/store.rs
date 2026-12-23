@@ -2156,12 +2156,17 @@ impl ThreadStore for MemoryStore {
         })
     }
 
-    async fn requeue_as_delegate(&self, lease: &Lease, now: Timestamp) -> Result<bool, StoreError> {
+    async fn requeue_as_delegate(
+        &self,
+        lease: &Lease,
+        job_pick: Option<orch_core::ModelPick>,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
         self.inner.with(|inner| {
             let Some(row) = leased(inner, lease) else {
                 return Ok(false);
             };
-            let Some(payload) = row.payload.steer_as_delegate() else {
+            let Some(payload) = row.payload.steer_as_delegate(job_pick.as_ref()) else {
                 return Ok(false);
             };
             row.kind = OutboxKind::Delegate;
