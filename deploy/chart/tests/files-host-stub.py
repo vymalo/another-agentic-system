@@ -1,4 +1,4 @@
-"""A stub upstream for tests/files-host-ci.sh: it stands where RustFS stands, answers every request with 200, and logs what REACHED it.
+"""A stub upstream for `cargo xtask chart files-host-ci`: it stands where RustFS stands, answers every request with 200, and logs what REACHED it.
 
     python3 files-host-stub.py <port> <log file>
 

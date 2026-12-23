@@ -1,6 +1,7 @@
 //! `cargo xtask check <job>`: the small checks that guard one rule. Add a variant to `Cmd` and a
 //! line to `run`; a check with real code gets its own file under `check/`.
 
+mod agent_mocks;
 mod commit_lint;
 mod dev_config;
 mod embedded_deps;
@@ -51,6 +52,12 @@ pub enum Cmd {
         #[arg(num_args = 0..=10)]
         urls: Vec<String>,
     },
+    /// The mocks of the agents' tools and models answer as documented (needs curl, jq and the running mocks)
+    AgentMocks {
+        /// SEARCH MODEL CODER_MODEL (default: the compose ports on 127.0.0.1)
+        #[arg(num_args = 0..=3)]
+        urls: Vec<String>,
+    },
     /// The mocks and the agent folder under dev/coder equal another-adam-rs at the pinned commit, and compose.yaml pins its image (needs curl, jq and the network)
     Vendored,
     /// Every host port the compose files publish is free; names the variable that moves each (--suggest prints replacements)
@@ -96,6 +103,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         } => embedded_deps::run(crate_name.as_deref(), features.as_deref()),
         Cmd::DevConfig { which } => dev_config::run(which),
         Cmd::Mocks { urls } => mocks::run(&urls),
+        Cmd::AgentMocks { urls } => agent_mocks::run(&urls),
         Cmd::Vendored => vendored::run(),
         Cmd::Ports { args } => ports::run(&args),
         Cmd::PrivateNames => private_names::run(),
