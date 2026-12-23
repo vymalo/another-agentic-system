@@ -16,7 +16,7 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{
     AccessTier, AgentId, AgentTaskState, AgentUpdate, Classify, Event, EventKind, ForkHistory,
     Input, Mention, SessionNews, ThreadId, ThreadState, ToolsGrant, TransitionError, UsageUpdate,
-    UserId, fork_history, report,
+    UserId, fork_history, is_own_model, report,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, BindingUpdate, ClaimOrder,
@@ -824,7 +824,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let picked = ctx.pick.as_ref().and_then(|pick| pick.model.as_ref());
         match self.app.card_pick_listings(&ctx.endpoint).await {
             Ok(listings) => {
-                let endpoint = listings.model.offer()?.endpoint_for(picked)?;
+                let offer = listings.model.offer()?;
+                // A person's own model is in no card's choices. The agent calls it over its own model endpoint, so the run is
+                // bound as one that picked nothing.
+                let listed = picked.filter(|m| !is_own_model(m.as_str()) || offer.offers(m));
+                let endpoint = offer.endpoint_for(listed)?;
                 Some(endpoint.to_owned())
             }
             Err(e) => {

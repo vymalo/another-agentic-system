@@ -371,12 +371,8 @@ async fn an_edit_and_a_forks_first_message_carry_the_pick_and_check_it() {
 /// own name passes for the person whose ready key lists it, and for no one else.
 mod own_names {
     use super::*;
-    use orch_app::{AppConfig, ModelKeyService, ModelKeySettings};
-    use orch_core::ProviderId;
-    use orch_ports::memory::{MemoryModelKeyStore, MemoryModelKeys};
-    use orch_ports::{Principal, SecretMaterial};
-
-    const KEY: &str = "sk-alice-key-0123456789";
+    use orch_app::{AppConfig, ModelKeyService};
+    use orch_ports::Principal;
 
     fn world() -> World {
         let w = World::new();
@@ -388,27 +384,13 @@ mod own_names {
         w
     }
 
+    /// What a released agent lists: its platform choices and levels, and never an own name.
+    fn unlisting() -> World {
+        offering()
+    }
+
     async fn keys_of_alice() -> ModelKeyService {
-        let bao = MemoryModelKeys::new();
-        bao.accept(KEY);
-        bao.list_models("openai", &["gpt-5"]);
-        let service = ModelKeyService::new(
-            MemoryModelKeyStore::new(),
-            bao.clone(),
-            bao,
-            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
-        );
-        service
-            .set(
-                &Principal::of(alice()),
-                "openai",
-                &SecretMaterial::new(KEY.as_bytes()).unwrap(),
-                "2026-12-19T10:00:00Z".parse().unwrap(),
-                [7; 16],
-            )
-            .await
-            .unwrap();
-        service
+        keys_of(&alice()).await
     }
 
     async fn start_as(
@@ -537,5 +519,189 @@ mod own_names {
         assert!(matches!(err, AppError::PickNotOffered(_)), "{err:?}");
         // a platform alias is as it was
         start_as(&app, &alice(), &fast_pick()).await.unwrap();
+    }
+
+    fn own(name: &str) -> ModelPick {
+        ModelPick::model(name).unwrap()
+    }
+
+    fn refusal_code(error: &AppError) -> &'static str {
+        let AppError::PickNotOffered(refusal) = error else {
+            panic!("{error:?}")
+        };
+        refusal.code()
+    }
+
+    async fn with_keys(w: &World) -> (std::sync::Arc<TestApp>, ModelKeyService) {
+        let keys = keys_of_alice().await;
+        let app = w.app_with(AppConfig {
+            model_keys: Some(keys.clone()),
+            ..AppConfig::default()
+        });
+        (app, keys)
+    }
+
+    #[tokio::test]
+    async fn an_own_name_the_card_does_not_list_passes_for_the_owner_and_reaches_the_agent() {
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("hi"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Done).await;
+        run.shutdown().await;
+        assert_eq!(sent(&w), [Some(own("own.openai.gpt-5"))]);
+    }
+
+    #[tokio::test]
+    async fn an_unlisted_own_name_is_refused_for_everyone_but_the_owner_of_a_key_that_lists_it() {
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        for (who, name) in [
+            (bob(), "own.openai.gpt-5"),
+            (alice(), "own.openai.other"),
+            (alice(), "own.anthropic.gpt-5"),
+        ] {
+            let err = start_as(&app, &who, &own(name)).await.unwrap_err();
+            assert_eq!(refusal_code(&err), "model_not_offered", "{name}");
+        }
+        // no key service: `ownKeys` off
+        let err = start_as(&w.app(), &alice(), &own("own.openai.gpt-5"))
+            .await
+            .unwrap_err();
+        assert_eq!(refusal_code(&err), "model_not_offered");
+    }
+
+    #[tokio::test]
+    async fn a_name_that_only_looks_like_an_own_one_is_not_let_through() {
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        for name in [
+            "own.",
+            "own.openai",
+            "own.openai.",
+            "own.-x.gpt-5",
+            "own..gpt-5",
+        ] {
+            let err = start_as(&app, &alice(), &own(name)).await.unwrap_err();
+            let AppError::PickNotOffered(refusal) = &err else {
+                panic!("{name}: {err:?}")
+            };
+            // refused by the card's list, as any unlisted alias is
+            assert_eq!(refusal.offered(), ["fast", "deep"], "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_agent_that_lists_no_model_pick_is_given_no_own_name() {
+        let w = World::new();
+        let (app, _) = with_keys(&w).await;
+        let err = start_as(&app, &alice(), &own("own.openai.gpt-5"))
+            .await
+            .unwrap_err();
+        assert_eq!(refusal_code(&err), "model_not_offered");
+    }
+
+    /// The card's levels are those of its own models. Nothing says which a person's model takes, so none is named.
+    #[tokio::test]
+    async fn an_effort_with_an_unlisted_own_name_is_refused_whatever_the_card_lists() {
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        let both = ModelPick {
+            reasoning_effort: Some(ReasoningEffort::Low),
+            ..own("own.openai.gpt-5")
+        };
+        let err = start_as(&app, &alice(), &both).await.unwrap_err();
+        let AppError::PickNotOffered(refusal) = &err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(refusal.code(), "reasoning_not_offered");
+        assert!(refusal.offered().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_thread_default_of_an_own_name_stops_working_when_the_key_is_removed() {
+        let w = unlisting();
+        let (app, keys) = with_keys(&w).await;
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(&alice(), thread, new_thread("hi"), Inbound::default())
+            .await
+            .unwrap();
+        // an effort already on the thread does not ride along with an own name
+        app.set_thread_pick(&alice(), thread, None, Some(Some(ReasoningEffort::Low)))
+            .await
+            .unwrap();
+        let name = || Some(ModelId::parse("own.openai.gpt-5").ok());
+        let err = app
+            .set_thread_pick(&alice(), thread, name(), None)
+            .await
+            .unwrap_err();
+        assert_eq!(refusal_code(&err), "reasoning_not_offered");
+        app.set_thread_pick(&alice(), thread, name(), Some(None))
+            .await
+            .unwrap();
+        app.submit(&alice(), thread, message("with my key", None), None)
+            .await
+            .unwrap();
+        assert_eq!(
+            recorded(&w, thread).await.last(),
+            Some(&Some(own("own.openai.gpt-5")))
+        );
+
+        keys.delete(
+            &Principal::of(alice()),
+            "openai",
+            "2026-12-19T11:00:00Z".parse().unwrap(),
+            [8; 16],
+        )
+        .await
+        .unwrap();
+        let before = recorded(&w, thread).await.len();
+        let err = app
+            .submit(&alice(), thread, message("again", None), None)
+            .await
+            .unwrap_err();
+        assert_eq!(refusal_code(&err), "model_not_offered");
+        assert_eq!(recorded(&w, thread).await.len(), before, "nothing written");
+    }
+
+    /// An agent built before own names refuses the pick itself. The person sees why, and nothing is sent without the pick.
+    #[tokio::test]
+    async fn an_agent_that_does_not_know_own_names_fails_the_message_and_is_not_asked_again_without_it()
+     {
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        let words = "model_not_offered: the message names the model own.openai.gpt-5";
+        w.agent
+            .fail_next_sends(1, || orch_ports::AgentError::Rejected(words.to_owned()));
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("hi"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Failed).await;
+        run.shutdown().await;
+        let log = serde_json::to_string(&app.export_thread(&alice(), thread).await.unwrap().events)
+            .unwrap();
+        assert!(log.contains(words), "{log}");
+        assert_eq!(sent(&w), [Some(own("own.openai.gpt-5"))]);
     }
 }

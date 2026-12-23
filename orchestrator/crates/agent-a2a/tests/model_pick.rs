@@ -191,6 +191,22 @@ async fn a_pick_the_card_does_not_offer_is_never_sent() {
     assert!(fake.executions().is_empty(), "nothing reached the agent");
 }
 
+/// The card never lists a person's own name. The agent takes it, so it is sent; the owner was checked before.
+#[tokio::test]
+async fn an_own_model_name_is_sent_though_the_card_does_not_list_it() {
+    let fake = agent(both()).await;
+    let call = send(
+        &fake,
+        request(&fake, Some(ModelPick::model("own.openai.gpt-5").unwrap())),
+    )
+    .await;
+    assert_eq!(
+        member(&call, MODEL_PICK_EXTENSION),
+        Some(json!({"model": "own.openai.gpt-5"}))
+    );
+    assert!(activated(&call, MODEL_PICK_EXTENSION));
+}
+
 #[tokio::test]
 async fn an_agent_that_lists_neither_refuses_a_pick_and_is_sent_nothing() {
     let fake = agent(Vec::new()).await;
