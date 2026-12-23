@@ -1,0 +1,116 @@
+import { decode } from "cborg";
+import { authenticatedFetch, type Send } from "@/lib/auth/fetch";
+import { runtimeReady } from "@/lib/runtime-config";
+
+/*
+ * The client of the Platform API (ADR 0045): `GET /v1/*` at `platformApiUrl`, in CBOR as first-party clients do,
+ * signed like the orchestrator's calls (`lib/auth/fetch.ts`: DPoP in browser mode, the edge's cookie otherwise).
+ * Every failure is a `PlatformError` whose `kind` the screens switch on. The server enforces every request.
+ */
+
+export const PERMISSION_AGENTS_READ = "platform:agents.read";
+
+/** How long a request may take before the API counts as unreachable. */
+const TIMEOUT_MS = 30_000;
+
+export type PlatformErrorKind =
+  | "unauthorized"
+  | "forbidden"
+  /** 503: the API answered that it cannot serve now. */
+  | "unavailable"
+  /** No answer from the API: the network, a gateway in front of it, or something that is not the API. */
+  | "unreachable"
+  | "failed";
+
+export class PlatformError extends Error {
+  readonly kind: PlatformErrorKind;
+  /** The HTTP status; 0 when there was no answer. */
+  readonly status: number;
+  /** The problem's `type` slug (`forbidden`, `keys-unavailable`, ...). */
+  readonly slug: string | undefined;
+  /** 403: the permission the request lacked. */
+  readonly permission: string | undefined;
+  /** The name Refine reads the status by. */
+  readonly statusCode: number;
+
+  constructor(
+    kind: PlatformErrorKind,
+    status: number,
+    message: string,
+    more: { slug?: string; permission?: string; cause?: unknown } = {},
+  ) {
+    super(message, more.cause === undefined ? undefined : { cause: more.cause });
+    this.name = "PlatformError";
+    this.kind = kind;
+    this.status = status;
+    this.statusCode = status;
+    this.slug = more.slug;
+    this.permission = more.permission;
+  }
+}
+
+export type Answer<T> = { data: T; etag: string | null };
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+async function body(res: Response): Promise<unknown> {
+  const type = (res.headers.get("Content-Type") ?? "").split(";")[0]?.trim();
+  try {
+    if (type === "application/cbor") return decode(new Uint8Array(await res.arrayBuffer()));
+    if (type === "application/json" || type === "application/problem+json") return await res.json();
+  } catch {
+    // a body cut short or garbled says nothing
+  }
+  return undefined;
+}
+
+async function refusal(res: Response): Promise<PlatformError> {
+  const problem = await body(res);
+  const p = isRecord(problem) ? problem : {};
+  const slug = typeof p.type === "string" ? p.type.split(":").at(-1) : undefined;
+  const detail = typeof p.detail === "string" ? p.detail : `the answer was ${res.status}`;
+  const permission = typeof p.permission === "string" ? p.permission : undefined;
+  const kind: PlatformErrorKind =
+    res.status === 401
+      ? "unauthorized"
+      : res.status === 403
+        ? "forbidden"
+        : res.status === 503
+          ? "unavailable"
+          : // a gateway's answer, or a 404 of a server that does not route `/v1` to the API
+            res.status === 502 || res.status === 504 || (res.status === 404 && !slug)
+            ? "unreachable"
+            : "failed";
+  return new PlatformError(kind, res.status, detail, {
+    ...(slug ? { slug } : {}),
+    ...(permission ? { permission } : {}),
+  });
+}
+
+/** `GET` a path of the Platform API. `is` says whether the decoded answer is what the caller reads. */
+export async function platformGet<T>(
+  path: `/v1/${string}`,
+  is: (data: unknown) => data is T,
+  send: Send = authenticatedFetch,
+): Promise<Answer<T>> {
+  const { platformApiUrl } = await runtimeReady();
+  if (!platformApiUrl) throw new PlatformError("unreachable", 0, "no Platform API is configured");
+  let res: Response;
+  try {
+    res = await send(
+      new Request(`${platformApiUrl}${path}`, {
+        headers: { Accept: "application/cbor" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      }),
+    );
+  } catch (cause) {
+    throw new PlatformError("unreachable", 0, "the request got no answer", { cause });
+  }
+  if (!res.ok) throw await refusal(res);
+  const data = await body(res);
+  // anything else than the API (a page served for an unrouted path) is no answer of it
+  if (!is(data)) throw new PlatformError("unreachable", res.status, "the answer is not the API's");
+  return { data, etag: res.headers.get("ETag") };
+}

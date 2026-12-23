@@ -1,0 +1,493 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Platform API",
+    "version": "v1"
+  },
+  "x-source": {
+    "repository": "vymalo/another-agentic-platform",
+    "file": "docs/api/platform-api-v1.openapi.json",
+    "commit": "544af6e15a8fec9b344e22689eaa1843c3d55611",
+    "kept": ["/v1/agents", "/v1/me"]
+  },
+  "paths": {
+    "/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["platform"],
+        "x-permission": null
+      }
+    },
+    "/v1/agents": {
+      "get": {
+        "operationId": "listAgents",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentList"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "tags": ["agents"],
+        "x-permission": "platform:agents.read"
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Problem400": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "x-problem-types": ["invalid-request", "invalid-body"]
+      },
+      "Problem401": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "x-problem-types": ["missing-token", "invalid-token"]
+      },
+      "Problem403": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "x-problem-types": ["forbidden"]
+      },
+      "Problem500": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {},
+        "x-problem-types": ["internal"]
+      },
+      "Problem503": {
+        "content": {
+          "application/cbor": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "x-problem-types": ["unavailable", "keys-unavailable"]
+      }
+    },
+    "schemas": {
+      "AgentList": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["agents"],
+        "type": "object"
+      },
+      "AgentSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "audience": {
+            "items": {
+              "type": "string"
+            },
+            "type": ["array", "null"]
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "type": "array"
+          },
+          "configDigest": {
+            "type": ["string", "null"]
+          },
+          "deleting": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": ["string", "null"]
+          },
+          "kind": {
+            "enum": ["coder", "folder", "a2a", null],
+            "type": ["string", "null"]
+          },
+          "managedBy": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "enum": ["saving", "blocked", "degraded", "ready", "suspended", "deleting"],
+            "type": "string"
+          },
+          "suspend": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "audience",
+          "conditions",
+          "configDigest",
+          "deleting",
+          "description",
+          "kind",
+          "managedBy",
+          "name",
+          "state",
+          "suspend",
+          "tags",
+          "title"
+        ],
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "properties": {
+          "lastTransitionTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "observedGeneration": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "enum": ["True", "False", "Unknown"],
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": ["type", "status", "reason", "message", "lastTransitionTime"],
+        "type": "object"
+      },
+      "FormError": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": ["field", "message"],
+        "type": "object"
+      },
+      "Me": {
+        "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["permissions"],
+        "type": "object"
+      },
+      "Owner": {
+        "enum": ["dashboard", "gitops"],
+        "type": "string"
+      },
+      "Problem": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": 422
+                }
+              },
+              "required": ["status"]
+            },
+            "then": {
+              "required": ["errors"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": 403
+                }
+              },
+              "required": ["status"]
+            },
+            "then": {
+              "required": ["permission"]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": 413
+                }
+              },
+              "required": ["status"]
+            },
+            "then": {
+              "required": ["limit"]
+            }
+          }
+        ],
+        "properties": {
+          "agentCount": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/FormError"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Unrepresentable"
+            },
+            "type": "array"
+          },
+          "status": {
+            "maximum": 599,
+            "minimum": 400,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "urn:vymalo:agents:problem:invalid-request",
+              "urn:vymalo:agents:problem:invalid-body",
+              "urn:vymalo:agents:problem:missing-token",
+              "urn:vymalo:agents:problem:invalid-token",
+              "urn:vymalo:agents:problem:forbidden",
+              "urn:vymalo:agents:problem:not-found",
+              "urn:vymalo:agents:problem:no-such-route",
+              "urn:vymalo:agents:problem:method-not-allowed",
+              "urn:vymalo:agents:problem:already-exists",
+              "urn:vymalo:agents:problem:owner-limit",
+              "urn:vymalo:agents:problem:managed-by-gitops",
+              "urn:vymalo:agents:problem:referenced",
+              "urn:vymalo:agents:problem:deleting",
+              "urn:vymalo:agents:problem:conflict",
+              "urn:vymalo:agents:problem:yaml-only",
+              "urn:vymalo:agents:problem:breaks-agents",
+              "urn:vymalo:agents:problem:stale",
+              "urn:vymalo:agents:problem:payload-too-large",
+              "urn:vymalo:agents:problem:unsupported-media-type",
+              "urn:vymalo:agents:problem:validation",
+              "urn:vymalo:agents:problem:precondition-required",
+              "urn:vymalo:agents:problem:internal",
+              "urn:vymalo:agents:problem:unavailable",
+              "urn:vymalo:agents:problem:keys-unavailable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": ["type", "title", "status", "detail"],
+        "type": "object"
+      },
+      "Unrepresentable": {
+        "additionalProperties": false,
+        "properties": {
+          "object": {
+            "enum": [
+              "AgentService",
+              "AgentConfig",
+              "ModelEndpoint",
+              "ToolProvider",
+              "AgentEnvironment",
+              "SecurityProfile",
+              "ToolUniverse",
+              "AccessPolicy",
+              "AgentRoute"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["object", "path", "reason"],
+        "type": "object"
+      }
+    }
+  }
+}

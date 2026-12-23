@@ -1,0 +1,110 @@
+/*
+ * The mock of the Platform API against that API's own OpenAPI document (`platform-openapi.json`, a part of it, with
+ * the commit it was read at), so that the mock cannot drift: every answer a test can get is checked, in JSON and CBOR.
+ */
+import { readFileSync } from "node:fs";
+import type http from "node:http";
+import type { AddressInfo } from "node:net";
+import Ajv2020 from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+import { decode } from "cborg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PLATFORM_AGENTS } from "./platform";
+import { createMockServer } from "./server";
+
+const spec = JSON.parse(readFileSync(new URL("./platform-openapi.json", import.meta.url), "utf8"));
+const interop = <T>(m: T): T => (m as { default?: T }).default ?? m;
+const ajv = new (interop(Ajv2020))({ strict: false, allErrors: true });
+interop(addFormats)(ajv);
+ajv.addSchema(spec, "platform");
+
+const pointer = (part: string) => part.replaceAll("~", "~0").replaceAll("/", "~1");
+
+/** The body against the schema the document gives this path, status and media type. */
+function check(path: string, status: number, type: string, body: unknown) {
+  let response = spec.paths[path].get.responses[String(status)];
+  let at = `platform#/paths/${pointer(path)}/get/responses/${status}`;
+  expect(response, `${path} documents ${status}`).toBeDefined();
+  if (response.$ref) {
+    at = `platform${response.$ref}`;
+    response = spec.components.responses[response.$ref.split("/").at(-1)];
+  }
+  expect(Object.keys(response.content)).toContain(type);
+  const validate = ajv.getSchema(`${at}/content/${pointer(type)}/schema`);
+  if (!validate) throw new Error(`no schema at ${at}`);
+  expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+}
+
+let server: http.Server;
+let origin = "";
+
+beforeAll(async () => {
+  server = createMockServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => {
+  server.close();
+});
+
+const set = (session: string, body: unknown) =>
+  fetch(`${origin}/__mock/platform?session=${session}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+async function get(path: string, session: string, accept = "application/cbor") {
+  const res = await fetch(`${origin}${path}`, {
+    headers: { Accept: accept, Cookie: `mock-registry=${session}` },
+  });
+  const type = res.headers.get("Content-Type") ?? "";
+  const body =
+    type === "application/cbor"
+      ? decode(new Uint8Array(await res.arrayBuffer()))
+      : await res.json();
+  return { status: res.status, type, body };
+}
+
+describe("the mock Platform API keeps to the OpenAPI document", () => {
+  it.each(["application/cbor", "application/json"])(
+    "answers /v1/me and /v1/agents in %s",
+    async (accept) => {
+      for (const path of ["/v1/me", "/v1/agents"]) {
+        const answer = await get(path, "ok", accept);
+        expect(answer.status).toBe(200);
+        expect(answer.type).toBe(accept);
+        check(path, 200, accept, answer.body);
+      }
+    },
+  );
+
+  it("serves fixtures with every kind and several states", () => {
+    expect(new Set(PLATFORM_AGENTS.map((a) => a.kind))).toEqual(
+      new Set(["coder", "folder", "a2a", null]),
+    );
+    expect(PLATFORM_AGENTS.length).toBeGreaterThan(3);
+  });
+
+  it("answers 401, 403 and 503 as the API's problems", async () => {
+    await set("out", { fail: "unavailable" });
+    await set("poor", { permissions: [] });
+    const cases = [
+      [await get("/v1/agents", "poor"), 403],
+      [await get("/v1/agents", "out"), 503],
+    ] as const;
+    for (const [answer, status] of cases) {
+      expect(answer.status).toBe(status);
+      check("/v1/agents", status, "application/cbor", answer.body);
+    }
+    await fetch(`${origin}/__mock/config?session=gone&signedIn=false`, { method: "POST" });
+    const refused = await get("/v1/me", "gone");
+    expect(refused.status).toBe(401);
+    check("/v1/me", 401, "application/cbor", refused.body);
+  });
+
+  it("would fail on an answer the document does not allow", () => {
+    const bad = { agents: [{ ...PLATFORM_AGENTS[0], owner: "someone" }] };
+    expect(() => check("/v1/agents", 200, "application/json", bad)).toThrow();
+  });
+});

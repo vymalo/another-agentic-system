@@ -9,6 +9,7 @@ import {
   LinkIcon,
   LogOutIcon,
   ScrollTextIcon,
+  ShieldIcon,
   Trash2Icon,
   UsersIcon,
   WrenchIcon,
@@ -36,6 +37,7 @@ import { holds } from "@/features/me/lib/access";
 import { canSignOut, signOutNow } from "@/lib/api/session";
 import { useBrowserAuth } from "@/lib/auth/use-browser-auth";
 import { languageName } from "@/lib/language";
+import { useAdminLink } from "@/lib/platform/use-admin-link";
 import { useLanguage } from "@/lib/use-language";
 import { DELETE_ACCOUNT_LABEL, DeleteAccountDialog } from "./delete-account-dialog";
 
@@ -48,6 +50,7 @@ export const SCHEDULES_LABEL = "My schedules";
 export const NOTIFICATIONS_LABEL = "Notifications";
 export const TEAMS_LABEL = "My teams";
 export const LANGUAGE_LABEL = "Language";
+export const ADMIN_LABEL = "Admin";
 
 /** Whether this deployment has a sign-in to end; it is known once the page has asked (`useBrowserAuth`). */
 export function useCanSignOut(): boolean {
@@ -105,6 +108,7 @@ export function LanguageRadioGroup() {
 export function AccountMenu() {
   const me = useMe();
   const signOut = useCanSignOut();
+  const admin = useAdminLink();
   // the library is offered when the deployment has one (`prompts` of the configuration): owning prompts needs no permission
   const hasPrompts = usePromptsConfig() !== undefined;
   const [leaving, setLeaving] = useState(false);
@@ -233,6 +237,15 @@ export function AccountMenu() {
               <Link href="/tools" className="text-foreground no-underline">
                 <WrenchIcon aria-hidden="true" />
                 {TOOL_SERVERS_LABEL}
+              </Link>
+            </DropdownMenuItem>
+          ) : null}
+          {/* only where the deployment has a Platform API that lets this person read agents (ADR 0045); not prefetched, so the chat loads nothing of the area */}
+          {admin ? (
+            <DropdownMenuItem asChild>
+              <Link href="/admin" prefetch={false} className="text-foreground no-underline">
+                <ShieldIcon aria-hidden="true" />
+                {ADMIN_LABEL}
               </Link>
             </DropdownMenuItem>
           ) : null}
