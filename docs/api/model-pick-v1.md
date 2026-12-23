@@ -1,7 +1,7 @@
 # A2A extension: model pick (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/model-pick/v1`
-- **Status:** ✅ built · proposed 2026-11-23. Built on the orchestrator (card read, activation, checks, typed `422`s, log, thread default) and on the web (chips drawn from `AgentInfo.pick`). Built in adam since adam-rs `9f90f1e6`, when its profiles name models. A `dev/` mock lists both, and `dev/pick-real-e2e.sh` proves the chain on the real image. Decided in [ADR 0086](../architecture/09-architecture-decisions.md).
+- **Status:** ✅ built · proposed 2026-11-23. Built on the orchestrator (card read, activation, checks, typed `422`s, log, thread default) and on the web (chips drawn from `AgentInfo.pick`). Built in adam since adam-rs `9f90f1e6`, when its profiles name models. A `dev/` mock lists both, and `cargo xtask dev e2e pick-real` proves the chain on the real image. Decided in [ADR 0086](../architecture/09-architecture-decisions.md).
 - **Served by:** an agent whose card lists it. **Used by:** the orchestrator and the web.
 - **Effort** is not this extension: it is adam's `reasoning/v1` (`https://agents.vymalo.com/a2a/extensions/reasoning/v1`, `params {efforts, default?}`, `metadata[URI] = {"effort": "<level>"}`), used as it stands.
 

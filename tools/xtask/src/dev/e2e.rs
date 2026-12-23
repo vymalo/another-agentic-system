@@ -5,11 +5,13 @@
 //! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
 
 mod ci;
+mod commands;
 mod gate;
 mod greeting;
 mod locale;
 mod locale_real;
 mod pick;
+mod pick_real;
 mod reasoning;
 mod rpc;
 mod suggestions;
@@ -55,6 +57,10 @@ pub enum Scenario {
     LocaleReal,
     /// The model and effort of a message, against a WireMock agent
     Pick,
+    /// The model and reasoning level on a real adam agent
+    PickReal,
+    /// The coder's commands/v1: listed, expanded by the agent, never logged expanded
+    Commands,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -448,6 +454,8 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Locale => locale::run(env, &mut Sheet::new()),
         Scenario::LocaleReal => locale_real::run(env, &root(), &mut Sheet::new()),
         Scenario::Pick => pick::run(env, &mut Sheet::new()),
+        Scenario::PickReal => pick_real::run(env, &mut Sheet::new()),
+        Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
     }
 }
 

@@ -63,7 +63,7 @@ not a local one.
 
 ## Commands
 
-- `commands-e2e.sh` — commands/v1 on the real coder, ADR 0079: the capabilities document of `adam` lists the folder's `explain`, `fix-checks` and `review`, `chat` lists none, a message `/explain acme/app [mock:commands] <nonce>` (the stub `dev/wiremock/coder-commands`, ours, one plain answer) is logged as typed and reaches the coder's model expanded, the oldest journal request of `mock-openai` with the nonce, and `//explain` as the literal text; the A2A text the orchestrator sends is not asserted; unrun until CI has run it
+- `cargo xtask dev e2e commands` — commands/v1 on the real coder, ADR 0079: the capabilities document of `adam` lists the folder's `explain`, `fix-checks` and `review`, `chat` lists none, a message `/explain acme/app [mock:commands] <nonce>` (the stub `dev/wiremock/coder-commands`, ours, one plain answer) is logged as typed and reaches the coder's model expanded, the oldest journal request of `mock-openai` with the nonce, and `//explain` as the literal text; the A2A text the orchestrator sends is not asserted; unrun until CI has run it
 
 The threads, platform access, people's own MCP servers, the window tools, the coder and the runners are on
 [the second page of scenarios](scenarios-threads-and-tools.md).

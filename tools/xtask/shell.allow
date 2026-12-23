@@ -39,7 +39,6 @@ dev/chat-browser-e2e.sh
 dev/child-sessions-e2e.sh
 dev/coder-e2e.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
-dev/commands-e2e.sh
 dev/delete-e2e.sh
 dev/description-e2e.sh
 dev/e2e-all.sh
@@ -49,7 +48,6 @@ dev/lib/rpc.sh
 dev/mcp-e2e.sh
 dev/mentions-e2e.sh
 dev/notify-e2e.sh
-dev/pick-real-e2e.sh
 dev/prompt-envelope-e2e.sh
 dev/prompts-e2e.sh
 dev/provisioner-e2e.sh

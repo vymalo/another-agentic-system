@@ -98,7 +98,7 @@
 #                     both extensions activated and each member in its metadata; each message names its own and one that names none carries
 #                     no member; an alias or level the card does not offer, and a model for mock-coder, are typed 422s carrying `offered`
 #                     before anything is written
-#   pick-real         the model pick and the reasoning level on a REAL adam agent          pick-real-e2e.sh
+#   pick-real         the model pick and the reasoning level on a REAL adam agent          xtask: e2e pick-real
 #                     (ADR 0086): the chat's card lists model-pick/v1 with the two aliases
 #                     of dev/model-profiles.json (MODEL_ALIASES_FILE) and reasoning/v1
 #                     with the levels and the default that same file declares; GET
@@ -117,7 +117,7 @@
 #                     the run body is the web's own (web/scripts/run-forwarded-props.mjs), which puts an
 #                     interface tag under vymalo.locale and refuses one it would not send, and
 #                     getConfig carries ui.languages, the list the web's picker offers (ANR-957)
-#   commands          commands/v1 on the REAL coder (ADR 0079): the capabilities            commands-e2e.sh
+#   commands          commands/v1 on the REAL coder (ADR 0079): the capabilities            xtask: e2e commands
 #                     of adam list the folder's three commands, chat lists none, the
 #                     coder's first model request holds `/explain acme/app` expanded,
 #                     and `//explain acme/app` reaches it as the literal text
@@ -634,8 +634,8 @@ for s in "$@"; do
     tier) run tier xtask_e2e tier ;;
     tier-real) run tier-real xtask_e2e tier-real ;;
     pick) run pick xtask_e2e pick ;;
-    pick-real) run pick-real sh "$here/pick-real-e2e.sh" ;;
-    commands) run commands sh "$here/commands-e2e.sh" ;;
+    pick-real) run pick-real xtask_e2e pick-real ;;
+    commands) run commands xtask_e2e commands ;;
     locale) run locale xtask_e2e locale ;;
     locale-real) run locale-real xtask_e2e locale-real ;;
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;

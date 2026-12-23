@@ -4,9 +4,11 @@
 
 use std::process::{Child, Command, Stdio};
 
+use std::time::{Duration, Instant};
+
 use anyhow::{Context, Result, bail};
 
-use super::{Env, head, jq};
+use super::{Env, head, jq, jqr};
 use crate::util::TempDir;
 
 /// The header line a scenario sends, to be `email`: a token of the mock issuer (`mock-oidc`), or
@@ -247,6 +249,72 @@ impl Rpc {
             body,
             error,
         })
+    }
+
+    /// `rpc_run_to_end`: read the run of `thread` that `frames` (what the runAgent answered) began
+    /// to its end, reopening it as a stream that ends must be, for at most `seconds`. Stops when
+    /// the run said RUN_FINISHED or RUN_ERROR, when there is no resume point, when a reopen is
+    /// refused, or after three reopens that brought no event.
+    pub fn run_to_end(&self, thread: &str, frames: &str, seconds: u64) -> Result<()> {
+        let deadline = Instant::now() + Duration::from_secs(seconds);
+        let mut frames = frames.to_string();
+        let mut quiet = 0;
+        while !jq(
+            &[
+                "-e",
+                r#"type == "array" and any(.[]; type == "object" and .kind == "event" and (.event.type | IN("RUN_FINISHED", "RUN_ERROR")))"#,
+            ],
+            &frames,
+        )?
+        .0
+        {
+            if Instant::now() >= deadline {
+                break;
+            }
+            let cursor = jqr(
+                r#"[.[]? | select(type == "object" and .id != null) | .id] | last // empty"#,
+                &frames,
+            )?;
+            if cursor.is_empty() {
+                break;
+            }
+            let reopened = self.frames(
+                "connectThread",
+                &[
+                    Arg::Text("threadId", thread),
+                    Arg::Text("mode", "run"),
+                    Arg::Json("lastEventId", &cursor),
+                ],
+                Some(seconds),
+            )?;
+            if !reopened.ok() {
+                break;
+            }
+            let events = jqr(r#"[.[] | select(.kind == "event")] | length"#, &reopened.body)?;
+            // What the cut stream wrote after its last resume point is said again by the reopen.
+            let (ok, joined) = jq(
+                &[
+                    "-c",
+                    "-s",
+                    r#"(.[0] | . as $f | ([range(0; length) | select($f[.].id != null)] | last) as $k
+                        | if $k == null then [] else $f[0:($k + 1)] end) + .[1]"#,
+                ],
+                &format!("{frames}\n{}", reopened.body),
+            )?;
+            if ok {
+                frames = joined;
+            }
+            if events == "0" {
+                quiet += 1;
+                if quiet >= 3 {
+                    break;
+                }
+                std::thread::sleep(Duration::from_secs(1));
+            } else {
+                quiet = 0;
+            }
+        }
+        Ok(())
     }
 
     /// `rpc_http PROC ARGS`: the status alone.

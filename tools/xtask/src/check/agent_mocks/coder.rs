@@ -3,7 +3,7 @@
 //! and places two of them in a surface, and what it writes is compared with
 //! dev/wiremock/coder-share/files/, the one source of the bytes), `[mock:tier]`
 //! (cargo xtask dev e2e tier-real), `[mock:upload]` (`ci upload-e2e`) and `[mock:commands]`
-//! (dev/commands-e2e.sh). It speaks the Responses wire (adam-rs 0.24.0), so it has its own helpers;
+//! (cargo xtask dev e2e commands). It speaks the Responses wire (adam-rs 0.24.0), so it has its own helpers;
 //! each turn is told by the call ids of the history, and each has an SSE twin.
 
 use std::path::Path;
