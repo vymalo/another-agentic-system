@@ -105,3 +105,19 @@ export type FieldError = { field: string; message: string };
 export type OfferedSecret = { externalSecret: string; secret: string; key: string | null };
 
 export type SecretKeys = { offerLabel: string; keys: OfferedSecret[] };
+
+/** `GET /v1/info`: what this deployment offers. A Secret is in it by name only. */
+export type Info = {
+  version: string;
+  namespace: string;
+  offerLabel: string;
+  /** The deployment's defaults for a new agent, as its configuration says them: the other members are read one by one. */
+  defaults: {
+    maxAccessTier?: string;
+    allowedImageRegistries?: string[] | null;
+    [member: string]: unknown;
+  };
+  runPodSizeClasses: string[];
+  reasoningEfforts: string[];
+  limits: { maxBodyBytes: number };
+};

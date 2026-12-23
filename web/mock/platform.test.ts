@@ -68,7 +68,7 @@ async function get(path: string, session: string, accept = "application/cbor") {
     type === "application/cbor"
       ? decode(new Uint8Array(await res.arrayBuffer()))
       : await res.json();
-  return { status: res.status, type, body };
+  return { status: res.status, type, body, etag: res.headers.get("ETag") };
 }
 
 describe("the mock Platform API keeps to the OpenAPI document", () => {
@@ -137,6 +137,113 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       expect([write.status, write.headers.get("Allow")]).toEqual([405, "GET, PUT, DELETE"]);
     },
   );
+
+  it("answers /v1/info as the document says, to who may read agents", async () => {
+    for (const accept of ["application/cbor", "application/json"]) {
+      const answer = await get("/v1/info", "ok", accept);
+      expect(answer.status).toBe(200);
+      check("/v1/info", 200, accept, answer.body);
+    }
+    await set("info-poor", { permissions: [] });
+    const refused = await get("/v1/info", "info-poor");
+    expect(refused.status).toBe(403);
+    check("/v1/info", 403, "application/cbor", refused.body);
+  });
+
+  it("keeps the audience that was saved, and refuses one the API would", async () => {
+    const all = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
+    await set("access", { permissions: all });
+    const read = await get("/v1/agents/builder", "access");
+    const put = async (audience: string[], etag: string) => {
+      const res = await fetch(`${origin}/v1/agents/builder`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=access",
+          "If-Match": etag,
+        },
+        body: new Uint8Array(encode({ ...read.body.representation.form.form, audience })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      return res;
+    };
+    expect((await put(["*", "a"], '"agents/builder.1"')).status).toBe(422);
+    expect((await put(["support"], '"agents/builder.1"')).status).toBe(200);
+    expect((await put(["support"], '"agents/builder.1"')).status).toBe(412);
+    await set("access", { change: { at: "agents/builder", form: { audience: ["ops"] } } });
+    const { body } = await get("/v1/agents/builder", "access");
+    expect(body.audience).toEqual(["ops"]);
+  });
+
+  it("moves an agent's tag alone when the operator writes its status", async () => {
+    const before = await get("/v1/agents/chat", "status");
+    await set("status", { touch: "agents/chat" });
+    const after = await get("/v1/agents/chat", "status");
+    expect(after.etag).not.toBe(before.etag);
+    check("/v1/agents/{name}", after.status, "application/cbor", after.body);
+    for (const member of ["representation", "managedBy", "deleting"] as const) {
+      expect(after.body[member], member).toEqual(before.body[member]);
+    }
+    expect(after.body.status).not.toEqual(before.body.status);
+  });
+
+  it("refuses a shared object beside what it stands for, and one that is not there", async () => {
+    const all = ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"];
+    await set("shared", { permissions: all });
+    const read = await get("/v1/agents/builder", "shared");
+    const { audience, toolServers, image, ...form } = read.body.representation.form.form;
+    const put = async (more: Record<string, unknown>) => {
+      const res = await fetch(`${origin}/v1/agents/builder`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=shared",
+          "If-Match": '"agents/builder.1"',
+        },
+        body: new Uint8Array(encode({ ...form, ...more })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      const errors = (answer as { errors?: { field: string }[] }).errors ?? [];
+      return [res.status, ...errors.map((e) => e.field)];
+    };
+    expect(await put({ policy: "developers", audience: [] })).toEqual([422, "policy"]);
+    expect(await put({ toolUniverse: "coding", toolServers: ["search"] })).toEqual([
+      422,
+      "toolUniverse",
+    ]);
+    expect(await put({ environment: "large", image: "a/b:1" })).toEqual([422, "environment"]);
+    expect(await put({ securityProfile: "gone" })).toEqual([422, "securityProfile"]);
+    expect(await put({ securityProfile: "restricted", policy: "developers" })).toEqual([200]);
+  });
+
+  it("refuses an A2A image a tool universe, and an environment that holds what it cannot take", async () => {
+    const all = ["platform:agents.read", "platform:agents.write"];
+    await set("image", { permissions: all });
+    const create = async (more: Record<string, unknown>) => {
+      const form = { name: "helper", title: "Helper", agent: { kind: "a2a", image: "a/b:1" } };
+      const res = await fetch(`${origin}/v1/agents/helper`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=image",
+          "If-None-Match": "*",
+        },
+        body: new Uint8Array(encode({ ...form, ...more })),
+      });
+      const answer = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", answer, "put");
+      const errors = (answer as { errors?: { field: string }[] }).errors ?? [];
+      return [res.status, ...errors.map((e) => e.field)];
+    };
+    expect(await create({ toolUniverse: "coding" })).toEqual([422, "toolUniverse"]);
+    expect(await create({ environment: "large" })).toEqual([422, "environment"]);
+    expect(await create({ securityProfile: "restricted" })).toEqual([201]);
+  });
 
   it("writes a model, and refuses a write, as the document says", async () => {
     const all = ["platform:agents.read", "platform:models.write", "platform:secrets.pick"];
@@ -319,6 +426,35 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     expect((await send("DELETE", "builder", builder.etag)).status).toBe(204);
     await set("boss", { permissions: ["platform:agents.read"] });
     expect((await send("DELETE", "triage", '"x"')).status).toBe(403);
+  });
+
+  it("answers what there is to choose from, and creates a coder once, as the document says", async () => {
+    await set("new", { permissions: ["platform:agents.read", "platform:agents.write"] });
+    const info = await get("/v1/info", "new");
+    check("/v1/info", 200, "application/cbor", info.body);
+    const create = async (name: string, form: object) => {
+      const res = await fetch(`${origin}/v1/agents/${name}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/cbor",
+          "Content-Type": "application/cbor",
+          Cookie: "mock-registry=new",
+          "If-None-Match": "*",
+        },
+        body: new Uint8Array(encode(form)),
+      });
+      const body = decode(new Uint8Array(await res.arrayBuffer()));
+      check("/v1/agents/{name}", res.status, "application/cbor", body, "put");
+      return res.status;
+    };
+    const form = (await get("/v1/agents/builder", "new")).body.representation.form.form;
+    await set("new", {
+      permissions: ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"],
+    });
+    expect(await create("builder", form)).toBe(409);
+    expect(await create("fixer", { ...form, name: "fixer", title: "" })).toBe(422);
+    expect(await create("fixer", { ...form, name: "fixer" })).toBe(201);
+    expect((await get("/v1/agents/fixer", "new")).status).toBe(200);
   });
 
   it("has the same kinds as the web", () => {

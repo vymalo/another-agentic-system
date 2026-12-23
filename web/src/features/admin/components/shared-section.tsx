@@ -7,6 +7,7 @@ import { LoadingStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
 import { PERMISSION_AGENTS_READ } from "@/lib/platform/client";
 import { EditPage } from "../edit/edit-page";
+import { sharedTarget } from "../edit/shared-target";
 import { sharedKind } from "../lib/kinds";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { SharedDetail } from "./shared-detail";
@@ -36,7 +37,7 @@ export function SharedSection({ slug }: { slug: string }) {
           creating && create.isPending ? (
             <LoadingStatus>Loading</LoadingStatus>
           ) : creating && mayCreate && kind.edit ? (
-            <EditPage kind={kind} version={{ form: kind.edit.empty, etag: null }} />
+            <EditPage target={sharedTarget(kind)} version={{ form: kind.edit.empty, etag: null }} />
           ) : (
             <>
               {mayCreate ? (

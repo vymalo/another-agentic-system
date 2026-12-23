@@ -669,6 +669,31 @@ for (const scheme of ["light", "dark"] as const) {
       await shot(page, "admin-tool-server", { full: true });
     });
 
+    test("admin access and deployment", async ({ page }) => {
+      const session = `screens-admin-access-${uuidv7()}`;
+      await page
+        .context()
+        .addCookies([{ name: "mock-registry", value: session, url: "http://127.0.0.1:3000" }]);
+      await page.request.post(`${MOCK_URL}/__mock/platform?session=${session}`, {
+        // the mock's Builder is a coder, which names a Secret
+        data: {
+          permissions: ["platform:agents.read", "platform:agents.write", "platform:secrets.pick"],
+        },
+      });
+      await page.route("**/config.json", (route) =>
+        route.fulfill({ json: { platformApiUrl: "http://127.0.0.1:3000" } }),
+      );
+      await page.goto("/admin/access");
+      await expect(page.getByRole("columnheader", { name: "Agent" })).toBeVisible();
+      await shot(page, "admin-access", { full: true });
+      await page.goto("/admin/access?agent=builder");
+      await page.getByRole("textbox", { name: "Roles" }).fill("developers\nsupport");
+      await shot(page, "admin-access-edit", { full: true });
+      await page.goto("/admin/deployment");
+      await expect(page.getByText("Version", { exact: true })).toBeVisible();
+      await shot(page, "admin-deployment", { full: true });
+    });
+
     test("admin model edit", async ({ page }) => {
       const session = `screens-admin-edit-${uuidv7()}`;
       const set = (body: unknown) =>
@@ -691,6 +716,8 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: /Load the new version/ }).click();
       await expect(page.getByRole("radio", { name: "Take theirs: Theirs" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+      // on a phone the Save button is below the fold, and pressing it scrolled the page
+      await page.evaluate(() => window.scrollTo(0, 0));
       await shot(page, "admin-model-conflict", { full: true });
     });
 
