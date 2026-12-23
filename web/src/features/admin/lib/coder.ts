@@ -1,4 +1,4 @@
-import { type EditField, type Form, safeUrl } from "./kinds";
+import { type EditField, type Form, isKeptList, safeUrl } from "./kinds";
 
 /*
  * The coder's form on the edit page. The Platform API's form is nested; the page's is flat, one member for each box,
@@ -180,24 +180,22 @@ const FIELDS: readonly EditField[] = [
 
 const DRAWN = FIELDS.map((f) => f.key);
 
-/** A webhook address with a user name or a query in it could hold a credential: the list is then not drawn. */
-const hidesWebhooks = (form: Form) => {
-  const urls = form["a2aPush.allowedUrls"] ?? at(form, "a2aPush.allowedUrls");
-  return Array.isArray(urls) && urls.some((u) => safeUrl(u) !== u);
-};
+const WEBHOOKS = "a2aPush.allowedUrls";
+
+/** A webhook address with a user name or a query in it could hold a credential: the list read is then not drawn. */
+const holdsHidden = (urls: unknown) => Array.isArray(urls) && urls.some((u) => safeUrl(u) !== u);
 
 /** The API's form as the page's. A member a box draws moves to its own key; `null` is the same as absent. */
 export function flatten(form: Form): Form {
   let rest = form;
   const flat: Form = {};
-  const keep = hidesWebhooks(form);
   for (const key of DRAWN) {
-    if (keep && key === "a2aPush.allowedUrls") continue;
     const value = at(form, key);
     if (value === undefined) continue;
     rest = put(rest, key, undefined);
     if (value === null) continue;
     flat[key] = BOOLEANS.includes(key) ? String(value) : value;
+    if (key === WEBHOOKS && holdsHidden(value)) flat[key] = { keptHidden: value };
   }
   return { ...rest, ...flat };
 }
@@ -217,9 +215,10 @@ export function unflatten(flat: Form): Form {
       }
     }
     if (BOOLEANS.includes(key)) value = value === "true";
-    // an emptied address, and a list of webhooks emptied: not sent
-    if (value === "" && key === "a2aCardSigning.jku") continue;
-    if (key === "a2aPush.allowedUrls" && Array.isArray(value) && value.length === 0) continue;
+    if (isKeptList(value)) value = value.keptHidden;
+    // an address or image emptied, and a list of webhooks emptied: not sent
+    if (value === "" && (key === "a2aCardSigning.jku" || key === "image")) continue;
+    if (key === WEBHOOKS && Array.isArray(value) && value.length === 0) continue;
     form = put(form, key, value);
   }
   return form;
@@ -250,7 +249,8 @@ export function coderFields(draft: Form, offered: Offered): EditField[] {
   return FIELDS.filter(({ key }) => {
     if (stood.includes(key)) return false;
     if (key === "image") return offered.images !== false || draft[key] !== undefined;
-    if (key.startsWith("a2aPush.") && hidesWebhooks(draft)) return false;
+    // the two numbers beside it hide nothing, and stay
+    if (key === WEBHOOKS && isKeptList(draft[key])) return false;
     if (key === "agent.references.name" || key === "agent.references.key")
       return from === "configMap";
     if (key === "agent.references.secret") return from === "secret";

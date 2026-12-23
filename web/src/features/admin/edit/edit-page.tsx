@@ -182,7 +182,8 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
         <Conflicts
           key={base.etag}
           merged={conflict}
-          fields={fields}
+          // a box that choosing theirs takes away still names what was mine
+          fields={[...fields, ...target.fields(conflict.mine)]}
           onChoose={(key, side) => settle(key, side, conflict[side][key])}
         />
       ) : null}

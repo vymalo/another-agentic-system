@@ -286,6 +286,53 @@ describe("what could be a credential", () => {
   });
 });
 
+describe("what the person types is never taken from them", () => {
+  const HOOK = "https://bot:s3cret@hooks.example.com/a2a";
+  const HOOKS = "Webhooks a client may name";
+
+  it("keeps the webhooks box while an address with a user name is typed", async () => {
+    await edit();
+    for (const typed of ["bot@hooks", "hooks.example.com?k", "hooks.example.com#x", HOOK]) {
+      type(HOOKS, typed);
+      expect(box(HOOKS).value).toBe(typed);
+    }
+    await save();
+    expect(sent[0]?.body.a2aPush).toStrictEqual({ allowedUrls: [HOOK] });
+  });
+
+  it("asks when a hidden list arrives where one was typed, and draws nothing of it", async () => {
+    await edit();
+    type(HOOKS, "mine.example.com");
+    refusal = { type: "urn:vymalo:agents:problem:stale", status: 412 };
+    await save();
+    form = { ...CODER(), a2aPush: { allowedUrls: [HOOK] } };
+    version = 2;
+    refusal = null;
+    fireEvent.click(await screen.findByRole("button", { name: /Load the new version/ }));
+    const theirs = await screen.findByRole("radio", {
+      name: "Take theirs: A list that is not shown here",
+    });
+    expect(screen.getByRole("radio", { name: "Keep mine: mine.example.com" })).toBeTruthy();
+    expect(drawn()).not.toContain("s3cret");
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(theirs);
+    expect(screen.queryByRole("textbox", { name: HOOKS })).toBeNull();
+    expect(screen.getByText(/you both changed it/).textContent).toContain(HOOKS);
+    expect(drawn()).not.toContain("s3cret");
+    press("Save");
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]?.body.a2aPush).toStrictEqual({ allowedUrls: [HOOK] });
+  });
+
+  it("sends no image when a hidden one is replaced by nothing", async () => {
+    form = { ...CODER(), image: "bot:s3cret@registry.example/coder:1" };
+    await edit();
+    press("Replace the image");
+    await save();
+    expect("image" in (sent[0]?.body ?? {})).toBe(false);
+  });
+});
+
 describe("what gives an agent more reach", () => {
   it("says so beside each box", async () => {
     await edit();
