@@ -1,60 +1,36 @@
 "use client";
 
 import { useCan, useList } from "@refinedev/core";
+import Link from "next/link";
 import { LoadingStatus } from "@/components/inline-status";
-import { Badge } from "@/components/ui/badge";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
-import type { AgentKind, AgentState } from "@/lib/platform/types";
-import { cn } from "@/lib/utils";
+import { audienceOf, KINDS, reasonOf } from "../lib/agents";
 import type { AgentRow } from "../lib/data-provider";
 import { NoAccess, PlatformProblem } from "./platform-problem";
+import { StateBadge } from "./state-badge";
 
 export const NO_AGENTS_LINE = "There are no agents yet.";
 
-const KINDS: Record<AgentKind, string> = {
-  coder: "Coder",
-  folder: "Folder agent",
-  a2a: "A2A image",
-};
-
-const STATES: Record<AgentState, { label: string; tone: string }> = {
-  ready: { label: "Ready", tone: "border-success/40 text-success" },
-  saving: { label: "Saving", tone: "border-border text-muted-foreground" },
-  degraded: { label: "Degraded", tone: "border-warning/40 text-warning" },
-  blocked: { label: "Blocked", tone: "border-destructive/40 text-destructive" },
-  suspended: { label: "Suspended", tone: "border-border text-muted-foreground" },
-  deleting: { label: "Deleting", tone: "border-warning/40 text-warning" },
-};
-
-/** Why an agent is not ready: the first condition that is false (the API's own order). */
-export function reasonOf(agent: AgentRow): string | null {
-  if (agent.state === "ready" || agent.state === "suspended") return null;
-  const condition = agent.conditions.find((c) => c.status === "False");
-  return condition ? condition.message || condition.reason : null;
-}
-
-export function audienceOf(audience: string[] | null): string {
-  if (audience === null || audience.length === 0) return "Administrators only";
-  return audience.includes("*") ? "Everyone" : audience.join(", ");
-}
-
 function Row({ agent }: { agent: AgentRow }) {
-  const state = STATES[agent.state] ?? { label: agent.state, tone: "border-border" };
   const reason = reasonOf(agent);
   const title = agent.title || agent.name;
   return (
     <li className="flex flex-col gap-2 px-4 py-3" data-agent={agent.name}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium break-words">{title}</h3>
+          <h3 className="text-sm font-medium break-words">
+            <Link
+              href={`/admin/agent?name=${encodeURIComponent(agent.name)}`}
+              className="text-foreground no-underline hover:underline"
+            >
+              {title}
+            </Link>
+          </h3>
           {title === agent.name ? null : (
             <p className="font-mono text-xs break-all text-muted-foreground">{agent.name}</p>
           )}
         </div>
-        <Badge variant="outline" className={cn(state.tone)}>
-          <span className="sr-only">Status: </span>
-          {state.label}
-        </Badge>
+        <StateBadge state={agent.state} />
       </div>
       {agent.description ? (
         <p className="text-sm break-words text-muted-foreground">{agent.description}</p>

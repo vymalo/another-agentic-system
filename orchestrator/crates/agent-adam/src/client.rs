@@ -193,6 +193,7 @@ impl AgentClient for LocalAgentClient {
             trusted_components: None,
             build: std::collections::BTreeMap::new(),
             schedules_pause: false,
+            sandbox: None,
         })
     }
 

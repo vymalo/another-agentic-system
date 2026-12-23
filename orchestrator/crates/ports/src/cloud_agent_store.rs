@@ -153,6 +153,14 @@ pub trait CloudAgentStore: Send + Sync + 'static {
         id: &CloudAgentId,
     ) -> impl Future<Output = Result<Option<(UserId, CloudAgentForm)>, CloudAgentStoreError>> + Send;
 
+    /// Everybody this store knows who may have a cloud agent, each once, by id: at least the owner of every
+    /// row. A store that shares its database with the threads adds their owners, so that the report of agents
+    /// with no row also asks for a person who has none. It is never an answer about one person's agents.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn people(&self) -> impl Future<Output = Result<Vec<UserId>, CloudAgentStoreError>> + Send;
+
     /// Deletes the owner's row `id`; `false` when the owner has none.
     ///
     /// # Errors

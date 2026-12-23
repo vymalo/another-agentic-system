@@ -117,17 +117,18 @@ export function StepsPane({
   const listed = listedTurns(turns);
 
   const liveTurn = live ? listed.findLast(isLiveTurn) : undefined;
-  const preferred = liveTurn?.turnId ?? listed.at(-1)?.turnId;
+  // a turn is opened and drawn by its key, which a rename leaves; the shell asks for one by its message id
+  const preferred = liveTurn?.key ?? listed.at(-1)?.key;
   const pending = focus !== null && focus.key !== expanded.seenKey ? focus : null;
-  const isOpen = (turnId: string): boolean =>
-    expanded.turns.has(turnId) ||
+  const isOpen = ({ key, turnId }: TurnSteps): boolean =>
+    expanded.turns.has(key) ||
     pending?.turnId === turnId ||
-    (!expanded.picked && turnId === preferred);
+    (!expanded.picked && key === preferred);
 
-  const toggle = (turnId: string) => {
-    const next = new Set(listed.filter((t) => isOpen(t.turnId)).map((t) => t.turnId));
-    if (next.has(turnId)) next.delete(turnId);
-    else next.add(turnId);
+  const toggle = (turnKey: string) => {
+    const next = new Set(listed.filter(isOpen).map((t) => t.key));
+    if (next.has(turnKey)) next.delete(turnKey);
+    else next.add(turnKey);
     onExpandedChange({ ...expanded, turns: next, picked: true });
   };
 
@@ -155,10 +156,11 @@ export function StepsPane({
       (el) => el.dataset.turn === wanted,
     );
     // a step of the turn: the way to it opens, and it opens (its input and output, or its steps)
-    const turn = wantedStep ? turnsRef.current.find((t) => t.turnId === wanted) : undefined;
+    const turn = turnsRef.current.find((t) => t.turnId === wanted);
     const path = turn && wantedStep ? pathTo(turn, wantedStep) : [];
-    const opened = withFocused(latest.current.expanded, wanted, key);
-    latest.current.onExpandedChange(path.length > 0 ? withPathOpen(opened, wanted, path) : opened);
+    const turnKey = turn?.key ?? wanted;
+    const opened = withFocused(latest.current.expanded, turnKey, key);
+    latest.current.onExpandedChange(path.length > 0 ? withPathOpen(opened, turnKey, path) : opened);
     if (!section) return;
     section.scrollIntoView({ block: "start" });
     // a frame later: a sheet's own focus handling runs as it opens, and this has to be last
@@ -222,12 +224,12 @@ export function StepsPane({
     >
       {listed.map((turn) => (
         <TurnSection
-          key={turn.turnId}
+          key={turn.key}
           turn={turn}
-          open={isOpen(turn.turnId)}
+          open={isOpen(turn)}
           flashing={flash === turn.turnId}
-          scope={{ turnId: turn.turnId, expanded, onExpandedChange }}
-          onToggle={() => toggle(turn.turnId)}
+          scope={{ turnId: turn.key, expanded, onExpandedChange }}
+          onToggle={() => toggle(turn.key)}
         />
       ))}
     </div>

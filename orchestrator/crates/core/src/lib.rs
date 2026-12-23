@@ -46,6 +46,7 @@ mod reasoning;
 mod redact;
 mod retention;
 mod run_limit;
+mod sandbox;
 pub mod schedule;
 pub mod search;
 mod share;
@@ -217,6 +218,10 @@ pub use retention::RetentionClass;
 pub use run_limit::{
     Deferral, RunLimitAction, RunLimitedData, RunTerms, StopFacts, TokenCap,
     message as run_limit_message,
+};
+pub use sandbox::{
+    MAX_SANDBOX_QUANTITY, SandboxCaps, SandboxDeclaration, SandboxResource, SandboxSize,
+    SandboxTooLarge, sandbox_fits,
 };
 pub use schedule::{
     BadScheduleId, Due, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential,

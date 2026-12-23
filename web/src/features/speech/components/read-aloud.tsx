@@ -5,7 +5,7 @@ import { useEffect, useMemo } from "react";
 import { TooltipIconButton } from "@/components/assistant-ui/elements/tooltip-icon-button";
 import { cn } from "@/lib/utils";
 import { stopSpeechIf, useSpeech } from "../hooks/use-speech";
-import { speechText } from "../lib/speech-text";
+import { hasSpeech, speechText } from "../lib/speech-text";
 
 type Props = {
   /** What tells this answer from the others on the page: the run it came from, or an id of its own. */
@@ -29,11 +29,11 @@ type Props = {
  */
 export function ReadAloud({ id, text, className }: Props) {
   const { supported, speaking, failure, toggle } = useSpeech();
-  // what the voice says, worked out when the answer changes: an answer can be long, and most are never read
-  const words = useMemo(() => speechText(text), [text]);
+  // whether there is anything to say; the words themselves are built on the press, for most answers are never read
+  const sayable = useMemo(() => hasSpeech(text), [text]);
   // the answer leaves the page (a thread change, a turn replaced): its read stops with it
   useEffect(() => () => stopSpeechIf(id), [id]);
-  if (!supported || words === "") return null;
+  if (!supported || !sayable) return null;
   const reading = speaking === id;
   const refused = failure?.id === id ? failure.message : "";
   return (
@@ -45,7 +45,8 @@ export function ReadAloud({ id, text, className }: Props) {
         data-slot="read-aloud"
         side="bottom"
         className={cn("size-7 rounded-md p-0 [&_svg]:size-3.5", className)}
-        onClick={() => toggle(id, words)}
+        // a press while it reads stops it, and needs no words
+        onClick={() => toggle(id, reading ? "" : speechText(text))}
       >
         {reading ? <SquareIcon aria-hidden="true" /> : <Volume2Icon aria-hidden="true" />}
       </TooltipIconButton>

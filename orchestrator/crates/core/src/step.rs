@@ -307,7 +307,7 @@ fn is_id(id: &str) -> bool {
 }
 
 /// `s` cut to `max` characters, ending in `…` when it was cut.
-fn cut_chars(s: &str, max: usize) -> String {
+pub(crate) fn cut_chars(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_owned();
     }

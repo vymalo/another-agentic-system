@@ -32,6 +32,7 @@ export const WORDS = {
   stopped: "*The turn was stopped.*",
   failed: "*The agent failed.*",
   failedWith: "*The agent failed: <detail>*",
+  memberFailed: "*<member> couldn’t finish. <member> said:*",
   error: "*Error: <message>*",
   used: "*Used <name> on an interface.*",
   step: "*1 step.*",
@@ -84,6 +85,15 @@ export function codeSpan(text: string): string {
   const pad = one.startsWith("`") || one.endsWith("`") ? " " : "";
   return `${fence}${pad}${one}${pad}${fence}`;
 }
+
+/**
+ * A short string that is a line of its own, quoted or not: `inline`, then a backslash before what would open a block at
+ * the start of a line (a heading, a list, a rule). The other openers (`> * _ ~ <` and a backtick) `inline` handles.
+ */
+const ownLine = (text: string): string =>
+  inline(text)
+    .replace(/^[#+=-]/, "\\$&")
+    .replace(/^(\d{1,9})([.)])/, "$1\\$2");
 
 const isBlank = (text: string): boolean => /^[ \t\r\n]*$/.test(text);
 
@@ -337,6 +347,20 @@ export function threadToMarkdown(doc: ThreadExport): string {
       case "artifact":
         agentTurn(event).artifacts.push(artifactLine(data));
         break;
+      // a team member's failed turn, with its agent's own reason (cleaned and cut when it was logged)
+      case "turn_finished": {
+        const member = str(data.member);
+        const reason = str(data.reason)?.trim();
+        if (data.outcome !== "failed" || !member || !reason) break;
+        // the turn's section keeps the name it has: this is a member's word, not the turn's
+        turn ??= newTurn();
+        const who = codeSpan(`@${member}`);
+        turn.problems.push(
+          WORDS.memberFailed.replaceAll("<member>", () => who),
+          quoted(ownLine(reason)),
+        );
+        break;
+      }
       case "error": {
         const message = str(data.message);
         if (message)

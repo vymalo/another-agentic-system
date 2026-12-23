@@ -329,11 +329,16 @@ describe("deleting a chat that works: Stop and delete", () => {
     await aPerson();
     const thread = await threadOf("slow task");
     faked["POST /api/threads/:id/cancel"] = 202;
+    // the reads are answered here, with no network in between, so each poll is one timer after the last
+    faked["GET /api/threads/:id"] = 200;
     const { onClose, onErased } = open(thread, { timing: { pollMs: 10, giveUpMs: 5000 } });
     fireEvent.click(screen.getByRole("button", { name: "Stop and delete" }));
     await screen.findByRole("status");
+    await waitFor(() => expect(calls).toContain("GET /api/threads/:id 200"));
     fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
+    // a wait that went on would now hear that the chat is gone, and say so
+    faked["GET /api/threads/:id"] = 404;
     await new Promise((r) => setTimeout(r, 100));
     expect(onErased).not.toHaveBeenCalled();
     expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);

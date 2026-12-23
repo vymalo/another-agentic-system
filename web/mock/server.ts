@@ -1220,7 +1220,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
   const refresher = setInterval(() => {
     for (const [threadId, w] of writing) {
       const closed = ["done", "failed", "cancelled"].includes(threads.get(threadId)?.state ?? "");
-      if (closed || (events.get(threadId) ?? []).some((e) => e.data.messageId === w.messageId)) {
+      // the log has the message that completes the stream: an agent's, not the person's (whose id is the client's own
+      // and may be spelled as a script's is, `m-1`)
+      const said = (events.get(threadId) ?? []).some(
+        (e) =>
+          (e.kind === "agent_message" || e.kind === "agent_reasoning") &&
+          e.data.messageId === w.messageId,
+      );
+      if (closed || said) {
         writing.delete(threadId);
         continue;
       }
@@ -3687,6 +3694,27 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           text: asked.said,
         },
       );
+    }
+    // `{ failed: "<reason>" }` ends the lead's turn as failed with the agent's reason (`null`: it sent none) and
+    // settles the team as the orchestrator does, in place of the hand-off
+    if (asked.failed !== undefined) {
+      append(created.id, "turn_finished", { type: "agent", name: "adam" }, {
+        member: lead,
+        outcome: "failed",
+        ...(typeof asked.failed === "string" ? { reason: asked.failed } : {}),
+      } as unknown as Event["data"]);
+      append(
+        created.id,
+        "agent_status",
+        { type: "agent", name: "adam" },
+        {
+          status: "failed",
+          detail: "A member of the team failed, and no other turn is running.",
+        },
+      );
+      setState(created, "failed");
+      append(created.id, "thread_state", orchestrator, { state: "failed" });
+      return { threadId: created.id, proposal: 0 };
     }
     // `{ checkpoint: "<reason>" }` seeds a checkpoint of the lead that waits (ADR 0074 decision 11) in place of the hand-off
     if (typeof asked.checkpoint === "string") {

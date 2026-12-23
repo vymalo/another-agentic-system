@@ -6,8 +6,9 @@ use futures::StreamExt;
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, ChildSessionsOffer, CommandsListing, CommandsOffer,
     ForkHistory, KnownExtension, LiveChunk, LiveEnd, LocaleListing, LocaleOffer, PickListings,
-    Releases, StepKind, StepReport, StepState, TierListing, TierOffer, ToolsGrant,
-    TrustedComponent, TrustedHints, TrustedRequestData, UiActionData, UiDelivery, UiVersion,
+    Releases, SandboxDeclaration, StepKind, StepReport, StepState, TierListing, TierOffer,
+    ToolsGrant, TrustedComponent, TrustedHints, TrustedRequestData, UiActionData, UiDelivery,
+    UiVersion,
 };
 use tokio::sync::Notify;
 
@@ -218,6 +219,8 @@ struct State {
     find_failures: usize,
     /// Agents that play the verifier: every message is answered by the script.
     verifiers: HashMap<AgentId, VerdictScript>,
+    /// Agents whose every task fails, with what each says of why ([`ScriptedAgent::fail_tasks`]).
+    failing: HashMap<AgentId, Option<String>>,
     /// What the `files` script sends, in order ([`ScriptedAgent::set_files`]).
     files: Vec<AgentUpdate>,
     /// Whether a message that continues a task begins its stream with the task as it stands.
@@ -424,6 +427,7 @@ impl ScriptedAgent {
                     trusted_components: None,
                     build: std::collections::BTreeMap::new(),
                     schedules_pause: false,
+                    sandbox: None,
                 },
             )
         });
@@ -592,6 +596,18 @@ impl ScriptedAgent {
                 .entry(AgentId::new(agent))
                 .or_insert_with(default_card);
             card.access_tier = offer.map_or(TierListing::Absent, TierListing::Offered);
+        })
+    }
+
+    /// Makes `agent`'s card declare this sandbox under `usage/v1` (`None`: it declares none). Takes effect on the
+    /// next read: nothing is cached.
+    pub fn set_sandbox(&self, agent: &str, sandbox: Option<SandboxDeclaration>) {
+        self.shared.state.with(|st| {
+            let card = st
+                .cards
+                .entry(AgentId::new(agent))
+                .or_insert_with(default_card);
+            card.sandbox = sandbox;
         })
     }
 
@@ -785,6 +801,16 @@ impl ScriptedAgent {
         self.shared.state.with(|state| state.strict_contexts = on);
     }
 
+    /// Every task the agent `agent` is sent from here on says `working` and ends `failed`,
+    /// with `reason` as its status message, whatever the text.
+    pub fn fail_tasks(&self, agent: &str, reason: Option<&str>) {
+        self.shared.state.with(|state| {
+            state
+                .failing
+                .insert(AgentId::new(agent), reason.map(str::to_owned))
+        });
+    }
+
     /// Makes `agent` play the verifier: whatever it is sent, it answers as `script` says.
     pub fn set_verifier(&self, agent: &str, script: VerdictScript) {
         self.shared
@@ -864,6 +890,7 @@ fn default_card() -> AgentCardInfo {
         trusted_components: None,
         build: std::collections::BTreeMap::new(),
         schedules_pause: false,
+        sandbox: None,
     }
 }
 
@@ -2327,7 +2354,20 @@ impl AgentClient for ScriptedAgent {
             .shared
             .state
             .with(|state| state.verifiers.get(&req.endpoint.id).cloned());
+        let failing = self
+            .shared
+            .state
+            .with(|state| state.failing.get(&req.endpoint.id).cloned());
         match verifier {
+            _ if failing.is_some() => {
+                let shared = Arc::clone(&self.shared);
+                let task = task.clone();
+                let reason = failing.flatten();
+                tokio::spawn(async move {
+                    shared.push_status(&task, AgentTaskState::Working, None);
+                    shared.push_status(&task, AgentTaskState::Failed, reason.as_deref());
+                });
+            }
             Some(script) => {
                 tokio::spawn(verify(Arc::clone(&self.shared), task.clone(), script));
             }

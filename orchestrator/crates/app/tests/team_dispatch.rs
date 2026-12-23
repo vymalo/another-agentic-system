@@ -345,3 +345,57 @@ async fn a_message_of_the_person_resumes_an_idle_team_thread() {
     assert_eq!(thread.job.number, first_job + 1);
     run.shutdown().await;
 }
+
+/// The `turn_finished` events of the thread, in order.
+async fn turn_ends(app: &TestApp, id: ThreadId) -> Vec<orch_core::TurnFinishedData> {
+    events(app, &alice(), id)
+        .await
+        .into_iter()
+        .filter_map(|e| match e.body {
+            EventBody::TurnFinished(d) => Some(d),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_member_that_fails_with_a_reason_has_it_written_with_the_end_of_its_turn() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Auto))
+        .await
+        .unwrap();
+    // the lead answers and hands off; the coder's task fails and says why
+    w.agent
+        .fail_tasks("coder", Some("out of quota \u{202e}gnp"));
+    let id = start(&app, preset.preset().id().clone(), "plan it\n@coder build").await;
+    wait_state(&app, &alice(), id, ThreadState::Failed).await;
+    let ends = turn_ends(&app, id).await;
+    assert_eq!(ends.len(), 2);
+    assert_eq!(ends[0].reason, None, "the lead completed");
+    assert_eq!(ends[1].member.as_str(), "coder");
+    assert_eq!(ends[1].outcome, orch_core::TurnOutcome::Failed);
+    assert_eq!(ends[1].reason.as_deref(), Some("out of quota gnp"));
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_lead_that_fails_with_no_reason_writes_none() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    w.agent.fail_tasks("plain", None);
+    let id = start(&app, preset.preset().id().clone(), "go").await;
+    wait_state(&app, &alice(), id, ThreadState::Failed).await;
+    let ends = turn_ends(&app, id).await;
+    assert_eq!(ends.len(), 1);
+    assert_eq!(ends[0].outcome, orch_core::TurnOutcome::Failed);
+    assert_eq!(ends[0].reason, None);
+    run.shutdown().await;
+}

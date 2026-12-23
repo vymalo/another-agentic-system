@@ -7,7 +7,7 @@ One binary, one image. The role is `ORCH_ROLE` or `--role` ([ADR 0015](../archit
 | Role | Runs | Serves on `LISTEN_ADDR` |
 |---|---|---|
 | `control-plane` | migrations, the HTTP server (resource API, `ORCH_SURFACES`, health). No dispatcher | the full API |
-| `worker` | migrations, the dispatcher, the inbox worker, the [retention sweeps](retention-sweeps.md) and, with `agent-local`, the local agents' worker | `/healthz`, `/readyz`, `/metrics`; the rest is 404 |
+| `worker` | migrations, the dispatcher, the inbox worker, the [retention sweeps](retention-sweeps.md), the [report of cloud agents with no row](../guides/operate/cloud-agents-without-a-row.md) and, with `agent-local`, the local agents' worker | `/healthz`, `/readyz`, `/metrics`; the rest is 404 |
 | `all` (default) | both | the full API |
 
 The halves share only the outbox, the thread version compare-and-swap and `LISTEN/NOTIFY`, all in Postgres, so `transition` stays the one pure function both call. A thread made through a control plane is `queued` until a worker claims its outbox row. A lost notification costs latency, not correctness: the dispatcher and the streams also poll.
