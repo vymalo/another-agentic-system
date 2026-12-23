@@ -1,6 +1,6 @@
 #!/bin/sh
 # Assertions on the rendered chart: the properties the design depends on, so a careless edit to the templates or values
-# fails CI instead of exposing the deployment. Needs only `helm`, `grep`, `awk`, `sed` and `cmp`.
+# fails CI instead of exposing the deployment. Needs `helm`, `grep`, `awk`, `sed`, `cmp` and `cargo` (the sections that are in Rust, and the goldens).
 #
 #   sh deploy/chart/tests/render-check.sh            (from the repository root)
 #
@@ -82,18 +82,13 @@ config_of() { # config_of <key> <file>
     on { sub(/^    /, ""); print }' > "$2"
 }
 
-render
-config_of config.yaml "$cfg"
+# Sections that have moved to Rust (#1120): tools/xtask/src/chart/render_check/. Each prints its own ok and FAIL lines, at the place it had here.
+section() { (cd "$repo" && cargo xtask chart render-check "$1") || fail=1; }
 
-# The chart must not produce a broken mobile release from placeholders: the deployer supplies the actual Android
-# certificate fingerprint and Apple Team ID, and the test fixture only makes non-mobile cases renderable.
-check "mobile app links are off by default" sh -c "grep -A3 '^mobileAppLinks:' '$chart/values.yaml' | grep -q '^  enabled: false'"
-check "a deployment that turns mobile app links on without real identities is refused" fails helm template another-agentic-system "$chart" --namespace another-agentic-system -f "$base_source" --set mobileAppLinks.enabled=true
+# No secret value anywhere, a production configuration, exposure, images, pods, network policies, and what the values drive.
+section baseline
 
-# ---- No secret value anywhere ---------------------------------------------------------------------------------------
-check "no Secret object is rendered (every secret is an ExternalSecret)" lacks '^kind: Secret$'
-check "no token-looking value in the render" lacks '(ghp_|github_pat_|gho_|sk-[A-Za-z0-9]{8}|-----BEGIN|AKIA[0-9A-Z]{16}|xox[bp]-|eyJ[A-Za-z0-9_-]{20})'
-check "no secret on a command line (oauth2-proxy reads its secrets from its environment)" lacks '(--client-secret|--cookie-secret|--basic-auth-password|--redis-password)'
+# Helpers of that section that later ones use too.
 # An environment variable whose name says secret takes its value from a Secret, never a literal.
 literal_secret_env() {
   awk '
@@ -102,74 +97,10 @@ literal_secret_env() {
     { if ($0 !~ /^ *(value|valueFrom):/) name = name }
     END { exit bad ? 0 : 1 }' "$out"
 }
-check "no secret-named environment variable has a literal value" fails literal_secret_env
 # The orchestrator's configuration holds only references where a secret goes (it refuses a plain string at startup too).
 plain_secret_in_config() {
   grep -E '^ *(secret|apiKey|bearer|token|password|accessKeyId|secretAccessKey|previousSecret): ' "$cfg" | grep -Ev '\{ (file|env): ' || true
 }
-check "every secret key of the orchestrator's config is a { file } or { env } reference" test -z "$(plain_secret_in_config)"
-check "the database url is a file reference" cfg_has '^  url: \{ file: /run/secrets/db/uri \}$'
-check "four ExternalSecrets (orchestrator, oauth2-proxy, chat, the chat agent's database role), all on the ClusterSecretStore ssegning-aws" count '^kind: ExternalSecret$' 4
-check "every ExternalSecret reads the AWS secret prod/another-agentic/env" count '^        key: prod/another-agentic/env$' 8
-check "the store is ssegning-aws (ClusterSecretStore)" count '^    name: ssegning-aws$' 4
-check "the store kind is ClusterSecretStore" count '^    kind: ClusterSecretStore$' 4
-check "the thread tools' key is a file" cfg_has 'secret: \{ file: /run/secrets/orchestrator/thread-tools-secret \}'
-check "the ExternalSecrets create Secrets the pods name (orchestrator, oauth2-proxy, chat)" has '^    name: another-agentic-(orchestrator|oauth2-proxy|chat)$'
-check "no ExternalSecret property is a value of this chart (all come from the AWS secret)" lacks 'value: .*(thread_tools_secret|oauth2_client_secret|oauth2_cookie_secret)'
-chat_prop=$(doc ExternalSecret another-agentic-chat | awk '/secretKey: A2A_BEARER_TOKENS/ { getline; getline; getline; print $2 }')
-orch_prop=$(doc ExternalSecret another-agentic-orchestrator | awk '/secretKey: CHAT_A2A_TOKEN/ { getline; getline; getline; print $2 }')
-check "the chat agent and the orchestrator read the chat's bearer from the same property" test -n "$chat_prop" -a "$chat_prop" = "$orch_prop"
-
-# ---- The configuration is a production one, fail closed ------------------------------------------------------------
-check "server.environment is production" cfg_has '^  environment: production$'
-check "auth.mode is jwt" cfg_has '^  mode: jwt$'
-check "no proxy header mode anywhere" lacks 'proxy_header'
-check "defaultRole is null: a person with no role is refused" cfg_has '^  defaultRole: null$'
-check "the issuer is https" cfg_has '^    issuer: "https://'
-check "the audience is the client id" cfg_has '^      - another-agentic$'
-check "the e-mail is the user claim and the roles come from agentic_roles" cfg_has '^    rolesClaim: "agentic_roles"$'
-check "no role may read or act on another person's thread (no scope any)" cfg_lacks '(scope: any|read: any|write: any)'
-check "every role is scope own" cfg_has '^      scope: own$'
-# ADR 0043: a deployment that lists its roles does not get thread.delete by itself, so the chart's roles list it
-check "both roles hold thread.delete, so a person can erase their own threads (ADR 0043)" \
-  sh -c "[ \"\$(grep -Ec '^ +- thread\\.delete\$' \"$cfg\")\" -eq 2 ]"
-# ADR 0064, decision 5: a person may start the link of their own GitHub account; the permission does nothing until `links` is set
-check "both roles hold account.link, so a person may link their GitHub account (ADR 0064)" \
-  sh -c "[ \"\$(grep -Ec '^ +- account\\.link\$' \"$cfg\")\" -eq 2 ]"
-check "agui and thread-tools are mounted" cfg_has '^    - agui$'
-check "thread-tools is mounted" cfg_has '^    - thread-tools$'
-check "no MCP or webhook surface" cfg_lacks '(^|[ -])(mcp|webhook-generic|webhook-github)([^a-z]|$)'
-check "the public URL is the host over https" cfg_has '^  publicUrl: "https://agentic.servers.segning.pro"$'
-check "the artifact store is a directory on the volume" cfg_has '^  fs: \{ root: /var/lib/orchestrator/artifacts \}$'
-check "the default render writes no history key: the orchestrator's own defaults stand, and the pinned image need not know them (ADR 0059)" cfg_lacks 'history'
-check "the thread tools are reached in-cluster, over the service's name" cfg_has '^  url: "http://another-agentic-orchestrator.another-agentic-system.svc:8080"$'
-check "the agents file lists the coder first, by its card" grep -q 'cardUrl: http://coder.another-agentic-system.svc:8080/.well-known/agent-card.json' "$out"
-check "the coder is gated on its own checks" dhas ConfigMap another-agentic-orchestrator 'agent-checks'
-check "a bearer variable is named for each agent" has '^            - name: (CODER|CHAT)_A2A_TOKEN$'
-
-# ---- Exposure --------------------------------------------------------------------------------------------------------
-check "one Ingress, on traefik, for the host" count '^kind: Ingress$' 1
-check "the Ingress host is the deployment's" has '^    - host: "agentic.servers.segning.pro"$'
-check "the Ingress has TLS from the cert-cloudflare issuer" has 'cert-manager.io/cluster-issuer: "cert-cloudflare"'
-check "the Ingress class is traefik" has '^  ingressClassName: traefik$'
-check "the Ingress backend is the edge, nothing else" dhas Ingress another-agentic 'name: another-agentic-edge'
-check "no HTTPRoute, Gateway or IngressRoute (the Gateway API provider is off on netcup)" lacks '^kind: (HTTPRoute|Gateway|IngressRoute)$'
-check "no LoadBalancer or NodePort" lacks 'type: (LoadBalancer|NodePort)'
-check "five Services, all ClusterIP" count '^  type: ClusterIP$' 5
-check "the edge does not route the thread tools" has 'handle /thread-tools/\*'
-check "the edge routes no MCP and no webhook" lacks 'handle (/mcp|/webhooks)'
-check "every protected route replaces Authorization from oauth2-proxy (forward_auth + copy_headers)" count '^\s+copy_headers Authorization$' 3
-check "the edge trusts only private ranges for X-Forwarded-*" has 'trusted_proxies static private_ranges'
-check "the AG-UI route buffers the request body (the Go reverse-proxy body-close bug, ADR 0033)" has 'request_buffers 8MiB'
-check "oauth2-proxy requires the client role" has -- '--allowed-role=another-agentic:user'
-check "oauth2-proxy sets cookies Secure, SameSite lax, with PKCE" has -- '--cookie-secure=true'
-check "oauth2-proxy uses the keycloak-oidc provider against the issuer" has -- '--provider=keycloak-oidc'
-check "oauth2-proxy sends the ID token on (set-authorization-header)" has -- '--set-authorization-header=true'
-check "oauth2-proxy's sign-out ends the issuer's session too (backend logout with the session's ID token)" has -- '--backend-logout-url=https://auth.verif.fyi/realms/vymalo/protocol/openid-connect/logout\?id_token_hint=\{id_token\}'
-check "the redirect URL is the host's /oauth2/callback" has -- '--redirect-url=https://agentic.servers.segning.pro/oauth2/callback'
-
-# ---- Images: first party by commit tag, third party by tag and digest, never latest -----------------------------------
-check "no latest tag" lacks 'image: .*:latest'
 images_ok() {
   grep -E '^ *image: ' "$out" | sed 's/^ *image: //; s/"//g' | while read -r img; do
     case "$img" in
@@ -179,158 +110,6 @@ images_ok() {
     esac
   done
 }
-check "every image is a commit tag of ours or a tag with a digest" images_ok
-check "four images are rendered (orchestrator, web, oauth2-proxy, caddy) and the chat agent's: five" count '^ *image: ' 5
-check "the orchestrator and the web are ours, by commit" has 'image: "ghcr.io/vymalo/another-agentic-system/(orchestrator|web):sha-[0-9a-f]{7}"'
-
-# ---- The pods ---------------------------------------------------------------------------------------------------------
-check "five Deployments" count '^kind: Deployment$' 5
-check "no pod mounts a service account token (five Deployments, and the orchestrator's own ServiceAccount)" count 'automountServiceAccountToken: false' 6
-check "every pod is non-root with a seccomp profile" count 'runAsNonRoot: true' 5
-check "no container escalates privileges" count 'allowPrivilegeEscalation: false' 5
-check "every container drops all capabilities" count 'drop: \["ALL"\]' 5
-check "four containers have a read-only root (the chat agent's image is unverified for it)" count 'readOnlyRootFilesystem: true' 4
-# The web is its static export served by Caddy (ADR 0047): port 3000, /tmp its only writable place (Caddy's XDG directories),
-# no Next cache, and NET_BIND_SERVICE kept as the edge keeps it (the binary's file capability needs it to exec).
-web_static_ok() {
-  d=$(doc Deployment another-agentic-web)
-  printf '%s\n' "$d" | grep -Fq 'mountPath: /tmp' &&
-    printf '%s\n' "$d" | grep -Fq 'add: ["NET_BIND_SERVICE"]' &&
-    printf '%s\n' "$d" | grep -Fq 'containerPort: 3000'
-}
-check "web: the static export's Caddy on 3000, with /tmp and NET_BIND_SERVICE to exec" web_static_ok
-# The rollout gap: the Next.js image of before the static export runs with this spec until web.yml bumps web.image.tag. Remove these
-# two checks with the volume, in the release after that bump.
-web_old_image_ok() {
-  d=$(doc Deployment another-agentic-web)
-  printf '%s\n' "$d" | grep -Fq 'mountPath: /app/.next/cache' &&
-    printf '%s\n' "$d" | grep -Fq 'sizeLimit: 256Mi' &&
-    printf '%s\n' "$d" | grep -Fq 'sizeLimit: 64Mi'
-}
-check "web: the old Next.js image still has its writable cache and /tmp until the bump (a read-only root otherwise)" web_old_image_ok
-check "the edge may bind: the caddy binary has a file capability" has 'add: \["NET_BIND_SERVICE"\]'
-check "the orchestrator runs as the distroless nonroot user" dhas Deployment another-agentic-orchestrator 'runAsUser: 65532'
-check "the orchestrator is one replica, recreated (a ReadWriteOnce directory store)" dhas Deployment another-agentic-orchestrator 'type: Recreate'
-check "the orchestrator probes /healthz and /readyz" dhas Deployment another-agentic-orchestrator 'path: /readyz'
-check "the orchestrator reads its secrets from files (0440 with an fsGroup), not 0400" dhas Deployment another-agentic-orchestrator 'defaultMode: 0440'
-check "the orchestrator restarts on a new configuration" dhas Deployment another-agentic-orchestrator 'checksum/config:'
-check "the database URL is the CNPG app secret's uri, mounted as a file" dhas Deployment another-agentic-orchestrator 'secretName: another-agentic-db-app'
-check "the artifacts claim is kept by Helm and Argo CD" dhas PersistentVolumeClaim another-agentic-artifacts 'helm.sh/resource-policy: keep'
-check "one CNPG Cluster: the orchestrator's, which holds the chat agent's database too (README.md, \"One database cluster\")" count '^kind: Cluster$' 1
-check "the CNPG Cluster runs a pinned standard image (tag and digest), not the operator's default" has '^  imageName: "ghcr.io/cloudnative-pg/postgresql:[0-9.]*-[0-9]*-standard-[a-z]*@sha256:[0-9a-f]{64}"$'
-check "the chat agent runs adam-agent, with the thread tools allowed over http" dhas Deployment another-agentic-chat 'MCP_ALLOW_INSECURE'
-chat_db_url() { doc Deployment another-agentic-chat | awk '/- name: DATABASE_URL$/ { getline; getline; getline; n = $2; getline; k = $2 } END { exit (n == "another-agentic-db-agent" && k == "uri") ? 0 : 1 }'; }
-check "the chat agent's database URL is the key uri of the Secret its role's ExternalSecret templates" chat_db_url
-check "no model is named by the chart: the chat model is the value's" dhas Deployment another-agentic-chat 'value: "chat"'
-check "no context window by default: the chat renders no MODEL_CONTEXT_WINDOW (the ring shows totals)" fails dhas Deployment another-agentic-chat 'MODEL_CONTEXT_WINDOW'
-
-# ---- Network policies ---------------------------------------------------------------------------------------------------
-check "five NetworkPolicies (edge, web, oauth2-proxy, orchestrator, chat)" count '^kind: NetworkPolicy$' 5
-check "no NetworkPolicy restricts egress" lacks '^    - Egress$'
-check "the orchestrator accepts the edge, the chat agent and the coder" dhas NetworkPolicy another-agentic-orchestrator 'app.kubernetes.io/name: coder'
-
-# ---- Values drive what they should ----------------------------------------------------------------------------------
-render --set host=agentic.example.org --set ingress.clusterIssuer=cert-other --set externalSecrets.key=prod/other/env
-check "the host is values-driven" has '^    - host: "agentic.example.org"$'
-check "the issuer is values-driven" has 'cert-manager.io/cluster-issuer: "cert-other"'
-check "the AWS secret is values-driven" has '^        key: prod/other/env$'
-check "the redirect URL follows the host" has -- '--redirect-url=https://agentic.example.org/oauth2/callback'
-helm template another-agentic-system "$chart" --namespace other-ns -f "$base" > "$out"
-check "the coder's card URL follows the release's namespace" has 'http://coder.other-ns.svc:8080/.well-known/agent-card.json'
-check "the names do not follow the release (fullnameOverride)" count '^  name: another-agentic-orchestrator$' 5
-helm template renamed "$chart" --namespace another-agentic-system -f "$base" > "$out"
-check "a differently named release keeps the same object names" has '^  name: another-agentic-orchestrator$'
-render --set chat.contextWindow=1000000
-check "chat.contextWindow is the chat's MODEL_CONTEXT_WINDOW, an integer" dhas Deployment another-agentic-chat 'value: "1000000"'
-check "and it is named MODEL_CONTEXT_WINDOW" dhas Deployment another-agentic-chat 'name: MODEL_CONTEXT_WINDOW'
-for bad in 0 -1 1.5 9007199254740992 '"a lot"'; do
-  check "chat.contextWindow=$bad is refused" fails renders --set-json "chat.contextWindow=$bad"
-done
-# ADR 0074: the wait of a hand-off is written only when set, and only in range
-check "the default render writes no teams key: the pinned image need not know it (ADR 0074)" cfg_lacks 'approvalExpiry'
-render --set orchestrator.teams.approvalExpiry=600
-config_of config.yaml "$cfg"
-check "teams.approvalExpiry is written as an integer" cfg_all '^teams:$' '^  approvalExpiry: 600$'
-for bad in 59 86401 1.5 '"soon"'; do
-  check "orchestrator.teams.approvalExpiry=$bad is refused" fails renders --set-json "orchestrator.teams.approvalExpiry=$bad"
-done
-# ADR 0059: the history read has a kill switch and bounds, written only when they are not the orchestrator's defaults
-render --set orchestrator.history.windowed=false
-config_of config.yaml "$cfg"
-check "history off: ui.history.windowed is false and is the only key of it" sh -c "awk '/^ui:\$/ {u=1; next} u && /^[^ ]/ {u=0} u' '$cfg' | tr -d '\\n' | grep -Eq '^  showDescriptions: true  history:    windowed: false\$'"
-check "history off: no server.history, the bounds stay the orchestrator's" cfg_lacks 'maxTurns|maxPageBytes'
-render --set orchestrator.history.windowed=true --set orchestrator.history.initialTurns=5 --set orchestrator.history.pageTurns=10 --set orchestrator.history.maxTurns=50 --set orchestrator.history.maxPageBytes=1048576
-config_of config.yaml "$cfg"
-check "history counts: ui.history keeps the switch on and names the counts" cfg_all '^  history:$' '^    windowed: true$' '^    initialTurns: 5$' '^    pageTurns: 10$'
-check "history bounds: server.history names both, as integers" cfg_all '^  history:$' '^    maxTurns: 50$' '^    maxPageBytes: 1048576$'
-render --set orchestrator.history.maxPageBytes=65536
-config_of config.yaml "$cfg"
-check "a bound alone writes server.history and no ui.history" sh -c "grep -Eq '^    maxPageBytes: 65536\$' '$cfg' && ! grep -Eq 'windowed' '$cfg'"
-for bad in 'windowed="false"' 'windowed=0' 'initialTurns=0' 'initialTurns=101' 'pageTurns=1.5' 'pageTurns="a few"' 'maxTurns=0' 'maxTurns=1001' 'maxPageBytes=1024' 'maxPageBytes=67108865'; do
-  check "orchestrator.history.$bad is refused" fails renders --set-json "orchestrator.history.$bad"
-done
-# a key Helm dropped (a null in the values; Argo CD's Helm drops the chart's own nulls too) is the orchestrator's default, not an error
-null_counts=$(mktemp)
-printf 'orchestrator:\n  history:\n    initialTurns: null\n    pageTurns: null\n    maxTurns: null\n    maxPageBytes: null\n' > "$null_counts"
-check "history counts and bounds dropped by Helm are the orchestrator's defaults" renders -f "$null_counts"
-render -f "$null_counts"
-config_of config.yaml "$cfg"
-check "history counts dropped by Helm write no history key" cfg_lacks 'history'
-rm -f "$null_counts"
-check "a first page above the largest page is refused" fails renders --set orchestrator.history.initialTurns=60 --set orchestrator.history.maxTurns=50
-check "a first page above the default largest page is refused" fails renders --set orchestrator.history.pageTurns=100 --set orchestrator.history.maxTurns=99
-check "a first page at the largest page is accepted" renders --set orchestrator.history.initialTurns=50 --set orchestrator.history.maxTurns=50
-# ADR 0085, card ANR-957: the interface languages the deployment offers, written only when the operator sets its own list
-render
-config_of config.yaml "$cfg"
-check "languages: the default render writes no ui.languages (the orchestrator's four apply)" cfg_lacks 'languages'
-render --set 'orchestrator.languages[0]=en-GB' --set 'orchestrator.languages[1]=fr-FR'
-config_of config.yaml "$cfg"
-check "languages: ui.languages is the operator's list, in order" cfg_all '^  languages:$' '^    - "en-GB"$' '^    - "fr-FR"$'
-check "languages: the list sits under ui, beside showDescriptions" sh -c "awk '/^ui:\$/ {u=1; next} u && /^[^ ]/ {u=0} u' '$cfg' | grep -Eq '^  languages:\$'"
-for bad in 'orchestrator.languages[0]=en_CM' 'orchestrator.languages[0]=français' 'orchestrator.languages[0]=' 'orchestrator.languages[0]=en-GB-abcdefghi' 'orchestrator.languages[0]=en-12' 'orchestrator.languages[0]=en-GB-oed' 'orchestrator.languages[0]=x-twain'; do
-  check "a language value $bad is refused" fails renders --set "$bad"
-done
-check "a language named twice, case-insensitively, is refused" fails renders --set 'orchestrator.languages[0]=en-GB' --set 'orchestrator.languages[1]=EN-gb'
-render --set chat.enabled=false --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
-check "without the chat agent: no chat Deployment, database or ExternalSecret" lacks 'another-agentic-chat'
-check "without the chat agent the other four pods remain" count '^kind: Deployment$' 4
-render --set externalSecrets.enabled=false
-check "without ExternalSecrets none is rendered (and no Secret either)" lacks '^kind: (ExternalSecret|Secret)$'
-render --set networkPolicy.enabled=false
-check "NetworkPolicies can be turned off" lacks '^kind: NetworkPolicy$'
-render --set networkPolicy.ingressControllerNamespace=kube-system
-check "the edge can be limited to the ingress controller's namespace" dhas NetworkPolicy another-agentic-edge 'kubernetes.io/metadata.name: kube-system'
-render --set model.baseUrl= --set chat.enabled=false --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model=' --set 'agents[0].id=coder' --set 'agents[0].name=Coder' --set 'agents[0].cardUrl=http://coder.x.svc:8080/c' --set 'agents[0].wire=a2a' --set 'agents[0].tokenEnv=CODER_A2A_TOKEN'
-config_of config.yaml "$cfg"
-check "with no model there is no model key mounted and no model-api-key" lacks 'model-api-key|model_api_key'
-check "with no task model the configuration has no tasks" cfg_lacks '^tasks:'
-render --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
-config_of config.yaml "$cfg"
-check "with no tasks endpoint the configuration has no models and no tasks" cfg_lacks '^(models|tasks):'
-check "a task model with no tasks endpoint is refused" fails renders --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=title'
-check "a tasks endpoint that is not an http(s) URL is refused" fails renders --set 'orchestrator.tasks.baseUrl=signer:8090'
-render
-config_of config.yaml "$cfg"
-check "the orchestrator's models endpoint is the model gateway itself (ADR 0126), with no key" cfg_all '^models:$' '^      baseUrl: "https://models.example.invalid/openai/v1"$'
-check "the orchestrator's configuration has no model key and no model token" sh -c "! grep -Eq 'apiKey|model-token|model-injector' '$cfg'"
-render --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
-config_of config.yaml "$cfg"
-check "a model with no task model: the configuration has models and no tasks key (an empty one is null, refused)" sh -c "grep -Eq '^models:' '$cfg' && ! grep -Eq '^tasks:' '$cfg'"
-render --set 'orchestrator.tasks.title.model=title' --set 'orchestrator.tasks.description.model='
-config_of config.yaml "$cfg"
-check "a title model alone: tasks has the title and no description" cfg_all '^tasks:$' '^  title: \{ endpoint: default, model: "title" \}$'
-check "a title model alone: no description task" cfg_lacks '^  description:'
-render
-config_of config.yaml "$cfg"
-check "no reasoning effort by default: the endpoint has no reasoningEffort key (an older image would refuse it)" cfg_lacks 'reasoningEffort'
-render --set orchestrator.tasks.reasoningEffort=none
-config_of config.yaml "$cfg"
-check "orchestrator.tasks.reasoningEffort=none: the tasks' endpoint names it, after its timeout" line_after "$cfg" '^      timeoutSecs: ' 1 '^      reasoningEffort: "none"$'
-check "an effort the gateway does not list as a level is refused" fails renders --set orchestrator.tasks.reasoningEffort=loud
-check "a reasoning effort with no tasks endpoint is refused" fails renders --set orchestrator.tasks.reasoningEffort=none --set 'orchestrator.tasks.baseUrl=' --set 'orchestrator.tasks.title.model=' --set 'orchestrator.tasks.description.model='
-render
-config_of config.yaml "$cfg"
 
 # ---- The model's address from the AWS secret (model.baseUrlFromSecret): off by default, on by values -----------------------
 # Off (the default render, which the pinned orchestrator image reads): the address is the value, in the configuration and in

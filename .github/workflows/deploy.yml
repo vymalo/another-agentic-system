@@ -307,10 +307,11 @@ jobs:
           if helm template another-agentic-system deploy/chart --namespace another-agentic-system > /dev/null 2>&1; then
             echo "::error::the chart rendered with no host and no issuer"; exit 1
           fi
+      # render-check.sh runs the sections that have moved to Rust through `cargo xtask` (#1120).
+      - uses: ./.github/actions/xtask
       - name: The rendered chart keeps its guarantees
         run: sh deploy/chart/tests/render-check.sh
       # What a release packages (ADR 0106, release.yml): `cargo xtask chart release-pin` pins a copy, never the file in git, and the copy renders by version and digest.
-      - uses: ./.github/actions/xtask
       - name: release-pin pins only a copy, and the copy renders X.Y.Z@digest
         run: cargo test --locked --manifest-path tools/xtask/Cargo.toml -- --include-ignored chart::release_pin
       # Core kinds against the Kubernetes schemas, the CNPG Cluster, Database, Pooler, ScheduledBackup, the plugin's ObjectStore and the ExternalSecret against the CRD
