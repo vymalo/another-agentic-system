@@ -9,7 +9,24 @@
         },
         {
           "name": "admin",
-          "description": "An operational name: it reads nobody's thread (ADR 0039). Held with user."
+          "description": "An operational name: it reads nobody's thread (ADR 0039). Held with user. It holds every dashboard permission (ADR 0045).",
+          "composite": true,
+          "composites": {
+            "client": {
+              "another-agentic": [
+                "platform:agents.read",
+                "platform:agents.write",
+                "platform:models.write",
+                "platform:toolproviders.write",
+                "platform:secrets.pick",
+                "platform:environments.write",
+                "platform:securityprofiles.write",
+                "platform:tooluniverses.write",
+                "platform:policies.write",
+                "platform:routes.write"
+              ]
+            }
+          }
         },
         {
           "name": "coder-vymalo",
@@ -18,6 +35,73 @@
         {
           "name": "coder-stephane",
           "description": "May use the agent coder-stephane, the coder of the GitHub owner stephane. Held with user: the chart's auth.roles names it (deploy/chart/README.md, Several coders)."
+        },
+        {
+          "name": "platform:agents.read",
+          "description": "Platform permission: read agents, models, tool servers and the rest of the dashboard."
+        },
+        {
+          "name": "platform:agents.write",
+          "description": "Platform permission: create, change, suspend and delete agents."
+        },
+        {
+          "name": "platform:models.write",
+          "description": "Platform permission: create, change and delete model endpoints."
+        },
+        {
+          "name": "platform:toolproviders.write",
+          "description": "Platform permission: create, change and delete tool servers."
+        },
+        {
+          "name": "platform:secrets.pick",
+          "description": "Platform permission: list the offered secret key names, never values, and name one in a write."
+        },
+        {
+          "name": "platform:environments.write",
+          "description": "Platform permission: create, change and delete agent environments."
+        },
+        {
+          "name": "platform:securityprofiles.write",
+          "description": "Platform permission: create, change and delete security profiles."
+        },
+        {
+          "name": "platform:tooluniverses.write",
+          "description": "Platform permission: create, change and delete tool universes."
+        },
+        {
+          "name": "platform:policies.write",
+          "description": "Platform permission: create, change and delete access policies."
+        },
+        {
+          "name": "platform:routes.write",
+          "description": "Platform permission: create, change and delete agent routes."
+        },
+        {
+          "name": "platform-viewer",
+          "description": "The dashboard, read only (ADR 0045).",
+          "composite": true,
+          "composites": {
+            "client": {
+              "another-agentic": [
+                "platform:agents.read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "agent-editor",
+          "description": "The dashboard: read, and change agents, models and tool servers (ADR 0045).",
+          "composite": true,
+          "composites": {
+            "client": {
+              "another-agentic": [
+                "platform:agents.read",
+                "platform:agents.write",
+                "platform:models.write",
+                "platform:toolproviders.write"
+              ]
+            }
+          }
         }
       ]
     }

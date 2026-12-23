@@ -7,6 +7,7 @@ What the realm `vymalo` (`https://auth.verif.fyi/realms/vymalo`) needs for [`dep
 ## Parts
 
 - [The files](readme/files.md) and [the import check](readme/import-check.md)
+- [The dashboard's roles](readme/platform-roles.md) (ADR 0045)
 - What each setting is for: [client](readme/settings.md), [roles](readme/settings-roles.md), [mappers](readme/settings-2.md), [groups and the CLI](readme/settings-3.md)
 - [The web client](readme/web-client.md) (ADR 0054): [steps](readme/web-steps.md), [verified](readme/web-proof.md), [run](readme/web-run.md)
 - [The desktop client](readme/desktop.md) and [the mobile clients](readme/mobile.md) (ADR 0047)

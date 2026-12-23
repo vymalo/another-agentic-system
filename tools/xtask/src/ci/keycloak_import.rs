@@ -7,6 +7,10 @@
 //! callback. A client whose description is longer than Keycloak's column (255) is refused with a
 //! 500 there, which is how the first version of these files would have failed for the owner.
 //!
+//! It also proves the dashboard's roles (ADR 0045): what each composite holds, that a person's
+//! token carries the permissions of the composite they hold, and that importing into a realm that
+//! already has `user` and `admin` gives nobody a new permission.
+//!
 //!     docker run -d --name kc -p 127.0.0.1:8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
 //!       -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin quay.io/keycloak/keycloak:26.6.1 start-dev
 //!     cargo xtask ci keycloak-import-check
@@ -65,6 +69,43 @@ const CLIENT_CHECKS: [(&str, &str); 6] = [
         "the roles claim agentic_roles from another-agentic's client roles",
         r#".protocolMappers[] | select(.config["claim.name"] == "agentic_roles") | .config["usermodel.clientRoleMapping.clientId"] == "another-agentic""#,
     ),
+];
+/// The Platform API's permissions that a person may hold (ADR 0045, plat AD-032). The two
+/// owner-scoped ones are a workload's, mapped to its certificate, and are no client role.
+const PLATFORM_PERMISSIONS: [&str; 10] = [
+    "platform:agents.read",
+    "platform:agents.write",
+    "platform:models.write",
+    "platform:toolproviders.write",
+    "platform:secrets.pick",
+    "platform:environments.write",
+    "platform:securityprofiles.write",
+    "platform:tooluniverses.write",
+    "platform:policies.write",
+    "platform:routes.write",
+];
+/// Each composite role and the permissions it holds, by name. `agent-editor` has no
+/// `platform:secrets.pick`: naming a secret key stays with an administrator.
+const COMPOSITES: [(&str, &[&str]); 3] = [
+    ("platform-viewer", &["platform:agents.read"]),
+    (
+        "agent-editor",
+        &[
+            "platform:agents.read",
+            "platform:agents.write",
+            "platform:models.write",
+            "platform:toolproviders.write",
+        ],
+    ),
+    ("admin", &PLATFORM_PERMISSIONS),
+];
+/// A person of the check: the username, the groups joined, the client roles given directly, and
+/// the roles their access token must carry besides the permissions of those composites.
+const PEOPLE: [(&str, &[&str], &[&str]); 4] = [
+    ("viewer", &[], &["platform-viewer"]),
+    ("editor", &[], &["agent-editor"]),
+    ("administrator", &["/agentic-admins"], &[]),
+    ("tester", &["/agentic-testers"], &[]),
 ];
 const PKCE_CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const MOBILE_CALLBACK: &str = "https://agentic.servers.segning.pro/mobile/auth/callback";
@@ -189,6 +230,127 @@ impl Check {
         Ok(self.read_out())
     }
 
+    fn make_realm(&self) -> Result<()> {
+        let kc = &self.kc;
+        self.api(&["-X", "DELETE", &format!("{kc}/admin/realms/{REALM}")])?;
+        let make = format!(r#"{{"realm":"{REALM}","enabled":true}}"#);
+        let status = self.api(&["-X", "POST", &format!("{kc}/admin/realms"), "-d", &make])?;
+        if status != "201" {
+            println!("could not make the realm: {status} {}", self.read_out());
+            return Err(Exit(1).into());
+        }
+        Ok(())
+    }
+
+    /// One admin API read of the throwaway realm, then `jq -c <filter>` on the answer.
+    fn read(&self, path: &str, filter: &str) -> Result<String> {
+        self.api(&[&format!("{}/admin/realms/{REALM}/{path}", self.kc)])?;
+        let body = self.read_out();
+        Ok(jq_raw(&self.tmp, &body, &format!("{filter} | tojson")))
+    }
+
+    fn create(&self, path: &str, body: &str) -> Result<String> {
+        let url = format!("{}/admin/realms/{REALM}/{path}", self.kc);
+        self.api(&["-X", "POST", &url, "-d", body])
+    }
+
+    /// The internal id of the client `client`.
+    fn client_id(&self, client: &str) -> Result<String> {
+        let read = self.client_read(client)?;
+        Ok(jq_raw(&self.tmp, &read, ".[0].id"))
+    }
+
+    fn expect_eq(&mut self, got: &str, want: &str, what: &str) {
+        if got == want {
+            self.ok(what);
+        } else {
+            self.bad(&format!("{what}: got {got}, want {want}"));
+        }
+    }
+
+    /// A realm made by hand before the dashboard has `user` and `admin`: the partial import
+    /// skips both, so `admin` stays a plain role and its holders gain nothing.
+    fn upgrade_keeps_admin(&mut self) -> Result<()> {
+        self.make_realm()?;
+        let body = self.export_file("client-another-agentic.json")?;
+        let clients = format!("{}/admin/realms/{REALM}/clients", self.kc);
+        let status = self.post_file(&clients, &body)?;
+        self.expect_eq(&status, "201", "upgrade: the client is there");
+        let id = self.client_id("another-agentic")?;
+        for role in ["user", "admin"] {
+            let body = format!(r#"{{"name":"{role}"}}"#);
+            let status = self.create(&format!("clients/{id}/roles"), &body)?;
+            self.expect_eq(
+                &status,
+                "201",
+                &format!("upgrade: the role {role} is there"),
+            );
+        }
+        let body = self.export_file("roles-and-groups.json")?;
+        let url = format!("{}/admin/realms/{REALM}/partialImport", self.kc);
+        self.post_file(&url, &body)?;
+        let skipped = jq_raw(&self.tmp, &self.read_out(), ".skipped");
+        self.expect_eq(&skipped, "2", "upgrade: the import skips user and admin");
+        let held = self.read(
+            &format!("clients/{id}/roles/admin/composites"),
+            "[.[].name]",
+        )?;
+        self.expect_eq(
+            &held,
+            "[]",
+            "upgrade: admin gains no permission by the import",
+        );
+        Ok(())
+    }
+
+    /// The composites of a fresh import, and what the web client's access token carries for a
+    /// person of each.
+    fn composites(&mut self) -> Result<()> {
+        let id = self.client_id("another-agentic")?;
+        let web = self.client_id("another-agentic-web")?;
+        for (role, _) in COMPOSITES {
+            let held = self.read(
+                &format!("clients/{id}/roles/{role}/composites"),
+                "[.[].name] | sort",
+            )?;
+            let want = json_array(&permissions_of(role));
+            self.expect_eq(&held, &want, &format!("{role} holds its permissions"));
+        }
+        let platform = self.read(
+            &format!("clients/{id}/roles?max=100"),
+            r#"[.[].name | select(startswith("platform:"))] | sort"#,
+        )?;
+        let want = json_array(&permissions_of("admin"));
+        self.expect_eq(&platform, &want, "no other platform: role exists");
+
+        for (name, groups, direct) in PEOPLE {
+            let user = format!(
+                r#"{{"username":"{name}","enabled":true,"groups":{}}}"#,
+                json_array(groups)
+            );
+            let status = self.create("users", &user)?;
+            self.expect_eq(&status, "201", &format!("{name}: made"));
+            let user_id = self.read(&format!("users?username={name}&exact=true"), ".[0].id")?;
+            let user_id = user_id.trim_matches('"');
+            for role in direct {
+                let rep = self.read(&format!("clients/{id}/roles/{role}"), "[.]")?;
+                let path = format!("users/{user_id}/role-mappings/clients/{id}");
+                let status = self.create(&path, &rep)?;
+                self.expect_eq(&status, "204", &format!("{name}: given {role}"));
+            }
+            let claim = self.read(
+                &format!(
+                    "clients/{web}/evaluate-scopes/generate-example-access-token\
+                     ?userId={user_id}&scope=openid"
+                ),
+                ".agentic_roles // [] | sort",
+            )?;
+            let want = expected_roles(groups, direct);
+            self.expect_eq(&claim, &want, &format!("{name}: the token's agentic_roles"));
+        }
+        Ok(())
+    }
+
     fn expect_status(&mut self, status: &str, want: &str, ok: &str, bad: &str) {
         if status == want {
             self.ok(ok);
@@ -196,6 +358,36 @@ impl Check {
             self.bad(&format!("{bad} {status}"));
         }
     }
+}
+
+/// The permissions the composite `role` holds, sorted.
+fn permissions_of(role: &str) -> Vec<&'static str> {
+    let held = COMPOSITES.iter().find(|(name, _)| *name == role);
+    let mut all: Vec<&str> = held.map_or_else(Vec::new, |(_, held)| held.to_vec());
+    all.sort_unstable();
+    all
+}
+
+/// The roles a person's token must carry, sorted and as a compact JSON array.
+fn expected_roles(groups: &[&str], direct: &[&str]) -> String {
+    let mut held: Vec<&str> = direct.to_vec();
+    for group in groups {
+        match *group {
+            "/agentic-admins" => held.extend(["user", "admin"]),
+            _ => held.push("user"),
+        }
+    }
+    let mut all: Vec<&str> = held.iter().flat_map(|r| permissions_of(r)).collect();
+    all.extend(&held);
+    all.sort_unstable();
+    all.dedup();
+    json_array(&all)
+}
+
+/// Plain names as a compact JSON array, the form `jq -c` prints.
+fn json_array(names: &[&str]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    format!("[{}]", quoted.join(","))
 }
 
 /// `jq -e <filter>` on a JSON text: whether it is truthy.
@@ -270,13 +462,8 @@ pub fn run() -> Result<()> {
         failed: false,
     };
 
-    c.api(&["-X", "DELETE", &format!("{kc}/admin/realms/{REALM}")])?;
-    let make = format!(r#"{{"realm":"{REALM}","enabled":true}}"#);
-    let status = c.api(&["-X", "POST", &format!("{kc}/admin/realms"), "-d", &make])?;
-    if status != "201" {
-        println!("could not make the realm: {status} {}", c.read_out());
-        return Err(Exit(1).into());
-    }
+    c.upgrade_keeps_admin()?;
+    c.make_realm()?;
 
     for f in CLIENT_EXPORTS {
         let body = c.export_file(f)?;
@@ -301,6 +488,8 @@ pub fn run() -> Result<()> {
             "Partial import: roles-and-groups.json answered {status} {out}"
         ));
     }
+
+    c.composites()?;
 
     for client in READ_BACK {
         let read = c.client_read(client)?;
@@ -444,6 +633,33 @@ mod tests {
         {
             assert!(dir.join(f).is_file(), "{f}");
         }
+    }
+
+    #[test]
+    fn the_export_bundles_the_permissions_as_the_check_expects() {
+        if crate::util::which("jq").is_none() {
+            return;
+        }
+        let tmp = TempDir::new("jq-test").unwrap();
+        let export = fs::read_to_string(root().join("deploy/keycloak/roles-and-groups.json"));
+        let export = export.unwrap();
+        for (role, _) in COMPOSITES {
+            let filter = format!(
+                r#".roles.client["another-agentic"][] | select(.name == "{role}")
+                   | .composite and (.composites.client["another-agentic"] | sort) == {}"#,
+                json_array(&permissions_of(role))
+            );
+            assert!(jq_ok(&tmp, &export, &filter), "{role}");
+        }
+    }
+
+    #[test]
+    fn an_administrator_carries_every_permission_and_a_tester_none() {
+        let admin = expected_roles(&["/agentic-admins"], &[]);
+        for permission in PLATFORM_PERMISSIONS {
+            assert!(admin.contains(permission), "{permission}");
+        }
+        assert_eq!(expected_roles(&["/agentic-testers"], &[]), r#"["user"]"#);
     }
 
     #[test]
