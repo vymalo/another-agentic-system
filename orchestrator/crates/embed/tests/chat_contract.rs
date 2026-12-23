@@ -176,3 +176,46 @@ async fn an_old_or_unstated_client_is_refused_before_anything_is_read() {
     ok.create_thread(&agent, "hi").await.expect("allowed");
     ok.shutdown().await;
 }
+
+/// Opening a live stream reads none of the log: the replay is the only read, so a long thread is not read twice per run.
+/// Every row is damaged before the open, so an open that reads one fails, on any machine.
+#[tokio::test]
+async fn opening_a_live_stream_reads_no_event_of_the_log() {
+    let agent = AgentId::new("helper");
+    let file = database("open-reads-nothing");
+    let embed = Embedded::open_with(
+        file.clone(),
+        UserId::new("local@example.invalid"),
+        directory(&agent),
+        ScriptedAgent::new(),
+        EmbedPorts::default(),
+    )
+    .await
+    .expect("open");
+    let thread = embed
+        .create_thread(&agent, "stream hello")
+        .await
+        .expect("create");
+    tokio::time::timeout(Duration::from_secs(10), embed.collect_agui(thread.id))
+        .await
+        .expect("run finishes")
+        .expect("stream");
+    let head = embed.read_thread(thread.id).await.expect("thread").last_seq;
+
+    let log = rusqlite::Connection::open(&file).expect("the log");
+    let damaged = log
+        .execute("UPDATE events SET data = 'x'", [])
+        .expect("damaged");
+    assert!(damaged > 1);
+    assert!(
+        embed.events(thread.id).await.is_err(),
+        "a read of the damaged log fails"
+    );
+
+    embed
+        .stream_agui_live_from(thread.id, head)
+        .await
+        .map(drop)
+        .expect("opened without a read of the log");
+    embed.shutdown().await;
+}

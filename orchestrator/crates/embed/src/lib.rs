@@ -754,23 +754,14 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
         self.gate()?;
         let record = self.read_thread(thread).await?;
         let projector = Projector::new(meta_of(&record));
-        // Live text is handed to the overlay only once the log is folded up to what it held now: a
-        // piece that came during the replay would be attributed to an old invocation.
-        let held = if live {
-            self.events(thread)
-                .await?
-                .last()
-                .map_or(0, |event| event.seq)
-        } else {
-            0
-        };
+        // The log is read once, by the feed, from the first event: the projector's state at `after`
+        // is a fold of all that came before it. The feed also holds live pieces back until that
+        // replay has reached the thread's last event, so none is shown under an old invocation.
         let feed = self.app.thread_feed(&self.person, thread, 0).await?;
         let state = AguiState {
             feed,
             projector,
             overlay: live.then(LiveOverlay::new),
-            held,
-            folded: 0,
             pending: VecDeque::new(),
             done: false,
             after,
@@ -790,7 +781,6 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
                 }
                 match state.feed.next().await? {
                     FeedItem::Event(event) => {
-                        state.folded = event.seq;
                         let frames = state.projector.apply(&event, Audience::Viewer);
                         let frames = if state.writing {
                             frames
@@ -814,7 +804,6 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
                     // projection only to a reader that asked for it (ADR 0027).
                     FeedItem::Live(piece) => {
                         if state.writing
-                            && state.folded >= state.held
                             && let Some(overlay) = state.overlay.as_mut()
                         {
                             let said = overlay.live(&state.projector, &piece);
@@ -882,10 +871,6 @@ struct AguiState {
     projector: Projector,
     /// The live words beside the projection, for a reader that asked for them.
     overlay: Option<LiveOverlay>,
-    /// The log's last sequence number when the stream opened: live text waits until it is folded.
-    held: i64,
-    /// The sequence number of the last event folded.
-    folded: i64,
     pending: VecDeque<Frame>,
     done: bool,
     after: i64,
