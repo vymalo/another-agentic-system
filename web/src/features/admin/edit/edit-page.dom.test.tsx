@@ -11,7 +11,7 @@ import { NEEDS_PICK_LINE, SHARED_GITOPS_LINE } from "../components/shared-detail
 import { SharedSection } from "../components/shared-section";
 import { HIDDEN_LINE } from "./fields";
 import { LEAVE_TITLE } from "./leave-guard";
-import { CHANGED_LINE, GONE_READ_ONLY_LINE, STATUS_ONLY_LINE } from "./notices";
+import { CHANGED_LINE, CHOOSE_LINE, GONE_READ_ONLY_LINE, STATUS_ONLY_LINE } from "./notices";
 import { NO_PICK_LINE } from "./secret-picker";
 
 const address = vi.hoisted(() => ({ query: "", went: [] as string[] }));
@@ -237,6 +237,52 @@ describe("saving", () => {
   });
 });
 
+describe("an answer that says nothing sure", () => {
+  it.each([
+    [502, "bad-gateway"],
+    [500, "internal"],
+    [200, "not-a-form"],
+  ])("is not called unsaved (%i)", async (status, slug) => {
+    refuse = { status, slug };
+    open();
+    type(await title(), "kept");
+    save();
+    const summary = await screen.findByRole("alert");
+    expect(summary.textContent).toContain("It is not known whether this was saved.");
+    expect(summary.textContent).toContain("Pressing Save again is safe");
+    expect(summary.textContent).not.toContain("Not saved");
+  });
+
+  it("is called unsaved when the API surely refused", async () => {
+    refuse = { status: 503, slug: "unavailable" };
+    open();
+    type(await title(), "kept");
+    save();
+    expect((await screen.findByRole("alert")).textContent).toContain("Not saved.");
+  });
+});
+
+describe("a hidden address and a conflict", () => {
+  it("never puts the old credential on the screen after loading a new version", async () => {
+    form().baseUrl = { value: "https://user:s3cret@a.example/v1" };
+    refuse = { status: 412, slug: "stale" };
+    const view = open();
+    await title();
+    fireEvent.click(screen.getByRole("radio", { name: "From a Secret" }));
+    theySave({ baseUrl: { value: "https://user:n3w@b.example/v1" } });
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: /Load the new version/ }));
+    await screen.findByText("Base URL: you both changed it");
+    fireEvent.click(screen.getByRole("radio", { name: "Address" }));
+    const drawn = () =>
+      view.container.innerHTML +
+      [...view.container.querySelectorAll("input")].map((i) => i.value).join(" ");
+    expect(drawn()).not.toContain("s3cret");
+    expect(drawn()).not.toContain("n3w");
+    expect(screen.getByText(HIDDEN_LINE)).toBeTruthy();
+  });
+});
+
 describe("a 412", () => {
   it("overwrites nothing, loses nothing, and lets the person choose field by field", async () => {
     refuse = { status: 412, slug: "stale" };
@@ -254,6 +300,12 @@ describe("a 412", () => {
     expect((screen.getByRole("textbox", { name: "Models" }) as HTMLTextAreaElement).value).toBe(
       "new-model",
     );
+    // nobody has decided yet: neither is chosen, and nothing can be saved
+    for (const name of ["Keep mine: Mine", "Take theirs: Theirs"]) {
+      expect((screen.getByRole("radio", { name }) as HTMLInputElement).checked).toBe(false);
+    }
+    expect(screen.getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(CHOOSE_LINE)).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Take theirs: Theirs" }));
     expect((await title()).value).toBe("Theirs");
     fireEvent.click(screen.getByRole("radio", { name: "Keep mine: Mine" }));
@@ -262,6 +314,22 @@ describe("a 412", () => {
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]?.ifMatch).toBe('"2"');
     expect(sent[1]?.body).toMatchObject({ title: "Mine", models: ["new-model"] });
+  });
+
+  it("counts typing in the field again as keeping mine", async () => {
+    refuse = { status: 412, slug: "stale" };
+    open();
+    type(await title(), "Mine");
+    theySave({ title: "Theirs" });
+    save();
+    fireEvent.click(await screen.findByRole("button", { name: /Load the new version/ }));
+    await screen.findByText("Title: you both changed it");
+    type(await title(), "Mine again");
+    const mine = screen.getByRole("radio", { name: "Keep mine: Mine again" }) as HTMLInputElement;
+    expect(mine.checked).toBe(true);
+    refuse = null;
+    save();
+    await waitFor(() => expect(sent[1]?.body.title).toBe("Mine again"));
   });
 
   it("says when only the status changed, and saves again only when asked", async () => {

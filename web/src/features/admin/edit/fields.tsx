@@ -46,7 +46,10 @@ function Address({ field, form, loaded, mayPick, onChange, describedBy }: Props 
   const change = (secret: boolean) => {
     if (secret === bySecret) return;
     setOther(address);
-    onChange(other ?? (secret ? { secret: { secret: "", key: "" } } : { value: "" }));
+    const start = secret
+      ? { secret: { secret: "", key: "" } }
+      : { value: before.value === undefined ? "" : before.value };
+    onChange(other ?? start);
   };
   // with no permission to pick, the way the address is said cannot change either: a Secret stays as it is
   return (

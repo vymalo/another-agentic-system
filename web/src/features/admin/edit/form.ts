@@ -36,7 +36,7 @@ export function toSend(fields: readonly EditField[], base: Form, draft: Form): F
 export type Merge = {
   /** Their version, with what the person had changed put back on it. */
   draft: Form;
-  /** Members both changed, differently: the person chooses. `draft` holds theirs until they do not. */
+  /** Members both changed, differently: the person chooses. `draft` holds mine until they choose theirs. */
   conflicts: string[];
   /** Members only they changed, and which are now in the draft. */
   taken: string[];
@@ -102,6 +102,8 @@ export type Refusal = {
   fields: Record<string, string[]>;
   /** What no drawn field takes. */
   rest: string[];
+  /** No answer says whether the write happened: it must not be called refused. */
+  unsure: boolean;
   /** The line the summary leads with. */
   line: string;
   /** Agents that stand in the way (409). */
@@ -130,11 +132,11 @@ export function refusalOf(error: unknown, keys: readonly string[]): Refusal {
     rest,
     agents: e?.agents ?? [],
     signIn: e?.kind === "unauthorized",
+    // only a 4xx, or the API's own 503 problem, surely refused
+    unsure: !e || !((e.status >= 400 && e.status < 500) || (e.status === 503 && e.slug)),
     line: lineOf(e, error),
   };
 }
-
-export const NOT_SENT = "Not saved. What you typed is still here.";
 
 function lineOf(e: PlatformError | undefined, error: unknown): string {
   if (!e) return error instanceof Error ? error.message : "This could not be saved.";
@@ -146,7 +148,9 @@ function lineOf(e: PlatformError | undefined, error: unknown): string {
   }
   if (e.kind === "unavailable") return "The Platform API cannot answer right now. Try again.";
   if (e.kind === "unreachable") {
-    return "The Platform API cannot be reached, so it is not known whether this was saved.";
+    return e.status >= 200 && e.status < 300
+      ? "The answer was not the Platform API's."
+      : "The Platform API cannot be reached.";
   }
   if (e.slug === "not-found") return "It is not there any more: somebody deleted it.";
   return e.message;

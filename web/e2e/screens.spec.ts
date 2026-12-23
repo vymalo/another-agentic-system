@@ -690,6 +690,7 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Save" }).click();
       await page.getByRole("button", { name: /Load the new version/ }).click();
       await expect(page.getByRole("radio", { name: "Take theirs: Theirs" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
       await shot(page, "admin-model-conflict", { full: true });
     });
 

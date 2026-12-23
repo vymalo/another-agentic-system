@@ -75,6 +75,14 @@ describe("a refusal", () => {
     expect(refusal.rest).toEqual(["reasoning[x]: at most 7 levels"]);
   });
 
+  it("is unsure unless the answer surely refused", () => {
+    const unsure = (status: number, slug?: string) =>
+      refusalOf(new PlatformError("failed", status, "d", slug ? { slug } : {}), []).unsure;
+    expect([403, 409, 422].map((s) => unsure(s))).toEqual([false, false, false]);
+    expect(unsure(503, "unavailable")).toBe(false);
+    expect([unsure(0), unsure(200), unsure(502), unsure(503)]).toEqual([true, true, true, true]);
+  });
+
   it.each([
     [
       new PlatformError("forbidden", 403, "d", { permission: "platform:models.write" }),
@@ -82,7 +90,7 @@ describe("a refusal", () => {
     ],
     [new PlatformError("unauthorized", 401, "d"), "sign-in"],
     [new PlatformError("unavailable", 503, "d"), "cannot answer"],
-    [new PlatformError("unreachable", 0, "d"), "not known whether"],
+    [new PlatformError("unreachable", 0, "d"), "cannot be reached"],
     [
       new PlatformError("failed", 409, "model x is being deleted", { slug: "deleting" }),
       "being deleted",

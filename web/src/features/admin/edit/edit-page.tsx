@@ -12,10 +12,12 @@ import { FieldRow } from "./fields";
 import { merge, type Refusal, refusalOf, same, toSend, withMember } from "./form";
 import { useLeaveGuard } from "./leave-guard";
 import {
+  CHOOSE_LINE,
   Conflicts,
   GONE_READ_ONLY_LINE,
   type Loaded,
   RefusalSummary,
+  type Side,
   STATUS_ONLY_LINE,
   Stale,
 } from "./notices";
@@ -25,7 +27,7 @@ export type Version = { form: Form; etag: string };
 type After412 =
   | { step: "stale" }
   | { step: "status-only" }
-  | ({ step: "merged"; mine: Form } & Loaded)
+  | ({ step: "merged" } & Loaded)
   | { step: "read-only" };
 
 /**
@@ -53,7 +55,23 @@ export function EditPage({
   const guard = useLeaveGuard(dirty);
   const view = `/admin/${kind.slug}?name=${encodeURIComponent(name)}`;
   const keys = fields.map((f) => f.key);
-  const blocked = conflict?.step === "stale" || conflict?.step === "read-only";
+  const undecided =
+    conflict?.step === "merged" && conflict.conflicts.some((k) => !conflict.choices[k]);
+  const blocked = undecided || conflict?.step === "stale" || conflict?.step === "read-only";
+
+  /** A choice, or typing in the field, which is keeping mine: both settle the conflict. */
+  const settle = (key: string, side: Side, value: unknown) => {
+    setDraft((d) => withMember(d, key, value));
+    setConflict((c) =>
+      c?.step === "merged" && c.conflicts.includes(key)
+        ? {
+            ...c,
+            mine: side === "mine" ? withMember(c.mine, key, value) : c.mine,
+            choices: { ...c.choices, [key]: side },
+          }
+        : c,
+    );
+  };
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -100,7 +118,7 @@ export function EditPage({
       } else {
         const merged = merge(base.form, draft, theirs);
         setDraft(merged.draft);
-        setConflict({ step: "merged", mine: draft, theirs, ...merged });
+        setConflict({ step: "merged", mine: draft, theirs, choices: {}, ...merged });
       }
       setBase({ form: theirs, etag: data.etag });
     } catch (error) {
@@ -131,24 +149,28 @@ export function EditPage({
         <Conflicts
           key={base.etag}
           merged={conflict}
-          draft={draft}
           fields={fields}
-          onChoose={(key, value) => setDraft((d) => withMember(d, key, value))}
+          onChoose={(key, side) => settle(key, side, conflict[side][key])}
         />
       ) : null}
       {fields.map((field) => (
         <FieldRow
-          key={field.key}
+          // a row holds what was typed the other way: that goes with the version it was typed on
+          key={`${field.key}:${base.etag}`}
           field={field}
           form={draft}
           loaded={base.form}
           mayPick={mayPick}
           errors={refusal?.fields[field.key] ?? []}
-          onChange={(value) => setDraft((d) => withMember(d, field.key, value))}
+          onChange={(value) => settle(field.key, "mine", value)}
         />
       ))}
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-        <Button type="submit" disabled={busy || blocked}>
+        <Button
+          type="submit"
+          disabled={busy || blocked}
+          aria-describedby={undecided ? "edit-choose" : undefined}
+        >
           {busy ? "Saving" : "Save"}
         </Button>
         <Button asChild variant="outline">
@@ -159,6 +181,11 @@ export function EditPage({
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {dirty ? "Unsaved changes" : "No changes"}
         </p>
+        {undecided ? (
+          <p id="edit-choose" className="w-full text-sm">
+            {CHOOSE_LINE}
+          </p>
+        ) : null}
       </div>
       {guard.dialog}
     </form>

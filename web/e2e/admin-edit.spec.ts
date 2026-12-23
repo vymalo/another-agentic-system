@@ -58,6 +58,7 @@ test("a change made meanwhile is shown, and nothing typed is lost", async ({ pag
   await page.getByRole("button", { name: "Save" }).press("Enter");
   await page.getByRole("button", { name: /Load the new version/ }).press("Enter");
   await expect(title(page)).toHaveValue("Mine");
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
   await page.getByRole("radio", { name: "Take theirs: Theirs" }).press("Space");
   await expect(title(page)).toHaveValue("Theirs");
   await page.getByRole("radio", { name: "Keep mine: Mine" }).press("Space");

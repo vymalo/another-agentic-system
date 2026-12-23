@@ -5,11 +5,16 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { openSignIn } from "@/lib/api/session";
 import type { EditField, Form } from "../lib/kinds";
-import { NOT_SENT, type Refusal, say } from "./form";
+import { type Refusal, say } from "./form";
 
 const box = "flex flex-col gap-2 rounded-xl border p-3 text-sm outline-none";
 
-/** Why a save did not happen. It takes the focus, so that it is read where the person is. */
+export const NOT_SAVED = "Not saved. What you typed is still here.";
+export const MAYBE_SAVED = "It is not known whether this was saved. What you typed is still here.";
+export const SAVE_AGAIN_LINE =
+  "Pressing Save again is safe: if the first one got through, you are told that it changed.";
+
+/** Why a save did not happen, or may not have. It takes the focus, so that it is read where the person is. */
 export function RefusalSummary({ refusal }: { refusal: Refusal }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -17,8 +22,9 @@ export function RefusalSummary({ refusal }: { refusal: Refusal }) {
   }, [refusal]);
   return (
     <div ref={ref} tabIndex={-1} role="alert" className={`${box} border-destructive/50`}>
-      <p className="font-medium">{NOT_SENT}</p>
+      <p className="font-medium">{refusal.unsure ? MAYBE_SAVED : NOT_SAVED}</p>
       <p className="break-words">{refusal.line}</p>
+      {refusal.unsure ? <p>{SAVE_AGAIN_LINE}</p> : null}
       {refusal.rest.length > 0 ? (
         <ul className="list-disc ps-5">
           {refusal.rest.map((message) => (
@@ -54,7 +60,8 @@ export function RefusalSummary({ refusal }: { refusal: Refusal }) {
   );
 }
 
-export const CHANGED_LINE = "It changed while you were editing. Nothing was saved or overwritten.";
+export const CHANGED_LINE = "It changed since you read it. This save wrote nothing.";
+export const CHOOSE_LINE = "Before saving, choose what to keep for each field you both changed.";
 export const STATUS_ONLY_LINE =
   "Only its status changed; what it says did not. Your changes are as you left them: save again.";
 export const GONE_READ_ONLY_LINE =
@@ -81,24 +88,27 @@ export function Stale({ onLoad, busy }: { onLoad: () => void; busy: boolean }) {
   );
 }
 
+export type Side = "mine" | "theirs";
+
 export type Loaded = {
-  /** Their version, as it was read after the 412. */
+  /** Their version, as it was read after the 412, and what the person has of their own. */
   theirs: Form;
+  mine: Form;
   conflicts: string[];
   taken: string[];
+  /** What the person decided, by conflicting field. Nothing until they do. */
+  choices: Partial<Record<string, Side>>;
 };
 
 /** What the new version changed, field by field. Where both changed one, the person chooses which to save. */
 export function Conflicts({
   merged,
-  draft,
   fields,
   onChoose,
 }: {
-  merged: Loaded & { mine: Form };
-  draft: Form;
+  merged: Loaded;
   fields: readonly EditField[];
-  onChoose: (key: string, value: unknown) => void;
+  onChoose: (key: string, side: Side) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
@@ -113,22 +123,18 @@ export function Conflicts({
       {merged.conflicts.map((key) => (
         <fieldset key={key} className="flex flex-col gap-1">
           <legend className="font-medium">{name(key)}: you both changed it</legend>
-          {[
-            { label: "Keep mine", value: merged.mine[key] },
-            { label: "Take theirs", value: merged.theirs[key] },
-          ].map((choice, i) => (
-            <label key={choice.label} className="flex items-start gap-1.5">
+          {(["mine", "theirs"] as const).map((side) => (
+            <label key={side} className="flex items-start gap-1.5">
               <input
                 type="radio"
                 className="mt-1"
                 name={`conflict-${key}`}
-                checked={
-                  i === 0 ? draft[key] !== merged.theirs[key] : draft[key] === merged.theirs[key]
-                }
-                onChange={() => onChoose(key, choice.value)}
+                checked={merged.choices[key] === side}
+                onChange={() => onChoose(key, side)}
               />
               <span className="min-w-0 break-all">
-                {choice.label}: {say(field(key), choice.value)}
+                {side === "mine" ? "Keep mine" : "Take theirs"}:{" "}
+                {say(field(key), merged[side][key])}
               </span>
             </label>
           ))}
