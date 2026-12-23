@@ -8,6 +8,7 @@ pnpm test:e2e      # Playwright + axe + Lighthouse (>= 95 accessibility) against
 pnpm test:e2e:session  # Playwright on a build with the edge's sign-in built in: the session refresh and the sign-in popup (Signing in again)
 pnpm test:e2e:browser  # Playwright on a build and a mock that is the issuer (MOCK_BROWSER_AUTH=1): the web's own tokens, DPoP, files as blobs, the policy (Signing in itself)
 pnpm test:e2e:system   # Playwright against the REAL orchestrator, see "System tests"
+pnpm test:e2e:platform # Playwright on /admin against the REAL Platform API in kind, see "Platform tests"
 pnpm catalog:lock [<version>]   # rewrite the UI catalog's lock after a change (see "The UI catalog")
 pnpm screens       # the screenshots of e2e/__screens__/ (mock server, production build)
 pnpm brand:icons   # regenerate the icons from public/brand/panda.svg (Playwright's Chromium)

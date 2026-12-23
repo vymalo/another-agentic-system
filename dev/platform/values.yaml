@@ -1,0 +1,39 @@
+# The values `cargo xtask cluster platform-up` installs the platform's operator chart with: the Platform API on, and the
+# mock issuer of dev/platform/manifests.yaml. A throwaway cluster: nothing here is advice for a deployment.
+tuning:
+  # a pending agent is looked at again after 5 s, not 15
+  resyncPendingSecs: 5
+api:
+  enabled: true
+  config:
+    oidc:
+      issuer: http://mock-oidc.platform.svc.cluster.local:8080
+      audiences: [dev-chat]
+      rolesClaim: roles
+    defaults:
+      # no CloudNativePG here: the tests make each agent's Secret, and the stand-in agent opens no connection
+      store:
+        cnpg: null
+        secretRef:
+          name: "{name}-db-app"
+          key: uri
+      a2aBearer:
+        name: e2e-a2a-bearer
+        key: token
+      allowFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: platform
+      allowedImageRegistries: [docker.io]
+  networkPolicy:
+    # the tests come through a NodePort, from the node's address on docker's network: one of the private ranges
+    from:
+      - ipBlock: { cidr: 10.0.0.0/8 }
+      - ipBlock: { cidr: 172.16.0.0/12 }
+      - ipBlock: { cidr: 192.168.0.0/16 }
+    issuer:
+      to:
+        - podSelector:
+            matchLabels:
+              app: mock-oidc
+      ports: [8080]
