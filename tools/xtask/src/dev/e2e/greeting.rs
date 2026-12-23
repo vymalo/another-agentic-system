@@ -41,7 +41,10 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 
 use super::rpc::{Arg, Rpc, auth_header, events_of, frames_code};
-use super::{Env, Sheet, Stop, code, fetch, fetch_ok, head, jq, jq_or, jqr, reset_journal, uuid};
+use super::{
+    Env, Sheet, Stop, code, fetch, fetch_ok, head, jq, jq_or, jqr, reset_journal, uuid,
+    wait_stopped,
+};
 
 const USAGE_URI: &str = "https://agents.vymalo.com/a2a/extensions/usage/v1";
 const GREETING_TOKENS: &str = r#"{"inputTokens": 100, "outputTokens": 20, "totalTokens": 120, "cachedInputTokens": 64, "reasoningTokens": 5}"#;
@@ -244,32 +247,8 @@ fn wait_and_read(
     thread: &str,
     deadline: Instant,
 ) -> Result<String> {
-    let mut state;
-    loop {
-        let reply = config
-            .rpc
-            .call("getThread", &[Arg::Text("threadId", thread)])?;
-        state = jqr(".state // empty", &reply.body)?;
-        if ["done", "blocked", "failed", "cancelled"].contains(&state.as_str()) {
-            break;
-        }
-        if Instant::now() >= deadline {
-            break;
-        }
-        std::thread::sleep(Duration::from_secs(2));
-    }
-    let frames = config.rpc.frames(
-        "connectThread",
-        &[Arg::Text("threadId", thread), Arg::Text("mode", "run")],
-        None,
-    )?;
-    let lines = if frames.ok() {
-        events_of(&frames.body)?
-    } else {
-        String::new()
-    };
-    let (ok, events) = jq(&["-s", "."], &lines)?;
-    let events = if ok { events } else { "[]".into() };
+    let state = wait_stopped(&config.rpc, thread, deadline)?;
+    let events = config.rpc.log_of(thread)?;
     if state == "blocked" {
         sheet.ok("the thread ended blocked (the agent asked the person something)");
     } else {

@@ -37,7 +37,6 @@ dev/browser-e2e.sh
 dev/cards-e2e.sh
 dev/chat-browser-e2e.sh
 dev/child-sessions-e2e.sh
-dev/ci-e2e.sh
 dev/coder-e2e.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/commands-e2e.sh
@@ -60,7 +59,6 @@ dev/provisioner-e2e.sh
 dev/questions-e2e.sh
 dev/rail-e2e.sh
 dev/rbac-e2e.sh
-dev/reasoning-e2e.sh
 dev/registry-e2e.sh
 dev/schedules-e2e.sh
 dev/search-e2e.sh
@@ -79,6 +77,5 @@ dev/usage-e2e.sh
 dev/usage-ledger-e2e.sh
 dev/user-tools-e2e.sh
 dev/user-tools-relay-e2e.sh
-dev/verifier-e2e.sh
 dev/windows-e2e.sh
 dev/workspace-e2e.sh

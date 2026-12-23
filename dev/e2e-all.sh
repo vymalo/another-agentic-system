@@ -36,7 +36,7 @@
 #                     request ends with it, in one job with no second one after the
 #                     turn; Stop & send ends the task `canceled` within 5 s, job 2
 #                     starts and continues it, and the abandoned job is never judged
-#   reasoning         a model that thinks before it answers (the chat on a model that  reasoning-e2e.sh
+#   reasoning         a model that thinks before it answers (the chat on a model that  xtask: e2e reasoning
 #                     writes `reasoning_content`, `[mock:think]`): the AG-UI stream has
 #                     one reasoning span, in the order the protocol requires and before
 #                     the reply, the log one `agent_reasoning` with the whole text and
@@ -317,9 +317,9 @@
 #                     another user, another thread and a wrong hash
 #   verify            red once -> rework -> green; red always -> failed; the gate    xtask: e2e verify
 #                     cannot be weakened by a run
-#   verifier          the verifier finds fault -> rework -> the verifier passes      verifier-e2e.sh
+#   verifier          the verifier finds fault -> rework -> the verifier passes      xtask: e2e verifier
 #   mcp               an MCP client starts a job and follows it, with progress       mcp-e2e.sh
-#   ci                a signed CI report sends the agent back, then ends the job     ci-e2e.sh
+#   ci                a signed CI report sends the agent back, then ends the job     xtask: e2e ci
 #   folder            the coder restarted on a copy of its agent folder with another  agent-folder-e2e.sh
 #                     name says that name, then on its own folder says its own again
 #
@@ -626,7 +626,7 @@ for s in "$@"; do
     cards) run cards sh "$here/cards-e2e.sh" ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
     steer) run steer sh "$here/steer-e2e.sh" ;;
-    reasoning) run reasoning sh "$here/reasoning-e2e.sh" ;;
+    reasoning) run reasoning xtask_e2e reasoning ;;
     mentions) run mentions sh "$here/mentions-e2e.sh" ;;
     browser) run browser sh "$here/browser-e2e.sh" ;;
     usage) run usage sh "$here/usage-e2e.sh" ;;
@@ -665,9 +665,9 @@ for s in "$@"; do
     workspace) run workspace sh "$here/workspace-e2e.sh" ;;
     artifact) run artifact sh "$here/artifact-e2e.sh" ;;
     verify) run verify xtask_e2e verify ;;
-    verifier) run verifier sh "$here/verifier-e2e.sh" ;;
+    verifier) run verifier xtask_e2e verifier ;;
     mcp) run mcp sh "$here/mcp-e2e.sh" ;;
-    ci) run ci sh "$here/ci-e2e.sh" ;;
+    ci) run ci xtask_e2e ci ;;
     folder) run folder sh "$here/agent-folder-e2e.sh" ;;
   esac
 done

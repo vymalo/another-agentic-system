@@ -2,7 +2,7 @@
 //! for the scripts, and the token of `dev/auth-header.sh`. Both files stay until the last script
 //! that uses them is ported; a change to one side is a change to the other.
 
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
@@ -120,6 +120,32 @@ impl Rpc {
         })
     }
 
+    /// The POST of one procedure, under way.
+    fn start(&self, procedure: &str, args: &[Arg], seconds: u64) -> Result<Pending> {
+        let args = args_of(args)?;
+        let dir = TempDir::new("rpc")?;
+        let request = dir.path().join("request");
+        std::fs::write(&request, args)?;
+        let child = Command::new("curl")
+            .args(["-sS", "--max-time", &seconds.to_string(), "-o"])
+            .arg(dir.path().join("answer"))
+            .args(["-w", "%{http_code}", "-X", "POST"])
+            .arg(format!("{}/rpc/procedure.{procedure}", self.base))
+            .args(["-H", "content-type: application/json"])
+            .args(["-H", "accept: application/json"])
+            .args(["--data-binary", "@-", "-H", &self.auth])
+            .stdin(Stdio::from(std::fs::File::open(&request)?))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .context("run curl")?;
+        Ok(Pending {
+            child: Some(child),
+            dir,
+            procedure: procedure.to_string(),
+        })
+    }
+
     /// The POST of one procedure: the status, the body as it came, and what curl said.
     fn post(
         &self,
@@ -127,33 +153,29 @@ impl Rpc {
         args: &[Arg],
         seconds: u64,
     ) -> Result<(String, String, String)> {
-        let args = args_of(args)?;
-        let dir = TempDir::new("rpc")?;
-        let request = dir.path().join("request");
-        let answer = dir.path().join("answer");
-        std::fs::write(&request, args)?;
-        let out = Command::new("curl")
-            .args(["-sS", "--max-time", &seconds.to_string(), "-o"])
-            .arg(&answer)
-            .args(["-w", "%{http_code}", "-X", "POST"])
-            .arg(format!("{}/rpc/procedure.{procedure}", self.base))
-            .args(["-H", "content-type: application/json"])
-            .args(["-H", "accept: application/json"])
-            .args(["--data-binary", "@-", "-H", &self.auth])
-            .stdin(Stdio::from(std::fs::File::open(&request)?))
-            .output()
-            .context("run curl")?;
-        let mut status = String::from_utf8_lossy(&out.stdout).into_owned();
-        if status.is_empty() {
-            status = "000".into();
-        }
-        let body =
-            String::from_utf8_lossy(&std::fs::read(&answer).unwrap_or_default()).into_owned();
-        Ok((
-            status,
-            body,
-            String::from_utf8_lossy(&out.stderr).into_owned(),
-        ))
+        self.start(procedure, args, seconds)?.wait()
+    }
+
+    /// `rpc_frames ... &`: a stream left running. Dropping it stops the call.
+    pub fn start_frames(&self, procedure: &str, args: &[Arg], seconds: u64) -> Result<Pending> {
+        self.start(procedure, args, seconds)
+    }
+
+    /// The events of a thread's log, as an array: `rpc_events connectThread mode=run | jq -s`,
+    /// empty when the call failed.
+    pub fn log_of(&self, thread: &str) -> Result<String> {
+        let frames = self.frames(
+            "connectThread",
+            &[Arg::Text("threadId", thread), Arg::Text("mode", "run")],
+            None,
+        )?;
+        let lines = if frames.ok() {
+            events_of(&frames.body)?
+        } else {
+            String::new()
+        };
+        let (ok, events) = jq(&["-s", "."], &lines)?;
+        Ok(if ok { events } else { "[]".into() })
     }
 
     fn failed(procedure: &str, status: &str, said: &str) -> String {
@@ -300,6 +322,50 @@ fn bytes_of(body: &str) -> Result<Option<Vec<u8>>> {
     )?;
     let bytes: std::result::Result<Vec<u8>, _> = numbers.lines().map(str::parse).collect();
     Ok(bytes.ok())
+}
+
+/// A call under way. Dropping it stops the curl it started.
+pub struct Pending {
+    child: Option<Child>,
+    dir: TempDir,
+    procedure: String,
+}
+
+impl Pending {
+    pub fn running(&mut self) -> Result<bool> {
+        match &mut self.child {
+            Some(child) => Ok(child.try_wait().context("wait for curl")?.is_none()),
+            None => Ok(false),
+        }
+    }
+
+    /// The status (`000` when nothing answered), the body as it came, and what curl said.
+    pub fn wait(mut self) -> Result<(String, String, String)> {
+        let child = self.child.take().context("the call was waited for")?;
+        let out = child
+            .wait_with_output()
+            .with_context(|| format!("wait for the curl of {}", self.procedure))?;
+        let mut status = String::from_utf8_lossy(&out.stdout).into_owned();
+        if status.is_empty() {
+            status = "000".into();
+        }
+        let answer = std::fs::read(self.dir.path().join("answer")).unwrap_or_default();
+        Ok((
+            status,
+            String::from_utf8_lossy(&answer).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        ))
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.child {
+            // Already gone is fine.
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 
 /// The events of an array of frames, one JSON per line (`rpc_events_of`).

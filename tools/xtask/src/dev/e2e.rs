@@ -4,16 +4,20 @@
 //!
 //! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
 
+mod ci;
 mod gate;
 mod greeting;
+mod reasoning;
 mod rpc;
 #[cfg(test)]
 mod testing;
+mod verifier;
 mod verify;
 
 use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use clap::ValueEnum;
@@ -26,6 +30,12 @@ pub enum Scenario {
     Greeting,
     /// The verification gate: red once, red always, and what a run may not change
     Verify,
+    /// The verifier agent of the gate: findings, rework, pass
+    Verifier,
+    /// The CI gate: a signed report sends the agent back, then ends the job
+    Ci,
+    /// A model's reasoning on its way to the screen
+    Reasoning,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -216,6 +226,21 @@ fn fetch_ok(url: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Asks for the thread's state every 2 s until it has stopped or `deadline` passed; the last state,
+/// empty when it was never read.
+fn wait_stopped(rpc: &rpc::Rpc, thread: &str, deadline: Instant) -> Result<String> {
+    loop {
+        let reply = rpc.call("getThread", &[rpc::Arg::Text("threadId", thread)])?;
+        let state = jqr(".state // empty", &reply.body)?;
+        if ["done", "blocked", "failed", "cancelled"].contains(&state.as_str())
+            || Instant::now() >= deadline
+        {
+            return Ok(state);
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
 /// The output of `curl -s --max-time 30 <url>`; empty when there is none.
 fn fetch(url: &str) -> Result<String> {
     let out = Command::new("curl")
@@ -250,6 +275,9 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
     match scenario {
         Scenario::Greeting => greeting::run(env, &root(), &mut Sheet::new()),
         Scenario::Verify => verify::run(env, &mut Sheet::wide()),
+        Scenario::Verifier => verifier::run(env, &mut Sheet::wide()),
+        Scenario::Ci => ci::run(env, &mut Sheet::wide()),
+        Scenario::Reasoning => reasoning::run(env, &mut Sheet::new()),
     }
 }
 
