@@ -133,7 +133,8 @@ async function signedFetch(given: Request, base: Send, options: AuthOptions): Pr
       attempt = spare ? spare.clone() : request;
       continue;
     }
-    rejected = held.accessToken;
+    // the Platform API's refusal (an audience it lacks, say) is not the session's: the orchestrator's token stays
+    if (!isPlatformRequest(new URL(request.url))) rejected = held.accessToken;
     return res;
   }
 }

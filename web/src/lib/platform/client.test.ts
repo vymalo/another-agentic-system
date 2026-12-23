@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { encode } from "cborg";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authenticatedFetch } from "@/lib/auth/fetch";
+import { authenticatedFetch, forgetRejectedToken, lastRejectedToken } from "@/lib/auth/fetch";
 import { ALICE, openPage, signInAs } from "@/lib/auth/harness";
 import { verifyProof } from "@/lib/auth/test-issuer";
 import { parseRuntimeConfig, setRuntimeConfig } from "@/lib/runtime-config";
@@ -130,4 +130,41 @@ describe("signing a Platform API call in browser mode", () => {
     expect(await sent(`${PLATFORM}/v2/me`)).toBeNull();
     expect(await sent(`${PLATFORM}/v1me`)).toBeNull();
   });
+});
+
+describe("a Platform API that refuses the token (an audience it lacks)", () => {
+  const refused = (error: string) =>
+    cbor({ type: "urn:vymalo:agents:problem:invalid-token", status: 401 }, 401, {
+      "WWW-Authenticate": `DPoP error="${error}"`,
+    });
+
+  it.each(["invalid_token", "invalid_dpop_proof"])(
+    "costs the chat nothing (%s): no refresh, and the orchestrator gets the same token",
+    async (error) => {
+      const page = openPage();
+      await signInAs(page, ALICE);
+      forgetRejectedToken();
+      setRuntimeConfig({ platformApiUrl: PLATFORM });
+      const tokens: string[] = [];
+      const answer = (res: () => Response) => (request: Request) =>
+        authenticatedFetch(request, async (signed) => {
+          tokens.push(signed.headers.get("Authorization") ?? "");
+          return res();
+        });
+      // a page load and two "Try again"
+      for (let i = 0; i < 3; i++) {
+        await expect(
+          platformGet(
+            "/v1/me",
+            isMe,
+            answer(() => refused(error)),
+          ),
+        ).rejects.toMatchObject({ kind: "unauthorized" });
+      }
+      await answer(() => new Response("{}"))(new Request(`${PLATFORM}/rpc/procedure.getMe`));
+      expect(page.issuer.grants()).toBe(0);
+      expect(lastRejectedToken()).toBeUndefined();
+      expect(new Set(tokens).size).toBe(1);
+    },
+  );
 });
