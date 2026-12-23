@@ -1,4 +1,4 @@
-# Private CAs for the vault and the gateway of people's own model keys (ADR 0137), for deploy/chart/tests/render-check.sh.
+# Private CAs for the vault and the gateway of people's own model keys (ADR 0137), for `cargo xtask chart render-check own-keys`.
 # On top of own-keys.values.yaml. The bundles are mounted from `provisioner.caBundles`, which the provisioner shares with
 # this section; the provisioner itself is off.
 orchestrator:

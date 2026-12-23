@@ -1,4 +1,4 @@
-# A person's own model keys on (ADR 0137), for deploy/chart/tests/render-check.sh. No cloudAgents: own chats come first.
+# A person's own model keys on (ADR 0137), for `cargo xtask chart render-check own-keys`. No cloudAgents: own chats come first.
 orchestrator:
   ownKeys:
     providers: [openai, anthropic]
