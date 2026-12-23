@@ -13,6 +13,8 @@
 # Run inside a container image or a pod (busybox sh, no cargo): the entrypoints of the dev stack.
 dev/coder/git-server/cgi.sh
 dev/coder/git-server/entrypoint.sh
+# The CI stand-in of the dev stack: the entrypoint of an alpine image (dev/mock-ci/Dockerfile).
+dev/mock-ci/mock-ci.sh
 dev/model-unwrap/init-leaf.sh
 dev/mock-push/init-tls.sh
 dev/smee/entrypoint.sh
@@ -36,7 +38,6 @@ dev/cards-e2e.sh
 dev/chat-browser-e2e.sh
 dev/child-sessions-e2e.sh
 dev/ci-e2e.sh
-dev/ci-webhook.sh
 dev/coder-e2e.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/commands-e2e.sh
@@ -51,7 +52,6 @@ dev/locale-e2e.sh
 dev/locale-real-e2e.sh
 dev/mcp-e2e.sh
 dev/mentions-e2e.sh
-dev/mock-ci/mock-ci.sh
 dev/notify-e2e.sh
 dev/pick-e2e.sh
 dev/pick-real-e2e.sh
@@ -67,7 +67,6 @@ dev/schedules-e2e.sh
 dev/search-e2e.sh
 dev/share-e2e.sh
 dev/split-e2e.sh
-dev/stack-isolation-e2e.sh
 dev/steer-e2e.sh
 dev/sub-e2e.sh
 dev/suggestions-e2e.sh

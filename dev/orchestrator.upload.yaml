@@ -231,7 +231,7 @@ mcp:
   allowedHosts: [127.0.0.1, localhost]
 
 # The CI webhooks are machine routes: `POST /webhooks/ci` (the generic signed report) and `POST /webhooks/github`
-# (GitHub's own deliveries), signed with these secrets (docs/api/webhooks.md; dev/ci-webhook.sh plays a CI, `mock-ci`
+# (GitHub's own deliveries), signed with these secrets (docs/api/webhooks.md; `cargo xtask dev ci-webhook` plays a CI, `mock-ci`
 # is one). A worker serves no routes and is not asked for them.
 webhooks:
   generic:

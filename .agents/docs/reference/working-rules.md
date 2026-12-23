@@ -90,6 +90,8 @@ cargo xtask ci web-image-smoke IMAGE      # (also in CI, web.yml; needs docker a
 cargo xtask ci upload-e2e                 # (also in CI, coder-e2e.yml; needs curl, jq and the stack of dev/compose.upload.yaml) a large file goes by reference to RustFS
 cargo xtask ci screens [check|write|update]   # (also in CI, web.yml and update-screens.yml; needs docker) the committed screenshots, drawn in the image
 cargo xtask dev try-thread TEXT...        # (needs curl, jq and a running stack) one chat thread over AG-UI, its events printed; variables in `tools/xtask/src/dev/try_thread.rs`
+cargo xtask dev ci-webhook --sha SHA ...   # (needs curl, jq, openssl and a running stack) play CI: one signed report to /webhooks/*; --help lists the options
+cargo xtask dev stack-isolation            # (also in CI, compose.yml; needs Docker Compose v2) two compose projects keep their own volumes
 cargo xtask dev load                      # (needs node 22 and the dev stack) the load test, dev/load/load.mjs
 cargo xtask dev system-orch               # (also in CI, system.yml, started by Playwright) becomes $ORCH_BIN, pid and log under web/e2e-system/.run
 cargo xtask desktop homebrew-smoke        # (also in CI, homebrew-smoke.yml; needs brew and node; installs the app) reads VERSION and the four *_SHA

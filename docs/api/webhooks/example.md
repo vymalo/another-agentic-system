@@ -14,4 +14,4 @@ curl -sS -i https://orchestrator.example.com/webhooks/ci \
   --data-binary "$BODY"
 ```
 
-`--data-binary` sends the bytes as signed; `-d` strips newlines. Expect `202`. Change one byte or send an old timestamp and expect `401` and nothing stored. [`dev/ci-webhook.sh`](../../../dev/ci-webhook.sh) does this for either shape, and `dev/ci-e2e.sh` uses it to drive a gated job to `done`.
+`--data-binary` sends the bytes as signed; `-d` strips newlines. Expect `202`. Change one byte or send an old timestamp and expect `401` and nothing stored. `cargo xtask dev ci-webhook` does this for either shape, and `dev/ci-e2e.sh` uses it to drive a gated job to `done`.
