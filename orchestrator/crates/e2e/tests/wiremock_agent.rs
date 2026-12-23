@@ -70,6 +70,10 @@ type MockApp = App<
     >,
 >;
 
+/// [`Rig::ask`]: the thread's agent, then the asked one, to the thread's id.
+type AskFromASlowJob =
+    Box<dyn Fn(AgentId, AgentId) -> Pin<Box<dyn Future<Output = String> + Send>>>;
+
 /// An orchestrator serving one agent per configured mock, plus a chat client for it.
 struct Rig {
     chat: Chat,
@@ -77,7 +81,7 @@ struct Rig {
     child_session_drops: Box<dyn Fn() -> orch_app::ChildSessionStats>,
     /// Starts a slow job of the first agent that mentions the second, and asks it from inside the job, as
     /// `ask_agent` does; answers the thread.
-    ask: Box<dyn Fn(AgentId, AgentId) -> Pin<Box<dyn Future<Output = String> + Send>>>,
+    ask: AskFromASlowJob,
     _instance: TestInstance,
 }
 
