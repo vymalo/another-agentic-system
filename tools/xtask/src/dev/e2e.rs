@@ -6,6 +6,7 @@
 
 mod ci;
 mod commands;
+mod description;
 mod gate;
 mod greeting;
 mod locale;
@@ -19,6 +20,8 @@ mod suggestions;
 mod testing;
 mod tier;
 mod tier_real;
+mod title;
+mod utility;
 mod verifier;
 mod verify;
 mod wait;
@@ -61,6 +64,10 @@ pub enum Scenario {
     PickReal,
     /// The coder's commands/v1: listed, expanded by the agent, never logged expanded
     Commands,
+    /// The thread's title, written by the orchestrator's own model call
+    Title,
+    /// The thread's description, the second of those calls
+    Description,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -456,6 +463,8 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Pick => pick::run(env, &mut Sheet::new()),
         Scenario::PickReal => pick_real::run(env, &mut Sheet::new()),
         Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
+        Scenario::Title => title::run(env, &root(), &mut Sheet::new()),
+        Scenario::Description => description::run(env, &root(), &mut Sheet::new()),
     }
 }
 

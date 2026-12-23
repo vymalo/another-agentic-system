@@ -40,7 +40,6 @@ dev/child-sessions-e2e.sh
 dev/coder-e2e.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/delete-e2e.sh
-dev/description-e2e.sh
 dev/e2e-all.sh
 dev/fork-e2e.sh
 dev/kagent-e2e.sh
@@ -63,7 +62,6 @@ dev/steer-e2e.sh
 dev/sub-e2e.sh
 dev/team-e2e.sh
 dev/team-lead-e2e.sh
-dev/title-e2e.sh
 dev/tools-e2e.sh
 dev/usage-e2e.sh
 dev/usage-ledger-e2e.sh
