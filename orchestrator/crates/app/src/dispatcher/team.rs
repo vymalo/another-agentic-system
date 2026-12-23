@@ -229,6 +229,22 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => return Err(e.into()),
         };
+        // the job's sandbox caps hold the agents it starts (sys#1077); a task already sent is only followed
+        if row.task_id.is_none()
+            && let Some(caps) = self.app.job_sandbox_caps(&thread.job)
+        {
+            match self.app.check_sandbox_of(&caps, &endpoint).await {
+                Ok(()) => {}
+                Err(e @ AppError::LimitReached { .. }) => {
+                    return self.fail_turn(&row, &member, e.to_string()).await;
+                }
+                Err(e) if row.counted_attempts() < self.cfg.max_attempts => {
+                    let after = self.backoff(row.counted_attempts());
+                    return self.retry(&row, after, report(&e)).await;
+                }
+                Err(e) => return self.fail_turn(&row, &member, report(&e)).await,
+            }
+        }
         // the member's own binding: one agent, one context, one task, never another member's
         let binding = match self.store().get_member_binding(thread_id, &member).await? {
             Some(binding) => binding,

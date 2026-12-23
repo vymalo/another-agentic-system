@@ -6,8 +6,9 @@ use futures::StreamExt;
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, ChildSessionsOffer, CommandsListing, CommandsOffer,
     ForkHistory, KnownExtension, LiveChunk, LiveEnd, LocaleListing, LocaleOffer, PickListings,
-    Releases, StepKind, StepReport, StepState, TierListing, TierOffer, ToolsGrant,
-    TrustedComponent, TrustedHints, TrustedRequestData, UiActionData, UiDelivery, UiVersion,
+    Releases, SandboxDeclaration, StepKind, StepReport, StepState, TierListing, TierOffer,
+    ToolsGrant, TrustedComponent, TrustedHints, TrustedRequestData, UiActionData, UiDelivery,
+    UiVersion,
 };
 use tokio::sync::Notify;
 
@@ -593,6 +594,18 @@ impl ScriptedAgent {
                 .entry(AgentId::new(agent))
                 .or_insert_with(default_card);
             card.access_tier = offer.map_or(TierListing::Absent, TierListing::Offered);
+        })
+    }
+
+    /// Makes `agent`'s card declare this sandbox under `usage/v1` (`None`: it declares none). Takes effect on the
+    /// next read: nothing is cached.
+    pub fn set_sandbox(&self, agent: &str, sandbox: Option<SandboxDeclaration>) {
+        self.shared.state.with(|st| {
+            let card = st
+                .cards
+                .entry(AgentId::new(agent))
+                .or_insert_with(default_card);
+            card.sandbox = sandbox;
         })
     }
 

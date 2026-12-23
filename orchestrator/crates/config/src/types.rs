@@ -3167,10 +3167,8 @@ pub enum LimitResource {
     /// `refuse` only.
     FileStorage,
     /// The largest CPU limit the sandbox of one run may have, in millicores. No `window`. `onExceed`: `refuse` only.
-    /// Not enforced yet: the orchestrator does not start with such a rule.
     SandboxCpu,
     /// The largest memory limit the sandbox of one run may have, in bytes. No `window`. `onExceed`: `refuse` only.
-    /// Not enforced yet: the orchestrator does not start with such a rule.
     SandboxMemory,
 }
 

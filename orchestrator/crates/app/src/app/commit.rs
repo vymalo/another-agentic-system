@@ -690,7 +690,7 @@ impl<P: Ports> App<P> {
                             if waited >= admit.wait {
                                 return Err(AppError::LimitReached {
                                     limit: "runs_at_once",
-                                    in_use: u64::from(running),
+                                    in_use: Some(u64::from(running)),
                                     max: u64::from(admit.limit),
                                     retry_after: super::limits::retry_of(admit.wait),
                                 });

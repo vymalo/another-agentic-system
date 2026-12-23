@@ -5,6 +5,7 @@
 //! Everything here fails closed: a declaration that cannot be read is no declaration, and no declaration, a local
 //! sandbox or an absent limit does not fit any cap. Only an agent that says it has no sandbox at all passes.
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The largest quantity a declaration may say, 2^53 - 1: every JSON reader holds it exactly.
@@ -113,6 +114,55 @@ pub fn sandbox_fits(
     }
 }
 
+/// The caps a person's rules put on the sandboxes of a job, kept on the job for the agents it starts later (asked
+/// agents, team members, the verifier). `None`: no rule for that resource.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxCaps {
+    /// The largest CPU limit, in millicores.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu_millis: Option<u64>,
+    /// The largest memory limit, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_bytes: Option<u64>,
+}
+
+impl SandboxCaps {
+    /// Whether no resource is capped.
+    pub fn is_empty(&self) -> bool {
+        self.cpu_millis.is_none() && self.memory_bytes.is_none()
+    }
+
+    /// Whether an agent that declares `declared` fits every cap, the CPU first.
+    ///
+    /// # Errors
+    /// The first cap it does not fit: the resource, its `max` and what the agent's size is.
+    pub fn check(
+        &self,
+        declared: Option<&SandboxDeclaration>,
+    ) -> Result<(), (SandboxResource, u64, SandboxTooLarge)> {
+        for (resource, max) in [
+            (SandboxResource::CpuMillis, self.cpu_millis),
+            (SandboxResource::MemoryBytes, self.memory_bytes),
+        ] {
+            if let Some(max) = max {
+                sandbox_fits(declared, resource, max).map_err(|e| (resource, max, e))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl SandboxResource {
+    /// The `limit` name a refusal carries.
+    pub const fn limit_name(self) -> &'static str {
+        match self {
+            SandboxResource::CpuMillis => "sandbox_cpu_millis",
+            SandboxResource::MemoryBytes => "sandbox_memory_bytes",
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -218,5 +268,29 @@ mod tests {
             too_large(None)
         );
         assert_eq!(sandbox_fits(None, MemoryBytes, u64::MAX), too_large(None));
+    }
+
+    #[test]
+    fn caps_report_the_first_resource_that_does_not_fit() {
+        let caps = SandboxCaps {
+            cpu_millis: Some(500),
+            memory_bytes: Some(1024),
+        };
+        assert_eq!(caps.check(Some(&SandboxDeclaration::None)), Ok(()));
+        assert_eq!(caps.check(Some(&kubernetes(Some(500), Some(1024)))), Ok(()));
+        assert_eq!(
+            caps.check(Some(&kubernetes(Some(500), Some(2048)))),
+            Err((
+                SandboxResource::MemoryBytes,
+                1024,
+                SandboxTooLarge { size: Some(2048) }
+            ))
+        );
+        assert_eq!(
+            caps.check(None).map_err(|(r, ..)| r.limit_name()),
+            Err("sandbox_cpu_millis")
+        );
+        assert_eq!(SandboxCaps::default().check(None), Ok(()));
+        assert!(SandboxCaps::default().is_empty());
     }
 }

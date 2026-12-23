@@ -28,7 +28,9 @@
 //! | [`assign_profile`](App::assign_profile) | `admin` | 404 `limits_disabled` |
 //! | [`unassign_profile`](App::unassign_profile) | `admin` | 404 `limits_disabled` |
 //! | [`list_profile_assignments`](App::list_profile_assignments) | `admin` | 404 `limits_disabled` |
-
+//!
+//! Sandbox rules (sys#1077) are not metered: `check_sandbox_of` holds the live card of the agent that will run
+//! (or the operator's statement) to them, and the job keeps the caps for the agents it starts later.
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -37,11 +39,12 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use orch_core::{
-    Classify, Deferral, ErrorClass, Input, RunTerms, StopFacts, ThreadState, TokenCap, UserId,
+    AgentId, Classify, Deferral, ErrorClass, Input, RunTerms, SandboxCaps, StopFacts, ThreadState,
+    TokenCap, UserId,
 };
 use orch_ports::{
-    Assignment, Clock as _, FileStorageMeter, LimitResource, LimitRule, LimitTable, LimitWindow,
-    MAX_PROFILE_NAME_CHARS, MessagesMeter, Meter, NewAssignment, OnExceed, Ports,
+    AgentEndpoint, Assignment, Clock as _, FileStorageMeter, LimitResource, LimitRule, LimitTable,
+    LimitWindow, MAX_PROFILE_NAME_CHARS, MessagesMeter, Meter, NewAssignment, OnExceed, Ports,
     ProfileAssignments, ProfileError, RunsMeter, Subject, ThreadsMeter, TokensMeter, Usage,
 };
 
@@ -308,7 +311,7 @@ impl<P: Ports> App<P> {
                 (LimitResource::Threads | LimitResource::FileStorage, _) => {
                     AppError::LimitReached {
                         limit: limit_name(rule.resource, rule.window),
-                        in_use: usage.used,
+                        in_use: Some(usage.used),
                         max: rule.max,
                         retry_after: STOCK_RETRY_AFTER,
                     }
@@ -322,7 +325,7 @@ impl<P: Ports> App<P> {
                         .max(1);
                     AppError::LimitReached {
                         limit: limit_name(rule.resource, rule.window),
-                        in_use: usage.used,
+                        in_use: Some(usage.used),
                         max: rule.max,
                         retry_after: Duration::from_secs(seconds),
                     }
@@ -398,6 +401,8 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
         deferral: Option<Deferral>,
+        sandbox: Option<SandboxCaps>,
+        had_sandbox: bool,
     ) -> Result<Option<RunTerms>, AppError> {
         if !self.limits_on() {
             return Ok(None);
@@ -415,13 +420,98 @@ impl<P: Ports> App<P> {
                 }
                 .to_owned(),
             });
-        if deferral.is_none() && token_cap.is_none() {
+        // `had_sandbox`: the job holds caps from an earlier message, which terms without any clear
+        if deferral.is_none() && token_cap.is_none() && sandbox.is_none() && !had_sandbox {
             return Ok(None);
         }
         Ok(Some(RunTerms {
             defer: deferral,
             token_cap,
+            sandbox,
         }))
+    }
+
+    /// The caps the sandbox rules of `user` put on an agent, `None` when no sandbox rule holds for them.
+    pub(super) async fn sandbox_caps(
+        &self,
+        access: &Access<'_>,
+        user: &UserId,
+    ) -> Result<Option<SandboxCaps>, AppError> {
+        if !self.sandbox_rules_on() {
+            return Ok(None);
+        }
+        let rules = Box::pin(self.limit_rules(access, user)).await?;
+        let max = |resource| {
+            rules
+                .iter()
+                .filter(|r| r.resource == resource)
+                .map(|r| r.max)
+                .min()
+        };
+        let caps = SandboxCaps {
+            cpu_millis: max(LimitResource::SandboxCpu),
+            memory_bytes: max(LimitResource::SandboxMemory),
+        };
+        Ok((!caps.is_empty()).then_some(caps))
+    }
+
+    /// Whether the deployment has a sandbox rule at all: without one no card is read for a sandbox, and a cap a job
+    /// kept from before the rules changed holds nothing.
+    fn sandbox_rules_on(&self) -> bool {
+        self.cfg
+            .limits
+            .as_ref()
+            .is_some_and(|l| l.table.has_sandbox_rules())
+    }
+
+    /// The caps `job` holds the agents it starts to, while the deployment still has a sandbox rule.
+    pub(crate) fn job_sandbox_caps(&self, job: &orch_core::Job) -> Option<SandboxCaps> {
+        job.sandbox_caps.filter(|_| self.sandbox_rules_on())
+    }
+
+    /// Refuses an agent whose sandbox does not fit `caps` (sys#1077): 429 `over_limit` with the cap that does not
+    /// hold, and 503 `limits_unavailable` when its card cannot be read. The card is read now. What it declares wins
+    /// over what the operator states of a configured agent.
+    pub(crate) async fn check_sandbox_of(
+        &self,
+        caps: &SandboxCaps,
+        endpoint: &AgentEndpoint,
+    ) -> Result<(), AppError> {
+        let card = self
+            .live_card(endpoint)
+            .await
+            .ok_or(AppError::Limits(LimitsRefusal::Unavailable))?;
+        let declared = card
+            .sandbox
+            .as_ref()
+            .or_else(|| self.agents.sandbox_of(&endpoint.id));
+        caps.check(declared)
+            .map_err(|(resource, max, over)| AppError::LimitReached {
+                limit: resource.limit_name(),
+                in_use: over.size,
+                max,
+                retry_after: STOCK_RETRY_AFTER,
+            })
+    }
+
+    /// The check before a person's work is accepted for the agent `target` (on `route` when the thread has one):
+    /// nothing is read when no sandbox rule holds for them. The answer is the caps to keep on the job.
+    pub(super) async fn check_sandbox(
+        &self,
+        access: &Access<'_>,
+        user: &UserId,
+        target: &AgentId,
+        route: Option<&AgentId>,
+    ) -> Result<Option<SandboxCaps>, AppError> {
+        let Some(caps) = Box::pin(self.sandbox_caps(access, user)).await? else {
+            return Ok(None);
+        };
+        let endpoint = self
+            .dispatch_endpoint(user, target, route)
+            .await?
+            .ok_or(AppError::Limits(LimitsRefusal::Unavailable))?;
+        self.check_sandbox_of(&caps, &endpoint).await?;
+        Ok(Some(caps))
     }
 
     /// Reads, at a safe point of a running job (between two model calls), whether the person has reached the token

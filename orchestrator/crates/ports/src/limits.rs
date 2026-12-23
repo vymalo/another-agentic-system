@@ -289,6 +289,19 @@ pub struct LimitTable {
 }
 
 impl LimitTable {
+    /// Whether any rule, of the table or of a profile, caps a sandbox.
+    pub fn has_sandbox_rules(&self) -> bool {
+        self.rules
+            .iter()
+            .chain(self.profiles.values().flatten())
+            .any(|r| {
+                matches!(
+                    r.resource,
+                    LimitResource::SandboxCpu | LimitResource::SandboxMemory
+                )
+            })
+    }
+
     /// A table of `rules` (each with its own target), `profiles` and `groups`.
     ///
     /// # Errors

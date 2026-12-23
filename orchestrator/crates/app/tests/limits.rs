@@ -502,7 +502,7 @@ async fn threads_allowed(app: &TestApp, user: &impl Requester, cap: usize) -> us
                 retry_after,
             }) => {
                 assert_eq!(limit, "threads");
-                assert_eq!(in_use, max, "at the rule, not past it");
+                assert_eq!(in_use, Some(max), "at the rule, not past it");
                 assert!(max > 0 && retry_after.as_secs() >= 1);
                 return n;
             }
@@ -580,7 +580,7 @@ async fn threads_that_were_there_before_the_rule_count_and_a_fork_is_a_thread() 
             error,
             AppError::LimitReached {
                 limit: "threads",
-                in_use: 2,
+                in_use: Some(2),
                 max: 2,
                 ..
             }
@@ -626,7 +626,7 @@ async fn a_fork_is_a_thread_of_its_own_and_is_refused_over_a_threads_rule() {
             error,
             AppError::LimitReached {
                 limit: "threads",
-                in_use: 1,
+                in_use: Some(1),
                 max: 1,
                 ..
             }

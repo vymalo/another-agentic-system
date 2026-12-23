@@ -2,8 +2,6 @@
 
 Part of [Limits](../limits.md). `sandboxCpu` and `sandboxMemory` cap the size of **one run's** sandbox. They cap the command container's limits, not requests, totals or use.
 
-**This build does not check them yet, so it refuses to start with such a rule.**
-
 | Resource | `max` | `limit` in the problem |
 |---|---|---|
 | `sandboxCpu` | millicores | `sandbox_cpu_millis` |
@@ -24,3 +22,11 @@ The agent declares its size on its [card](../usage-v1/card.md). For an agent tha
 | the card cannot be read | 503 `limits_unavailable` |
 
 With no sandbox rule, no card is read for it and nothing changes.
+
+## When it is checked
+
+- Before a message, a click, an approval, a new thread, a fork or a helper session writes anything.
+- A person's own agent is made or woken first, so a refusal may follow that; it sends the agent no message.
+- The job keeps the caps. Asked agents, team members and the verifier are checked before they are sent anything.
+- A card never read before may give a 503 once; a retry reads it.
+- Webhook runs carry no roles, so role rules do not bind them, as for every limit.

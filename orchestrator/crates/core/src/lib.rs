@@ -220,8 +220,8 @@ pub use run_limit::{
     message as run_limit_message,
 };
 pub use sandbox::{
-    MAX_SANDBOX_QUANTITY, SandboxDeclaration, SandboxResource, SandboxSize, SandboxTooLarge,
-    sandbox_fits,
+    MAX_SANDBOX_QUANTITY, SandboxCaps, SandboxDeclaration, SandboxResource, SandboxSize,
+    SandboxTooLarge, sandbox_fits,
 };
 pub use schedule::{
     BadScheduleId, Due, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential,
