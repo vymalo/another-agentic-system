@@ -934,6 +934,8 @@ fn the_document_is_served_on_a_path_nothing_else_is_served_at() {
         "/edge-healthz",
         "/.well-known/oauth-client/another-agentic-system",
         "/.well-known/assetlinks.json",
+        "/v1/agents",
+        "/admin/agent",
         "/config.json",
         "/s/doc",
         "/auth/x",
