@@ -15,8 +15,8 @@ use crate::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
     InboxStatus, Lease, ListOrder, MainThread, NewInbox, NewOutbox, NewThreadRecord, OutboxFinal,
-    OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, Received,
-    SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows,
+    OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, PurgeClaim,
+    Received, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows,
     SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadSearch, ThreadStore,
     UsageBackfill, UsageLedger,
 };
@@ -146,6 +146,7 @@ struct FilesErased {
 /// A row of `thread_purges` (ADR 0043).
 struct Purge {
     thread: ThreadId,
+    owner: Option<UserId>,
     deleted_at: Timestamp,
     attempts: u32,
     lease_owner: Option<String>,
@@ -1158,6 +1159,7 @@ fn delete(
         if !inner.purges.iter().any(|p| p.thread == *id) {
             inner.purges.push(Purge {
                 thread: *id,
+                owner: Some(owner.clone()),
                 deleted_at: now,
                 attempts: 0,
                 lease_owner: None,
@@ -1601,7 +1603,7 @@ impl ThreadStore for MemoryStore {
         limit: u32,
         lease: Duration,
         now: Timestamp,
-    ) -> Result<Vec<ThreadId>, StoreError> {
+    ) -> Result<Vec<PurgeClaim>, StoreError> {
         self.inner.with(|inner| {
             let mut due: Vec<&mut Purge> = inner
                 .purges
@@ -1614,10 +1616,24 @@ impl ThreadStore for MemoryStore {
                 purge.lease_owner = Some(owner.to_owned());
                 purge.lease_until = Some(add(now, lease));
                 purge.attempts += 1;
-                claimed.push(purge.thread);
+                claimed.push(PurgeClaim {
+                    thread: purge.thread,
+                    owner: purge.owner.clone(),
+                });
             }
             Ok(claimed)
         })
+    }
+
+    async fn forget_purge_owner(&self, owner: &UserId) -> Result<(), StoreError> {
+        self.inner.with(|state| {
+            for purge in &mut state.purges {
+                if purge.owner.as_ref() == Some(owner) {
+                    purge.owner = None;
+                }
+            }
+        });
+        Ok(())
     }
 
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {

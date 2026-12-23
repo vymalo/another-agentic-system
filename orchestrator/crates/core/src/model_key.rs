@@ -14,8 +14,9 @@ use crate::pricing::{LinePrice, Micros};
 use crate::usage::TokenCounts;
 use crate::usage_record::UsageMonthTotals;
 
-/// The prefix of the id of a model that is unlocked by a person's own key: `own/{provider}/{model}`.
-pub const OWN_MODEL_PREFIX: &str = "own/";
+/// The prefix of the name of a model that is unlocked by a person's own key: `own.{provider}.{slug}`. The model
+/// gateway mints the name; it is a chat model id, so it holds no `/`.
+pub const OWN_MODEL_PREFIX: &str = "own.";
 
 /// The fewest bytes of a key.
 pub const MIN_KEY_BYTES: usize = 8;
@@ -83,21 +84,88 @@ impl std::fmt::Display for ProviderId {
     }
 }
 
-/// The id of `model` of `provider`, unlocked by the person's own key: `own/{provider}/{model}`.
-pub fn own_model_id(provider: &str, model: &str) -> String {
-    format!("{OWN_MODEL_PREFIX}{provider}/{model}")
+/// The provider of an own model name (`own.{provider}.{slug}`); `None` for any other name. This reads the provider
+/// only: the provider's own model id is never read out of a name, the gateway keeps it beside the name.
+pub fn own_model_provider(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix(OWN_MODEL_PREFIX)?;
+    let (provider, slug) = rest.split_once('.')?;
+    (ProviderId::parse(provider).is_ok() && !slug.is_empty()).then_some(provider)
 }
 
-/// The provider and the model of an own model id; `None` for any other id. The model may hold slashes.
-pub fn parse_own_model(id: &str) -> Option<(&str, &str)> {
-    let rest = id.strip_prefix(OWN_MODEL_PREFIX)?;
-    let (provider, model) = rest.split_once('/')?;
-    (ProviderId::parse(provider).is_ok() && !model.is_empty()).then_some((provider, model))
-}
-
-/// Whether `id` is an own model id.
+/// Whether `id` is an own model name.
 pub fn is_own_model(id: &str) -> bool {
     id.starts_with(OWN_MODEL_PREFIX)
+}
+
+/// The most bytes of the provider's own id of a model.
+pub const MAX_PROVIDER_MODEL_BYTES: usize = 256;
+/// The most characters of the label of a model.
+pub const MAX_MODEL_LABEL_CHARS: usize = 80;
+/// The most models of one provider a check lists: the gateway drops the rest, and so does the orchestrator.
+pub const MAX_OWN_MODELS_PER_PROVIDER: usize = 500;
+
+/// A model an own key unlocks, as the gateway lists it: the chat name it minted, the provider's exact id of the
+/// model, and a label for people. The name is kept as it came: nothing derives the provider's id from it or the
+/// other way round.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct OwnModel {
+    name: String,
+    provider_model: String,
+    label: String,
+}
+
+impl OwnModel {
+    /// The model the gateway lists for `provider` under `name`, when it is usable: the name is a chat model id
+    /// (`a-z0-9._-`, up to 64 bytes) that opens with `own.{provider}.`, and the provider's id holds no control
+    /// character. A label is never a reason to lose a model: control characters leave it, it is cut to
+    /// [`MAX_MODEL_LABEL_CHARS`] characters, and a blank one becomes the provider's id (cut the same way).
+    /// Anything else is `None`: a person sees fewer models and never a broken name.
+    pub fn new(
+        provider: &ProviderId,
+        name: &str,
+        provider_model: &str,
+        label: &str,
+    ) -> Option<OwnModel> {
+        let open = format!("{OWN_MODEL_PREFIX}{provider}.");
+        let slug_ok = name
+            .strip_prefix(&open)
+            .is_some_and(|slug| !slug.is_empty());
+        let clean = |text: &str| !text.chars().any(char::is_control);
+        let tidy = |text: &str| -> String {
+            let kept: String = text.chars().filter(|c| !c.is_control()).collect();
+            kept.trim().chars().take(MAX_MODEL_LABEL_CHARS).collect()
+        };
+        let mut shown = tidy(label);
+        if shown.is_empty() {
+            shown = tidy(provider_model);
+        }
+        let sound = slug_ok
+            && crate::ModelId::parse(name).is_ok()
+            && !provider_model.is_empty()
+            && provider_model.len() <= MAX_PROVIDER_MODEL_BYTES
+            && clean(provider_model)
+            && !shown.is_empty();
+        sound.then(|| OwnModel {
+            name: name.to_owned(),
+            provider_model: provider_model.to_owned(),
+            label: shown,
+        })
+    }
+
+    /// The chat name, `own.{provider}.{slug}`.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The provider's exact id of the model.
+    pub fn provider_model(&self) -> &str {
+        &self.provider_model
+    }
+
+    /// The label for people.
+    pub fn label(&self) -> &str {
+        &self.label
+    }
 }
 
 /// A daily cap is not between 1 and [`MAX_DAILY_CAP_TOKENS`] tokens.
@@ -201,7 +269,7 @@ pub fn platform_part(tokens: &TokenCounts, free: u64) -> TokenCounts {
 
 /// The tokens of `totals` that count against the person's allowance on the platform: every token except those
 /// the gateway **served on the person's own key** (`served`, its own meter in that month), which the person pays
-/// the provider for. A line an agent labels `own/...`, or one that passes what the gateway served, counts as
+/// the provider for. A line an agent labels `own.…`, or one that passes what the gateway served, counts as
 /// platform usage.
 pub fn platform_tokens(totals: &UsageMonthTotals, served: &BTreeMap<String, u64>) -> u64 {
     let free = free_tokens(totals, served);

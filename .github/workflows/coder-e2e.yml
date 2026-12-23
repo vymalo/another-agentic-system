@@ -95,6 +95,8 @@ on:
       - "orchestrator/**"
       - "web/**"
       - ".github/workflows/coder-e2e.yml"
+      # the check of the `vendored` job
+      - "tools/xtask/src/check/vendored.rs"
   push:
     branches: [main]
     paths:
@@ -105,6 +107,8 @@ on:
       - "orchestrator/**"
       - "web/**"
       - ".github/workflows/coder-e2e.yml"
+      # the check of the `vendored` job
+      - "tools/xtask/src/check/vendored.rs"
   workflow_dispatch:
 
 permissions:
@@ -120,10 +124,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Vendored mocks equal upstream, none is missing, and the coder image pin matches
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: dev/coder/check-vendored.sh
+        run: cargo xtask check vendored
 
   coder-e2e:
     needs: vendored

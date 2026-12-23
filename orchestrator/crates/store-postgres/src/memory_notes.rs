@@ -13,6 +13,8 @@
 //!   `pg_advisory_xact_lock(MEMORY_OWNER_LOCK_CLASS, hashtext(owner))` first, then looks whether the
 //!   id is held, then counts, then inserts, so writers racing for the last place take turns. The
 //!   class is `memo`, a key space of its own.
+//! - **The limit of [`MAX_MEMORY_AGENTS`] grants is kept under the same lock**:
+//!   [`set_memory_grant`](MemoryNoteStore::set_memory_grant) takes it, then counts, then writes.
 //! - **Newest first is `ord DESC`**, the identity of the row, never `saved_at`: notes saved at the
 //!   same instant keep the order they were saved in.
 //! - **A read is one statement**: the matches are counted by `count(*) OVER ()` before the limit cuts
@@ -36,8 +38,8 @@ use crate::sql::{Tx, query, query_as, query_scalar};
 use crate::store::PgStore;
 use orch_core::{ErrorClass, Timestamp, UserId};
 use orch_core::{
-    ForgetInput, Grant, MAX_NOTES, MAX_READ_NOTES, MemorySettings, Note, ReadInput, ReadResult,
-    SaveInput,
+    ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemorySettings, Note,
+    ReadInput, ReadResult, SaveInput,
 };
 use orch_ports::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
 
@@ -277,6 +279,33 @@ impl MemoryNoteStore for PgStore {
                 "an agent id holds a character the database cannot store",
             ));
         }
+        let mut tx = self.begin_memory_write().await?;
+        let taken = query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
+            .bind(MEMORY_OWNER_LOCK_CLASS)
+            .bind(owner.as_str())
+            .execute(&mut *tx)
+            .await;
+        if let Err(err) = taken {
+            abandon(tx).await;
+            return Err(db_err(err));
+        }
+        // Counted with the owner's lock held: no other grant of this owner is between this count
+        // and this write.
+        let (held, named): (i64, bool) = query_as(
+            "SELECT count(*), coalesce(bool_or(agent = $2), false) \
+             FROM user_memory_settings WHERE owner = $1",
+        )
+        .bind(owner.as_str())
+        .bind(agent)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        if !named && !usize::try_from(held).is_ok_and(|held| held < MAX_MEMORY_AGENTS) {
+            abandon(tx).await;
+            return Err(MemoryNoteStoreError::TooManyAgents {
+                limit: MAX_MEMORY_AGENTS,
+            });
+        }
         query(
             "INSERT INTO user_memory_settings (owner, agent, can_read, can_write) \
              VALUES ($1, $2, $3, $4) \
@@ -287,9 +316,10 @@ impl MemoryNoteStore for PgStore {
         .bind(agent)
         .bind(grant.read)
         .bind(grant.write)
-        .execute(self.pool())
+        .execute(&mut *tx)
         .await
         .map_err(db_err)?;
+        tx.commit().await.map_err(db_err)?;
         Ok(())
     }
 

@@ -141,7 +141,7 @@ x-orchestrator-env: &orchestrator-env
 
 # The adam-rs image of every agent that is adam: the coder, its `github-mcp` sidecar, and the agents that are only a folder (adam-agent).
 # One image, pinned ONCE here by tag AND digest, and the tag is the adam-rs commit in dev/coder/UPSTREAM, which
-# dev/coder/check-vendored.sh asserts. linux/amd64 only, about 3 GB. Verified 2026-11-28 (ghcr API, anonymous pull, HTTP 200):
+# `cargo xtask check vendored` asserts. linux/amd64 only, about 3 GB. Verified 2026-11-28 (ghcr API, anonymous pull, HTTP 200):
 # `coder:sha-5883708` is one linux/amd64 OCI manifest (3.11 GB of compressed layers, thirteen layers), uid 10001, entrypoint `tini -- adam-coder`,
 # label org.opencontainers.image.revision 588370857dd8f1db3ab878e7ab41631d8e43f8ca, `/opt/obscura/bin` on its PATH, and the digest below is the
 # sha-256 of the manifest the registry returned (its Docker-Content-Digest). It is `9f90f1e` plus 150 commits of adam-rs main: `agent-mode/v1`
@@ -683,7 +683,7 @@ services:
   # ---------------------------------------------------------------- the default agent --
   # adam-coder (vymalo/another-adam-rs), the first entry of dev/agents.yaml (ADR 0014), wired to
   # mocks vendored byte for byte from the same adam-rs commit (dev/coder/UPSTREAM, checked by
-  # dev/coder/check-vendored.sh): the model is a script that ends in a pull request. Every
+  # `cargo xtask check vendored`): the model is a script that ends in a pull request. Every
   # credential below is a dummy and every host is inside the compose network.
 
   coder-postgres:
@@ -860,7 +860,7 @@ services:
       start_period: 2s
 
   # adam-coder, the default agent, from the image pinned once at the top of this file (`x-adam-image`: the tag is the
-  # adam-rs commit in dev/coder/UPSTREAM, which dev/coder/check-vendored.sh asserts). Since adam-rs 7b2d8f9 the
+  # adam-rs commit in dev/coder/UPSTREAM, which `cargo xtask check vendored` asserts). Since adam-rs 7b2d8f9 the
   # coder reads its agent folder (instructions, card) at startup from ADAM_AGENT_DIR, the mount below, and falls back to
   # the copy in the image only when it is unset; its card and its name are "Coder", and "hi" gets a greeting that says
   # its name, not a request for a task. Since 31df660 a new
@@ -1280,8 +1280,8 @@ services:
   # The orchestrator with an agent INSIDE it (ADR 0015): built with the Cargo feature `agent-local`
   # (the image then links the adam-rs runtime: a long build) and given dev/agents.local-echo.yaml, whose
   # one agent, `echo`, repeats the message back. It has a Postgres of its own, so it never shares a log or
-  # an outbox with `orchestrator`, and it serves no web UI: drive it with dev/try-thread.sh
-  #   BASE_URL=http://127.0.0.1:8095 AGENT_ID=echo dev/try-thread.sh hello
+  # an outbox with `orchestrator`, and it serves no web UI: drive it with `cargo xtask dev try-thread`
+  #   BASE_URL=http://127.0.0.1:8095 AGENT_ID=echo cargo xtask dev try-thread hello
   # The identity is AUTH_DEV_USER (development only, the orchestrator logs a warning), because no edge
   # stands in front of it. The port is published on 127.0.0.1 only.
 

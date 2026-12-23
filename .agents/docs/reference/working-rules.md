@@ -79,6 +79,7 @@ sh deploy/chart/tests/render-check.sh     # needs helm: the chart's guarantees o
 cargo deny --manifest-path orchestrator/Cargo.toml check   # licences, advisories, bans, sources (orchestrator/deny.toml; also in CI)
 ORCH_BIN=PATH cargo xtask check dev-config orchestrator   # (also in CI, orchestrator.yml) `orchestrator --check` on dev/orchestrator.yaml; exit 77 without the binary
 cargo xtask check dev-config browser-auth|provisioner   # (also in CI, compose.yml) the derived dev file is dev/orchestrator.yaml plus its marked blocks
+cargo xtask check vendored                 # (also in CI, coder-e2e.yml; needs curl, jq and the network) dev/coder equals another-adam-rs at the pinned commit, and compose.yaml pins its image
 cargo xtask check mocks [URL...]           # (also in CI, compose.yml; needs curl, jq and the running mocks) every scenario of the WireMock stand-in agents answers as documented
 cargo xtask check ports [--profile NAME] [--suggest] [FILE...]   # every host port of compose.yaml is free; --suggest prints VAR=free-port lines
 ORCH_BIN=PATH cargo xtask chart config-check   # (also in CI, orchestrator.yml; needs helm) the default render and each feature render (links.github on memory, postgres, redis, redis with a CA ConfigMap; links.github with `person`; see `CASES` in `tools/xtask/src/chart/config_check.rs`) pass `--check`
@@ -88,6 +89,10 @@ cargo xtask ci keycloak-import-check      # (also in CI, deploy.yml; needs curl,
 cargo xtask ci web-image-smoke IMAGE      # (also in CI, web.yml; needs docker and curl) the web image serves the export with its headers
 cargo xtask ci upload-e2e                 # (also in CI, coder-e2e.yml; needs curl, jq and the stack of dev/compose.upload.yaml) a large file goes by reference to RustFS
 cargo xtask ci screens [check|write|update]   # (also in CI, web.yml and update-screens.yml; needs docker) the committed screenshots, drawn in the image
+cargo xtask dev try-thread TEXT...        # (needs curl, jq and a running stack) one chat thread over AG-UI, its events printed; variables in `tools/xtask/src/dev/try_thread.rs`
+cargo xtask dev load                      # (needs node 22 and the dev stack) the load test, dev/load/load.mjs
+cargo xtask dev system-orch               # (also in CI, system.yml, started by Playwright) becomes $ORCH_BIN, pid and log under web/e2e-system/.run
+cargo xtask desktop homebrew-smoke        # (also in CI, homebrew-smoke.yml; needs brew and node; installs the app) reads VERSION and the four *_SHA
 cargo xtask ci apt-sources                # drops the runner image's packages.microsoft.com apt source (needs sudo); CI calls it before every apt-get and `playwright install --with-deps`
 (cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
 (cd orchestrator && cargo test --doc --workspace --locked)                 # doctests: nextest does not run them, so CI has a step for them

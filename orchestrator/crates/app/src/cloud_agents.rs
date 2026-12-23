@@ -34,8 +34,8 @@ use orch_core::{
     is_own_model, report,
 };
 use orch_ports::{
-    CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError, CloudAgents,
-    CloudAgentsError, Principal, ProvisionError, StoreError, TierQuery, TierSource,
+    AgentOwner, CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError,
+    CloudAgents, CloudAgentsError, Principal, ProvisionError, StoreError, TierQuery, TierSource,
 };
 
 use crate::error::AppError;
@@ -55,7 +55,7 @@ pub struct CloudAgentSettings {
     pub model_labels: BTreeMap<String, String>,
     /// The name of each tool server, by id; one with none is shown by its id.
     pub tool_server_names: BTreeMap<String, String>,
-    /// A person's own model keys, when the deployment offers them: a form may then name an `own/` model of
+    /// A person's own model keys, when the deployment offers them: a form may then name an `own.` model of
     /// its owner's key, and the offer of that person lists those models. `None`: no own model is offered.
     pub own_models: Option<ModelKeyService>,
 }
@@ -416,7 +416,7 @@ impl CloudAgentService {
         self.inner.assistants_of(owner).await
     }
 
-    /// What the deployment offers `owner`'s form: the offer, and after the platform's models the `own/`
+    /// What the deployment offers `owner`'s form: the offer, and after the platform's models the `own.`
     /// models of the person's ready model keys. No one else's key adds a model.
     ///
     /// # Errors
@@ -548,9 +548,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         {
             Ok(record) => Ok(CloudAgentView::of(id, form, record.state)),
             Err(error) => {
-                // Nothing is on the platform: the row goes, so the person is not left with a `failed`
-                // agent they never saw.
-                if let Err(gone) = self.store.delete(&who.user, &id).await {
+                // The row goes only when the platform holds nothing of this id, so the person is not
+                // left with a `failed` agent they never saw, and no agent is left that no row names.
+                if self.nothing_was_made(&owner, &id, &error).await
+                    && let Err(gone) = self.store.delete(&who.user, &id).await
+                {
                     tracing::warn!(error = %report(&gone), "a cloud agent's row was not removed after a failed create");
                 }
                 if matches!(
@@ -563,6 +565,30 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                 }
                 Err(platform_error(error))
             }
+        }
+    }
+
+    /// Whether the platform holds nothing of `id` after a create that failed with `error`. A refusal made
+    /// nothing, and the agent an `Exists` names is not this call's, so neither is ever deleted. Any other
+    /// failure may be a lost answer: the agent is deleted, and only a delete that answered counts.
+    async fn nothing_was_made(
+        &self,
+        owner: &AgentOwner,
+        id: &CloudAgentId,
+        error: &CloudAgentsError,
+    ) -> bool {
+        match error {
+            CloudAgentsError::Limit { .. }
+            | CloudAgentsError::Exists
+            | CloudAgentsError::Refused
+            | CloudAgentsError::Invalid => true,
+            _ => match self.platform.delete(owner, id).await {
+                Ok(()) | Err(CloudAgentsError::NotFound) => true,
+                Err(delete) => {
+                    tracing::warn!(error = %report(&delete), "a cloud agent whose create failed could not be deleted; its row is kept");
+                    false
+                }
+            },
         }
     }
 
@@ -672,7 +698,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         Ok(CloudAgentView::of(id, form, state))
     }
 
-    /// The form against the offer, once. A form that names an `own/` model passes for the person whose ready
+    /// The form against the offer, once. A form that names an `own.` model passes for the person whose ready
     /// key unlocks it; for anyone else, or for a key that is gone, the issue is `own_key_missing`.
     async fn check(&self, who: &Principal, form: &CloudAgentForm) -> Result<(), AppError> {
         if !is_own_model(&form.model) {
@@ -729,11 +755,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
     async fn offer_for(&self, owner: &UserId) -> Result<CloudAgentOfferView, AppError> {
         let mut view = self.offer();
         if let Some(keys) = &self.settings.own_models {
-            let mut own = keys.own_models(owner).await?;
-            own.sort();
-            view.models.extend(own.into_iter().map(|id| OfferedModel {
-                label: id.clone(),
-                id,
+            let mut own = keys.own_model_list(owner).await?;
+            own.sort_by(|a, b| a.name().cmp(b.name()));
+            view.models.extend(own.into_iter().map(|m| OfferedModel {
+                id: m.name().to_owned(),
+                label: m.label().to_owned(),
             }));
         }
         Ok(view)

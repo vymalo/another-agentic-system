@@ -6,7 +6,8 @@
 //! The registry decides, not the run's conclusion: `<image>:sha-<7 of commit>` there means the run
 //! pushed it. While that commit's run on main is still going, the job waits (60 s between looks,
 //! at most `seconds`, default 9600). It stops with exit 1 as soon as the run is over and the tag
-//! is missing (a red check, a cancelled run), or when no run exists after 20 minutes. Release pull
+//! is missing (a red check, a cancelled run), or when no run exists after 20 minutes. A `gh` call
+//! that fails is no news: the wait goes on until `seconds` are over. Release pull
 //! requests use it so that their check is pending while the image builds and red only when the
 //! image will not come.
 //!
@@ -125,6 +126,12 @@ pub fn parse_run(line: &str) -> Option<Run> {
     })
 }
 
+fn timed_out(reference: &str, limit: u64) -> anyhow::Error {
+    let why = format!("{reference} did not appear within {limit} seconds");
+    eprintln!("::error::{why}");
+    anyhow::anyhow!(why)
+}
+
 /// The wait itself. Returns the digest.
 pub fn wait(
     world: &mut impl World,
@@ -139,7 +146,18 @@ pub fn wait(
             return Ok(d);
         }
         let now = world.elapsed();
-        let run = world.latest_run(workflow, commit)?;
+        // A failed `gh` call is no news: it says nothing about the run, so only the limit ends a wait on it.
+        let run = match world.latest_run(workflow, commit) {
+            Ok(run) => run,
+            Err(e) => {
+                eprintln!("::warning::cannot look for the run of {workflow} ({e:#})");
+                if now > limit {
+                    return Err(timed_out(&reference, limit));
+                }
+                world.sleep(LOOK_EVERY);
+                continue;
+            }
+        };
         match &run {
             None if now > NO_RUN_FOR => {
                 eprintln!(
@@ -164,8 +182,7 @@ pub fn wait(
             _ => {}
         }
         if now > limit {
-            eprintln!("::error::{reference} did not appear within {limit} seconds");
-            bail!("{reference} did not appear within {limit} seconds");
+            return Err(timed_out(&reference, limit));
         }
         let seen = match &run {
             Some(r) => format!("{} {} {}", r.id, r.status, r.conclusion),
@@ -262,6 +279,8 @@ mod tests {
         runs: Vec<Option<Run>>,
         now: u64,
         asked: Vec<String>,
+        /// How many of the next looks at the runs fail, as a `gh` call does.
+        failures: u64,
     }
 
     impl Fake {
@@ -271,6 +290,7 @@ mod tests {
                 runs,
                 now: 0,
                 asked: vec![],
+                failures: 0,
             }
         }
     }
@@ -285,6 +305,10 @@ mod tests {
             }
         }
         fn latest_run(&mut self, _: &str, _: &str) -> Result<Option<Run>> {
+            if self.failures > 0 {
+                self.failures -= 1;
+                bail!("gh failed (exit 1)");
+            }
             Ok(if self.runs.len() > 1 {
                 self.runs.remove(0)
             } else {
@@ -377,6 +401,30 @@ mod tests {
             "{e}"
         );
         assert_eq!(w.now, 180);
+    }
+
+    #[test]
+    fn a_failed_gh_call_is_no_news() {
+        let mut w = Fake::new(
+            vec![miss(), miss(), miss(), Ok(D.to_string())],
+            vec![run_of("in_progress", "")],
+        );
+        w.failures = 2;
+        assert_eq!(wait(&mut w, "web.yml", "i", "abcdef0123", 9600).unwrap(), D);
+        assert_eq!(w.now, 180);
+    }
+
+    /// Past the twenty minutes a failed call still says nothing about whether a run exists.
+    #[test]
+    fn calls_that_keep_failing_end_at_the_limit_and_no_sooner() {
+        let mut w = Fake::new(vec![miss()], vec![None]);
+        w.failures = u64::MAX;
+        let e = wait(&mut w, "web.yml", "i", "abcdef0123", 1500).unwrap_err();
+        assert!(
+            e.to_string().contains("did not appear within 1500 seconds"),
+            "{e}"
+        );
+        assert_eq!(w.now, 1560);
     }
 
     #[test]

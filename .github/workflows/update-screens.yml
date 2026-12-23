@@ -3,8 +3,8 @@ name: Update screens
 # Re-baselines the committed screenshots (web/e2e/__screens__) from the image that draws them, on demand.
 #
 # The set is only ever written by the `screens` target of web/Dockerfile (web/README.md, "cargo xtask ci screens"), and the
-# `screens` job of Web fails when the committed set differs from what that image draws by more than the bound (at most 0.05 % of a
-# still's pixels beyond 8/255, web/README.md). When the difference is a
+# `screens` job of Web fails when the committed set differs from what that image draws by more than the bound (at most 0.1 % of a
+# still's pixels beyond 8/255 by default, web/README.md). When the difference is a
 # deliberate visual change, or a new base image (a Chromium, a font), this workflow draws the set in the same image and
 # opens one pull request with it: never commit screenshots drawn on a host, whose fonts and browser build differ.
 #
@@ -48,7 +48,7 @@ jobs:
         run: |
           set -eu
           if [ -z "$(git status --porcelain -- web/e2e/__screens__)" ]; then
-            echo "nothing to update: every still is within the bound (at most 0.05 % of its pixels beyond 8/255) of the committed one"
+            echo "nothing to update: every still is within the bound (at most 0.1 % of its pixels beyond 8/255) of the committed one"
             exit 0
           fi
           changed=$(git status --porcelain -- web/e2e/__screens__ | wc -l | tr -d ' ')
@@ -84,7 +84,7 @@ jobs:
 
           This PR changes:
 
-          - \`web/e2e/__screens__\`: $changed image(s), drawn by \`web/scripts/screens-docker.sh update\` in the \`screens\` target of \`web/Dockerfile\`. Only the stills beyond the bound (more than 0.05 % of their pixels differ by more than 8/255, or other dimensions), the new ones and the dropped ones are touched; a still within the bound stays as committed. Each, with the comparison's pixel count and percentage:
+          - \`web/e2e/__screens__\`: $changed image(s), drawn by \`cargo xtask ci screens update\` in the \`screens\` target of \`web/Dockerfile\`. Only the stills beyond the bound (more than 0.1 % of their pixels differ by more than 8/255, or other dimensions), the new ones and the dropped ones are touched; a still within the bound stays as committed. Each, with the comparison's pixel count and percentage:
 
           $list
 

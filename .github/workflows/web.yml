@@ -10,7 +10,8 @@ name: Web
 # every one of its jobs. The unit tests, the Playwright suites and the screenshots all read the golden streams through
 # web/mock (web/mock/scripts.ts, and web/e2e/screens.spec.ts through web/e2e/helpers.ts), the client is generated from the
 # contract by `pnpm gen:api`, and the image copies the contract and the schema. A `changes` job would compute areas no
-# job could use.
+# job could use. One path is not such an input: tools/xtask/src/ci/scan_image.rs, the scan of the `image` job. It is listed so
+# that a change to the scan runs before it is merged.
 #
 # The one saving here is wall clock (ANR-1682): `image` (about 9 min) used to start only after `check` (4.5 min) and `e2e`
 # (39–40 min) had finished, and now builds beside them; `image-push` is the only thing that waits for green. A pull
@@ -21,10 +22,10 @@ name: Web
 
 on:
   pull_request:
-    paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml", "tools/xtask/src/ci/scan_image.rs"]
   push:
     branches: [main]
-    paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml"]
+    paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml", "tools/xtask/src/ci/scan_image.rs"]
 
 permissions:
   contents: read
@@ -111,7 +112,7 @@ jobs:
             web/playwright-report-browser
 
   # The committed screenshots (web/e2e/__screens__) are generated in the `screens` target of web/Dockerfile, never on a host: this
-  # regenerates them there and fails when a still differs by more than the bound: at most 0.05 % of its pixels beyond 8/255, or a
+  # regenerates them there and fails when a still differs by more than the bound: at most 0.1 % of its pixels beyond 8/255 by default, or a
   # missing still or other dimensions (web/README.md "cargo xtask ci screens").
   screens:
     needs: check

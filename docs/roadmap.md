@@ -1,6 +1,6 @@
 # Roadmap
 
-[ROADMAP.md](../ROADMAP.md) says what is planned; it is read-only for contributors.
+[ROADMAP.md](../ROADMAP.md) says what is planned. A pull request that finishes a milestone updates it.
 
 ## Waits for a later release, or not planned
 

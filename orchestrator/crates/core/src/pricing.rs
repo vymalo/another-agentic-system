@@ -430,9 +430,9 @@ pub fn price_month(table: Option<&PriceTable>, totals: &UsageMonthTotals) -> Pri
     price_month_served(table, totals, &std::collections::BTreeMap::new())
 }
 
-/// As [`price_month`], and the tokens of an `own/` model that the gateway reports it **served on the person's own
+/// As [`price_month`], and the tokens of an `own.` model that the gateway reports it **served on the person's own
 /// key** (`served`: its own meter for the month, tokens per model, never an agent's usage event) cost nothing, up to
-/// the tokens it served. The rest of a line, and a line that is merely labelled `own/...`, is priced as any other.
+/// the tokens it served. The rest of a line, and a line that is merely labelled `own.…`, is priced as any other.
 pub fn price_month_served(
     table: Option<&PriceTable>,
     totals: &UsageMonthTotals,

@@ -292,6 +292,7 @@ mod tests {
             },
             gate: orch_core::GatePolicy::default(),
             child: None,
+            hook: None,
         }
     }
 
@@ -323,6 +324,7 @@ mod tests {
                 locale: None,
                 pick: None,
                 source: None,
+                hook: None,
             }),
         )
     }

@@ -640,6 +640,9 @@ refused "the websearch tool server without the search pod" --set orchestrator.to
 refused "the websearch tool server with no property for its bearer" -f "$ws_values" --set externalSecrets.properties.searchMcpToken=
 # shellcheck disable=SC2086
 refused "the websearch URL together with the search pod (one source of search)" $ws_on --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
+# A URL left behind by a tool server that is off is not read: it does not stand against the search pod.
+# shellcheck disable=SC2086
+check "the websearch URL of a tool server that is off does not stop the search pod" renders $ws_on --set orchestrator.toolServers.websearch.enabled=false --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp
 refused "the websearch URL with a credential in it" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://user:pw@foundya.search.svc:8080/mcp
 refused "the websearch URL with a query" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=http://foundya.search.svc:8080/mcp?key=x
 refused "the websearch URL that is not http(s)" --set orchestrator.toolServers.websearch.enabled=true --set orchestrator.toolServers.websearch.url=ftp://foundya.search.svc/mcp
@@ -3611,6 +3614,8 @@ refused_says "orchestrator.agentListener.verify.redisUrlSecret.name and .key are
 refused_says "orchestrator.agentListener.verify.idpKeys must be 1 to 4" "agent verify: no key" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.redisUrlSecret.name=idp-redis
 refused_says "each key is 32 bytes in base64url" "agent verify: a key of the wrong length" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=true --set orchestrator.agentListener.verify.enabled=true --set orchestrator.agentListener.verify.redisUrlSecret.name=idp-redis --set orchestrator.agentListener.verify.idpKeys[0]=short
 refused_says "orchestrator.agentListener.verify.enabled needs orchestrator.agentListener.enabled: true" "agent verify: without the agents' listener" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user --set orchestrator.agentListener.enabled=false --set 'orchestrator.surfaces={agui}' --set orchestrator.agentListener.verify.enabled=true
+# shellcheck disable=SC2086 # $verify_on is a list of --set words, split on purpose
+refused_says "orchestrator.agentListener.verify.caConfigMap.key must be a ConfigMap key" "agent verify: a CA key that is a path" -f "$bff_values" -f "$edge_values" --set auth.mode=jwt_or_edge --set auth.defaultRole=user $verify_on --set orchestrator.agentListener.verify.caConfigMap.name=cluster-ca --set orchestrator.agentListener.verify.caConfigMap.key=../ca.pem
 
 render -f "$bff_values" -f "$edge_values" --set chat.enabled=true --set 'orchestrator.surfaces={agui}' --set orchestrator.agentListener.enabled=false
 check "edge policy without the thread tools: no agent on the API port, and no agents' port" api_rule_lacks 'component: chat$|platform-agents'

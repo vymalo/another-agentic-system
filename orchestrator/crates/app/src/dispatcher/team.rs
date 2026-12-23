@@ -440,6 +440,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     answer.note(&env);
                     self.apply_member_update(t, &env).await?;
                     if let Some(state) = env_state(&env).filter(|s| s.ends_turn()) {
+                        warn_task_failed(t, &env.task_id, state);
                         return Ok(Ended::State(state));
                     }
                 }
@@ -613,6 +614,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                         return self.context_taken(t).await;
                     }
                     if snap.state.ends_turn() {
+                        warn_task_failed(t, &snap.task_id, snap.state);
                         return self.member_ended(t, answer, snap.state).await;
                     }
                 }
@@ -742,6 +744,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         }
         tracing::warn!(id = %t.row.id, error = %operator, class = ?err.class(), retryable, "a team member's turn could not be sent");
         self.fail_turn(&t.row, &t.member, err.public_detail()).await
+    }
+}
+
+/// Says that a member's agent ended its task as failed, by ids only: its status text is the
+/// agent's own words, so it is not logged. A member's status is not written to the thread either.
+fn warn_task_failed(t: &Turn, task_id: &str, state: AgentTaskState) {
+    if matches!(state, AgentTaskState::Failed | AgentTaskState::Rejected) {
+        tracing::warn!(id = %t.row.id, thread = %t.thread, task = %task_id, member = %t.member, ?state, "a team member's task ended as failed");
     }
 }
 

@@ -270,7 +270,7 @@ pub struct Catalog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
     /// The APIs, one entry for each version of each, at least one. Absent: one entry, `/api`, with
-    /// `status` `/readyz` and the chat API's documentation.
+    /// `status` `/healthz` and the chat API's documentation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1, max = 32))]
     pub apis: Option<Vec<CatalogApi>>,
@@ -4077,7 +4077,7 @@ pub struct AuthDpop {
     #[schemars(length(min = 1))]
     pub public_origins: Vec<String>,
     /// Seconds old a proof's `iat` may be, 1 to 600 (default 60). A proof's `jti` is remembered for
-    /// this long and `futureSkewSeconds` more, in the memory of the process.
+    /// this long, `futureSkewSeconds` more and one second, in the memory of the process.
     #[serde(default = "default_dpop_max_age_seconds")]
     #[schemars(range(min = 1, max = 600))]
     pub max_age_seconds: u64,

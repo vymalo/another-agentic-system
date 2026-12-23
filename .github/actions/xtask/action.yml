@@ -2,8 +2,9 @@ name: the pinned Rust toolchain and xtask
 description: >-
   Gives a job what `cargo xtask` needs, then builds xtask. The toolchain is the channel of
   tools/xtask/rust-toolchain.toml (the same as orchestrator/rust-toolchain.toml), installed with
-  rustup (`--profile minimal`). GitHub's Ubuntu runners have rustup and a C linker already, so the
-  action only installs the channel. Later steps get `cargo xtask` on PATH.
+  rustup (`--profile minimal`) and made the default. GitHub's Ubuntu runners have rustup and a C
+  linker already, so the action only installs and selects the channel. Later steps get `cargo xtask`
+  on PATH.
 runs:
   using: composite
   steps:
@@ -15,6 +16,9 @@ runs:
         [ -n "$channel" ] || { echo "no channel in tools/xtask/rust-toolchain.toml" >&2; exit 1; }
         command -v rustup >/dev/null || { echo "rustup is missing on this runner" >&2; exit 1; }
         rustup toolchain install "$channel" --profile minimal
+        # Installing does not select: the repository root has no rust-toolchain.toml, so without this the build below, and
+        # every later `cargo xtask`, would use the runner's default.
+        rustup default "$channel"
     - name: build xtask
       shell: bash
       run: cargo build --locked --manifest-path tools/xtask/Cargo.toml

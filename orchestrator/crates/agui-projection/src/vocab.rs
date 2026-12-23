@@ -259,6 +259,14 @@ pub const KIND_KEY: &str = "vymalo.kind";
 /// message only. No member for a `user` message.
 pub const SOURCE_KEY: &str = "vymalo.source";
 
+/// `{repository, number?, event}` (`HookOrigin`): on the `TEXT_MESSAGE_START` of a `notification` message, where the
+/// delivery that wrote it came from, so a client can say "GitHub, comment on #12". `repository` is `owner/name`,
+/// `number` is the issue or pull request number and is absent when the event has none, `event` is `issue`,
+/// `pull_request` or `comment`. It is the origin of this message's delivery, not of the thread's first trigger. There is
+/// no body text and no sender here. No member for any other message, and for a notification an old log did not
+/// record, unless the message is the first of its GitHub run, which reads the run's own `hook`.
+pub const HOOK_KEY: &str = "vymalo.hook";
+
 /// `SUBAGENT_ERROR.code` of a sub-agent step that ended `failed`.
 pub const CODE_STEP_FAILED: &str = "step_failed";
 /// `SUBAGENT_ERROR.code` of an asked agent that ended `failed` or `rejected`.
@@ -304,6 +312,8 @@ pub(crate) fn user_message_metadata(
     message: &UserMessageData,
     at: Timestamp,
     thread: ThreadId,
+    seq: i64,
+    thread_hook: Option<&orch_core::HookOrigin>,
 ) -> Metadata {
     let mut metadata = actor_metadata(actor);
     metadata.insert(WHEN_KEY.to_owned(), Value::from(at.to_string()));
@@ -334,6 +344,21 @@ pub(crate) fn user_message_metadata(
             Value::from(orch_core::MessageKind::Background.as_str()),
         );
         metadata.insert(SOURCE_KEY.to_owned(), Value::from(source.as_str()));
+        // Where the delivery came from: what the message recorded, else, for the first message of a GitHub run that
+        // was written before the log recorded it, the run's own origin (the one delivery that made the run). Only a
+        // sound origin is shown: the names are untrusted input.
+        let origin = message.hook.as_deref().or_else(|| {
+            (seq == 1 && source == orch_core::MessageSource::Notification)
+                .then_some(thread_hook)
+                .flatten()
+        });
+        if let Some(origin) = origin.filter(|o| o.is_sound()) {
+            // plain strings, a number and a word: it always serialises
+            metadata.insert(
+                HOOK_KEY.to_owned(),
+                serde_json::to_value(origin).unwrap_or(Value::Null),
+            );
+        }
     }
     metadata
 }

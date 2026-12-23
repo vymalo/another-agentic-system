@@ -206,7 +206,10 @@ async fn a_person_sets_lists_caps_and_deletes_their_own_key() {
     assert!(set.no_store());
     assert_eq!(set.body["provider"], "openai");
     assert_eq!(set.body["state"], "ready");
-    assert_eq!(set.body["models"], json!(["own/openai/gpt-5"]));
+    assert_eq!(
+        set.body["models"],
+        json!([{"name": "own.openai.gpt-5", "label": "Model gpt-5"}])
+    );
     assert!(set.body["setAt"].is_string());
     assert!(set.body.get("dailyTokens").is_none(), "no default cap");
 

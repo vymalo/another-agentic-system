@@ -4,6 +4,9 @@
 //! The Postgres cases skip without `ORCH_TEST_DATABASE_URL`.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+#[path = "../../store-postgres/tests/support/extension.rs"]
+mod extension;
+
 use std::time::Duration;
 
 use futures::StreamExt as _;
@@ -297,6 +300,9 @@ async fn two_prefixes_do_not_collide() {
     // The orchestrator's own tables, adam's default prefix and ours, in one schema: the thread
     // store's migrations on a pool of its own over the same URL, which names the schema.
     let options: PgOptions = url.parse().unwrap();
+    // the one test here that runs the thread store's migrations, so the one that could make
+    // `btree_gin` in this schema
+    extension::keep_btree_gin_in_public(&options.connect().await.unwrap()).await;
     orch_store_postgres::PgStore::from_pool(orch_store_postgres::PgPool::new(options, 2).unwrap())
         .migrate()
         .await

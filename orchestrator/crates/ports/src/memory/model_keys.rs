@@ -5,7 +5,7 @@
 //! The gateway side is the one reader, and it answers what the real gateway owes:
 //!
 //! - a check reads the version from the vault and passes only when the "provider" accepts the key;
-//! - [`call`](MemoryModelKeys::call) is a run's call on an `own/` model: it uses the key of the **run's person
+//! - [`call`](MemoryModelKeys::call) is a run's call on an `own.` model: it uses the key of the **run's person
 //!   and no one else's** (another person's run gets `model_not_found`), never falls back to a platform
 //!   model, and stops at the day's cap.
 
@@ -16,7 +16,9 @@ use std::time::Duration;
 
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-use orch_core::{ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId, parse_own_model};
+use orch_core::{
+    ModelKeyState, OwnModel, ProviderId, Timestamp, UsageMonth, UserId, own_model_provider,
+};
 
 use crate::secrets::SecretMaterial;
 use crate::{
@@ -259,7 +261,7 @@ struct VaultState {
     /// the key values the "provider" accepts
     accepted: BTreeSet<String>,
     /// the models the "provider" lists, per provider
-    models: BTreeMap<ProviderId, Vec<String>>,
+    models: BTreeMap<ProviderId, Vec<OwnModel>>,
     /// what the gateway serves: the person's vault id and the version of each key that passed its check
     serving: BTreeMap<(UserId, ProviderId), (String, u64)>,
     caps: BTreeMap<(UserId, ProviderId), Option<u64>>,
@@ -299,12 +301,49 @@ impl MemoryModelKeys {
         });
     }
 
-    /// The "provider" lists `models` for any good key.
+    /// The "provider" lists `models` for any good key. Each id must already fit a chat name (`a-z0-9._-`): the
+    /// gateway names it `own.{provider}.{id}` and labels it `Model {id}`, so a test can tell the label from the name
+    /// and from the provider's id. For other ids, see [`list_named_models`](Self::list_named_models).
     pub fn list_models(&self, provider: &str, models: &[&str]) {
-        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        let id = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        let models = models
+            .iter()
+            .map(|m| {
+                OwnModel::new(
+                    &id,
+                    &format!("own.{provider}.{m}"),
+                    m,
+                    &format!("Model {m}"),
+                )
+                .unwrap_or_else(|| panic!("{m:?} does not fit a chat name"))
+            })
+            .collect();
         self.state.with(|s| {
-            s.models
-                .insert(provider, models.iter().map(|m| (*m).to_owned()).collect());
+            s.models.insert(id, models);
+        });
+    }
+
+    /// The "provider" lists these models, each as `(name, provider's id, label)`, for any good key: the gateway's
+    /// own naming, for ids that do not fit a chat name.
+    pub fn list_named_models(&self, provider: &str, models: &[(&str, &str, &str)]) {
+        let id = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        let models = models
+            .iter()
+            .map(|(name, exact, label)| {
+                OwnModel::new(&id, name, exact, label)
+                    .unwrap_or_else(|| panic!("{name:?} is not a usable own model name"))
+            })
+            .collect();
+        self.state.with(|s| {
+            s.models.insert(id, models);
+        });
+    }
+
+    /// The "provider" lists `models` as they are, checked or not: a gateway that answers a name that is no chat name.
+    pub fn list_raw_models(&self, provider: &str, models: Vec<OwnModel>) {
+        let id = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.models.insert(id, models);
         });
     }
 
@@ -400,7 +439,7 @@ impl MemoryModelKeys {
         model_id: &str,
         tokens: u64,
     ) -> Result<String, OwnCallRefusal> {
-        let (provider, model) = parse_own_model(model_id).ok_or(OwnCallRefusal::ModelNotFound)?;
+        let provider = own_model_provider(model_id).ok_or(OwnCallRefusal::ModelNotFound)?;
         let provider = ProviderId::parse(provider).map_err(|_| OwnCallRefusal::ModelNotFound)?;
         self.state.with(|s| {
             let key = (person.clone(), provider);
@@ -412,7 +451,7 @@ impl MemoryModelKeys {
             let lists = s
                 .models
                 .get(&key.1)
-                .is_some_and(|models| models.iter().any(|m| m == model));
+                .is_some_and(|models| models.iter().any(|m| m.name() == model_id));
             if !lists {
                 return Err(OwnCallRefusal::ModelNotFound);
             }
@@ -523,7 +562,7 @@ impl ModelKeyGateway for MemoryModelKeys {
         vault_id: &str,
         provider: &ProviderId,
         version: u64,
-    ) -> Result<Vec<String>, ModelKeyGatewayError> {
+    ) -> Result<Vec<OwnModel>, ModelKeyGatewayError> {
         self.state.with(|s| {
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);

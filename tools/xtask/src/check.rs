@@ -12,6 +12,7 @@ mod projection_digests;
 pub mod release_version;
 mod schema_compat;
 mod sqlx_out;
+mod vendored;
 
 use std::path::PathBuf;
 
@@ -50,6 +51,8 @@ pub enum Cmd {
         #[arg(num_args = 0..=10)]
         urls: Vec<String>,
     },
+    /// The mocks and the agent folder under dev/coder equal another-adam-rs at the pinned commit, and compose.yaml pins its image (needs curl, jq and the network)
+    Vendored,
     /// Every host port the compose files publish is free; names the variable that moves each (--suggest prints replacements)
     Ports {
         /// --profile NAME (repeatable), --suggest, and compose files relative to the repository root
@@ -93,6 +96,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
         } => embedded_deps::run(crate_name.as_deref(), features.as_deref()),
         Cmd::DevConfig { which } => dev_config::run(which),
         Cmd::Mocks { urls } => mocks::run(&urls),
+        Cmd::Vendored => vendored::run(),
         Cmd::Ports { args } => ports::run(&args),
         Cmd::PrivateNames => private_names::run(),
         Cmd::SqlxOut { lock } => sqlx_out::run(lock.as_deref()),

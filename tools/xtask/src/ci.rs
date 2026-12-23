@@ -12,9 +12,11 @@ mod keycloak_import;
 mod release_source;
 mod scan_image;
 mod screens;
-mod upload_e2e;
+pub mod upload_e2e;
 mod wait_for_image;
 mod web_image_smoke;
+#[cfg(test)]
+mod workflow_rules;
 
 use anyhow::Result;
 use clap::Subcommand;
