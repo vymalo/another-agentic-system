@@ -39,7 +39,7 @@ pub const MAX_GROUP_MEMBERS: usize = 1000;
 /// What a rule limits. A closed set: a new resource is a new [`Meter`](crate::Meter) and a new variant here, and
 /// every `match` on it fails to compile until it says what the new one does. The meters do not know one another.
 ///
-/// Later meters, not built: sandbox CPU and sandbox memory (they wait for the run pod's size class in `usage/v1`).
+/// The two sandbox resources are not metered: their cap is checked against what the agent declares ([`orch_core::sandbox_fits`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LimitResource {
     /// The person's jobs that have not finished (queued, working or waiting for an ask). No window.
@@ -53,16 +53,24 @@ pub enum LimitResource {
     /// The bytes of the files the person keeps (their uploads, ADR 0128). No window: a stock that falls when a file,
     /// a thread or the account is erased.
     FileStorage,
+    /// The CPU limit of one run's sandbox, in millicores (sys#1077). No window: a property of the agent, not a use of
+    /// the person's, so it has no meter.
+    SandboxCpu,
+    /// The memory limit of one run's sandbox, in bytes (sys#1077). No window and no meter, as
+    /// [`SandboxCpu`](Self::SandboxCpu).
+    SandboxMemory,
 }
 
 impl LimitResource {
     /// Every resource.
-    pub const ALL: [LimitResource; 5] = [
+    pub const ALL: [LimitResource; 7] = [
         LimitResource::RunsAtOnce,
         LimitResource::Messages,
         LimitResource::Tokens,
         LimitResource::Threads,
         LimitResource::FileStorage,
+        LimitResource::SandboxCpu,
+        LimitResource::SandboxMemory,
     ];
 
     /// The name the file and the wire use.
@@ -73,13 +81,19 @@ impl LimitResource {
             LimitResource::Tokens => "tokens",
             LimitResource::Threads => "threads",
             LimitResource::FileStorage => "fileStorage",
+            LimitResource::SandboxCpu => "sandboxCpu",
+            LimitResource::SandboxMemory => "sandboxMemory",
         }
     }
 
     /// The windows this resource can be counted in. Empty: the resource has none and a rule must not name one.
     pub const fn windows(self) -> &'static [LimitWindow] {
         match self {
-            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
+            LimitResource::RunsAtOnce
+            | LimitResource::Threads
+            | LimitResource::FileStorage
+            | LimitResource::SandboxCpu
+            | LimitResource::SandboxMemory => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         }
@@ -90,7 +104,10 @@ impl LimitResource {
         match self {
             LimitResource::RunsAtOnce => &[OnExceed::Refuse, OnExceed::Queue],
             LimitResource::Messages | LimitResource::Tokens => &[OnExceed::Refuse, OnExceed::Pause],
-            LimitResource::Threads | LimitResource::FileStorage => &[OnExceed::Refuse],
+            LimitResource::Threads
+            | LimitResource::FileStorage
+            | LimitResource::SandboxCpu
+            | LimitResource::SandboxMemory => &[OnExceed::Refuse],
         }
     }
 }

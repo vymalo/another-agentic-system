@@ -19,6 +19,8 @@ fn resource(r: cfg::LimitResource) -> orch_ports::LimitResource {
         cfg::LimitResource::Tokens => orch_ports::LimitResource::Tokens,
         cfg::LimitResource::Threads => orch_ports::LimitResource::Threads,
         cfg::LimitResource::FileStorage => orch_ports::LimitResource::FileStorage,
+        cfg::LimitResource::SandboxCpu => orch_ports::LimitResource::SandboxCpu,
+        cfg::LimitResource::SandboxMemory => orch_ports::LimitResource::SandboxMemory,
     }
 }
 
@@ -81,6 +83,21 @@ pub(crate) fn settings(
     limits: &cfg::Limits,
     store: impl ProfileAssignments,
 ) -> anyhow::Result<LimitsSettings> {
+    // fail closed: a sandbox rule nothing checks would let everything through (sys#1077)
+    let sandbox = |r: &cfg::LimitRule| {
+        matches!(
+            r.resource,
+            cfg::LimitResource::SandboxCpu | cfg::LimitResource::SandboxMemory
+        )
+    };
+    anyhow::ensure!(
+        !limits
+            .rules
+            .iter()
+            .chain(limits.profiles.values().flatten())
+            .any(sandbox),
+        "limits: sandboxCpu and sandboxMemory rules are not enforced by this build"
+    );
     Ok(LimitsSettings::new(table(limits)?, store))
 }
 
@@ -99,6 +116,8 @@ mod tests {
             cfg::LimitResource::Tokens,
             cfg::LimitResource::Threads,
             cfg::LimitResource::FileStorage,
+            cfg::LimitResource::SandboxCpu,
+            cfg::LimitResource::SandboxMemory,
         ];
         let windows = [
             None,
@@ -125,6 +144,8 @@ mod tests {
                         cfg::LimitResource::Tokens => "tokens",
                         cfg::LimitResource::Threads => "threads",
                         cfg::LimitResource::FileStorage => "fileStorage",
+                        cfg::LimitResource::SandboxCpu => "sandboxCpu",
+                        cfg::LimitResource::SandboxMemory => "sandboxMemory",
                     });
                     text.push_str(", max: 1");
                     if let Some(w) = w {
@@ -182,6 +203,39 @@ mod tests {
         cfg::load(text, std::path::Path::new("/etc/orchestrator"), &Env)
             .ok()
             .and_then(|valid| valid.config.limits)
+    }
+
+    /// Until the check exists, a sandbox rule must not start a process that would not enforce it.
+    #[test]
+    fn a_sandbox_rule_is_refused_at_start() {
+        let store = orch_ports::memory::MemoryProfileAssignments::default;
+        for resource in [
+            cfg::LimitResource::SandboxCpu,
+            cfg::LimitResource::SandboxMemory,
+        ] {
+            let sandbox = cfg::LimitRule {
+                resource,
+                window: None,
+                max: 1,
+                applies_to: None,
+                on_exceed: None,
+                wait_secs: None,
+            };
+            for limits in [
+                cfg::Limits {
+                    rules: vec![sandbox.clone()],
+                    ..cfg::Limits::default()
+                },
+                cfg::Limits {
+                    profiles: BTreeMap::from([("free".to_owned(), vec![sandbox.clone()])]),
+                    ..cfg::Limits::default()
+                },
+            ] {
+                let error = settings(&limits, store()).err().unwrap().to_string();
+                assert!(error.contains("not enforced"), "{error}");
+            }
+        }
+        assert!(settings(&cfg::Limits::default(), store()).is_ok());
     }
 
     #[test]

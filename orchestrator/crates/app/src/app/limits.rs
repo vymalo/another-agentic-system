@@ -157,6 +157,8 @@ pub(super) fn limit_name(resource: LimitResource, window: Option<LimitWindow>) -
         (LimitResource::Messages, _) => "messages_per_minute",
         (LimitResource::Tokens, _) => "tokens_per_month",
         (LimitResource::Threads, _) => "threads",
+        (LimitResource::SandboxCpu, _) => "sandbox_cpu_millis",
+        (LimitResource::SandboxMemory, _) => "sandbox_memory_bytes",
         (LimitResource::FileStorage, _) => "file_storage_bytes",
     }
 }
@@ -252,6 +254,8 @@ impl<P: Ports> App<P> {
                 )
                 .await?
             }
+            // a property of the agent, not a use of the person's: there is nothing to meter
+            LimitResource::SandboxCpu | LimitResource::SandboxMemory => None,
         };
         Ok(usage)
     }

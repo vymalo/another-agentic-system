@@ -130,7 +130,8 @@ pub use child_sessions::child_sessions_from_card;
 pub use client::{A2aAgentClient, A2aConfig, BuildError, install_crypto_provider};
 pub use commands::commands_from_card;
 pub use extensions::{
-    build_from_card, extensions_from_card, steps_from_card, text_stream_from_card, usage_from_card,
+    build_from_card, extensions_from_card, sandbox_from_card, steps_from_card,
+    text_stream_from_card, usage_from_card,
 };
 pub use files::FileFetch;
 pub use identity::{IdentityListing, identity_from_card};

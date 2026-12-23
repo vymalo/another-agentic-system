@@ -3814,7 +3814,11 @@ impl Checker<'_> {
     /// One rule of `limits`: the window, the `onExceed` and the `waitSecs` fit the resource.
     fn limit_rule(&mut self, key: &str, rule: &LimitRule) {
         let windows: &[LimitWindow] = match rule.resource {
-            LimitResource::RunsAtOnce | LimitResource::Threads | LimitResource::FileStorage => &[],
+            LimitResource::RunsAtOnce
+            | LimitResource::Threads
+            | LimitResource::FileStorage
+            | LimitResource::SandboxCpu
+            | LimitResource::SandboxMemory => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
         };
@@ -3844,13 +3848,16 @@ impl Checker<'_> {
             LimitResource::Messages | LimitResource::Tokens => {
                 &[LimitOnExceed::Refuse, LimitOnExceed::Pause]
             }
-            LimitResource::Threads | LimitResource::FileStorage => &[LimitOnExceed::Refuse],
+            LimitResource::Threads
+            | LimitResource::FileStorage
+            | LimitResource::SandboxCpu
+            | LimitResource::SandboxMemory => &[LimitOnExceed::Refuse],
         };
         if !allowed.contains(&on_exceed) {
             self.invalid(
                 format!("{key}.onExceed"),
-                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads and \
-                 fileStorage take refuse",
+                "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads, \
+                 fileStorage, sandboxCpu and sandboxMemory take refuse",
             );
         }
         match (on_exceed, rule.wait_secs) {

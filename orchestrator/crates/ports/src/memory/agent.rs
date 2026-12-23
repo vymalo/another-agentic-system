@@ -424,6 +424,7 @@ impl ScriptedAgent {
                     trusted_components: None,
                     build: std::collections::BTreeMap::new(),
                     schedules_pause: false,
+                    sandbox: None,
                 },
             )
         });
@@ -864,6 +865,7 @@ fn default_card() -> AgentCardInfo {
         trusted_components: None,
         build: std::collections::BTreeMap::new(),
         schedules_pause: false,
+        sandbox: None,
     }
 }
 

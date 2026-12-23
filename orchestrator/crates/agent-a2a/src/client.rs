@@ -44,7 +44,7 @@ use crate::child_sessions::{child_sessions_from_card, session_metadata};
 use crate::commands::commands_from_card;
 use crate::compact::{CompactTransport, PersonEnvelope};
 use crate::errors::classify;
-use crate::extensions::{build_from_card, extensions_from_card};
+use crate::extensions::{build_from_card, extensions_from_card, sandbox_from_card};
 use crate::files::{Fetcher, FileFetch};
 use crate::identity::{identity_from_card, identity_metadata};
 use crate::locale::{locale_from_card, locale_metadata};
@@ -1069,6 +1069,7 @@ impl AgentClient for A2aAgentClient {
             locale: locale_from_card(&card),
             pick: pick_from_card(&card),
             schedules_pause: schedules::pause_from_card(&card),
+            sandbox: sandbox_from_card(&card),
         })
     }
 
