@@ -127,6 +127,15 @@ impl CloudAgentStore for MemoryCloudAgentStore {
         }))
     }
 
+    async fn people(&self) -> Result<Vec<UserId>, CloudAgentStoreError> {
+        self.up()?;
+        let mut people: Vec<UserId> = self
+            .state
+            .with(|s| s.rows.keys().map(|(owner, _)| owner.clone()).collect());
+        people.dedup();
+        Ok(people)
+    }
+
     async fn delete(
         &self,
         owner: &UserId,
