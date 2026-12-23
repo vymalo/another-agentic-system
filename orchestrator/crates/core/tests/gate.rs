@@ -3494,9 +3494,14 @@ fn a_message_sent_while_the_job_runs_keeps_the_pick_it_named_and_one_that_names_
     );
     let (snap, _) = step(&snap, &status(AgentTaskState::Working));
     let (snap, _) = step(&snap, &picking("and this", Some(own())));
-    assert_eq!(snap.job.pick, Some(own()));
+    // axis by axis: the message named a model and no effort, so the job keeps its effort
+    let kept = Some(ModelPick {
+        model: own().model,
+        reasoning_effort: platform().reasoning_effort,
+    });
+    assert_eq!(snap.job.pick, kept);
     let (snap, _) = step(&snap, &picking("and that", None));
-    assert_eq!(snap.job.pick, Some(own()));
+    assert_eq!(snap.job.pick, kept);
 }
 
 #[test]
@@ -3516,7 +3521,7 @@ fn the_next_job_starts_with_its_own_messages_pick() {
 
 /// A card action during a verification opens a task of its own, with no prompt of the person.
 #[test]
-fn an_action_during_a_verification_of_a_job_on_an_own_model_stops_it() {
+fn an_action_during_a_verification_of_a_job_on_an_own_model_is_logged_and_sends_nothing() {
     let (snap, _) = step(&gated(&[CheckSource::Ci]), &picking("go", Some(own())));
     let (verifying, _) = feed(snap, &[branch(S1), completed()]);
     assert_eq!(verifying.state, Verifying);
@@ -3530,8 +3535,15 @@ fn an_action_during_a_verification_of_a_job_on_an_own_model_stops_it() {
         tier: None,
         tier_cap: None,
     };
-    let (back, cmds) = step(&verifying, &action);
-    assert_eq!(back.state, Failed);
+    let (after, cmds) = step(&verifying, &action);
+    // the checks may still pass: the job is left to them
+    assert_eq!(after.state, Verifying);
+    let logged = format!("{cmds:?}");
+    assert!(logged.contains("UiAction"), "{logged}");
+    assert!(
+        logged.contains(orch_core::OWN_MODEL_NEEDS_MESSAGE),
+        "{logged}"
+    );
     assert!(
         !cmds
             .iter()
@@ -3545,4 +3557,61 @@ fn a_job_stored_before_picks_were_kept_loads() {
     assert!(stored.get("pick").is_none(), "{stored}");
     let job: Job = serde_json::from_value(stored).unwrap();
     assert_eq!(job.pick, None);
+}
+
+/// A message that opens a new task sets the job's pick to what that task runs on, also when it names nothing: the default
+/// was cleared, so the task runs on the agent's own, and a rework must too.
+#[test]
+fn a_message_during_a_verification_replaces_the_pick_with_what_its_task_runs_on() {
+    for earlier in [platform(), own()] {
+        let (snap, _) = step(&gated(&[CheckSource::Ci]), &picking("go", Some(earlier)));
+        let (verifying, _) = feed(snap, &[branch(S1), completed()]);
+        assert_eq!(verifying.state, Verifying);
+        let (next, _) = step(&verifying, &picking("and this", None));
+        assert_eq!(next.job.pick, None);
+    }
+}
+
+/// A message into the running task changes only what it names: an effort alone keeps the model the task runs on.
+#[test]
+fn a_steered_message_that_names_only_an_effort_keeps_the_model() {
+    let (snap, _) = step(
+        &gated(&[CheckSource::AgentChecks]),
+        &picking("go", Some(own())),
+    );
+    let (snap, _) = step(&snap, &status(AgentTaskState::Working));
+    let effort = ModelPick {
+        model: None,
+        reasoning_effort: Some(ReasoningEffort::Low),
+    };
+    let (snap, _) = step(&snap, &picking("think less", Some(effort)));
+    assert_eq!(
+        snap.job.pick,
+        Some(ModelPick {
+            model: own().model,
+            reasoning_effort: Some(ReasoningEffort::Low),
+        })
+    );
+}
+
+/// A message the orchestrator cannot sign for the person is written and not sent: its run fails with the reason.
+#[test]
+fn an_unattended_message_on_an_own_model_is_written_and_not_sent() {
+    let unattended = |input: Input| Input::Unattended {
+        reason: orch_core::OWN_MODEL_UNATTENDED.to_owned(),
+        input: Box::new(input),
+    };
+    let (done, _) = feed(step(&gated(&[]), &picking("go", None)).0, &[completed()]);
+    let (after, cmds) = step(&done, &unattended(picking("again", Some(own()))));
+    assert_eq!(after.state, Failed);
+    assert!(delegated_picks(&cmds).is_empty(), "{cmds:?}");
+    assert!(format!("{cmds:?}").contains(orch_core::OWN_MODEL_UNATTENDED));
+
+    // into a running job: nothing is steered, the job goes on with its own pick
+    let (snap, _) = step(&gated(&[]), &picking("go", Some(platform())));
+    let (snap, _) = step(&snap, &status(AgentTaskState::Working));
+    let (after, cmds) = step(&snap, &unattended(picking("again", Some(own()))));
+    assert_eq!(after.state, Working);
+    assert_eq!(after.job.pick, Some(platform()));
+    assert!(!cmds.iter().any(|c| matches!(c, Command::Steer { .. })));
 }

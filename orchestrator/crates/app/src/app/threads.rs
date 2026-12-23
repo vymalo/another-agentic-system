@@ -682,6 +682,17 @@ impl<P: Ports> App<P> {
         if let Some(effort) = effort {
             pick.reasoning_effort = effort;
         }
+        // A team's members take no key of the person (ADR 0137): refused here, not at the first turn.
+        if pick
+            .model
+            .as_ref()
+            .is_some_and(|m| orch_core::is_own_model(m.as_str()))
+            && self.is_team_thread(id).await?
+        {
+            return Err(AppError::Unprocessable(
+                "a team thread does not run on your own model; choose another model".to_owned(),
+            ));
+        }
         // Only what is set is checked: clearing needs no card.
         self.resolve_pick(
             who.user(),

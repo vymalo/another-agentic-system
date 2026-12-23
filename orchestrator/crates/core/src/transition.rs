@@ -803,6 +803,13 @@ pub enum Input {
         /// The message.
         input: Box<Input>,
     },
+    /// `input`, a message that nothing may send to the agent: it is written with `reason`, and not delegated.
+    Unattended {
+        /// What the thread says.
+        reason: String,
+        /// The message.
+        input: Box<Input>,
+    },
     /// A running job reached the person's token allowance, read at a safe point (between two model calls)
     /// by the dispatcher. The job is stopped as the person's Stop stops it: the reason is logged, and the
     /// task is asked to cancel. One for a job that is not running, or stopped already, changes nothing.
@@ -830,6 +837,7 @@ impl Input {
             Input::VerifierFailed { .. } => "verifier failure",
             Input::TimerFired(_) => "timer",
             Input::WithTerms { .. } => "message with limit terms",
+            Input::Unattended { .. } => "unattended message",
             Input::LimitStopped(_) => "limit stop",
             Input::Rename { .. } => "rename",
             Input::CommentChanged { .. } => "comment",
@@ -1515,8 +1523,9 @@ fn answered_in(parts: &[MessagePart]) -> Option<crate::QuestionsAnsweredData> {
 
 /// Keeps the pick of a message on the job ([`Job::pick`]): one that names none leaves the last.
 fn note_pick(job: &mut Job, pick: Option<&ModelPick>) {
-    if pick.is_some() {
-        job.pick = pick.cloned();
+    if let Some(pick) = pick {
+        let merged = pick.clone().over(&job.pick.take().unwrap_or_default());
+        job.pick = Some(merged);
     }
 }
 
@@ -2179,6 +2188,11 @@ fn message(
         // attempt: an attempt is used only when the gate fails.
         ThreadState::Blocked | ThreadState::Verifying => {
             note_task(job, said.text);
+            // A verification or a gate hold ends in a new task, which runs on this message's pick alone. A thread
+            // that waits for an answer continues its task, which keeps what it was not told to change.
+            if state == ThreadState::Verifying || job.hold.is_some() {
+                job.pick = None;
+            }
             job.hold = None;
             let mut cmds = user_message(job, said);
             // The answer to a set the thread waits on (ADR 0129): recorded with the message that
@@ -2210,6 +2224,35 @@ fn message(
     }
 }
 
+/// A message that nothing may send to the agent: it is written, and the thread says why (ADR 0137: a schedule or a
+/// GitHub comment carries no signature of the person, so their own key cannot be spent). A job that was running,
+/// held or being verified goes on as it was; a message that would have started the next job fails it.
+fn unattended(
+    state: ThreadState,
+    job: &mut Job,
+    reason: &str,
+    message: &Input,
+) -> Result<(ThreadState, Vec<Command>), TransitionError> {
+    let before = job.clone();
+    let (_, mut cmds) = decide(state, job, message)?;
+    cmds.retain(|c| matches!(c, Command::Append(_)));
+    cmds.push(error_event(reason, false));
+    match state {
+        ThreadState::Idle | ThreadState::Done | ThreadState::Failed | ThreadState::Cancelled => {
+            job.pick = None;
+            cmds.push(entered(ThreadState::Failed));
+            Ok((ThreadState::Failed, cmds))
+        }
+        ThreadState::Queued
+        | ThreadState::Working
+        | ThreadState::Blocked
+        | ThreadState::Verifying => {
+            *job = before;
+            Ok((state, cmds))
+        }
+    }
+}
+
 fn decide(
     state: ThreadState,
     job: &mut Job,
@@ -2225,6 +2268,13 @@ fn decide(
         let (next, mut cmds) = decide(state, job, inner)?;
         apply_terms(job, &mut cmds, terms);
         return Ok((next, cmds));
+    }
+    if let Input::Unattended {
+        reason,
+        input: inner,
+    } = input
+    {
+        return unattended(state, job, reason, inner);
     }
     // what a helper session allows its person (ADR 0072, S3)
     if matches!(
@@ -2376,6 +2426,9 @@ fn decide(
             ThreadState::Blocked | ThreadState::Verifying => {
                 if !*sent {
                     note_task(job, text);
+                    if state == ThreadState::Verifying || job.hold.is_some() {
+                        job.pick = None;
+                    }
                 }
                 job.hold = None;
                 Ok((
@@ -2444,12 +2497,19 @@ fn decide(
                 if job.on_own_model()
                     && (state == ThreadState::Verifying || job.hold.is_some()) =>
             {
-                job.hold = None;
+                // logged, and the job is left as it is: its checks may still pass
                 Ok((
-                    ThreadState::Failed,
+                    state,
                     vec![
+                        append(
+                            Actor::user(user),
+                            EventBody::UiAction(UiActionData {
+                                tier: job.tier,
+                                tier_cap: job.tier_cap,
+                                ..action.clone()
+                            }),
+                        ),
                         error_event(OWN_MODEL_NEEDS_MESSAGE, false),
-                        entered(ThreadState::Failed),
                     ],
                 ))
             }
@@ -2473,7 +2533,8 @@ fn decide(
             tier_cap,
         } => approval(state, job, user, call_id, decision, *tier, *tier_cap),
         // Never reached: handled before the match.
-        Input::WithTerms { .. } => Ok((state, vec![])),
+        // taken apart before the match
+        Input::WithTerms { .. } | Input::Unattended { .. } => Ok((state, vec![])),
         Input::LimitStopped(facts) => match state {
             // Stopped as the person's Stop stops it: the task is asked to cancel, and the thread ends
             // `cancelled`, which the next message resumes as any stopped thread. The reason is logged first.

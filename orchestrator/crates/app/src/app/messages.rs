@@ -270,6 +270,7 @@ impl<P: Ports> App<P> {
             // the terms of the person's limits are the application's to put on a message, and the stop of a
             // run that crossed a limit is the dispatcher's
             | Input::WithTerms { .. }
+            | Input::Unattended { .. }
             | Input::LimitStopped(_)
             | Input::Answer { .. }
             // An ask is the thread-tools endpoint's, under the token of the agent that asks, and
@@ -345,6 +346,9 @@ impl<P: Ports> App<P> {
             | Input::CancelledBeforeStart
             | Input::CancelRejected { .. } => {}
         }
+        // A schedule and a GitHub delivery send no signature of the person, so their own key cannot be spent
+        // (ADR 0137): set below when such a message would run on their own model.
+        let mut unattended = false;
         // The parts of a message are held to the limits and to the sender's own files before
         // anything is written (ADR 0128). Only a message carries any; a Stop & send holds words.
         if let Input::UserMessage { parts, .. } = &input
@@ -409,14 +413,15 @@ impl<P: Ports> App<P> {
             let default = self.ports.store().thread_pick(id).await?;
             let named = pick.take();
             let unnamed = named.is_none();
+            let by_nobody = from_github || *origin == Origin::Schedule;
             *pick = match self
                 .resolve_pick(who.user(), &thread.target.agent_id, named, &default)
                 .await
             {
-                // A GitHub delivery has nobody to refuse to: its message is written with the thread's default, and the
-                // dispatcher, which checks an own pick before it sends, fails the run where the owner sees why.
+                // Nothing signs it either way: the message is written with the thread's default, and the thread
+                // says why it did not run.
                 Err(AppError::PickNotOffered(_))
-                    if from_github
+                    if by_nobody
                         && unnamed
                         && default
                             .model
@@ -427,6 +432,11 @@ impl<P: Ports> App<P> {
                 }
                 resolved => resolved?,
             };
+            unattended = by_nobody
+                && pick
+                    .as_ref()
+                    .and_then(|p| p.model.as_ref())
+                    .is_some_and(|m| orch_core::is_own_model(m.as_str()));
         }
         // The action of a person on a surface continues the job's task: its tier is the job's,
         // lowered to the person's cap and the agent's card as an answer's is. What a surface put
@@ -508,7 +518,20 @@ impl<P: Ports> App<P> {
                     input: Box::new(input),
                 };
             }
-            return self.apply_for_owner(who, id, input, key, hook).await;
+            if unattended {
+                input = Input::Unattended {
+                    reason: orch_core::OWN_MODEL_UNATTENDED.to_owned(),
+                    input: Box::new(input),
+                };
+            }
+            let outcome = self.apply_for_owner(who, id, input, key, hook).await?;
+            // A schedule is told, so that it records the refusal; a delivery has nobody to tell.
+            if unattended && !from_github && matches!(outcome, ApplyOutcome::Applied { .. }) {
+                return Err(AppError::Unprocessable(
+                    orch_core::OWN_MODEL_UNATTENDED.to_owned(),
+                ));
+            }
+            return Ok(outcome);
         }
         self.apply(id, input, key, None, None).await
     }

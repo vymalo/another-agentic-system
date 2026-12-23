@@ -202,6 +202,8 @@ struct Loaded {
     state: ThreadState,
     /// The number of the thread's current job (ADR 0020).
     job: u32,
+    /// The job's last message ran on a model of the person's own key (ADR 0137).
+    on_own_model: bool,
     /// The ids of the MCP servers attached to the thread when it was read (ADR 0024).
     tools: Vec<String>,
     binding: orch_ports::AgentBinding,
@@ -945,9 +947,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
         }
         // The pick of a message was checked when it was written. A row that waits (queued, deferred by a limit, tried
-        // again) is checked again here, just before it goes out (ADR 0137).
-        if let OutboxPayload::Delegate { pick, .. } | OutboxPayload::Steer { pick, .. } =
-            &row.payload
+        // again) is checked again here, just before it goes out (ADR 0137). A row that went out already is followed,
+        // whatever became of the key: its answer is the person's.
+        if row.sent_at.is_none()
+            && let OutboxPayload::Delegate { pick, .. } | OutboxPayload::Steer { pick, .. } =
+                &row.payload
             && let Some(model) = pick.as_ref().and_then(|pick| pick.model.as_ref())
             && is_own_model(model.as_str())
             && !self
@@ -1179,6 +1183,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             ctx,
             state: thread.state,
             job: thread.job.number,
+            on_own_model: thread.job.on_own_model(),
             tools: thread.job.tools,
             binding,
             is_child: thread.child_of.is_some(),
@@ -1378,6 +1383,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tools,
             binding,
             is_child,
+            on_own_model,
             forked_at,
             own_unlisted: _,
             routed: _,
@@ -1501,6 +1507,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .task_state
                     .is_some_and(AgentTaskState::is_interrupted)
         });
+        // A card action carries no signature of the person, so it opens no task of a job on their own model.
+        if continues.is_none() && on_own_model && matches!(content, SendContent::UiAction { .. }) {
+            return self
+                .give_up(
+                    &row,
+                    orch_core::OWN_MODEL_NEEDS_MESSAGE.to_owned(),
+                    "own model: a card action would open an unsigned task".to_owned(),
+                    false,
+                )
+                .await;
+        }
         // A task that does not continue one waiting for the user is a new task of the thread (a
         // rework, a follow-up after the turn ended, the first task of a new job): it names the
         // previous task, so the agent can tell what the message is about (ADR 0021).
@@ -1963,6 +1980,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             is_child: _,
             forked_at: _,
             own_unlisted: _,
+            on_own_model: _,
             routed: _,
         }) = self.load(&row).await?
         else {
@@ -2645,6 +2663,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             is_child: _,
             forked_at: _,
             own_unlisted,
+            on_own_model: _,
             routed,
         }) = self.load(&row).await?
         else {

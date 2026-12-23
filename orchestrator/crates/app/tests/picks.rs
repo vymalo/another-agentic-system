@@ -745,7 +745,7 @@ mod own_names {
         assert!(sent(&w).is_empty(), "{:?}", sent(&w));
         let log = events_of(&app, thread).await;
         assert!(
-            log.contains("does not offer the model 'own.openai.gpt-5'"),
+            log.contains("no working key of yours lists the model 'own.openai.gpt-5'"),
             "{log}"
         );
     }
@@ -887,17 +887,17 @@ mod own_names {
         assert!(
             events_of(&app, thread)
                 .await
-                .contains("a team thread does not run on your own model")
+                .contains("a team thread does not run on your own model; choose another model")
         );
     }
 
-    /// A schedule's message is checked like any other. After the key is removed the firing is refused, nothing is
-    /// written, and the schedule says it was refused.
+    /// A schedule sends no signature of the person, so the gateway could not spend their key: nothing is sent, the thread
+    /// says why and the schedule records the refusal.
     #[tokio::test]
-    async fn a_schedules_thread_on_an_own_model_takes_no_message_once_the_key_is_gone() {
+    async fn a_schedule_does_not_run_on_an_own_model() {
         use orch_app::{NewSchedule, TimetableInput};
         let w = unlisting();
-        let (app, keys) = with_keys(&w).await;
+        let (app, _) = with_keys(&w).await;
         let me = Principal::of(alice());
         let s = app
             .create_schedule(
@@ -928,16 +928,158 @@ mod own_names {
         )
         .await
         .unwrap();
-        assert_eq!(app.fire_due_schedules(due + day, 10).await, 1);
-        wait_state(&app, &alice(), thread, ThreadState::Done).await;
         let sends = sent(&w).len();
-        let written = recorded(&w, thread).await.len();
-        forget(&keys).await;
-        assert_eq!(app.fire_due_schedules(due + day + day, 10).await, 0);
+        assert_eq!(app.fire_due_schedules(due + day, 10).await, 0);
+        wait_state(&app, &alice(), thread, ThreadState::Failed).await;
         run.shutdown().await;
         assert_eq!(sent(&w).len(), sends);
-        assert_eq!(recorded(&w, thread).await.len(), written);
+        let log = events_of(&app, thread).await;
+        assert!(
+            log.contains("choose another model for this schedule or thread"),
+            "{log}"
+        );
         let now = app.get_schedule(&me, &s.id).await.unwrap();
         assert!(now.last_refusal.is_some(), "{now:?}");
+    }
+
+    /// The card action that would open a new task after the job's task ended carries no prompt of the person.
+    #[tokio::test]
+    async fn a_queued_card_action_does_not_move_an_own_model_job_to_another_model() {
+        use orch_app::GateRules;
+        use orch_core::{CheckSource, GatePolicy, UiActionData, UiVersion};
+        let w = unlisting();
+        let keys = keys_of_alice().await;
+        let mut gate = GatePolicy::requiring([CheckSource::Ci]);
+        gate.ci.required = ["build".to_owned()].into();
+        let app = w.app_with(AppConfig {
+            model_keys: Some(keys),
+            gate,
+            gate_rules: GateRules::default().honouring(CheckSource::ALL),
+            ..AppConfig::default()
+        });
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("gate-push please"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Working).await;
+        app.submit(
+            &alice(),
+            thread,
+            Input::UiAction {
+                user: alice(),
+                action: UiActionData {
+                    tier: None,
+                    tier_cap: None,
+                    surface_id: "s1".into(),
+                    name: "go".into(),
+                    source_component_id: "go".into(),
+                    context: serde_json::Map::new(),
+                    version: UiVersion::V1_0,
+                    run_id: None,
+                },
+                catalog: None,
+                tier: None,
+                tier_cap: None,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+        w.agent.release_gate();
+        wait_state(&app, &alice(), thread, ThreadState::Failed).await;
+        run.shutdown().await;
+        assert_eq!(sent(&w).len(), 1, "the action was sent: {:?}", sent(&w));
+        let log = events_of(&app, thread).await;
+        assert!(log.contains("needs a new message from you"), "{log}");
+    }
+
+    /// A run already sent keeps its answer: the key is checked before a send, not on the way back.
+    #[tokio::test]
+    async fn a_sent_run_keeps_its_answer_when_the_key_is_removed_meanwhile() {
+        let w = unlisting();
+        let (app, keys) = with_keys(&w).await;
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("gate-push please"),
+            Inbound {
+                pick: Some(own("own.openai.gpt-5")),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &alice(), thread, ThreadState::Working).await;
+        run.shutdown().await;
+        forget(&keys).await;
+        let run = spawn_dispatcher(&app, fast(), "d2");
+        w.agent.release_gate();
+        wait_state(&app, &alice(), thread, ThreadState::Done).await;
+        run.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_team_thread_takes_no_own_model_as_its_default() {
+        use orch_core::{CheckpointRules, DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS};
+        use orch_core::{HandoffApproval, MemberHistory, TeamMemberInput, TeamPresetInput};
+        let w = unlisting();
+        let (app, _) = with_keys(&w).await;
+        let member = |name: &str, agent: &str| TeamMemberInput {
+            name: name.to_owned(),
+            target: target(agent),
+            role: format!("the {name}"),
+            history: MemberHistory::AgentKeeps,
+        };
+        let preset = app
+            .create_team_preset(
+                &alice(),
+                TeamPresetInput {
+                    name: "duo".to_owned(),
+                    title: "Two".to_owned(),
+                    lead: "lead".to_owned(),
+                    members: vec![member("lead", "plain"), member("coder", "coder")],
+                    charter: "Build it.".to_owned(),
+                    max_handoffs: DEFAULT_MAX_HANDOFFS,
+                    handoff_approval: HandoffApproval::Ask,
+                    checkpoints: CheckpointRules::default(),
+                    push_tokens: DEFAULT_PUSH_TOKENS,
+                    summary: false,
+                },
+            )
+            .await
+            .unwrap();
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(
+            &alice(),
+            thread,
+            new_thread("hi"),
+            Inbound {
+                team: Some(preset.preset().id().clone()),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        let err = app
+            .set_thread_pick(
+                &alice(),
+                thread,
+                Some(ModelId::parse("own.openai.gpt-5").ok()),
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("choose another model"), "{err}");
     }
 }

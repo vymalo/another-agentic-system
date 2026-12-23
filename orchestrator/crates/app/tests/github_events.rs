@@ -625,10 +625,16 @@ async fn a_message_a_person_typed_has_no_origin() {
     );
 }
 
-/// The owner set their own model as the thread's default and then removed the key. A comment on GitHub cannot be
-/// answered with an error, so the run it starts fails in the thread, where the owner sees why.
+/// A comment on GitHub carries no signature of the owner, so the gateway could not spend their key: the comment is written
+/// to the thread and its run fails there, whether the key is still there or not.
 #[tokio::test]
-async fn a_comment_on_a_thread_whose_own_model_key_is_gone_fails_the_run_where_the_owner_sees_it() {
+async fn a_comment_does_not_run_on_an_own_model() {
+    for key_removed in [false, true] {
+        a_comment_on_an_own_model_thread_fails(key_removed).await;
+    }
+}
+
+async fn a_comment_on_an_own_model_thread_fails(key_removed: bool) {
     use orch_core::{ModelId, ModelPickOffer};
     use orch_ports::Principal;
     let keys = keys_of(&alice()).await;
@@ -645,6 +651,15 @@ async fn a_comment_on_a_thread_whose_own_model_key_is_gone_fails_the_run_where_t
     .await;
     assert_eq!(rig.worker.tick().await, 1);
     let thread = rig.threads(&alice()).await.remove(0);
+    let token = tokio_util::sync::CancellationToken::new();
+    let dispatcher = orch_app::Dispatcher::new(Arc::clone(&rig.app), fast(), "d1");
+    let handle = tokio::spawn(dispatcher.run(token.clone()));
+    let run = Running { handle, token };
+    eventually("the first run ends", || async {
+        let state = rig.app.get_thread(&alice(), thread.id).await.unwrap().state;
+        (state == orch_core::ThreadState::Done).then_some(())
+    })
+    .await;
     rig.app
         .set_thread_pick(
             &alice(),
@@ -654,14 +669,16 @@ async fn a_comment_on_a_thread_whose_own_model_key_is_gone_fails_the_run_where_t
         )
         .await
         .unwrap();
-    keys.delete(
-        &Principal::of(alice()),
-        "openai",
-        "2026-12-19T11:00:00Z".parse().unwrap(),
-        [8; 16],
-    )
-    .await
-    .unwrap();
+    if key_removed {
+        keys.delete(
+            &Principal::of(alice()),
+            "openai",
+            "2026-12-19T11:00:00Z".parse().unwrap(),
+            [8; 16],
+        )
+        .await
+        .unwrap();
+    }
     let mut next = comment(Decision::Start, "gh-issue:77#5", "@bot and the lint too");
     next.delivery = "d-2".to_owned();
     rig.deliver("d-2", next).await;
@@ -673,10 +690,6 @@ async fn a_comment_on_a_thread_whose_own_model_key_is_gone_fails_the_run_where_t
         "the comment is in the thread"
     );
 
-    let token = tokio_util::sync::CancellationToken::new();
-    let dispatcher = orch_app::Dispatcher::new(Arc::clone(&rig.app), fast(), "d1");
-    let handle = tokio::spawn(dispatcher.run(token.clone()));
-    let run = Running { handle, token };
     eventually("the run fails", || async {
         let state = rig.app.get_thread(&alice(), thread.id).await.unwrap().state;
         (state == orch_core::ThreadState::Failed).then_some(())
@@ -691,7 +704,7 @@ async fn a_comment_on_a_thread_whose_own_model_key_is_gone_fails_the_run_where_t
         .events;
     let log = serde_json::to_string(&events).unwrap();
     assert!(
-        log.contains("does not offer the model 'own.openai.gpt-5'"),
+        log.contains("choose another model for this schedule or thread"),
         "{log}"
     );
 }

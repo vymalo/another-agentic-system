@@ -586,6 +586,9 @@ pub struct Job {
 /// gateway spends a person's key only on a run that carries their signature, which only their message has (ADR 0137).
 pub const OWN_MODEL_NEEDS_MESSAGE: &str = "your own model needs a new message from you to continue";
 
+/// Why a schedule or a GitHub comment does not run on a person's own model: nothing of theirs signs it (ADR 0137).
+pub const OWN_MODEL_UNATTENDED: &str = "own models work only in messages you send yourself; choose another model for this schedule or thread";
+
 /// The most bytes of text a stopping job holds for the next one ([`Job::after_stop`]): the
 /// messages sent after Stop & send, joined. A message that would take it over is refused
 /// ([`TransitionError::TextTooLong`](crate::TransitionError::TextTooLong)).

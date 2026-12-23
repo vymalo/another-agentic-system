@@ -401,7 +401,7 @@ pub struct PickListings {
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum PickRefusal {
     /// The model is not one the card offers (`model_not_offered`).
-    #[error("this agent does not offer the model '{picked}'")]
+    #[error("{}", not_offered(picked))]
     ModelNotOffered {
         /// The alias that was picked.
         picked: String,
@@ -426,6 +426,17 @@ pub enum PickRefusal {
         /// The level that was picked.
         picked: String,
     },
+}
+
+/// Why a model is not offered. An own name is the person's: what lists it is a key of theirs, not the agent.
+fn not_offered(picked: &str) -> String {
+    if picked.starts_with("own.") {
+        format!(
+            "no working key of yours lists the model '{picked}'; add the key or choose another model"
+        )
+    } else {
+        format!("this agent does not offer the model '{picked}'")
+    }
 }
 
 impl PickRefusal {
