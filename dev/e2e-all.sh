@@ -31,7 +31,7 @@
 #                     "No web search attached";
 #                     listToolServers lists the server with its icon; a plain
 #                     agent's capabilities have no thread-tools key
-#   steer             a message sent while an agent works (the chat on a model that   steer-e2e.sh
+#   steer             a message sent while an agent works (the chat on a model that   xtask: e2e steer
 #                     calls a tool, then takes 20 s): Send is read by the running task, whose next model
 #                     request ends with it, in one job with no second one after the
 #                     turn; Stop & send ends the task `canceled` within 5 s, job 2
@@ -165,7 +165,7 @@
 #                     (the administrator) finds none of it; text that looks like SQL is
 #                     words; the refusals carry their codes; a deleted thread is gone at
 #                     once; no word of a query is in the orchestrator's log
-#   schedules         a person's schedules (issue #414): `createSchedule` with `at`     schedules-e2e.sh
+#   schedules         a person's schedules (issue #414): `createSchedule` with `at`     xtask: e2e schedules
 #                     a few seconds ahead fires once in a new thread (origin
 #                     `schedule`, the agent replies), a cron one stays armed; the
 #                     refusals are 422 with a code and the field; another person sees
@@ -179,7 +179,7 @@
 #                     scripted model, calls `read_thread` 30 times (60 step events),
 #                     then asks for the summary, which the orchestrator writes once
 #                     (`team_summary`) from the description model
-#   agent-schedules   a schedule the agent keeps (schedules/v1): mock-schedules lists    agent-schedules-e2e.sh
+#   agent-schedules   a schedule the agent keeps (schedules/v1): mock-schedules lists    xtask: e2e agent-schedules
 #                     the extension, so `createSchedule` makes it at the agent
 #                     (`source: agent`); `source: orchestrator` is honoured; a firing
 #                     the agent ran comes back as a task and lands in the thread
@@ -625,7 +625,7 @@ for s in "$@"; do
     questions) run questions sh "$here/questions-e2e.sh" ;;
     cards) run cards sh "$here/cards-e2e.sh" ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
-    steer) run steer sh "$here/steer-e2e.sh" ;;
+    steer) run steer xtask_e2e steer ;;
     reasoning) run reasoning xtask_e2e reasoning ;;
     mentions) run mentions sh "$here/mentions-e2e.sh" ;;
     browser) run browser sh "$here/browser-e2e.sh" ;;
@@ -648,13 +648,13 @@ for s in "$@"; do
     rail) run rail sh "$here/rail-e2e.sh" ;;
     search) run search sh "$here/search-e2e.sh" ;;
     prompts) run prompts sh "$here/prompts-e2e.sh" ;;
-    schedules) run schedules sh "$here/schedules-e2e.sh" ;;
-    agent-schedules) run agent-schedules sh "$here/agent-schedules-e2e.sh" ;;
+    schedules) run schedules xtask_e2e schedules ;;
+    agent-schedules) run agent-schedules xtask_e2e agent-schedules ;;
     prompt-envelope) run prompt-envelope sh "$here/prompt-envelope-e2e.sh" ;;
     delete) run delete sh "$here/delete-e2e.sh" ;;
     account) run account sh "$here/account-e2e.sh" ;;
     share) run share sh "$here/share-e2e.sh" ;;
-    sub) run sub sh "$here/sub-e2e.sh" ;;
+    sub) run sub xtask_e2e sub ;;
     registry) run registry sh "$here/registry-e2e.sh" ;;
     rbac) run rbac sh "$here/rbac-e2e.sh" ;;
     user-tools) run user-tools sh "$here/user-tools-e2e.sh" ;;

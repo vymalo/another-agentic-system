@@ -11,6 +11,7 @@
 //! `cargo xtask check ports`. Needs Docker with Compose v2. It prints one ok or FAIL line per check
 //! and exits 1 if any failed.
 
+use std::ffi::OsStr;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -243,17 +244,16 @@ fn verdict(passed: bool) -> Result<()> {
     }
 }
 
-/// A process that removes the projects and the work directory when this one ends, however it ends.
-/// It waits for its standard input to close, and has a process group of its own, so that the Ctrl-C
-/// or the kill that ends this one does not reach it.
-struct Cleaner(Child);
+/// A process of xtask's own that cleans up when this one ends, however it ends: it runs `dev <args>`,
+/// which waits for its standard input to close, and it has a process group of its own, so that the
+/// Ctrl-C or the kill that ends this one does not reach it.
+pub(super) struct Cleaner(Child);
 
 impl Cleaner {
-    fn start(work: &Path, pid: u32) -> Result<Self> {
+    pub(super) fn start(args: &[&OsStr]) -> Result<Self> {
         let child = Command::new(std::env::current_exe().context("find xtask")?)
-            .args(["dev", "stack-isolation-cleanup"])
-            .arg(work)
-            .arg(pid.to_string())
+            .arg("dev")
+            .args(args)
             .current_dir(root())
             .stdin(Stdio::piped())
             .process_group(0)
@@ -287,7 +287,11 @@ pub fn cleanup(work: &Path, pid: u32) -> Result<()> {
 pub fn run() -> Result<()> {
     let work = TempDir::new("stack-isolation")?;
     let pid = std::process::id();
-    let cleaner = Cleaner::start(work.path(), pid)?;
+    let cleaner = Cleaner::start(&[
+        OsStr::new("stack-isolation-cleanup"),
+        work.path().as_os_str(),
+        OsStr::new(&pid.to_string()),
+    ])?;
     let passed = scenario(&Compose, work.path(), pid);
     drop(cleaner);
     verdict(passed?)

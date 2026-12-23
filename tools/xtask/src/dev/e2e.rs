@@ -4,6 +4,7 @@
 //!
 //! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
 
+mod agent_schedules;
 mod ci;
 mod commands;
 mod description;
@@ -15,6 +16,9 @@ mod pick;
 mod pick_real;
 mod reasoning;
 mod rpc;
+mod schedules;
+mod steer;
+mod sub;
 mod suggestions;
 #[cfg(test)]
 mod testing;
@@ -68,6 +72,14 @@ pub enum Scenario {
     Title,
     /// The thread's description, the second of those calls
     Description,
+    /// A message sent while the agent works: steered into the task, or Stop & send
+    Steer,
+    /// The move of the owners to the identity provider's `sub` (needs docker compose and python3)
+    Sub,
+    /// A person's schedules, kept by the orchestrator
+    Schedules,
+    /// A schedule the agent keeps (schedules/v1)
+    AgentSchedules,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -465,8 +477,15 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Commands => commands::run(env, &root(), &mut Sheet::new()),
         Scenario::Title => title::run(env, &root(), &mut Sheet::new()),
         Scenario::Description => description::run(env, &root(), &mut Sheet::new()),
+        Scenario::Steer => steer::run(env, &mut Sheet::new()),
+        Scenario::Sub => sub::run(env, &mut Sheet::new()),
+        Scenario::Schedules => schedules::run(env, &mut Sheet::new()),
+        Scenario::AgentSchedules => agent_schedules::run(env, &mut Sheet::new()),
     }
 }
+
+/// `dev e2e-sub-restore`: puts the stack back once the `sub` scenario that started it has ended.
+pub(super) use sub::restore as restore_sub;
 
 pub fn run(scenario: Scenario) -> Result<()> {
     match exit_code(scenario, &Env::process())? {

@@ -225,30 +225,8 @@ impl Rpc {
     /// `rpc_frames -t SECONDS PROC ARGS`: the frames of a stream, a success when the status is 200
     /// and every item is a frame.
     pub fn frames(&self, procedure: &str, args: &[Arg], seconds: Option<u64>) -> Result<Reply> {
-        let (status, body, said) = self.post(procedure, args, seconds.unwrap_or(self.timeout))?;
-        let mut error = String::new();
-        if status != "200" {
-            error = Self::failed(procedure, &status, &said);
-        } else {
-            let frames = jq(
-                &[
-                    "-e",
-                    r#"type == "array" and all(.[]; type == "object" and (.kind | IN("event", "cursor", "keepalive")))"#,
-                ],
-                &body,
-            )?;
-            if !frames.0 {
-                error = format!(
-                    "rpc: {procedure} was refused before its stream opened: {}",
-                    head(&body, 300)
-                );
-            }
-        }
-        Ok(Reply {
-            status,
-            body,
-            error,
-        })
+        let answer = self.post(procedure, args, seconds.unwrap_or(self.timeout))?;
+        frames_reply(procedure, answer)
     }
 
     /// `rpc_run_to_end`: read the run of `thread` that `frames` (what the runAgent answered) began
@@ -382,6 +360,34 @@ impl Rpc {
     }
 }
 
+/// What a `@stream` procedure answered, judged as `rpc_frames` does.
+fn frames_reply(procedure: &str, answer: (String, String, String)) -> Result<Reply> {
+    let (status, body, said) = answer;
+    let mut error = String::new();
+    if status != "200" {
+        error = Rpc::failed(procedure, &status, &said);
+    } else {
+        let frames = jq(
+            &[
+                "-e",
+                r#"type == "array" and all(.[]; type == "object" and (.kind | IN("event", "cursor", "keepalive")))"#,
+            ],
+            &body,
+        )?;
+        if !frames.0 {
+            error = format!(
+                "rpc: {procedure} was refused before its stream opened: {}",
+                head(&body, 300)
+            );
+        }
+    }
+    Ok(Reply {
+        status,
+        body,
+        error,
+    })
+}
+
 /// How many events a reopened stream brought. A count that cannot be read is 0, as the script's
 /// `|| echo 0` had it: it counts towards the reopens that brought nothing.
 fn event_count(frames: &str) -> Result<u64> {
@@ -425,6 +431,12 @@ impl Pending {
             Some(child) => Ok(child.try_wait().context("wait for curl")?.is_none()),
             None => Ok(false),
         }
+    }
+
+    /// The end of a stream left running by [`Rpc::start_frames`], judged as [`Rpc::frames`] does.
+    pub fn frames(self) -> Result<Reply> {
+        let procedure = self.procedure.clone();
+        frames_reply(&procedure, self.wait()?)
     }
 
     /// The status (`000` when nothing answered), the body as it came, and what curl said.

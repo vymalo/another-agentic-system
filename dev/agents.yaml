@@ -150,7 +150,7 @@
   cardUrl: http://mock-schedules:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that keeps schedules (schedules/v1, dev/agent-schedules-e2e.sh): one fixed schedule, `mock-1`, and one completed
+  # A WireMock agent that keeps schedules (schedules/v1, cargo xtask dev e2e agent-schedules): one fixed schedule, `mock-1`, and one completed
   # firing of it that the orchestrator reads by ListTasks and tells to the schedule's thread.
 - id: mock-locale
   name: Mock locale

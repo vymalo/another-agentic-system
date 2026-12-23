@@ -11,7 +11,7 @@
 #
 # The agents. `chat` (`adam-agent` on the scripted `mock-persona`) is the agent of the thread that works: its
 # `[mock:slow]` script (dev/wiremock/model/mappings/persona-slow*.json) keeps a task `working` for twenty seconds, as
-# dev/steer-e2e.sh uses it. `coder-share` (dev/agents.yaml, the coder with no gate, on the model script `[mock:share]` of
+# cargo xtask dev e2e steer uses it. `coder-share` (dev/agents.yaml, the coder with no gate, on the model script `[mock:share]` of
 # dev/wiremock/coder-share, as dev/artifact-e2e.sh uses it) is the agent of the thread that has files: it makes an SVG,
 # a PNG and a JSON file and shares them, so the orchestrator keeps three files under `threads/<thread>/` of its artifact
 # store (the named volume `orchestrator-artifacts`, ADR 0032). The script speaks AG-UI to start a run, as the web does

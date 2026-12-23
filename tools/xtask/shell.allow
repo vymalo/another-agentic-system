@@ -28,7 +28,6 @@ deploy/chart/tests/pooler-e2e/pooler-e2e.sh
 deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh
 dev/account-e2e.sh
 dev/agent-folder-e2e.sh
-dev/agent-schedules-e2e.sh
 dev/agents-e2e.sh
 dev/artifact-e2e.sh
 dev/auth-header.sh
@@ -54,12 +53,9 @@ dev/questions-e2e.sh
 dev/rail-e2e.sh
 dev/rbac-e2e.sh
 dev/registry-e2e.sh
-dev/schedules-e2e.sh
 dev/search-e2e.sh
 dev/share-e2e.sh
 dev/split-e2e.sh
-dev/steer-e2e.sh
-dev/sub-e2e.sh
 dev/team-e2e.sh
 dev/team-lead-e2e.sh
 dev/tools-e2e.sh

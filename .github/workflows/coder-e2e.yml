@@ -28,7 +28,7 @@ name: Coder E2E
 #   coder-e2e  build orchestrator + web, pull the coder (about 2.9 GB; the chat and the researcher use the same image),
 #              run dev/e2e-all.sh (every scenario: the roles of the sign-in (dev/rbac-e2e.sh), the coder's greeting, the three agents each answering in its role,
 #              a web search attached to a chat (dev/tools-e2e.sh),
-#              a message sent while an agent works (dev/steer-e2e.sh: steered into the running task, or Stop & send),
+#              a message sent while an agent works (cargo xtask dev e2e steer: steered into the running task, or Stop & send),
 #              a model's reasoning before its answer (cargo xtask dev e2e reasoning: one reasoning span before the reply, one `agent_reasoning` in the log, never sent back to the model),
 #              the owner's football sentence mentioning three agents (dev/mentions-e2e.sh: the chat's scripted model asks `mock-researcher`, `mock-browser` and
 #              `mock-coder`, WireMock agents, one after the other with `ask_agent`; the log, each agent's request journal and the AG-UI subagents are asserted),
@@ -203,7 +203,7 @@ jobs:
         # model, answers from its result and ends done; the export has `tools_attached` and exactly one tool step, running then completed, with the
         # icon `mcp-server:websearch`, the input and the output; the mock search is sent the configured bearer and header; no secret value is
         # in the export, the frames or the model's requests; after `PUT /api/threads/{id}/tools` with no servers the chat answers "No web search
-        # attached"; a plain agent's capabilities have no thread-tools key), a message sent while an agent works (dev/steer-e2e.sh: the chat's model
+        # attached"; a plain agent's capabilities have no thread-tools key), a message sent while an agent works (cargo xtask dev e2e steer: the chat's model
         # makes a tool step, then takes 20 s, on a `[mock:slow]` message; a message sent with `vymalo.send: steer` is read by the running task, whose next model request ends with it, in one job
         # with no `job_started`, and one sent with `interrupt` ends the task `canceled` within 5 s and starts job 2, which continues the cancelled task),
         # a model's reasoning (cargo xtask dev e2e reasoning: the chat's model writes `reasoning_content` before its words on a `[mock:think]` message; the AG-UI stream has one reasoning span before the reply,
