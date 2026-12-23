@@ -21,11 +21,12 @@ import { type Refusal, refusalOf } from "./form";
 import { RefusalSummary } from "./notices";
 
 export const DELETE_STALE_LINE =
-  "It changed since this page was read, so it was not deleted. Look at it again, then delete.";
+  "It changed since this page was read, so it was not deleted. Close this, look at it again, then delete.";
 
 /**
- * Deletes one object after its name is typed. The delete names the version that was read; a refusal (in use, changed,
- * forbidden) is shown as the API says it, and nothing is tried twice.
+ * Deletes one object after its name is typed. The delete names the version the dialog was opened on, whatever is read
+ * behind it; after a stale answer it deletes nothing until it is opened again. A refusal (in use, changed, forbidden)
+ * is shown as the API says it, and nothing is tried twice.
  */
 export function DeleteButton({
   kind,
@@ -43,6 +44,10 @@ export function DeleteButton({
   const [typed, setTyped] = useState("");
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
+  // the version the person was looking at when they asked to delete
+  const [held, setHeld] = useState(etag);
+  const [stale, setStale] = useState(false);
+  const ready = typed === name && !busy && !stale;
   const { mutateAsync } = useDelete();
 
   const remove = async () => {
@@ -52,13 +57,14 @@ export function DeleteButton({
       await mutateAsync({
         resource: kind.slug,
         id: name,
-        meta: { etag },
+        meta: { etag: held },
         successNotification: false,
         errorNotification: false,
       });
       router.replace(`/admin/${kind.slug}`);
     } catch (error) {
       if (error instanceof PlatformError && error.slug === "stale") {
+        setStale(true);
         setRefusal({ ...refusalOf(error, []), line: DELETE_STALE_LINE });
         onStale?.();
       } else setRefusal(refusalOf(error, []));
@@ -72,6 +78,8 @@ export function DeleteButton({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        setHeld(etag);
+        setStale(false);
         setTyped("");
         setRefusal(null);
       }}
@@ -86,7 +94,7 @@ export function DeleteButton({
           className="flex min-w-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (typed === name && !busy) void remove();
+            if (ready) void remove();
           }}
         >
           <AlertDialogHeader>
@@ -111,7 +119,7 @@ export function DeleteButton({
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Keep it</AlertDialogCancel>
             {/* a plain button: the dialog stays until the API has answered */}
-            <Button type="submit" variant="destructive" disabled={typed !== name || busy}>
+            <Button type="submit" variant="destructive" disabled={!ready}>
               {busy ? "Deleting" : "Delete"}
             </Button>
           </AlertDialogFooter>

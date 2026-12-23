@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { onlineManager } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { decode, encode } from "cborg";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +21,8 @@ vi.mock("next/navigation", () => ({
 const WRITE = ["platform:agents.read", "platform:models.write"];
 const model = PLATFORM_SHARED.models?.[0];
 let permissions = WRITE;
+let version = 7;
+let reads = 0;
 let sent: { method: string; path: string; headers: Headers; body?: unknown }[] = [];
 let refuse: { status: number; slug: string; detail: string; agents?: string[] } | null = null;
 
@@ -44,11 +47,14 @@ async function answer(request: Request): Promise<Response> {
     return cbor({ ...model, name: "new-one" }, 201, { ETag: '"1"' });
   }
   if (pathname === "/v1/models") return cbor({ models: [model] });
-  return cbor(model, 200, { ETag: '"7"' });
+  reads += 1;
+  return cbor(model, 200, { ETag: `"${version}"` });
 }
 
 beforeEach(() => {
   permissions = WRITE;
+  version = 7;
+  reads = 0;
   sent = [];
   refuse = null;
   address.went = [];
@@ -187,6 +193,41 @@ describe("deleting a model", () => {
     expect(alert.textContent).toContain(WRITE_WORDS.delete.unsure);
     expect(alert.textContent).toContain(WRITE_WORDS.delete.again);
     expect(alert.textContent).not.toContain("Not deleted");
+  });
+
+  it("deletes the version the dialog was opened on, whatever is read behind it", async () => {
+    await ask();
+    type("Type gateway to confirm", "gateway");
+    version = 8;
+    const before = reads;
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    await new Promise((done) => setTimeout(done, 20));
+    fireEvent.click(confirm());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.headers.get("If-Match")).toBe('"7"');
+    onlineManager.setOnline(true);
+  });
+
+  it("does not delete after a stale answer until it is opened again", async () => {
+    refuse = { status: 412, slug: "stale", detail: "read it again" };
+    version = 7;
+    await ask();
+    type("Type gateway to confirm", "gateway");
+    version = 8;
+    fireEvent.click(confirm());
+    await screen.findByText(DELETE_STALE_LINE);
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    expect(confirm().disabled).toBe(true);
+    fireEvent.submit(confirm().closest("form") as HTMLFormElement);
+    expect(sent).toHaveLength(1);
+    refuse = null;
+    press("Keep it");
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    type("Type gateway to confirm", "gateway");
+    fireEvent.click(confirm());
+    await waitFor(() => expect(sent[1]?.headers.get("If-Match")).toBe('"8"'));
   });
 
   it("is not offered without the permission", async () => {
