@@ -1,8 +1,9 @@
 //! What the shell script did with `awk`, `sed` and `grep` on a render, as functions of its text.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use super::{awk, grep};
+use crate::chart::golden::{Kind, filter};
 use crate::util::root;
 
 /// What `awk <program>` prints for `text`.
@@ -114,6 +115,30 @@ pub fn top_level_block(values: &str, key: &str) -> Result<String> {
 pub fn same_file(one: &str, two: &str) -> Result<bool> {
     let read = |path: &str| std::fs::read(root().join(path));
     Ok(matches!((read(one), read(two)), (Ok(a), Ok(b)) if a == b))
+}
+
+/// A file, as text.
+pub fn read(path: &str) -> Result<String> {
+    std::fs::read_to_string(path).with_context(|| format!("read {path}"))
+}
+
+/// The documents of `render` that `kind`'s golden holds are the golden's, byte for byte
+/// (`cargo xtask chart golden`).
+pub fn golden_is(render: &str, kind: Kind, golden: &str) -> Result<bool> {
+    let golden = std::fs::read(golden).with_context(|| format!("read {golden}"))?;
+    Ok(filter(kind, render).as_bytes() == golden)
+}
+
+/// The number of peers of the orchestrator's `NetworkPolicy` on its first ingress rule.
+pub fn orch_peers(render: &str) -> Result<usize> {
+    let program = r"
+  /^  ingress:/ { i = 1 }
+  i && /^    - from:/ { f = 1; next }
+  f && /^      ports:/ { exit }
+  f && /^        - / { n++ }
+  END { print n + 0 }";
+    let policy = doc(render, "NetworkPolicy", "another-agentic-orchestrator");
+    Ok(awk_out(program, &policy)?.trim().parse()?)
 }
 
 /// The YAML document(s) of one kind (and name, when not empty) of a render, as text.

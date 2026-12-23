@@ -14,24 +14,34 @@
 //! script matched, so a pattern means here what it meant there.
 
 mod agent_names;
+mod agent_registry;
 mod alerts;
 mod artifacts_s3;
 mod backups;
+mod base_path;
 mod baseline;
+mod bff_only;
 mod browser_agent;
 mod browser_tokens;
 mod caddy;
 mod chat_folder;
+mod cloud_agents;
 mod cors;
+mod dac_plane;
 mod database;
 mod db_scaling;
 mod files_host;
+mod injector;
+mod leaf;
 mod migrate;
 mod mobile_links;
 mod model_secret;
+mod openbao;
+mod provisioner;
 mod rate_limit;
 mod redis_sessions;
 mod refusals;
+mod run_routes;
 mod sharing;
 mod text;
 mod tool_servers;
@@ -91,6 +101,26 @@ pub enum Section {
     Alerts,
     /// Scaling the database and the connection pooler
     DbScaling,
+    /// The run routes' internal listener and the operator's pod-minute meter
+    RunRoutes,
+    /// The platform's agent registry (`orchestrator.agents.registry`)
+    AgentRegistry,
+    /// A person's own agents on the platform, and the provisioner's pod identity
+    Provisioner,
+    /// A person's own cloud agents
+    CloudAgents,
+    /// The orchestrator's service account and signing leaf, and the wire of each agent
+    Leaf,
+    /// A person's own coder on dac-plane
+    DacPlane,
+    /// The OpenBao secret store (`orchestrator.secrets.store`)
+    Openbao,
+    /// The model-credential injector and its bridge mode
+    Injector,
+    /// The BFF-only shape: the web and the edge off
+    BffOnly,
+    /// `orchestrator.basePath` and `networkPolicy.callers`
+    BasePath,
 }
 
 /// The values that put the search pod on.
@@ -571,6 +601,16 @@ pub fn run(section: Section) -> Result<()> {
         Section::RateLimit => rate_limit::plan(&mut plan, &chart),
         Section::Alerts => alerts::plan(&mut plan, &chart),
         Section::DbScaling => db_scaling::plan(&mut plan, &chart),
+        Section::RunRoutes => run_routes::plan(&mut plan, &chart),
+        Section::AgentRegistry => agent_registry::plan(&mut plan, &chart),
+        Section::Provisioner => provisioner::plan(&mut plan, &chart),
+        Section::CloudAgents => cloud_agents::plan(&mut plan, &chart),
+        Section::Leaf => leaf::plan(&mut plan, &chart),
+        Section::DacPlane => dac_plane::plan(&mut plan, &chart),
+        Section::Openbao => openbao::plan(&mut plan, &chart),
+        Section::Injector => injector::plan(&mut plan, &chart),
+        Section::BffOnly => bff_only::plan(&mut plan, &chart),
+        Section::BasePath => base_path::plan(&mut plan, &chart),
     }
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let sheet = plan.run(&|spec| chart.render(spec), jobs)?;
