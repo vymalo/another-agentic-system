@@ -9,10 +9,14 @@ description = "The Rust client of the orchestrator's chat API, generated from th
 readme = "README.md"
 
 [features]
-default = ["cbor-field-paths"]
+default = ["cbor-field-paths", "codec-json"]
 # Field names in CBOR decode error details (CrateStack's `cbor-field-paths`, on by default there). A consumer that never shows them,
 # the browser build, uses `default-features = false` to drop the path-tracking code from its wasm.
 cbor-field-paths = ["cratestack/cbor-field-paths"]
+# The JSON codec of the facade (`JsonCodec`, re-exported): the client then reads a JSON answer, an error body included, as well as CBOR.
+# On by default. A consumer that speaks CBOR only, the browser build, uses `default-features = false` and leaves this off, which drops
+# `cratestack-codec-json` and the JSON decode of every generated type from its wasm. Then the client asks for CBOR only.
+codec-json = ["cratestack/codec-json"]
 
 [dependencies]
 cratestack.workspace = true
