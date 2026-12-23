@@ -13,6 +13,9 @@
  *                 (the desktop app: the system browser and a listener on 127.0.0.1, RFC 8252), or
  *                 `claimed` (the mobile app: an app/universal HTTPS link received from the native shell).
  *   organisation  the name the sign-in screen gives the account ("Sign in with your … account").
+ *   platformApiUrl the Platform API's address as the browser reaches it, normally the web's own origin
+ *                 (the edge sends `/v1/*` there). Absent: no `/admin` area and no request to that API
+ *                 (`lib/platform`, ADR 0045).
  *   issuer, scope the issuer the page signs in at and the scope it asks for, for a page whose API's edge
  *                 answers no request without a credential (the web behind an external edge). With
  *                 `clientId`, they stand for `getPublicAuth`'s answer, which the page then never asks.
@@ -22,6 +25,7 @@ export type SignInMode = "redirect" | "loopback" | "claimed";
 
 export type RuntimeConfig = {
   apiOrigin?: string;
+  platformApiUrl?: string;
   clientId?: string;
   signIn?: SignInMode;
   organisation?: string;
@@ -77,12 +81,11 @@ const isScope = (value: unknown): value is string =>
 /** The keys of a parsed file that are right; the others are dropped. */
 export function parseRuntimeConfig(body: unknown): RuntimeConfig {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return {};
-  const { apiOrigin, clientId, signIn, organisation, issuer, scope } = body as Record<
-    string,
-    unknown
-  >;
+  const { apiOrigin, platformApiUrl, clientId, signIn, organisation, issuer, scope } =
+    body as Record<string, unknown>;
   return {
     ...(isApiOrigin(apiOrigin) ? { apiOrigin } : {}),
+    ...(isApiOrigin(platformApiUrl) ? { platformApiUrl } : {}),
     ...(isClientId(clientId) ? { clientId } : {}),
     ...(isIssuer(issuer) ? { issuer } : {}),
     ...(isScope(scope) ? { scope } : {}),
@@ -132,6 +135,15 @@ export const apiOrigin = (): string | undefined => runtimeConfig().apiOrigin ?? 
  */
 export const isApiPath = (pathname: string): boolean =>
   pathname.startsWith("/rpc/") || pathname.startsWith("/public/rpc/");
+
+/**
+ * A request to the Platform API (`/v1/*` at `platformApiUrl`): the one thing besides the orchestrator's own routes that
+ * carries the person's token. With no `platformApiUrl` nothing is.
+ */
+export function isPlatformRequest(url: URL): boolean {
+  const platform = runtimeConfig().platformApiUrl;
+  return platform !== undefined && url.origin === platform && url.pathname.startsWith("/v1/");
+}
 
 /** Whether a request the clients made with a path of this page goes to another origin (`atApi`). */
 function elsewhere(request: Request): string | undefined {
