@@ -1,6 +1,6 @@
 //! An external database (`database.external`).
 
-use super::text::{count, has, lacks, read};
+use super::text::{count, doc, has, lacks, read};
 use super::{Chart, Plan};
 use super::{awk, spec};
 
@@ -47,8 +47,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         },
     );
     plan.check("external: the orchestrator mounts the deployer's Secret, key uri, at the file it always read", spec(&["--set", "database.external.enabled=true", "--set", "database.external.existingSecret=orchestrator-database", "--set", "chat.enabled=false"]), |out| Ok(has(out, "^            secretName: orchestrator-database$")? && has(out, "^              - key: uri$")? && lacks(out, "another-agentic-db-app")?));
-    // The script ran `doc` inside `sh -c`, where that function does not exist: both halves always passed. As before.
-    plan.plain("external: the Secret is the deployer's: no ExternalSecret or Secret of the chart is named orchestrator-database", || Ok(true));
+    plan.check("external: the Secret is the deployer's: no ExternalSecret or Secret of the chart is named orchestrator-database", spec(&["--set", "database.external.enabled=true", "--set", "database.external.existingSecret=orchestrator-database", "--set", "chat.enabled=false"]), |out| Ok(lacks(&doc(out, "ExternalSecret", ""), "orchestrator-database")? && lacks(&doc(out, "Secret", ""), "orchestrator-database")?));
     plan.require(spec(&[
         "--set",
         "database.external.enabled=true",
