@@ -13,17 +13,21 @@
 //! print one `ok` or `FAIL` line each. A text match is a real `grep` on the same text the shell
 //! script matched, so a pattern means here what it meant there.
 
+mod artifacts_s3;
 mod baseline;
 mod browser_agent;
 mod browser_tokens;
 mod caddy;
 mod database;
+mod files_host;
+mod migrate;
 mod model_secret;
 mod redis_sessions;
 mod refusals;
 mod sharing;
 mod text;
 mod tool_servers;
+mod user_secrets;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -55,6 +59,14 @@ pub enum Section {
     BrowserTokens,
     /// The browser agent (ADR 0057)
     BrowserAgent,
+    /// Artifacts in S3, and RustFS (ADR 0032)
+    ArtifactsS3,
+    /// The public files host of RustFS (ADR 0058)
+    FilesHost,
+    /// The Job that moves the directory store's files into the bucket (ADR 0058)
+    Migrate,
+    /// The keys of the stored secrets (ADR 0046)
+    UserSecrets,
 }
 
 /// The values that put the search pod on.
@@ -442,6 +454,24 @@ pub fn awk_with(vars: &[(&str, &str)], program: &str, input: &str) -> Result<(bo
     filter(awk, program, input)
 }
 
+/// `awk <program>` over `input`, with variables of the environment (`ENVIRON`).
+pub fn awk_env(env: &[(&str, &str)], program: &str, input: &str) -> Result<(bool, String)> {
+    let mut awk = Command::new("awk");
+    awk.envs(env.iter().copied()).arg(program);
+    filter(awk, program, input)
+}
+
+/// What `diff` prints for the two texts.
+pub fn diff(one: &str, two: &str) -> Result<String> {
+    let tmp = TempDir::new("render-check-diff")?;
+    let (a, b) = (tmp.path().join("one"), tmp.path().join("two"));
+    std::fs::write(&a, one)?;
+    std::fs::write(&b, two)?;
+    let mut diff = Command::new("diff");
+    diff.arg(a).arg(b);
+    Ok(filter(diff, "diff", "")?.1)
+}
+
 /// What `program` prints for `input` (`sort`).
 pub fn pipe(program: &str, input: &str) -> Result<String> {
     Ok(filter(Command::new(program), program, input)?.1)
@@ -493,6 +523,10 @@ pub fn run(section: Section) -> Result<()> {
         Section::RedisSessions => redis_sessions::plan(&mut plan, &chart),
         Section::BrowserTokens => browser_tokens::plan(&mut plan, &chart),
         Section::BrowserAgent => browser_agent::plan(&mut plan, &chart),
+        Section::ArtifactsS3 => artifacts_s3::plan(&mut plan, &chart),
+        Section::FilesHost => files_host::plan(&mut plan, &chart),
+        Section::Migrate => migrate::plan(&mut plan, &chart),
+        Section::UserSecrets => user_secrets::plan(&mut plan, &chart),
     }
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let sheet = plan.run(&|spec| chart.render(spec), jobs)?;

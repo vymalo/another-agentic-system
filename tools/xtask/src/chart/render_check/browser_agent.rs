@@ -4,6 +4,7 @@ use anyhow::{Context, Result};
 
 use super::text::{
     all_in, awk_out, config_of, count, doc, has, images_ok, lacks, literal_secret_env,
+    same_property, secrets_checksum,
 };
 use super::{Chart, Plan};
 use super::{grep, spec};
@@ -362,7 +363,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     // Each workload's checksum of secrets is its own ExternalSecret's: another Secret's shape changes and the browser does not restart.
     plan.require(spec(&["-f", &br_values]));
     plan.require(spec(&["-f", &br_values, "-f", &ws_values]));
-    plan.runs("browser agent: a change to another workload's Secret (the search pod's, the chat's) leaves its checksum of secrets as it was", vec![spec(&["-f", &br_values]), spec(&["-f", &br_values, "-f", &ws_values])], |r| { let before = secrets_checksum(&r[0].out); Ok(!before.is_empty() && before == secrets_checksum(&r[1].out)) });
+    plan.runs("browser agent: a change to another workload's Secret (the search pod's, the chat's) leaves its checksum of secrets as it was", vec![spec(&["-f", &br_values]), spec(&["-f", &br_values, "-f", &ws_values])], |r| { let before = secrets_checksum(&r[0].out, "Deployment", "another-agentic-browser"); Ok(!before.is_empty() && before == secrets_checksum(&r[1].out, "Deployment", "another-agentic-browser")) });
     plan.require(spec(&[
         "-f",
         &br_values,
@@ -515,33 +516,6 @@ fn browser_egress_rule(policy: &str, peer: &str, port: usize) -> Result<bool> {
     )?;
     let to_peer = grep(&["-E"], peer, &rules)?.1;
     has(&to_peer, &format!(r"port: {port}\|"))
-}
-
-/// The property of the AWS secret that the ExternalSecret `name` reads as `key`: the second field of
-/// the third line after the `secretKey`.
-fn property_of(render: &str, name: &str, key: &str) -> Result<String> {
-    let program = format!("/secretKey: {key}/ {{ getline; getline; getline; print $2 }}");
-    let printed = awk_out(&program, &doc(render, "ExternalSecret", name))?;
-    Ok(printed.trim_end_matches('\n').to_string())
-}
-
-/// Two ExternalSecrets, each with its key, read the same property, and there is one.
-fn same_property(render: &str, one: (&str, &str), two: (&str, &str)) -> Result<bool> {
-    let first = property_of(render, one.0, one.1)?;
-    Ok(!first.is_empty() && first == property_of(render, two.0, two.1)?)
-}
-
-/// The browser Deployment's `checksum/secrets`.
-fn secrets_checksum(render: &str) -> String {
-    let deployment = doc(render, "Deployment", "another-agentic-browser");
-    let sums: Vec<&str> = deployment
-        .lines()
-        .filter_map(|line| {
-            line.trim_start_matches(' ')
-                .strip_prefix("checksum/secrets: ")
-        })
-        .collect();
-    sums.join("\n")
 }
 
 fn chat_insecure_remotes(render: &str) -> Result<bool> {

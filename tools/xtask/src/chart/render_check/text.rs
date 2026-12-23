@@ -63,6 +63,42 @@ pub fn workload(render: &str, name: &str) -> Result<String> {
     awk_out(&program, &deployments)
 }
 
+/// The property of the AWS secret that the ExternalSecret `name` reads as `key`: the second field of
+/// the third line after the `secretKey`.
+fn property_of(render: &str, name: &str, key: &str) -> Result<String> {
+    let program = format!("/secretKey: {key}/ {{ getline; getline; getline; print $2 }}");
+    let printed = awk_out(&program, &doc(render, "ExternalSecret", name))?;
+    Ok(printed.trim_end_matches('\n').to_string())
+}
+
+/// Two ExternalSecrets, each with its key, read the same property, and there is one.
+pub fn same_property(render: &str, one: (&str, &str), two: (&str, &str)) -> Result<bool> {
+    let first = property_of(render, one.0, one.1)?;
+    Ok(!first.is_empty() && first == property_of(render, two.0, two.1)?)
+}
+
+/// The `checksum/secrets` of one workload.
+pub fn secrets_checksum(render: &str, kind: &str, name: &str) -> String {
+    let workload = doc(render, kind, name);
+    let sums: Vec<&str> = workload
+        .lines()
+        .filter_map(|line| {
+            line.trim_start_matches(' ')
+                .strip_prefix("checksum/secrets: ")
+        })
+        .collect();
+    sums.join("\n")
+}
+
+/// `sed -n 's/^ *image: //p'`: the images of a document.
+pub fn images(document: &str) -> String {
+    let images: Vec<&str> = document
+        .lines()
+        .filter_map(|line| line.trim_start_matches(' ').strip_prefix("image: "))
+        .collect();
+    images.join("\n")
+}
+
 /// The YAML document(s) of one kind (and name, when not empty) of a render, as text.
 pub fn doc(render: &str, kind: &str, name: &str) -> String {
     let (kind, name) = (
