@@ -1,0 +1,31 @@
+---
+sidebarTitle: Turn on the admin area
+---
+
+# Turn on the admin area
+
+The web has an admin area at `/admin` that lists the agents of the Platform API. It is read only, and it is off until `/config.json` names that API ([ADR 0045](../../architecture/09-architecture-decisions.md)).
+
+## The key
+
+| Key of `/config.json` | Value | Absent |
+|---|---|---|
+| `platformApiUrl` | An origin such as `https://chat.example.com`: `https`, or `http` on this machine | No link, `/admin` says "Not found", and nothing is asked |
+
+Use the web's own origin. The browser then calls `/v1/...` there, and the content security policy stays as it is.
+
+## What the deployment does
+
+1. Send `/v1/*` on the web's origin to the Platform API. The chart does not do this yet.
+2. Write the key into the web's `/config.json`. The chart does not write it yet.
+3. Give people the role `platform:agents.read`. The dev Keycloak exports do not define it yet.
+
+The menu under your name then shows **Admin**. The Platform API checks every request itself.
+
+## Sign-in
+
+In browser mode the page signs each `/v1` request with DPoP, so the Platform API must accept DPoP. With an edge, the page sends the session cookie, and the edge must add the bearer token.
+
+## What you see
+
+Each agent shows its name, state, kind, audience, who manages it and its tags. An agent that is not ready also shows why. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
