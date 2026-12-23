@@ -3,6 +3,7 @@
 use anyhow::Result;
 
 use super::{awk, grep};
+use crate::util::root;
 
 /// What `awk <program>` prints for `text`.
 pub fn awk_out(program: &str, text: &str) -> Result<String> {
@@ -40,7 +41,7 @@ pub fn all_in(text: &str, patterns: &[&str]) -> Result<bool> {
 
 /// The line `n` lines after EVERY line that matches `anchor` matches `pattern`, and there is such
 /// an anchor.
-pub fn line_after(text: &str, anchor: &str, n: usize, pattern: &str) -> Result<bool> {
+pub fn line_after(text: &str, anchor: &str, n: isize, pattern: &str) -> Result<bool> {
     let lines: Vec<&str> = text.lines().collect();
     let found = grep(&["-En"], anchor, text)?.1;
     let mut seen = false;
@@ -48,7 +49,11 @@ pub fn line_after(text: &str, anchor: &str, n: usize, pattern: &str) -> Result<b
         seen = true;
         let at: usize = hit.split(':').next().unwrap_or_default().parse()?;
         // `at` counts from 1.
-        let target = lines.get(at - 1 + n).copied().unwrap_or_default();
+        let target = (at - 1)
+            .checked_add_signed(n)
+            .and_then(|i| lines.get(i))
+            .copied()
+            .unwrap_or_default();
         if !has(&format!("{target}\n"), pattern)? {
             return Ok(false);
         }
@@ -97,6 +102,18 @@ pub fn images(document: &str) -> String {
         .filter_map(|line| line.trim_start_matches(' ').strip_prefix("image: "))
         .collect();
     images.join("\n")
+}
+
+/// The lines under the top-level key of a values file.
+pub fn top_level_block(values: &str, key: &str) -> Result<String> {
+    let program = format!("/^{key}:/ {{ b = 1; next }} b && /^[^ #]/ {{ b = 0 }} b");
+    awk_out(&program, values)
+}
+
+/// The files of the chart and of the dev stack hold the same bytes.
+pub fn same_file(one: &str, two: &str) -> Result<bool> {
+    let read = |path: &str| std::fs::read(root().join(path));
+    Ok(matches!((read(one), read(two)), (Ok(a), Ok(b)) if a == b))
 }
 
 /// The YAML document(s) of one kind (and name, when not empty) of a render, as text.

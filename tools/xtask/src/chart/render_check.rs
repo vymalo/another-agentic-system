@@ -13,15 +13,23 @@
 //! print one `ok` or `FAIL` line each. A text match is a real `grep` on the same text the shell
 //! script matched, so a pattern means here what it meant there.
 
+mod agent_names;
+mod alerts;
 mod artifacts_s3;
+mod backups;
 mod baseline;
 mod browser_agent;
 mod browser_tokens;
 mod caddy;
+mod chat_folder;
+mod cors;
 mod database;
+mod db_scaling;
 mod files_host;
 mod migrate;
+mod mobile_links;
 mod model_secret;
+mod rate_limit;
 mod redis_sessions;
 mod refusals;
 mod sharing;
@@ -67,6 +75,22 @@ pub enum Section {
     Migrate,
     /// The keys of the stored secrets (ADR 0046)
     UserSecrets,
+    /// Calls from the apps: `orchestrator.cors.allowedOrigins` (ADR 0047)
+    Cors,
+    /// The claimed Android/iOS HTTPS link (ADR 0047)
+    MobileLinks,
+    /// Backups of the database cluster (`backup.enabled`)
+    Backups,
+    /// The chat agent's folder is the dev stack's
+    ChatFolder,
+    /// Agents with other names (ADR 0049)
+    AgentNames,
+    /// A limit per client address at the Ingress (`ingress.rateLimit`)
+    RateLimit,
+    /// Example alert rules (`alerts.enabled`)
+    Alerts,
+    /// Scaling the database and the connection pooler
+    DbScaling,
 }
 
 /// The values that put the search pod on.
@@ -472,6 +496,18 @@ pub fn diff(one: &str, two: &str) -> Result<String> {
     Ok(filter(diff, "diff", "")?.1)
 }
 
+/// `<program> <args>` over `input`, with variables added to the environment.
+pub fn tool(
+    program: &str,
+    args: &[&str],
+    env: &[(&str, &str)],
+    input: &str,
+) -> Result<(bool, String)> {
+    let mut command = Command::new(program);
+    command.args(args).envs(env.iter().copied());
+    filter(command, program, input)
+}
+
 /// What `program` prints for `input` (`sort`).
 pub fn pipe(program: &str, input: &str) -> Result<String> {
     Ok(filter(Command::new(program), program, input)?.1)
@@ -527,6 +563,14 @@ pub fn run(section: Section) -> Result<()> {
         Section::FilesHost => files_host::plan(&mut plan, &chart),
         Section::Migrate => migrate::plan(&mut plan, &chart),
         Section::UserSecrets => user_secrets::plan(&mut plan, &chart),
+        Section::Cors => cors::plan(&mut plan, &chart),
+        Section::MobileLinks => mobile_links::plan(&mut plan, &chart),
+        Section::Backups => backups::plan(&mut plan, &chart),
+        Section::ChatFolder => chat_folder::plan(&mut plan, &chart),
+        Section::AgentNames => agent_names::plan(&mut plan, &chart),
+        Section::RateLimit => rate_limit::plan(&mut plan, &chart),
+        Section::Alerts => alerts::plan(&mut plan, &chart),
+        Section::DbScaling => db_scaling::plan(&mut plan, &chart),
     }
     let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let sheet = plan.run(&|spec| chart.render(spec), jobs)?;

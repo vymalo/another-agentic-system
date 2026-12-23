@@ -3,12 +3,11 @@
 use anyhow::{Context, Result};
 
 use super::text::{
-    all_in, awk_out, config_of, count, doc, has, images_ok, lacks, literal_secret_env,
+    all_in, awk_out, config_of, count, doc, has, images_ok, lacks, literal_secret_env, same_file,
     same_property, secrets_checksum,
 };
 use super::{Chart, Plan};
 use super::{grep, spec};
-use crate::util::root;
 
 pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     let file = |path: &str| chart.file(path);
@@ -482,12 +481,6 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
 }
 
 const OBSCURA_IMAGE: &str = "docker.io/h4ckf0r0day/obscura:0.2.4@sha256:772cf3bada266e81bc0fae0304074f4971a551e3766f412417f006273e202f0e";
-
-/// The files of the chart and of the dev stack hold the same bytes.
-fn same_file(one: &str, two: &str) -> Result<bool> {
-    let read = |path: &str| std::fs::read(root().join(path));
-    Ok(matches!((read(one), read(two)), (Ok(a), Ok(b)) if a == b))
-}
 
 /// The policy's `initContainers` lines, up to its containers.
 fn init_containers(deployment: &str) -> Result<String> {
