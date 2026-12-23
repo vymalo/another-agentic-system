@@ -50,6 +50,12 @@ on:
       - "dev/agents.yaml"
       - "dev/agents.live.yaml"
       - "dev/mcp-tokens.yaml"
+      # a test of the binary reads what the edges and the web serve, so that no document takes one of their paths
+      - "deploy/chart/files/Caddyfile"
+      - "dev/Caddyfile"
+      - "web/Caddyfile"
+      - "web/public/*"
+      - "web/src/app/**/page.tsx"
       - "tools/xtask/**"
       - ".github/workflows/orchestrator.yml"
   push:
@@ -68,6 +74,12 @@ on:
       - "dev/agents.yaml"
       - "dev/agents.live.yaml"
       - "dev/mcp-tokens.yaml"
+      # a test of the binary reads what the edges and the web serve, so that no document takes one of their paths
+      - "deploy/chart/files/Caddyfile"
+      - "dev/Caddyfile"
+      - "web/Caddyfile"
+      - "web/public/*"
+      - "web/src/app/**/page.tsx"
       - "tools/xtask/**"
       - ".github/workflows/orchestrator.yml"
 

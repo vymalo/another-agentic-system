@@ -78,7 +78,7 @@ const DOCUMENT_LIMIT_KEY: &str = "oauth-client-metadata";
 /// The paths the orchestrator serves, or its edge or the web serve at the same origin: the document is
 /// not served under any of them (`orch-config`'s rule reads the same list, and a test of the binary
 /// holds the two together, and holds both to the paths the edges and the web name).
-pub const RESERVED_PATHS: [&str; 36] = [
+pub const RESERVED_PATHS: [&str; 38] = [
     // the orchestrator, and oauth2-proxy's own routes
     "/api",
     "/agui",
@@ -96,6 +96,9 @@ pub const RESERVED_PATHS: [&str; 36] = [
     // links)
     "/edge-healthz",
     "/.well-known",
+    // the Platform API the edge serves for the admin area, and the admin area itself (ADR 0045)
+    "/v1",
+    "/admin",
     // the web: its pages, its runtime configuration, its files and the static export's own
     "/config.json",
     "/s",
@@ -616,6 +619,8 @@ mod tests {
             "/healthz",
             "/edge-healthz",
             "/.well-known/x",
+            "/v1/x",
+            "/admin",
             "/config.json",
             "/s/doc",
             "/_next/static/x.js",
