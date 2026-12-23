@@ -17,11 +17,11 @@
 # pushes nothing (the person asked for a result, not for a change to a repository), so it runs as `coder-share`: the same coder, no
 # gate. (Since ADR 0018's status note of 2026-10-04 the gate verifies only pushed work, so on `coder` this job would be an answer and
 # end done as well; `coder-share` stays so that this scenario is unchanged.) Its model is `mock-coder` and the keyword `[mock:share]` selects the script (dev/wiremock/coder-share, ours, not vendored;
-# `dev/check-agent-mocks.sh` plays it). The script, one model call each: `start_scratch`; `write_file` chart.svg (an SVG with a
+# `cargo xtask check agent-mocks` plays it). The script, one model call each: `start_scratch`; `write_file` chart.svg (an SVG with a
 # script and two event handlers in it, on purpose); `write_file` report.json; `run` (makes square.png from base64, a binary file the
 # model cannot write as text); `share_file` for each of the three; `ui_catalog`; `show` (a Text and two `Image`s, the SVG and the PNG,
 # by the sha256 of the files); then the answer. The three files are dev/wiremock/coder-share/files/, the one source of the bytes
-# (the script embeds them, and check-agent-mocks.sh asserts it does).
+# (the script embeds them, and check agent-mocks asserts it does).
 #
 # The script speaks AG-UI, as the web does (docs/api/agui.md): one runAgent coder-share per run, the thread's state from
 # getThread, its frames from connectThread, mode run, its log from exportThread. The

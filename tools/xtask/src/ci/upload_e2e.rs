@@ -16,7 +16,7 @@
 //!     docker compose -f compose.yaml -f dev/compose.upload.yaml up -d --build --wait
 //!
 //! The agent is `coder-share` and its model script `[mock:upload]` (dev/wiremock/coder-upload,
-//! ours; `dev/check-agent-mocks.sh` plays it): `start_scratch`; `run` (makes big.bin, 11 MiB of
+//! ours; `cargo xtask check agent-mocks` plays it): `start_scratch`; `run` (makes big.bin, 11 MiB of
 //! 0xff, a file the model cannot write as text); `share_file` big.bin; then the answer. The job
 //! speaks AG-UI as the web does (docs/api/agui.md): runAgent, getThread, connectThread,
 //! exportThread, readArtifact, over CrateStack RPC (ADR 0125).
@@ -547,10 +547,18 @@ impl Rpc {
     /// `rpc_file`: a file procedure. The bytes go to `out`, the first item (without its data) to
     /// `head`; returns the status the old route would have answered: `200`, `302`, an HTTP or
     /// error status, or `broken`.
-    fn file(&self, auth: &str, proc: &str, args: &str, out: &Path, head: &Path) -> String {
+    pub fn file(
+        &self,
+        auth: &str,
+        timeout: u64,
+        proc: &str,
+        args: &str,
+        out: &Path,
+        head: &Path,
+    ) -> String {
         let _ = fs::write(out, b"");
         let raw = self.scratch("file");
-        let a = self.call(auth, 60, proc, args, &raw);
+        let a = self.call(auth, timeout, proc, args, &raw);
         let mut status = a.status;
         let first = jq_run(&["-c"], &[], FILE_FIRST, &raw)
             .map(|s| s.trim().to_string())
@@ -870,6 +878,7 @@ pub fn run() -> Result<()> {
     let export_head = t.join("export.head");
     let status = rpc.file(
         &rpc.auth,
+        60,
         "exportThread",
         &thread_args,
         &export,
@@ -1021,7 +1030,7 @@ pub fn run() -> Result<()> {
     let body = t.join("body");
     let head = t.join("head");
     let read_args = text_args(&[("threadId", &thread), ("sha256", &sha)]);
-    let status = rpc.file(&rpc.auth, "readArtifact", &read_args, &body, &head);
+    let status = rpc.file(&rpc.auth, 60, "readArtifact", &read_args, &body, &head);
     if status == "200" {
         e.ok("readArtifact: 200");
         let (got_size, got_sha) = (size_of(&body), sha256_of(&body)?);
@@ -1037,7 +1046,7 @@ pub fn run() -> Result<()> {
         ));
     }
     let download_args = read_args.replace('}', ",\"download\":true}");
-    let status = rpc.file(&rpc.auth, "readArtifact", &download_args, &body, &head);
+    let status = rpc.file(&rpc.auth, 60, "readArtifact", &download_args, &body, &head);
     let got_sha = sha256_of(&body)?;
     if status == "200" && got_sha == sha {
         let disposition = jq_text(".contentDisposition // empty", &head).unwrap_or_default();
@@ -1053,6 +1062,7 @@ pub fn run() -> Result<()> {
     }
     let status = rpc.file(
         &other_header,
+        60,
         "readArtifact",
         &read_args,
         &t.join("other.body"),

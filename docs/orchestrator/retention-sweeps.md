@@ -3,7 +3,7 @@
 Back to [the orchestrator](../orchestrator.md). The `worker` role runs the sweeps (ADR 0094); `control-plane` runs none.
 
 - **Orphan sweep:** unnamed objects older than `retention.orphanFilesDays`.
-- **File age sweep:** files of a thread idle past `retention.filesDays`, when a store is set and `retention.files` is not `bucket`. With `bucket` it needs an enabled bucket lifecycle rule, or refuses to start.
+- **File age sweep:** files of a thread idle past `retention.filesDays`, when a store is set and `retention.files` is not `bucket`. With `bucket` it needs an enabled bucket lifecycle rule, or refuses to start. It removes only files kept over an hour before it marks the thread, so a resumed thread keeps what it writes.
 - **Journal sweep** (`agent-local` only): finished runs older than `retention.agentJournalDays`.
 - Also: purge (files of deleted threads, ADR 0043), usage retention (`usage.retentionMonths`, ADR 0065) and inbox (`retention.inboxDays`).
 
