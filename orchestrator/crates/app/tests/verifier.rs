@@ -1227,3 +1227,129 @@ async fn the_verifier_is_asked_under_no_tier_whatever_the_authors_message_named(
     );
     run.shutdown().await;
 }
+
+/// A verifier that is another person's Kombi on an own model key.
+mod own_model {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    use orch_app::{KombiModels, ModelKeyService, ModelKeySettings};
+    use orch_core::{CloudAgentForm, CloudAgentId, CloudAgentKind, ProviderId, Timestamp};
+    use orch_ports::memory::{MemoryCloudAgentStore, MemoryModelKeyStore, MemoryModelKeys};
+    use orch_ports::{CloudAgentStore, Principal, SecretMaterial};
+
+    const KOMBI: &str = "k-000000000000000000000001-abcdef";
+    const KEY: &str = "sk-bob-key-0123456789";
+
+    fn at() -> Timestamp {
+        "2026-12-19T10:00:00Z".parse().unwrap()
+    }
+
+    /// `plain` requires the verifier KOMBI, which is bob's Kombi on bob's own model; the threads are alice's.
+    async fn app_with_bobs_kombi_as_the_verifier(w: &World) -> Arc<TestApp> {
+        let bao = MemoryModelKeys::new();
+        bao.accept(KEY);
+        bao.list_models("openai", &["gpt-5"]);
+        let keys = ModelKeyService::new(
+            MemoryModelKeyStore::new(),
+            bao.clone(),
+            bao,
+            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
+        );
+        keys.set(
+            &Principal::of(bob()),
+            "openai",
+            &SecretMaterial::new(KEY.as_bytes()).unwrap(),
+            at(),
+            [5; 16],
+        )
+        .await
+        .unwrap();
+        let rows = MemoryCloudAgentStore::new();
+        rows.insert(
+            &bob(),
+            &CloudAgentId::parse(KOMBI).unwrap(),
+            &CloudAgentForm {
+                kind: CloudAgentKind::Folder,
+                title: "T".to_owned(),
+                description: "One line".to_owned(),
+                instructions: "You help.\n".to_owned(),
+                model: "own.openai.gpt-5".to_owned(),
+                tool_servers: BTreeSet::new(),
+                skills: Vec::new(),
+                role: None,
+                removed_github_call: orch_core::IgnoredKey,
+            },
+            at(),
+        )
+        .await
+        .unwrap();
+        let entry = |id: &str, name: &str| AgentEntry {
+            endpoint: AgentEndpoint::a2a(
+                AgentId::new(id),
+                format!("https://{id}.example.com/.well-known/agent-card.json"),
+                None,
+            ),
+            name: name.to_owned(),
+        };
+        let directory = AgentDirectory::new(vec![
+            entry("coder", "Coder"),
+            entry("plain", "Plain"),
+            entry(KOMBI, "Bob's Kombi"),
+        ]);
+        let gate = GateLayer::from_json(&json!({
+            "require": ["verifier"], "verifier": KOMBI, "maxAttempts": 3,
+        }))
+        .unwrap()
+        .unwrap();
+        Arc::new(
+            App::new(
+                PortSet {
+                    artifacts: orch_ports::NoArtifacts,
+                    store: w.store.clone(),
+                    wakeup: w.wakeup.clone(),
+                    agents: w.agent.clone(),
+                    clock: SystemClock,
+                    ids: w.ids.clone(),
+                    model: w.model.clone(),
+                    auth: orch_ports::RefuseAll,
+                    registry: directory.fixed_registry(),
+                    user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
+                },
+                directory,
+                AppConfig {
+                    stream_poll: Duration::from_millis(100),
+                    target_gates: [(AgentId::new("plain"), gate)].into(),
+                    model_keys: Some(keys),
+                    kombi_models: Some(KombiModels::new(rows)),
+                    ..AppConfig::default()
+                },
+            )
+            .expect("a valid gate"),
+        )
+    }
+
+    /// A verifier that runs on another person's own model key is never asked: the thread is held, as for a verifier that
+    /// is down, and nothing was sent to it.
+    #[tokio::test]
+    async fn a_verifier_on_another_persons_own_model_is_not_asked_and_holds_the_thread() {
+        let w = World::new();
+        let app = app_with_bobs_kombi_as_the_verifier(&w).await;
+        let t = verifying(&w, &app).await;
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        let held = wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
+        assert_eq!(held.job.hold, Some(Hold::VerifierFailed));
+        assert!(sends_to(&w, KOMBI).is_empty(), "the Kombi was never asked");
+        // and the log says why: the verifier runs on its owner's own model key
+        let ev = events(&app, &alice(), t.id).await;
+        assert!(
+            ev.iter().any(|e| matches!(
+                &e.body,
+                EventBody::Error(d) if d.message.contains("own model key")
+            )),
+            "{ev:?}"
+        );
+        run.shutdown().await;
+    }
+}

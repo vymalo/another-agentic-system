@@ -13,7 +13,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use orch_core::{ModelKeyState, ProviderId, UserId};
 use orch_ports::{
-    ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError,
+    Debt, ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError,
 };
 
 use crate::error::{DbFailure, SqlError};
@@ -32,6 +32,8 @@ pub struct ModelKeyLock {
     pool: PgPool,
     owner: String,
     token: String,
+    /// when the lease ends, by this process's clock, from the moment it was taken: never later than the row's own end
+    ends: tokio::time::Instant,
 }
 
 impl Drop for ModelKeyLock {
@@ -66,6 +68,42 @@ impl PgModelKeys {
     /// The underlying pool.
     pub fn pool(&self) -> &PgPool {
         &self.pool
+    }
+}
+
+/// The condition of a write that is the lease holder's: the person's lease row is the caller's and has not ended. It
+/// takes the holder's token as the parameter numbered `token`.
+fn held(token: u8) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM model_key_locks WHERE owner = $1 AND holder = ${token} AND until > now())"
+    )
+}
+
+impl PgModelKeys {
+    /// What a fenced update that changed `changed` rows means: rows changed, a row that is not there, or a lease that
+    /// is gone. A second look tells the last two apart; it only matters when nothing was written.
+    async fn applied(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        changed: u64,
+    ) -> Result<bool, ModelKeyStoreError> {
+        if changed > 0 {
+            return Ok(true);
+        }
+        let held: Vec<(i32,)> = query_as(
+            "SELECT 1 FROM model_key_locks WHERE owner = $1 AND holder = $2 AND until > now()",
+        )
+        .bind(owner.as_str())
+        .bind(lock.token.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        if held.is_empty() {
+            Err(ModelKeyStoreError::LeaseLost)
+        } else {
+            Ok(false)
+        }
     }
 }
 
@@ -122,7 +160,8 @@ impl ModelKeyStore for PgModelKeys {
         wait: Duration,
     ) -> Result<ModelKeyLock, ModelKeyStoreError> {
         let token = uuid::Uuid::now_v7().simple().to_string();
-        let deadline = tokio::time::Instant::now() + wait;
+        let started = tokio::time::Instant::now();
+        let deadline = started + wait;
         loop {
             // one statement: take the row when there is none, or when the one there has ended
             let taken = query(format!(
@@ -141,6 +180,7 @@ impl ModelKeyStore for PgModelKeys {
                     pool: self.pool.clone(),
                     owner: owner.as_str().to_owned(),
                     token,
+                    ends: started + Duration::from_secs(LEASE_SECS.unsigned_abs()),
                 });
             }
             if tokio::time::Instant::now() >= deadline {
@@ -197,6 +237,128 @@ impl ModelKeyStore for PgModelKeys {
         .await
         .map_err(db_err)?;
         Ok(())
+    }
+
+    fn lease_left(&self, lock: &ModelKeyLock) -> Duration {
+        lock.ends
+            .saturating_duration_since(tokio::time::Instant::now())
+    }
+
+    async fn put_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        row: &ModelKeyRow,
+    ) -> Result<(), ModelKeyStoreError> {
+        let models = serde_json::to_value(&row.models)
+            .map_err(|_| ModelKeyStoreError::internal("a model list does not encode"))?;
+        // the same upsert as `put`, and written only while the caller's lease row is the person's and has not ended:
+        // the check and the write are one statement
+        let done = query(
+            "INSERT INTO model_keys (owner, provider, version, state, set_at, models) \
+             SELECT $1, $2, $3, $4, $5, $6 \
+             WHERE EXISTS (SELECT 1 FROM model_key_locks WHERE owner = $1 AND holder = $7 AND until > now()) \
+             ON CONFLICT (owner, provider) DO UPDATE SET \
+               version = EXCLUDED.version, state = EXCLUDED.state, \
+               set_at = EXCLUDED.set_at, models = EXCLUDED.models",
+        )
+        .bind(owner.as_str())
+        .bind(row.provider.as_str())
+        .bind(db_u64(row.version)?)
+        .bind(row.state.as_str())
+        .bind(crate::codec::to_db(row.set_at))
+        .bind(models)
+        .bind(lock.token.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        if done.rows_affected() == 0 {
+            return Err(ModelKeyStoreError::LeaseLost);
+        }
+        Ok(())
+    }
+
+    async fn set_state_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        provider: &ProviderId,
+        state: ModelKeyState,
+    ) -> Result<bool, ModelKeyStoreError> {
+        let done = query(format!(
+            "UPDATE model_keys SET state = $3 WHERE owner = $1 AND provider = $2 AND {}",
+            held(4)
+        ))
+        .bind(owner.as_str())
+        .bind(provider.as_str())
+        .bind(state.as_str())
+        .bind(lock.token.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        self.applied(lock, owner, done.rows_affected()).await
+    }
+
+    async fn set_cap_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        provider: &ProviderId,
+        daily_cap_tokens: Option<u64>,
+    ) -> Result<bool, ModelKeyStoreError> {
+        let cap = daily_cap_tokens.map(db_u64).transpose()?;
+        let done = query(format!(
+            "UPDATE model_keys SET daily_cap_tokens = $3 WHERE owner = $1 AND provider = $2 AND {}",
+            held(4)
+        ))
+        .bind(owner.as_str())
+        .bind(provider.as_str())
+        .bind(cap)
+        .bind(lock.token.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        self.applied(lock, owner, done.rows_affected()).await
+    }
+
+    async fn touch_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<bool, ModelKeyStoreError> {
+        let done = query(format!(
+            "UPDATE model_keys SET last_used_at = $3 WHERE owner = $1 AND provider = $2 AND {}",
+            held(4)
+        ))
+        .bind(owner.as_str())
+        .bind(provider.as_str())
+        .bind(crate::codec::to_db(at))
+        .bind(lock.token.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        self.applied(lock, owner, done.rows_affected()).await
+    }
+
+    async fn delete_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<bool, ModelKeyStoreError> {
+        let done = query(format!(
+            "DELETE FROM model_keys WHERE owner = $1 AND provider = $2 AND {}",
+            held(3)
+        ))
+        .bind(owner.as_str())
+        .bind(provider.as_str())
+        .bind(lock.token.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(db_err)?;
+        self.applied(lock, owner, done.rows_affected()).await
     }
 
     async fn get(
@@ -304,6 +466,83 @@ impl ModelKeyStore for PgModelKeys {
             .execute(&self.pool)
             .await
             .map_err(db_err)?;
+        Ok(())
+    }
+
+    async fn owe_debt(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<u64, ModelKeyStoreError> {
+        let rows: Vec<(i64,)> = query_as(
+            "INSERT INTO model_key_events (owner, provider, kind, at) VALUES ($1, $2, 'cleanup_failed', $3) RETURNING id",
+        )
+        .bind(owner.as_str())
+        .bind(provider.as_str())
+        .bind(crate::codec::to_db(at))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        rows.into_iter()
+            .next()
+            .and_then(|(id,)| u64::try_from(id).ok())
+            .ok_or_else(|| ModelKeyStoreError::internal("a debt's id does not read back"))
+    }
+
+    async fn debts(&self, owner: &UserId) -> Result<Vec<Debt>, ModelKeyStoreError> {
+        let rows: Vec<(i64, String)> = query_as(
+            "SELECT id, provider FROM model_key_events WHERE owner = $1 AND kind = 'cleanup_failed' ORDER BY id",
+        )
+        .bind(owner.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        rows.into_iter()
+            .map(|(id, provider)| {
+                Ok(Debt {
+                    id: u64::try_from(id).map_err(|_| undecodable())?,
+                    provider: ProviderId::parse(&provider).map_err(|_| undecodable())?,
+                })
+            })
+            .collect()
+    }
+
+    async fn clear_debts(&self, owner: &UserId, ids: &[u64]) -> Result<(), ModelKeyStoreError> {
+        for id in ids.iter().filter_map(|id| i64::try_from(*id).ok()) {
+            query("DELETE FROM model_key_events WHERE owner = $1 AND id = $2 AND kind = 'cleanup_failed'")
+                .bind(owner.as_str())
+                .bind(id)
+                .execute(&self.pool)
+                .await
+                .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
+    async fn clear_debts_held(
+        &self,
+        lock: &ModelKeyLock,
+        owner: &UserId,
+        ids: &[u64],
+    ) -> Result<(), ModelKeyStoreError> {
+        // each clear names the lease, in the statement that clears: a change that outlived its lease clears nothing
+        for id in ids.iter().filter_map(|id| i64::try_from(*id).ok()) {
+            let done = query(format!(
+                "DELETE FROM model_key_events WHERE owner = $1 AND id = $2 AND kind = 'cleanup_failed' AND {}",
+                held(3)
+            ))
+            .bind(owner.as_str())
+            .bind(id)
+            .bind(lock.token.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(db_err)?;
+            self.applied(lock, owner, done.rows_affected()).await?;
+        }
+        if ids.is_empty() {
+            self.applied(lock, owner, 0).await?;
+        }
         Ok(())
     }
 

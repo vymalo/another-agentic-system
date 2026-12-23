@@ -212,8 +212,9 @@ pub use meter::{
 };
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
 pub use model_keys::{
-    KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
-    ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
+    Debt, KeyCheckFailure, KeyStatus, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway,
+    ModelKeyGatewayError, ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault,
+    ModelKeyVaultError,
 };
 pub use notes::{
     MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore,

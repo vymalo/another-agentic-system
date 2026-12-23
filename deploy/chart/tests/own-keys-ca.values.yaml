@@ -1,0 +1,13 @@
+# Private CAs for the vault and the gateway of people's own model keys (ADR 0137), for `cargo xtask chart render-check own-keys`.
+# On top of own-keys.values.yaml. The bundles are mounted from `provisioner.caBundles`, which the provisioner shares with
+# this section; the provisioner itself is off.
+orchestrator:
+  ownKeys:
+    vault:
+      caFile: /etc/orchestrator-ca/openbao/ca.crt
+    gateway:
+      caFile: /etc/orchestrator-ca/gateway/ca.crt
+  provisioner:
+    caBundles:
+      - { configMap: openbao-ca, key: ca.crt, path: /etc/orchestrator-ca/openbao/ca.crt }
+      - { configMap: gateway-ca, key: ca.crt, path: /etc/orchestrator-ca/gateway/ca.crt }

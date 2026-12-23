@@ -30,7 +30,7 @@ use crate::types::{
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_RATE_PER_MINUTE,
     MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
     MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
-    Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
+    OwnKeys, Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
     RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit,
     SharingRateLimitBackend, Signup, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
     UserToolServers, WebhookGithubApps,
@@ -167,6 +167,10 @@ pub struct Secrets {
     /// `webhooks.githubApps.openbao.caFile`, read: the PEM text of the certificates OpenBao's certificate is
     /// checked against. `None` without the file, and for a process that serves no routes.
     pub github_apps_openbao_ca: Option<Secret>,
+    /// `ownKeys.vault.caFile`, read: the PEM text of the certificates the vault's certificate is checked against.
+    pub own_keys_vault_ca: Option<Secret>,
+    /// `ownKeys.gateway.caFile`, read: the PEM text of the certificates the gateway's certificate is checked against.
+    pub own_keys_gateway_ca: Option<Secret>,
 }
 
 /// One key of `person.signing.keys`, resolved. `Debug` shows the reference, never the key.
@@ -748,6 +752,11 @@ impl Checker<'_> {
 
         if let Some(section) = &cfg.cloud_agents {
             self.cloud_agents(cfg, section);
+        }
+
+        // ownKeys (ADR 0137)
+        if let Some(section) = &cfg.own_keys {
+            self.own_keys_section(cfg, section);
         }
 
         if let Some(section) = &cfg.marketplace {
@@ -2600,6 +2609,13 @@ impl Checker<'_> {
                 ),
             _ => None,
         };
+        let (own_keys_vault_ca, own_keys_gateway_ca) = match &cfg.own_keys {
+            Some(section) if serves => (
+                self.pem_file(section.vault.ca_file.as_deref(), "ownKeys.vault.caFile"),
+                self.pem_file(section.gateway.ca_file.as_deref(), "ownKeys.gateway.caFile"),
+            ),
+            _ => (None, None),
+        };
         // The keys that must be their own, checked once every secret is resolved, so that no section is left out.
         // What they are compared with is every other secret of the file, each under its key. Not the URLs
         // (`database.url`, the Redis URLs, the model endpoints), which are addresses, nor the CA certificates.
@@ -2731,6 +2747,8 @@ impl Checker<'_> {
             provisioner_openbao_ca,
             provisioner_server_ca,
             github_apps_openbao_ca,
+            own_keys_vault_ca,
+            own_keys_gateway_ca,
         })
     }
 
@@ -2858,6 +2876,131 @@ impl Checker<'_> {
     /// `provisioner`: a URL the adapter can use, each kind once and with a form, and the
     /// credentials' endpoint and ids. Whether the issuer answers is for the process to find out.
     /// `cloudAgents` (ADR 0131).
+    /// `ownKeys` (ADR 0137): `https` only, and an insecure address only in a development stack.
+    fn own_keys_section(&mut self, cfg: &Config, section: &OwnKeys) {
+        let production = cfg.server.environment == Environment::Production;
+        if matches!(cfg.leaf.source, crate::types::LeafSourceKind::None) {
+            self.invalid(
+                "ownKeys",
+                "needs leaf.source (issuer or files): every call to the model gateway is signed with the orchestrator's own leaf, \
+                 and a process with none sends nothing",
+            );
+        }
+        if !reads_sub(&cfg.auth) {
+            self.invalid(
+                "ownKeys",
+                "needs auth.mode jwt with auth.jwt.userClaim: sub: a person's key belongs to the identity provider's sub, \
+                 and the model gateway names the person by it",
+            );
+        }
+        if section.allow_insecure && production {
+            self.invalid(
+                "ownKeys.allowInsecure",
+                "refused when server.environment is production: a key travels in the body of the write to the vault",
+            );
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, name) in section.providers.iter().enumerate() {
+            let at = format!("ownKeys.providers[{i}]");
+            let edge = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit();
+            let b = name.as_bytes();
+            let sound = !b.is_empty()
+                && b.len() <= 32
+                && b.iter().all(|&c| edge(c) || c == b'-')
+                && edge(b[0])
+                && edge(b[b.len() - 1]);
+            if !sound {
+                self.invalid(&at, "1 to 32 characters of a-z, 0-9 and '-', opening and closing with a letter or a digit");
+            } else if !seen.insert(name.as_str()) {
+                self.invalid(&at, "is listed more than once");
+            }
+        }
+        // The vault takes the key in the body of a write: `https`, and `http` only for a development stack. The gateway's
+        // internal API carries no key (a vault id and a version, signed), so its address follows the rule of the
+        // orchestrator's connection to the model gateway: `http` or `https`.
+        for (key, value, secure_only) in [
+            ("ownKeys.vault.address", &section.vault.address, true),
+            ("ownKeys.gateway.url", &section.gateway.url, false),
+        ] {
+            match Url::parse(value.trim()) {
+                Ok(u) if matches!(u.scheme(), "http" | "https")
+                    && u.host_str().is_some()
+                    && u.username().is_empty()
+                    && u.password().is_none()
+                    && u.query().is_none()
+                    && u.fragment().is_none() =>
+                {
+                    if secure_only && u.scheme() == "http" && !section.allow_insecure {
+                        self.invalid(
+                            key,
+                            "an https:// URL: a key travels in the body of the write \
+                             (ownKeys.allowInsecure is for a development stack only)",
+                        );
+                    }
+                }
+                _ => self.invalid(
+                    key,
+                    "an http:// or https:// URL with a host and no user name, password, query or fragment",
+                ),
+            }
+        }
+        let name_ok = |s: &str| {
+            !s.is_empty()
+                && s.split('/').all(|p| {
+                    !p.is_empty()
+                        && p != "."
+                        && p != ".."
+                        && p.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+                })
+        };
+        for (key, value) in [
+            ("ownKeys.vault.mount", section.vault.mount.as_str()),
+            (
+                "ownKeys.vault.pathPrefix",
+                section.vault.path_prefix.as_str(),
+            ),
+            (
+                "ownKeys.vault.kubernetesMount",
+                section.vault.kubernetes_mount.as_str(),
+            ),
+            ("ownKeys.vault.authRole", section.vault.auth_role.as_str()),
+        ] {
+            if !name_ok(value) {
+                self.invalid(
+                    key,
+                    "letters, digits, '-', '_' and '.', in parts separated by '/'",
+                );
+            }
+        }
+        let audience = &section.gateway.audience;
+        if audience.trim().is_empty() || audience.chars().any(char::is_control) {
+            self.invalid(
+                "ownKeys.gateway.audience",
+                "1 to 253 characters, no control character",
+            );
+        }
+        if section
+            .offers_per_hour
+            .is_some_and(|n| !(1..=1000).contains(&n))
+        {
+            self.invalid("ownKeys.offersPerHour", "1 to 1000");
+        }
+        if section
+            .lock_wait_secs
+            .is_some_and(|n| !(1..=60).contains(&n))
+        {
+            self.invalid("ownKeys.lockWaitSecs", "1 to 60");
+        }
+        if section
+            .vault
+            .timeout_secs
+            .is_some_and(|n| !(1..=10).contains(&n))
+        {
+            self.invalid("ownKeys.vault.timeoutSecs", "1 to 10");
+        }
+    }
+
     fn cloud_agents(&mut self, cfg: &Config, section: &CloudAgents) {
         if cfg.provisioner.is_none() {
             self.invalid(
@@ -2991,6 +3134,13 @@ impl Checker<'_> {
                 if value.trim().is_empty() || value.len() > 253 {
                     self.invalid(format!("{at}.{key}"), "1 to 253 characters");
                 }
+            }
+            // the alias the endpoint serves is a name too: an own name belongs to a person's key
+            if m.model.starts_with("own.") {
+                self.invalid(
+                    format!("{at}.model"),
+                    "must not start with 'own.': those names belong to people's own model keys",
+                );
             }
         }
         for (i, id) in section.tool_servers.iter().enumerate() {

@@ -224,7 +224,7 @@ impl<P: Ports> App<P> {
                     .take()
                     .or_else(|| replaced_seq.and_then(|seq| replaced_pick(&events, seq)));
                 replacement.pick = self
-                    .resolve_pick(&target.agent_id, named, &ModelPick::default())
+                    .resolve_pick(user, &target.agent_id, named, &ModelPick::default())
                     .await?;
                 Some(replacement)
             }

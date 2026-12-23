@@ -1,6 +1,6 @@
 # Configuration: platform agents
 
-`provisioner`, `cloudAgents`, `marketplace` and `dacPlaneProvisioner`.
+`provisioner`, `cloudAgents`, `ownKeys`, `marketplace` and `dacPlaneProvisioner`.
 
 - [Every key: provisioner](platform/provisioner.md)
 - [provisioner: keys and credentials](platform/provisioner-keys.md)
@@ -13,6 +13,7 @@
 - [cloudAgents: limits, instructions, idle](platform/cloud-agents-details.md)
 - [Skills in a cloud agent's form](platform/cloud-agent-skills.md)
 - [Skills: what they may and may not do](platform/cloud-agent-skills-rules.md)
+- [Every key: ownKeys](platform/own-keys.md)
 - [Every key: marketplace](platform/marketplace.md)
 - [Every key: dacPlaneProvisioner](platform/dac-plane.md)
 - [dacPlaneProvisioner: paths and owners](platform/dac-plane-owners.md)

@@ -10,7 +10,7 @@
 //! is offered, and nothing is written. A card that cannot be read is a **503**. The pick that
 //! results is written on the `user_message` and carried by everything that continues it.
 
-use orch_core::{AgentId, ModelId, ModelPick, ReasoningEffort};
+use orch_core::{AgentId, ModelId, ModelPick, ReasoningEffort, UserId, is_own_model};
 use orch_ports::Ports;
 use serde_json::Value;
 
@@ -107,6 +107,7 @@ impl<P: Ports> App<P> {
     /// [`AppError::RegistryUnavailable`] when the registry cannot say where the agent is.
     pub(crate) async fn resolve_pick(
         &self,
+        person: &UserId,
         agent: &AgentId,
         named: Option<ModelPick>,
         thread_default: &ModelPick,
@@ -126,6 +127,20 @@ impl<P: Ports> App<P> {
             },
         };
         listings.check(&pick).map_err(AppError::PickNotOffered)?;
+        // A card may list any chat model id, and an own name is one: the card never says whose key it is. A pick of
+        // an own name passes for the person whose ready key lists it, and for no one else. Every caller is the
+        // person's own thread: a person writes to no other account's thread (`for_writing` scopes `thread.write` to the
+        // owner), so a person's key never runs in an organisation's thread.
+        if let Some(model) = pick.model.as_ref().filter(|m| is_own_model(m.as_str()))
+            && !self.owns_model_of(person, model.as_str()).await?
+        {
+            return Err(AppError::PickNotOffered(
+                orch_core::PickRefusal::ModelNotOffered {
+                    picked: model.as_str().to_owned(),
+                    offered: Vec::new(),
+                },
+            ));
+        }
         Ok(Some(pick))
     }
 }

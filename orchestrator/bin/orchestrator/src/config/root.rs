@@ -227,6 +227,9 @@ pub struct Config {
     /// `cloudAgents` of the configuration file (ADR 0131): the offer of the forms, the labels and the
     /// optional limit by tier. `None` without the section: every procedure answers `cloud_agents_off`.
     pub cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
+    /// `ownKeys` of the configuration file (ADR 0137): the providers, the vault and the gateway of people's own model
+    /// keys. `None` without the section: every procedure answers `model_keys_off`.
+    pub own_keys: Option<crate::model_keys::OwnKeysSettings>,
     /// `marketplace` of the configuration file: the skills catalogue, read from its folders at boot. `None`
     /// without the section: both procedures answer `skill_marketplace_off`.
     pub marketplace: Option<orch_config::Marketplace>,
@@ -392,6 +395,7 @@ impl fmt::Debug for Config {
             .field("memory", &self.memory)
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
+            .field("own_keys", &self.own_keys)
             .field("marketplace", &self.marketplace)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "surface-webhook-github-apps")]
@@ -927,6 +931,7 @@ impl Config {
             memory: resolved.memory,
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
+            own_keys: resolved.own_keys,
             marketplace: resolved.marketplace,
             provisioner: resolved.provisioner,
             #[cfg(feature = "surface-webhook-github-apps")]

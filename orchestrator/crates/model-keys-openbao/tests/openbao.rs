@@ -176,7 +176,7 @@ async fn a_write_posts_the_key_to_the_persons_path_and_answers_the_version() {
 async fn a_destroy_names_the_version_and_a_delete_takes_the_metadata() {
     let (address, fake) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
-    bao.destroy(person(), &openai(), 3).await.unwrap();
+    bao.destroy(person(), &openai(), &[3]).await.unwrap();
     bao.delete(person(), &openai()).await.unwrap();
     let seen = fake.seen.lock().await;
     assert_eq!(seen[0].0, "PUT");
@@ -193,11 +193,25 @@ async fn a_destroy_names_the_version_and_a_delete_takes_the_metadata() {
 }
 
 #[tokio::test]
+async fn one_destroy_names_every_version_given_and_never_an_empty_list() {
+    let (address, fake) = serve(Fake::default()).await;
+    let bao = vault(&address, &jwt_file()).await;
+    bao.destroy(person(), &openai(), &[1, 2, 5]).await.unwrap();
+    assert!(matches!(
+        bao.destroy(person(), &openai(), &[]).await,
+        Err(ModelKeyVaultError::Refused)
+    ));
+    let seen = fake.seen.lock().await;
+    assert_eq!(seen.len(), 1, "the empty list sent nothing");
+    assert_eq!(seen[0].2, json!({"versions": [1, 2, 5]}));
+}
+
+#[tokio::test]
 async fn it_never_reads_and_never_lists() {
     let (address, fake) = serve(Fake::default()).await;
     let bao = vault(&address, &jwt_file()).await;
     bao.write(person(), &openai(), &key()).await.unwrap();
-    bao.destroy(person(), &openai(), 1).await.unwrap();
+    bao.destroy(person(), &openai(), &[1]).await.unwrap();
     bao.delete(person(), &openai()).await.unwrap();
     let seen = fake.seen.lock().await;
     assert!(

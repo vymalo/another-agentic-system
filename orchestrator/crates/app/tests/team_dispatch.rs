@@ -399,3 +399,122 @@ async fn a_lead_that_fails_with_no_reason_writes_none() {
     assert_eq!(ends[0].reason, None);
     run.shutdown().await;
 }
+
+/// A team member that is another person's Kombi on an own model key.
+mod own_model {
+    use super::*;
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+
+    use orch_app::{
+        AgentDirectory, AgentEntry, AppConfig, KombiModels, ModelKeyService, ModelKeySettings,
+    };
+    use orch_core::{CloudAgentForm, CloudAgentId, CloudAgentKind, ProviderId, Timestamp};
+    use orch_ports::memory::{MemoryCloudAgentStore, MemoryModelKeyStore, MemoryModelKeys};
+    use orch_ports::{AgentEndpoint, CloudAgentStore, Principal, SecretMaterial};
+
+    const KOMBI: &str = "k-000000000000000000000001-abcdef";
+    const KEY: &str = "sk-bob-key-0123456789";
+
+    fn at() -> Timestamp {
+        "2026-12-19T10:00:00Z".parse().unwrap()
+    }
+
+    async fn app_with_bobs_kombi(w: &World) -> Arc<TestApp> {
+        let bao = MemoryModelKeys::new();
+        bao.accept(KEY);
+        bao.list_models("openai", &["gpt-5"]);
+        let keys = ModelKeyService::new(
+            MemoryModelKeyStore::new(),
+            bao.clone(),
+            bao,
+            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
+        );
+        keys.set(
+            &Principal::of(bob()),
+            "openai",
+            &SecretMaterial::new(KEY.as_bytes()).unwrap(),
+            at(),
+            [5; 16],
+        )
+        .await
+        .unwrap();
+        let rows = MemoryCloudAgentStore::new();
+        rows.insert(
+            &bob(),
+            &CloudAgentId::parse(KOMBI).unwrap(),
+            &CloudAgentForm {
+                kind: CloudAgentKind::Folder,
+                title: "T".to_owned(),
+                description: "One line".to_owned(),
+                instructions: "You help.\n".to_owned(),
+                model: "own.openai.gpt-5".to_owned(),
+                tool_servers: BTreeSet::new(),
+                skills: Vec::new(),
+                role: None,
+                removed_github_call: orch_core::IgnoredKey,
+            },
+            at(),
+        )
+        .await
+        .unwrap();
+        let entry = |id: &str, name: &str| AgentEntry {
+            endpoint: AgentEndpoint::a2a(
+                AgentId::new(id),
+                format!("https://{id}.example.com/.well-known/agent-card.json"),
+                None,
+            ),
+            name: name.to_owned(),
+        };
+        w.app_with_directory(
+            AppConfig {
+                model_keys: Some(keys),
+                kombi_models: Some(KombiModels::new(rows)),
+                ..AppConfig::default()
+            },
+            AgentDirectory::new(vec![
+                entry("coder", "Coder"),
+                entry("plain", "Plain"),
+                entry(KOMBI, "Bob's Kombi"),
+            ]),
+        )
+    }
+
+    /// The lead is a platform agent, the second member is bob's Kombi on his own model, and the thread is alice's. The
+    /// hand-off to it is approved: its turn fails and nothing is sent to it. The person's key is never borrowed.
+    #[tokio::test]
+    async fn a_member_on_another_persons_own_model_is_not_sent_its_turn() {
+        let w = World::new();
+        let app = app_with_bobs_kombi(&w).await;
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        let mut preset = duo(HandoffApproval::Ask);
+        preset.members = vec![member("lead", "plain"), member("coder", KOMBI)];
+        let preset = app.create_team_preset(&alice(), preset).await.unwrap();
+        let id = start(
+            &app,
+            preset.preset().id().clone(),
+            "plan it\n@coder build the parser",
+        )
+        .await;
+        wait_state(&app, &alice(), id, ThreadState::Blocked).await;
+        app.decide_handoff(&alice(), id, 1, HandoffDecision::Approve)
+            .await
+            .unwrap();
+        eventually("the member's turn ends", || async {
+            let finished = kinds_of(&app, id)
+                .await
+                .into_iter()
+                .filter(|k| *k == EventKind::TurnFinished)
+                .count();
+            (finished >= 2).then_some(())
+        })
+        .await;
+        assert_eq!(
+            w.agent.sends().len(),
+            1,
+            "only the lead was sent anything: {:?}",
+            w.agent.sends().len()
+        );
+        run.shutdown().await;
+    }
+}

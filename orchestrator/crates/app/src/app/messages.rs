@@ -381,6 +381,11 @@ impl<P: Ports> App<P> {
             ..
         } = &mut input
         {
+            // A thread on an agent that runs on an own model key: a message of anyone but the key's owner, or after the key
+            // is gone, is refused. The thread may be routed or not, and a message into a running job steers it without
+            // waking anything, so this is checked here and not only where an agent is made ready.
+            self.check_own_model_run(who.user(), &thread.target.agent_id)
+                .await?;
             *mentions = self.canonical_mentions(std::mem::take(mentions));
             self.check_mentions(&access, &thread.target.agent_id, text, mentions)
                 .await?;
@@ -402,7 +407,7 @@ impl<P: Ports> App<P> {
             // against the live card, and written on the message as resolved.
             let default = self.ports.store().thread_pick(id).await?;
             *pick = self
-                .resolve_pick(&thread.target.agent_id, pick.take(), &default)
+                .resolve_pick(who.user(), &thread.target.agent_id, pick.take(), &default)
                 .await?;
         }
         // The action of a person on a surface continues the job's task: its tier is the job's,

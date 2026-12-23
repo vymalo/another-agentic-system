@@ -366,3 +366,176 @@ async fn an_edit_and_a_forks_first_message_carry_the_pick_and_check_it() {
         .unwrap_err();
     assert!(matches!(error, AppError::PickNotOffered(_)), "{error:?}");
 }
+
+/// A card can list any name that is a chat model id, and `own.…` is one. Whoever the card lists it for, a pick of an
+/// own name passes for the person whose ready key lists it, and for no one else.
+mod own_names {
+    use super::*;
+    use orch_app::{AppConfig, ModelKeyService, ModelKeySettings};
+    use orch_core::ProviderId;
+    use orch_ports::memory::{MemoryModelKeyStore, MemoryModelKeys};
+    use orch_ports::{Principal, SecretMaterial};
+
+    const KEY: &str = "sk-alice-key-0123456789";
+
+    fn world() -> World {
+        let w = World::new();
+        w.agent.set_pick(
+            "plain",
+            ModelPickOffer::from_params(&json!({"choices": [{"id": "fast", "label": "Fast"}, {"id": "own.openai.gpt-5", "label": "x"}]})),
+            None,
+        );
+        w
+    }
+
+    async fn keys_of_alice() -> ModelKeyService {
+        let bao = MemoryModelKeys::new();
+        bao.accept(KEY);
+        bao.list_models("openai", &["gpt-5"]);
+        let service = ModelKeyService::new(
+            MemoryModelKeyStore::new(),
+            bao.clone(),
+            bao,
+            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
+        );
+        service
+            .set(
+                &Principal::of(alice()),
+                "openai",
+                &SecretMaterial::new(KEY.as_bytes()).unwrap(),
+                "2026-12-19T10:00:00Z".parse().unwrap(),
+                [7; 16],
+            )
+            .await
+            .unwrap();
+        service
+    }
+
+    async fn start_as(
+        app: &std::sync::Arc<TestApp>,
+        who: &orch_core::UserId,
+        pick: &ModelPick,
+    ) -> Result<(), AppError> {
+        app.create_thread_as(
+            who,
+            ThreadId(uuid::Uuid::now_v7()),
+            new_thread("hi"),
+            Inbound {
+                pick: Some(pick.clone()),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .map(|_| ())
+    }
+
+    #[tokio::test]
+    async fn a_pick_of_an_own_name_passes_for_the_owner_of_the_key_alone() {
+        let w = world();
+        let app = w.app_with(AppConfig {
+            model_keys: Some(keys_of_alice().await),
+            ..AppConfig::default()
+        });
+        let own = ModelPick::model("own.openai.gpt-5").unwrap();
+        start_as(&app, &alice(), &own).await.unwrap();
+        // the card lists it for everyone; the key is Alice's alone
+        let err = start_as(&app, &bob(), &own).await.unwrap_err();
+        assert!(matches!(err, AppError::PickNotOffered(_)), "{err:?}");
+        // and a name Alice has no key for is not hers
+        let other = world();
+        other.agent.set_pick(
+            "plain",
+            ModelPickOffer::from_params(&json!({"choices": [{"id": "own.openai.other"}]})),
+            None,
+        );
+        let app = other.app_with(AppConfig {
+            model_keys: Some(keys_of_alice().await),
+            ..AppConfig::default()
+        });
+        let err = start_as(
+            &app,
+            &alice(),
+            &ModelPick::model("own.openai.other").unwrap(),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, AppError::PickNotOffered(_)), "{err:?}");
+    }
+
+    /// An organisation's thread is another account's. A person writes to no other account's thread, whatever role they
+    /// hold, so a person's key never runs there: the pick of an own name is not even reached. The gateway cannot tell an
+    /// organisation's id from a person's on the signed path, so this refusal is the orchestrator's own.
+    #[tokio::test]
+    async fn a_thread_that_another_account_owns_is_not_written_to_and_never_runs_on_a_persons_key()
+    {
+        use orch_app::{Policy, RoleGrant};
+        use orch_ports::{Principal, Role};
+        use std::collections::{BTreeMap, BTreeSet};
+        let w = world();
+        let policy = Policy::new(
+            BTreeMap::from([
+                (Role::new("user"), RoleGrant::user()),
+                (Role::new("admin"), RoleGrant::admin()),
+            ]),
+            Some(Role::new("user")),
+        )
+        .unwrap();
+        let app = w.app_with(AppConfig {
+            model_keys: Some(keys_of_alice().await),
+            policy,
+            ..AppConfig::default()
+        });
+        // the organisation's thread, owned by `bob` here
+        let thread = ThreadId(uuid::Uuid::now_v7());
+        app.create_thread_as(&bob(), thread, new_thread("hi"), Inbound::default())
+            .await
+            .unwrap();
+        // alice holds a key that lists the name, and the strongest role there is
+        let alice_admin = Principal {
+            roles: BTreeSet::from([Role::new("admin")]),
+            ..Principal::of(alice())
+        };
+        let own = ModelPick::model("own.openai.gpt-5").unwrap();
+        let err = app
+            .submit(
+                &alice_admin,
+                thread,
+                message("in the org thread", Some(own)),
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::NotFound), "{err:?}");
+        let err = app
+            .set_thread_pick(
+                &alice_admin,
+                thread,
+                Some(ModelId::parse("own.openai.gpt-5").ok()),
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::NotFound), "{err:?}");
+        // the thread is bob's alone: nothing of alice's came to it
+        assert_eq!(
+            w.store.thread_pick(thread).await.unwrap(),
+            ModelPick::default()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_deployment_with_no_own_keys_offers_no_own_name() {
+        let w = world();
+        let app = w.app();
+        let err = start_as(
+            &app,
+            &alice(),
+            &ModelPick::model("own.openai.gpt-5").unwrap(),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, AppError::PickNotOffered(_)), "{err:?}");
+        // a platform alias is as it was
+        start_as(&app, &alice(), &fast_pick()).await.unwrap();
+    }
+}

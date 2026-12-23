@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use orch_core::{ModelKeyState, ProviderId, UserId};
 use orch_ports::{
-    ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError, StoreError,
+    Debt, ModelKeyEvent, ModelKeyEventKind, ModelKeyRow, ModelKeyStore, ModelKeyStoreError,
+    StoreError,
 };
 use rusqlite::params;
 use tokio::sync::{Mutex, OwnedMutexGuard};
@@ -280,6 +281,73 @@ impl ModelKeyStore for SqliteStore {
                     params![owner, provider, kind, to_db(at)?],
                 )
                 .map_err(store_err)?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
+    async fn owe_debt(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: orch_core::Timestamp,
+    ) -> Result<u64, ModelKeyStoreError> {
+        let (owner, provider) = (owner.as_str().to_owned(), provider.as_str().to_owned());
+        self.call(move |conn| {
+            write(conn, |tx| {
+                tx.execute(
+                    "INSERT INTO model_key_events (owner, provider, kind, at) VALUES (?1, ?2, 'cleanup_failed', ?3)",
+                    params![owner, provider, to_db(at)?],
+                )
+                .map_err(store_err)?;
+                u64::try_from(tx.last_insert_rowid()).map_err(|_| undecodable())
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
+    async fn debts(&self, owner: &UserId) -> Result<Vec<Debt>, ModelKeyStoreError> {
+        let owner = owner.as_str().to_owned();
+        self.call(move |conn| {
+            let mut statement = conn
+                .prepare(
+                    "SELECT id, provider FROM model_key_events WHERE owner = ?1 AND kind = 'cleanup_failed' ORDER BY id",
+                )
+                .map_err(store_err)?;
+            let rows = statement
+                .query_map(params![owner], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+                .map_err(store_err)?;
+            rows.map(|row| {
+                let (id, provider) = row.map_err(store_err)?;
+                Ok(Debt {
+                    id: u64::try_from(id).map_err(|_| undecodable())?,
+                    provider: ProviderId::parse(&provider).map_err(|_| undecodable())?,
+                })
+            })
+            .collect()
+        })
+        .await
+        .map_err(port_err)
+    }
+
+    async fn clear_debts(&self, owner: &UserId, ids: &[u64]) -> Result<(), ModelKeyStoreError> {
+        let owner = owner.as_str().to_owned();
+        let ids: Vec<i64> = ids
+            .iter()
+            .filter_map(|id| i64::try_from(*id).ok())
+            .collect();
+        self.call(move |conn| {
+            write(conn, |tx| {
+                for id in &ids {
+                    tx.execute(
+                        "DELETE FROM model_key_events WHERE owner = ?1 AND id = ?2 AND kind = 'cleanup_failed'",
+                        params![owner, id],
+                    )
+                    .map_err(store_err)?;
+                }
                 Ok(())
             })
         })

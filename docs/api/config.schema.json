@@ -1744,6 +1744,145 @@
       },
       "type": "object"
     },
+    "OwnKeys": {
+      "additionalProperties": false,
+      "description": "A person's own model keys (ADR 0137). **Off unless the section is present.** The key is written to the vault and read by the model gateway alone; no key is in this file.",
+      "properties": {
+        "allowInsecure": {
+          "description": "Allows an `http://` vault address, for a development stack. **Refused when `server.environment` is `production`.** A key travels in the body of the write to the vault, so a deployment speaks `https` only.",
+          "type": "boolean"
+        },
+        "gateway": {
+          "$ref": "#/$defs/OwnKeysGateway",
+          "description": "The model gateway that reads the keys and serves the calls."
+        },
+        "lockWaitSecs": {
+          "description": "How many seconds a set or a delete waits for the person's other one (default 5).",
+          "format": "uint32",
+          "maximum": 60,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offersPerHour": {
+          "description": "How many keys a person may offer in an hour, those that pass and those that do not (default 10).",
+          "format": "uint32",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "providers": {
+          "description": "The providers a person may add a key for: 1 to 16 names of 1 to 32 characters of `a-z`, `0-9` and `-`, unique. The model gateway has an adapter and a fixed host for each; a person names none.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
+        "vault": {
+          "$ref": "#/$defs/OwnKeysVault",
+          "description": "The vault that holds the keys. The orchestrator writes and deletes; it cannot read."
+        }
+      },
+      "required": [
+        "providers",
+        "vault",
+        "gateway"
+      ],
+      "type": "object"
+    },
+    "OwnKeysGateway": {
+      "additionalProperties": false,
+      "description": "The model gateway's internal listener, which the orchestrator calls about people's keys. Each call is signed with the orchestrator's own leaf.",
+      "properties": {
+        "audience": {
+          "description": "The name every signed call is bound to. **It must equal the gateway's own `identity.signedAgents.audience`**: the gateway refuses a call that names another. There is no default, because the address does not say it.",
+          "maxLength": 253,
+          "minLength": 1,
+          "type": "string"
+        },
+        "caFile": {
+          "description": "A file of PEM certificates the gateway's certificate is checked against, besides the system's roots. Relative to the configuration file's directory, read at start.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "url": {
+          "description": "The internal listener's address: an `http` or `https` URL with a host and no user name, password, query or fragment. It follows the rule of the orchestrator's connection to the model gateway for a model call: the internal API carries no key (a vault id and a version), every call is signed, and the network policy limits the port.",
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "audience"
+      ],
+      "type": "object"
+    },
+    "OwnKeysVault": {
+      "additionalProperties": false,
+      "description": "The vault of people's own model keys: an OpenBao (or Vault) KV v2 mount.",
+      "properties": {
+        "address": {
+          "description": "The vault's address: an `https` URL with a host and no user name, password, query or fragment.",
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+        },
+        "authRole": {
+          "description": "The role the pod logs in as. It carries the write-only policy of `crates/model-keys-openbao/docs/openbao-policy.md`.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "caFile": {
+          "description": "A file of PEM certificates the vault's certificate is checked against, besides the system's roots. Relative to the configuration file's directory, read at start.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kubernetesMount": {
+          "default": "kubernetes",
+          "description": "The Kubernetes auth method's mount (default `kubernetes`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "mount": {
+          "default": "secret",
+          "description": "The KV v2 mount (default `secret`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "pathPrefix": {
+          "default": "people",
+          "description": "The path under the mount the keys are under (default `people`).",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "serviceAccountTokenFile": {
+          "description": "The file the pod's service-account token is read from, at each login (default `/var/run/secrets/kubernetes.io/serviceaccount/token`).",
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "timeoutSecs": {
+          "description": "Seconds each request may take (default 10).",
+          "format": "uint32",
+          "maximum": 60,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "address",
+        "authRole"
+      ],
+      "type": "object"
+    },
     "Person": {
       "additionalProperties": false,
       "description": "Who the person is, as an agent is told it (`identity/v1`, ADR 0064, `docs/api/person-v1.md`). A message to an agent whose live card lists the extension carries an assertion the orchestrator signs: a pseudonym of the person (never the e-mail), the thread, the job and the message, valid for a few minutes. The agent checks it against the public keys the orchestrator serves at `{issuer}/identity/v1/jwks.json` on the thread-tools surface. The section is **both-or-neither in every role**: a worker signs, the control plane serves the keys.",
@@ -3795,6 +3934,10 @@
         "endpoints": {}
       },
       "description": "The OpenAI-compatible endpoints the orchestrator asks itself (ADR 0005, ADR 0035)."
+    },
+    "ownKeys": {
+      "$ref": "#/$defs/OwnKeys",
+      "description": "A person's own model keys (ADR 0137): the providers a person may add a key for, the vault that holds the keys and the model gateway that reads them. Independent of `cloudAgents`: a person's own chats use the key whether or not Kombis are on. Absent: off, and every procedure answers `model_keys_off`. Needs the orchestrator's own leaf (`leaf`) and `auth.jwt.userClaim: sub`."
     },
     "person": {
       "$ref": "#/$defs/Person",

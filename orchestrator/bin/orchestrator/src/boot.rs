@@ -610,6 +610,7 @@ fn app_config_of(
     cfg: &Config,
     store: &PgStore,
     links: Option<orch_app::LinkSettings>,
+    model_keys: Option<orch_app::ModelKeyService>,
     #[cfg(feature = "push-webpush")] devices: Option<orch_app::DeviceSettings>,
 ) -> anyhow::Result<orch_app::AppConfig> {
     #[cfg_attr(
@@ -632,6 +633,7 @@ fn app_config_of(
         orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
         orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
+        orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
     ));
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
@@ -707,6 +709,14 @@ fn app_config_of(
             .take()
             .map(|identity| identity.with_links(crate::links::link_source(store)));
     }
+    app_config.model_keys = model_keys.clone();
+    // What the check of an own-model run reads, in every role: which Kombi an agent is, from the rows alone, so that a
+    // worker that serves no routes still knows a run is on an own model.
+    if cfg.cloud_agents.is_some() {
+        app_config.kombi_models = Some(orch_app::KombiModels::new(
+            orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
+        ));
+    }
     // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
     // process that serves routes.
     app_config.cloud_agents = crate::cloud_agents::build_for_role(
@@ -714,6 +724,7 @@ fn app_config_of(
         cfg.cloud_agents.as_ref(),
         cfg.provisioner.as_ref(),
         store,
+        model_keys,
     )?;
     // The report of cloud agents the platform holds with no row here: built where the sweeps run.
     app_config.cloud_agent_audit = crate::cloud_agents::audit_for_role(
@@ -935,10 +946,19 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         cfg.database_direct_url.as_deref(),
     ))
     .await?;
+    // A person's own model keys (ADR 0137): built when `ownKeys` is configured, by a process that serves routes,
+    // whether or not Kombis are on. It needs the orchestrator's leaf, so it is built here.
+    let model_keys = crate::model_keys::build_for_role(
+        cfg.role,
+        cfg.own_keys.as_ref(),
+        &store,
+        signing.clone(),
+    )?;
     let app_config = app_config_of(
         cfg,
         &store,
         links,
+        model_keys,
         #[cfg(feature = "push-webpush")]
         devices,
     )?;

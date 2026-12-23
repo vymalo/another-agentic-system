@@ -1,0 +1,10 @@
+# A person's own model keys on (ADR 0137), for `cargo xtask chart render-check own-keys`. No cloudAgents: own chats come first.
+orchestrator:
+  ownKeys:
+    providers: [openai, anthropic]
+    vault:
+      address: https://bao.example:8200
+      authRole: orchestrator-model-keys
+    gateway:
+      url: https://gateway.example:8443
+      audience: gateway.example

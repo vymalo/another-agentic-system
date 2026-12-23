@@ -381,15 +381,19 @@ impl ModelKeyVault for OpenBaoModelKeys {
         &self,
         vault_id: &str,
         provider: &ProviderId,
-        version: u64,
+        versions: &[u64],
     ) -> Result<(), ModelKeyVaultError> {
+        // KV v2 answers 400 to a destroy that names no version: nothing is sent
+        if versions.is_empty() {
+            return Err(ModelKeyVaultError::Refused);
+        }
         let path = self
             .key_path(vault_id, provider)
             .ok_or_else(|| refused("the person is not a vault id"))?;
         self.send(
             reqwest::Method::PUT,
             format!("v1/{}/destroy/{path}", self.mount),
-            Some(body_of(&json!({"versions": [version]}))?),
+            Some(body_of(&json!({"versions": versions}))?),
         )
         .await
         .map(|_| ())

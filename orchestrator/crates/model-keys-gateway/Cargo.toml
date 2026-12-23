@@ -1,0 +1,42 @@
+[package]
+name = "orch-model-keys-gateway"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The ModelKeyGateway of a person's own model key: the orchestrator's calls to the model gateway's internal own-key routes, signed with its own leaf. It carries a vault id and a version, never a key."
+readme = "README.md"
+
+[dependencies]
+ciborium.workspace = true
+orch-core.workspace = true
+orch-leaf.workspace = true
+orch-ports.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+adam-cose-stream.workspace = true
+orch-cell.workspace = true
+adam-request-verify.workspace = true
+axum.workspace = true
+orch-app.workspace = true
+orch-model-keys-openbao.workspace = true
+secrecy.workspace = true
+base64.workspace = true
+ciborium.workspace = true
+jiff.workspace = true
+orch-leaf = { workspace = true, features = ["testkit"] }
+orch-ports = { workspace = true, features = ["testkit"] }
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time", "test-util"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 
 [Index](../reference.md).
 
-A person's own model key for their Kombis and their own chats, at their own cost. Not wired yet: every call answers `model_keys_off` until the gateway slice lands. The key is write only: it is in the request that sets it and in no answer.
+A person's own model key for their Kombis and their own chats, at their own cost. Off unless the deployment sets `ownKeys` ([the configuration page](../config/platform/own-keys.md)): every call answers `model_keys_off` without it. The key is write only: it is in the request that sets it and in no answer.
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

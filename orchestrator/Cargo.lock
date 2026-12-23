@@ -4274,8 +4274,10 @@ version = "0.1.0"
 dependencies = [
  "adam-cose-stream",
  "adam-leaf",
+ "adam-request-verify",
  "aws-lc-rs",
  "base64 0.22.1",
+ "ciborium",
  "jiff 0.2.37",
  "orch-leaf",
  "tempfile",
@@ -4315,6 +4317,34 @@ dependencies = [
  "orch-cell",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "orch-model-keys-gateway"
+version = "0.1.0"
+dependencies = [
+ "adam-cose-stream",
+ "adam-request-verify",
+ "axum",
+ "base64 0.22.1",
+ "ciborium",
+ "jiff 0.2.37",
+ "orch-app",
+ "orch-cell",
+ "orch-core",
+ "orch-leaf",
+ "orch-model-keys-openbao",
+ "orch-ports",
+ "reqwest",
+ "rustls",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
 ]
 
 [[package]]
@@ -5021,6 +5051,8 @@ dependencies = [
  "orch-leaf",
  "orch-link-github",
  "orch-log-filter",
+ "orch-model-keys-gateway",
+ "orch-model-keys-openbao",
  "orch-model-openai",
  "orch-pg-connect",
  "orch-pg-migrate",

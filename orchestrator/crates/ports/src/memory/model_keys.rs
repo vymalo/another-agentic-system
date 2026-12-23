@@ -22,16 +22,22 @@ use orch_core::{
 
 use crate::secrets::SecretMaterial;
 use crate::{
-    KeyCheckFailure, ModelKeyEvent, ModelKeyGateway, ModelKeyGatewayError, ModelKeyRow,
-    ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
+    Debt, KeyCheckFailure, KeyStatus, ModelKeyEvent, ModelKeyGateway, ModelKeyGatewayError,
+    ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
 };
 
 #[derive(Debug, Default)]
 struct StoreState {
     rows: BTreeMap<(UserId, ProviderId), ModelKeyRow>,
     events: Vec<(UserId, ModelKeyEvent)>,
+    /// the debts, each with an id of its own (owner, provider, when)
+    debts: Vec<(u64, UserId, ProviderId, Timestamp)>,
+    next_debt: u64,
     people: BTreeMap<UserId, String>,
     locks: HashMap<UserId, Arc<Mutex<()>>>,
+    /// the generation of each person's lease: a lease is held while its generation is the current one
+    leases: HashMap<UserId, u64>,
+    lease_left: Option<Duration>,
     unavailable: bool,
     fail_puts: bool,
 }
@@ -68,9 +74,80 @@ impl MemoryModelKeyStore {
                     *o = to.clone();
                 }
             }
+            for (_, o, _, _) in &mut s.debts {
+                if o == from {
+                    *o = to.clone();
+                }
+            }
             if let Some(id) = s.people.remove(from) {
                 s.people.insert(to.clone(), id);
             }
+        });
+    }
+
+    /// The person's lease ends while its holder goes on, and another change may take the lock: what the holder writes
+    /// with the `_held` methods is refused ([`ModelKeyStoreError::LeaseLost`]). What a lock that ran out does in Postgres.
+    pub fn lose_lease(&self, owner: &UserId) {
+        self.state
+            .with(|s| *s.leases.entry(owner.clone()).or_insert(0) += 1);
+    }
+
+    /// The owner's row of `provider` is deleted at once, as a competing delete does. A test helper: it takes no lock.
+    pub fn delete_now(&self, owner: &UserId, provider: &ProviderId) {
+        self.state.with(|s| {
+            s.rows.remove(&(owner.clone(), provider.clone()));
+        });
+    }
+
+    /// The person's lease ends **and** another change may take the lock at once: the lock is a new one, as a lease row that
+    /// ran out is in Postgres. The holder goes on, and what it writes with the `_held` methods is refused. A test helper.
+    pub fn steal_lease(&self, owner: &UserId) {
+        self.state.with(|s| {
+            *s.leases.entry(owner.clone()).or_insert(0) += 1;
+            s.locks.insert(owner.clone(), Arc::new(Mutex::new(())));
+        });
+    }
+
+    /// What the next leases report as left (`None`: they never run out, as the lock of one process does).
+    pub fn set_lease_left(&self, left: Option<Duration>) {
+        self.state.with(|s| s.lease_left = left);
+    }
+
+    fn held(&self, lock: &MemoryLease) -> Result<(), ModelKeyStoreError> {
+        let current = self
+            .state
+            .with(|s| s.leases.get(&lock.owner).copied().unwrap_or(0));
+        if current == lock.generation {
+            Ok(())
+        } else {
+            Err(ModelKeyStoreError::LeaseLost)
+        }
+    }
+
+    /// Whether the owner has a clean-up owed: a `cleanup_failed` line. A test helper that reads at once.
+    pub fn owes_now(&self, owner: &UserId) -> bool {
+        self.state
+            .with(|s| s.debts.iter().any(|(_, who, _, _)| who == owner))
+    }
+
+    /// Takes every row, line of the trail and vault id of `other` into this store, as two processes of one deployment
+    /// read one database. A test helper.
+    pub fn copy_from(&self, other: &MemoryModelKeyStore) {
+        let (rows, events, people, debts, next) = other.state.with(|s| {
+            (
+                s.rows.clone(),
+                s.events.clone(),
+                s.people.clone(),
+                s.debts.clone(),
+                s.next_debt,
+            )
+        });
+        self.state.with(|s| {
+            s.rows = rows;
+            s.events = events;
+            s.people = people;
+            s.debts = debts;
+            s.next_debt = next;
         });
     }
 
@@ -88,17 +165,97 @@ impl MemoryModelKeyStore {
     }
 }
 
+/// What [`MemoryModelKeyStore::lock`] holds: the person's mutex and the generation of the lease.
+#[derive(Debug)]
+pub struct MemoryLease {
+    _guard: OwnedMutexGuard<()>,
+    owner: UserId,
+    generation: u64,
+}
+
 impl ModelKeyStore for MemoryModelKeyStore {
-    type Lock = OwnedMutexGuard<()>;
+    type Lock = MemoryLease;
 
     async fn lock(&self, owner: &UserId, wait: Duration) -> Result<Self::Lock, ModelKeyStoreError> {
         self.up()?;
         let mutex = self
             .state
             .with(|s| Arc::clone(s.locks.entry(owner.clone()).or_default()));
-        tokio::time::timeout(wait, mutex.lock_owned())
+        let guard = tokio::time::timeout(wait, mutex.lock_owned())
             .await
-            .map_err(|_| ModelKeyStoreError::Busy)
+            .map_err(|_| ModelKeyStoreError::Busy)?;
+        // a new holder is a new generation
+        let generation = self.state.with(|s| {
+            let g = s.leases.entry(owner.clone()).or_insert(0);
+            *g += 1;
+            *g
+        });
+        Ok(MemoryLease {
+            _guard: guard,
+            owner: owner.clone(),
+            generation,
+        })
+    }
+
+    fn lease_left(&self, lock: &Self::Lock) -> Duration {
+        // a lease that ended (another change took the lock) has nothing left, whatever the clock says
+        if self.held(lock).is_err() {
+            return Duration::ZERO;
+        }
+        self.state.with(|s| s.lease_left).unwrap_or(Duration::MAX)
+    }
+
+    async fn put_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        row: &ModelKeyRow,
+    ) -> Result<(), ModelKeyStoreError> {
+        self.held(lock)?;
+        self.put(owner, row).await
+    }
+
+    async fn set_state_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        state: ModelKeyState,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.set_state(owner, provider, state).await
+    }
+
+    async fn set_cap_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        daily_cap_tokens: Option<u64>,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.set_cap(owner, provider, daily_cap_tokens).await
+    }
+
+    async fn touch_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.touch(owner, provider, at).await
+    }
+
+    async fn delete_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        provider: &ProviderId,
+    ) -> Result<bool, ModelKeyStoreError> {
+        self.held(lock)?;
+        self.delete(owner, provider).await
     }
 
     async fn vault_id(
@@ -216,30 +373,94 @@ impl ModelKeyStore for MemoryModelKeyStore {
         event: &ModelKeyEvent,
     ) -> Result<(), ModelKeyStoreError> {
         self.up()?;
+        if event.kind == crate::ModelKeyEventKind::CleanupFailed {
+            // a debt is a line with an id of its own
+            self.owe_debt(owner, &event.provider, event.at).await?;
+            return Ok(());
+        }
         self.state
             .with(|s| s.events.push((owner.clone(), event.clone())));
         Ok(())
     }
 
+    async fn owe_debt(
+        &self,
+        owner: &UserId,
+        provider: &ProviderId,
+        at: Timestamp,
+    ) -> Result<u64, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.next_debt += 1;
+            let id = s.next_debt;
+            s.debts.push((id, owner.clone(), provider.clone(), at));
+            id
+        }))
+    }
+
+    async fn debts(&self, owner: &UserId) -> Result<Vec<Debt>, ModelKeyStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            s.debts
+                .iter()
+                .filter(|(_, who, _, _)| who == owner)
+                .map(|(id, _, provider, _)| Debt {
+                    id: *id,
+                    provider: provider.clone(),
+                })
+                .collect()
+        }))
+    }
+
+    async fn clear_debts(&self, owner: &UserId, ids: &[u64]) -> Result<(), ModelKeyStoreError> {
+        self.up()?;
+        self.state.with(|s| {
+            s.debts
+                .retain(|(id, who, _, _)| !(who == owner && ids.contains(id)))
+        });
+        Ok(())
+    }
+
+    async fn clear_debts_held(
+        &self,
+        lock: &Self::Lock,
+        owner: &UserId,
+        ids: &[u64],
+    ) -> Result<(), ModelKeyStoreError> {
+        self.held(lock)?;
+        self.clear_debts(owner, ids).await
+    }
+
     async fn events(&self, owner: &UserId) -> Result<Vec<ModelKeyEvent>, ModelKeyStoreError> {
         self.up()?;
         Ok(self.state.with(|s| {
-            s.events
+            let mut all: Vec<ModelKeyEvent> = s
+                .events
                 .iter()
                 .filter(|(o, _)| o == owner)
                 .map(|(_, e)| e.clone())
-                .collect()
+                .collect();
+            all.extend(s.debts.iter().filter(|(_, o, _, _)| o == owner).map(
+                |(_, _, provider, at)| ModelKeyEvent {
+                    provider: provider.clone(),
+                    kind: crate::ModelKeyEventKind::CleanupFailed,
+                    at: *at,
+                },
+            ));
+            all.sort_by_key(|e| e.at);
+            all
         }))
     }
 
     async fn erase(&self, owner: &UserId) -> Result<u64, ModelKeyStoreError> {
         self.up()?;
         Ok(self.state.with(|s| {
-            let before = s.rows.len() + s.events.len() + s.people.len();
+            let before = s.rows.len() + s.events.len() + s.debts.len() + s.people.len();
             s.rows.retain(|(o, _), _| o != owner);
             s.events.retain(|(o, _)| o != owner);
+            s.debts.retain(|(_, o, _, _)| o != owner);
             s.people.remove(owner);
-            (before - s.rows.len() - s.events.len() - s.people.len()) as u64
+            (before - s.rows.len() - s.events.len() - s.debts.len() - s.people.len()) as u64
         }))
     }
 }
@@ -251,6 +472,42 @@ pub enum OwnCallRefusal {
     ModelNotFound,
     /// The key is at its daily cap: no call goes to the provider.
     CapReached,
+}
+
+/// What a call of the fake does when the chaos hook says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// As it always does.
+    Ok,
+    /// The call fails before it does anything.
+    Fail,
+    /// The call does what it was asked, and its answer is lost.
+    LoseAnswer,
+}
+
+/// What the hook of the fake is: it is told which call is made and the number of the call, may run other things (a
+/// competing change, the end of a lease) and answers what the call does.
+pub type ChaosHook =
+    Arc<dyn Fn(&'static str, u64) -> futures::future::BoxFuture<'static, Fault> + Send + Sync>;
+
+/// The chaos hook, which has no `Debug`.
+#[derive(Default, Clone)]
+struct Chaos(Option<ChaosHook>);
+
+impl std::fmt::Debug for Chaos {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Chaos")
+    }
+}
+
+/// A function the test hands to the fake; it has no `Debug`.
+#[derive(Default)]
+struct Hook(Option<Arc<dyn Fn() + Send + Sync>>);
+
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hook")
+    }
 }
 
 #[derive(Debug, Default)]
@@ -265,6 +522,11 @@ struct VaultState {
     /// what the gateway serves: the person's vault id and the version of each key that passed its check
     serving: BTreeMap<(UserId, ProviderId), (String, u64)>,
     caps: BTreeMap<(UserId, ProviderId), Option<u64>>,
+    /// keys the provider refused, and when a call last used a key
+    refused: BTreeSet<(UserId, ProviderId)>,
+    last_used: BTreeMap<(UserId, ProviderId), Timestamp>,
+    status_calls: u64,
+    forget_alls: u64,
     /// tokens spent today, per key
     spent: BTreeMap<(UserId, ProviderId), u64>,
     /// the tokens the gateway served on a person's key, per own model id and month: its own meter
@@ -272,6 +534,22 @@ struct VaultState {
     /// the month the fake's calls are in
     month: Option<UsageMonth>,
     fail_check: Option<KeyCheckFailure>,
+    /// the next check stores what it was asked and then does not answer (a timeout the gateway outlived)
+    store_then_hang: bool,
+    /// the next check stores what it was asked and then the gateway is gone: that check and every call after it fail
+    store_then_vanish: bool,
+    /// the next check stores what it was asked and then answers a failure of the check
+    store_then_fail: Option<KeyCheckFailure>,
+    /// the next write lands, and its answer is lost
+    lose_write_answer: bool,
+    /// runs once at the start of the next check, as a competing change does while a slow check goes on
+    on_check: Hook,
+    chaos: Chaos,
+    steps: u64,
+    /// moves with every store and forget of a person: a check that read before one stores nothing, as the gateway's epoch
+    moved: u64,
+    /// the most versions one destroy named
+    largest_destroy: usize,
     vault_down: bool,
     gateway_down: bool,
     /// `destroy` fails this many more times
@@ -347,9 +625,113 @@ impl MemoryModelKeys {
         });
     }
 
+    /// The most versions one destroy named so far: the request stays as small as the window of the service allows.
+    pub fn largest_destroy(&self) -> usize {
+        self.state.with(|s| s.largest_destroy)
+    }
+
+    /// `hook` runs at the start of **every** call of the vault and the gateway (`vault.write`, `gateway.check`, and so on,
+    /// with the number of the call) and says what the call does: nothing out of the way, fail before it acts, or act and
+    /// lose its answer. It may run a competing change, or end a lease, before it answers. `None` takes it away.
+    pub fn set_chaos(&self, hook: Option<ChaosHook>) {
+        self.state.with(|s| s.chaos = Chaos(hook));
+    }
+
+    async fn chaos(&self, call: &'static str) -> Fault {
+        let (hook, step) = self.state.with(|s| {
+            s.steps += 1;
+            (s.chaos.0.clone(), s.steps)
+        });
+        match hook {
+            Some(hook) => hook(call, step).await,
+            None => Fault::Ok,
+        }
+    }
+
+    /// `hook` runs once when the next check starts (a competing change while a slow check goes on).
+    pub fn on_check(&self, hook: impl Fn() + Send + Sync + 'static) {
+        self.state.with(|s| s.on_check = Hook(Some(Arc::new(hook))));
+    }
+
+    /// The next write to the vault lands and its answer is lost: the caller gets `Unavailable` and a live version nobody
+    /// recorded.
+    pub fn lose_next_write_answer(&self, on: bool) {
+        self.state.with(|s| s.lose_write_answer = on);
+    }
+
+    /// The next check stores the version it is asked to serve and then the gateway is gone (it restarts, or the line is
+    /// lost): that check and every call after it, a `forget` and a second check included, answer `Unavailable` until
+    /// [`set_gateway_down`](Self::set_gateway_down) brings it back.
+    pub fn check_stores_then_the_gateway_vanishes(&self, on: bool) {
+        self.state.with(|s| s.store_then_vanish = on);
+    }
+
+    /// The next check stores the version it is asked to serve and then answers `failure`: the gateway took the key and the
+    /// answer says it did not.
+    pub fn check_stores_then_fails(&self, failure: Option<KeyCheckFailure>) {
+        self.state.with(|s| s.store_then_fail = failure);
+    }
+
+    /// The versions of the person's key of `provider` that the vault holds, whoever it is for.
+    pub fn versions_of(&self, vault_id: &str, provider: &str) -> Vec<u64> {
+        let Ok(provider) = ProviderId::parse(provider) else {
+            return Vec::new();
+        };
+        self.state.with(|s| {
+            s.versions
+                .get(&(vault_id.to_owned(), provider))
+                .map(|v| v.keys().copied().collect())
+                .unwrap_or_default()
+        })
+    }
+
+    /// The next check stores the version it is asked to serve, and then answers `Unavailable`: the caller timed out
+    /// while the gateway went on.
+    pub fn check_stores_then_times_out(&self, on: bool) {
+        self.state.with(|s| s.store_then_hang = on);
+    }
+
+    /// The vault version of the person's key of `provider` that the gateway serves, when it serves one.
+    pub fn served_version(&self, owner: &UserId, provider: &str) -> Option<u64> {
+        let provider = ProviderId::parse(provider).ok()?;
+        self.state
+            .with(|s| s.serving.get(&(owner.clone(), provider)).map(|(_, v)| *v))
+    }
+
     /// The next checks fail with `failure` (`None`: they pass again).
     pub fn fail_checks(&self, failure: Option<KeyCheckFailure>) {
         self.state.with(|s| s.fail_check = failure);
+    }
+
+    /// The provider refused the person's key of `provider` on a call: the gateway's status says `refused` from now on.
+    pub fn refuse(&self, owner: &UserId, provider: &str) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.refused.insert((owner.clone(), provider));
+        });
+    }
+
+    /// A call used the person's key of `provider` at `at`: the gateway's status says so.
+    pub fn used_at(&self, owner: &UserId, provider: &str, at: Timestamp) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.last_used.insert((owner.clone(), provider), at);
+        });
+    }
+
+    /// The gateway loses what it served of the person's key of `provider` (a restart with no store), so its status no
+    /// longer lists it.
+    pub fn lose(&self, owner: &UserId, provider: &str) {
+        let provider = ProviderId::parse(provider).unwrap_or_else(|e| panic!("{e}"));
+        self.state.with(|s| {
+            s.serving.remove(&(owner.clone(), provider.clone()));
+            s.caps.remove(&(owner.clone(), provider));
+        });
+    }
+
+    /// How many times the gateway was asked for a status, and how many times to forget everything of a person.
+    pub fn status_and_forget_all_calls(&self) -> (u64, u64) {
+        self.state.with(|s| (s.status_calls, s.forget_alls))
     }
 
     /// Takes the vault down (`true`) or brings it back.
@@ -489,9 +871,13 @@ impl ModelKeyVault for MemoryModelKeys {
         provider: &ProviderId,
         key: &SecretMaterial,
     ) -> Result<u64, ModelKeyVaultError> {
+        let fault = self.chaos("vault.write").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
         let text =
             String::from_utf8(key.expose().to_vec()).map_err(|_| ModelKeyVaultError::Refused)?;
-        self.state.with(|s| {
+        let out = self.state.with(|s| {
             if s.vault_down {
                 return Err(ModelKeyVaultError::Unavailable);
             }
@@ -501,27 +887,48 @@ impl ModelKeyVault for MemoryModelKeys {
             let version = *counter;
             s.versions.entry(id).or_default().insert(version, text);
             s.writes += 1;
+            if s.lose_write_answer {
+                s.lose_write_answer = false;
+                return Err(ModelKeyVaultError::Unavailable);
+            }
             Ok(version)
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
+        out
     }
 
     async fn destroy(
         &self,
         vault_id: &str,
         provider: &ProviderId,
-        version: u64,
+        gone: &[u64],
     ) -> Result<(), ModelKeyVaultError> {
-        self.state.with(|s| {
+        // KV v2 answers 400 to a destroy that names no version
+        if gone.is_empty() {
+            return Err(ModelKeyVaultError::Refused);
+        }
+        let fault = self.chaos("vault.destroy").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
+        let out = self.state.with(|s| {
             if s.vault_down || s.destroy_fails > 0 {
                 s.destroy_fails = s.destroy_fails.saturating_sub(1);
                 return Err(ModelKeyVaultError::Unavailable);
             }
+            s.largest_destroy = s.largest_destroy.max(gone.len());
             if let Some(versions) = s.versions.get_mut(&(vault_id.to_owned(), provider.clone())) {
-                versions.remove(&version);
+                versions.retain(|v, _| !gone.contains(v));
             }
             s.versions.retain(|_, v| !v.is_empty());
             Ok(())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
+        out
     }
 
     async fn delete(
@@ -529,13 +936,22 @@ impl ModelKeyVault for MemoryModelKeys {
         vault_id: &str,
         provider: &ProviderId,
     ) -> Result<(), ModelKeyVaultError> {
-        self.state.with(|s| {
+        let fault = self.chaos("vault.delete").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
+        let out = self.state.with(|s| {
             if s.vault_down {
                 return Err(ModelKeyVaultError::Unavailable);
             }
             s.versions.remove(&(vault_id.to_owned(), provider.clone()));
+            s.counters.remove(&(vault_id.to_owned(), provider.clone()));
             Ok(())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
+        out
     }
 
     async fn erase_person(
@@ -543,15 +959,23 @@ impl ModelKeyVault for MemoryModelKeys {
         vault_id: &str,
         providers: &[ProviderId],
     ) -> Result<(), ModelKeyVaultError> {
+        let fault = self.chaos("vault.erase_person").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
         // as KV v2 does, it deletes only the paths it is named
-        self.state.with(|s| {
+        let out = self.state.with(|s| {
             if s.vault_down {
                 return Err(ModelKeyVaultError::Unavailable);
             }
             s.versions
                 .retain(|(id, p), _| !(id == vault_id && providers.contains(p)));
             Ok(())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyVaultError::Unavailable);
+        }
+        out
     }
 }
 
@@ -562,28 +986,70 @@ impl ModelKeyGateway for MemoryModelKeys {
         vault_id: &str,
         provider: &ProviderId,
         version: u64,
+        daily_cap_tokens: Option<u64>,
     ) -> Result<Vec<OwnModel>, ModelKeyGatewayError> {
-        self.state.with(|s| {
+        // the gateway reads the vault first and stores last: what happens meanwhile happens between the two
+        let moved = self.state.with(|s| s.moved);
+        let read = self.state.with(|s| {
+            s.versions
+                .get(&(vault_id.to_owned(), provider.clone()))
+                .and_then(|versions| versions.get(&version))
+                .cloned()
+        });
+        let fault = self.chaos("gateway.check").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        if let Some(hook) = self.state.with(|s| s.on_check.0.take()) {
+            hook();
+        }
+        let out = self.state.with(|s| {
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
             }
             if let Some(failure) = s.fail_check {
                 return Err(ModelKeyGatewayError::Check(failure));
             }
-            let key = s
-                .versions
-                .get(&(vault_id.to_owned(), provider.clone()))
-                .and_then(|versions| versions.get(&version))
+            let key = read
+                .as_ref()
                 .ok_or(ModelKeyGatewayError::Check(KeyCheckFailure::Auth))?;
             if !s.accepted.contains(key) {
                 return Err(ModelKeyGatewayError::Check(KeyCheckFailure::Auth));
             }
+            // the gateway refuses a version below the one it holds (`409 stale_version`); the same version again repeats
+            if s.serving
+                .get(&(owner.clone(), provider.clone()))
+                .is_some_and(|(_, held)| *held > version)
+            {
+                return Err(ModelKeyGatewayError::Stale);
+            }
+            if s.moved != moved {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.moved += 1;
             s.serving.insert(
                 (owner.clone(), provider.clone()),
                 (vault_id.to_owned(), version),
             );
+            s.caps
+                .insert((owner.clone(), provider.clone()), daily_cap_tokens);
+            if s.store_then_hang {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            if s.store_then_vanish {
+                s.store_then_vanish = false;
+                s.gateway_down = true;
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            if let Some(failure) = s.store_then_fail.take() {
+                return Err(ModelKeyGatewayError::Check(failure));
+            }
             Ok(s.models.get(provider).cloned().unwrap_or_default())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        out
     }
 
     async fn forget(
@@ -591,16 +1057,84 @@ impl ModelKeyGateway for MemoryModelKeys {
         owner: &UserId,
         provider: &ProviderId,
     ) -> Result<(), ModelKeyGatewayError> {
-        self.state.with(|s| {
+        let fault = self.chaos("gateway.forget").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        let out = self.state.with(|s| {
+            s.moved += 1;
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
             }
             let id = (owner.clone(), provider.clone());
             s.serving.remove(&id);
+            s.refused.remove(&id);
+            s.last_used.remove(&id);
             s.caps.remove(&id);
-            s.spent.remove(&id);
+            // the day's counter outlives a `forget` of one provider (it expires by itself); only `forget_all` drops it
             Ok(())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        out
+    }
+
+    async fn forget_all(&self, owner: &UserId) -> Result<(), ModelKeyGatewayError> {
+        let fault = self.chaos("gateway.forget_all").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        let out = self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.forget_alls += 1;
+            s.serving.retain(|(who, _), _| who != owner);
+            s.caps.retain(|(who, _), _| who != owner);
+            s.spent.retain(|(who, _), _| who != owner);
+            s.refused.retain(|(who, _)| who != owner);
+            s.last_used.retain(|(who, _), _| who != owner);
+            s.served.retain(|(who, _), _| who != owner);
+            Ok(())
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        out
+    }
+
+    async fn status(&self, owner: &UserId) -> Result<Vec<KeyStatus>, ModelKeyGatewayError> {
+        let fault = self.chaos("gateway.status").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        let out = self.state.with(|s| {
+            if s.gateway_down {
+                return Err(ModelKeyGatewayError::Unavailable);
+            }
+            s.status_calls += 1;
+            Ok(s.serving
+                .keys()
+                .filter(|(who, _)| who == owner)
+                .map(|(who, provider)| {
+                    let id = (who.clone(), provider.clone());
+                    KeyStatus {
+                        provider: provider.clone(),
+                        state: if s.refused.contains(&id) {
+                            ModelKeyState::Refused
+                        } else {
+                            ModelKeyState::Ready
+                        },
+                        last_used_at: s.last_used.get(&id).copied(),
+                    }
+                })
+                .collect())
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        out
     }
 
     async fn served(
@@ -608,7 +1142,11 @@ impl ModelKeyGateway for MemoryModelKeys {
         owner: &UserId,
         month: UsageMonth,
     ) -> Result<BTreeMap<String, u64>, ModelKeyGatewayError> {
-        self.state.with(|s| {
+        let fault = self.chaos("gateway.served").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        let out = self.state.with(|s| {
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
             }
@@ -616,7 +1154,11 @@ impl ModelKeyGateway for MemoryModelKeys {
                 .get(&(owner.clone(), month))
                 .cloned()
                 .unwrap_or_default())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        out
     }
 
     async fn set_cap(
@@ -625,13 +1167,21 @@ impl ModelKeyGateway for MemoryModelKeys {
         provider: &ProviderId,
         daily_cap_tokens: Option<u64>,
     ) -> Result<(), ModelKeyGatewayError> {
-        self.state.with(|s| {
+        let fault = self.chaos("gateway.set_cap").await;
+        if fault == Fault::Fail {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        let out = self.state.with(|s| {
             if s.gateway_down {
                 return Err(ModelKeyGatewayError::Unavailable);
             }
             s.caps
                 .insert((owner.clone(), provider.clone()), daily_cap_tokens);
             Ok(())
-        })
+        });
+        if fault == Fault::LoseAnswer && out.is_ok() {
+            return Err(ModelKeyGatewayError::Unavailable);
+        }
+        out
     }
 }

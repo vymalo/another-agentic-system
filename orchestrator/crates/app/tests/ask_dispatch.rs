@@ -2039,3 +2039,295 @@ async fn a_worker_that_lost_its_claim_writes_nothing() {
 
 #[allow(dead_code)]
 fn unused(_: AgentError) {}
+
+// ---- an asked agent that runs on an own model key ---------------------------------------------
+
+mod own_model {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    use orch_app::{KombiModels, ModelKeyService, ModelKeySettings};
+    use orch_core::{
+        CloudAgentForm, CloudAgentId, CloudAgentKind, ProviderId, SkillLimits, Timestamp, UserId,
+    };
+    use orch_ports::memory::{MemoryCloudAgentStore, MemoryModelKeyStore, MemoryModelKeys};
+    use orch_ports::{CloudAgentStore, Principal, SecretMaterial};
+
+    const KOMBI: &str = "k-000000000000000000000001-abcdef";
+    const KEY: &str = "sk-bob-key-0123456789";
+
+    fn at() -> Timestamp {
+        "2026-12-19T10:00:00Z".parse().unwrap()
+    }
+
+    /// Bob's Kombi, on bob's own model, in the directory beside `coder` and `plain`; alice's thread mentions it.
+    async fn app_with_bobs_kombi(w: &World) -> Arc<TestApp> {
+        let bao = MemoryModelKeys::new();
+        bao.accept(KEY);
+        bao.list_models("openai", &["gpt-5"]);
+        let keys = ModelKeyService::new(
+            MemoryModelKeyStore::new(),
+            bao.clone(),
+            bao,
+            ModelKeySettings::new([ProviderId::parse("openai").unwrap()].into()),
+        );
+        keys.set(
+            &Principal::of(bob()),
+            "openai",
+            &SecretMaterial::new(KEY.as_bytes()).unwrap(),
+            at(),
+            [5; 16],
+        )
+        .await
+        .unwrap();
+        let rows = MemoryCloudAgentStore::new();
+        rows.insert(
+            &bob(),
+            &CloudAgentId::parse(KOMBI).unwrap(),
+            &CloudAgentForm {
+                kind: CloudAgentKind::Folder,
+                title: "T".to_owned(),
+                description: "One line".to_owned(),
+                instructions: "You help.\n".to_owned(),
+                model: "own.openai.gpt-5".to_owned(),
+                tool_servers: BTreeSet::new(),
+                skills: Vec::new(),
+                role: None,
+                removed_github_call: orch_core::IgnoredKey,
+            },
+            at(),
+        )
+        .await
+        .unwrap();
+        let _ = (SkillLimits::default(), UserId::new("x"));
+        let directory = AgentDirectory::new(vec![
+            entry("coder", "Coder"),
+            entry("plain", "Plain"),
+            entry(KOMBI, "Bob's Kombi"),
+        ]);
+        Arc::new(
+            App::new(
+                PortSet {
+                    artifacts: orch_ports::NoArtifacts,
+                    store: w.store.clone(),
+                    wakeup: w.wakeup.clone(),
+                    agents: w.agent.clone(),
+                    clock: SystemClock,
+                    ids: w.ids.clone(),
+                    model: w.model.clone(),
+                    auth: orch_ports::RefuseAll,
+                    registry: directory.fixed_registry(),
+                    user_tools: orch_ports::NoUserTools::off(),
+                    files: orch_ports::NoPersonFiles,
+                },
+                directory,
+                AppConfig {
+                    stream_poll: Duration::from_millis(100),
+                    model_keys: Some(keys),
+                    kombi_models: Some(KombiModels::new(rows)),
+                    ..AppConfig::default()
+                },
+            )
+            .expect("a valid gate"),
+        )
+    }
+
+    async fn thread_that_mentions_the_kombi(app: &TestApp, store: &impl ThreadStore) -> ThreadId {
+        let id = ThreadId(uuid::Uuid::now_v7());
+        let text = "ask @coder and @kombi to help";
+        let mention = |agent: &str, label: &str, start, end| Mention {
+            tier_cap: None,
+            agent_id: AgentId::new(agent),
+            label: label.to_owned(),
+            start,
+            end,
+            card_url: None,
+        };
+        app.create_thread_as(
+            &alice(),
+            id,
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: text.to_owned(),
+            },
+            Inbound {
+                mentions: vec![
+                    mention("coder", "@coder", 4, 10),
+                    mention(KOMBI, "@kombi", 15, 21),
+                ],
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+        store
+            .skip_unsent_delegates(id, SystemClock.now())
+            .await
+            .unwrap();
+        app.apply(
+            id,
+            plain_says(status(AgentTaskState::Working)),
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        id
+    }
+
+    /// A person's thread that mentions another person's Kombi on an own model does not borrow its key: the ask fails
+    /// and nothing is sent to the Kombi. An ask of an agent on a platform model is as ever.
+    #[tokio::test]
+    async fn an_asked_agent_on_another_persons_own_model_is_not_sent_the_ask() {
+        let w = World::new();
+        let app = app_with_bobs_kombi(&w).await;
+        let thread = thread_that_mentions_the_kombi(&app, &w.store).await;
+        put(&*app, &w.store, thread, ask_of(KOMBI, "echo hi", "k1")).await;
+        put(&*app, &w.store, thread, ask_of("coder", "echo hi", "k2")).await;
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        let (done, _) = finished(&app, thread, 1).await;
+        assert_eq!(done.state, AskOutcome::Failed);
+        let (other, _) = finished(&app, thread, 2).await;
+        assert_eq!(other.state, AskOutcome::Completed);
+        assert!(sends_to(&w, KOMBI).is_empty(), "the Kombi was never asked");
+        run.shutdown().await;
+    }
+
+    /// A message queued while the Kombi's owner still had the key is not sent once the key is gone: the dispatcher
+    /// checks every row that goes to an agent, whatever put it there, and ends the run with a plain reason.
+    #[tokio::test]
+    async fn a_row_queued_before_the_owner_lost_the_key_is_not_sent_and_the_run_ends_plainly() {
+        let w = World::new();
+        let app = app_with_bobs_kombi(&w).await;
+        let thread = app
+            .create_thread(
+                &bob(),
+                NewThread {
+                    title: None,
+                    target: target(KOMBI),
+                    text: "hello".to_owned(),
+                },
+            )
+            .await
+            .unwrap()
+            .id;
+        // the key goes before any dispatcher has looked at the row
+        app.delete_my_model_key(&Principal::of(bob()), "openai")
+            .await
+            .unwrap();
+        let run = spawn_dispatcher(&app, fast(), "d1");
+        wait_state(&app, &bob(), thread, ThreadState::Failed).await;
+        assert!(
+            sends_to(&w, KOMBI).is_empty(),
+            "the Kombi was never sent anything"
+        );
+        let ev = events(&app, &bob(), thread).await;
+        assert!(
+            ev.iter().any(|e| matches!(
+                &e.body,
+                EventBody::Error(d) if d.message.contains("own model key")
+            )),
+            "the log says why: {ev:?}"
+        );
+        run.shutdown().await;
+    }
+
+    /// A row of the person's own that is not a message either: the answer to a tool call the agent holds (an approval),
+    /// the person's action on a card. Each is sent to the agent, so each is refused plainly once the key is gone. Closing a
+    /// helper session is a stop, and is not refused.
+    #[tokio::test]
+    async fn an_approval_and_a_card_action_are_refused_once_the_key_is_gone_and_a_close_is_not() {
+        use orch_core::{ToolApprovalDecision, UiActionData, UiVersion};
+        use orch_ports::{NewOutbox, OutboxId, OutboxPayload};
+        for kind in ["approval", "action", "close"] {
+            let w = World::new();
+            let app = app_with_bobs_kombi(&w).await;
+            let thread = app
+                .create_thread(
+                    &bob(),
+                    NewThread {
+                        title: None,
+                        target: target(KOMBI),
+                        text: "hello".to_owned(),
+                    },
+                )
+                .await
+                .unwrap()
+                .id;
+            // the first message is not what this is about
+            w.store
+                .skip_unsent_delegates(thread, SystemClock.now())
+                .await
+                .unwrap();
+            app.delete_my_model_key(&Principal::of(bob()), "openai")
+                .await
+                .unwrap();
+            let payload = match kind {
+                "approval" => OutboxPayload::Approval {
+                    call_id: "call-1".to_owned(),
+                    decision: ToolApprovalDecision::Allow,
+                    release: None,
+                    tier: None,
+                    tier_cap: None,
+                },
+                "action" => OutboxPayload::Action {
+                    action: UiActionData {
+                        surface_id: "s".to_owned(),
+                        name: "go".to_owned(),
+                        source_component_id: "c".to_owned(),
+                        context: serde_json::Map::new(),
+                        version: UiVersion::V1_0,
+                        run_id: None,
+                        tier: None,
+                        tier_cap: None,
+                    },
+                    at: SystemClock.now(),
+                    release: None,
+                    ui_catalog: None,
+                    tier: None,
+                    tier_cap: None,
+                },
+                _ => OutboxPayload::SessionClose { cancel: false },
+            };
+            let row = OutboxId(uuid::Uuid::now_v7());
+            w.store
+                .enqueue_outbox(
+                    thread,
+                    vec![NewOutbox { id: row, payload }],
+                    SystemClock.now(),
+                )
+                .await
+                .unwrap();
+            let run = spawn_dispatcher(&app, fast(), "d1");
+            // a row that is refused ends; a close of a thread with no helper may never end, and is given a moment
+            let mut ended = None;
+            for _ in 0..40 {
+                let item = w.store.get_outbox(row).await.unwrap().unwrap();
+                if !item.status.is_open() {
+                    ended = Some(item.status);
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            let refused = events(&app, &bob(), thread).await.iter().any(
+                |e| matches!(&e.body, EventBody::Error(d) if d.message.contains("own model key")),
+            );
+            assert!(
+                sends_to(&w, KOMBI).is_empty(),
+                "{kind}: the Kombi was sent nothing"
+            );
+            if kind == "close" {
+                assert!(
+                    !refused,
+                    "{kind}: a stop is not refused for the key: {:?}",
+                    ended
+                );
+            } else {
+                assert!(refused, "{kind}: refused plainly: {:?}", ended);
+            }
+            run.shutdown().await;
+        }
+    }
+}

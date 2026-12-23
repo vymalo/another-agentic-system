@@ -127,6 +127,8 @@ orch-window = { workspace = true, features = ["testkit"], optional = true }
 orch-agent-a2a.workspace = true
 orch-identity.workspace = true
 orch-model-openai.workspace = true
+orch-model-keys-openbao.workspace = true
+orch-model-keys-gateway.workspace = true
 orch-leaf.workspace = true
 orch-agent-verify.workspace = true
 adam-request-verify = { workspace = true, features = ["redis"] }
@@ -177,6 +179,8 @@ orch-rpc = { workspace = true, features = ["testing"] }
 futures.workspace = true
 tempfile.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
+# A key and a certificate for the orchestrator's own leaf, written to files, for the tests that boot with `ownKeys`.
+orch-leaf = { workspace = true, features = ["testkit"] }
 # The token issuer on a local port that the tests of `auth.mode: jwt` ask the binary to trust.
 orch-auth-jwt = { workspace = true, features = ["testkit"] }
 orch-pg-connect.workspace = true

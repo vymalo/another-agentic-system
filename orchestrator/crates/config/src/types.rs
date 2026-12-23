@@ -168,6 +168,12 @@ pub struct Config {
     /// every procedure answers `cloud_agents_off`. Needs `provisioner`, whose connection it uses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud_agents: Option<CloudAgents>,
+    /// A person's own model keys (ADR 0137): the providers a person may add a key for, the vault that holds the keys and
+    /// the model gateway that reads them. Independent of `cloudAgents`: a person's own chats use the key whether or
+    /// not Kombis are on. Absent: off, and every procedure answers `model_keys_off`. Needs the orchestrator's own
+    /// leaf (`leaf`) and `auth.jwt.userClaim: sub`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_keys: Option<OwnKeys>,
     /// What the app offers a person to add to their own Kombi. Absent: nothing, and `listSkillMarketplace`
     /// and `getSkillMarketplaceItem` answer `skill_marketplace_off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -390,6 +396,96 @@ pub struct CloudAgents {
     /// for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<CloudAgentSkills>,
+}
+
+/// A person's own model keys (ADR 0137). **Off unless the section is present.** The key is written to the vault and
+/// read by the model gateway alone; no key is in this file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnKeys {
+    /// The providers a person may add a key for: 1 to 16 names of 1 to 32 characters of `a-z`, `0-9` and `-`, unique.
+    /// The model gateway has an adapter and a fixed host for each; a person names none.
+    #[schemars(length(min = 1, max = 16))]
+    pub providers: Vec<String>,
+    /// The vault that holds the keys. The orchestrator writes and deletes; it cannot read.
+    pub vault: OwnKeysVault,
+    /// The model gateway that reads the keys and serves the calls.
+    pub gateway: OwnKeysGateway,
+    /// How many keys a person may offer in an hour, those that pass and those that do not (default 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 1000))]
+    pub offers_per_hour: Option<u32>,
+    /// How many seconds a set or a delete waits for the person's other one (default 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 60))]
+    pub lock_wait_secs: Option<u32>,
+    /// Allows an `http://` vault address, for a development stack. **Refused when `server.environment` is `production`.** A key
+    /// travels in the body of the write to the vault, so a deployment speaks `https` only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_insecure: bool,
+}
+
+/// The vault of people's own model keys: an OpenBao (or Vault) KV v2 mount.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnKeysVault {
+    /// The vault's address: an `https` URL with a host and no user name, password, query or fragment.
+    #[schemars(length(min = 1, max = 2048))]
+    pub address: String,
+    /// A file of PEM certificates the vault's certificate is checked against, besides the system's roots. Relative to the
+    /// configuration file's directory, read at start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 1024))]
+    pub ca_file: Option<String>,
+    /// The KV v2 mount (default `secret`).
+    #[serde(default = "default_github_apps_kv_mount")]
+    #[schemars(length(min = 1, max = 128))]
+    pub mount: String,
+    /// The path under the mount the keys are under (default `people`).
+    #[serde(default = "default_own_keys_prefix")]
+    #[schemars(length(min = 1, max = 128))]
+    pub path_prefix: String,
+    /// The Kubernetes auth method's mount (default `kubernetes`).
+    #[serde(default = "default_pki_kubernetes_mount")]
+    #[schemars(length(min = 1, max = 128))]
+    pub kubernetes_mount: String,
+    /// The role the pod logs in as. It carries the write-only policy of `crates/model-keys-openbao/docs/openbao-policy.md`.
+    #[schemars(length(min = 1, max = 128))]
+    pub auth_role: String,
+    /// The file the pod's service-account token is read from, at each login (default
+    /// `/var/run/secrets/kubernetes.io/serviceaccount/token`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 1024))]
+    pub service_account_token_file: Option<String>,
+    /// Seconds each request may take (default 10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 60))]
+    pub timeout_secs: Option<u32>,
+}
+
+/// The model gateway's internal listener, which the orchestrator calls about people's keys. Each call is signed with the
+/// orchestrator's own leaf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnKeysGateway {
+    /// The internal listener's address: an `http` or `https` URL with a host and no user name, password, query or
+    /// fragment. It follows the rule of the orchestrator's connection to the model gateway for a model call: the internal API
+    /// carries no key (a vault id and a version), every call is signed, and the network policy limits the port.
+    #[schemars(length(min = 1, max = 2048))]
+    pub url: String,
+    /// The name every signed call is bound to. **It must equal the gateway's own `identity.signedAgents.audience`**: the
+    /// gateway refuses a call that names another. There is no default, because the address does not say it.
+    #[schemars(length(min = 1, max = 253))]
+    pub audience: String,
+    /// A file of PEM certificates the gateway's certificate is checked against, besides the system's roots. Relative to
+    /// the configuration file's directory, read at start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 1024))]
+    pub ca_file: Option<String>,
+}
+
+fn default_own_keys_prefix() -> String {
+    "people".to_owned()
 }
 
 /// The skills catalogue (`marketplace`): skills a person may browse and add to their own Kombi. Read only.

@@ -104,6 +104,84 @@ pub async fn a_put_replaces_the_row_and_keeps_the_cap_and_the_last_use<S: ModelK
     assert_eq!(s.list(&person(1)).await.unwrap().len(), 1);
 }
 
+/// A debt is a line with an id of its own, and clearing names the ids: the lines of the same provider that the caller did
+/// not name stay, so does every line of another provider, another owner and another kind.
+pub async fn a_debt_has_an_id_and_only_the_ids_named_are_cleared<S: ModelKeyStore>(s: S) {
+    let (ann, bob) = (person(1), person(2));
+    let (openai, anthropic) = (provider("openai"), provider("anthropic"));
+    s.record(
+        &ann,
+        &ModelKeyEvent {
+            provider: openai.clone(),
+            kind: ModelKeyEventKind::Set,
+            at: at(1),
+        },
+    )
+    .await
+    .unwrap();
+    let first = s.owe_debt(&ann, &openai, at(2)).await.unwrap();
+    let second = s.owe_debt(&ann, &openai, at(3)).await.unwrap();
+    let other_provider = s.owe_debt(&ann, &anthropic, at(4)).await.unwrap();
+    let others = s.owe_debt(&bob, &openai, at(5)).await.unwrap();
+    assert!(first < second && second < other_provider, "ids grow");
+    let ids = |debts: Vec<crate::Debt>| {
+        debts
+            .into_iter()
+            .map(|d| (d.id, d.provider.to_string()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(s.debts(&ann).await.unwrap()),
+        [
+            (first, "openai".to_owned()),
+            (second, "openai".to_owned()),
+            (other_provider, "anthropic".to_owned())
+        ]
+    );
+    // clearing the first leaves the second, though it is the same provider's
+    s.clear_debts(&ann, &[first]).await.unwrap();
+    assert_eq!(
+        ids(s.debts(&ann).await.unwrap()),
+        [
+            (second, "openai".to_owned()),
+            (other_provider, "anthropic".to_owned())
+        ]
+    );
+    // an id of another owner, or one that is not there, clears nothing of this owner's
+    s.clear_debts(&ann, &[others, 999_999]).await.unwrap();
+    assert_eq!(s.debts(&ann).await.unwrap().len(), 2);
+    assert_eq!(
+        ids(s.debts(&bob).await.unwrap()),
+        [(others, "openai".to_owned())]
+    );
+    // the trail shows the lines that are left, with the other kinds beside them
+    let kinds: Vec<_> = s
+        .events(&ann)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|e| e.kind.as_str())
+        .collect();
+    assert_eq!(kinds.iter().filter(|k| **k == "cleanup_failed").count(), 2);
+    assert!(kinds.contains(&"set"));
+    // a debt recorded as a line of the trail is a debt
+    s.record(
+        &bob,
+        &ModelKeyEvent {
+            provider: anthropic.clone(),
+            kind: ModelKeyEventKind::CleanupFailed,
+            at: at(6),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(s.debts(&bob).await.unwrap().len(), 2);
+    // an erase takes the debts with the rest
+    s.erase(&ann).await.unwrap();
+    assert!(s.debts(&ann).await.unwrap().is_empty());
+    assert_eq!(s.debts(&bob).await.unwrap().len(), 2);
+}
+
 /// A change of state, cap or last use is the owner's row alone, and says whether there was one.
 pub async fn a_change_reaches_the_owners_row_alone<S: ModelKeyStore>(s: S) {
     s.put(&person(1), &row("openai", 1, 1)).await.unwrap();
@@ -253,6 +331,44 @@ pub async fn a_vault_id_is_made_once_and_is_the_owners_alone<S: ModelKeyStore>(s
         .await
         .unwrap();
     assert_eq!(other, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+}
+
+/// With no key service: what holds nothing at the vault or the gateway goes (no lines at all, or offers alone), and
+/// what may hold something stays whole (a row, a debt, a line of a key that was set once). Another person's stays.
+pub async fn an_erase_with_no_key_service_takes_only_what_never_held_a_key<S: ModelKeyStore>(s: S) {
+    let openai = provider("openai");
+    let line = |kind| ModelKeyEvent {
+        provider: provider("openai"),
+        kind,
+        at: at(1),
+    };
+    // nothing at all
+    assert_eq!(s.erase_if_never_held(&person(1)).await.unwrap(), Some(0));
+    // offers alone
+    s.vault_id(&person(2), &"a".repeat(32)).await.unwrap();
+    s.record(&person(2), &line(ModelKeyEventKind::Offered))
+        .await
+        .unwrap();
+    assert!(s.erase_if_never_held(&person(2)).await.unwrap() > Some(0));
+    assert!(s.events(&person(2)).await.unwrap().is_empty());
+    // a row, with no trail
+    s.put(&person(3), &row("openai", 1, 1)).await.unwrap();
+    assert_eq!(s.erase_if_never_held(&person(3)).await.unwrap(), None);
+    assert!(s.get(&person(3), &openai).await.unwrap().is_some());
+    // a debt
+    s.owe_debt(&person(4), &openai, at(2)).await.unwrap();
+    assert_eq!(s.erase_if_never_held(&person(4)).await.unwrap(), None);
+    assert_eq!(s.debts(&person(4)).await.unwrap().len(), 1);
+    // a key that was set once and deleted cleanly
+    for kind in [
+        ModelKeyEventKind::Offered,
+        ModelKeyEventKind::Set,
+        ModelKeyEventKind::Deleted,
+    ] {
+        s.record(&person(5), &line(kind)).await.unwrap();
+    }
+    assert_eq!(s.erase_if_never_held(&person(5)).await.unwrap(), None);
+    assert_eq!(s.events(&person(5)).await.unwrap().len(), 3);
 }
 
 /// An erase forgets the vault id too: the next one is a new person's.

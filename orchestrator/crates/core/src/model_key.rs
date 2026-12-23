@@ -110,6 +110,7 @@ pub const MAX_OWN_MODELS_PER_PROVIDER: usize = 500;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct OwnModel {
     name: String,
+    #[serde(alias = "id")]
     provider_model: String,
     label: String,
 }

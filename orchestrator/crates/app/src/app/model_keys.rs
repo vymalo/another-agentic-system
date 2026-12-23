@@ -47,7 +47,12 @@ impl<P: Ports> App<P> {
         &self,
         who: &Principal,
     ) -> Result<Vec<ModelKeyView>, AppError> {
-        self.model_key_service()?.list(who).await
+        let service = self.model_key_service()?;
+        // what the gateway learned since (a refused key, a last use) comes first; it never fails the list
+        let now = self.ports().clock().now();
+        let entropy = self.ports().ids().new_token_bytes();
+        service.sync_status(&who.user, now, entropy).await;
+        service.list(who).await
     }
 
     /// `deleteMyModelKey`: deletes the caller's key of `provider`; one that is not there is a success.
@@ -106,7 +111,25 @@ impl<P: Ports> App<P> {
                 let entropy = self.ports().ids().new_token_bytes();
                 service.erase_person(user, entropy).await
             }
-            None => Ok(0),
+            None => {
+                // The deployment turned `ownKeys` off, or never had it: nothing can reach the vault or the gateway. A
+                // person who holds nothing there is erased here. One who holds a key, a debt, or once held a key (the
+                // gateway keeps its token counts until it is told to forget) is not: the rows stay, so that the erase
+                // finishes once the section is on again.
+                let Some(stores) = &self.cfg.erase_stores else {
+                    return Ok(0);
+                };
+                match stores.model_keys.erase_if_never_held(user).await? {
+                    Some(erased) => Ok(erased),
+                    None => {
+                        tracing::error!(
+                            "an account holds or once held model keys, and ownKeys is off: the erase stops and can be \
+                             repeated once ownKeys is on again"
+                        );
+                        Err(ModelKeyRefusal::Unavailable.into())
+                    }
+                }
+            }
         }
     }
 
@@ -129,6 +152,21 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// Whether `model` is an own model that `person`'s ready key lists. `false` when the deployment offers no own keys.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub(crate) async fn owns_model_of(
+        &self,
+        person: &UserId,
+        model: &str,
+    ) -> Result<bool, AppError> {
+        match &self.cfg.model_keys {
+            Some(service) => service.owns_model(person, model).await,
+            None => Ok(false),
+        }
+    }
+
     /// A run of `run_person` on the Kombi `agent` whose model is an own model is the Kombi owner's alone: nothing
     /// falls back to the owner's key or to a platform model for another person's run. An agent that is no Kombi
     /// of the deployment's has nothing to check.
@@ -140,13 +178,32 @@ impl<P: Ports> App<P> {
         run_person: &UserId,
         agent: &orch_core::AgentId,
     ) -> Result<(), AppError> {
-        let (Some(keys), Some(agents)) = (&self.cfg.model_keys, &self.cfg.cloud_agents) else {
+        // which Kombi it is: from the rows alone where the process has them, else from the cloud agents service
+        let found = match (&self.cfg.kombi_models, &self.cfg.cloud_agents) {
+            (Some(rows), _) => rows.model_of(agent.as_str()).await?,
+            (None, Some(agents)) => agents.kombi_of(agent.as_str()).await?,
+            (None, None) => return Ok(()),
+        };
+        let Some((owner, model)) = found else {
             return Ok(());
         };
-        let Some((owner, model)) = agents.kombi_of(agent.as_str()).await? else {
+        if !orch_core::is_own_model(&model) {
             return Ok(());
+        }
+        // An own model with no key service in this process is refused, never skipped: nothing here can say the key is
+        // still the owner's, and nothing falls back to a platform model.
+        let Some(keys) = &self.cfg.model_keys else {
+            tracing::error!(
+                "a run on an own model reached a process that has no model key service: it is refused"
+            );
+            return Err(ModelKeyRefusal::Off.into());
         };
         keys.check_run(&model, run_person, &owner)?;
+        // the owner's key must still list the model: a key that was deleted, refused or replaced by one that does not
+        // list it leaves no own model to run on, and nothing falls back to a platform model
+        if !keys.owns_model(&owner, &model).await? {
+            return Err(ModelKeyRefusal::NotFound.into());
+        }
         Ok(())
     }
 }

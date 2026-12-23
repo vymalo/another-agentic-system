@@ -122,7 +122,12 @@ impl<P: Ports> App<P> {
         // the model and reasoning effort it names, checked against the live card (ADR 0086); a new
         // thread has no default of its own yet
         let pick = self
-            .resolve_pick(&req.target.agent_id, inbound.pick, &ModelPick::default())
+            .resolve_pick(
+                user,
+                &req.target.agent_id,
+                inbound.pick,
+                &ModelPick::default(),
+            )
             .await?;
         let gate = self.resolve_gate(&req.target.agent_id, inbound.gate.as_ref())?;
 
@@ -679,6 +684,7 @@ impl<P: Ports> App<P> {
         }
         // Only what is set is checked: clearing needs no card.
         self.resolve_pick(
+            who.user(),
             &thread.target.agent_id,
             Some(pick.clone()),
             &ModelPick::default(),

@@ -18,7 +18,8 @@
 //!
 //! Memory notes and grants, sign-up invitations, limit profiles and seen roles go whether or not their section
 //! is on now ([`EraseStores`]). Kill-switch blocks go only with the switch on. They stay with it off, as does
-//! what needs a service that is not configured: see `account-erase.md`.
+//! what needs a service that is not configured, own model keys that were once held among it: see
+//! `account-erase.md`.
 //!
 //! **A failure before step 4 touches no content.** A provider, a broker or an agent that cannot be reached
 //! stops the erase with a 503 before any thread is deleted; what was revoked stays revoked (a credential
@@ -44,8 +45,8 @@ use hmac::{Hmac, Mac};
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
-    Clock, LinkProvider, MemoryNoteStore, NotificationStore, PersonRoles, Ports, Principal,
-    ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
+    Clock, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore, PersonRoles, Ports,
+    Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
     ThreadListing, ThreadStore, Topic, UsageLedger,
 };
 use orch_user_tools::OwnServers;
@@ -57,6 +58,7 @@ use super::memory::PersonMemoryStore;
 use super::person_roles::PersonRolesStore;
 use super::signup::SignupStore;
 use crate::cloud_agents::CloudAgentRefusal;
+use crate::model_keys::ModelKeyTraces;
 use crate::{AppError, Permission, Requester};
 
 /// The most days `account.erase.keepDays` may be (the configuration refuses more): a hundred years.
@@ -87,10 +89,12 @@ pub struct EraseStores {
     pub(super) signup: Arc<dyn SignupStore>,
     pub(super) profiles: Arc<dyn ProfileStore>,
     pub(super) person_roles: Arc<dyn PersonRolesStore>,
+    pub(super) model_keys: ModelKeyTraces,
 }
 
 impl EraseStores {
-    /// The stores of memory notes and grants, sign-up invitations, limit profiles and seen roles. API keys
+    /// The stores of memory notes and grants, sign-up invitations, limit profiles, seen roles and own model keys
+    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off). API keys
     /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
     /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
     pub fn new(
@@ -98,12 +102,14 @@ impl EraseStores {
         signup: impl SignupInvites,
         profiles: impl ProfileAssignments,
         person_roles: impl PersonRoles,
+        model_keys: impl ModelKeyStore,
     ) -> Self {
         EraseStores {
             memory: Arc::new(memory),
             signup: Arc::new(signup),
             profiles: Arc::new(profiles),
             person_roles: Arc::new(person_roles),
+            model_keys: ModelKeyTraces::new(model_keys),
         }
     }
 }

@@ -209,6 +209,7 @@ pub fn build_for_role(
     settings: Option<&CloudAgentsSettings>,
     provisioner: Option<&crate::provisioner::ProvisionerSettings>,
     store: &orch_store_postgres::PgStore,
+    own_models: Option<orch_app::ModelKeyService>,
 ) -> Result<Option<orch_app::CloudAgentService>, crate::config::ConfigError> {
     let Some(settings) = settings else {
         return Ok(None);
@@ -225,6 +226,8 @@ pub fn build_for_role(
         orch_app::CloudAgentSettings::new(settings.offer.clone(), settings.limits.clone());
     service_settings.model_labels = settings.model_labels.clone();
     service_settings.tool_server_names = settings.tool_server_names.clone();
+    // a form may name a person's own model when the deployment offers own keys (ADR 0137)
+    service_settings.own_models = own_models;
     tracing::info!(
         kinds = settings.offer.kinds.len(),
         models = settings.offer.models.len(),

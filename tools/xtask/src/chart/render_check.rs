@@ -44,6 +44,7 @@ mod migrate;
 mod mobile_links;
 mod model_secret;
 mod openbao;
+mod own_keys;
 mod person;
 mod platform_api;
 mod policy;
@@ -122,6 +123,8 @@ pub enum Section {
     Provisioner,
     /// A person's own cloud agents
     CloudAgents,
+    /// A person's own model keys (ADR 0137)
+    OwnKeys,
     /// The orchestrator's service account and signing leaf, and the wire of each agent
     Leaf,
     /// A person's own coder on dac-plane
@@ -648,6 +651,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::AgentRegistry => agent_registry::plan(plan, chart),
         Section::Provisioner => provisioner::plan(plan, chart),
         Section::CloudAgents => cloud_agents::plan(plan, chart),
+        Section::OwnKeys => own_keys::plan(plan, chart),
         Section::Leaf => leaf::plan(plan, chart),
         Section::DacPlane => dac_plane::plan(plan, chart),
         Section::Openbao => openbao::plan(plan, chart),
@@ -878,7 +882,7 @@ mod tests {
             "baseline model-secret tool-servers refusals database sharing redis-sessions \
              browser-tokens browser-agent artifacts-s3 files-host migrate user-secrets cors \
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
-             agent-registry provisioner cloud-agents leaf dac-plane openbao injector bff-only \
+             agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
              external-edge github-link person platform-api binary-check"
         );

@@ -15,7 +15,7 @@ Every step can repeat. A second call is a `NotFound`. Test: `tests/account.rs`.
 
 ## When a feature is off
 
-`AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, limit profiles and seen roles. API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.
+`AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, limit profiles and seen roles. It also clears own model keys, [within limits](#own-model-keys-with-ownkeys-off). API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.
 
 These stay:
 
@@ -27,5 +27,15 @@ These also stay, because removing them needs a service that is not configured:
 - Without `links`: the link rows, the sealed tokens and the grant at GitHub.
 - Without `userToolServers`: the server definitions, pending authorizations and their credentials.
 - Without `push`: the sealed device addresses. Their rows go, so nothing names them any more.
-- Without own model keys: the key rows and trail, and the keys in the vault and gateway.
 - Without an artifact store: the objects in the old store.
+
+## Own model keys with `ownKeys` off
+
+Nothing can reach the vault or the gateway, so the erase destroys nothing there and says nothing about it.
+
+| The person has | The erase |
+|---|---|
+| Nothing, or only offers that were refused | Removes their trail, vault id and lease rows |
+| A key, a clean-up owed, or a key they once set | Stops with a retryable error and removes nothing of theirs from the key tables |
+
+In the second case the vault versions stay, or the empty metadata of a deleted key. The gateway keeps the person's token counts and what it may still hold. Turn `ownKeys` on again and repeat the erase: it then deletes the vault path, tells the gateway to forget everything, and removes the rows.

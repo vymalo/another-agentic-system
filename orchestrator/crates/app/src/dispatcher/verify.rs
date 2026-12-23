@@ -159,6 +159,22 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         if !wanted(&thread, attempt, verification) {
             return self.drop_verification(&row, endpoint.as_ref()).await;
         }
+        // a verifier that runs on an own model runs for its owner's thread alone, as any agent does
+        match self.app.check_own_model_run(&thread.owner, &verifier).await {
+            Ok(()) => {}
+            Err(crate::AppError::ModelKey(refusal)) => {
+                tracing::warn!(id = %row.id, code = ?refusal.code(), "a verifier runs on an own model key that is not this person's");
+                return self
+                    .verifier_down(
+                        &row,
+                        (attempt, verification),
+                        "the verifier runs on its owner's own model key".to_owned(),
+                        "own model key: not the owner's".to_owned(),
+                    )
+                    .await;
+            }
+            Err(e) => return Err(e.into()),
+        }
         let Some(endpoint) = endpoint else {
             return self
                 .verifier_down(

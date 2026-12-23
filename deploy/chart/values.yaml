@@ -419,6 +419,18 @@ orchestrator:
   #     tiers: { basic: 2 }
   #     unknown: 1
   cloudAgents: {}
+  # A person's own model keys (ADR 0137; docs/api/config/platform/own-keys.md). OFF while empty: nothing is rendered and the configuration has no
+  # `ownKeys` key, so every procedure answers `model_keys_off`. It does not need `cloudAgents`: a person's own chats use the key first. The map is
+  # written to the configuration as given, and the orchestrator checks it at start (exit 78 names the key). It needs the orchestrator's own leaf
+  # (`leaf`, on by default here) and `auth.jwt.userClaim: sub`. The vault is `https` only (a key travels in the body of its write) and this chart deploys no development
+  # stack, so it refuses `allowInsecure`. The gateway's internal API carries no key, so its address is `http` or `https`, as the model connection's is. No key is in the values: a person's key is written to the vault, which the gateway reads.
+  #
+  # ownKeys:
+  #   providers: [openai, anthropic]
+  #   vault: { address: "https://bao.example:8200", authRole: orchestrator-model-keys, caFile: /etc/orchestrator-ca/openbao/ca.crt }
+  #   gateway: { url: "https://gateway.example:8443", audience: "gateway.example", caFile: /etc/orchestrator-ca/gateway/ca.crt }  # audience: the gateway's identity.signedAgents.audience
+  #   offersPerHour: 10
+  ownKeys: {}
   # A person's own `coder` on dac-plane (ADR 0124; docs/api/config/platform/dac-plane.md). OFF with an empty `surfaceUrl`: nothing is
   # rendered and the configuration has no `dacPlaneProvisioner` key. **The orchestrator image must be built with
   # `ORCH_FEATURES=provisioner-dac-plane`** (the Dockerfile build arg; the Cargo feature `provisioner-dac-plane` is off by default): a

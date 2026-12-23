@@ -867,6 +867,12 @@ mod model_keys {
     }
 
     fn key_rig() -> KeyRig {
+        key_rig_with(true)
+    }
+
+    /// `section_on: false` is a deployment that turned `ownKeys` off while people still held keys: the app has no key
+    /// service, only the reader of what the store holds.
+    fn key_rig_with(section_on: bool) -> KeyRig {
         let keys = MemoryModelKeys::new();
         keys.accept(KEY_TEXT);
         keys.list_models("openai", &["gpt-5"]);
@@ -900,7 +906,14 @@ mod model_keys {
                 AppConfig {
                     policy: policy(),
                     account_erase: Some(settings()),
-                    model_keys: Some(service.clone()),
+                    model_keys: section_on.then(|| service.clone()),
+                    erase_stores: Some(orch_app::EraseStores::new(
+                        store.clone(),
+                        orch_ports::memory::MemorySignupInvites::new(),
+                        orch_ports::memory::MemoryProfileAssignments::new(),
+                        orch_ports::memory::MemoryPersonRoles::new(),
+                        key_store.clone(),
+                    )),
                     ..AppConfig::default()
                 },
             )
@@ -985,6 +998,72 @@ mod model_keys {
     }
 
     #[tokio::test]
+    async fn an_account_with_keys_is_not_erased_while_ownkeys_is_off_and_one_without_is() {
+        // the deployment ran with `ownKeys`, a person set a key, and `ownKeys` was turned off since
+        let on = key_rig();
+        ana_sets_a_key(&on).await;
+        let off = key_rig_with(false);
+        // the same rows, as the store of the same deployment holds them
+        off.key_store.copy_from(&on.key_store);
+        let id = thread(
+            &off.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        let err = off
+            .rig
+            .app
+            .erase_account(&ana(), ANA, ANA)
+            .await
+            .unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Transient);
+        assert!(
+            alive(&off.rig.store, id).await,
+            "nothing was erased: the rows that name the keys stay"
+        );
+        assert_eq!(
+            off.key_store.list(&UserId::new(ANA)).await.unwrap().len(),
+            1
+        );
+        // an unfinished clean-up of a version of a key is a trace too
+        let none = key_rig_with(false);
+        none.key_store
+            .record(
+                &UserId::new(ANA),
+                &orch_ports::ModelKeyEvent {
+                    provider: ProviderId::parse("openai").unwrap(),
+                    kind: orch_ports::ModelKeyEventKind::CleanupFailed,
+                    at: at(NOW),
+                },
+            )
+            .await
+            .unwrap();
+        let id2 = thread(
+            &none.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t2", 1)],
+        )
+        .await;
+        assert!(none.rig.app.erase_account(&ana(), ANA, ANA).await.is_err());
+        assert!(alive(&none.rig.store, id2).await);
+        // a person with neither is erased as ever
+        let clean = key_rig_with(false);
+        let id3 = thread(
+            &clean.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t3", 1)],
+        )
+        .await;
+        let done = clean.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+        assert_eq!(done.threads_erased, 1);
+        assert!(!alive(&clean.rig.store, id3).await);
+    }
+
+    #[tokio::test]
     async fn a_person_who_never_had_a_key_is_erased_while_the_vault_and_the_gateway_are_down() {
         let k = key_rig();
         let id = thread(
@@ -999,5 +1078,76 @@ mod model_keys {
         let done = k.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
         assert_eq!(done.threads_erased, 1);
         assert!(!alive(&k.rig.store, id).await);
+    }
+
+    async fn record(k: &KeyRig, kind: orch_ports::ModelKeyEventKind) {
+        k.key_store
+            .record(
+                &UserId::new(ANA),
+                &orch_ports::ModelKeyEvent {
+                    provider: ProviderId::parse("openai").unwrap(),
+                    kind,
+                    at: at(NOW),
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    /// A person whose only offer was refused never held a key: with `ownKeys` off their account is erased and nothing
+    /// that names them is left in the key tables.
+    #[tokio::test]
+    async fn with_ownkeys_off_the_lines_of_a_person_who_never_held_a_key_go_with_the_account() {
+        let off = key_rig_with(false);
+        record(&off, orch_ports::ModelKeyEventKind::Offered).await;
+        thread(
+            &off.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        off.rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+        assert!(
+            off.key_store
+                .events(&UserId::new(ANA))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// A person who held a key and deleted it cleanly has nothing in the vault or in a row, and the gateway still keeps
+    /// the token counts of their key, which only a `forget` of everything removes. With `ownKeys` off nothing can ask
+    /// for that, so the erase stops, and finishes once the section is on again.
+    #[tokio::test]
+    async fn with_ownkeys_off_an_account_that_once_held_a_key_waits_for_the_section_to_come_back() {
+        let off = key_rig_with(false);
+        for kind in [
+            orch_ports::ModelKeyEventKind::Offered,
+            orch_ports::ModelKeyEventKind::Set,
+            orch_ports::ModelKeyEventKind::Deleted,
+        ] {
+            record(&off, kind).await;
+        }
+        let id = thread(
+            &off.rig.store,
+            &UserId::new(ANA),
+            ThreadState::Done,
+            vec![usage("t1", 1)],
+        )
+        .await;
+        let err = off
+            .rig
+            .app
+            .erase_account(&ana(), ANA, ANA)
+            .await
+            .unwrap_err();
+        assert_eq!(err.class(), ErrorClass::Transient);
+        assert!(alive(&off.rig.store, id).await);
+        assert_eq!(
+            off.key_store.events(&UserId::new(ANA)).await.unwrap().len(),
+            3
+        );
     }
 }
