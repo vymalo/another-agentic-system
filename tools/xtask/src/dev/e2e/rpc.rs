@@ -235,11 +235,13 @@ impl Rpc {
     /// `rpc_run_to_end`: read the run of `thread` that `frames` (what the runAgent answered) began
     /// to its end, reopening it as a stream that ends must be, for at most `seconds`. Stops when
     /// the run said RUN_FINISHED or RUN_ERROR, when there is no resume point, when a reopen is
-    /// refused, or after three reopens that brought no event.
-    pub fn run_to_end(&self, thread: &str, frames: &str, seconds: u64) -> Result<()> {
+    /// refused, or after three reopens that brought no event. Gives the run's frames, each once
+    /// after a reopen.
+    pub fn run_to_end(&self, thread: &str, frames: &str, seconds: u64) -> Result<String> {
         let deadline = Instant::now() + Duration::from_secs(seconds);
         let mut frames = frames.to_string();
         let mut quiet = 0;
+        let mut again = false;
         while !jq(
             &[
                 "-e",
@@ -271,6 +273,7 @@ impl Rpc {
             if !reopened.ok() {
                 break;
             }
+            again = true;
             let events = event_count(&reopened.body)?;
             // What the cut stream wrote after its last resume point is said again by the reopen.
             let (ok, joined) = jq(
@@ -295,7 +298,13 @@ impl Rpc {
                 quiet = 0;
             }
         }
-        Ok(())
+        if again {
+            let (ok, compacted) = jq(&["-c", COMPACT], &frames)?;
+            if ok {
+                frames = compacted;
+            }
+        }
+        Ok(frames)
     }
 
     /// `rpc_http PROC ARGS`: the status alone.
@@ -362,7 +371,7 @@ impl Rpc {
         let reply = Reply {
             status,
             error: format!(
-                "rpc: exportThread gave no file: {code} {}",
+                "rpc: exportThread threadId={thread} gave no file: {code} {}",
                 head(&first, 300)
             ),
             body: first,
@@ -370,6 +379,22 @@ impl Rpc {
         Ok((code, reply))
     }
 }
+
+/// Each frame once: one whose `id` is already there is dropped, and so is the preamble of a reopen
+/// (`RUN_STARTED` or `SUBAGENT_STARTED` of a run that is open).
+const COMPACT: &str = r#"if type != "array" then . else
+  reduce .[] as $f ({ids: {}, runs: {}, out: []};
+    ($f.id) as $id
+    | (if $f.kind == "event" then $f.event else null end) as $e
+    | (if $e == null then null elif $e.type == "SUBAGENT_STARTED" then $e.subagentRunId else $e.runId end) as $run
+    | (if $e != null and ($e.type == "RUN_STARTED" or $e.type == "SUBAGENT_STARTED") then true else false end) as $opens
+    | if $id != null and (.ids[($id | tostring)] // false) then .
+      elif $opens and $run != null and (.runs[$run] // false) then .
+      else .out += [$f]
+        | (if $id != null then .ids[($id | tostring)] = true else . end)
+        | (if $opens and $run != null then .runs[$run] = true else . end)
+      end)
+  | .out end"#;
 
 /// What a `@stream` procedure answered, judged as `rpc_frames` does.
 fn frames_reply(procedure: &str, answer: (String, String, String)) -> Result<Reply> {

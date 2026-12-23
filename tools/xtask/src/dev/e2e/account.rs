@@ -48,7 +48,9 @@ use anyhow::Result;
 
 use super::docker::Docker;
 use super::rpc::{Arg, Pending, Reply, Rpc, auth_header, error_code, error_message, frames_code};
-use super::{Env, Sheet, Stop, finished, head, jq, listed_agents, require_tools, uuid, wait};
+use super::{
+    Env, Sheet, Stop, finished, head, jq, listed_agents, of, require_tools, taken, uuid, wait,
+};
 
 const ERASER: &str = "eraser@example.com";
 const ERASER2: &str = "eraser-2@example.com";
@@ -82,16 +84,6 @@ fn said(reply: Reply) -> String {
         eprintln!("{}", reply.error);
         String::new()
     }
-}
-
-fn of(input: &str, args: &[&str]) -> Result<String> {
-    Ok(jq(args, input)?.1)
-}
-
-/// [`of`], where the script assigned it: jq failing ends the scenario with its own exit 5.
-fn taken(input: &str, args: &[&str]) -> Result<String> {
-    let (ok, out) = jq(args, input)?;
-    if ok { Ok(out) } else { Err(Stop(5).into()) }
 }
 
 /// Arithmetic of the script on what is not a number ended it with 2.

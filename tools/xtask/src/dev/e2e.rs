@@ -18,6 +18,8 @@ mod pick;
 mod pick_real;
 mod prompt_envelope;
 mod prompts;
+mod questions;
+mod rbac;
 mod reasoning;
 mod rpc;
 mod schedules;
@@ -25,11 +27,14 @@ mod search;
 mod steer;
 mod sub;
 mod suggestions;
+mod team;
+mod team_lead;
 #[cfg(test)]
 mod testing;
 mod tier;
 mod tier_real;
 mod title;
+mod usage;
 mod utility;
 mod verifier;
 mod verify;
@@ -93,6 +98,16 @@ pub enum Scenario {
     PromptEnvelope,
     /// Deleting an account erases the person (needs docker compose)
     Account,
+    /// Who may do what: the roles of the sign-in
+    Rbac,
+    /// The coder asks a set of questions, and takes their answers
+    Questions,
+    /// The token usage of an agent's model calls
+    Usage,
+    /// A team chat: hand-offs and a checkpoint
+    Team,
+    /// A team lead that reads its thread
+    TeamLead,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -280,6 +295,17 @@ fn jq(args: &[&str], input: &str) -> Result<(bool, String)> {
         out.status.success(),
         text.trim_end_matches('\n').to_string(),
     ))
+}
+
+/// What `jq <args>` printed, whether or not it failed.
+fn of(input: &str, args: &[&str]) -> Result<String> {
+    Ok(jq(args, input)?.1)
+}
+
+/// [`of`], where a script assigned it: jq failing ends the scenario with its own exit 5.
+fn taken(input: &str, args: &[&str]) -> Result<String> {
+    let (ok, out) = jq(args, input)?;
+    if ok { Ok(out) } else { Err(Stop(5).into()) }
 }
 
 /// What `jq -r <program>` printed, whether or not it failed (`... 2>/dev/null || true`).
@@ -508,6 +534,11 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Search => search::run(env, &mut Sheet::new()),
         Scenario::PromptEnvelope => prompt_envelope::run(env, &root(), &mut Sheet::new()),
         Scenario::Account => account::run(env, &mut Sheet::new()),
+        Scenario::Rbac => rbac::run(env, &mut Sheet::new()),
+        Scenario::Questions => questions::run(env, &mut Sheet::new()),
+        Scenario::Usage => usage::run(env, &mut Sheet::new()),
+        Scenario::Team => team::run(env, &mut Sheet::new()),
+        Scenario::TeamLead => team_lead::run(env, &root(), &mut Sheet::new()),
     }
 }
 

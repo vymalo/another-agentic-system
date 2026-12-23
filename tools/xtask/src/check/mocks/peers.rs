@@ -422,7 +422,7 @@ fn plain_agent(r: &mut Report, base: &str, name: &str, prefix: &str, skill: &str
     Ok(())
 }
 
-/// The agent that reports its token usage (usage/v1, ADR 0056, dev/usage-e2e.sh): its card, the
+/// The agent that reports its token usage (usage/v1, ADR 0056, cargo xtask dev e2e usage): its card, the
 /// call reports in the event metadata of `working` updates with no message (one under the
 /// sub-agent step, one in doubles, the first said again), an end with no totals on it, and the
 /// totals, with the `sandbox` beside them, in the metadata of the task GetTask answers.

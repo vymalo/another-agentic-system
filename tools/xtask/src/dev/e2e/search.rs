@@ -23,7 +23,8 @@ use anyhow::Result;
 use super::docker::Docker;
 use super::rpc::{Arg, Reply, Rpc, auth_header, error_code};
 use super::{
-    Env, Sheet, Stop, finished, jq, listed_agents, require_tools, run_message, uuid, wait,
+    Env, Sheet, Stop, finished, jq, listed_agents, of, require_tools, run_message, taken, uuid,
+    wait,
 };
 
 /// The fragment of the middle-of-a-word check.
@@ -125,16 +126,6 @@ fn query_and(q: &str, rest: &str) -> Result<String> {
 }
 
 /// `jq <args> <program>` over `input`.
-fn of(input: &str, args: &[&str]) -> Result<String> {
-    Ok(jq(args, input)?.1)
-}
-
-/// [`of`], where the script assigned it: jq failing ends the scenario with its own exit 5.
-fn taken(input: &str, args: &[&str]) -> Result<String> {
-    let (ok, out) = jq(args, input)?;
-    if ok { Ok(out) } else { Err(Stop(5).into()) }
-}
-
 /// The ids of the results among this run's threads, in order, comma-separated.
 fn ids_of(mine: &str, page: &str) -> Result<String> {
     of(

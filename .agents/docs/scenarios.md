@@ -28,7 +28,7 @@ not a local one.
 
 - `cargo xtask dev e2e greeting` — "hi" gets the coder's greeting
 - `agents-e2e.sh` — three agents, each answers in its role, the researcher's search a step with its input and output
-- `questions-e2e.sh` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
+- `cargo xtask dev e2e questions` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
 - `cards-e2e.sh` — the researcher answers with one surface of cards and a graph
 - `tools-e2e.sh` — a web search attached to a chat: `GET /api/tool-servers` lists it with its icon, the chat's model calls the relayed tool and the call is one step with `icon: mcp-server:websearch`, its input and output, the search is sent the configured bearer and header and no secret is in the export or frames, and after a detach the chat answers "No web search attached"
 - `cargo xtask dev e2e steer` — a message sent while an agent works, the chat on a model that takes 20 s. Send is read by the running task, whose next model request ends with it, in one job. Stop & send ends the task `canceled` within 5 s and job 2 continues it. The script `[mock:slow]` is ours
@@ -38,7 +38,7 @@ not a local one.
 
 ## Usage and the usage ledger
 
-- `usage-e2e.sh` — token usage, ADR 0056: `mock-usage`, a WireMock agent of ours, `dev/wiremock/usage/`, that lists `usage/v1`, reports three model calls, one under a sub-agent step and one said twice, and keeps its totals on the task: three `model_usage` attributed to the agent or the step, a `model_usage_total` read with `GetTask` and carrying the task's `sandbox` (the time a run's commands used in a pod, adam-rs ADR 0043, ADR 0056 amended 2026-10-27), the AG-UI `vymalo.usage`, `vymalo.usage_total` (with the sandbox) and `RUN_FINISHED.usage` (the tokens alone); `mock-coder`, whose card does not list it, is asked for none and its thread has none
+- `cargo xtask dev e2e usage` — token usage, ADR 0056: `mock-usage`, a WireMock agent of ours, `dev/wiremock/usage/`, that lists `usage/v1`. It reports three model calls, one under a sub-agent step and one said twice. It keeps its totals on the task. The log gets three `model_usage` attributed to the agent or the step. A `model_usage_total` is read with `GetTask` and carries the task's `sandbox`. That is the time a run's commands used in a pod (adam-rs ADR 0043, ADR 0056 amended 2026-10-27). AG-UI says `vymalo.usage`, `vymalo.usage_total` (with the sandbox) and `RUN_FINISHED.usage` (the tokens alone). `mock-coder`, whose card does not list it, is asked for none and its thread has none
 - `usage-ledger-e2e.sh` — the usage ledger of the people, ADR 0065: two threads of `mock-usage` by `usage-ledger@example.com`, a user of `mock-oidc/users.json` that no other scenario uses; `GET /api/me/usage` answers `tasks: 2`, per model the sum of the two tasks' totals priced by the `usage` table of `dev/orchestrator.yaml` (`glm-5.3` priced, `glm-5.3-mini` left unpriced: `price: null`, `complete: false`, named), the sandbox priced and a total that is the sum of the priced lines, the expected amounts constants computed by hand in the script; another user reads an empty complete month and `?owner=` is 400; a bad month is 400 and no token 401; one thread is deleted and the answer is the same, with nothing of the threads in it; skipped on a second run on the same database
 
 ## The access tier
@@ -52,12 +52,12 @@ not a local one.
 
 ## Team chat
 
-- `team-e2e.sh` — a team chat, ADR 0074. `mock-team` is a WireMock agent of ours (`dev/wiremock/team/`). It has three agent ids: `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer`.
+- `cargo xtask dev e2e team` — a team chat, ADR 0074. `mock-team` is a WireMock agent of ours (`dev/wiremock/team/`). It has three agent ids: `mock-team-planner`, `mock-team-writer` and `mock-team-reviewer`.
   It answers as the member the orchestrator names ("You are @planner,"). Its answers end with `@writer ...`, `@reviewer ...` and `[checkpoint: ...]`.
-  As `team@example.com` the script saves a preset and starts a chat that is the lead's. It answers two hand-offs (`decideHandoff`) and one checkpoint (`decideCheckpoint`).
+  As `team@example.com` the scenario saves a preset and starts a chat that is the lead's. It answers two hand-offs (`decideHandoff`) and one checkpoint (`decideCheckpoint`).
   It checks the log (`team_formed`, `turn_started`, `handoff_proposed`, `handoff_decided`, `team_checkpoint`) and the mock's journal (one message per member).
-  It checks the AG-UI cards and `vymalo.member`. Not covered: `read_thread` and the summary (see `team-lead-e2e.sh`). How-to: `docs/guides/run-a-team-chat-locally.md`.
-- `team-lead-e2e.sh` — the lead of a team reads its thread, ADR 0074. `team-lead` is a folder agent on a scripted model (`mock-team-lead`, `dev/wiremock/model/mappings/team-lead.json`, plain and SSE twin). As `team@example.com` the script saves the preset `lead-reads` (lead `team-lead`, member `mock-team-writer` with no turn) and starts a chat with it.
+  It checks the AG-UI cards and `vymalo.member`. Not covered: `read_thread` and the summary (see `cargo xtask dev e2e team-lead`). How-to: `docs/guides/run-a-team-chat-locally.md`.
+- `cargo xtask dev e2e team-lead` — the lead of a team reads its thread, ADR 0074. `team-lead` is a folder agent on a scripted model (`mock-team-lead`, `dev/wiremock/model/mappings/team-lead.json`, plain and SSE twin). As `team@example.com` the scenario saves the preset `lead-reads` (lead `team-lead`, member `mock-team-writer` with no turn) and starts a chat with it.
   `[mock:team-read]` makes the lead call `read_thread` (`include: steps`) 30 times: 60 `agent_step` events, the thread ends `done`, the model's journal shows a page of `pieces`.
   `[mock:team-summary]` makes it ask for the summary. The log has 50 events or more. So one `team_summary` event is written, from 1 to a multiple of 50, with the text of `mock-description`. The tool result and the lead's words say the same text.
 

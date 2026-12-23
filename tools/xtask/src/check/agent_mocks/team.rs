@@ -1,7 +1,7 @@
 //! `[mock:football]` (dev/mentions-e2e.sh): with `ask_agent` offered the chat asks the three agents
 //! the person mentioned, one call a turn, and the last turn names the three answers from the results
 //! (a result that did not go back shows as "(missing)"). `[mock:team-read]` and
-//! `[mock:team-summary]` (dev/team-lead-e2e.sh): the lead of a team reads the steps of its thread
+//! `[mock:team-summary]` (cargo xtask dev e2e team-lead): the lead of a team reads the steps of its thread
 //! 30 times with `read_thread` and asks for the summary (`(no summary)` when the result has none).
 //! Each turn is played with its SSE twin.
 

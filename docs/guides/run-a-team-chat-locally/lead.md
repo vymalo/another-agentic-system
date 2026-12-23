@@ -3,7 +3,7 @@
 Part of [Run a team chat locally](../run-a-team-chat-locally.md). A WireMock member calls no tool. To see `read_thread`, the lead is `team-lead`, a folder agent (`dev/agents/team-lead/agent`) on a scripted model (`mock-team-lead`, `dev/wiremock/model/mappings/team-lead.json`), so it calls the same tools every run:
 
 ```sh [terminal]
-dev/team-lead-e2e.sh
+cargo xtask dev e2e team-lead
 ```
 
 It saves the preset `lead-reads` (lead `lead` on `team-lead`, member `helper`) and sends two messages:

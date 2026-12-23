@@ -450,7 +450,7 @@ fn tokens(
         &format!("the frames say {n_frames} vymalo.usage for {n_usage} model_usage"),
     );
     // The run that said the usage is the job's, not always the last one: the orchestrator's own
-    // title and description runs may come after it and spend nothing (see dev/usage-e2e.sh).
+    // title and description runs may come after it and spend nothing (see cargo xtask dev e2e usage).
     let program = format!(
         r#"{SAID_USAGE} | length == 1
   and (.[0] as $u | $u.model == "mock-coder" and ($want | to_entries | all(.value == $u[.key])))"#

@@ -22,4 +22,4 @@ The `vymalo.team` card lists members and lead ([team frame](../../api/team-frame
 rpc_events connectThread threadId="$THREAD" mode=run | jq -c 'select(.type == "SUBAGENT_STARTED" or .type == "TEXT_MESSAGE_START") | {type, member: .metadata["vymalo.member"]}'
 ```
 
-`dev/team-e2e.sh` asserts the three turns and words carry `planner`, `writer`, `reviewer`, in order.
+`cargo xtask dev e2e team` asserts the three turns and words carry `planner`, `writer`, `reviewer`, in order.

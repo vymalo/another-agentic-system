@@ -17,7 +17,7 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
 ## Platform and access
 
 - `registry-e2e.sh` — the platform's registry: its agent is listed after the static ones with the releases of its own card, an agent added shows up with no restart, a registry that is down leaves the static agents and the UI says so, and an agent's `audience` decides who sees it, ADR 0045: `dev` does not see `platform-restricted`, the no-audience agent or the malformed one, `holder@example.com` sees the restricted one and `admin` all four, and a hidden agent is answered as one that does not exist, body for body
-- `rbac-e2e.sh` — `GET /api/me` for four users; a user sees only their threads, and so does an administrator: nobody lists (`?owner=` is 400) or reads another's thread, 404 for every role, ADR 0039; a wrong audience is 401; `chat-only` is refused the coder and listed only the chat
+- `cargo xtask dev e2e rbac` — `GET /api/me` for four users; a user sees only their threads, and so does an administrator. Nobody reads another's thread: 404 for every role (ADR 0039). A wrong audience is 401. `chat-only` is refused the coder and listed only the chat
 
 ## People's own MCP servers
 

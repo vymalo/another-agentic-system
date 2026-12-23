@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(pipe("cat", &[], "a\nb\n\n").unwrap(), "a\nb");
     }
 
-    /// The lead reads the steps one call a turn (`dev/team-lead-e2e.sh`). The read after a call may
+    /// The lead reads the steps one call a turn (`cargo xtask dev e2e team-lead`). The read after a call may
     /// not see that call's step yet, so two pages can be the same. adam refuses a third call in a row
     /// with the same arguments and result, and then fails the run: no two turns may ask alike.
     #[test]

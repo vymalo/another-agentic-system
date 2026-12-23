@@ -15,7 +15,7 @@
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once and waits for its report, and
 #                     once as a kept-open child session, with subagent_start, on the real adam
-#   questions         the coder asks three questions as one set, a broken answer is   questions-e2e.sh
+#   questions         the coder asks three questions as one set, a broken answer is   xtask: e2e questions
 #                     refused with its code, a good one reaches it as data
 #   cards             the researcher searches and answers with one surface of cards    cards-e2e.sh
 #                     and a graph under the web's catalog; an older screen keeps the
@@ -58,7 +58,7 @@
 #                     the browser's model was offered only its allow-listed tools, the
 #                     screenshot is shared (asked directly, a file of the thread), and
 #                     obscura refuses a request without its bearer
-#   usage             token usage (ADR 0056): mock-usage (a WireMock agent that lists  usage-e2e.sh
+#   usage             token usage (ADR 0056): mock-usage (a WireMock agent that lists  xtask: e2e usage
 #                     usage/v1) reports three calls, one under a sub-agent step, one
 #                     said twice: three `model_usage` attributed to the agent or the
 #                     step, the totals read from the task (`model_usage_total`, with
@@ -170,11 +170,11 @@
 #                     `schedule`, the agent replies), a cron one stays armed; the
 #                     refusals are 422 with a code and the field; another person sees
 #                     and deletes nothing
-#   team              a team chat (ADR 0074, docs/guides/run-a-team-chat-locally.md):   team-e2e.sh
+#   team              a team chat (ADR 0074, docs/guides/run-a-team-chat-locally.md):   xtask: e2e team
 #                     a preset of three mock members; the chat is the lead's; two
 #                     hand-offs and a checkpoint the person answers; the log and the
 #                     AG-UI frames say which member ran and spoke at each step
-#   team-lead         the lead of a team reads its thread (ADR 0074,                  team-lead-e2e.sh
+#   team-lead         the lead of a team reads its thread (ADR 0074,                  xtask: e2e team-lead
 #                     docs/api/team-reading-v1.md): `team-lead`, a folder agent on a
 #                     scripted model, calls `read_thread` 30 times (60 step events),
 #                     then asks for the summary, which the orchestrator writes once
@@ -244,7 +244,7 @@
 #                     and an agent's audience decides who sees it: dev, the holder of a
 #                     role value and admin are listed different agents, and a hidden one
 #                     is answered as one that does not exist (ADR 0045)
-#   rbac              who may do what: the mock issuer signs four users in behind     rbac-e2e.sh
+#   rbac              who may do what: the mock issuer signs four users in behind     xtask: e2e rbac
 #                     oauth2-proxy, getMe says what each one's roles grant, a user
 #                     sees only their own threads, an administrator too: nobody lists
 #                     (?owner= is 400) or reads another's thread (404, ADR 0039), a token for
@@ -622,14 +622,14 @@ for s in "$@"; do
   case $s in
     greeting) run greeting xtask_e2e greeting ;;
     agents) run agents sh "$here/agents-e2e.sh" ;;
-    questions) run questions sh "$here/questions-e2e.sh" ;;
+    questions) run questions xtask_e2e questions ;;
     cards) run cards sh "$here/cards-e2e.sh" ;;
     tools) run tools sh "$here/tools-e2e.sh" ;;
     steer) run steer xtask_e2e steer ;;
     reasoning) run reasoning xtask_e2e reasoning ;;
     mentions) run mentions sh "$here/mentions-e2e.sh" ;;
     browser) run browser sh "$here/browser-e2e.sh" ;;
-    usage) run usage sh "$here/usage-e2e.sh" ;;
+    usage) run usage xtask_e2e usage ;;
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
     tier) run tier xtask_e2e tier ;;
     tier-real) run tier-real xtask_e2e tier-real ;;
@@ -639,8 +639,8 @@ for s in "$@"; do
     locale) run locale xtask_e2e locale ;;
     locale-real) run locale-real xtask_e2e locale-real ;;
     child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
-    team) run team sh "$here/team-e2e.sh" ;;
-    team-lead) run team-lead sh "$here/team-lead-e2e.sh" ;;
+    team) run team xtask_e2e team ;;
+    team-lead) run team-lead xtask_e2e team-lead ;;
     title) run title xtask_e2e title ;;
     description) run description xtask_e2e description ;;
     suggestions) run suggestions xtask_e2e suggestions ;;
@@ -656,7 +656,7 @@ for s in "$@"; do
     share) run share sh "$here/share-e2e.sh" ;;
     sub) run sub xtask_e2e sub ;;
     registry) run registry sh "$here/registry-e2e.sh" ;;
-    rbac) run rbac sh "$here/rbac-e2e.sh" ;;
+    rbac) run rbac xtask_e2e rbac ;;
     user-tools) run user-tools sh "$here/user-tools-e2e.sh" ;;
     user-tools-relay) run user-tools-relay sh "$here/user-tools-relay-e2e.sh" ;;
     notify) run notify sh "$here/notify-e2e.sh" ;;

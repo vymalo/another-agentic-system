@@ -46,16 +46,11 @@ dev/mcp-e2e.sh
 dev/mentions-e2e.sh
 dev/notify-e2e.sh
 dev/provisioner-e2e.sh
-dev/questions-e2e.sh
 dev/rail-e2e.sh
-dev/rbac-e2e.sh
 dev/registry-e2e.sh
 dev/share-e2e.sh
 dev/split-e2e.sh
-dev/team-e2e.sh
-dev/team-lead-e2e.sh
 dev/tools-e2e.sh
-dev/usage-e2e.sh
 dev/usage-ledger-e2e.sh
 dev/user-tools-e2e.sh
 dev/user-tools-relay-e2e.sh

@@ -6,7 +6,7 @@ sidebarTitle: Run a team chat locally
 
 Three agents work in one chat on your machine. You save a team, start a chat with it, answer two hand-offs and a checkpoint, and read the log. The agents are test doubles: nothing leaves your machine, and no model or key is needed.
 
-`dev/team-e2e.sh` runs the same steps and checks each. `dev/team-lead-e2e.sh` shows a [lead that reads its thread](run-a-team-chat-locally/lead.md).
+`cargo xtask dev e2e team` runs the same steps and checks each. `cargo xtask dev e2e team-lead` shows a [lead that reads its thread](run-a-team-chat-locally/lead.md).
 
 ![You start a chat with the preset. The planner plans and hands off to the writer, and you approve. The writer drafts and hands off to the reviewer, and you approve. The reviewer asks for a checkpoint, and you continue.](run-a-team-chat-locally/flow.svg)
 

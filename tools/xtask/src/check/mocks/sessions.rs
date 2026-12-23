@@ -525,9 +525,9 @@ fn member(base: &str, name: &str) -> Result<String> {
     )
 }
 
-/// The members of a team (mock-team, dev/team-e2e.sh): each hands off with its last line.
+/// The members of a team (mock-team, cargo xtask dev e2e team): each hands off with its last line.
 fn team(r: &mut Report, base: &str) -> Result<()> {
-    println!("== the members of a team: {base} (mock-team, dev/team-e2e.sh)");
+    println!("== the members of a team: {base} (mock-team, cargo xtask dev e2e team)");
     let last_line = |name: &str, n: usize| -> Result<String> {
         let text = member(base, name)?;
         Ok(cut(text.lines().last().unwrap_or_default(), n))
