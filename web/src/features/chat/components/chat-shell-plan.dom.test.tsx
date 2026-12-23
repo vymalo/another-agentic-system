@@ -1,7 +1,17 @@
 // @vitest-environment jsdom
 import type { AddressInfo } from "node:net";
 import { cleanup, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { uuidv7 } from "@/lib/uuid";
 import { overRpc } from "../../../../mock/rpc-client";
@@ -106,6 +116,23 @@ const said = () =>
 // Two threads whose plans have the same surfaceId (and the same activity key: the mock numbers a thread's events from 1).
 // What the page remembers of a plan is keyed by the thread, which `ChatShell` hands over in `ThreadView`: without it
 // the first copy of the second thread is "a change" from the first thread's.
+/**
+ * Every announcement from now on, in order. A region holds one line at most, and a second announcement is a new node in it
+ * that replaces the first: looking at what it holds cannot tell once from twice, so each node is noted as it is put in.
+ */
+function announcements(): string[] {
+  const heard: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const node of records.flatMap((r) => [...r.addedNodes])) {
+      if (node instanceof HTMLElement && node.matches('[data-slot="plan-status"] p'))
+        heard.push(node.textContent ?? "");
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  onTestFinished(() => observer.disconnect());
+  return heard;
+}
+
 describe("a plan across threads, in the app", { timeout: 90_000 }, () => {
   it("the first copy of another thread's plan is not announced, its first update is, once", async () => {
     const a = await makeThread("plan now");
@@ -134,12 +161,18 @@ describe("a plan across threads, in the app", { timeout: 90_000 }, () => {
     expect(said()).toEqual([]);
 
     // the person answers, and the plan is sent again: that is announced, once
+    const heard = announcements();
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "ok go ahead" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(plans()).toHaveLength(2), { timeout: 30_000 });
     await waitFor(() => expect(said()).toEqual(["Plan updated: 0 of 2 done"]), { timeout: 30_000 });
+    // the answer's run is over on the page too (its end draws the plan again), and then the announcer has had its time
+    await waitFor(
+      () => expect(screen.getByRole("status", { name: /^Thread state:/ }).textContent).toBe("Done"),
+      { timeout: 30_000 },
+    );
     await new Promise((r) => setTimeout(r, 1500));
-    expect(said()).toHaveLength(1);
+    expect(heard).toEqual(["Plan updated: 0 of 2 done"]);
   });
 });

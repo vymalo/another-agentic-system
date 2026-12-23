@@ -33,9 +33,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => 
 // The app in jsdom against the mock orchestrator: the shell, the runtime, the agent and LiveRuns.
 let ChatShell: typeof import("./chat-shell").ChatShell;
 let REVOKE_AFTER_MS: number;
+let FINISHED_GRACE_MS: number;
 let backoffMs: (attempt: number, random?: () => number) => number;
 let backoff: typeof import("@/features/chat/lib/agui/backoff");
 let resetUiConfig: () => void;
+let ThreadAgent: typeof import("@/features/chat/lib/agui/thread-agent").ThreadAgent;
 
 const server = createMockServer({ stepMs: 5, keepaliveMs: 1000 });
 let base = "";
@@ -49,8 +51,8 @@ let calls: string[] = [];
 let asked: string[] = [];
 /** Answer this request (by `METHOD path`) with a problem instead of asking the mock. */
 let failing: { key: string; status: number; detail: string } | undefined;
-/** Hand the app this request's response (by `METHOD path`) only once `until` resolves. */
-let holding: { key: string; until: Promise<void> } | undefined;
+/** Hand the app a request's response (by `METHOD path`) only once its promise resolves. */
+let holding = new Map<string, Promise<void>>();
 
 beforeAll(async () => {
   configure({ asyncUtilTimeout: 10_000 }); // the app and a mock server share the cores with other suites
@@ -88,15 +90,17 @@ beforeAll(async () => {
     asked.push(key);
     const res = await realFetch(abs(input) as RequestInfo, init);
     calls.push(`${key} ${res.status}`);
-    if (holding && key === holding.key) await holding.until;
+    await holding.get(key);
     return res;
   }) as typeof fetch;
   // the API client binds fetch and Request when it is created: import the app after the patch
   ({ ChatShell } = await import("./chat-shell"));
   ({ REVOKE_AFTER_MS } = await import("@/features/chat/lib/export-thread"));
+  ({ FINISHED_GRACE_MS } = await import("@/features/chat/hooks/use-chat-runtime"));
   backoff = await import("@/features/chat/lib/agui/backoff");
   ({ backoffMs } = backoff);
   ({ resetUiConfig } = await import("@/features/chat/hooks/use-ui-config"));
+  ({ ThreadAgent } = await import("@/features/chat/lib/agui/thread-agent"));
 });
 afterAll(async () => {
   globalThis.fetch = realFetch;
@@ -119,7 +123,7 @@ beforeEach(() => {
   calls = [];
   asked = [];
   failing = undefined;
-  holding = undefined;
+  holding = new Map();
   push.mockClear();
 });
 afterEach(async () => {
@@ -339,6 +343,8 @@ describe("ChatShell over AG-UI", () => {
 
   it("a finished thread opens from its history: one page, the transcript and the PR, Done, and the composer stays open", async () => {
     const id = await makeThread("Implement the thing");
+    const stopped = vi.spyOn(ThreadAgent.prototype, "stop");
+    onTestFinished(() => stopped.mockRestore());
     shell(id);
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
     const transcript = within(log());
@@ -352,11 +358,13 @@ describe("ChatShell over AG-UI", () => {
     const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
     expect(box.disabled).toBe(false);
     expect(box.placeholder).toBe("Send a follow-up…");
-    // the log was not replayed: the newest turns are one page, and the page ends the thread
-    await new Promise((r) => setTimeout(r, 50));
-    expect(calls.filter((c) => c.includes("/history"))).toEqual([
-      `GET /agui/threads/${id}/history 200`,
+    // the log was not replayed: the newest turns are one page, and the page ends the thread. The page stops following a
+    // finished thread once it is open, so by then another read would have been asked, answered or not
+    await waitFor(() => expect(stopped).toHaveBeenCalled());
+    expect(asked.filter((c) => c.includes("/history"))).toEqual([
+      `GET /agui/threads/${id}/history`,
     ]);
+    expect(calls).toContain(`GET /agui/threads/${id}/history 200`);
   });
 
   it("a finished thread is replayed from the connect stream when the orchestrator does not open it from its history: transcript, PR, Done, and the composer stays open", async () => {
@@ -766,17 +774,26 @@ describe("ChatShell over AG-UI", () => {
     shell(id);
     await screen.findByText(/Which branch\?/);
     let release = () => {};
-    holding = {
-      key: "POST /agui/agents/adam",
-      until: new Promise<void>((r) => {
+    holding.set(
+      "POST /agui/agents/adam",
+      new Promise<void>((r) => {
         release = r;
       }),
-    };
+    );
+    // the page saw this thread work, so it keeps the stream for FINISHED_GRACE_MS after Done: here it lets go at once
+    const realSetTimeout = globalThis.setTimeout;
+    const noGrace = vi
+      .spyOn(globalThis, "setTimeout")
+      .mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+        realSetTimeout(fn, ms === FINISHED_GRACE_MS ? 0 : ms, ...args)) as typeof setTimeout);
+    onTestFinished(() => noGrace.mockRestore());
+    const stopped = vi.spyOn(ThreadAgent.prototype, "stop");
+    onTestFinished(() => stopped.mockRestore());
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "main" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
     await waitFor(() => expect(stateBadge().textContent).toBe("Done"));
-    await new Promise((r) => setTimeout(r, 50)); // the paused stream has let go
+    await waitFor(() => expect(stopped).toHaveBeenCalled()); // the paused stream has let go
     release();
     const transcript = within(log());
     await waitFor(() => expect(transcript.getAllByText("answered: main")).toHaveLength(1));
@@ -901,14 +918,23 @@ describe("ChatShell over AG-UI", () => {
   });
 
   it("an unknown thread is not found, and no stream is opened or retried for it", async () => {
-    shell("00000000-0000-7000-8000-00000000dead");
+    const id = "00000000-0000-7000-8000-00000000dead";
+    // The late order: the page asks for the history, the thread's own 404 says it is not there, and only then does the
+    // history answer, which is when a stream could still be opened for it. Each answer is held until the one before is in.
+    let answerThread = () => {};
+    holding.set(`GET /api/threads/${id}`, new Promise<void>((r) => (answerThread = r)));
+    let answerHistory = () => {};
+    holding.set(`GET /agui/threads/${id}/history`, new Promise<void>((r) => (answerHistory = r)));
+    shell(id);
+    await waitFor(() => expect(calls).toContain(`GET /agui/threads/${id}/history 404`));
+    answerThread();
     await screen.findByText(/Thread not found/);
-    // the thread's own 404 can come before the history page is asked for, and then it never is; one that was asked says 404
-    // the longest the first wait can be (it is drawn now, ADR 0082): no retry may have happened by then
+    answerHistory();
+    // the longest the first wait can be (it is drawn now, ADR 0082), from the last answer: no retry may have happened by then
     await new Promise((r) => setTimeout(r, backoffMs(0, () => 1) + 250));
-    const history = calls.filter((c) => c.includes("/history"));
-    expect(history.length).toBeLessThanOrEqual(1);
-    for (const call of history) expect(call).toMatch(/\/history 404$/);
-    expect(calls.filter((c) => c.includes("/connect"))).toHaveLength(0);
+    expect(asked.filter((c) => c.includes("/history"))).toEqual([
+      `GET /agui/threads/${id}/history`,
+    ]);
+    expect(asked.filter((c) => c.includes("/connect"))).toHaveLength(0);
   });
 });

@@ -73,7 +73,7 @@ test.describe("catalog version 6: data", () => {
     expect(await firstColumn(page)).toEqual(["worker", "web", "api"]);
   });
 
-  test("a sort the person chose once the turn is done is still there a moment later", async ({
+  test("a sort the person chose once the turn is done is still there after the next turn", async ({
     page,
   }) => {
     await startThread(page, "components-data please", "Reviewer");
@@ -81,7 +81,11 @@ test.describe("catalog version 6: data", () => {
     const replicas = ui(page).getByRole("columnheader", { name: /Replicas/ });
     await replicas.getByRole("button").click();
     await expect(replicas).toHaveAttribute("aria-sort", "ascending");
-    await page.waitForTimeout(1500);
+    // once a turn is done nothing draws the table again by itself: the next turn does, from its start to its end
+    await page.getByLabel("Message", { exact: true }).fill("echo again");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(conversation(page).getByText("echo: echo again")).toBeVisible();
+    await expect(badge(page)).toHaveText("Done");
     await expect(replicas).toHaveAttribute("aria-sort", "ascending");
     expect(await firstColumn(page)).toEqual(["api", "web", "worker"]);
   });

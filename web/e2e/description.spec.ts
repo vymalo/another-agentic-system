@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import {
   badge,
+  conversation,
   expectNoHorizontalScroll,
   exportMenuItem,
   MOCK_URL,
@@ -10,7 +11,6 @@ import {
   startThread,
   threadList,
 } from "./helpers";
-import { rest } from "./rpc";
 
 /*
  * A thread's description (ADR 0035): the model writes it when a job ends and it arrives on the open
@@ -196,23 +196,32 @@ test("with ui.showDescriptions off the description is nowhere: no line, no card,
   isMobile,
 }) => {
   await config.showDescriptions(false);
+  // the page's own read of the thread that brings the model's description: from then on the page has it to draw
+  const brought = page.waitForResponse(
+    async (res) =>
+      res.url().endsWith("/rpc/procedure.getThread") &&
+      (await res.body().catch(() => Buffer.alloc(0))).includes(SENTENCE),
+    ARRIVES,
+  );
   await startThread(page, TITLE);
   await expect(badge(page)).toHaveText("Done");
-  // the model's description has had its time to arrive
-  await expect
-    .poll(async () => {
-      const id = /\/threads\/([0-9a-f-]{36})$/.exec(page.url())?.[1];
-      const got = (await (await rest(`${MOCK_URL}/api/threads/${id}`)).json()) as {
-        description?: string;
-      };
-      return got.description ?? "";
-    })
-    .toMatch(WHOLE);
-  await page.waitForTimeout(300);
+  await (await brought).finished();
+  // two frames: the page has drawn what that answer says
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  await expect(description(page)).toHaveCount(0);
+  // and on a page that has it from its first read: the title is that read's, the message is the stream's, which is opened
+  // only once the configuration is in
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: TITLE })).toBeVisible();
+  await expect(conversation(page).getByText(TITLE).first()).toBeVisible();
   await expect(description(page)).toHaveCount(0);
   await expect(page.getByText(SENTENCE)).toHaveCount(0);
   await openThreadList(page);
   const row = ownRow(page);
+  // the list is read after the reload, so it came with the description
+  await expect(row).toBeVisible();
   expect(await row.getAttribute("aria-describedby")).toBeNull();
   if (!isMobile) {
     await row.hover();
