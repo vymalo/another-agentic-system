@@ -448,6 +448,7 @@ describe("what only one kind has", () => {
     ["an image", { image: { ref: "a/b:1" } }],
     ["a cache", { cache: { existingClaim: "c" } }],
     ["volumes", { volumes: [{ name: "work" }] }],
+    ["service account tokens", { audienceTokens: [{ name: "api", audience: "tickets" }] }],
   ])("refuses an A2A image an environment with %s", async (_what, held) => {
     objects.environments.push(shared("heavy", held));
     form = A2A();
@@ -461,15 +462,28 @@ describe("what only one kind has", () => {
     expect(saveButton().hasAttribute("disabled")).toBe(false);
   });
 
-  it("promises an A2A image no tokens, and speaks of no model or tools", async () => {
-    objects.environments.push(
-      shared("tokens", { audienceTokens: [{ name: "api", audience: "tickets" }] }),
-    );
+  it.each(["", "small"])(
+    "opens an A2A agent that names an environment with tokens, says why, and saves once %j is chosen",
+    async (next) => {
+      objects.environments.push(
+        shared("tokens", { audienceTokens: [{ name: "api", audience: "tickets" }] }),
+      );
+      form = A2A({ environment: "tokens" });
+      await open();
+      expect(pick("Environment").value).toBe("tokens");
+      expect(
+        screen.getByText(/service account tokens, which an A2A image cannot take/),
+      ).toBeTruthy();
+      expect(saveButton().hasAttribute("disabled")).toBe(true);
+      choose("Environment", next);
+      await save();
+      expect(sent[0]?.environment).toBe(next || undefined);
+    },
+  );
+
+  it("speaks of no model or tools to an A2A image", async () => {
     form = A2A();
     await open();
-    choose("Environment", "tokens");
-    expect(said()).not.toContain("Gets service account tokens");
-    expect(hint("Environment")).toContain("gets no service account tokens");
     for (const name of ["Environment", "Security profile", "Policy"]) {
       expect(hint(name)).not.toMatch(/model|tool/i);
     }
