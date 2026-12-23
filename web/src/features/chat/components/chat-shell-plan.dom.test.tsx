@@ -113,9 +113,6 @@ const plans = () => screen.queryAllByRole("region", { name: "Plan from reviewer"
 const said = () =>
   [...document.querySelectorAll('[data-slot="plan-status"] p')].map((p) => p.textContent);
 
-// Two threads whose plans have the same surfaceId (and the same activity key: the mock numbers a thread's events from 1).
-// What the page remembers of a plan is keyed by the thread, which `ChatShell` hands over in `ThreadView`: without it
-// the first copy of the second thread is "a change" from the first thread's.
 /**
  * Every announcement from now on, in order. A region holds one line at most, and a second announcement is a new node in it
  * that replaces the first: looking at what it holds cannot tell once from twice, so each node is noted as it is put in.
@@ -133,6 +130,9 @@ function announcements(): string[] {
   return heard;
 }
 
+// Two threads whose plans have the same surfaceId (and the same activity key: the mock numbers a thread's events from 1).
+// What the page remembers of a plan is keyed by the thread, which `ChatShell` hands over in `ThreadView`: without it
+// the first copy of the second thread is "a change" from the first thread's.
 describe("a plan across threads, in the app", { timeout: 90_000 }, () => {
   it("the first copy of another thread's plan is not announced, its first update is, once", async () => {
     const a = await makeThread("plan now");
