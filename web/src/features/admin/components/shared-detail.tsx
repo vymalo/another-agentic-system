@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { PlatformError } from "@/lib/platform/client";
 import type { SharedObject } from "@/lib/platform/types";
+import { DeleteButton } from "../edit/delete-button";
 import { EditPage, type Version } from "../edit/edit-page";
 import { namesSecret } from "../edit/form";
 import type { SharedKind } from "../lib/kinds";
@@ -160,15 +161,26 @@ export function SharedDetail({
       {open ? <EditPage kind={kind} name={name} version={held} /> : null}
       {result && !query.isError && !open && !waiting ? (
         <>
-          {editable ? (
-            <Button asChild variant="outline" size="sm" className="self-start">
-              <Link
-                href={`/admin/${kind.slug}?name=${encodeURIComponent(name)}&edit`}
-                prefetch={false}
-              >
-                Edit
-              </Link>
-            </Button>
+          {writable ? (
+            <div className="flex flex-wrap gap-2">
+              {editable ? (
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    href={`/admin/${kind.slug}?name=${encodeURIComponent(name)}&edit`}
+                    prefetch={false}
+                  >
+                    Edit
+                  </Link>
+                </Button>
+              ) : null}
+              {/* deleting picks no Secret: the write permission is all it needs */}
+              <DeleteButton
+                kind={kind}
+                name={name}
+                etag={result.etag}
+                onStale={() => void query.refetch()}
+              />
+            </div>
           ) : null}
           {needsPick ? <p className="text-sm text-muted-foreground">{NEEDS_PICK_LINE}</p> : null}
           <Found kind={kind} object={result} />

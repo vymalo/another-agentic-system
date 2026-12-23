@@ -93,6 +93,28 @@ test("leaving with changes asks first: a link and the browser's back", async ({ 
   await expect(page).toHaveURL(`${BASE_URL}/admin/policies`);
 });
 
+test("a model is created and deleted by keyboard alone", async ({ page }, info) => {
+  await writer(page, info);
+  await page.goto("/admin/models");
+  await page.getByRole("link", { name: "New model" }).press("Enter");
+  await page.getByRole("textbox", { name: "Name" }).pressSequentially("spare");
+  await title(page).pressSequentially("Spare");
+  await page.getByRole("textbox", { name: "Base URL" }).pressSequentially("https://a.example/v1");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Spare" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete" }).press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Delete model spare?" });
+  await dialog.getByRole("textbox").pressSequentially("spare");
+  await animationsDone(page);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(
+    results.violations.filter((v) => v.impact === "serious" || v.impact === "critical"),
+  ).toEqual([]);
+  await dialog.getByRole("textbox").press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/models`);
+  await expect(page.getByRole("link", { name: "Spare" })).toHaveCount(0);
+});
+
 for (const scheme of ["light", "dark"] as const) {
   test(`axe (${scheme}): the form and a conflict are clean and do not scroll sideways`, async ({
     page,

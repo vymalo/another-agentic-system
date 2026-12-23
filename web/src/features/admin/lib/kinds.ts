@@ -23,7 +23,7 @@ export type SharedKind = {
   /** The whole of what the form says. */
   fields: (form: Form) => Field[];
   /** How it is changed. A kind without it is read only. */
-  edit?: { permission: string; fields: readonly EditField[] };
+  edit?: { permission: string; fields: readonly EditField[]; empty: Form };
 };
 
 export type Form = Record<string, unknown>;
@@ -106,6 +106,7 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     usedByAgents: true,
     edit: {
       permission: "platform:models.write",
+      empty: { name: "", title: "", baseUrl: { value: "" }, models: [] },
       fields: [
         { key: "title", label: "Title", type: "text", required: true },
         { key: "baseUrl", label: "Base URL", type: "address", required: true },

@@ -187,3 +187,15 @@ export async function platformPut<T>(
   if (!is(data)) throw foreign(res.status);
   return { data, etag: res.headers.get("ETag") };
 }
+
+/** `DELETE` the version that was read. */
+export async function platformDelete(
+  path: `/v1/${string}`,
+  etag: string,
+  send: Send = authenticatedFetch,
+): Promise<void> {
+  await request(path, "application/cbor", send, {
+    method: "DELETE",
+    headers: { "If-Match": etag },
+  });
+}

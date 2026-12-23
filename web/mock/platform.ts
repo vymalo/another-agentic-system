@@ -275,7 +275,7 @@ const forbidden = (req: http.IncomingMessage, res: http.ServerResponse, permissi
     permission,
   });
 
-/** `PUT` of a model, in the order the API decides it. */
+/** `PUT` or `DELETE` of a model, in the order the API decides it. */
 async function write(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -294,12 +294,19 @@ async function write(
   for await (const chunk of req) chunks.push(chunk as Buffer);
   const needed = "platform:models.write";
   if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
+  const match = req.headers["if-match"];
+  if (req.method === "DELETE") {
+    if (typeof match !== "string") {
+      const detail = "a delete is conditional: send If-Match";
+      return void refuse(428, "precondition-required", "A precondition is required", detail);
+    }
+    return void remove(req, res, state, collection, name, match);
+  }
   const type = String(req.headers["content-type"] ?? "").split(";")[0];
   if (type !== "application/cbor" && type !== "application/json") {
     const detail = "send the form as application/json";
     return void refuse(415, "unsupported-media-type", "Unsupported media type", detail);
   }
-  const match = req.headers["if-match"];
   const create = req.headers["if-none-match"] === "*";
   if (!create && typeof match !== "string") {
     const detail = "a write is conditional: send If-None-Match: * or If-Match";
@@ -393,6 +400,38 @@ async function write(
   });
 }
 
+function remove(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  state: PlatformState,
+  collection: string,
+  name: string,
+  match: string,
+) {
+  const objects = state.shared[collection] ?? [];
+  const current = objects.find((o) => o.name === name);
+  const refuse = (status: number, slug: string, title: string, detail: string, extra = {}) =>
+    problem(req, res, status, slug, title, detail, extra);
+  if (!current) return refuse(404, "not-found", "Not found", `there is no model named ${name}`);
+  if (current.managedBy === "gitops") {
+    const detail = `model ${name} is managed by GitOps: it is read-only here`;
+    return refuse(409, "managed-by-gitops", "Managed by GitOps", detail);
+  }
+  if (match !== etagOf(state, `${collection}/${name}`)) {
+    return refuse(412, "stale", "The object changed", "read it again");
+  }
+  if (current.usedBy.length > 0) {
+    const detail = `model ${name} is still used by ${current.usedBy.join(", ")}`;
+    return refuse(409, "referenced", "Still in use", detail, {
+      agentCount: current.usedBy.length,
+      agents: current.usedBy,
+    });
+  }
+  state.shared[collection] = objects.filter((o) => o !== current);
+  res.writeHead(204, { "Cache-Control": "no-store" });
+  res.end();
+}
+
 /** `signedIn`: what the caller's identity check said. */
 export function handlePlatform(
   req: http.IncomingMessage,
@@ -414,7 +453,7 @@ export function handlePlatform(
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   const writable = kind === "models" && item !== undefined;
-  if (req.method !== "GET" && !(writable && req.method === "PUT")) {
+  if (req.method !== "GET" && !(writable && (req.method === "PUT" || req.method === "DELETE"))) {
     // `PUT` and `DELETE` of an object exist there; the mock writes models only
     const allow = (one && !one[2]) || (kind && item) ? "GET, PUT, DELETE" : "GET";
     return void problem(

@@ -152,6 +152,6 @@ function lineOf(e: PlatformError | undefined, error: unknown): string {
       ? "The answer was not the Platform API's."
       : "The Platform API cannot be reached.";
   }
-  if (e.slug === "not-found") return "It is not there any more: somebody deleted it.";
+  if (e.slug === "not-found") return "It is not there any more: it was deleted.";
   return e.message;
 }

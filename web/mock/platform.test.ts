@@ -191,6 +191,27 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     expect(keys.status).toBe(403);
     check("/v1/secret-keys", 403, "application/cbor", keys.body);
     await set("writer", { permissions: all });
+    const del = async (name: string, ifMatch?: string) => {
+      const res = await fetch(`${origin}/v1/models/${name}`, {
+        method: "DELETE",
+        headers: {
+          Accept: "application/cbor",
+          Cookie: "mock-registry=writer",
+          ...(ifMatch ? { "If-Match": ifMatch } : {}),
+        },
+      });
+      if (res.status !== 204) {
+        const answer = decode(new Uint8Array(await res.arrayBuffer()));
+        check("/v1/models/{name}", res.status, "application/cbor", answer, "delete");
+      }
+      return res.status;
+    };
+    expect(await del("new-one")).toBe(428);
+    expect(await del("new-one", '"models/new-one.1"')).toBe(412);
+    expect(await del("gateway", '"models/gateway.1"')).toBe(409);
+    const now3 = '"models/new-one.4"';
+    expect(await del("new-one", now3)).toBe(204);
+    expect(await del("new-one", now3)).toBe(404);
     const offered = await get("/v1/secret-keys", "writer");
     check("/v1/secret-keys", 200, "application/cbor", offered.body);
   });

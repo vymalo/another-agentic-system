@@ -1,12 +1,12 @@
 "use client";
 
-import { useCan, useUpdate } from "@refinedev/core";
+import { useCan, useCreate, useUpdate } from "@refinedev/core";
 import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlatformError } from "@/lib/platform/client";
 import type { SharedObject } from "@/lib/platform/types";
-import { platformDataProvider } from "../lib/data-provider";
+import { isObjectName, platformDataProvider } from "../lib/data-provider";
 import type { Form, SharedKind } from "../lib/kinds";
 import { FieldRow } from "./fields";
 import { merge, type Refusal, refusalOf, same, toSend, withMember } from "./form";
@@ -22,7 +22,8 @@ import {
   Stale,
 } from "./notices";
 
-export type Version = { form: Form; etag: string };
+/** What is being edited. `etag` null: the object is not there yet. */
+export type Version = { form: Form; etag: string | null };
 
 type After412 =
   | { step: "stale" }
@@ -30,8 +31,18 @@ type After412 =
   | ({ step: "merged" } & Loaded)
   | { step: "read-only" };
 
+const NAME_FIELD = {
+  key: "name",
+  label: "Name",
+  type: "text",
+  required: true,
+  hint: "Fixed once it is created.",
+} as const;
+
+export const BAD_NAME_LINE = "Use lower-case letters, digits and `-`.";
+
 /**
- * The edit screen of one object: the whole loaded form is kept and sent back, the drawn fields being the only ones
+ * The edit screen of one object, or of a new one: the whole loaded form is kept and sent back, the drawn fields being the only ones
  * that change. A save is conditional on the version that was read, and nothing here saves twice by itself.
  */
 export function EditPage({
@@ -40,20 +51,26 @@ export function EditPage({
   version,
 }: {
   kind: SharedKind;
-  name: string;
+  /** Absent for a new object, which names itself. */
+  name?: string;
   version: Version;
 }) {
-  const fields = kind.edit?.fields ?? [];
+  const creating = version.etag === null;
+  const own = kind.edit?.fields ?? [];
+  const fields = creating ? [NAME_FIELD, ...own] : own;
   const [base, setBase] = useState(version);
   const [draft, setDraft] = useState(version.form);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [conflict, setConflict] = useState<After412 | null>(null);
   const [busy, setBusy] = useState(false);
   const mayPick = useCan({ resource: "secret-keys", action: "list" }).data?.can === true;
-  const { mutateAsync } = useUpdate();
+  const { mutateAsync: update } = useUpdate();
+  const { mutateAsync: create } = useCreate();
   const dirty = !same(base.form, draft);
   const guard = useLeaveGuard(dirty);
-  const view = `/admin/${kind.slug}?name=${encodeURIComponent(name)}`;
+  const list = `/admin/${kind.slug}`;
+  const viewOf = (object: string) => `${list}?name=${encodeURIComponent(object)}`;
+  const back = name === undefined ? list : viewOf(name);
   const keys = fields.map((f) => f.key);
   const undecided =
     conflict?.step === "merged" && conflict.conflicts.some((k) => !conflict.choices[k]);
@@ -76,18 +93,25 @@ export function EditPage({
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || blocked) return;
+    const values = toSend(fields, base.form, draft);
+    // a name that is no name never reaches a path of the API
+    const made = String(values.name ?? "");
+    if (creating && !isObjectName(made)) {
+      const nothing = { ...refusalOf(undefined, []), unsure: false, line: "" };
+      setRefusal({ ...nothing, fields: { name: [BAD_NAME_LINE] } });
+      return;
+    }
     setBusy(true);
     setRefusal(null);
+    const silent = { successNotification: false, errorNotification: false } as const;
     try {
-      await mutateAsync({
-        resource: kind.slug,
-        id: name,
-        values: toSend(fields, base.form, draft),
-        meta: { etag: base.etag },
-        successNotification: false,
-        errorNotification: false,
-      });
-      guard.leave(view);
+      if (creating) {
+        await create({ resource: kind.slug, values, ...silent });
+      } else {
+        const meta = { etag: base.etag };
+        await update({ resource: kind.slug, id: name as string, values, meta, ...silent });
+      }
+      guard.leave(viewOf(name ?? made));
     } catch (error) {
       if (error instanceof PlatformError && error.slug === "stale") {
         setConflict({ step: "stale" });
@@ -104,7 +128,7 @@ export function EditPage({
     try {
       const { data } = await platformDataProvider.getOne<SharedObject & { etag: string }>({
         resource: kind.slug,
-        id: name,
+        id: name as string,
       });
       const editable =
         data.managedBy === "dashboard" && !data.deleting && "form" in data.representation;
@@ -131,9 +155,9 @@ export function EditPage({
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>
       <h2 className="text-lg font-medium break-all">
-        Edit {kind.one} {name}
+        {creating ? `New ${kind.one}` : `Edit ${kind.one} ${name}`}
       </h2>
-      {refusal ? <RefusalSummary refusal={refusal} /> : null}
+      {refusal ? <RefusalSummary refusal={refusal} action={creating ? "create" : "save"} /> : null}
       {conflict?.step === "stale" ? <Stale onLoad={() => void load()} busy={busy} /> : null}
       {conflict?.step === "status-only" ? (
         <p role="status" className="text-sm">
@@ -174,7 +198,7 @@ export function EditPage({
           {busy ? "Saving" : "Save"}
         </Button>
         <Button asChild variant="outline">
-          <Link href={view} prefetch={false}>
+          <Link href={back} prefetch={false}>
             Cancel
           </Link>
         </Button>

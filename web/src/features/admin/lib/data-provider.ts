@@ -1,5 +1,11 @@
 import type { BaseKey, BaseRecord, DataProvider, MetaQuery } from "@refinedev/core";
-import { PlatformError, platformGet, platformGetYaml, platformPut } from "@/lib/platform/client";
+import {
+  PlatformError,
+  platformDelete,
+  platformGet,
+  platformGetYaml,
+  platformPut,
+} from "@/lib/platform/client";
 import type {
   AgentDetail,
   AgentEvents,
@@ -127,7 +133,24 @@ export const platformDataProvider: DataProvider = {
     }
     return unsupported();
   },
-  create: unsupported,
+  // a whole form under the name it says; refused when the name is taken
+  create: async <TData extends BaseRecord = BaseRecord, TVariables = object>({
+    resource,
+    variables,
+  }: {
+    resource: string;
+    variables: TVariables;
+  }) => {
+    const { name } = variables as { name?: unknown };
+    if (!sharedKind(resource)) return unsupported();
+    const { data, etag } = await platformPut(
+      objectPath(resource, name),
+      variables,
+      { create: true },
+      isShared,
+    );
+    return { data: { ...data, id: data.name, etag } as unknown as TData };
+  },
   // a whole form, conditional on the version that was read (`meta.etag`)
   update: async <TData extends BaseRecord = BaseRecord, TVariables = object>({
     resource,
@@ -149,5 +172,18 @@ export const platformDataProvider: DataProvider = {
     );
     return { data: { ...data, id, etag } as unknown as TData };
   },
-  deleteOne: unsupported,
+  deleteOne: async <TData extends BaseRecord = BaseRecord, TVariables = object>({
+    resource,
+    id,
+    meta,
+  }: {
+    resource: string;
+    id: BaseKey;
+    variables?: TVariables;
+    meta?: MetaQuery;
+  }) => {
+    if (!sharedKind(resource) || typeof meta?.etag !== "string") return unsupported();
+    await platformDelete(objectPath(resource, id), meta.etag);
+    return { data: { id } as unknown as TData };
+  },
 };

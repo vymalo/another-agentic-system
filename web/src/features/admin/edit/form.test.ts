@@ -95,7 +95,7 @@ describe("a refusal", () => {
       new PlatformError("failed", 409, "model x is being deleted", { slug: "deleting" }),
       "being deleted",
     ],
-    [new PlatformError("failed", 404, "d", { slug: "not-found" }), "deleted it"],
+    [new PlatformError("failed", 404, "d", { slug: "not-found" }), "was deleted"],
   ])("says %s", (error, words) => {
     expect(refusalOf(error, []).line).toContain(words);
   });

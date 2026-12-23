@@ -9,22 +9,49 @@ import { type Refusal, say } from "./form";
 
 const box = "flex flex-col gap-2 rounded-xl border p-3 text-sm outline-none";
 
-export const NOT_SAVED = "Not saved. What you typed is still here.";
-export const MAYBE_SAVED = "It is not known whether this was saved. What you typed is still here.";
-export const SAVE_AGAIN_LINE =
-  "Pressing Save again is safe: if the first one got through, you are told that it changed.";
+const KEPT = "What you typed is still here.";
+const save = {
+  refused: `Not saved. ${KEPT}`,
+  unsure: `It is not known whether this was saved. ${KEPT}`,
+};
+/** What a write that did not clearly happen is called, and why pressing again is safe. */
+export const WRITE_WORDS = {
+  save: {
+    ...save,
+    again:
+      "Pressing Save again is safe: if the first one got through, you are told that it changed.",
+  },
+  create: {
+    ...save,
+    again:
+      "Pressing Save again is safe: if the first one got through, you are told that the name is taken.",
+  },
+  delete: {
+    refused: "Not deleted.",
+    unsure: "It is not known whether it was deleted.",
+    again:
+      "Pressing Delete again is safe: if the first one got through, you are told that it is not there.",
+  },
+};
 
-/** Why a save did not happen, or may not have. It takes the focus, so that it is read where the person is. */
-export function RefusalSummary({ refusal }: { refusal: Refusal }) {
+/** Why a write did not happen, or may not have. It takes the focus, so that it is read where the person is. */
+export function RefusalSummary({
+  refusal,
+  action = "save",
+}: {
+  refusal: Refusal;
+  action?: keyof typeof WRITE_WORDS;
+}) {
+  const words = WRITE_WORDS[action];
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (refusal) ref.current?.focus();
   }, [refusal]);
   return (
     <div ref={ref} tabIndex={-1} role="alert" className={`${box} border-destructive/50`}>
-      <p className="font-medium">{refusal.unsure ? MAYBE_SAVED : NOT_SAVED}</p>
+      <p className="font-medium">{refusal.unsure ? words.unsure : words.refused}</p>
       <p className="break-words">{refusal.line}</p>
-      {refusal.unsure ? <p>{SAVE_AGAIN_LINE}</p> : null}
+      {refusal.unsure ? <p>{words.again}</p> : null}
       {refusal.rest.length > 0 ? (
         <ul className="list-disc ps-5">
           {refusal.rest.map((message) => (
