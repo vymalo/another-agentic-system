@@ -79,7 +79,7 @@ impl<P: Ports> App<P> {
     }
 
     /// `getCloudAgentOffer` for `owner`: what the deployment offers a form, and after the platform's models
-    /// the `own/` models of the person's ready model keys.
+    /// the `own.` models of the person's ready model keys.
     ///
     /// # Errors
     /// [`CloudAgentRefusal::Off`] with no section, and the store's failures.

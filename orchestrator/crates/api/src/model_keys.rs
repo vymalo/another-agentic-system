@@ -98,6 +98,13 @@ struct CapBody {
     daily_tokens: Option<u64>,
 }
 
+/// Contract `ModelKeyModel`.
+#[derive(Serialize)]
+struct ModelView<'a> {
+    name: &'a str,
+    label: &'a str,
+}
+
 /// Contract `ModelKeyLine`. There is no field for a key.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -108,7 +115,7 @@ struct LineView<'a> {
     set_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_used_at: Option<String>,
-    models: &'a [String],
+    models: Vec<ModelView<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     daily_tokens: Option<u64>,
 }
@@ -120,7 +127,14 @@ impl<'a> LineView<'a> {
             state: line.state.as_str(),
             set_at: line.set_at.map(|t| t.to_string()),
             last_used_at: line.last_used_at.map(|t| t.to_string()),
-            models: &line.models,
+            models: line
+                .models
+                .iter()
+                .map(|m| ModelView {
+                    name: &m.name,
+                    label: &m.label,
+                })
+                .collect(),
             daily_tokens: line.daily_cap_tokens,
         }
     }

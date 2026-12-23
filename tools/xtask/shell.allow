@@ -20,7 +20,6 @@ dev/smee/entrypoint.sh
 web/scripts/screens-compare.sh
 web/scripts/screens-select.sh
 # Follow-up groups: not yet ported (see the pull request that introduced this file).
-apps/tauri/scripts/homebrew-smoke.sh
 apps/tauri/scripts/verify-macos-release.sh
 deploy/chart/tests/backup-e2e/backup-e2e.sh
 deploy/chart/tests/files-host-ci.sh
@@ -43,7 +42,6 @@ dev/child-sessions-e2e.sh
 dev/ci-e2e.sh
 dev/ci-webhook.sh
 dev/coder-e2e.sh
-dev/coder/check-vendored.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/commands-e2e.sh
 dev/delete-e2e.sh
@@ -54,7 +52,6 @@ dev/fork-e2e.sh
 dev/greeting-e2e.sh
 dev/kagent-e2e.sh
 dev/lib/rpc.sh
-dev/load/run.sh
 dev/locale-e2e.sh
 dev/locale-real-e2e.sh
 dev/mcp-e2e.sh
@@ -85,7 +82,6 @@ dev/tier-e2e.sh
 dev/tier-real-e2e.sh
 dev/title-e2e.sh
 dev/tools-e2e.sh
-dev/try-thread.sh
 dev/usage-e2e.sh
 dev/usage-ledger-e2e.sh
 dev/user-tools-e2e.sh
@@ -94,4 +90,3 @@ dev/verifier-e2e.sh
 dev/verify-e2e.sh
 dev/windows-e2e.sh
 dev/workspace-e2e.sh
-web/e2e-system/orch.sh

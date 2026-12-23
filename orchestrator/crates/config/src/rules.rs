@@ -2871,10 +2871,9 @@ impl Checker<'_> {
                 self.invalid(
                     format!("{at}.agent.kind"),
                     format!(
-                        "is {:?}: the form of {} is a {} form",
-                        kind.as_str(),
-                        kind.as_str(),
-                        kind.as_str()
+                        "is {}: the form of {kind} is a {kind} form",
+                        declared.map_or_else(|| "not set".to_owned(), |d| format!("{d:?}")),
+                        kind = kind.as_str()
                     ),
                 );
             }
@@ -2904,6 +2903,11 @@ impl Checker<'_> {
             let at = format!("cloudAgents.models[{i}]");
             if !model_id(&m.id) {
                 self.invalid(format!("{at}.id"), "1 to 64 of a-z, 0-9, '.', '_' and '-'");
+            } else if m.id.starts_with("own.") {
+                self.invalid(
+                    format!("{at}.id"),
+                    "must not start with 'own.': those names belong to people's own model keys",
+                );
             } else if section.models[..i].iter().any(|o| o.id == m.id) {
                 self.invalid(format!("{at}.id"), "is listed more than once");
             }

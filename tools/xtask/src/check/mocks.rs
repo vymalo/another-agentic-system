@@ -410,4 +410,41 @@ mod tests {
     fn a_program_reads_its_input_and_loses_the_trailing_newlines() {
         assert_eq!(pipe("cat", &[], "a\nb\n\n").unwrap(), "a\nb");
     }
+
+    /// The lead reads the steps one call a turn (`dev/team-lead-e2e.sh`). The read after a call may
+    /// not see that call's step yet, so two pages can be the same. adam refuses a third call in a row
+    /// with the same arguments and result, and then fails the run: no two turns may ask alike.
+    #[test]
+    fn the_team_lead_script_never_sends_the_same_arguments_twice_in_a_row() {
+        // `<call number> <arguments>`, one line a scripted read, in the order of the calls. The
+        // stream twin sends its arguments in pieces, one `data:` line each.
+        let calls = r#"
+            def sent: if .response.jsonBody
+                then .response.jsonBody.choices[0].message.tool_calls[0]
+                    | {id, arguments: .function.arguments}
+                else [.response.body | split("\n")[] | select(startswith("data: {")) | .[6:]
+                      | fromjson | .choices[0].delta.tool_calls[0]? // empty]
+                    | {id: .[0].id, arguments: (map(.function.arguments) | join(""))}
+                end;
+            [.mappings[] | select(.name | test("call [0-9]+ of 30")) | sent
+             | {n: (.id | ltrimstr("tl-") | tonumber), arguments: (.arguments | fromjson | tojson)}]
+            | sort_by(.n)[] | "\(.n) \(.arguments)"
+        "#;
+        for file in ["team-lead.json", "team-lead-stream.json"] {
+            let path = crate::util::root()
+                .join("dev/wiremock/model/mappings")
+                .join(file);
+            let mapping = std::fs::read_to_string(&path).unwrap();
+            let out = pipe("jq", &["-r", calls], &mapping).unwrap();
+            let sent: Vec<(&str, &str)> = out.lines().filter_map(|l| l.split_once(' ')).collect();
+            assert_eq!(sent.len(), 30, "{file}: thirty scripted reads");
+            for pair in sent.windows(2) {
+                assert_ne!(
+                    pair[0].1, pair[1].1,
+                    "{file}: calls {} and {} send the same arguments",
+                    pair[0].0, pair[1].0
+                );
+            }
+        }
+    }
 }

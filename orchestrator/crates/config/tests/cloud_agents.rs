@@ -185,6 +185,11 @@ fn each_mistake_is_named_by_its_key() {
             "leave it out",
         ),
         (
+            with(JWT_SUB, &GOOD.replace("id: m1", "id: own.openai.gpt-5")),
+            "cloudAgents.models[0].id",
+            "own.",
+        ),
+        (
             with(JWT_SUB, &GOOD.replace("id: m1", "id: M1")),
             "cloudAgents.models[0].id",
             "a-z",
@@ -303,5 +308,27 @@ fn every_form_must_carry_an_idle_timeout_within_the_platforms_bounds() {
     for (what, section) in cases {
         let shown = lines(load(&with(JWT_SUB, &section), &env())).join("\n");
         assert!(shown.contains(key), "{what}: {shown}");
+    }
+}
+
+#[test]
+fn a_form_of_the_wrong_kind_says_what_it_declares() {
+    for (written, said) in [
+        (
+            "kind: a2a",
+            "is \"a2a\": the form of folder is a folder form",
+        ),
+        ("x: 1", "is not set: the form of folder is a folder form"),
+    ] {
+        let errors = lines(load(
+            &with(JWT_SUB, &GOOD.replace("kind: folder", written)),
+            &env(),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.contains("cloudAgents.forms.folder.agent.kind") && l.contains(said)),
+            "{written}: {errors:?}"
+        );
     }
 }

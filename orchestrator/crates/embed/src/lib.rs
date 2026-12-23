@@ -912,5 +912,6 @@ fn meta_of(thread: &ThreadRecord) -> ThreadMeta {
             agent: child.agent.clone(),
             keep_open: child.keep_open,
         }),
+        hook: thread.hook.clone(),
     }
 }

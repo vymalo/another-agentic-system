@@ -254,12 +254,18 @@ impl<P: Ports> App<P> {
     /// and the row is left for the sweep. A deployment with no artifact store has nothing to erase.
     /// Idempotent, so the inline purge of a delete and the sweep may both run.
     pub(crate) async fn purge_files(&self, thread: ThreadId, owner: Option<&UserId>) -> bool {
-        // The person's own files are the owner's account's, so only the inline purge (which knows the
-        // owner) can name them; a purge row holds the thread alone.
-        if let Some(owner) = owner
-            && !self.purge_person_files(owner, thread).await
-        {
-            return false;
+        // The person's own files are the owner's account's, so they need the owner: the delete knows
+        // it, and the purge row carries it for the sweep.
+        match owner {
+            Some(owner) => {
+                if !self.purge_person_files(owner, thread).await {
+                    return false;
+                }
+            }
+            // an old row, or one of an erased account: nothing names whose files to look for
+            None => {
+                tracing::info!(%thread, "the purge row names no owner; no files of a person are looked for");
+            }
         }
         match self.ports.artifacts().delete_prefix(thread).await {
             Ok(files) => {

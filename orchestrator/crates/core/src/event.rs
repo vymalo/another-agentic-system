@@ -507,6 +507,12 @@ pub struct UserMessageData {
     /// idempotency key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<MessageSource>,
+    /// Where a notification message came from ([`crate::HookOrigin`]): the repository, the number and the kind of
+    /// event of the delivery that wrote this message, not of the thread's first trigger. Only a `notification`
+    /// message has one; the delivery's body text and its sender are never here. Absent for any other message, and in
+    /// every log written before the field existed (a reader derives only what is certain, and no row is rewritten).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook: Option<Box<crate::HookOrigin>>,
 }
 
 impl UserMessageData {
@@ -547,6 +553,7 @@ impl UserMessageData {
             pick: None,
             client_kind: None,
             source: None,
+            hook: None,
         }
     }
 }

@@ -87,8 +87,13 @@ fn live(line: &str) -> bool {
 /// `on.push.paths` of a workflow. `on` may be written `on`, `"on"` or `true` (YAML 1.1 reads the
 /// bare key as a boolean).
 pub fn push_paths(workflow: &str) -> Result<Vec<String>> {
+    event_paths(workflow, "push")
+}
+
+/// The paths of `on.<event>.paths`, read as [`push_paths`] reads them.
+pub(super) fn event_paths(workflow: &str, event: &str) -> Result<Vec<String>> {
     let lines: Vec<&str> = workflow.lines().collect();
-    let none = || anyhow::anyhow!("no on.push.paths");
+    let none = || anyhow::anyhow!("no on.{event}.paths");
 
     // The children of a key: the lines after it that are indented deeper, as (start, end).
     let block = |start: usize, parent: usize| -> (usize, usize) {
@@ -120,8 +125,8 @@ pub fn push_paths(workflow: &str) -> Result<Vec<String>> {
         .filter(|&i| indent(lines[i]) == 0)
         .ok_or_else(none)?;
     let (s, e) = block(on + 1, 0);
-    let push = find(s, e, &["push"]).ok_or_else(none)?;
-    let (s, e) = block(push + 1, indent(lines[push]));
+    let trigger = find(s, e, &[event]).ok_or_else(none)?;
+    let (s, e) = block(trigger + 1, indent(lines[trigger]));
     let paths = find(s, e, &["paths"]).ok_or_else(none)?;
 
     let after_key = lines[paths]
@@ -152,7 +157,7 @@ pub fn push_paths(workflow: &str) -> Result<Vec<String>> {
         }
         items
     } else {
-        bail!("on.push.paths is neither a block list nor a flow list");
+        bail!("on.{event}.paths is neither a block list nor a flow list");
     };
     if items.is_empty() {
         return Err(none());

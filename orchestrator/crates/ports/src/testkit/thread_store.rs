@@ -16,7 +16,7 @@ use uuid::Uuid;
 use crate::{
     BindingUpdate, Commit, CommitOutcome, InboxFinal, InboxId, InboxLease, InboxPayload,
     InboxStatus, Lease, NewEvent, NewInbox, NewOutbox, NewThreadRecord, NewTimer, OutboxFinal,
-    OutboxId, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Parking, Received,
+    OutboxId, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Parking, PurgeClaim, Received,
     SharingChange, StoreError, TIMER_SOURCE, ThreadStore,
 };
 
@@ -316,6 +316,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             locale: None,
             pick: None,
             source: None,
+            hook: None,
         }),
         idempotency_key: None,
     };
@@ -335,6 +336,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             locale: None,
             pick: None,
             source: None,
+            hook: None,
         }),
         ..user_event("unused", None)
     };
@@ -8975,6 +8977,32 @@ pub async fn a_version_conflict_deletes_nothing<S: ThreadStore>(store: S) {
     assert!(!exists(&store, 1).await && !exists(&store, 2).await);
 }
 
+fn claim_of(n: u128, owner: Option<UserId>) -> PurgeClaim {
+    PurgeClaim {
+        thread: thread_id(n),
+        owner,
+    }
+}
+
+/// An account erase takes a person's name off their purge rows and nobody else's; the rows stay.
+pub async fn a_forgotten_purge_owner_is_gone_from_their_rows_only<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    seed(&store, &bob(), 2).await;
+    delete_now(&store, &[1], 50).await.unwrap();
+    store
+        .delete_threads(&bob(), &[(thread_id(2), 1)], at(60))
+        .await
+        .unwrap();
+
+    store.forget_purge_owner(&alice()).await.unwrap();
+    store.forget_purge_owner(&alice()).await.unwrap();
+    assert_eq!(store.purges_pending().await.unwrap(), 2);
+    assert_eq!(
+        store.claim_purges("w", 10, LEASE, at(100)).await.unwrap(),
+        vec![claim_of(1, None), claim_of(2, Some(bob()))]
+    );
+}
+
 /// Every thread deleted has a purge row, claimed oldest deletion first under a lease: a row nobody
 /// holds is claimed once and not again, a lapsed lease is claimed again (the attempts counted), and
 /// finishing a row removes it, once or twice.
@@ -8987,12 +9015,15 @@ pub async fn purges_are_claimed_under_a_lease_and_finished<S: ThreadStore>(store
     delete_now(&store, &[3], 70).await.unwrap();
     assert_eq!(store.purges_pending().await.unwrap(), 3);
 
-    // oldest deletion first, as many as asked for
+    // oldest deletion first, as many as asked for, each naming whose thread it was
     let first = store.claim_purges("w1", 2, LEASE, at(100)).await.unwrap();
-    assert_eq!(first, vec![thread_id(2), thread_id(1)]);
+    assert_eq!(
+        first,
+        vec![claim_of(2, Some(alice())), claim_of(1, Some(alice()))]
+    );
     // a claimed row is not claimed again while its lease lasts
     let second = store.claim_purges("w2", 10, LEASE, at(101)).await.unwrap();
-    assert_eq!(second, vec![thread_id(3)]);
+    assert_eq!(second, vec![claim_of(3, Some(alice()))]);
     assert!(
         store
             .claim_purges("w3", 10, LEASE, at(102))
@@ -9010,7 +9041,7 @@ pub async fn purges_are_claimed_under_a_lease_and_finished<S: ThreadStore>(store
     let reclaimed = store.claim_purges("w3", 10, LEASE, later).await.unwrap();
     assert_eq!(
         reclaimed,
-        vec![thread_id(1)],
+        vec![claim_of(1, Some(alice()))],
         "only the row whose lease lapsed"
     );
 
@@ -9051,7 +9082,7 @@ pub async fn purge_claimers_never_share_a_row<S: ThreadStore>(store: S) {
     for task in tasks {
         claimed.extend(task.await.unwrap());
     }
-    let mut unique = claimed.clone();
+    let mut unique: Vec<ThreadId> = claimed.iter().map(|c| c.thread).collect();
     unique.sort();
     unique.dedup();
     assert_eq!(unique.len(), claimed.len(), "a row went to two workers");

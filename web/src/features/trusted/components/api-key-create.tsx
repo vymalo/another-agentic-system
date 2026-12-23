@@ -57,12 +57,23 @@ function cannotSend(host: SurfaceHost): string | null {
   return null;
 }
 
+/** The choices: the usual ones, and before them the agent's own number when it is shorter than all of them. */
+function dayChoices(hint: number | undefined): number[] {
+  return hint !== undefined && hint < DAYS[0] ? [hint, ...DAYS] : [...DAYS];
+}
+
 /** The suggested days, as the nearest choice that is not more than the agent asked or the API allows. */
 export function startingDays(hint: number | undefined): number {
   if (hint === undefined) return DEFAULT_KEY_DAYS;
   const cap = Math.min(hint, MAX_KEY_DAYS);
-  return [...DAYS].reverse().find((d) => d <= cap) ?? DAYS[0];
+  return (
+    dayChoices(hint)
+      .reverse()
+      .find((d) => d <= cap) ?? DAYS[0]
+  );
 }
+
+const daysWords = (days: number): string => `${days} ${days === 1 ? "day" : "days"}`;
 
 /** Clears the clipboard after [`CLIPBOARD_MS`], only if it still holds what was copied. */
 function clearClipboardLater(copied: string) {
@@ -368,15 +379,15 @@ export function ApiKeyCreateCard({
           className="w-full sm:w-48"
           onChange={(e) => setDays(Number(e.target.value))}
         >
-          {DAYS.map((d) => (
+          {dayChoices(hints.expiresInDays).map((d) => (
             <NativeSelectOption key={d} value={String(d)}>
-              {d} days
+              {daysWords(d)}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         {hints.expiresInDays !== undefined ? (
           <p className="text-xs text-muted-foreground">
-            {who} suggested {hints.expiresInDays} days. A key lasts at most {MAX_KEY_DAYS}.
+            {who} suggested {daysWords(hints.expiresInDays)}. A key lasts at most {MAX_KEY_DAYS}.
           </p>
         ) : null}
       </div>

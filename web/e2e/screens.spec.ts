@@ -1855,6 +1855,11 @@ for (const scheme of ["light", "dark"] as const) {
     test("read aloud: the actions under a finished answer", async ({ page }) => {
       await startThread(page, "Fix the redirect loop after signing in");
       await expect(badge(page)).toHaveText("Done", { timeout: 20_000 });
+      // Hover only when the answer has come to rest. The log's turn replaces the optimistic one just after "Done" and slides
+      // in. A `hover()` that meets it moving tries again with another scroll alignment, the transcript scrolls smoothly
+      // after `hover()` has returned, and a scroll closes the tooltip.
+      await finalTurn(page);
+      await animationsDone(page);
       await conversation(page).getByRole("button", { name: "Read aloud" }).hover();
       // The tooltip is the hover state in the still. It opens on the pointer's move, a frame or more after `hover()` returns,
       // and then fades in: a still taken before it mounts has no tooltip (a fixed 120550 px of 1296000 differ). Wait for it

@@ -14,7 +14,7 @@
 //!   key (whose run may use it, the daily cap, the tokens it meters at no fee) is its own; this service tells it
 //!   which version to serve, which cap to hold and when to forget.
 //! - **Every call names the person**: another person's key is never listed, changed or used.
-//! - **A person's own models** (`own/{provider}/{model}`) are the models of the keys that are `ready`
+//! - **A person's own models** (`own.{provider}.{slug}`, minted by the gateway and kept as it came) are the models of the keys that are `ready`
 //!   ([`own_models`](ModelKeyService::own_models)); a Kombi's form may name one only for its owner.
 //!
 //! The ports are erased once, at the composition root, as the cloud agent service erases its own.
@@ -26,8 +26,8 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_core::{
-    ErrorClass, ModelKeyState, ProviderId, Timestamp, UsageMonth, UserId, check_daily_cap,
-    check_key_shape, is_own_model, own_model_id, parse_own_model,
+    ErrorClass, MAX_OWN_MODELS_PER_PROVIDER, ModelKeyState, OwnModel, ProviderId, Timestamp,
+    UsageMonth, UserId, check_daily_cap, check_key_shape, is_own_model, own_model_provider,
 };
 use orch_ports::{
     KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
@@ -174,6 +174,15 @@ impl ModelKeyStateView {
     }
 }
 
+/// A model a key unlocks, as its person sees it: the name a chat or a form names, and the label to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelKeyModelView {
+    /// The chat name, `own.{provider}.{slug}`.
+    pub name: String,
+    /// The label for people.
+    pub label: String,
+}
+
 /// A provider's line as its person sees it: masked information only. There is no field that could hold a key.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ModelKeyView {
@@ -185,8 +194,8 @@ pub struct ModelKeyView {
     pub set_at: Option<Timestamp>,
     /// When a call last used it.
     pub last_used_at: Option<Timestamp>,
-    /// The ids of the models the key unlocks (`own/{provider}/{model}`).
-    pub models: Vec<String>,
+    /// The models the key unlocks: the name (`own.{provider}.{slug}`) and the label for people.
+    pub models: Vec<ModelKeyModelView>,
     /// The day's cap in tokens; `None`: no cap.
     pub daily_cap_tokens: Option<u64>,
 }
@@ -224,7 +233,10 @@ impl ModelKeyView {
             models: row
                 .models
                 .iter()
-                .map(|m| own_model_id(row.provider.as_str(), m))
+                .map(|m| ModelKeyModelView {
+                    name: m.name().to_owned(),
+                    label: m.label().to_owned(),
+                })
                 .collect(),
             daily_cap_tokens: row.daily_cap_tokens,
         }
@@ -272,7 +284,10 @@ trait Erased: Send + Sync {
         at: Timestamp,
     ) -> BoxFuture<'a, Result<ModelKeyView, AppError>>;
 
-    fn own_models<'a>(&'a self, owner: &'a UserId) -> BoxFuture<'a, Result<Vec<String>, AppError>>;
+    fn own_models<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> BoxFuture<'a, Result<Vec<OwnModel>, AppError>>;
 
     fn served_models<'a>(
         &'a self,
@@ -369,11 +384,25 @@ impl ModelKeyService {
         self.inner.set_cap(who, provider, cap, at).await
     }
 
-    /// The ids of the models the person's `ready` keys unlock, `own/{provider}/{model}`.
+    /// The names of the models the person's `ready` keys unlock, `own.{provider}.{slug}`.
     ///
     /// # Errors
     /// The store's failures.
     pub async fn own_models(&self, owner: &UserId) -> Result<Vec<String>, AppError> {
+        Ok(self
+            .inner
+            .own_models(owner)
+            .await?
+            .into_iter()
+            .map(|m| m.name().to_owned())
+            .collect())
+    }
+
+    /// The models the person's `ready` keys unlock, each with its name, the provider's exact id and its label.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn own_model_list(&self, owner: &UserId) -> Result<Vec<OwnModel>, AppError> {
         self.inner.own_models(owner).await
     }
 
@@ -425,11 +454,36 @@ impl ModelKeyService {
     /// # Errors
     /// The store's failures.
     pub async fn owns_model(&self, owner: &UserId, model: &str) -> Result<bool, AppError> {
-        if parse_own_model(model).is_none() {
+        if own_model_provider(model).is_none() {
             return Ok(false);
         }
         Ok(self.own_models(owner).await?.iter().any(|m| m == model))
     }
+}
+
+/// What of a gateway's list a person may be shown: a model whose name is not a usable chat name under the key's own
+/// provider is left out, so a person sees fewer models and never a broken name. The names are the gateway's: none
+/// is changed or rebuilt here.
+/// At most [`MAX_OWN_MODELS_PER_PROVIDER`] are kept, a name once, and each as the checked constructor returns it (a
+/// label is tidied, never the reason a model is lost). A warning says how many were offered and how many kept,
+/// and nothing else: no name, no person.
+fn usable_models(provider: &ProviderId, models: Vec<OwnModel>) -> Vec<OwnModel> {
+    let offered = models.len();
+    let mut seen = BTreeSet::new();
+    let kept: Vec<OwnModel> = models
+        .into_iter()
+        .filter_map(|m| OwnModel::new(provider, m.name(), m.provider_model(), m.label()))
+        .filter(|m| seen.insert(m.name().to_owned()))
+        .take(MAX_OWN_MODELS_PER_PROVIDER)
+        .collect();
+    if kept.len() < offered {
+        tracing::warn!(
+            offered,
+            kept = kept.len(),
+            "the gateway listed models that are not kept (unusable, repeated or too many)"
+        );
+    }
+    kept
 }
 
 fn store_error(error: ModelKeyStoreError) -> AppError {
@@ -606,7 +660,7 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
             .check(owner, &vault_id, &provider, version)
             .await
         {
-            Ok(models) => models,
+            Ok(models) => usable_models(&provider, models),
             Err(error) => {
                 // the key did not pass: the version goes, and an earlier key keeps serving
                 self.drop_version(owner, &vault_id, &provider, version, at)
@@ -768,16 +822,12 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         Ok(ModelKeyView::of(&row))
     }
 
-    async fn own_models(&self, owner: &UserId) -> Result<Vec<String>, AppError> {
+    async fn own_models(&self, owner: &UserId) -> Result<Vec<OwnModel>, AppError> {
         let rows = self.store.list(owner).await.map_err(store_error)?;
         Ok(rows
-            .iter()
+            .into_iter()
             .filter(|row| row.state == ModelKeyState::Ready)
-            .flat_map(|row| {
-                row.models
-                    .iter()
-                    .map(|m| own_model_id(row.provider.as_str(), m))
-            })
+            .flat_map(|row| row.models)
             .collect())
     }
 
@@ -786,7 +836,12 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Service<S, V, G> {
         owner: &UserId,
         month: UsageMonth,
     ) -> Result<BTreeMap<String, u64>, AppError> {
-        let ready: BTreeSet<String> = self.own_models(owner).await?.into_iter().collect();
+        let ready: BTreeSet<String> = self
+            .own_models(owner)
+            .await?
+            .into_iter()
+            .map(|m| m.name().to_owned())
+            .collect();
         let served = self
             .gateway
             .served(owner, month)
@@ -877,7 +932,10 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Erased for Service<
         Box::pin(Service::set_cap(self, who, provider, cap, at))
     }
 
-    fn own_models<'a>(&'a self, owner: &'a UserId) -> BoxFuture<'a, Result<Vec<String>, AppError>> {
+    fn own_models<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> BoxFuture<'a, Result<Vec<OwnModel>, AppError>> {
         Box::pin(Service::own_models(self, owner))
     }
 

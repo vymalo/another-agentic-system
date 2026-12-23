@@ -161,7 +161,7 @@ fn uuid7(ms: u64, r: [u8; 10]) -> String {
     )
 }
 
-fn new_uuid() -> Result<String> {
+pub fn new_uuid() -> Result<String> {
     use std::io::Read;
     let mut r = [0u8; 10];
     fs::File::open("/dev/urandom")
@@ -398,17 +398,17 @@ fn status_of_curl(code_out: Result<(i32, String, String)>) -> (String, String) {
 
 // ---- the RPC client (dev/lib/rpc.sh, the part this job uses) ----
 
-struct Rpc {
-    base: String,
-    auth: String,
-    tmp: PathBuf,
-    n: std::cell::Cell<u32>,
+pub struct Rpc {
+    pub base: String,
+    pub auth: String,
+    pub tmp: PathBuf,
+    pub n: std::cell::Cell<u32>,
 }
 
 /// One call's answer.
-struct Answer {
-    status: String,
-    err: String,
+pub struct Answer {
+    pub status: String,
+    pub err: String,
 }
 
 impl Rpc {
@@ -418,7 +418,7 @@ impl Rpc {
     }
 
     /// POSTs `args` to `procedure.NAME`; the body goes to `out`.
-    fn call(&self, auth: &str, timeout: u64, proc: &str, args: &str, out: &Path) -> Answer {
+    pub fn call(&self, auth: &str, timeout: u64, proc: &str, args: &str, out: &Path) -> Answer {
         let args_file = self.scratch("args");
         let _ = fs::write(&args_file, args);
         let url = format!("{}/rpc/procedure.{proc}", self.base);
@@ -454,14 +454,14 @@ impl Rpc {
 
     /// `rpc_frames`: a stream procedure's frames into `out`. Fails (with the reason) when the
     /// status is not 200 or the array holds an item that is no frame (a refusal before the stream).
-    fn frames(&self, timeout: u64, proc: &str, args: &str, out: &Path) -> (bool, Answer) {
+    pub fn frames(&self, timeout: u64, proc: &str, args: &str, out: &Path) -> (bool, Answer) {
         let a = self.call(&self.auth, timeout, proc, args, out);
         let ok = a.status == "200" && jq_true(FRAMES_OK, out);
         (ok, a)
     }
 
     /// `rpc_frames_code`: `200`, `refused` or the HTTP status.
-    fn frames_code(&self, timeout: u64, proc: &str, args: &str, out: &Path) -> String {
+    pub fn frames_code(&self, timeout: u64, proc: &str, args: &str, out: &Path) -> String {
         let (ok, a) = self.frames(timeout, proc, args, out);
         if ok {
             "200".into()
@@ -473,7 +473,7 @@ impl Rpc {
     }
 
     /// `rpc_events_of`: the events of a file of frames, one JSON per line.
-    fn events_of(file: &Path) -> Vec<String> {
+    pub fn events_of(file: &Path) -> Vec<String> {
         jq_run(
             &["-c"],
             &[],
@@ -668,7 +668,7 @@ fn http_code(args: &[&str]) -> String {
     }
 }
 
-fn auth_header(email: &str) -> Result<String> {
+pub fn auth_header(email: &str) -> Result<String> {
     let out = Cmd::new("sh")
         .arg("dev/auth-header.sh")
         .arg(email)

@@ -12,7 +12,7 @@ to prevent:
 | Where | What it holds |
 |---|---|
 | `dev/coder/UPSTREAM` | `commit=<40-hex>`, the commit the vendored files are copies of |
-| `dev/coder/{agent,wiremock,git-server,coder-agent}/` | byte-for-byte copies (the file list and the upstream path of each are in `UPSTREAM` and `dev/coder/check-vendored.sh`) |
+| `dev/coder/{agent,wiremock,git-server,coder-agent}/` | byte-for-byte copies (the file list and the upstream path of each are in `UPSTREAM` and `cargo xtask check vendored`) |
 | `compose.yaml`, `x-adam-image` | `ghcr.io/vymalo/another-adam-rs/coder:sha-<7>@sha256:<digest>`, one pin for the coder and for every agent that is only a folder |
 | `orchestrator/Cargo.toml` (+ `Cargo.lock`) | one `rev = "<40-hex>"` line per adam-rs crate it names, eight since `7ac3281` (`adam-host`, `adam-core`, `adam-runtime`, `adam-a2a`, `adam-a2a-runtime`, `adam-store-postgres`, `adam-notify-postgres`, `adam-postgres`), used by the off-by-default feature `agent-local` (ADR 0015) |
 | `.agents/skills/adam-*/` and `skills-lock.json` | the six `adam-*` skills, vendored from adam-rs and pinned per skill (`commit`, format 2); the skills CLI writes them and a hand edit is overwritten by the next update |
@@ -49,7 +49,7 @@ finds it; `git show <sha>` is the shape of a bump.
    When nothing changed (as in `af1e715` to `b64e3fe`), copy nothing and say so in the ADR note.
 4. **Set `commit=` in `dev/coder/UPSTREAM`** to B's full sha (40 characters, lower case).
 5. **Pin the image by tag and digest.** The tag is `sha-` plus the first **7** characters of B
-   (`git rev-parse B | cut -c1-7`, not `--short`, which may print more; `check-vendored.sh` asserts
+   (`git rev-parse B | cut -c1-7`, not `--short`, which may print more; `cargo xtask check vendored` asserts
    `sha-<7>`). Anonymous pull works for the package:
 
    ```sh
@@ -111,7 +111,7 @@ finds it; `git show <sha>` is the shape of a bump.
      adam-rs pull requests, whether a vendored file changed
      (`git diff A B -- dev crates/adam-coder/agent` empty or not), that the crates moved with it, and a
      *Verified <date>* bullet (anonymous ghcr API, HTTP 200, the manifest, the revision label, the digest
-     prefix, `check-vendored.sh` passes) and an *Unverified* bullet (what was not run: the 2.9 GB image
+     prefix, `cargo xtask check vendored` passes) and an *Unverified* bullet (what was not run: the 2.9 GB image
      usually is not pulled locally);
    - the ADR whose behaviour the bump delivers, if there is one (the `b64e3fe` bump added a note to
      `docs/decisions/0036-sending-while-an-agent-works.md`);
@@ -128,7 +128,7 @@ finds it; `git show <sha>` is the shape of a bump.
 
 ```sh
 git diff --stat skills-lock.json .agents/skills     # the six adam-* skills and their pins, nothing else
-dev/coder/check-vendored.sh                          # the copies equal upstream at B, nothing missing, compose.yaml pins sha-<7>@sha256 (network)
+cargo xtask check vendored                           # the copies equal upstream at B, nothing missing, compose.yaml pins sha-<7>@sha256 (network)
 docker compose --profile '*' config -q               # compose.yaml is valid for every profile
 cd orchestrator
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -141,13 +141,13 @@ cd .. && node tools/docs-check/check-docs.mjs        # "docs OK" (npm --prefix t
 Then open the pull request and wait for **Coder E2E** (`.github/workflows/coder-e2e.yml`: its path
 filter includes `compose.yaml`, `dev/**` and `orchestrator/**`, so a bump always runs it). It pulls the
 new image and runs `dev/e2e-all.sh`, every scenario on the new pin, then the GitHub App, work-environment
-and split passes. It is the only run that proves the image works with this stack; `check-vendored.sh`
+and split passes. It is the only run that proves the image works with this stack; `cargo xtask check vendored`
 only proves the files agree. Say in the pull request which of these you ran yourself and which only CI ran.
 The Rust checks need a lot of disk and time (the first `agent-local` build fetches adam-rs by git).
 
 ## Pitfalls
 
-- **The tag is `sha-` plus exactly 7 characters**, and `check-vendored.sh` fails when it is not the
+- **The tag is `sha-` plus exactly 7 characters**, and `cargo xtask check vendored` fails when it is not the
   first 7 of the `commit=` in `UPSTREAM`.
 - **A new image may 404** until adam-rs's `coder` workflow for that commit has finished (the
   `b64e3fe` check answered 404 while the previous commit's tag already answered 200). Wait, or pin

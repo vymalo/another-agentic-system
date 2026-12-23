@@ -861,6 +861,10 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (kindIs "bool" $verify.cluster) -}}
 {{- fail "orchestrator.agentListener.verify.cluster must be true or false" -}}
 {{- end -}}
+{{- $ca := $verify.caConfigMap | default dict -}}
+{{- if and $ca.name (not (regexMatch "^[-._a-zA-Z0-9]{1,253}$" (toString $ca.key))) -}}
+{{- fail "orchestrator.agentListener.verify.caConfigMap.key must be a ConfigMap key (letters, digits, -, _ and .)" -}}
+{{- end -}}
 {{- end -}}
 {{- if include "agentic.agentListener" . -}}
 {{- $agentPort := $agentListener.port -}}

@@ -86,6 +86,7 @@ fn turn(i: i64) -> Vec<NewEvent> {
                 locale: None,
                 pick: None,
                 source: None,
+                hook: None,
             }),
         ),
         event(
@@ -287,6 +288,7 @@ async fn a_send_and_a_connect_on_a_long_thread() {
         target: record.target.clone(),
         gate: record.job.gate.clone(),
         child: None,
+        hook: None,
     };
     let started = Instant::now();
     let mut projector = orch_agui_projection::Projector::new(meta(&record));

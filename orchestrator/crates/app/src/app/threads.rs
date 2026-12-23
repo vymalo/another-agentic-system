@@ -228,7 +228,7 @@ impl<P: Ports> App<P> {
             .unwrap_or_else(|| default_title(&req.text));
         // The default job is what the column holds when nothing is written.
         let job = (next.job != Job::default()).then_some(next.job);
-        let commit = self.build_commit(
+        let mut commit = self.build_commit(
             &req.target,
             next.state,
             job,
@@ -237,6 +237,8 @@ impl<P: Ports> App<P> {
             None,
             now,
         );
+        // the origin of this delivery, when the request names one: never the "unknown" stand-in of `hook_of`
+        super::commit::stamp_hook(&mut commit, inbound.hook.as_ref());
         let new = NewThreadRecord {
             id,
             owner: user.clone(),

@@ -13,6 +13,7 @@ on:
       - "orchestrator/**"
       - "web/**"
       - "docs/api/**"
+      - "tools/xtask/src/dev/system_orch.rs"
       - ".github/workflows/system.yml"
   push:
     branches: [main]
@@ -20,6 +21,7 @@ on:
       - "orchestrator/**"
       - "web/**"
       - "docs/api/**"
+      - "tools/xtask/src/dev/system_orch.rs"
       - ".github/workflows/system.yml"
 
 permissions:

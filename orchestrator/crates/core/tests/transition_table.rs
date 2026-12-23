@@ -178,6 +178,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                     mentions: Vec::new(),
                     tier: None,
                     source: None,
+                    hook: None,
                 })
             ),
             other => panic!("unexpected {other:?}"),

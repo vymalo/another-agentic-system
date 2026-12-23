@@ -334,6 +334,38 @@ describe("My prompts, against the mock's own rules", () => {
     expect(screen.queryByText(/Your changes are still here/)).toBeNull();
   });
 
+  it.each([
+    ["the current version", false],
+    ["a gone prompt", true],
+  ])("keeps the list when Cancel is pressed before the answer of %s comes", async (_, gone) => {
+    const made = (await (
+      await api("POST", "/api/prompts", { name: "plan", title: "Plan", body: "Plan it" })
+    ).json()) as { id: string; revision: string };
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit “Plan”" }));
+    await screen.findByRole("heading", { name: "Edit “Plan”" });
+    await api("PATCH", `/api/prompts/${made.id}`, { revision: made.revision, title: "Plan v2" });
+    fill("Title", "My typed title");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText(/Your changes are still here/);
+    if (gone) await api("DELETE", `/api/prompts/${made.id}`);
+    let release: (() => void) | undefined;
+    hold = (method, pathname) =>
+      method === "GET" && pathname === `/api/prompts/${made.id}`
+        ? new Promise<void>((resolve) => {
+            release = resolve;
+          })
+        : undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Load the current version" }));
+    await waitFor(() => expect(release).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    release?.();
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+    expect(screen.getByRole("heading", { name: /^Your prompts/ })).toBeTruthy();
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(screen.queryByText(/This prompt no longer exists/)).toBeNull();
+  });
+
   it("without prompts in the configuration nothing is asked of /api/prompts", async () => {
     configOverride = { ui: { showDescriptions: true } };
     render(<MyPromptsPage />);

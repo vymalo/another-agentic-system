@@ -182,8 +182,21 @@ impl<P: Ports> App<P> {
         &self,
         who: &impl Requester,
         id: ThreadId,
+        input: Input,
+        key: Option<String>,
+    ) -> Result<ApplyOutcome, AppError> {
+        Box::pin(self.submit_with_hook(who, id, input, key, None)).await
+    }
+
+    /// [`submit`](Self::submit) of a message a GitHub delivery wrote: `hook` is the delivery's own origin, stamped on
+    /// the notification message the commit writes, so a client can say where it came from.
+    pub(super) async fn submit_with_hook(
+        &self,
+        who: &impl Requester,
+        id: ThreadId,
         mut input: Input,
         key: Option<String>,
+        hook: Option<orch_core::HookOrigin>,
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
         let thread = self.writable_thread(&access, id).await?;
@@ -451,7 +464,7 @@ impl<P: Ports> App<P> {
                     input: Box::new(input),
                 };
             }
-            return self.apply_for_owner(who, id, input, key).await;
+            return self.apply_for_owner(who, id, input, key, hook).await;
         }
         self.apply(id, input, key, None, None).await
     }

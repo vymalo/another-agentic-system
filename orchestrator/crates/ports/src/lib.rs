@@ -215,7 +215,10 @@ pub use model_keys::{
     KeyCheckFailure, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway, ModelKeyGatewayError,
     ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault, ModelKeyVaultError,
 };
-pub use notes::{MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
+pub use notes::{
+    MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemoryErased, MemoryNoteStore,
+    MemoryNoteStoreError,
+};
 pub use notifications::{
     AddressDigest, BadValue, Channel, Device, DeviceAddress, DeviceId, DeviceKeys, DeviceLabel,
     DeviceUpdate, LanguageTag, MAX_DEVICE_LABEL_CHARS, MAX_DEVICES, MAX_LANGUAGE_CHARS, NewDevice,
@@ -277,7 +280,7 @@ pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease, ListOrder,
     MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewOutbox, NewThreadRecord, OutboxFinal,
-    OutboxId, OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place,
+    OutboxId, OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place, PurgeClaim,
     SharingChange, StoreError, ThreadListing, ThreadStore, list_events_of_kind_filtering,
 };
 pub use team_bindings::{CONTEXT_TAKEN, MEMBER_AGENT_CHANGED, MemberBinding, TeamBindingStore};

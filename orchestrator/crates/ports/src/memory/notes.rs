@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 
 use orch_core::{
-    ForgetInput, Grant, MAX_NOTES, Memory, MemorySettings, Note, ReadInput, ReadResult, SaveInput,
-    Timestamp, UserId,
+    ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTES, Memory, MemorySettings, Note, ReadInput,
+    ReadResult, SaveInput, Timestamp, UserId,
 };
 
 use super::MemoryStore;
@@ -163,12 +163,21 @@ impl MemoryNoteStore for MemoryStore {
         agent: &str,
         grant: Grant,
     ) -> Result<(), MemoryNoteStoreError> {
-        self.memory_notes.with(|state| {
-            state
+        self.memory_notes.with(|shelf| {
+            let key = (owner.as_str().to_owned(), agent.to_owned());
+            let held = shelf
                 .grants
-                .insert((owner.as_str().to_owned(), agent.to_owned()), grant)
-        });
-        Ok(())
+                .keys()
+                .filter(|(who, _)| who == owner.as_str())
+                .count();
+            if !shelf.grants.contains_key(&key) && held >= MAX_MEMORY_AGENTS {
+                return Err(MemoryNoteStoreError::TooManyAgents {
+                    limit: MAX_MEMORY_AGENTS,
+                });
+            }
+            shelf.grants.insert(key, grant);
+            Ok(())
+        })
     }
 
     async fn delete_all_for(&self, owner: &UserId) -> Result<MemoryErased, MemoryNoteStoreError> {

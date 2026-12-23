@@ -13,7 +13,9 @@
 # The preset `lead-reads` has two members: `lead` (agent `team-lead`) and `helper` (agent `mock-team-writer`, which never gets a turn). The script
 # runs as `team@example.com` (dev/mock-oidc/users.json), as dev/team-e2e.sh does, and prints one ok or FAIL line per check; it exits 1 if any failed:
 #   * the preset is saved, and a chat started with it (`forwardedProps["vymalo.team"]`) is the lead's;
-#   * the message `[mock:team-read]` makes the lead read the thread's steps 30 times (`read_thread`, `include: "steps"`), one call a turn. Each call is a
+#   * the message `[mock:team-read]` makes the lead read the thread's steps 30 times (`read_thread`, `include: "steps"`), one call a turn. Every second call
+#     also passes `cursor: "0.0"`, the first page again: the agent refuses a third call in a row with the same arguments and result, and a read may
+#     not see the step of the call before it yet. Each call is a
 #     tool step, so the log holds 60 `agent_step` events or more, and the thread ends `done` with the lead's words. The model's journal says that the
 #     tool was offered to the model, and that the last result is a page of entries (`pieces`), not a refusal;
 #   * a second message `[mock:team-summary]` makes the lead ask for the summary (`include: "summary"`). The log now holds more than 50 events, so the
@@ -91,6 +93,17 @@ wait_state() {
     if [ "$_state" = "$2" ] || [ "$(date +%s)" -ge "$_deadline" ]; then echo "${_state:-unknown}"; return 0; fi
     sleep 2
   done
+}
+
+# why_not_done THREAD STATE: unless STATE is `done`, prints what the log says about the end of the turn: the data of its `turn_finished`,
+# `agent_status` and `error` events, one a line, cut short, with anything that reads as a credential masked.
+why_not_done() {
+  [ "$2" != "done" ] || return 0
+  log "$1"
+  jq -r '.events[] | select(.kind == "turn_finished" or .kind == "agent_status" or .kind == "error")
+    | "     \(.kind): \(.data | tojson
+        | gsub("(?i)(?<k>bearer|basic|token|secret|password|key)(?<s>[\"\\\\:= ]+)[^\"\\\\ ,}]{8,}"; "\(.k)\(.s)***")
+        | gsub("eyJ[A-Za-z0-9_.-]{10,}"; "***") | .[0:600])"' "$tmp/log.json" || true
 }
 
 # send THREAD TEXT FILE [PROPS] [SIGN]: runs one message of the person in THREAD (a new thread when it is new) and reads the run to its end.
@@ -174,7 +187,9 @@ thread=$(uuid)
 props=$(jq -nc --arg team "$team_id" '{"vymalo.team": $team}')
 code=$(send "$thread" "Read the whole thread, a page at a time, and say how many times you read it. [mock:team-read]" "$tmp/run1.frames" "$props")
 expect "runAgent with vymalo.team answers 200" "$code" "200"
-expect "the thread ends done: the lead answered and nothing waits" "$(wait_state "$thread" "done")" "done"
+state=$(wait_state "$thread" "done")
+expect "the thread ends done: the lead answered and nothing waits" "$state" "done"
+why_not_done "$thread" "$state"
 # what the lead said and what its model was offered: the first thing to read when the steps do not come
 log "$thread"
 echo "     the lead said: $(jq -r '[.events[] | select(.kind == "agent_message") | .data.text] | last // "nothing" | .[0:200]' "$tmp/log.json")"
@@ -203,7 +218,9 @@ if [ "$events_now" -ge 50 ]; then ok "the log has $events_now events: a summary 
 code=$(send "$thread" "Now read the summary of the thread and say what it holds. [mock:team-summary]" "$tmp/run2.frames" "{}" sign)
 expect "the second message answers 200" "$code" "200"
 wait_log "$thread" '.kind == "team_summary"' 1 "a team_summary event" || finish
-expect "the thread ends done again" "$(wait_state "$thread" "done")" "done"
+state=$(wait_state "$thread" "done")
+expect "the thread ends done again" "$state" "done"
+why_not_done "$thread" "$state"
 log "$thread"
 expect "team_summary covers the thread from event 1 to a multiple of 50" \
   "$(jq -r '[.events[] | select(.kind == "team_summary")] | first | .data | "\(.from) \(.to % 50 == 0 and .to >= 50)"' "$tmp/log.json")" "1 true"

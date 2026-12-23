@@ -892,6 +892,8 @@ struct Claim<'a> {
     /// lock. `None` for an input the system applies (a redelivery, a report, a timer) and for a
     /// person whose role sets no `runsAtOnce`.
     admit: Option<Admit<'a>>,
+    /// The origin of the GitHub delivery that wrote the message: stamped on its notification message.
+    hook: Option<orch_core::HookOrigin>,
 }
 
 /// A person's admission to start one more job (ADR 0081, decisions 1 to 4): whose jobs are

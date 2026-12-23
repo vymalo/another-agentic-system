@@ -8,4 +8,4 @@
 | `InboxSweepWorker`, `InboxSweepConfig` | `InboxSweep` | `inbox_retention_days()` (`None` for `forever`), `removed(class, n)`; the same pass removes answer reports 90 days old whatever the inbox age |
 | `FileSweepWorker`, `FileSweepConfig` | `FileSweep` | `files_retention_days()` (`None` for `forever`), `removed(files)` |
 | `OrphanSweepWorker`, `OrphanSweepConfig` | `OrphanSweep` | `orphan_files_retention_days()` (`None` for `forever`), `removed(objects)` |
-| `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread)` |
+| `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread, owner)` |

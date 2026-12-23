@@ -229,6 +229,19 @@ describe("turning push off", () => {
     expect(await disablePush({ calls: t.calls, env: t.env })).toBe(false);
     expect(storedDeviceId()).toBe("dev-1");
   });
+
+  it("keeps the device and the subscription when the delete could not be sent", async () => {
+    const t = setup();
+    await enablePush({ calls: t.calls, env: t.env });
+    vi.mocked(t.calls.deleteDevice).mockRejectedValue(new TypeError("Failed to fetch"));
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { getRegistration: async () => ({ pushManager: t.manager }) },
+    });
+    expect(await disablePush({ calls: t.calls, env: t.env })).toBe(false);
+    expect(t.held()?.unsubscribe).not.toHaveBeenCalled();
+    expect(storedDeviceId()).toBe("dev-1");
+  });
 });
 
 describe("the helpers", () => {

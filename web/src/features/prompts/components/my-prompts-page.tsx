@@ -203,7 +203,10 @@ function Library({ config }: { config: Limits }) {
   /** "Load the current version": the prompt is read again and the form starts from it. Answers why it could not. */
   async function loadCurrent(): Promise<string | null> {
     if (view.kind !== "form" || !view.base) return null;
+    const mine = opening.current;
     const result = await lib.get(view.base.id);
+    // cancelled, or another form opened, while it was read: the answer is for a form that is gone
+    if (mine !== opening.current) return null;
     if (!result.ok) {
       if (result.failure.gone) refused(result.failure.message, true);
       return result.failure.message;

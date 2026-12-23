@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use orch_app::{
     AppError, ModelKeyRefusal, ModelKeyService, ModelKeySettings, ModelKeyStateView, ModelKeyView,
 };
-use orch_core::{ProviderId, Timestamp, UserId, own_model_id};
+use orch_core::{ProviderId, Timestamp, UserId};
 use orch_ports::memory::{MemoryModelKeyStore, MemoryModelKeys, OwnCallRefusal};
 use orch_ports::{KeyCheckFailure, ModelKeyEventKind, ModelKeyStore, Principal, SecretMaterial};
 
@@ -90,7 +90,8 @@ async fn a_key_is_set_checked_and_listed_with_masked_information_only() {
         .await
         .unwrap();
     assert_eq!(set.state, ModelKeyStateView::Ready);
-    assert_eq!(set.models, ["own/openai/gpt-5", "own/openai/gpt-5-mini"]);
+    let names: Vec<&str> = set.models.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["own.openai.gpt-5", "own.openai.gpt-5-mini"]);
     let listed = r.service.list(&me).await.unwrap();
     // every provider of the deployment has a line, the ones with no key say `none`
     let names: Vec<&str> = listed.iter().map(|v| v.provider.as_str()).collect();
@@ -237,7 +238,7 @@ async fn a_replacement_that_passes_destroys_the_old_version_and_one_that_fails_k
         .unwrap_err();
     r.keys.fail_checks(None);
     assert_eq!(r.keys.versions_held(), 1);
-    assert_eq!(r.keys.call(&me.user, "own/openai/gpt-5", 1).unwrap(), KEY);
+    assert_eq!(r.keys.call(&me.user, "own.openai.gpt-5", 1).unwrap(), KEY);
     assert_eq!(
         r.store
             .get(&me.user, &ProviderId::parse("openai").unwrap())
@@ -253,7 +254,7 @@ async fn a_replacement_that_passes_destroys_the_old_version_and_one_that_fails_k
         .await
         .unwrap();
     assert_eq!(r.keys.versions_held(), 1);
-    assert_eq!(r.keys.call(&me.user, "own/openai/gpt-5", 1).unwrap(), KEY2);
+    assert_eq!(r.keys.call(&me.user, "own.openai.gpt-5", 1).unwrap(), KEY2);
     let kinds: Vec<_> = r
         .store
         .events(&me.user)
@@ -284,17 +285,17 @@ async fn a_run_uses_its_own_persons_key_and_no_one_elses() {
         .unwrap();
     // the person's own run goes out on the person's key
     assert_eq!(
-        r.keys.call(&alice.user, "own/openai/gpt-5", 10).unwrap(),
+        r.keys.call(&alice.user, "own.openai.gpt-5", 10).unwrap(),
         KEY
     );
     // another person's run is `model_not_found`, for the model alice's key unlocks as for any other
     assert_eq!(
-        r.keys.call(&bob.user, "own/openai/gpt-5", 10),
+        r.keys.call(&bob.user, "own.openai.gpt-5", 10),
         Err(OwnCallRefusal::ModelNotFound)
     );
     // a model the key does not list is not found, and there is no fallback to a platform model
     assert_eq!(
-        r.keys.call(&alice.user, "own/openai/other", 10),
+        r.keys.call(&alice.user, "own.openai.other", 10),
         Err(OwnCallRefusal::ModelNotFound)
     );
     assert_eq!(
@@ -314,11 +315,11 @@ async fn a_run_uses_its_own_persons_key_and_no_one_elses() {
         .await
         .unwrap();
     assert_eq!(
-        r.keys.call(&bob.user, "own/openai/gpt-5", 1).unwrap(),
+        r.keys.call(&bob.user, "own.openai.gpt-5", 1).unwrap(),
         "sk-bob-key-0123456789"
     );
     assert_eq!(
-        r.keys.call(&alice.user, "own/openai/gpt-5", 1).unwrap(),
+        r.keys.call(&alice.user, "own.openai.gpt-5", 1).unwrap(),
         KEY
     );
 }
@@ -345,7 +346,7 @@ async fn the_list_and_every_change_are_the_owners_alone() {
         ModelKeyStateView::Ready
     );
     assert_eq!(
-        r.keys.call(&alice.user, "own/openai/gpt-5", 1).unwrap(),
+        r.keys.call(&alice.user, "own.openai.gpt-5", 1).unwrap(),
         KEY
     );
     // bob's cap on a key he has not set is not found, and does not reach alice's key
@@ -370,7 +371,7 @@ async fn a_cap_stops_a_run_and_no_cap_stops_nothing() {
     // with no cap, nothing stops a heavy day
     for _ in 0..50 {
         r.keys
-            .call(&me.user, "own/openai/gpt-5", 1_000_000)
+            .call(&me.user, "own.openai.gpt-5", 1_000_000)
             .unwrap();
     }
     r.keys.forget_spent(&me.user, "openai");
@@ -382,22 +383,22 @@ async fn a_cap_stops_a_run_and_no_cap_stops_nothing() {
     assert_eq!(view.daily_cap_tokens, Some(100));
     assert_eq!(r.keys.cap_of(&me.user, "openai"), Some(100));
     // the day never goes past the cap: 60 passes, another 60 would make 120 and is refused whole, 40 fills it
-    r.keys.call(&me.user, "own/openai/gpt-5", 60).unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 60).unwrap();
     assert_eq!(
-        r.keys.call(&me.user, "own/openai/gpt-5", 60),
+        r.keys.call(&me.user, "own.openai.gpt-5", 60),
         Err(OwnCallRefusal::CapReached)
     );
     assert!(r.keys.spent_of(&me.user, "openai") <= 100);
-    r.keys.call(&me.user, "own/openai/gpt-5", 40).unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 40).unwrap();
     assert_eq!(
-        r.keys.call(&me.user, "own/openai/gpt-5", 1),
+        r.keys.call(&me.user, "own.openai.gpt-5", 1),
         Err(OwnCallRefusal::CapReached)
     );
     assert!(r.keys.spent_of(&me.user, "openai") <= 100);
     // a person clears the cap, and runs go on
     let view = r.service.set_cap(&me, "openai", None, at(3)).await.unwrap();
     assert_eq!(view.daily_cap_tokens, None);
-    r.keys.call(&me.user, "own/openai/gpt-5", 1).unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 1).unwrap();
     let kinds: Vec<_> = r
         .store
         .events(&me.user)
@@ -469,7 +470,7 @@ async fn a_delete_takes_the_key_from_the_vault_the_gateway_and_the_list_and_is_i
     assert_eq!(r.keys.versions_held(), 0);
     assert!(!r.keys.serves(&me.user, "openai"));
     assert_eq!(
-        r.keys.call(&me.user, "own/openai/gpt-5", 1),
+        r.keys.call(&me.user, "own.openai.gpt-5", 1),
         Err(OwnCallRefusal::ModelNotFound)
     );
     assert_eq!(
@@ -585,29 +586,23 @@ async fn own_models_are_the_ids_of_the_ready_keys_of_the_person() {
         .unwrap();
     let mut own = r.service.own_models(&alice.user).await.unwrap();
     own.sort();
-    assert_eq!(
-        own,
-        [
-            own_model_id("openai", "gpt-5"),
-            own_model_id("openai", "gpt-5-mini")
-        ]
-    );
+    assert_eq!(own, ["own.openai.gpt-5", "own.openai.gpt-5-mini"]);
     assert!(r.service.own_models(&bob.user).await.unwrap().is_empty());
     assert!(
         r.service
-            .owns_model(&alice.user, "own/openai/gpt-5")
+            .owns_model(&alice.user, "own.openai.gpt-5")
             .await
             .unwrap()
     );
     assert!(
         !r.service
-            .owns_model(&bob.user, "own/openai/gpt-5")
+            .owns_model(&bob.user, "own.openai.gpt-5")
             .await
             .unwrap()
     );
     assert!(
         !r.service
-            .owns_model(&alice.user, "own/openai/nope")
+            .owns_model(&alice.user, "own.openai.nope")
             .await
             .unwrap()
     );
@@ -655,7 +650,7 @@ async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_t
  {
     let r = rig();
     let me = who("alice");
-    let lie = month_of(vec![usage_line("own/openai/gpt-5")]);
+    let lie = month_of(vec![usage_line("own.openai.gpt-5")]);
     // no key at all: nothing is served on a key, the line is a platform line and counts
     let served = r.service.served_models(&me.user, december()).await.unwrap();
     assert!(served.is_empty());
@@ -674,14 +669,14 @@ async fn an_agent_that_labels_a_line_own_is_charged_with_no_key_and_with_a_key_t
     assert!(served.is_empty());
     assert_eq!(orch_core::platform_tokens(&lie, &served), 1_000);
     // the gateway served 400 tokens on the person's key: 400 are free, and the other 600 the agent reported are not
-    r.keys.call(&me.user, "own/openai/gpt-5", 400).unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 400).unwrap();
     let served = r.service.served_models(&me.user, december()).await.unwrap();
-    assert_eq!(served.get("own/openai/gpt-5"), Some(&400));
+    assert_eq!(served.get("own.openai.gpt-5"), Some(&400));
     assert_eq!(orch_core::platform_tokens(&lie, &served), 600);
     // the model the gateway did not serve stays a platform line
     let mixed = month_of(vec![
-        usage_line("own/openai/gpt-5"),
-        usage_line("own/openai/gpt-5-mini"),
+        usage_line("own.openai.gpt-5"),
+        usage_line("own.openai.gpt-5-mini"),
     ]);
     assert_eq!(orch_core::platform_tokens(&mixed, &served), 600 + 1_000);
     // another person's served call is not alice's fact
@@ -720,9 +715,9 @@ async fn the_served_tokens_are_those_of_the_month_asked() {
         .await
         .unwrap();
     r.keys.set_month("2026-11".parse().unwrap());
-    r.keys.call(&me.user, "own/openai/gpt-5", 700).unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 700).unwrap();
     r.keys.set_month(december());
-    r.keys.call(&me.user, "own/openai/gpt-5", 50).unwrap();
+    r.keys.call(&me.user, "own.openai.gpt-5", 50).unwrap();
     let nov = r
         .service
         .served_models(&me.user, "2026-11".parse().unwrap())
@@ -734,8 +729,8 @@ async fn the_served_tokens_are_those_of_the_month_asked() {
         .served_models(&me.user, "2026-10".parse().unwrap())
         .await
         .unwrap();
-    assert_eq!(nov.get("own/openai/gpt-5"), Some(&700));
-    assert_eq!(dec.get("own/openai/gpt-5"), Some(&50));
+    assert_eq!(nov.get("own.openai.gpt-5"), Some(&700));
+    assert_eq!(dec.get("own.openai.gpt-5"), Some(&50));
     assert!(oct.is_empty());
 }
 
@@ -815,7 +810,7 @@ async fn an_erase_does_not_touch_another_persons_keys() {
         .await
         .unwrap();
     assert_eq!(
-        r.keys.call(&bob.user, "own/openai/gpt-5", 1).unwrap(),
+        r.keys.call(&bob.user, "own.openai.gpt-5", 1).unwrap(),
         "sk-bob-key-0123456789"
     );
     assert_eq!(r.keys.versions_held(), 1);
@@ -855,7 +850,7 @@ async fn the_vault_knows_a_person_by_an_opaque_id_that_survives_an_owner_move() 
         .await
         .unwrap();
     assert_eq!(
-        r.keys.call(&moved.user, "own/openai/gpt-5", 1).unwrap(),
+        r.keys.call(&moved.user, "own.openai.gpt-5", 1).unwrap(),
         KEY
     );
     // and the person can still delete and erase it under the new owner
@@ -1008,7 +1003,7 @@ async fn a_store_that_fails_after_the_check_destroys_the_version_and_puts_the_ga
     r.store.set_put_fails(false);
     // only the first key is left, and it is the one that serves
     assert_eq!(r.keys.versions_held(), 1);
-    assert_eq!(r.keys.call(&me.user, "own/openai/gpt-5", 1).unwrap(), KEY);
+    assert_eq!(r.keys.call(&me.user, "own.openai.gpt-5", 1).unwrap(), KEY);
 }
 
 #[tokio::test]
@@ -1102,4 +1097,217 @@ async fn a_vault_that_fails_during_an_erase_leaves_everything_for_the_retry() {
     assert!(r.service.erase_person(&me.user, ent(&me)).await.unwrap() > 0);
     assert_eq!(r.keys.versions_held(), 0);
     assert!(r.store.list(&me.user).await.unwrap().is_empty());
+}
+
+fn raw(name: &str, id: &str, label: &str) -> orch_core::OwnModel {
+    serde_json::from_value(serde_json::json!({"name": name, "provider_model": id, "label": label}))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_name_the_gateway_minted_is_kept_with_the_exact_id_and_the_label_and_a_broken_one_is_not_listed()
+ {
+    let r = rig();
+    let me = who("alice");
+    let long = format!("own.openai.{}", "a".repeat(60));
+    r.keys.list_raw_models(
+        "openai",
+        vec![
+            raw("own.openai.gpt-4.1", "gpt-4.1", "GPT 4.1"),
+            raw("own.openai.ft-gpt-x-1a2b3c4d", "ft:gpt/x", "Tuned"),
+            raw("own.openai.Upper", "Upper", "u"),
+            raw("own.openai.a/b", "a/b", "s"),
+            raw("own.openai.a:b", "a:b", "c"),
+            raw(&long, "long", "l"),
+            raw("own.anthropic.claude", "claude", "c"),
+            raw("own/openai/old", "old", "o"),
+        ],
+    );
+    let set = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let names: Vec<&str> = set.models.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["own.openai.gpt-4.1", "own.openai.ft-gpt-x-1a2b3c4d"]
+    );
+    let row = r
+        .store
+        .get(&me.user, &ProviderId::parse("openai").unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    // the exact provider id and the label are stored beside the name, never rebuilt from it
+    assert_eq!(row.models[1].provider_model(), "ft:gpt/x");
+    assert_eq!(row.models[1].label(), "Tuned");
+    let listed = r.service.own_model_list(&me.user).await.unwrap();
+    assert_eq!(listed, row.models);
+    // the old spelling is no own model of anyone's
+    assert!(
+        !r.service
+            .owns_model(&me.user, "own/openai/gpt-4.1")
+            .await
+            .unwrap()
+    );
+    assert!(
+        r.service
+            .owns_model(&me.user, "own.openai.ft-gpt-x-1a2b3c4d")
+            .await
+            .unwrap()
+    );
+}
+
+#[tokio::test]
+async fn the_gateways_list_is_cut_to_what_the_contract_allows_and_nothing_is_lost_but_the_unusable()
+{
+    let r = rig();
+    let me = who("alice");
+    let long_id = "x".repeat(256);
+    let too_long_id = "x".repeat(257);
+    let zh = "模".repeat(60);
+    r.keys.list_raw_models(
+        "openai",
+        vec![
+            raw("own.openai.dup", "dup", "first"),
+            raw("own.openai.dup", "dup2", "second"),
+            raw("own.openai.ctl", "ctl", "Co\u{7}ntrol"),
+            raw("own.openai.zh", "zh", &zh),
+            raw("own.openai.longid", &long_id, ""),
+            raw("own.openai.toolong", &too_long_id, "no"),
+            raw("own.openai.badid", "bad\u{1}id", "no"),
+        ],
+    );
+    let set = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    let shown: Vec<(&str, &str)> = set
+        .models
+        .iter()
+        .map(|m| (m.name.as_str(), m.label.as_str()))
+        .collect();
+    assert_eq!(
+        shown[0],
+        ("own.openai.dup", "first"),
+        "the first of a repeated name stays"
+    );
+    assert_eq!(shown[1], ("own.openai.ctl", "Control"));
+    assert_eq!(shown[2], ("own.openai.zh", zh.as_str()));
+    assert_eq!(shown[3].0, "own.openai.longid");
+    assert_eq!(shown[3].1.chars().count(), 80);
+    assert_eq!(shown.len(), 4);
+}
+
+#[tokio::test]
+async fn at_most_500_models_of_a_provider_are_kept() {
+    let r = rig();
+    let me = who("alice");
+    let many: Vec<_> = (0..600)
+        .map(|n| raw(&format!("own.openai.m{n}"), &format!("m{n}"), "m"))
+        .collect();
+    r.keys.list_raw_models("openai", many);
+    let set = r
+        .service
+        .set(&me, "openai", &secret(KEY), at(1), ent(&me))
+        .await
+        .unwrap();
+    assert_eq!(set.models.len(), 500);
+    assert_eq!(set.models[499].name, "own.openai.m499");
+    // all of them unusable: the key is kept, with no model, and nothing fails
+    r.keys
+        .list_raw_models("openai", vec![raw("own.openai.UP", "x", "x")]);
+    let again = r
+        .service
+        .set(&me, "openai", &secret(KEY2), at(2), ent(&me))
+        .await
+        .unwrap();
+    assert!(again.models.is_empty());
+    assert_eq!(again.state, ModelKeyStateView::Ready);
+}
+
+#[tokio::test]
+async fn the_contracts_examples_pass_through_with_the_exact_id_beside_the_name() {
+    let r = rig();
+    let me = who("alice");
+    r.keys.accept("sk-fireworks-key-0123456789");
+    r.keys.list_named_models(
+        "fireworks",
+        &[
+            (
+                "own.fireworks.accounts-fireworks-models-llama-v3p1-70b--d64d1665",
+                "accounts/fireworks/models/llama-v3p1-70b-instruct",
+                "Llama 3.1 70B Instruct",
+            ),
+            ("own.fireworks.gpt-oss-20b", "gpt-oss-20b", "gpt-oss-20b"),
+        ],
+    );
+    r.keys.list_named_models(
+        "openrouter",
+        &[(
+            "own.openrouter.meta-llama-llama-3.3-70b-instruct-free-bf4eef56",
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "meta-llama/llama-3.3-70b-instruct:free",
+        )],
+    );
+    // the deployment offers these two providers too
+    let providers = ["fireworks", "openrouter"]
+        .iter()
+        .map(|p| ProviderId::parse(p).unwrap())
+        .collect();
+    let service = ModelKeyService::new(
+        r.store.clone(),
+        r.keys.clone(),
+        r.keys.clone(),
+        ModelKeySettings::new(providers),
+    );
+    service
+        .set(
+            &me,
+            "fireworks",
+            &secret("sk-fireworks-key-0123456789"),
+            at(1),
+            ent(&me),
+        )
+        .await
+        .unwrap();
+    service
+        .set(
+            &me,
+            "openrouter",
+            &secret("sk-fireworks-key-0123456789"),
+            at(2),
+            ent(&me),
+        )
+        .await
+        .unwrap();
+    let rows = r.store.list(&me.user).await.unwrap();
+    let fw = rows
+        .iter()
+        .find(|row| row.provider.as_str() == "fireworks")
+        .unwrap();
+    assert_eq!(
+        fw.models[0].provider_model(),
+        "accounts/fireworks/models/llama-v3p1-70b-instruct"
+    );
+    assert_eq!(fw.models[0].label(), "Llama 3.1 70B Instruct");
+    let or = rows
+        .iter()
+        .find(|row| row.provider.as_str() == "openrouter")
+        .unwrap();
+    assert_eq!(
+        or.models[0].provider_model(),
+        "meta-llama/llama-3.3-70b-instruct:free"
+    );
+    assert!(
+        service
+            .owns_model(
+                &me.user,
+                "own.openrouter.meta-llama-llama-3.3-70b-instruct-free-bf4eef56"
+            )
+            .await
+            .unwrap()
+    );
 }
