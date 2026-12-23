@@ -1,13 +1,16 @@
 //! `cargo xtask dev <job>`: helpers that drive the local stack and the system tests. Add a variant
 //! to `Cmd` and a line to `run`; a job with real code gets its own file under `dev/`.
 
+mod ci_webhook;
 mod export_thread;
 mod load;
+mod stack_isolation;
 mod system_orch;
 mod try_thread;
 
 use anyhow::Result;
 use clap::Subcommand;
+use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub enum Cmd {
@@ -25,6 +28,17 @@ pub enum Cmd {
     },
     /// The load test of the dev stack, dev/load/load.mjs (mocks only; needs node 22 or later)
     Load,
+    /// Signs and posts one CI report to the orchestrator's webhook; --help lists the options (needs curl, jq and openssl)
+    #[command(disable_help_flag = true)]
+    CiWebhook {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Proves that two compose projects keep their own volumes (needs Docker with Compose v2)
+    StackIsolation,
+    /// Removes what stack-isolation made, once its standard input closes
+    #[command(hide = true)]
+    StackIsolationCleanup { work: PathBuf, pid: u32 },
     /// Becomes the orchestrator of $ORCH_BIN for web/e2e-system, with its pid and log under web/e2e-system/.run
     SystemOrch,
 }
@@ -33,6 +47,9 @@ pub fn run(cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::TryThread { words } => try_thread::run(&words),
         Cmd::ExportThread { args } => export_thread::run(&args),
+        Cmd::CiWebhook { args } => ci_webhook::run(&args),
+        Cmd::StackIsolation => stack_isolation::run(),
+        Cmd::StackIsolationCleanup { work, pid } => stack_isolation::cleanup(&work, pid),
         Cmd::Load => load::run(),
         Cmd::SystemOrch => system_orch::run(),
     }
