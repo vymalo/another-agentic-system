@@ -385,12 +385,14 @@ pub fn awk(program: &str, input: &str) -> Result<(bool, String)> {
 }
 
 /// Runs a `grep` or an `awk`: status 0 is a match, 1 is none, and anything else is an error of the
-/// tool (a broken pattern, for one), never "no match": a `lacks` would pass on it.
+/// tool (a broken pattern, for one), never "no match": a `lacks` would pass on it. A 1 with a message
+/// is an error too: GNU awk leaves with 1 on a program it cannot read, where mawk leaves with 2.
 fn filter(mut command: Command, pattern: &str, input: &str) -> Result<(bool, String)> {
     let tool = command.get_program().to_string_lossy().into_owned();
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .with_context(|| format!("start {tool}"))?;
     let mut stdin = child.stdin.take().context("no standard input")?;
@@ -401,11 +403,17 @@ fn filter(mut command: Command, pattern: &str, input: &str) -> Result<(bool, Str
         .with_context(|| format!("run {tool}"))?;
     // `grep -q` stops at the first match and closes the pipe: not an error here.
     let _ = writer.join();
+    let said = String::from_utf8_lossy(&out.stderr);
     let matched = match out.status.code() {
         Some(0) => true,
-        Some(1) => false,
-        _ => anyhow::bail!("{tool} failed ({}) on the pattern {pattern:?}", out.status),
+        Some(1) if said.is_empty() => false,
+        _ => anyhow::bail!(
+            "{tool} failed ({}) on the pattern {pattern:?}: {}",
+            out.status,
+            said.trim_end()
+        ),
     };
+    eprint!("{said}");
     Ok((matched, String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
@@ -505,5 +513,14 @@ mod tests {
         let broken = awk("/(/ {", "x\n").unwrap_err();
         assert!(broken.to_string().contains("awk failed"), "{broken}");
         assert!(!awk("END { exit 1 }", "").unwrap().0);
+    }
+
+    #[test]
+    fn a_tool_that_leaves_with_1_and_a_message_is_an_error() {
+        // what GNU awk does with a program it cannot read
+        let mut tool = Command::new("sh");
+        tool.args(["-c", "echo 'syntax error' >&2; exit 1"]);
+        let broken = filter(tool, "/(/ {", "x\n").unwrap_err();
+        assert!(broken.to_string().contains("syntax error"), "{broken}");
     }
 }
