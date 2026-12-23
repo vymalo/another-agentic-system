@@ -128,7 +128,7 @@ threadTools:
   allowedHosts: [orchestrator:8080, 127.0.0.1:8080, localhost:8080]
 
 # A thread shared by a revocable link (ADR 0040, docs/api/config.md "sharing"): `internal`, signed-in people who have the link. It is on here
-# so that dev/delete-e2e.sh can show a link ending with its thread (ADR 0043); the roles below hold `thread.share`, which a deployment that
+# so that cargo xtask dev e2e delete can show a link ending with its thread (ADR 0043); the roles below hold `thread.share`, which a deployment that
 # lists its roles must list for itself. The secret is a dummy of the compose file (>= 32 bytes, never the thread tools' secret).
 sharing:
   mode: internal

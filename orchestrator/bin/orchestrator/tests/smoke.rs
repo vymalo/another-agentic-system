@@ -1244,7 +1244,7 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
             "THREAD_TOOLS_SECRET",
             "dev-thread-tools-secret-0123456789abcdef0123456789abcdef",
         ),
-        // The key of the share links (`sharing` of dev/orchestrator.yaml, which delete-e2e.sh needs on).
+        // The key of the share links (`sharing` of dev/orchestrator.yaml, which cargo xtask dev e2e delete needs on).
         (
             "SHARING_SECRET",
             "dev-sharing-secret-fedcba9876543210fedcba9876543210",

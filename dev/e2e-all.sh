@@ -146,11 +146,11 @@
 #                     core's form, data clause and language line around it); NONE or a
 #                     failing model leaves none; a person's description (or clearing it)
 #                     is final and a fork has it; getConfig
-#   fork              a finished thread is forked through the API; the first message  fork-e2e.sh
+#   fork              a finished thread is forked through the API; the first message  xtask: e2e fork
 #                     of the fork reaches the agent with the conversation it continues
 #                     in front of it (read from the mock agent's request journal),
 #                     the next one does not, and the parent's own message is plain
-#   rail              the person's own list of threads (ADR 0042): pin, order, archive  rail-e2e.sh
+#   rail              the person's own list of threads (ADR 0042): pin, order, archive  xtask: e2e rail
 #                     and eject over the API: the pinned come first in `order=rail`, a
 #                     thread is put on top, before or after another, an archived one
 #                     is left out and brought back where it was, a fork is nested under
@@ -210,7 +210,7 @@
 #                     prompt_signature_invalid with nothing written or sent; a token
 #                     whose azp is dev-chat is never refused, and an envelope that does
 #                     not cover its run is dropped, never sent without its binding
-#   delete            deleting a thread erases it (ADR 0043): a thread that works is   delete-e2e.sh
+#   delete            deleting a thread erases it (ADR 0043): a thread that works is   xtask: e2e delete
 #                     refused (409 thread_active), a cancelled one is deleted (204);
 #                     another person's delete is a 404 that changes nothing; the owner's
 #                     erases the thread with its files (the volume), its link (404 at
@@ -615,7 +615,7 @@ run() {
 }
 
 # xtask_e2e NAME: a scenario that is a job of the xtask. cargo finds its alias from the repository root.
-# shellcheck disable=SC2317 # called through run
+# shellcheck disable=SC2317,SC2329 # called through run; SC2329 is the newer number of the same warning
 xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
 
 for s in "$@"; do
@@ -644,14 +644,14 @@ for s in "$@"; do
     title) run title xtask_e2e title ;;
     description) run description xtask_e2e description ;;
     suggestions) run suggestions xtask_e2e suggestions ;;
-    fork) run fork sh "$here/fork-e2e.sh" ;;
-    rail) run rail sh "$here/rail-e2e.sh" ;;
+    fork) run fork xtask_e2e fork ;;
+    rail) run rail xtask_e2e rail ;;
     search) run search xtask_e2e search ;;
     prompts) run prompts xtask_e2e prompts ;;
     schedules) run schedules xtask_e2e schedules ;;
     agent-schedules) run agent-schedules xtask_e2e agent-schedules ;;
     prompt-envelope) run prompt-envelope xtask_e2e prompt-envelope ;;
-    delete) run delete sh "$here/delete-e2e.sh" ;;
+    delete) run delete xtask_e2e delete ;;
     account) run account xtask_e2e account ;;
     share) run share sh "$here/share-e2e.sh" ;;
     sub) run sub xtask_e2e sub ;;

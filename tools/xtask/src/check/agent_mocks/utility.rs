@@ -386,7 +386,7 @@ fn title_checks(r: &mut Run) -> Result<()> {
     let answer = r.responded(title, &conversation("user: [mock:title-slow] hello"), v1)?;
     let late = u8::from(now().saturating_sub(started) >= 5);
     r.check(
-        "mock-title: [mock:title-slow] in the conversation is titled \"Slow mock title\", after six seconds (dev/delete-e2e.sh deletes the thread meanwhile)",
+        "mock-title: [mock:title-slow] in the conversation is titled \"Slow mock title\", after six seconds (cargo xtask dev e2e delete deletes the thread meanwhile)",
         &format!("{answer} {late}"),
         "Slow mock title 1",
     );

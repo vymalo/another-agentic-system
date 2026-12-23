@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
+use super::jqr;
 use super::rpc::{Arg, Reply, Rpc};
 
 /// When a wait gives up.
@@ -47,6 +48,26 @@ pub(super) fn for_thread(
     }
 }
 
+/// Asks every `every` whether the thread's state is `want`, at most `looks` times (the
+/// `wait_state THREAD STATE` of a script). A silent stack ends it after `silent_after`.
+pub(super) fn for_state(
+    rpc: &Rpc,
+    thread: &str,
+    want: &str,
+    every: Duration,
+    looks: u64,
+    silent_after: Duration,
+) -> Result<bool> {
+    let limit = Limit::Looks {
+        looks,
+        silent_after,
+    };
+    let (reached, _) = for_thread(rpc, thread, every, limit, |reply| {
+        Ok(jqr(".state // empty", &reply.body)? == want)
+    })?;
+    Ok(reached)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::Env;
@@ -74,6 +95,15 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_state_that_never_comes_ends_at_the_looks() -> Result<()> {
+        let base = answering(|_, _| (200, r#"{"state":"working"}"#.into()))?;
+        let rpc = rpc(&base)?;
+        assert!(for_state(&rpc, "t", "working", EVERY, 1, Duration::ZERO)?);
+        assert!(!for_state(&rpc, "t", "done", EVERY, 3, Duration::ZERO)?);
         Ok(())
     }
 

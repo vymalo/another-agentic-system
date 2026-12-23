@@ -8,8 +8,10 @@ mod account;
 mod agent_schedules;
 mod ci;
 mod commands;
+mod delete;
 mod description;
 mod docker;
+mod fork;
 mod gate;
 mod greeting;
 mod locale;
@@ -19,6 +21,7 @@ mod pick_real;
 mod prompt_envelope;
 mod prompts;
 mod questions;
+mod rail;
 mod rbac;
 mod reasoning;
 mod rpc;
@@ -108,6 +111,12 @@ pub enum Scenario {
     Team,
     /// A team lead that reads its thread
     TeamLead,
+    /// A fork of a thread, and what its agent is told
+    Fork,
+    /// The person's own list of threads: pin, order, archive, eject
+    Rail,
+    /// Deleting a thread, its files and its link (needs docker)
+    Delete,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -539,6 +548,9 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Usage => usage::run(env, &mut Sheet::new()),
         Scenario::Team => team::run(env, &mut Sheet::new()),
         Scenario::TeamLead => team_lead::run(env, &root(), &mut Sheet::new()),
+        Scenario::Fork => fork::run(env, &mut Sheet::new()),
+        Scenario::Rail => rail::run(env, &mut Sheet::new()),
+        Scenario::Delete => delete::run(env, &root(), &mut Sheet::new()),
     }
 }
 
