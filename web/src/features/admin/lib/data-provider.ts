@@ -11,6 +11,7 @@ import type {
   AgentEvents,
   AgentList,
   AgentSummary,
+  PlatformInfo,
   RevisionList,
   SecretKeys,
   SharedObject,
@@ -46,6 +47,9 @@ const isShared = (v: unknown): v is SharedObject =>
   typeof (v as SharedObject).name === "string" &&
   Array.isArray((v as SharedObject).usedBy) &&
   typeof (v as SharedObject).representation === "object";
+
+const isInfo = (v: unknown): v is PlatformInfo =>
+  typeof v === "object" && v !== null && Array.isArray((v as PlatformInfo).runPodSizeClasses);
 
 /** A list of a shared kind is one member, named by the kind. */
 const isSharedList =
@@ -127,6 +131,10 @@ export const platformDataProvider: DataProvider = {
       const { data } = await platformGetYaml(`${agentPath(id)}/yaml`);
       return { data: { id, yaml: data } as unknown as TData };
     }
+    if (resource === "platform-info") {
+      const { data } = await platformGet("/v1/info", isInfo);
+      return { data: { ...data, id } as unknown as TData };
+    }
     if (sharedKind(resource)) {
       const { data, etag } = await platformGet(objectPath(resource, id), isShared);
       return { data: { ...data, id, etag } as unknown as TData };
@@ -142,12 +150,13 @@ export const platformDataProvider: DataProvider = {
     variables: TVariables;
   }) => {
     const { name } = variables as { name?: unknown };
-    if (!sharedKind(resource)) return unsupported();
+    const is = resource === "agents" ? isAgent : sharedKind(resource) ? isShared : undefined;
+    if (!is) return unsupported();
     const { data, etag } = await platformPut(
       objectPath(resource, name),
       variables,
       { create: true },
-      isShared,
+      is as (v: unknown) => v is AgentDetail | SharedObject,
     );
     return { data: { ...data, id: data.name, etag } as unknown as TData };
   },

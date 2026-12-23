@@ -4,14 +4,17 @@ import { useCan, useList, useOne } from "@refinedev/core";
 import { ArrowLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { InlineStatus, LoadingStatus } from "@/components/inline-status";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
 import type { AgentDetail as Agent, AgentEvent, RevisionSummary } from "@/lib/platform/types";
+import type { Version } from "../edit/edit-page";
 import { audienceOf, KINDS, moment, reasonOf } from "../lib/agents";
+import { flatten } from "../lib/coder";
 import { AgentActions } from "./agent-actions";
+import { CoderEdit, coderFormOf } from "./coder-edit";
 import { Conditions, card } from "./conditions";
 import { NoAccess, PlatformProblem } from "./platform-problem";
 import { StateBadge } from "./state-badge";
@@ -38,6 +41,9 @@ function Reading({ query, children }: Read<ReactNode>) {
 }
 
 const quiet = "text-sm text-muted-foreground";
+
+/** What a new coder starts with: nothing that was not filled in is sent. */
+const NEW_CODER = { name: "", title: "" };
 
 function Status({ agent }: { agent: Agent }) {
   const endpoints = Object.entries(agent.status?.endpoints ?? {}).filter(
@@ -197,6 +203,7 @@ function Found({
   reload: () => Promise<void>;
 }) {
   const reason = reasonOf(agent);
+  const writes = useCan({ resource: "agents", action: "edit" });
   const reasons = "yamlOnly" in agent.representation ? agent.representation.yamlOnly : [];
   const pending = pendingOf(agent);
   return (
@@ -215,6 +222,13 @@ function Found({
             Read again
           </Button>
         </div>
+      ) : null}
+      {writes.data?.can && coderFormOf(agent) ? (
+        <Button asChild variant="outline" size="sm" className="self-start">
+          <Link href={`/admin/agent?name=${encodeURIComponent(agent.name)}&edit`} prefetch={false}>
+            Edit
+          </Link>
+        </Button>
       ) : null}
       <AgentActions agent={agent} reload={reload} />
       {reasons.length > 0 ? (
@@ -265,14 +279,27 @@ function One({ name }: { name: string }) {
   };
   // a read again that fails leaves the page, and what was said about a write, unless the agent is gone
   const gone = (query.error as PlatformError | null)?.slug === "not-found";
+  const editing = useSearchParams().has("edit");
+  const writes = useCan({ resource: "agents", action: "edit" });
+  // what was on screen when the edit began: a read behind it changes nothing typed
+  const [held, setHeld] = useState<Version | null>(null);
+  const form = result ? coderFormOf(result) : undefined;
+  if (editing && !held && result && form && writes.data?.can && !query.isFetching) {
+    setHeld({ form: flatten(form), etag: result.etag });
+  }
+  if (!editing && held) setHeld(null);
+  if (editing && held) return <CoderEdit name={name} version={held} />;
   if (result && !gone) return <Found agent={result} reload={reload} />;
   return <Reading query={query}>{() => null}</Reading>;
 }
 
 /** `/admin/agent?name=…`: one agent, for a person `GET /v1/me` says may read agents. */
 export function AgentDetail() {
-  const name = useSearchParams().get("name") ?? "";
+  const params = useSearchParams();
+  const name = params.get("name") ?? "";
+  const creating = !params.has("name") && params.has("new");
   const access = useCan({ resource: "agents", action: "show" });
+  const create = useCan({ resource: "agents", action: "create" });
   return (
     <div className="flex flex-col gap-4">
       <Link href="/admin" className="inline-flex items-center gap-1 self-start text-sm">
@@ -284,7 +311,13 @@ export function AgentDetail() {
         <PlatformProblem error={access.error} retry={() => void access.refetch()} />
       ) : null}
       {access.data && !access.data.can ? <NoAccess permission={PERMISSION_AGENTS_READ} /> : null}
-      {access.data?.can ? <One key={name} name={name} /> : null}
+      {access.data?.can && !creating ? <One key={name} name={name} /> : null}
+      {access.data?.can && creating && create.data?.can ? (
+        <CoderEdit version={{ form: NEW_CODER, etag: null }} />
+      ) : null}
+      {access.data?.can && creating && create.data && !create.data.can ? (
+        <NoAccess permission="platform:agents.write" />
+      ) : null}
     </div>
   );
 }

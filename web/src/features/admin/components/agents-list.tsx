@@ -3,6 +3,7 @@
 import { useCan, useList } from "@refinedev/core";
 import Link from "next/link";
 import { LoadingStatus } from "@/components/inline-status";
+import { Button } from "@/components/ui/button";
 import { PERMISSION_AGENTS_READ, type PlatformError } from "@/lib/platform/client";
 import { audienceOf, KINDS, reasonOf } from "../lib/agents";
 import type { AgentRow } from "../lib/data-provider";
@@ -78,6 +79,8 @@ function Rows() {
 /** The agents, drawn only for a person `GET /v1/me` says may read them. */
 export function AgentsList() {
   const access = useCan({ resource: "agents", action: "list" });
+  // a hint for the screen: the Platform API decides every write
+  const create = useCan({ resource: "agents", action: "create" });
   return (
     <section aria-labelledby="admin-agents" className="flex flex-col gap-3">
       <h2 id="admin-agents" className="text-sm font-medium">
@@ -88,6 +91,13 @@ export function AgentsList() {
         <PlatformProblem error={access.error} retry={() => void access.refetch()} />
       ) : null}
       {access.data && !access.data.can ? <NoAccess permission={PERMISSION_AGENTS_READ} /> : null}
+      {access.data?.can && create.data?.can ? (
+        <Button asChild variant="outline" size="sm" className="self-start">
+          <Link href="/admin/agent?new" prefetch={false}>
+            New coder
+          </Link>
+        </Button>
+      ) : null}
       {access.data?.can ? <Rows /> : null}
     </section>
   );

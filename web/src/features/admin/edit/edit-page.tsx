@@ -2,22 +2,13 @@
 
 import { useCan, useCreate, useUpdate } from "@refinedev/core";
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlatformError } from "@/lib/platform/client";
-import type { SharedObject } from "@/lib/platform/types";
-import { isObjectName, platformDataProvider } from "../lib/data-provider";
-import type { Form, SharedKind } from "../lib/kinds";
+import { isObjectName } from "../lib/data-provider";
+import type { EditField, Form } from "../lib/kinds";
 import { FieldRow } from "./fields";
-import {
-  merge,
-  type Refusal,
-  refusalOf,
-  same,
-  toSend,
-  undrawn as undrawnIn,
-  withMember,
-} from "./form";
+import { merge, type Refusal, refusalOf, same, toSend, withMember } from "./form";
 import { useLeaveGuard } from "./leave-guard";
 import {
   CHOOSE_LINE,
@@ -39,36 +30,47 @@ type After412 =
   | ({ step: "merged" } & Loaded)
   | { step: "read-only" };
 
-const NAME_FIELD = {
+const NAME_FIELD: EditField = {
   key: "name",
   label: "Name",
   type: "text",
   required: true,
   hint: "Fixed once it is created.",
-} as const;
+};
 
 export const UNDRAWN_LINE = "Saved as they are, and not shown here:";
 
 export const BAD_NAME_LINE = "Use lower-case letters, digits and `-`.";
+
+/** What an edit screen is of: the boxes, what they stand for in the API's form, and where it goes. */
+export type EditTarget = {
+  /** Refine's resource. */
+  resource: string;
+  one: string;
+  /** Absent for a new object, which names itself. */
+  name?: string;
+  fields: (draft: Form) => readonly EditField[];
+  /** What no box draws, by name. */
+  undrawn: (fields: readonly EditField[], form: Form) => string[];
+  /** The draft as the API's form. */
+  send: (draft: Form) => Form;
+  /** What is there now, past every cache, as a draft; `null`: it cannot be changed here any more. */
+  reread: () => Promise<{ form: Form; etag: string } | null>;
+  back: string;
+  view: (name: string) => string;
+  intro?: ReactNode;
+  /** Why saving cannot work for this person, said above the button. */
+  blocked?: string;
+};
 
 /**
  * The edit screen of one object, or of a new one: the whole loaded form is kept and sent back, the drawn fields
  * being the only ones that change. A save is conditional on the version that was read, and nothing here saves
  * twice by itself.
  */
-export function EditPage({
-  kind,
-  name,
-  version,
-}: {
-  kind: SharedKind;
-  /** Absent for a new object, which names itself. */
-  name?: string;
-  version: Version;
-}) {
+export function EditPage({ target, version }: { target: EditTarget; version: Version }) {
+  const { name } = target;
   const creating = version.etag === null;
-  const own = kind.edit?.fields ?? [];
-  const fields = creating ? [NAME_FIELD, ...own] : own;
   const [base, setBase] = useState(version);
   const [draft, setDraft] = useState(version.form);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -79,12 +81,11 @@ export function EditPage({
   const { mutateAsync: create } = useCreate();
   const dirty = !same(base.form, draft);
   const guard = useLeaveGuard(dirty);
-  const list = `/admin/${kind.slug}`;
-  const viewOf = (object: string) => `${list}?name=${encodeURIComponent(object)}`;
-  const back = name === undefined ? list : viewOf(name);
+  const own = target.fields(draft);
+  const fields = creating ? [NAME_FIELD, ...own] : own;
   const keys = fields.map((f) => f.key);
   // members this page draws no control for: sent back as read, and named so the person knows of them
-  const undrawn = undrawnIn(fields, base.form);
+  const undrawn = target.undrawn(fields, base.form);
   const undecided =
     conflict?.step === "merged" && conflict.conflicts.some((k) => !conflict.choices[k]);
   const blocked = undecided || conflict?.step === "stale" || conflict?.step === "read-only";
@@ -105,10 +106,10 @@ export function EditPage({
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || blocked) return;
-    const values = toSend(fields, base.form, draft);
+    if (busy || blocked || target.blocked) return;
+    const typed = toSend(fields, base.form, draft);
     // a name that is no name never reaches a path of the API
-    const made = String(values.name ?? "");
+    const made = String(typed.name ?? "");
     if (creating && !isObjectName(made)) {
       const nothing = { ...refusalOf(undefined, []), unsure: false, line: "" };
       setRefusal({ ...nothing, fields: { name: [BAD_NAME_LINE] } });
@@ -117,14 +118,15 @@ export function EditPage({
     setBusy(true);
     setRefusal(null);
     const silent = { successNotification: false, errorNotification: false } as const;
+    const values = target.send(typed);
     try {
       if (creating) {
-        await create({ resource: kind.slug, values, ...silent });
+        await create({ resource: target.resource, values, ...silent });
       } else {
         const meta = { etag: base.etag };
-        await update({ resource: kind.slug, id: name as string, values, meta, ...silent });
+        await update({ resource: target.resource, id: name as string, values, meta, ...silent });
       }
-      guard.leave(viewOf(name ?? made));
+      guard.leave(target.view(name ?? made));
     } catch (error) {
       if (error instanceof PlatformError && error.slug === "stale") {
         setConflict({ step: "stale" });
@@ -139,25 +141,19 @@ export function EditPage({
     setBusy(true);
     setRefusal(null);
     try {
-      const { data } = await platformDataProvider.getOne<SharedObject & { etag: string }>({
-        resource: kind.slug,
-        id: name as string,
-      });
-      const editable =
-        data.managedBy === "dashboard" && !data.deleting && "form" in data.representation;
-      if (!editable || !("form" in data.representation)) {
+      const now = await target.reread();
+      if (!now) {
         setConflict({ step: "read-only" });
         return;
       }
-      const theirs = data.representation.form;
-      if (same(theirs, base.form)) {
+      if (same(now.form, base.form)) {
         setConflict({ step: "status-only" });
       } else {
-        const merged = merge(base.form, draft, theirs);
+        const merged = merge(base.form, draft, now.form);
         setDraft(merged.draft);
-        setConflict({ step: "merged", mine: draft, theirs, choices: {}, ...merged });
+        setConflict({ step: "merged", mine: draft, theirs: now.form, choices: {}, ...merged });
       }
-      setBase({ form: theirs, etag: data.etag });
+      setBase(now);
     } catch (error) {
       setRefusal(refusalOf(error, keys));
     } finally {
@@ -168,7 +164,7 @@ export function EditPage({
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)} noValidate>
       <h2 className="text-lg font-medium break-all">
-        {creating ? `New ${kind.one}` : `Edit ${kind.one} ${name}`}
+        {creating ? `New ${target.one}` : `Edit ${target.one} ${name}`}
       </h2>
       {refusal ? <RefusalSummary refusal={refusal} action={creating ? "create" : "save"} /> : null}
       {conflict?.step === "stale" ? <Stale onLoad={() => void load()} busy={busy} /> : null}
@@ -190,7 +186,7 @@ export function EditPage({
           onChoose={(key, side) => settle(key, side, conflict[side][key])}
         />
       ) : null}
-      {kind.edit?.intro ? <p className="text-sm">{kind.edit.intro}</p> : null}
+      {target.intro ? <p className="text-sm">{target.intro}</p> : null}
       {fields.map((field) => (
         <FieldRow
           // a row holds what was typed the other way: that goes with the version it was typed on
@@ -211,19 +207,24 @@ export function EditPage({
       <div className="flex flex-wrap items-center gap-3 border-t pt-3">
         <Button
           type="submit"
-          disabled={busy || blocked}
-          aria-describedby={undecided ? "edit-choose" : undefined}
+          disabled={busy || blocked || Boolean(target.blocked)}
+          aria-describedby={target.blocked ? "edit-blocked" : undecided ? "edit-choose" : undefined}
         >
           {busy ? "Saving" : "Save"}
         </Button>
         <Button asChild variant="outline">
-          <Link href={back} prefetch={false}>
+          <Link href={target.back} prefetch={false}>
             Cancel
           </Link>
         </Button>
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {dirty ? "Unsaved changes" : "No changes"}
         </p>
+        {target.blocked ? (
+          <p id="edit-blocked" className="w-full text-sm">
+            {target.blocked}
+          </p>
+        ) : null}
         {undecided ? (
           <p id="edit-choose" className="w-full text-sm">
             {CHOOSE_LINE}

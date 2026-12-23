@@ -88,6 +88,48 @@ export const PLATFORM_AGENTS: AgentSummary[] = [
   }),
 ];
 
+/** `GET /v1/info` of a deployment that lets a coder have run pods and any access tier. */
+const INFO = {
+  version: "0.0.0",
+  namespace: "agents",
+  offerLabel: OFFER_LABEL,
+  reasoningEfforts: [],
+  runPodSizeClasses: ["standard"],
+  limits: { maxBodyBytes: 1048576 },
+  defaults: {
+    namespace: "agents",
+    offerLabel: OFFER_LABEL,
+    store: {},
+    a2aBearer: { name: "agent-a2a", key: "AGENT_TOKEN" },
+    allowFrom: [],
+    security: {},
+    coder: {},
+    folder: {},
+    a2a: {},
+    allowedImageRegistries: null,
+    runPodSizeClasses: ["standard"],
+    maxAccessTier: "bypass",
+  },
+};
+
+/** The form of a coder, with a member the page does not draw. */
+const CODER = {
+  model: { endpoint: "gateway", model: "a-model", contextWindow: 200000 },
+  toolServers: ["search"],
+  agent: {
+    kind: "coder",
+    github: {
+      appId: "Iv1.mock",
+      privateKey: { secret: "vault", key: "github-app" },
+      owners: ["example"],
+    },
+    createRepoOwners: [],
+    workers: null,
+    prDraft: null,
+    opencodeModel: null,
+  },
+};
+
 /** A form of the agent as the API writes one: the read screens draw none of it. */
 const viewOf = (agent: AgentSummary) => ({
   deployment: {
@@ -112,6 +154,7 @@ const viewOf = (agent: AgentSummary) => ({
     tags: agent.tags,
     title: agent.title ?? agent.name,
     toolServers: [],
+    ...(agent.kind === "coder" ? structuredClone(CODER) : {}),
   },
 });
 
@@ -482,7 +525,8 @@ export function handlePlatform(
   const [, collection = "", item] = /^\/v1\/([a-z-]+)(?:\/([^/]+))?$/.exec(path) ?? [];
   const kind = Object.hasOwn(SHARED_MEMBERS, collection) ? collection : undefined;
   const picking = path === "/v1/secret-keys";
-  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !one && !kind) {
+  const info = path === "/v1/info";
+  if (path !== "/v1/me" && path !== "/v1/agents" && !picking && !info && !one && !kind) {
     return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   const agentItem = one && !one[2] ? one[1] : undefined;
@@ -541,6 +585,7 @@ export function handlePlatform(
   }
   const needed = "platform:agents.read";
   if (!state.me.permissions.includes(needed)) return void forbidden(req, res, needed);
+  if (info) return void send(req, res, 200, INFO);
   if (kind) {
     // not paginated: the whole namespace, in one answer
     const objects = state.shared[kind] ?? [];

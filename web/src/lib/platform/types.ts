@@ -105,3 +105,9 @@ export type FieldError = { field: string; message: string };
 export type OfferedSecret = { externalSecret: string; secret: string; key: string | null };
 
 export type SecretKeys = { offerLabel: string; keys: OfferedSecret[] };
+
+/** What `GET /v1/info` says that the screens use. */
+export type PlatformInfo = {
+  runPodSizeClasses: string[];
+  defaults?: { maxAccessTier?: string; allowedImageRegistries?: string[] | null };
+};
