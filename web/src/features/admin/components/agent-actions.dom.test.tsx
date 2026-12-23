@@ -46,6 +46,10 @@ let sent: { method: string; path: string; headers: Headers; body?: unknown }[] =
 type Refuse = { status: number; slug: string; detail: string } | "no-answer";
 let refuse: Refuse | null = null;
 let deleteStatus = 204;
+/** What the next reads of the agent answer instead of it. */
+let readFails: { status: number; slug: string } | "no-answer" | null = null;
+/** The operator writes the status again before every write reaches the API. */
+let moving = false;
 
 const base = () => PLATFORM_AGENTS.find((a) => a.name === "chat") as (typeof PLATFORM_AGENTS)[0];
 const cbor = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -58,7 +62,12 @@ const one = (status = 200) => cbor(agent, status, { ETag: `"${version}"` });
 async function answer(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === "/v1/me") return cbor({ permissions });
-  if (request.method === "GET") return one();
+  if (request.method === "GET") {
+    if (readFails === "no-answer") throw new TypeError("network");
+    if (!readFails) return one();
+    const { status, slug } = readFails;
+    return cbor({ type: `urn:vymalo:agents:problem:${slug}`, status, detail: slug }, status);
+  }
   const body =
     request.method === "PUT"
       ? (decode(new Uint8Array(await request.arrayBuffer())) as typeof FORM)
@@ -68,6 +77,12 @@ async function answer(request: Request): Promise<Response> {
   if (refuse) {
     const { status, slug, detail } = refuse;
     return cbor({ type: `urn:vymalo:agents:problem:${slug}`, status, detail }, status);
+  }
+  if (moving) statusMoves();
+  // as the API does: the write names the version it was made on
+  if (request.headers.get("If-Match") !== `"${version}"`) {
+    const stale = { type: "urn:vymalo:agents:problem:stale", status: 412, detail: "read it again" };
+    return cbor(stale, 412);
   }
   version += 1;
   if (body) {
@@ -96,6 +111,8 @@ beforeEach(() => {
   sent = [];
   refuse = null;
   deleteStatus = 204;
+  readFails = null;
+  moving = false;
   address.went = [];
   setRuntimeConfig({ platformApiUrl: "https://app.test" });
   resetPlatformMe();
@@ -126,6 +143,27 @@ const confirm = async (name: string) => {
   if (!found) throw new Error(`no ${name} in the dialog`);
   return found;
 };
+
+/** The operator writes the agent's status: its tag moves, and what it says does not. */
+function statusMoves() {
+  version += 1;
+  const conditions = [
+    {
+      type: "Ready",
+      status: "False" as const,
+      reason: "Waiting",
+      message: "",
+      lastTransitionTime: "",
+    },
+  ];
+  agent = { ...agent, state: "blocked", conditions, status: { conditions } };
+}
+/** Somebody else saves: the tag moves, and so does what the person's page was built from. */
+function theySave(rest: Partial<Agent>) {
+  version += 1;
+  agent = { ...agent, ...rest };
+}
+const matches = () => sent.map((one) => one.headers.get("If-Match"));
 
 describe("what an agent's page offers", () => {
   it("offers nothing without platform:agents.write", async () => {
@@ -283,5 +321,113 @@ describe("deleting an agent", () => {
     refuse = "no-answer";
     fireEvent.click(go);
     expect(await screen.findByText(WRITE_WORDS.delete.unsure)).toBeTruthy();
+  });
+});
+
+/** Opens the question of one of the two writes, and answers the dialog's button for it. */
+const question = async (name: "Suspend" | "Delete") => {
+  await open();
+  fireEvent.click(await screen.findByRole("button", { name }));
+  if (name === "Delete") typeName("chat");
+  return confirm(name);
+};
+
+describe("when only the status moved since the page read the agent", () => {
+  it("suspends with one press, on the new tag, with the same body", async () => {
+    const go = await question("Suspend");
+    statusMoves();
+    fireEvent.click(go);
+    expect(await screen.findByRole("button", { name: "Resume" })).toBeTruthy();
+    expect(matches()).toEqual(['"7"', '"8"']);
+    expect(sent[1]?.body).toStrictEqual(sent[0]?.body);
+    expect(screen.queryByText(CHANGED_SINCE_LINE)).toBeNull();
+  });
+
+  it("resumes with one press", async () => {
+    agent = withForm({ ...FORM, suspend: true }, { suspend: true, state: "suspended" });
+    await open();
+    const resume = await screen.findByRole("button", { name: "Resume" });
+    statusMoves();
+    fireEvent.click(resume);
+    expect(await screen.findByRole("button", { name: "Suspend" })).toBeTruthy();
+    expect(matches()).toEqual(['"7"', '"8"']);
+  });
+
+  it("deletes with one press", async () => {
+    const go = await question("Delete");
+    statusMoves();
+    fireEvent.click(go);
+    await waitFor(() => expect(address.went).toEqual(["/admin"]));
+    expect(matches()).toEqual(['"7"', '"8"']);
+  });
+
+  it.each(["Suspend", "Delete"] as const)(
+    "stops after three tries of %s while the tag keeps moving",
+    async (name) => {
+      const go = await question(name);
+      moving = true;
+      fireEvent.click(go);
+      expect(await screen.findByText(CHANGED_SINCE_LINE)).toBeTruthy();
+      expect(matches()).toEqual(['"7"', '"8"', '"9"']);
+      expect((await confirm(name)).disabled).toBe(true);
+      expect(address.went).toEqual([]);
+    },
+  );
+});
+
+describe("what stays the person's to decide", () => {
+  const changes: [string, () => Partial<Agent>][] = [
+    ["the form", () => ({ ...withForm({ ...FORM, title: "Theirs" }) })],
+    [
+      "the deployment's part",
+      () => ({ representation: { form: { form: FORM, deployment: { model: "other" } } } }),
+    ],
+    ["who manages it", () => ({ managedBy: "gitops" })],
+    ["that it is being deleted", () => ({ deleting: true })],
+    [
+      "that no form says it",
+      () => ({ representation: { yamlOnly: [{ object: "a", path: "b", reason: "c" }] } }),
+    ],
+  ];
+
+  for (const name of ["Suspend", "Delete"] as const) {
+    it.each(changes)(`writes no ${name} over a change of %s`, async (_, change) => {
+      const go = await question(name);
+      theySave(change());
+      fireEvent.click(go);
+      await waitFor(() => expect(sent).toHaveLength(1));
+      await new Promise((done) => setTimeout(done, 20));
+      expect(matches()).toEqual(['"7"']);
+      expect(address.went).toEqual([]);
+    });
+
+    it.each([
+      ["finds no agent", { status: 404, slug: "not-found" }],
+      ["is refused", { status: 403, slug: "forbidden" }],
+      ["fails", { status: 500, slug: "internal" }],
+      ["gets no answer", "no-answer"],
+    ] as const)(`writes no ${name} when the read again %s`, async (_, failure) => {
+      const go = await question(name);
+      statusMoves();
+      readFails = failure;
+      fireEvent.click(go);
+      await waitFor(() => expect(sent).toHaveLength(1));
+      await new Promise((done) => setTimeout(done, 20));
+      expect(matches()).toEqual(['"7"']);
+      expect(address.went).toEqual([]);
+    });
+  }
+
+  it("compares a delete with the agent the question was about, not with a later read", async () => {
+    agent = withForm(FORM, { state: "saving" });
+    const go = await question("Delete");
+    theySave(withForm({ ...FORM, title: "Theirs" }, { title: "Theirs" }));
+    // the page reads again behind the open dialog
+    fireEvent.click(screen.getByText("Read again"));
+    await screen.findByText("Theirs", { selector: "h2" });
+    fireEvent.click(go);
+    expect(await screen.findByText(CHANGED_SINCE_LINE)).toBeTruthy();
+    expect(matches()).toEqual(['"7"']);
+    expect(address.went).toEqual([]);
   });
 });
