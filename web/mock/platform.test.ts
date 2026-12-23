@@ -2,13 +2,16 @@
  * The mock of the Platform API against that API's own OpenAPI document (`platform-openapi.json`, a part of it, with
  * the commit it was read at), so that the mock cannot drift: every answer a test can get is checked, in JSON and CBOR.
  */
+
 import { readFileSync } from "node:fs";
-import type http from "node:http";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { decode } from "cborg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { platformGetYaml } from "../src/lib/platform/client";
+import { setRuntimeConfig } from "../src/lib/runtime-config";
 import { PLATFORM_AGENTS } from "./platform";
 import { createMockServer } from "./server";
 
@@ -101,6 +104,60 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     const missing = await get("/v1/agents/nobody", "ok");
     expect(missing.status).toBe(404);
     check("/v1/agents/{name}", 404, "application/cbor", missing.body);
+  });
+
+  it("negotiates as the API does, on every route", async () => {
+    const paths = ["", "/chat", "/chat/events", "/chat/revisions", "/chat/yaml"];
+    const at = (path: string, accept: string | null) =>
+      new Promise<{ status: number; type: string | undefined }>((resolve, reject) => {
+        // `fetch` always sends an Accept, so the header's absence needs `http`
+        const headers = { Cookie: "mock-registry=ok", ...(accept ? { Accept: accept } : {}) };
+        http
+          .get(`${origin}${path}`, { headers }, (res) => {
+            res.resume();
+            resolve({ status: res.statusCode ?? 0, type: res.headers["content-type"] });
+          })
+          .on("error", reject);
+      });
+    for (const path of ["/v1/me", ...paths.map((p) => `/v1/agents${p}`)]) {
+      const yaml = path.endsWith("/yaml");
+      for (const [accept, type] of [
+        [null, "application/json"],
+        ["*/*", "application/json"],
+        ["application/yaml, application/cbor", "application/cbor"],
+        ["application/cbor;q=0, application/json", "application/json"],
+        ["application/cbor, application/json", "application/cbor"],
+      ] as const) {
+        const answer = await at(path, accept);
+        expect(answer, `${path} ${accept}`).toEqual({
+          status: 200,
+          type: yaml ? "application/yaml" : type,
+        });
+      }
+      for (const accept of ["application/yaml", "text/html", "application/json;q=0"]) {
+        expect(await at(path, accept), `${path} ${accept}`).toEqual({
+          status: 406,
+          type: "application/problem+json",
+        });
+      }
+    }
+  });
+
+  it("answers an unknown route 404 and another method 405, before the token", async () => {
+    const post = (path: string) => fetch(`${origin}${path}`, { method: "POST" });
+    expect((await post("/v1/nothing")).status).toBe(404);
+    const refused = await post("/v1/agents/chat");
+    expect(refused.status).toBe(405);
+    expect(refused.headers.get("Allow")).toBe("GET, PUT, DELETE");
+  });
+
+  it("gives the client an agent's YAML", async () => {
+    setRuntimeConfig({ platformApiUrl: origin });
+    const answer = await platformGetYaml("/v1/agents/chat/yaml", (request) => {
+      request.headers.set("Cookie", "mock-registry=ok");
+      return fetch(request);
+    });
+    expect(answer.data).toContain("kind: AgentService");
   });
 
   it("serves fixtures with every kind and several states", () => {

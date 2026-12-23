@@ -123,12 +123,15 @@ export async function platformGet<T>(
   return { data, etag: res.headers.get("ETag") };
 }
 
-/** `GET` an agent's YAML: the one answer of the API that is text. */
+/**
+ * `GET` an agent's YAML: the one answer of the API that is text. The API negotiates only between CBOR and JSON
+ * (406 for a header that names neither), so CBOR is named too: the YAML stays as it is, a problem comes in CBOR.
+ */
 export async function platformGetYaml(
   path: `/v1/${string}`,
   send: Send = authenticatedFetch,
 ): Promise<Answer<string>> {
-  const res = await request(path, "application/yaml", send);
+  const res = await request(path, "application/yaml, application/cbor", send);
   if (!(res.headers.get("Content-Type") ?? "").startsWith("application/yaml")) {
     throw foreign(res.status);
   }

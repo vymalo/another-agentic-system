@@ -9,6 +9,7 @@ import { AdminArea } from "./admin-area";
 import {
   AgentDetail,
   GITOPS_LINE,
+  INCOMPLETE_LINE,
   NO_EVENTS_LINE,
   NO_REVISIONS_LINE,
   YAML_ONLY_LINE,
@@ -24,6 +25,7 @@ const PLATFORM = "https://app.test";
 
 let asked: string[] = [];
 let permissions = ["platform:agents.read"];
+let incomplete = false;
 
 const cbor = (value: unknown, status = 200) =>
   new Response(new Uint8Array(encode(value)), {
@@ -38,7 +40,7 @@ function answer(path: string): Response {
   if (!agent) {
     return cbor({ type: "urn:vymalo:agents:problem:not-found", status: 404 }, 404);
   }
-  if (part === "/events") return cbor({ events: [], incomplete: false });
+  if (part === "/events") return cbor({ events: [], incomplete });
   if (part === "/revisions") return cbor({ revisions: [] });
   if (part === "/yaml") {
     return new Response("kind: AgentService\n", {
@@ -51,6 +53,7 @@ function answer(path: string): Response {
 beforeEach(() => {
   asked = [];
   permissions = ["platform:agents.read"];
+  incomplete = false;
   setRuntimeConfig({ platformApiUrl: PLATFORM });
   resetPlatformMe();
   vi.stubGlobal("fetch", async (input: Request) => {
@@ -95,6 +98,13 @@ describe("an agent's page", () => {
       "/v1/agents/builder/revisions",
       "/v1/agents/builder/yaml",
     ]);
+  });
+
+  it("says when the cluster holds more events than were read", async () => {
+    incomplete = true;
+    open("builder");
+    await tab("Events");
+    expect(await screen.findByText(INCOMPLETE_LINE)).toBeTruthy();
   });
 
   it("says when GitOps manages the agent and why it has no form", async () => {

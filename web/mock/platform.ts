@@ -185,6 +185,25 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   if (next.fail !== undefined) state.fail = next.fail;
 }
 
+/**
+ * The Platform API's reading of `Accept`: the first entry it knows wins, one with `q=0` is skipped, no header is
+ * JSON, and a header that lists only other types is `null` (406). A YAML answer is left as it is either way.
+ */
+function accepted(header: string | undefined): "json" | "cbor" | null {
+  let any = false;
+  for (const entry of (header ?? "").split(",")) {
+    const [type = "", ...params] = entry.split(";").map((part) => part.trim().toLowerCase());
+    if (!type) continue;
+    any = true;
+    if (params.some((p) => p.startsWith("q=") && Number(p.slice(2)) <= 0)) continue;
+    if (type === "application/cbor") return "cbor";
+    if (["application/json", "application/problem+json", "application/*", "*/*"].includes(type)) {
+      return "json";
+    }
+  }
+  return any ? null : "json";
+}
+
 function send(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -192,7 +211,7 @@ function send(
   value: unknown,
   headers: Record<string, string> = {},
 ) {
-  const cbor = String(req.headers.accept ?? "").startsWith("application/cbor");
+  const cbor = accepted(req.headers.accept) === "cbor";
   const json = status < 400 ? "application/json" : "application/problem+json";
   res.writeHead(status, {
     "Content-Type": cbor ? "application/cbor" : json,
@@ -228,7 +247,18 @@ export function handlePlatform(
   state: PlatformState,
   signedIn: boolean,
 ): void {
+  // the real order: what is accepted, then the route, then the method, and only then the token
+  if (accepted(req.headers.accept) === null) {
+    const detail = "the answer is application/json or application/cbor";
+    return void problem(req, res, 406, "not-acceptable", "Not acceptable", detail);
+  }
+  const one = /^\/v1\/agents\/([^/]+)(\/events|\/revisions|\/yaml)?$/.exec(path);
+  if (path !== "/v1/me" && path !== "/v1/agents" && !one) {
+    return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
+  }
   if (req.method !== "GET") {
+    // `PUT` and `DELETE` of an agent exist there; the mock holds the reads only
+    const allow = one && !one[2] ? "GET, PUT, DELETE" : "GET";
     return void problem(
       req,
       res,
@@ -237,14 +267,8 @@ export function handlePlatform(
       "Method not allowed",
       "read only",
       {},
-      {
-        Allow: "GET",
-      },
+      { Allow: allow },
     );
-  }
-  const one = /^\/v1\/agents\/([^/]+)(\/events|\/revisions|\/yaml)?$/.exec(path);
-  if (path !== "/v1/me" && path !== "/v1/agents" && !one) {
-    return void problem(req, res, 404, "no-such-route", "No such route", "not a route of this API");
   }
   if (!signedIn) {
     return void problem(
@@ -288,7 +312,11 @@ export function handlePlatform(
   }
   if (part === "/revisions") return void send(req, res, 200, { revisions: revisionsOf(name) });
   if (part === "/yaml") {
-    res.writeHead(200, { "Content-Type": "application/yaml", ETag: '"1"' });
+    res.writeHead(200, {
+      "Content-Type": "application/yaml",
+      "Cache-Control": "no-store",
+      ETag: '"1"',
+    });
     return void res.end(yamlOf(name));
   }
   send(req, res, 200, detailOf(agent), { ETag: '"1"' });
