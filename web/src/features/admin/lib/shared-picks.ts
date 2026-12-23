@@ -1,11 +1,11 @@
 import type { Info, SharedObject } from "@/lib/platform/types";
+import type { AgentFormKind } from "./agent-form";
 import { widening } from "./audience";
 import { type EditField, type Form, safeImage, safeUrl } from "./kinds";
 
 /*
  * The four shared objects an agent may name instead of saying a thing itself: the boxes, what the Platform API
- * refuses beside each, and what a choice adds to the agent's reach. For every agent form: nothing here is the
- * coder's. A claim is made only when both the old and the new side could be read.
+ * refuses beside each, and what a choice adds to the agent's reach. For the three agent forms. A claim is made only when both the old and the new side could be read.
  */
 
 export type PickMember = "environment" | "securityProfile" | "toolUniverse" | "policy";
@@ -57,11 +57,27 @@ export const stoodFor = (draft: Form): string[] =>
     set(draft[member]) ? keys.filter((key) => !set(draft[key])) : [],
   );
 
-/** Why the Platform API would refuse this draft, or `null`. Nothing is cleared for the person. */
-export function refusedTogether(draft: Form): string | null {
+const UNFIT_LINE =
+  "This environment has an image, a cache or volumes, which an A2A image cannot take. Choose another, or none.";
+
+/**
+ * Why the Platform API would refuse this draft, or `null`. Nothing is cleared for the person. An environment stands
+ * for no box of an A2A image, whose image is its own: one that holds an image, a cache or volumes is refused whole.
+ */
+export function refusedTogether(
+  kind: AgentFormKind,
+  draft: Form,
+  environments: Catalog,
+): string | null {
   const lines = Object.entries(STANDS_FOR).flatMap(([member, { keys, line }]) =>
     set(draft[member]) && keys.some((key) => set(draft[key])) ? [line] : [],
   );
+  const environment =
+    kind === "a2a" && set(draft.environment) ? formOf(environments, draft.environment) : undefined;
+  const volumes = environment?.volumes;
+  if (environment?.image || environment?.cache || (Array.isArray(volumes) && volumes.length > 0)) {
+    lines.push(UNFIT_LINE);
+  }
   return lines.join(" ") || null;
 }
 
@@ -193,7 +209,7 @@ function environmentAdds(base: Form, draft: Form, environments: Catalog): string
   const given = tokens(after).filter((audience) => !tokens(before).includes(audience));
   const lines = [
     set(image) && image !== record(before.image).ref
-      ? `Runs the image ${safeImage(image) ?? "that the environment names"}, which gets the agent's secrets.`
+      ? `Runs the image ${safeImage(image) ?? "that the environment names"}, which sees what the agent sees.`
       : "",
     given.length > 0 ? `Gets service account tokens for: ${given.join(", ")}.` : "",
   ].filter(Boolean);
@@ -207,20 +223,29 @@ const LABELS: Record<PickMember, string> = {
   policy: "Policy",
 };
 
+const ENVIRONMENT_HINTS: Record<AgentFormKind, string> = {
+  coder:
+    "A shared set of image, resources and volumes. None: the agent's own image or the operator's, with the deployment's resources and volumes.",
+  folder:
+    "A shared set of image, resources and volumes. None: the agent's own image or the operator's, with the deployment's resources.",
+  a2a: "A shared set of resources and a stop grace period. An A2A image can take none that holds an image, a cache or volumes, and gets no service account tokens from one. None: the deployment's resources.",
+};
+
 /**
- * The four boxes for this draft. `base` is the form as read, which a choice is compared with; `info` says what
- * "none" means on this deployment.
+ * The boxes a kind has, for this draft. `base` is the form as read, which a choice is compared with; `info` says what
+ * "none" means on this deployment. An A2A image gets no tools, so it has no universe.
  */
 export function pickFields(
+  kind: AgentFormKind,
   draft: Form,
   base: Form,
   catalogs: Catalogs,
   info: Pick<Info, "defaults"> | undefined,
-): Record<PickMember, EditField> {
-  const github = Boolean(record(info?.defaults?.coder).githubMcp);
+): Partial<Record<PickMember, EditField>> {
+  // the deployment gives its GitHub tools to coders only
+  const github = kind === "coder" && Boolean(record(info?.defaults?.coder).githubMcp);
   const hints: Record<PickMember, string> = {
-    environment:
-      "A shared set of image, resources and volumes. None: the agent's own image or the operator's, with the deployment's resources and volumes.",
+    environment: ENVIRONMENT_HINTS[kind],
     securityProfile: "None: the deployment's security settings.",
     toolUniverse: github
       ? "A shared set of tools. None: the tool servers listed here, and the deployment's GitHub tools."
@@ -229,7 +254,8 @@ export function pickFields(
       "A shared list of who may use it. None: the roles listed here; with none, administrators only.",
   };
   const notes: Record<PickMember, string | undefined> = {
-    environment: environmentAdds(base, draft, catalogs.environment),
+    // neither a new image nor a token reaches an A2A image
+    environment: kind === "a2a" ? undefined : environmentAdds(base, draft, catalogs.environment),
     securityProfile: digestLifted(base, draft, catalogs.securityProfile),
     toolUniverse: toolsAdded(base, draft, catalogs.toolUniverse, github),
     // said with the audience box's line, below the form
@@ -249,24 +275,25 @@ export function pickFields(
   return {
     environment: field("environment"),
     securityProfile: field("securityProfile"),
-    toolUniverse: field("toolUniverse"),
+    toolUniverse: kind === "a2a" ? undefined : field("toolUniverse"),
     policy: field("policy"),
   };
 }
 
-/** The boxes of a form with the four among them, each before what it stands for. */
+/** The boxes of a form with the picks among them, each before what it stands for. */
 export function withPicks(
   fields: readonly EditField[],
-  picks: Record<PickMember, EditField>,
+  picks: Partial<Record<PickMember, EditField>>,
 ): EditField[] {
   const result = [...fields];
-  const before = (field: EditField, ...keys: string[]) => {
+  const before = (field: EditField | undefined, ...keys: string[]) => {
+    if (!field) return;
     const at = result.findIndex((f) => keys.includes(f.key));
     result.splice(at < 0 ? result.length : at, 0, field);
   };
   before(picks.toolUniverse, "toolServers", "allowInsecureHttp");
   before(picks.policy, "audience");
-  before(picks.environment, "image");
+  before(picks.environment, "image", "agent.image");
   before(picks.securityProfile, "environment");
   return result;
 }

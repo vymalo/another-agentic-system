@@ -50,17 +50,20 @@ Environments need `platform:environments.write` and security profiles need `plat
 
 Tool universes need `platform:tooluniverses.write` and routes need `platform:routes.write`. Each box that lets more people or more tools through says so beside it. A universe is not deleted while an agent names it or another universe builds on it. A route's **Public** box only asks the route provider for leave. Off does not by itself keep the hostnames inside the cluster's network.
 
-## Create or change a coder
+## Create or change an agent
 
-With `platform:agents.write`, the list of agents has **New coder**, and a coder the dashboard manages has **Edit**. A coder names the GitHub App's private key, so saving one also needs `platform:secrets.pick`. Without it the form shows what is there and cannot be saved.
+With `platform:agents.write`, the list of agents has **New coder**, **New folder agent** and **New A2A agent**. An agent the dashboard manages has **Edit**. A form that names a Secret also needs `platform:secrets.pick` to be saved, and a coder always names one. Without it the form shows what is there and says so.
 
-Each box that gives the coder more reach says so beside it. A member the page does not draw is saved as it is, and the page names it. Of the other kinds of agent, only who may use them can be changed, on **Access**.
+A folder agent's files each have a box, and can be added, renamed and removed. `instructions.md` is needed, `mcp.json` is refused, and all the files hold at most 1 MiB. An A2A agent's plain variable value is not shown until you replace it. The **YAML** tab of an agent's page does show it, so put secrets in a Secret.
 
-A coder can name one shared **Environment**, **Security profile**, **Tool universe** and **Policy**, or **None**.
+A box that gives an agent more reach says so beside it. A member the page does not draw is saved as it is, and the page names it.
+
+An agent can name one shared **Environment**, **Security profile** and **Policy**, or **None**. A coder or folder agent can also name a **Tool universe**.
 
 - A name the list lacks stays chosen and is sent unchanged.
 - A list that cannot be read is not changed. It can be read again.
 - An environment replaces the image box. A tool universe replaces the tool servers, and a policy the roles. Fill both, and the page will not save.
+- An A2A image takes no environment that holds an image, a cache or volumes. Its service account tokens do not reach it.
 
 A save can be refused as changed although only the agent's status moved. The page then says so, and you save again.
 

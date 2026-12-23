@@ -65,6 +65,7 @@ let permissions: string[] = [];
 let form: Form = {};
 let objects: ReturnType<typeof OBJECTS>;
 let failing = "";
+let deploymentGithub: unknown = null;
 let sent: Form[] = [];
 
 const cbor = (value: unknown, status = 200) =>
@@ -84,7 +85,7 @@ async function answer(request: Request): Promise<Response> {
   if (pathname === "/v1/me") return cbor({ permissions });
   if (pathname === "/v1/info") {
     const rest = { version: "1", namespace: "a", offerLabel: "x", reasoningEfforts: [] };
-    const defaults = { maxAccessTier: "bypass" };
+    const defaults = { maxAccessTier: "bypass", coder: { githubMcp: deploymentGithub } };
     return cbor({ ...rest, runPodSizeClasses: [], defaults, limits: { maxBodyBytes: 1 } });
   }
   if (pathname === "/v1/models") {
@@ -105,7 +106,7 @@ async function answer(request: Request): Promise<Response> {
   return cbor({
     name: "builder",
     title: "Builder",
-    kind: "coder",
+    kind: (form.agent as Form).kind,
     state: "ready",
     suspend: false,
     deleting: false,
@@ -122,6 +123,7 @@ beforeEach(() => {
   form = CODER();
   objects = OBJECTS();
   failing = "";
+  deploymentGithub = null;
   sent = [];
   setRuntimeConfig({ platformApiUrl: "https://app.test" });
   resetPlatformMe();
@@ -321,5 +323,155 @@ describe("what gives the agent more reach", () => {
     expect(said()).toContain("Gets service account tokens for: tickets.");
     choose("Environment", "small");
     expect(said()).not.toContain("Runs the image");
+  });
+});
+
+const FOLDER = (more: Form = {}): Form => ({
+  name: "builder",
+  title: "Builder",
+  model: { endpoint: "gateway", model: "a-model" },
+  agent: { kind: "folder", files: { "instructions.md": "Be brief." } },
+  ...more,
+});
+const A2A = (more: Form = {}): Form => ({
+  name: "builder",
+  title: "Builder",
+  agent: { kind: "a2a", image: "registry.example/mine:1" },
+  ...more,
+});
+/** The form of another kind, its lists read. */
+const open = async () => {
+  address.query = "name=builder&edit";
+  render(
+    <AdminArea>
+      <AgentDetail />
+    </AdminArea>,
+  );
+  await screen.findByRole("option", { name: "large" });
+  await screen.findByRole("option", { name: "all" });
+  await screen.findByRole("option", { name: "strict" });
+};
+const boxes = () => PICKS.filter((name) => screen.queryByRole("combobox", { name }));
+const hint = (name: string) => pick(name).parentElement?.textContent ?? "";
+
+describe.each([
+  ["folder", FOLDER, PICKS],
+  ["a2a", A2A, ["Environment", "Security profile", "Policy"]],
+])("the pickers of a %s agent", (_kind, FORM, expected) => {
+  it("are the ones the platform takes", async () => {
+    form = FORM();
+    await open();
+    expect(boxes()).toEqual(expected);
+  });
+
+  it("send the chosen name, and nothing for none", async () => {
+    form = FORM({ securityProfile: "strict" });
+    await open();
+    choose("Environment", "small");
+    choose("Security profile", "");
+    choose("Policy", "devs");
+    await save();
+    expect(sent[0]).toMatchObject({ environment: "small", policy: "devs" });
+    expect("securityProfile" in (sent[0] ?? {})).toBe(false);
+    expect("audience" in (sent[0] ?? {})).toBe(false);
+  });
+
+  it("say before saving that a policy and roles of its own are refused together", async () => {
+    form = FORM({ audience: ["agent.use:builder"] });
+    await open();
+    choose("Policy", "devs");
+    expect(screen.getByText(/A policy says who may use it/)).toBeTruthy();
+    expect(saveButton().hasAttribute("disabled")).toBe(true);
+    type("Who may use it", "");
+    await save();
+    expect(sent[0]?.policy).toBe("devs");
+  });
+
+  it("say what gives more reach", async () => {
+    form = FORM({ securityProfile: "strict" });
+    await open();
+    choose("Policy", "all");
+    choose("Security profile", "");
+    expect(said()).toContain("This lets more people in");
+    expect(said()).toContain("no longer has to be pinned to a digest");
+  });
+
+  it("keep a value whose list could not be read", async () => {
+    form = FORM({ policy: "devs" });
+    failing = "/v1/policies";
+    address.query = "name=builder&edit";
+    render(
+      <AdminArea>
+        <AgentDetail />
+      </AdminArea>,
+    );
+    await screen.findByText(/The list could not be read/);
+    type("Title", "Better");
+    await save();
+    expect(sent[0]?.policy).toBe("devs");
+  });
+});
+
+describe("what only one kind has", () => {
+  const github = /GitHub tools/;
+
+  it("claims the deployment's GitHub tools for a coder only", async () => {
+    deploymentGithub = { image: "x" };
+    await loaded();
+    expect(hint("Tool universe")).toMatch(github);
+    cleanup();
+    resetPlatformMe();
+    form = FOLDER({ toolUniverse: "narrow" });
+    await open();
+    choose("Tool universe", "");
+    expect(said()).not.toMatch(github);
+  });
+
+  it("refuses a folder agent's universe beside its own tool servers", async () => {
+    form = FOLDER({ toolServers: ["search"] });
+    await open();
+    choose("Tool universe", "coding");
+    expect(screen.getByText(/A tool universe brings the tools/)).toBeTruthy();
+    expect(saveButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("says a folder agent's new image, and refuses it beside an image of its own", async () => {
+    form = FOLDER({ image: "registry.example/mine:1" });
+    await open();
+    choose("Environment", "large");
+    expect(said()).toContain("Runs the image registry.example/agent:1");
+    expect(screen.getByText(/An environment brings the image/)).toBeTruthy();
+    expect(saveButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it.each([
+    ["an image", { image: { ref: "a/b:1" } }],
+    ["a cache", { cache: { existingClaim: "c" } }],
+    ["volumes", { volumes: [{ name: "work" }] }],
+  ])("refuses an A2A image an environment with %s", async (_what, held) => {
+    objects.environments.push(shared("heavy", held));
+    form = A2A();
+    await open();
+    const line = /which an A2A image cannot take/;
+    choose("Environment", "heavy");
+    expect(screen.getByText(line)).toBeTruthy();
+    expect(saveButton().hasAttribute("disabled")).toBe(true);
+    choose("Environment", "small");
+    expect(screen.queryByText(line)).toBeNull();
+    expect(saveButton().hasAttribute("disabled")).toBe(false);
+  });
+
+  it("promises an A2A image no tokens, and speaks of no model or tools", async () => {
+    objects.environments.push(
+      shared("tokens", { audienceTokens: [{ name: "api", audience: "tickets" }] }),
+    );
+    form = A2A();
+    await open();
+    choose("Environment", "tokens");
+    expect(said()).not.toContain("Gets service account tokens");
+    expect(hint("Environment")).toContain("gets no service account tokens");
+    for (const name of ["Environment", "Security profile", "Policy"]) {
+      expect(hint(name)).not.toMatch(/model|tool/i);
+    }
   });
 });

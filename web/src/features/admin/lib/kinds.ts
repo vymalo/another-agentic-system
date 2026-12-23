@@ -50,7 +50,9 @@ export type FieldType =
   | "group"
   | "list"
   | "map"
-  | "shared";
+  | "shared"
+  | "file"
+  | "env";
 
 export type EditField = {
   key: string;
@@ -112,6 +114,11 @@ export function safeUrl(value: unknown): string | undefined {
 export type KeptList = { keptHidden: unknown[] };
 
 export const isKeptList = (v: unknown): v is KeptList => Array.isArray(record(v).keptHidden);
+
+/** A variable's plain value as it was read: it may be a credential, so it stays in this shape until replaced. */
+export type KeptValue = { keptValue: string };
+
+export const isKeptValue = (v: unknown): v is KeptValue => typeof record(v).keptValue === "string";
 
 /**
  * An image reference, drawn only when it is one: a repository, an optional tag and digest. Anything else (a user

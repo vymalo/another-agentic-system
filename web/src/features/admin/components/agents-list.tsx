@@ -78,6 +78,12 @@ function Rows() {
   );
 }
 
+const NEW_AGENTS = [
+  ["/admin/agent?new", "coder"],
+  ["/admin/agent?new=folder", "folder agent"],
+  ["/admin/agent?new=a2a", "A2A agent"],
+] as const;
+
 /** The agents, drawn only for a person `GET /v1/me` says may read them. */
 export function AgentsList() {
   const access = useCan({ resource: "agents", action: "list" });
@@ -94,11 +100,15 @@ export function AgentsList() {
       ) : null}
       {access.data && !access.data.can ? <NoAccess permission={PERMISSION_AGENTS_READ} /> : null}
       {access.data?.can && create.data?.can ? (
-        <Button asChild variant="outline" size="sm" className="self-start">
-          <Link href="/admin/agent?new" prefetch={false}>
-            New coder
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {NEW_AGENTS.map(([href, words]) => (
+            <Button key={href} asChild variant="outline" size="sm">
+              <Link href={href} prefetch={false}>
+                New {words}
+              </Link>
+            </Button>
+          ))}
+        </div>
       ) : null}
       {access.data?.can ? <Rows /> : null}
     </section>
