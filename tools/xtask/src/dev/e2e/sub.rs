@@ -411,7 +411,7 @@ fn under_the_email(people: &People, sheet: &mut Sheet) -> Result<Before> {
 
 /// The map, the move, and the restart on the copy that reads the sub.
 fn move_the_owners(compose: &Compose, sheet: &mut Sheet) -> Result<()> {
-    // The database may hold the people of every scenario that ran before this one (dev/e2e-all.sh
+    // The database may hold the people of every scenario that ran before this one (dev e2e-all
     // runs them on one stack), and the move refuses an incomplete map: the map takes the four people
     // of this scenario and every other owner that the report names as unmapped.
     let report = compose.run(false, &OWNERS_REPORT)?;

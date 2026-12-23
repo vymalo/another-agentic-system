@@ -17,7 +17,7 @@ name: Coder E2E
 # else. It runs a second time on the split stack, where a worker keeps the file and the control plane serves it.
 # The stack signs people in: a real oauth2-proxy (pinned by tag and digest in compose.yaml) behind the edge, a mock OIDC issuer
 # (dev/mock-oidc) that approves everybody, and the orchestrator as an OAuth2 resource server (`auth.mode: jwt`, ADR 0033); every script
-# gets a token of the mock (dev/auth-header.sh), and cargo xtask dev e2e rbac asserts the roles (a user sees only their threads, an administrator
+# gets a token of the mock (cargo xtask dev auth-header), and cargo xtask dev e2e rbac asserts the roles (a user sees only their threads, an administrator
 # reads all and acts on none of another's, a wrong audience is 401, `chat-only` is refused the coder).
 # The coder needs no repository to start (cargo xtask dev e2e workspace): it builds in a scratch project, creates a repository only after the person
 # says yes to a form, and adds a second repository to its workspace only after a yes; GitHub is read over MCP (the mock `mock-github-mcp`),
@@ -26,7 +26,7 @@ name: Coder E2E
 #
 #   vendored   the vendored files still equal upstream and compose.yaml pins the matching image
 #   coder-e2e  build orchestrator + web, pull the coder (about 2.9 GB; the chat and the researcher use the same image),
-#              run dev/e2e-all.sh (every scenario: the roles of the sign-in (cargo xtask dev e2e rbac), the coder's greeting, the three agents each answering in its role,
+#              run cargo xtask dev e2e-all (every scenario: the roles of the sign-in (cargo xtask dev e2e rbac), the coder's greeting, the three agents each answering in its role,
 #              a web search attached to a chat (cargo xtask dev e2e tools),
 #              a message sent while an agent works (cargo xtask dev e2e steer: steered into the running task, or Stop & send),
 #              a model's reasoning before its answer (cargo xtask dev e2e reasoning: one reasoning span before the reply, one `agent_reasoning` in the log, never sent back to the model),
@@ -194,7 +194,7 @@ jobs:
           docker compose build git-server mock-ci mock-mcp-search mock-oidc model-unwrap mock-push
       - name: Start the stack
         run: docker compose up -d --no-build --wait --wait-timeout 600
-      - name: Every scenario of the local stack (dev/e2e-all.sh)
+      - name: Every scenario of the local stack (cargo xtask dev e2e-all)
         # The command the README gives an owner, so it is what CI runs: "hi" gets the coder's greeting, the chat and the
         # researcher answer in their role (the researcher searches the mock web search and cites a result), the coder's thread tools, plain http to the orchestrator, are offered to its model, the researcher
         # searches the mock web search and answers with one surface of a Text, three cards and a Mermaid graph (cargo xtask dev e2e cards; a screen
@@ -296,7 +296,7 @@ jobs:
         # verifier's request journal. VERBOSE=1 streams every script's own output into this log.
         env:
           VERBOSE: "1"
-        run: dev/e2e-all.sh
+        run: cargo xtask dev e2e-all
       - name: The coder as a GitHub App (the coder scenarios again, dev/compose.github-app.yaml)
         # The same coder with `GITHUB_TOKEN` off and an App installation instead: an init service makes a throwaway key, the coder signs a JWT
         # with it and mock-github trades it for an installation token (it lasts four minutes, so the coder renews it all the time). `up coder`

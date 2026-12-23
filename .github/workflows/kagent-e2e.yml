@@ -18,7 +18,7 @@ name: Kagent E2E
 #   kagent-010 kind + kagent 0.10 + the orchestrator + cargo xtask dev e2e kagent (about 10 minutes)
 #   kagent-1x  kind + Substrate + kagent 1.x + the orchestrator + cargo xtask dev e2e kagent (about 20 to 30 minutes)
 #
-# Not part of Coder E2E (nor of dev/e2e-all.sh) on purpose: it needs a cluster.
+# Not part of Coder E2E (nor of cargo xtask dev e2e-all) on purpose: it needs a cluster.
 #
 # No `changes` job here (card ANR-1682): `static` already is the cheap first job (about a minute) and `kagent-010` needs it,
 # so a second mechanism would decide the same thing twice. Its inputs are every path this workflow triggers on — the A2A

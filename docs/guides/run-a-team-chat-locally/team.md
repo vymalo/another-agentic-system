@@ -16,4 +16,4 @@ The mock does not hand off or pause; it only writes those lines and the orchestr
 cargo xtask dev e2e team
 ```
 
-It prints `ok` or `FAIL` per check. With the other scenarios: `dev/e2e-all.sh team`.
+It prints `ok` or `FAIL` per check. With the other scenarios: `cargo xtask dev e2e-all team`.

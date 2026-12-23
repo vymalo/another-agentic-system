@@ -13,7 +13,7 @@ escaping and no spaces is that form for the plain text the scripts send), and `{
 nothing in the local stack verifies it (the verifier behind the model gateway does).
 
 A script sends the envelope as the header `Prompt-User-Signature` of a run made with a token of a signing client
-(`OIDC_AZP=dev-signing sh dev/auth-header.sh EMAIL`, `auth.signingClients` of dev/orchestrator.yaml). The orchestrator stores it
+(`OIDC_AZP=dev-signing cargo xtask dev auth-header EMAIL`, `auth.signingClients` of dev/orchestrator.yaml). The orchestrator stores it
 with the message and sends it, with the binding, on its own model calls of the thread (titles, descriptions, suggestions: ADR 0123);
 a thread whose latest message carried none makes none.
 """

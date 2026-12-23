@@ -20,14 +20,14 @@
 //!   BASE_URL    where the API is served     (default http://127.0.0.1:${EDGE_PORT:-8080}, the
 //!               compose `edge`)
 //!   AUTH_EMAIL  the user (default dev@example.com): a token of the mock issuer,
-//!               dev/auth-header.sh (AUTH_MODE=proxy-header sends X-Auth-Request-Email to an
+//!               as `cargo xtask dev auth-header` gets it (AUTH_MODE=proxy-header sends X-Auth-Request-Email to an
 //!               orchestrator without the edge). Another user than the thread's owner is a 404, as
 //!               in the web (an administrator reads every thread).
 //!   RPC_TIMEOUT seconds that bound the call (default 60); RPC_BASE and RPC_AUTH name another base
-//!               or header line, as in dev/lib/rpc.sh.
+//!               or header line.
 //!
 //! Exit status: 0 when the file was written and checks out, 2 on a bad argument, 1 otherwise (the
-//! server's problem is printed when it refused). Needs curl, jq and sh (for dev/auth-header.sh).
+//! server's problem is printed when it refused). Needs curl and jq.
 
 use std::cell::Cell;
 use std::fs;
@@ -36,7 +36,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 
-use crate::ci::upload_e2e::{Rpc, auth_header};
+use crate::ci::upload_e2e::Rpc;
+use crate::dev::e2e::auth_line;
 use crate::util::{Cmd, Exit, TempDir, which};
 
 /// The document is what it says it is: our format, a version this job knows, and a log without a
@@ -100,16 +101,15 @@ fn fail(message: String) -> anyhow::Error {
 
 pub fn run(args: &[String]) -> Result<()> {
     let (id, out) = arguments(args)?;
-    for tool in ["curl", "jq", "sh"] {
+    for tool in ["curl", "jq"] {
         if which(tool).is_none() {
             bail!("{tool} is needed and is not on PATH");
         }
     }
     let edge = format!("http://127.0.0.1:{}", var("EDGE_PORT", "8080"));
     let base = var("RPC_BASE", &var("BASE_URL", &edge));
-    // The API wants a bearer token of the mock issuer, not a header (ADR 0033):
-    // dev/auth-header.sh prints the header line.
-    let auth = auth_header(&var("AUTH_EMAIL", "dev@example.com"))?;
+    // The API wants a bearer token of the mock issuer, not a header (ADR 0033).
+    let auth = auth_line(&var("AUTH_EMAIL", "dev@example.com"))?;
     let auth = var("RPC_AUTH", &auth);
     let timeout = var("RPC_TIMEOUT", "60");
     let timeout = match timeout.parse() {
