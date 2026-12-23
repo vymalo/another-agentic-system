@@ -22,7 +22,7 @@
 # users.json with no usage>, runs it again.
 #
 # **A child round is counted once** (ADR 0072 decision 4, ADR 0065's amendment of 2026-11-18). A third person, `usage-child@example.com`, used
-# by no other scenario, starts one thread of `mock-sessions` (dev/wiremock/sessions, the agent of dev/child-sessions-e2e.sh): the parent opens a
+# by no other scenario, starts one thread of `mock-sessions` (dev/wiremock/sessions, the agent of cargo xtask dev e2e child-sessions): the parent opens a
 # session of its helper and ENDS while the helper still works; the round, a task of its own (`<task>-s1`) in a child thread, reports its tokens
 # after that. The parent's totals already hold them, so the child's own report is logged and not counted. The month is read before and after
 # and only the DIFFERENCE is asserted, so this part runs on every run, the second one on a database included. By hand, from the mock:

@@ -209,7 +209,7 @@ account:
     identityNote: Delete your account at the identity provider of this stack, if it has one.
     pseudonymKeyEnv: ACCOUNT_PSEUDONYM_KEY
 
-# The MCP server: Claude Code, opencode or dev/mcp-e2e.sh reach it through the `edge`, which does not put it behind oauth2-proxy: the
+# The MCP server: Claude Code, opencode or cargo xtask dev e2e mcp reach it through the `edge`, which does not put it behind oauth2-proxy: the
 # server authenticates a static bearer token itself. The token is named by mcp-tokens.yaml and belongs to dev@example.com with the
 # role `user` (one of `auth.roles` below), so the jobs it starts are in that user's chat. `Host` values are the edge's own address
 # (127.0.0.1 or localhost, any port).

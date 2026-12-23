@@ -2,7 +2,7 @@
 //! `ask_agent` and names what the page says, taken from the result ("(not found)" when it did not
 //! come back). `mock-browse` is the browser agent's own model: it resets the browser, opens the
 //! page the message names, reads it, takes a screenshot on `[mock:shot]` and answers.
-//! `[mock:browser-tool]` (dev/chat-browser-e2e.sh): the chat starts its own sub-agent `browser`
+//! `[mock:browser-tool]` (cargo xtask dev e2e chat-browser): the chat starts its own sub-agent `browser`
 //! with `subagent_start` and names the screenshot the browser kept (adam-rs ADR 0089 C4: a remote
 //! subagent's files are not shared). Each turn is played with its SSE twin.
 

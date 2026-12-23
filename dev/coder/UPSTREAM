@@ -15,7 +15,7 @@
 # before it is upstream, point CODER_AGENT_DIR at a copy: dev/README.md, "Change what the coder says".)
 # Not vendored, on purpose: upstream's compose.yaml (ours), its dev/compose.github-app.yaml (dev/compose.github-app.yaml here is a
 # copy with its comments adapted: the service names are the same) and its dev/coder-e2e.sh (ours speak AG-UI and assert the
-# gates: dev/coder-e2e.sh); upstream's own `mock-assistant` model (dev/wiremock/mock-openai/mappings/agent-script.json and its SSE twin
+# gates: cargo xtask dev e2e coder); upstream's own `mock-assistant` model (dev/wiremock/mock-openai/mappings/agent-script.json and its SSE twin
 # agent-script-stream.json), its researcher script and twin (researcher-cards*.json) and its example agent (dev/agents/assistant).
 # The stack's agents beside the coder (chat, researcher) are ours: dev/agents/ and dev/wiremock/model/ (each script with its own SSE
 # twin, as upstream's), which follow the same persona convention (adam-rs bin/adam-agent/README.md).

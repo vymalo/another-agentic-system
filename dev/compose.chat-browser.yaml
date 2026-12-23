@@ -2,7 +2,7 @@
 # `browser.chatSubagent: true`, on the dev stack's `app` profile (the browser's own).
 #
 #   docker compose -f compose.yaml -f dev/compose.chat-browser.yaml --profile app up -d --build --wait
-#   dev/chat-browser-e2e.sh        # the chat's model starts `browser`; its screenshot stays in the browser's run
+#   cargo xtask dev e2e chat-browser        # the chat's model starts `browser`; its screenshot stays in the browser's run
 #
 # Without this file the chat is what it was: its helpers `researcher`, `writer` and `planner`, and the browser only through a mention
 # (`ask_agent`, cargo xtask dev e2e browser). With it:

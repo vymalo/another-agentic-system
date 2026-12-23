@@ -1,4 +1,4 @@
-//! `[mock:football]` (dev/mentions-e2e.sh): with `ask_agent` offered the chat asks the three agents
+//! `[mock:football]` (cargo xtask dev e2e mentions): with `ask_agent` offered the chat asks the three agents
 //! the person mentioned, one call a turn, and the last turn names the three answers from the results
 //! (a result that did not go back shows as "(missing)"). `[mock:team-read]` and
 //! `[mock:team-summary]` (cargo xtask dev e2e team-lead): the lead of a team reads the steps of its thread

@@ -122,7 +122,7 @@
   cardUrl: http://mock-researcher:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock researcher for the football example (dev/mentions-e2e.sh, dev/README.md, "Mentions"): it answers every request with
+  # A WireMock researcher for the football example (cargo xtask dev e2e mentions, dev/README.md, "Mentions"): it answers every request with
   # "Data: ...". The person mentions it as @researcher and `chat` asks it with `ask_agent`; the real `researcher` above is a folder on a model.
 - id: mock-browser
   name: Mock browser
@@ -143,7 +143,7 @@
   cardUrl: http://mock-sessions:8080/.well-known/agent-card.json
   wire: a2a
   tokenEnv: MOCK_AGENT_TOKEN
-  # A WireMock agent that runs a helper as a session (child-sessions/v1, ADR 0072, dev/child-sessions-e2e.sh): its parent task opens one
+  # A WireMock agent that runs a helper as a session (child-sessions/v1, ADR 0072, cargo xtask dev e2e child-sessions): its parent task opens one
   # session of the helper `planner` and ends before it does; the orchestrator follows the round by task into a child thread of its own.
 - id: mock-schedules
   name: Mock schedules

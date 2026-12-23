@@ -47,9 +47,9 @@ use super::{
 
 const MENTIONS: &str = "https://agents.vymalo.com/a2a/extensions/mentions/v1";
 const THREAD_TOOLS: &str = "https://agents.vymalo.com/a2a/extensions/thread-tools/v1";
-const CODE: &str = "Lighthouse code: LH-7731-QUILL";
-const COUNT: &str = "Ships counted in October: 42";
-const NO_LOG: &str = r#"{"events":[]}"#;
+pub(super) const CODE: &str = "Lighthouse code: LH-7731-QUILL";
+pub(super) const COUNT: &str = "Ships counted in October: 42";
+pub(super) const NO_LOG: &str = r#"{"events":[]}"#;
 
 /// A plain request to obscura with no Authorization header, from inside the browser agent's
 /// container, which shares the sidecar's network namespace.
@@ -259,7 +259,7 @@ fn the_chat(stack: &Stack, sheet: &mut Sheet) -> Result<Option<(String, String)>
 }
 
 /// Whether `text` holds each of `parts`, one after the other.
-fn names(text: &str, parts: &[&str]) -> bool {
+pub(super) fn names(text: &str, parts: &[&str]) -> bool {
     let mut rest = text;
     parts.iter().all(|part| {
         rest.split_once(part)

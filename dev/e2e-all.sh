@@ -42,7 +42,7 @@
 #                     the reply, the log one `agent_reasoning` with the whole text and
 #                     nowhere else, a reconnect says it once, and a second message's
 #                     model request carries none of it (it is never sent back)
-#   mentions          the owner's football sentence, mentioning @researcher @browser     mentions-e2e.sh
+#   mentions          the owner's football sentence, mentioning @researcher @browser     xtask: e2e mentions
 #                     @coder: a mention of nobody is 422 and writes nothing; the chat's
 #                     model asks the three (WireMock agents) with `ask_agent`, one after
 #                     the other: three `ask_started` by `main` in order, each
@@ -128,7 +128,7 @@
 #                     a string that is not a BCP 47 tag is 400 and writes nothing; the
 #                     plain agent, whose card does not list it, gets the plain message;
 #                     and nothing of the tag is in the log or in the AG-UI stream
-#   child-sessions    child sessions (ADR 0072): mock-sessions (a WireMock agent that  child-sessions-e2e.sh
+#   child-sessions    child sessions (ADR 0072): mock-sessions (a WireMock agent that  xtask: e2e child-sessions
 #                     lists child-sessions/v1) opens a session of its helper `planner`
 #                     and ends before it does; the helper is a child thread, nested
 #                     under the parent, whose log is its round (read by task, nothing
@@ -299,7 +299,7 @@
 #                     result of window_open names a window and a frame handed over by
 #                     reference, window_look and window_close name that same window, and
 #                     window_close answers closed; no frame reaches the model as bytes
-#   coder             chat -> coder -> branch -> mock-ci -> green -> pull request   coder-e2e.sh
+#   coder             chat -> coder -> branch -> mock-ci -> green -> pull request   xtask: e2e coder
 #                     (the work as a tree of steps, the answer shown as it is written)
 #   workspace         the coder needs no repository to start: a scratch project, a      workspace-e2e.sh
 #                     repository it creates only after the person says yes (and none
@@ -318,7 +318,7 @@
 #   verify            red once -> rework -> green; red always -> failed; the gate    xtask: e2e verify
 #                     cannot be weakened by a run
 #   verifier          the verifier finds fault -> rework -> the verifier passes      xtask: e2e verifier
-#   mcp               an MCP client starts a job and follows it, with progress       mcp-e2e.sh
+#   mcp               an MCP client starts a job and follows it, with progress       xtask: e2e mcp
 #   ci                a signed CI report sends the agent back, then ends the job     xtask: e2e ci
 #   folder            the coder restarted on a copy of its agent folder with another  xtask: e2e folder
 #                     name says that name, then on its own folder says its own again
@@ -335,7 +335,7 @@
 # put back with `docker compose --profile app up -d --no-build --no-deps orchestrator`.
 # The split roles (dev/split-e2e.sh) need another shape of the stack and are not part of this list; neither
 # is cargo xtask dev e2e browser-auth (the web's own sign-in, ADR 0054), which needs the stack WITH -f dev/compose.browser-auth.yaml (dev/README.md, "Tokens in the browser"),
-# nor dev/chat-browser-e2e.sh (the chat's browser sub-agent, ADR 0057), which needs the stack WITH -f dev/compose.chat-browser.yaml (dev/README.md, "The browser agent").
+# nor cargo xtask dev e2e chat-browser (the chat's browser sub-agent, ADR 0057), which needs the stack WITH -f dev/compose.chat-browser.yaml (dev/README.md, "The browser agent").
 # Nor is dev/kagent-e2e.sh: it needs a kind cluster with kagent and Agent Substrate (cargo xtask cluster kagent-up) and the stack WITH -f dev/compose.kagent.yaml
 # (dev/README.md, "kagent"; CI runs it in .github/workflows/kagent-e2e.yml).
 #
@@ -627,7 +627,7 @@ for s in "$@"; do
     tools) run tools sh "$here/tools-e2e.sh" ;;
     steer) run steer xtask_e2e steer ;;
     reasoning) run reasoning xtask_e2e reasoning ;;
-    mentions) run mentions sh "$here/mentions-e2e.sh" ;;
+    mentions) run mentions xtask_e2e mentions ;;
     browser) run browser xtask_e2e browser ;;
     usage) run usage xtask_e2e usage ;;
     usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
@@ -638,7 +638,7 @@ for s in "$@"; do
     commands) run commands xtask_e2e commands ;;
     locale) run locale xtask_e2e locale ;;
     locale-real) run locale-real xtask_e2e locale-real ;;
-    child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
+    child-sessions) run child-sessions xtask_e2e child-sessions ;;
     team) run team xtask_e2e team ;;
     team-lead) run team-lead xtask_e2e team-lead ;;
     title) run title xtask_e2e title ;;
@@ -661,12 +661,12 @@ for s in "$@"; do
     user-tools-relay) run user-tools-relay sh "$here/user-tools-relay-e2e.sh" ;;
     notify) run notify sh "$here/notify-e2e.sh" ;;
     windows) run windows sh "$here/windows-e2e.sh" ;;
-    coder) run coder sh "$here/coder-e2e.sh" ;;
+    coder) run coder xtask_e2e coder ;;
     workspace) run workspace sh "$here/workspace-e2e.sh" ;;
     artifact) run artifact xtask_e2e artifact ;;
     verify) run verify xtask_e2e verify ;;
     verifier) run verifier xtask_e2e verifier ;;
-    mcp) run mcp sh "$here/mcp-e2e.sh" ;;
+    mcp) run mcp xtask_e2e mcp ;;
     ci) run ci xtask_e2e ci ;;
     folder) run folder xtask_e2e folder ;;
   esac

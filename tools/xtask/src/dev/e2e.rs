@@ -11,7 +11,10 @@ mod artifact;
 mod browser;
 mod browser_auth;
 mod cards;
+mod chat_browser;
+mod child_sessions;
 mod ci;
+mod coder;
 mod commands;
 mod delete;
 mod description;
@@ -22,6 +25,8 @@ mod gate;
 mod greeting;
 mod locale;
 mod locale_real;
+mod mcp;
+mod mentions;
 mod pick;
 mod pick_real;
 mod prompt_envelope;
@@ -136,6 +141,16 @@ pub enum Scenario {
     BrowserAuth,
     /// The coder restarted on a copy of its folder with another name (needs docker compose)
     Folder,
+    /// The chat's own sub-agent `browser` (needs -f dev/compose.chat-browser.yaml)
+    ChatBrowser,
+    /// A helper's session as a thread of its own, the agent's and a person's
+    ChildSessions,
+    /// A job started and followed over the MCP server
+    Mcp,
+    /// The default agent: a message becomes a pull request (needs git)
+    Coder,
+    /// Three agents mentioned in one message
+    Mentions,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -591,6 +606,11 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Browser => browser::run(env, &mut Sheet::new()),
         Scenario::BrowserAuth => browser_auth::run(env, &mut Sheet::new()),
         Scenario::Folder => folder::run(env, &mut Sheet::new()),
+        Scenario::ChatBrowser => chat_browser::run(env, &mut Sheet::new()),
+        Scenario::ChildSessions => child_sessions::run(env, &mut Sheet::new()),
+        Scenario::Mcp => mcp::run(env, &mut Sheet::new()),
+        Scenario::Coder => coder::run(env, &mut Sheet::new()),
+        Scenario::Mentions => mentions::run(env, &mut Sheet::new()),
     }
 }
 

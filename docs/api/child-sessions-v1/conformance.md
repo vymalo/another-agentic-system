@@ -15,4 +15,4 @@ An agent that lists the extension is tested for:
 - failed, `blocked` and canceled rounds are reported so; `CancelTask` idles a kept-open session; after a close a message is refused.
 - without activation a child context is `InvalidParams` and the parent's task carries nothing.
 
-The orchestrator runs against the fake agent's word `child-sessions` and a WireMock agent (`dev/wiremock/sessions`, `dev/child-sessions-e2e.sh`).
+The orchestrator runs against the fake agent's word `child-sessions` and a WireMock agent (`dev/wiremock/sessions`, `cargo xtask dev e2e child-sessions`).

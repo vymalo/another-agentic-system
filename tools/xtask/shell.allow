@@ -27,15 +27,10 @@ deploy/chart/tests/backup-e2e/backup-e2e.sh
 deploy/chart/tests/pooler-e2e/pooler-e2e.sh
 deploy/chart/tests/ratelimit-e2e/ratelimit-e2e.sh
 dev/auth-header.sh
-dev/chat-browser-e2e.sh
-dev/child-sessions-e2e.sh
-dev/coder-e2e.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/e2e-all.sh
 dev/kagent-e2e.sh
 dev/lib/rpc.sh
-dev/mcp-e2e.sh
-dev/mentions-e2e.sh
 dev/notify-e2e.sh
 dev/provisioner-e2e.sh
 dev/registry-e2e.sh

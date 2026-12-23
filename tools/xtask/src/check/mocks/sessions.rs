@@ -177,7 +177,7 @@ fn person(base: &str, text: &str, context: &str, metadata: &str) -> Result<Strin
 }
 
 /// The agent that runs a helper as a session (child-sessions/v1, ADR 0072,
-/// dev/child-sessions-e2e.sh): its card with the helper and the bound, the parent's stream, the
+/// cargo xtask dev e2e child-sessions): its card with the helper and the bound, the parent's stream, the
 /// parent task with its sessions only for a request that activates the extension, the round (a task
 /// id ending `-s1`) served by task, and a person's starts, messages and closes.
 fn child_sessions(r: &mut Report, base: &str) -> Result<()> {

@@ -7,7 +7,7 @@
 //! transport has not yet finished reading that body to its end: the transport takes the read error
 //! for a failed request write and closes the connection. Whatever the upstream writes after the head
 //! is then lost, and with a stream opened before the answer that was the whole answer (coder-e2e,
-//! `dev/mcp-e2e.sh`: `FAIL start_job: {}`, and rmcp's "failed to send pending response during
+//! `cargo xtask dev e2e mcp`: `FAIL start_job: {}`, and rmcp's "failed to send pending response during
 //! drain"). With the answer in the same write as the head, what the proxy has already read is the
 //! whole response.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
