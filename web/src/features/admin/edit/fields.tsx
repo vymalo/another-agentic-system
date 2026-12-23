@@ -3,17 +3,17 @@
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { type EditField, type Form, isImageRef, safeUrl } from "../lib/kinds";
-import { claims, hasHiddenParts, heldBy, linesOf, memberOf, withLines } from "./form";
+import { type EditField, type Form, isImageRef } from "../lib/kinds";
+import { AddressText, isKeptHidden } from "./address-text";
+
+import { claims, heldBy, linesOf, memberOf, withLines } from "./form";
 import { Headers } from "./headers";
 import { Items, Scalar } from "./items";
 import { SecretPicker } from "./secret-picker";
 
+export { HIDDEN_LINE } from "./address-text";
 export const HIDDEN_IMAGE_LINE =
   "The image address is not shown here. It is saved as it is unless you replace it.";
-
-export const HIDDEN_LINE =
-  "The address has parts that are not shown here. It is saved as it is unless you replace it.";
 
 const area =
   "min-h-24 w-full rounded-md border border-input bg-transparent px-2.5 py-1.5 font-mono text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive dark:bg-input/30";
@@ -28,9 +28,6 @@ type Props = {
   onChange: (value: unknown) => void;
 };
 
-/** The address is the one that was read, and parts of it may be a credential: it is not put in a control. */
-const isKeptHidden = (value: unknown, before: unknown) => value === before && hasHiddenParts(value);
-
 const textOf = (address: unknown) => (address as { value?: unknown } | undefined)?.value;
 
 const isKeptImage = (value: unknown, before: unknown) =>
@@ -38,7 +35,7 @@ const isKeptImage = (value: unknown, before: unknown) =>
 
 /** Whether the row draws words or a set of controls where its one control would be: a label then names nothing. */
 function drawsWords({ field, form, loaded, mayPick }: Props): boolean {
-  if (["headers", "group", "list"].includes(field.type)) return true;
+  if (["headers", "group", "list", "map"].includes(field.type)) return true;
   if (field.type === "image") {
     return isKeptImage(heldBy(field, form[field.key]), heldBy(field, loaded[field.key]));
   }
@@ -50,55 +47,6 @@ function drawsWords({ field, form, loaded, mayPick }: Props): boolean {
 }
 
 export const fieldId = (key: string) => `edit-${key}`;
-
-/** An address in a box, or, while it is the loaded one with hidden parts, in words with a way to replace it whole. */
-function AddressText({
-  id,
-  value,
-  before,
-  required,
-  describedBy,
-  onChange,
-}: {
-  id: string;
-  value: string | undefined;
-  before: string | undefined;
-  required: boolean | undefined;
-  describedBy: string | undefined;
-  onChange: (value: string) => void;
-}) {
-  if (isKeptHidden(value, before)) {
-    return (
-      <div className="flex flex-col items-start gap-1 text-sm">
-        <p className="break-all font-mono">{safeUrl(before)}</p>
-        <p className="text-muted-foreground">{HIDDEN_LINE}</p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-describedby={describedBy}
-          onClick={() => onChange("")}
-        >
-          Replace the address
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <Input
-      id={id}
-      type="url"
-      inputMode="url"
-      autoComplete="off"
-      spellCheck={false}
-      required={required}
-      aria-describedby={describedBy}
-      aria-invalid={describedBy ? true : undefined}
-      value={value ?? ""}
-      onChange={(event) => onChange(event.target.value)}
-    />
-  );
-}
 
 function Address({ field, form, loaded, mayPick, onChange, describedBy }: Props & Described) {
   const id = fieldId(field.key);
@@ -153,6 +101,7 @@ function Address({ field, form, loaded, mayPick, onChange, describedBy }: Props 
           before={before.value}
           required={field.required}
           describedBy={describedBy}
+          invalid={describedBy ? true : undefined}
           onChange={(value) => onChange({ value })}
         />
       )}
@@ -188,6 +137,7 @@ function Control(props: Props & Described) {
         before={props.loaded[field.key] as string | undefined}
         required={field.required}
         describedBy={describedBy}
+        invalid={invalid}
         onChange={onChange}
       />
     );
@@ -203,11 +153,12 @@ function Control(props: Props & Described) {
       />
     );
   }
-  if (field.type === "group" || field.type === "list") {
+  if (field.type === "group" || field.type === "list" || field.type === "map") {
     return (
       <Items
         id={id}
         field={field}
+        loaded={props.loaded[field.key]}
         value={form[field.key]}
         errors={props.errors}
         onChange={onChange}
@@ -253,7 +204,12 @@ function Control(props: Props & Described) {
           type="checkbox"
           className="size-4 self-start"
           checked={value === true}
-          onChange={(event) => change(event.target.checked)}
+          onChange={(event) => {
+            const off = !event.target.checked && field.absentWhenOff;
+            // off again, a member that was never there goes, so that nothing is said where nothing was
+            if (off && props.loaded[field.key] === undefined) onChange(undefined);
+            else change(event.target.checked);
+          }}
         />
         {field.offNote && value !== true ? (
           <p className="text-sm text-foreground font-medium">{field.offNote}</p>
@@ -290,7 +246,8 @@ function Control(props: Props & Described) {
       required={field.required}
       value={String(value ?? "")}
       onChange={(event) =>
-        change(field.wrap && event.target.value === "" ? undefined : event.target.value)
+        // emptied, an optional member is not sent
+        change(!field.required && event.target.value === "" ? undefined : event.target.value)
       }
     />
   );

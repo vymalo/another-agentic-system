@@ -48,7 +48,8 @@ export type FieldType =
   | "flag"
   | "headers"
   | "group"
-  | "list";
+  | "list"
+  | "map";
 
 export type EditField = {
   key: string;
@@ -63,6 +64,8 @@ export type EditField = {
   blank?: Form;
   /** A `flag`: what being off weakens, said beside it. */
   offNote?: string;
+  /** A `flag` in an optional member: off again, a member that was not there is not sent. */
+  absentWhenOff?: true;
   required?: boolean;
   hint?: string;
 };
@@ -381,6 +384,79 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Tool universes",
     one: "tool universe",
     usedByAgents: true,
+    edit: {
+      permission: "platform:tooluniverses.write",
+      empty: { name: "", extends: [], mcpServers: {}, allowInsecureHttp: false },
+      intro:
+        "A change reaches every agent that uses this universe, and every universe that builds on it.",
+      fields: [
+        {
+          key: "extends",
+          label: "Builds on",
+          type: "lines",
+          hint: "One universe on each line, in the order they apply: a later one wins. Every server of these universes comes with this one.",
+        },
+        {
+          key: "githubMcp",
+          label: "GitHub tool sidecar",
+          type: "flag",
+          wrap: "sidecar",
+          absentWhenOff: true,
+          hint: "On: every agent that uses this universe gets the read-only GitHub tool server.",
+        },
+        {
+          key: "mcpServers",
+          label: "Servers",
+          type: "map",
+          row: "server",
+          blank: {},
+          items: [
+            {
+              key: "provider",
+              label: "Tool server",
+              type: "text",
+              hint: "By name. The agents get its tools and send it their calls. Give this or an address.",
+            },
+            {
+              key: "url",
+              label: "Address",
+              type: "url",
+              hint: "The agents call this address and read what it answers. A server that needs a header is a tool server.",
+            },
+            {
+              key: "include",
+              label: "Tools to keep",
+              type: "lines",
+              hint: "One on each line, with a tool server only. Empty: every tool the tool server offers.",
+            },
+            {
+              key: "optional",
+              label: "Optional",
+              type: "flag",
+              hint: "On: an agent starts without it when it cannot be reached.",
+            },
+            {
+              key: "files",
+              label: "Share files",
+              type: "flag",
+              hint: "On: images, audio and files it returns are shared with the person as files of the run.",
+            },
+            {
+              key: "when.keywords",
+              label: "Words that load it",
+              type: "lines",
+              hint: "One on each line. Empty: loaded for every run.",
+            },
+          ],
+        },
+        {
+          key: "allowInsecureHttp",
+          label: "Allow plain http:// addresses",
+          type: "flag",
+          hint: "On: plain http:// is accepted for every MCP server of an agent that names this universe, and credentials can cross the network unencrypted. It is not inherited from a universe built on.",
+        },
+      ],
+    },
     summary: (form) =>
       set([
         list("Servers", Object.keys(record(form.mcpServers))),
@@ -441,6 +517,44 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     label: "Routes",
     one: "route",
     usedByAgents: false,
+    edit: {
+      permission: "platform:routes.write",
+      empty: { name: "", agent: "", provider: "", hostnames: [], public: false },
+      fields: [
+        {
+          key: "agent",
+          label: "Agent",
+          type: "text",
+          required: true,
+          hint: "The agent these hostnames reach. It must serve A2A with a bearer token, which callers still need.",
+        },
+        {
+          key: "provider",
+          label: "Route provider",
+          type: "text",
+          required: true,
+          hint: "A name from the operator's file. The provider decides what stands in front of the agent.",
+        },
+        {
+          key: "hostnames",
+          label: "Hostnames",
+          type: "lines",
+          hint: "One on each line, 1 to 8. Anyone who can reach these names reaches the agent.",
+        },
+        {
+          key: "public",
+          label: "Public",
+          type: "flag",
+          hint: "On: reachable beyond the cluster's own network; refused unless the provider allows it. Off does not by itself keep it inside: the provider's ingress decides.",
+        },
+        {
+          key: "tlsSecret",
+          label: "TLS Secret",
+          type: "text",
+          hint: "The name of a TLS Secret of the namespace, never its contents.",
+        },
+      ],
+    },
     summary: (form) =>
       set([field("Agent", text(form.agent)), list("Hostnames", strings(form.hostnames))]),
     fields: (form) =>

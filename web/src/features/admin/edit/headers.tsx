@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { useFocusAfterRemove } from "./focus";
 import { type Header, headersOf, isScheme, pickOf, withMember } from "./form";
 import { NO_PICK_LINE, SecretPicker } from "./secret-picker";
 
@@ -31,6 +32,7 @@ export function Headers({
   errors: string[];
   onChange: (value: Record<string, Header>) => void;
 }) {
+  const [list, removed] = useFocusAfterRemove();
   const [name, setName] = useState("");
   const [bad, setBad] = useState(false);
   const rows = headersOf(value);
@@ -55,8 +57,8 @@ export function Headers({
     );
   }
   return (
-    <div className="flex flex-col gap-3">
-      {rows.map(([header, { prefix, secret }]) => {
+    <div ref={list} className="flex flex-col gap-3">
+      {rows.map(([header, { prefix, secret }], i) => {
         const at = `${id}-${header}`;
         const mine = errors.filter((m) => m.startsWith(`headers[${header}]`));
         const described = mine.length > 0 ? `${at}-error` : undefined;
@@ -112,7 +114,11 @@ export function Headers({
               variant="outline"
               size="sm"
               className="self-start"
-              onClick={() => onChange(withMember(all, header, undefined) as Record<string, Header>)}
+              data-remove
+              onClick={() => {
+                removed(i);
+                onChange(withMember(all, header, undefined) as Record<string, Header>);
+              }}
             >
               Remove {header}
             </Button>
@@ -138,7 +144,7 @@ export function Headers({
             }}
           />
         </div>
-        <Button type="button" variant="outline" onClick={add}>
+        <Button type="button" variant="outline" data-add onClick={add}>
           Add header
         </Button>
       </div>

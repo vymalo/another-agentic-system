@@ -103,7 +103,14 @@ export function DeleteButton({
             </AlertDialogTitle>
             <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
           </AlertDialogHeader>
-          {refusal ? <RefusalSummary refusal={refusal} action="delete" /> : null}
+          {refusal ? (
+            // a universe is also used by the universes that build on it, which the answer lists with the agents
+            <RefusalSummary
+              refusal={refusal}
+              action="delete"
+              mixed={kind.slug === "tool-universes"}
+            />
+          ) : null}
           <div className="flex flex-col gap-1 text-sm">
             <label htmlFor="delete-name">
               Type <span className="font-mono">{name}</span> to confirm

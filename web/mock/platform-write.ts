@@ -145,6 +145,61 @@ export const WRITABLE: Record<string, Writable> = {
       }
     },
   },
+  "tool-universes": {
+    permission: "platform:tooluniverses.write",
+    untitled: true,
+    members: ["extends", "githubMcp", "mcpServers", "allowInsecureHttp"],
+    picks: () => [],
+    check: (form, add) => {
+      lines(add, "extends", form.extends, "is the name of a universe", /^[a-z][a-z0-9-]{0,62}$/);
+      type Server = {
+        provider?: string;
+        url?: string;
+        include?: string[];
+        when?: { keywords?: string[] };
+      };
+      for (const [name, server] of Object.entries(
+        (form.mcpServers ?? {}) as Record<string, Server>,
+      )) {
+        const at = `mcpServers[${name}]`;
+        if (!/^[a-z][a-z0-9-]{0,30}$/.test(name)) add(at, "the name is 1 to 31 characters");
+        if (Boolean(server.provider) === (server.url !== undefined)) {
+          add(at, "has exactly one of provider and url");
+        } else if (server.url !== undefined) checkUrl(add, `${at}.url`, server.url);
+        if (server.include?.length && !server.provider) add(`${at}.include`, "needs a provider");
+        lines(add, `${at}.include`, server.include, "is 1 to 64 characters", /^.{1,64}$/);
+        if (server.when && !server.when.keywords?.length)
+          add(`${at}.when.keywords`, "1 to 16 words");
+      }
+    },
+  },
+  routes: {
+    permission: "platform:routes.write",
+    untitled: true,
+    members: ["agent", "hostnames", "provider", "public", "tlsSecret"],
+    picks: () => [],
+    check: (form, add) => {
+      const label = /^[a-z][a-z0-9-]{0,62}$/;
+      for (const field of ["agent", "provider"]) {
+        if (!label.test(String(form[field] ?? ""))) add(field, "is a DNS label");
+      }
+      if (
+        form.tlsSecret !== undefined &&
+        !/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(String(form.tlsSecret))
+      ) {
+        add("tlsSecret", "is the name of a Secret");
+      }
+      const hosts = (form.hostnames ?? []) as string[];
+      if (hosts.length < 1 || hosts.length > 8) add("hostnames", "1 to 8 hostnames");
+      lines(
+        add,
+        "hostnames",
+        hosts,
+        "is a lowercase DNS name of two or more labels",
+        /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$/,
+      );
+    },
+  },
 };
 
 export function validate(kind: Writable, form: Body, offered: OfferedSecret[]): FieldError[] {

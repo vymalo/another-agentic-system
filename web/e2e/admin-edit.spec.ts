@@ -12,6 +12,7 @@ const WRITER = ["platform:agents.read", "platform:models.write", "platform:secre
 const EDIT = "/admin/models?name=gateway&edit";
 const EVERY = [...WRITER, "platform:toolproviders.write", "platform:policies.write"];
 const PODS = [...WRITER, "platform:environments.write", "platform:securityprofiles.write"];
+const REACH = [...WRITER, "platform:tooluniverses.write", "platform:routes.write"];
 
 async function writer(page: Page, info: TestInfo) {
   const person = await aPerson(page, info);
@@ -188,6 +189,46 @@ test("an environment and a security profile are made by keyboard, and their form
   await clean();
   await page.getByRole("button", { name: "Save" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Tight" })).toBeVisible();
+});
+
+test("a tool universe and a route are made by keyboard, and their forms pass axe", async ({
+  page,
+}, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: REACH });
+  const clean = async () => {
+    await animationsDone(page);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  };
+  const enter = async (name: string, value: string) => {
+    await page.getByRole("textbox", { name, exact: true }).pressSequentially(value);
+  };
+
+  await page.goto("/admin/tool-universes?new");
+  await enter("Name", "reading");
+  await enter("New server name", "docs");
+  await page.getByRole("textbox", { name: "New server name" }).press("Enter");
+  await enter("Address", "https://docs.example.com/mcp");
+  await clean();
+  await page.getByRole("button", { name: "Remove server docs" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Add server" })).toBeFocused();
+  await enter("New server name", "search");
+  await page.getByRole("button", { name: "Add server" }).press("Enter");
+  await enter("Tool server", "search");
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/tool-universes?name=reading`);
+
+  await page.goto("/admin/routes?new");
+  await enter("Name", "docs");
+  await enter("Agent", "chat");
+  await enter("Route provider", "external");
+  await enter("Hostnames", "docs.agents.example.com");
+  await clean();
+  await page.getByRole("button", { name: "Save" }).press("Enter");
+  await expect(page).toHaveURL(`${BASE_URL}/admin/routes?name=docs`);
 });
 
 for (const scheme of ["light", "dark"] as const) {

@@ -445,11 +445,19 @@ function remove(
   if (match !== etagOf(state, `${collection}/${name}`)) {
     return refuse(412, "stale", "The object changed", "read it again");
   }
-  if (current.usedBy.length > 0) {
-    const detail = `${what} ${name} is still used by ${current.usedBy.join(", ")}`;
+  // a universe is also used by the universes that build on it, which the answer lists with the agents
+  const extending = objects.filter(
+    (o) =>
+      collection === "tool-universes" &&
+      "form" in o.representation &&
+      ((o.representation.form.extends ?? []) as string[]).includes(name),
+  );
+  const used = [...current.usedBy, ...extending.map((o) => o.name)].sort();
+  if (used.length > 0) {
+    const detail = `${what} ${name} is still used by ${used.join(", ")}`;
     return refuse(409, "referenced", "Still in use", detail, {
-      agentCount: current.usedBy.length,
-      agents: current.usedBy,
+      agentCount: used.length,
+      agents: used,
     });
   }
   state.shared[collection] = objects.filter((o) => o !== current);

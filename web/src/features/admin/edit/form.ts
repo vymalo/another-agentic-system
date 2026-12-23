@@ -48,14 +48,21 @@ export function claims(field: EditField, value: unknown): string[] {
   const { key, items = [] } = field;
   if (field.type === "group") return items.map((i) => `${key}.${i.key}: `);
   if (field.type === "headers") return headersOf(value).map(([name]) => `${key}[${name}]`);
-  if (field.type !== "list") return [];
-  return rowsOf(value).flatMap((row) => [
-    `${key}[${row.name}]: `,
-    ...items.map((i) => `${key}[${row.name}].${i.key}: `),
+  if (field.type !== "list" && field.type !== "map") return [];
+  return namedRows(field, value).flatMap(([name]) => [
+    `${key}[${name}]: `,
+    ...items.flatMap((i) => [`${key}[${name}].${i.key}: `, `${key}[${name}].${i.key}[`]),
   ]);
 }
 
 export const rowsOf = (value: unknown): Form[] => (Array.isArray(value) ? value : []);
+
+/** The entries of a `map`: each object by its name. */
+export const entriesOf = (value: unknown) => Object.entries((value ?? {}) as Record<string, Form>);
+
+/** The rows of a `list` or a `map`, each with the name its messages use. */
+const namedRows = (field: EditField, value: unknown): [string, Form][] =>
+  field.type === "map" ? entriesOf(value) : rowsOf(value).map((row) => [String(row.name), row]);
 
 /** The members inside `value` that no item draws, as paths. */
 function beside(value: unknown, drawn: readonly string[], at: string): string[] {
@@ -75,9 +82,9 @@ export function undrawn(fields: readonly EditField[], form: Form): string[] {
     const value = form[field.key];
     const drawn = field.items?.map((i) => i.key) ?? (field.wrap ? [field.wrap] : []);
     if (drawn.length === 0) continue;
-    if (field.type === "list") {
-      for (const row of rowsOf(value)) {
-        names.push(...beside(row, drawn, "").map((p) => `${field.key}[${row.name}].${p}`));
+    if (field.type === "list" || field.type === "map") {
+      for (const [name, row] of namedRows(field, value)) {
+        names.push(...beside(row, drawn, "").map((p) => `${field.key}[${name}].${p}`));
       }
     } else names.push(...beside(value, drawn, "").map((p) => `${field.key}.${p}`));
   }
@@ -97,16 +104,43 @@ export function withLines(field: EditField, value: unknown, lines: string[]): un
   return Object.keys(rest).length > 0 ? rest : undefined;
 }
 
+const filled = (lines: string[]) => lines.map((l) => l.trim()).filter(Boolean);
+
+/** A row of a `map` as it is sent: no blank line, and no empty address. */
+function rowToSend(items: readonly EditField[], row: Form): Form {
+  let next: Form = row;
+  for (const item of items) {
+    const value = getAt(next, item.key);
+    if (item.type === "url" && value === "") next = setAt(next, item.key, undefined) ?? {};
+    if (item.type !== "lines" || !Array.isArray(value)) continue;
+    const lines = filled(value as string[]);
+    next = setAt(next, item.key, lines.length ? lines : undefined) ?? {};
+  }
+  return next;
+}
+
 /** What is sent: the draft, the blank lines of a changed list left out. */
 export function toSend(fields: readonly EditField[], base: Form, draft: Form): Form {
   let form = draft;
   for (const field of fields) {
     const { key, type } = field;
-    if (type !== "lines" || same(base[key], draft[key])) continue;
-    const lines = linesOf(field, draft[key])
-      .map((l) => l.trim())
-      .filter(Boolean);
-    form = withMember(form, key, withLines(field, draft[key], lines));
+    if (same(base[key], draft[key])) continue;
+    if (type === "lines") {
+      form = withMember(
+        form,
+        key,
+        withLines(field, draft[key], filled(linesOf(field, draft[key]))),
+      );
+    }
+    if (type === "map") {
+      const before = new Map(entriesOf(base[key]));
+      const rows = entriesOf(draft[key]).map(([name, row]) => [
+        name,
+        // an entry nobody touched is sent as it was read
+        same(before.get(name), row) ? row : rowToSend(field.items ?? [], row),
+      ]);
+      form = withMember(form, key, Object.fromEntries(rows));
+    }
   }
   return form;
 }
@@ -196,8 +230,8 @@ export function say(field: EditField | undefined, member: unknown): string {
   if (field?.type === "image") return safeImage(value) ?? "Nothing";
   if (field?.type === "number") return String(value);
   if (field?.type === "group") return itemWords(field, value) || "Nothing";
-  if (field?.type === "list") {
-    const rows = rowsOf(value).map((row) => `${row.name} (${itemWords(field, row)})`);
+  if (field?.type === "list" || field?.type === "map") {
+    const rows = namedRows(field, value).map(([name, row]) => `${name} (${itemWords(field, row)})`);
     return rows.join("; ") || "Nothing";
   }
   if (field?.type === "secret") return secretWords(value);

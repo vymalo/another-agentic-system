@@ -49,9 +49,12 @@ export const WRITE_WORDS = {
 export function RefusalSummary({
   refusal,
   action = "save",
+  mixed,
 }: {
   refusal: Refusal;
   action?: keyof typeof WRITE_WORDS;
+  /** The names in the way are not all agents: they are named, and not linked. */
+  mixed?: boolean;
 }) {
   const words = WRITE_WORDS[action];
   const ref = useRef<HTMLDivElement>(null);
@@ -72,7 +75,11 @@ export function RefusalSummary({
           ))}
         </ul>
       ) : null}
-      {refusal.agents.length > 0 ? (
+      {mixed && refusal.agents.length > 0 ? (
+        <p className="break-words">
+          Used by these agents or tool universes: {refusal.agents.join(", ")}.
+        </p>
+      ) : refusal.agents.length > 0 ? (
         <ul className="flex flex-wrap gap-x-3">
           {refusal.agents.map((name) => (
             <li key={name}>

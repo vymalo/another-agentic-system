@@ -135,10 +135,6 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       check(`/v1/${kind}`, 401, "application/cbor", signedOut.body);
       const write = await fetch(`${origin}/v1/${kind}/x`, { method: "POST" });
       expect([write.status, write.headers.get("Allow")]).toEqual([405, "GET, PUT, DELETE"]);
-      if (["tool-universes", "routes"].includes(kind)) {
-        const put = await fetch(`${origin}/v1/${kind}/x`, { method: "PUT" });
-        expect(put.status).toBe(405);
-      }
     },
   );
 
@@ -221,6 +217,12 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     ["policies", "platform:policies.write", { audience: ["developers"] }],
     ["security-profiles", "platform:securityprofiles.write", { runAsUser: 1000 }],
     ["environments", "platform:environments.write", { volumes: [] }],
+    ["tool-universes", "platform:tooluniverses.write", { mcpServers: { a: { provider: "p" } } }],
+    [
+      "routes",
+      "platform:routes.write",
+      { agent: "chat", provider: "external", hostnames: ["made.example.com"] },
+    ],
   ])("writes and deletes %s as the document says", async (kind, permission, rest) => {
     await set(kind, { permissions: ["platform:agents.read", permission] });
     const call = async (method: string, headers: Record<string, string>, form?: object) => {
@@ -240,12 +242,17 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       }
       return { status: res.status, etag: res.headers.get("ETag") ?? "" };
     };
-    const titled = kind !== "environments";
+    const titled = !["environments", "tool-universes", "routes"].includes(kind);
     const form = { name: "made", ...(titled ? { title: "Made" } : {}), ...rest };
     const made = await call("PUT", { "If-None-Match": "*" }, form);
     expect(made.status).toBe(201);
     const match = { "If-Match": made.etag };
-    const bad = titled ? { title: "" } : { image: { ref: "a b" } };
+    const untitled: Record<string, object> = {
+      environments: { image: { ref: "a b" } },
+      "tool-universes": { extends: ["Not A Name"] },
+      routes: { hostnames: [] },
+    };
+    const bad = titled ? { title: "" } : untitled[kind];
     expect((await call("PUT", match, { ...form, ...bad })).status).toBe(422);
     expect((await call("PUT", match, { ...form, extra: 1 })).status).toBe(400);
     const saved = await call("PUT", match, form);

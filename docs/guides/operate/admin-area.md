@@ -46,4 +46,6 @@ If the model changed while you were editing, nothing is overwritten. Load the ne
 
 Environments need `platform:environments.write` and security profiles need `platform:securityprofiles.write`. A security profile cannot loosen the operator's hardening. Its one choice that does weaken is **Images need a digest**: off, agents may run an image that is not pinned. An image address with a user name is never shown.
 
-Tool universes and routes are read only, and an agent is only suspended, resumed or deleted. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
+Tool universes need `platform:tooluniverses.write` and routes need `platform:routes.write`. Each box that lets more people or more tools through says so beside it. A universe is not deleted while an agent names it or another universe builds on it. A route's **Public** box only asks the route provider for leave. Off does not by itself keep the hostnames inside the cluster's network.
+
+An agent is only suspended, resumed or deleted. **Unverified:** no deployment has run this yet; the tests use the web's mock server.
