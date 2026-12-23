@@ -25,5 +25,5 @@ Scenario scripts, one per scenario, each asserting the chain end to end against 
 - **People's own MCP servers** — `user-tools`, `user-tools-relay`.
 - **The window tools** — `windows`.
 - **The coder** — `agent-folder`, `coder`, `workspace`, `artifact`, `upload`, `kagent`.
-- **Runners** — `e2e-all.sh`, `verify`, `verifier`, `ci`, `mcp`, `split`, `check-agent-mocks`, `export-thread`; CI runs them in `coder-e2e.yml`. `cargo xtask check mocks` checks the stand-in agents (`compose.yml`).
+- **Runners** — `e2e-all.sh`, `verify`, `verifier`, `ci`, `mcp`, `split`; CI runs them in `coder-e2e.yml`. `cargo xtask check mocks` checks the stand-in agents and `check agent-mocks` their tools and models (`compose.yml`). `cargo xtask dev export-thread` saves a thread.
 

@@ -12,7 +12,7 @@
 #
 # The agent is `coder-share` (dev/agents.yaml): the coder itself with no verification gate, since nothing here is pushed. Its model is
 # `mock-coder` on `mock-openai`, and the keyword `[mock:tier]` selects the script (dev/wiremock/coder-tier, ours, not vendored; each turn
-# has an SSE twin and `dev/check-agent-mocks.sh` plays it): `start_scratch` (tier-call-1), `write_file` note.txt (tier-call-2), then an
+# has an SSE twin and `cargo xtask check agent-mocks` plays it): `start_scratch` (tier-call-1), `write_file` note.txt (tier-call-2), then an
 # answer. The script is the same whatever the tier, on purpose: the model is a script and offers nothing of its own, so what differs
 # between the two runs is what the coder does with the same two calls. adam-rs holds a tool above the tier back at two places: the model
 # is not offered it, and a call to it is refused when it would run, with a result that says `` `write_file` needs the edits access tier ``.
