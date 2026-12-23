@@ -1,13 +1,15 @@
-//! `cargo xtask cluster <job>`: the jobs that drive a kind cluster (kagent, the Agent Router spike,
-//! the injector bridge and the end-to-end scenarios of the chart). Add a variant to
-//! `Cmd` and a line to `run`; a job with real code gets its own file under `cluster/`. Cluster runs are proven by CI only: the tests here cover the
-//! parsing, the commands built and the pure helpers, none of them needs a cluster.
+//! `cargo xtask cluster <job>`: the jobs that drive a kind cluster (kagent, the Platform API, the Agent
+//! Router spike, the injector bridge and the end-to-end scenarios of the chart). Add a variant to `Cmd`
+//! and a line to `run`; a job with real code gets its own file under `cluster/`. Cluster runs are proven by
+//! CI only: the tests here cover the parsing, the commands built and the pure helpers, none of them needs a
+//! cluster.
 
 mod backup;
 mod bridge;
 mod journal;
 mod kagent;
 mod kagent_check;
+mod platform;
 mod pooler;
 mod postgres;
 mod ratelimit;
@@ -36,6 +38,10 @@ pub enum Cmd {
     KagentDown,
     /// The checks of dev/kagent that need no cluster: pins, renders, digests, manifests against the CRDs, the mock's mappings
     KagentCheck,
+    /// A kind cluster with the published Platform API, for web/e2e-platform (PLATFORM_CHARTS names a folder of other charts)
+    PlatformUp,
+    /// Deletes the kind cluster of platform-up
+    PlatformDown,
     /// The Agent Router spike's kind cluster (UPSTREAM_FILE names another pin file; BRIDGE=1 builds only what spike-bridge needs)
     SpikeUp,
     /// Deletes the spike's kind cluster
@@ -74,6 +80,8 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::KagentUp { version } => kagent::up(&version),
         Cmd::KagentDown => kagent::down(std::env::var("KAGENT_VERSION").ok().as_deref()),
         Cmd::KagentCheck => kagent_check::run(),
+        Cmd::PlatformUp => platform::up(),
+        Cmd::PlatformDown => platform::down(),
         Cmd::SpikeUp => spike::up(),
         Cmd::SpikeDown => spike::down(),
         Cmd::Spike => spike::prove(),

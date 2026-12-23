@@ -1,0 +1,28 @@
+# The kind cluster of web/e2e-platform (`cargo xtask cluster platform-up`): one node, and two NodePorts of
+# dev/platform/manifests.yaml on this machine's loopback. The node image is pinned in dev/platform/UPSTREAM.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: platform
+networking:
+  apiServerAddress: "127.0.0.1"
+kubeadmConfigPatches:
+  # a machine still on cgroup v1 (some containers and CI hosts): the kubelet refuses to start there by default
+  - |
+    kind: KubeletConfiguration
+    failCgroupV1: false
+containerdConfigPatches:
+  # a host that does not let a container lower its oom_score_adj: without this no pod starts there
+  - |-
+    [plugins."io.containerd.cri.v1.runtime"]
+      restrict_oom_score_adj = true
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30104 # the mock issuer
+        hostPort: 18104
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30105 # the Platform API
+        hostPort: 18105
+        listenAddress: "127.0.0.1"
+        protocol: TCP
