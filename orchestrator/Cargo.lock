@@ -4222,6 +4222,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "orch-store-sqlite",
+ "rusqlite",
  "serde_json",
  "tempfile",
  "thiserror",
