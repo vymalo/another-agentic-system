@@ -56,6 +56,6 @@ With `platform:agents.write`, the list of agents has **New coder**, and a coder 
 
 Each box that gives the coder more reach says so beside it. A member the page does not draw is saved as it is, and the page names it. The environment, security profile, tool universe and policy are among those. Of the other kinds of agent, only who may use them can be changed, on **Access**.
 
-A save can be refused as changed although only the agent's status moved. The page then says so, and you save again.
+When only the operator's status moved, the page reads the agent again and sends your save, suspend or delete once more. It sends at most three times. If anything else differs, or the status keeps moving, nothing more is written and you decide.
 
 **Unverified:** no deployment has run this yet; the tests use the web's mock server.

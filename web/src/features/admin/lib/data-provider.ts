@@ -17,6 +17,7 @@ import type {
   SharedObject,
 } from "@/lib/platform/types";
 import { runtimeConfig } from "@/lib/runtime-config";
+import { type SeenAgent, writeAgent } from "./agent-write";
 import { sharedKind } from "./kinds";
 
 /*
@@ -79,6 +80,20 @@ function objectPath(collection: string, name: unknown): `/v1/${string}` {
   return `/v1/${collection}/${name}`;
 }
 const agentPath = (name: unknown) => objectPath("agents", name);
+
+/** A save or a delete of one agent, on the version `meta` names; `meta.seen` is the agent the person saw then. */
+const agentWrite = <T>(
+  id: BaseKey,
+  etag: string,
+  meta: MetaQuery,
+  write: (tag: string) => Promise<T>,
+) =>
+  writeAgent(
+    write,
+    () => platformGet(agentPath(id), isAgent),
+    etag,
+    meta.seen as SeenAgent | undefined,
+  );
 
 const unsupported = async (): Promise<never> => {
   throw new PlatformError("failed", 0, "the admin area cannot do this yet");
@@ -180,11 +195,8 @@ export const platformDataProvider: DataProvider = {
   }) => {
     if (typeof meta?.etag !== "string") return unsupported();
     if (resource === "agents") {
-      const { data, etag } = await platformPut(
-        agentPath(id),
-        variables,
-        { etag: meta.etag },
-        isAgent,
+      const { data, etag } = await agentWrite(id, meta.etag, meta, (tag) =>
+        platformPut(agentPath(id), variables, { etag: tag }, isAgent),
       );
       return { data: { ...data, id, etag } as unknown as TData };
     }
@@ -209,7 +221,11 @@ export const platformDataProvider: DataProvider = {
   }) => {
     if (typeof meta?.etag !== "string") return unsupported();
     if (resource !== "agents" && !sharedKind(resource)) return unsupported();
-    const status = await platformDelete(objectPath(resource, id), meta.etag);
+    const path = objectPath(resource, id);
+    const status =
+      resource === "agents"
+        ? await agentWrite(id, meta.etag, meta, (tag) => platformDelete(path, tag))
+        : await platformDelete(path, meta.etag);
     // an agent the operator still releases is answered 202: asked, not done
     return { data: { id, gone: status !== 202 } as unknown as TData };
   },

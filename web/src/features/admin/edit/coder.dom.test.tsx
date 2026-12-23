@@ -97,6 +97,10 @@ async function answer(request: Request): Promise<Response> {
     const body = decode(new Uint8Array(await request.arrayBuffer())) as Form;
     sent.push({ headers: request.headers, body });
     if (refusal) return cbor(refusal, refusal.status as number);
+    const match = request.headers.get("If-Match");
+    if (match !== null && match !== `"${version}"`) {
+      return cbor({ type: "urn:vymalo:agents:problem:stale", status: 412 }, 412);
+    }
     form = body;
   }
   return cbor(agent());
@@ -256,20 +260,32 @@ describe("saving a coder", () => {
     expect(box("Model alias").getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("says only the status changed, and saves again only when asked", async () => {
+  it("saves with one press when only the status moved since the form was opened", async () => {
     await edit();
+    type("Title", "Better");
+    version = 2;
+    press("Save");
+    await waitFor(() => expect(address.went).toEqual(["/admin/agent?name=builder"]));
+    expect(sent.map((one) => one.headers.get("If-Match"))).toEqual(['"1"', '"2"']);
+    expect(sent[1]?.body).toStrictEqual(sent[0]?.body);
+  });
+
+  it("says only the status changed after three tries, and saves again only when asked", async () => {
+    await edit();
+    // every write meets a newer tag
     refusal = { type: "urn:vymalo:agents:problem:stale", status: 412 };
     type("Title", "Better");
-    await save();
+    press("Save");
+    const load = await screen.findByRole("button", { name: /Load the new version/ });
     version = 2;
-    fireEvent.click(await screen.findByRole("button", { name: /Load the new version/ }));
+    fireEvent.click(load);
     await screen.findByText(STATUS_ONLY_LINE);
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(3);
     expect(box("Title").value).toBe("Better");
     refusal = null;
     press("Save");
-    await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]?.headers.get("If-Match")).toBe('"2"');
+    await waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent[3]?.headers.get("If-Match")).toBe('"2"');
   });
 });
 
@@ -311,11 +327,10 @@ describe("what the person types is never taken from them", () => {
   it("asks when a hidden list arrives where one was typed, and draws nothing of it", async () => {
     await edit();
     type(HOOKS, "mine.example.com");
-    refusal = { type: "urn:vymalo:agents:problem:stale", status: 412 };
-    await save();
+    // somebody else saves before this person does
     form = { ...CODER(), a2aPush: { allowedUrls: [HOOK] } };
     version = 2;
-    refusal = null;
+    await save();
     fireEvent.click(await screen.findByRole("button", { name: /Load the new version/ }));
     const theirs = await screen.findByRole("radio", {
       name: "Take theirs: A list that is not shown here",

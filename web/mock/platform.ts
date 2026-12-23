@@ -254,6 +254,26 @@ const bump = (state: PlatformState, at: string) => {
 };
 export const etagOf = (state: PlatformState, at: string) => `"${at}.${state.versions[at] ?? 1}"`;
 
+/**
+ * The operator writes a status. An agent's tag moves with it, as the platform's does (it is made of the two
+ * objects' `resourceVersion`); the form, who manages it and whether it is being deleted stay.
+ */
+function writeStatus(state: PlatformState, at: string) {
+  const [collection = "", name = ""] = at.split("/");
+  const agent = collection === "agents" ? state.agents.find((a) => a.name === name) : undefined;
+  if (agent) {
+    const seen = {
+      type: "Observed",
+      status: "True" as const,
+      reason: "Observed",
+      message: `status write ${state.versions[at] ?? 1}`,
+      lastTransitionTime: "2026-11-14T10:00:00Z",
+    };
+    agent.conditions = [...agent.conditions.filter((c) => c.type !== seen.type), seen];
+  }
+  bump(state, at);
+}
+
 /** `POST /__mock/platform`: the members given replace the session's. */
 export function configurePlatform(state: PlatformState, body: unknown): void {
   const next = (body ?? {}) as Partial<PlatformState> & { permissions?: string[] };
@@ -265,8 +285,8 @@ export function configurePlatform(state: PlatformState, body: unknown): void {
   const { act } = next as { act?: string };
   if (act) operate(state, act);
   const { touch, change } = next as { touch?: string; change?: { at: string; form: object } };
-  // the operator wrote a status: the version moves, what the object says does not
-  if (touch) bump(state, touch);
+  // the version moves and what the object says does not (a shared kind's real tag ignores its status)
+  if (touch) writeStatus(state, touch);
   // somebody else saved
   if (change) {
     const [collection = "", name = ""] = change.at.split("/");

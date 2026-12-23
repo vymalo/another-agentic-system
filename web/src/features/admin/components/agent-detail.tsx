@@ -288,7 +288,7 @@ function One({ name }: { name: string }) {
   const [held, setHeld] = useState<Version | null>(null);
   const form = result ? coderFormOf(result) : undefined;
   if (editing && !held && result && form && writes.data?.can && !query.isFetching) {
-    setHeld({ form: flatten(form), etag: result.etag });
+    setHeld({ form: flatten(form), etag: result.etag, seen: result });
   }
   if (!editing && held) setHeld(null);
   if (editing && held) return <CoderEdit name={name} version={held} />;

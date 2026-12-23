@@ -84,6 +84,9 @@ async function answer(request: Request): Promise<Response> {
       match: request.headers.get("If-Match"),
     });
     if (refusal) return cbor(refusal, refusal.status as number);
+    if (sent.at(-1)?.match !== `"${version}"`) {
+      return cbor({ type: "urn:vymalo:agents:problem:stale", status: 412 }, 412);
+    }
     form = sent.at(-1)?.body ?? form;
     version += 1;
   }
@@ -241,6 +244,16 @@ describe("changing who may use one agent", () => {
     await edit();
     type("");
     expect(screen.getByText("With no role, only administrators may use it.")).toBeTruthy();
+  });
+
+  it("saves with one press when only the status moved since the agent was read", async () => {
+    await edit();
+    type("developers\nsupport");
+    version = 2;
+    await save();
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    expect(sent.map((one) => one.match)).toEqual(['"1"', '"2"']);
+    expect(sent[1]?.body).toEqual(sent[0]?.body);
   });
 
   it("writes nothing over another person's change, and shows both", async () => {

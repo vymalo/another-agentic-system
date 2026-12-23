@@ -68,7 +68,7 @@ export function CoderEdit({ name, version }: { name?: string; version: Version }
         id: name as string,
       });
       const form = coderFormOf(data);
-      return form ? { form: flatten(form), etag: data.etag } : null;
+      return form ? { form: flatten(form), etag: data.etag, seen: data } : null;
     },
     back: name === undefined ? "/admin" : view(name),
     view,

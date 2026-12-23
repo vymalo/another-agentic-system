@@ -68,7 +68,7 @@ async function get(path: string, session: string, accept = "application/cbor") {
     type === "application/cbor"
       ? decode(new Uint8Array(await res.arrayBuffer()))
       : await res.json();
-  return { status: res.status, type, body };
+  return { status: res.status, type, body, etag: res.headers.get("ETag") };
 }
 
 describe("the mock Platform API keeps to the OpenAPI document", () => {
@@ -175,6 +175,18 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
     await set("access", { change: { at: "agents/builder", form: { audience: ["ops"] } } });
     const { body } = await get("/v1/agents/builder", "access");
     expect(body.audience).toEqual(["ops"]);
+  });
+
+  it("moves an agent's tag alone when the operator writes its status", async () => {
+    const before = await get("/v1/agents/chat", "status");
+    await set("status", { touch: "agents/chat" });
+    const after = await get("/v1/agents/chat", "status");
+    expect(after.etag).not.toBe(before.etag);
+    check("/v1/agents/{name}", after.status, "application/cbor", after.body);
+    for (const member of ["representation", "managedBy", "deleting"] as const) {
+      expect(after.body[member], member).toEqual(before.body[member]);
+    }
+    expect(after.body.status).not.toEqual(before.body.status);
   });
 
   it("writes a model, and refuses a write, as the document says", async () => {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PlatformError } from "@/lib/platform/client";
+import type { SeenAgent } from "../lib/agent-write";
 import { isObjectName } from "../lib/data-provider";
 import type { EditField, Form } from "../lib/kinds";
 import { FieldRow } from "./fields";
@@ -21,8 +22,8 @@ import {
   Stale,
 } from "./notices";
 
-/** What is being edited. `etag` null: the object is not there yet. */
-export type Version = { form: Form; etag: string | null };
+/** What is being edited. `etag` null: the object is not there yet. `seen`: the agent the form was read from. */
+export type Version = { form: Form; etag: string | null; seen?: SeenAgent };
 
 type After412 =
   | { step: "stale" }
@@ -55,7 +56,7 @@ export type EditTarget = {
   /** The draft as the API's form. */
   send: (draft: Form) => Form;
   /** What is there now, past every cache, as a draft; `null`: it cannot be changed here any more. */
-  reread: () => Promise<{ form: Form; etag: string } | null>;
+  reread: () => Promise<{ form: Form; etag: string; seen?: SeenAgent } | null>;
   back: string;
   view: (name: string) => string;
   intro?: ReactNode;
@@ -67,8 +68,8 @@ export type EditTarget = {
 
 /**
  * The edit screen of one object, or of a new one: the whole loaded form is kept and sent back, the drawn fields
- * being the only ones that change. A save is conditional on the version that was read, and nothing here saves
- * twice by itself.
+ * being the only ones that change. A save is conditional on the version that was read. Only an agent whose tag
+ * alone moved is sent again (`lib/agent-write.ts`).
  */
 export function EditPage({ target, version }: { target: EditTarget; version: Version }) {
   const { name } = target;
@@ -127,7 +128,7 @@ export function EditPage({ target, version }: { target: EditTarget; version: Ver
       if (creating) {
         await create({ resource: target.resource, values, ...silent });
       } else {
-        const meta = { etag: base.etag };
+        const meta = { etag: base.etag, seen: base.seen };
         await update({ resource: target.resource, id: name as string, values, meta, ...silent });
       }
       guard.leave(target.view(name ?? made));

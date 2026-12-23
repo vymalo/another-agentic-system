@@ -21,6 +21,7 @@ import {
   STATUS_ONLY_LINE,
   Stale,
 } from "../edit/notices";
+import type { SeenAgent } from "../lib/agent-write";
 import { formOf, namesAgentSecret } from "../lib/agents";
 import { isCloudAgent, OWNER_WORDS, reachOf, reachWords, widening } from "../lib/audience";
 import { platformDataProvider } from "../lib/data-provider";
@@ -82,11 +83,14 @@ function audienceFrom({ mode, text }: Choice): string[] | undefined {
   return lines.length ? lines : undefined;
 }
 
+/** The version the editor works on: the form, its tag, and the agent they were read from. */
+type Held = { form: Form; etag: string; seen: SeenAgent };
+
 /**
  * Who may use one agent. The whole form that was read is sent back with the audience changed, conditional on that
  * version: nothing is written over another person's change.
  */
-function Editor({ name, loaded }: { name: string; loaded: { form: Form; etag: string } }) {
+function Editor({ name, loaded }: { name: string; loaded: Held }) {
   const [base, setBase] = useState(loaded);
   const [choice, setChoice] = useState(() => choiceOf(loaded.form.audience));
   const [refusal, setRefusal] = useState<Refusal | null>(null);
@@ -140,13 +144,13 @@ function Editor({ name, loaded }: { name: string; loaded: { form: Form; etag: st
         resource: "agents",
         id: name,
         values: draft,
-        meta: { etag: base.etag },
+        meta: { etag: base.etag, seen: base.seen },
         successNotification: false,
         errorNotification: false,
       });
       const answer = data as unknown as Agent;
       const form = formOf(answer) ?? draft;
-      setBase({ form, etag: answer.etag });
+      setBase({ form, etag: answer.etag, seen: answer });
       setChoice(choiceOf(form.audience));
       setConflict(null);
       setSaved(true);
@@ -177,7 +181,7 @@ function Editor({ name, loaded }: { name: string; loaded: { form: Form; etag: st
         setChoice(choiceOf(merged.draft.audience));
         setConflict({ step: "merged", mine: draft, theirs, choices: {}, ...merged });
       }
-      setBase({ form: theirs, etag: data.etag });
+      setBase({ form: theirs, etag: data.etag, seen: data });
     } catch (error) {
       setRefusal(refusalOf(error, ["audience"]));
     } finally {
@@ -314,7 +318,7 @@ export function AccessEdit({ name }: { name: string }) {
     const form = formOf(first);
     if (why !== null || !form) body = <InlineStatus>{why}</InlineStatus>;
     else if (!edit.data?.can) body = <NoAccess permission="platform:agents.write" />;
-    else body = <Editor name={name} loaded={{ form, etag: first.etag }} />;
+    else body = <Editor name={name} loaded={{ form, etag: first.etag, seen: first }} />;
   }
   return (
     <div className="flex flex-col gap-4">
