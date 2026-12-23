@@ -194,7 +194,8 @@ export type WithActor<T> = T & {
   /** When the event happened (RFC 3339, `Event.at`); every `vymalo.*` activity carries it. */
   at?: string;
 };
-export type StatusContent = WithActor<{ status: AgentStatus; detail?: string }>;
+/** `member` marks the failed status of a team member's turn: `detail` is then that member's own words. */
+export type StatusContent = WithActor<{ status: AgentStatus; detail?: string; member?: string }>;
 export const ARTIFACT_KINDS = ["branch", "checks", "pull_request", "file"] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 
@@ -599,8 +600,10 @@ export function parseStatus(v: unknown): StatusContent | null {
   if (!status || !(AGENT_STATUSES as readonly string[]).includes(status)) return null;
   const detail = str(v.detail);
   const actor = readActor(v.actor);
+  const member = parseMember(v.member);
   return {
     status: status as AgentStatus,
+    ...(member ? { member } : {}),
     ...(detail !== undefined ? { detail } : {}),
     ...(actor ? { actor } : {}),
     ...readAt(v),

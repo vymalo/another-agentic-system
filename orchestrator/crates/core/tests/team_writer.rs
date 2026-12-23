@@ -50,6 +50,7 @@ fn ends(who: &str, message: &str) -> TurnEnd {
         outcome: TurnOutcome::Completed,
         final_message: message.to_owned(),
         tool_handoffs: Vec::new(),
+        reason: None,
     }
 }
 
@@ -449,5 +450,77 @@ proptest! {
         let mut sorted = numbers.clone();
         sorted.dedup();
         prop_assert_eq!(sorted, numbers);
+    }
+}
+
+fn fails(reason: Option<&str>) -> TurnFinishedData {
+    let log = vec![formed(None, None), started(2, "lead")];
+    let written = ledger(&log)
+        .end_turn(TurnEnd {
+            outcome: TurnOutcome::Failed,
+            reason: reason.map(str::to_owned),
+            ..ends("lead", "")
+        })
+        .unwrap();
+    match &written.events[0].body {
+        EventBody::TurnFinished(d) => d.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_failed_turn_keeps_the_agents_reason() {
+    let d = fails(Some("  the model is over capacity\nretry later  "));
+    assert_eq!(
+        d.reason.as_deref(),
+        Some("the model is over capacity\nretry later")
+    );
+    assert_eq!(
+        serde_json::to_value(&d).unwrap()["reason"],
+        d.reason.unwrap()
+    );
+}
+
+#[test]
+fn no_reason_and_a_reason_with_nothing_to_say_are_not_written() {
+    for none in [None, Some(""), Some("  \n "), Some("\u{202e}\u{7}")] {
+        let d = fails(none);
+        assert_eq!(d.reason, None, "{none:?}");
+        assert!(serde_json::to_value(&d).unwrap().get("reason").is_none());
+    }
+}
+
+#[test]
+fn a_hostile_reason_loses_controls_and_bidi_and_is_bounded_and_redacted() {
+    // markup stays as text: a reader shows plain text
+    let html = "<img src=x onerror=alert(1)> **bold**";
+    assert_eq!(fails(Some(html)).reason.as_deref(), Some(html));
+    let tricky = "a\u{1b}[31mb\u{202e}c\u{2066}d\u{2028}e\rf\u{0}g";
+    assert_eq!(fails(Some(tricky)).reason.as_deref(), Some("a[31mbcdefg"));
+    let long = "é".repeat(100_000);
+    let kept = fails(Some(&long)).reason.unwrap();
+    assert_eq!(kept.chars().count(), MAX_STEP_DETAIL_CHARS);
+    assert!(kept.ends_with('…'));
+    let secret = fails(Some(
+        "401: Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789",
+    ));
+    assert!(secret.reason.unwrap().contains(REDACTED));
+}
+
+#[test]
+fn only_a_failed_turn_keeps_a_reason() {
+    for outcome in [TurnOutcome::Completed, TurnOutcome::Stopped] {
+        let log = vec![formed(None, None), started(2, "lead")];
+        let written = ledger(&log)
+            .end_turn(TurnEnd {
+                outcome,
+                reason: Some("words".to_owned()),
+                ..ends("lead", "done")
+            })
+            .unwrap();
+        match &written.events[0].body {
+            EventBody::TurnFinished(d) => assert_eq!(d.reason, None, "{outcome:?}"),
+            other => panic!("{other:?}"),
+        }
     }
 }

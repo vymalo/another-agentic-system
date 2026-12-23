@@ -159,6 +159,7 @@ impl Rig {
                     outcome: TurnOutcome::Completed,
                     final_message: "done\n@a take it".to_owned(),
                     tool_handoffs: Vec::new(),
+                    reason: None,
                 },
             )
             .await
@@ -593,6 +594,7 @@ async fn auto_routes_in_the_commit_of_the_turn_and_the_last_fanned_out_member_wr
         outcome: TurnOutcome::Completed,
         final_message: message.to_owned(),
         tool_handoffs: Vec::new(),
+        reason: None,
     };
     rig.app
         .end_team_turn(thread, "t1", to_both("lead", "split\n@a @b one each"))

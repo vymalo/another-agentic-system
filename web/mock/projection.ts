@@ -31,7 +31,7 @@ const SESSION_KINDS: readonly string[] = [
 const isSessionKind = (kind: string): boolean => SESSION_KINDS.includes(kind);
 export type Frame = { id?: number; event: Ev };
 
-/** The seven kinds of a team's log (ADR 0074) that say no frame of their own: the hand-off's two, the checkpoint's and the members' (`vymalo.team`) are the projection's. */
+/** The seven kinds of a team's log (ADR 0074) that say no frame of their own: the hand-off's two, the checkpoint's and the members' (`vymalo.team`) are the projection's. A `turn_finished` that failed with a `reason` is said too. */
 const TEAM_QUIET: ReadonlySet<string> = new Set([
   "team_formed",
   "team_member_added",
@@ -1384,6 +1384,20 @@ export class Projector {
     if (opened) this.settle(out);
   }
 
+  private onMemberFailed(e: Event, reason: string, out: Ev[]) {
+    const opened = this.ensureRun(e, out);
+    const member = String((e.data as unknown as { member: unknown }).member);
+    const own = this.invocation?.member === member ? this.invocation : null;
+    if (own && this.openText) {
+      out.push({ type: "TEXT_MESSAGE_END", messageId: this.openText.id, subagentRunId: own.id });
+      this.openText = null;
+    }
+    out.push(
+      this.activity(e, "vymalo.status", { status: "failed", detail: reason, member }, own?.id),
+    );
+    if (opened) this.settle(out);
+  }
+
   /** The `vymalo.handoff` card of a hand-off in a state: one id for its whole life. */
   private handoffCard(
     open: HandoffCard,
@@ -2120,10 +2134,15 @@ export class Projector {
     // The rest of a team's log (ADR 0074) says no frame yet, and opens no run (`vymalo.team` comes
     // with the web slice).
     if (TEAM_QUIET.has(e.kind)) {
-      if (!this.foldRoster(e)) return [];
+      const roster = this.foldRoster(e);
+      // a turn that failed and whose agent said why says it as that member's own failed status
+      const reason =
+        e.kind === "turn_finished" && e.data.outcome === "failed" ? str(e.data.reason) : undefined;
+      if (!roster && reason === undefined) return [];
       const said: Ev[] = [];
       this.now = e.at;
-      this.onTeamRoster(e, said);
+      if (reason === undefined) this.onTeamRoster(e, said);
+      else this.onMemberFailed(e, reason, said);
       return said.map((event, i) => (i === said.length - 1 ? { id: e.seq, event } : { event }));
     }
     // Who may read the thread is not part of the transcript (ADR 0040): the log moves, nothing is said
