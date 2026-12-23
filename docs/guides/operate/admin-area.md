@@ -16,9 +16,9 @@ Use the web's own origin. The browser then calls `/v1/...` there, and the conten
 
 ## What the deployment does
 
-1. Send `/v1/*` on the web's origin to the Platform API. The chart does not do this yet.
-2. Write the key into the web's `/config.json`. The chart does not write it yet.
-3. Give people the role `platform:agents.read`. The dev Keycloak exports do not define it yet.
+1. Send `/v1/*` on the web's origin to the Platform API.
+2. Write the key into the web's `/config.json`.
+3. Give people the role `platform:agents.read`.
 
 The menu under your name then shows **Admin**. The Platform API checks every request itself.
 
