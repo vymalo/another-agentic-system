@@ -84,6 +84,8 @@ export function safeUrl(value: unknown): string | undefined {
   if (raw === undefined) return undefined;
   try {
     const url = new URL(raw);
+    // `user:password@host` reads as the scheme `user:`: only http and https have their parts where they look.
+    if (!/^https?:$/.test(url.protocol)) return /[@?#]/.test(raw) ? "(hidden)" : raw;
     if (!url.username && !url.password && !url.search && !url.hash) return raw;
     return `${url.protocol}//${url.host}${url.pathname} (parts hidden)`;
   } catch {
@@ -403,7 +405,10 @@ export const SHARED_KINDS: readonly SharedKind[] = [
         ),
         list(
           "GitHub tool sidecar",
-          entries(form.githubMcp).map(([name, value]) => `${name} ${text(value) ?? String(value)}`),
+          entries(form.githubMcp).map(
+            ([name, value]) =>
+              `${name} ${(name === "host" ? safeUrl(value) : text(value)) ?? String(value)}`,
+          ),
         ),
         yesNo("Plain HTTP allowed", form.allowInsecureHttp),
       ]),
