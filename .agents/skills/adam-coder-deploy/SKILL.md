@@ -44,7 +44,7 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
    `tini -- adam-coder`. The build argument `ADAM_BUILD_REVISION` (CI passes the commit) is baked into the
    binaries and shows on the card as the version's `+<sha7>` and in `build/v1` (ADR 0028). Tool pins carry a "verified <date>" comment: move a tag, its digest and
    the claims next to it together (the GitHub MCP server's are also in
-   `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0009-github-per-installation-read-through-mcp.md` and in
+   ADR 0009 and in
    `.github/workflows/ci.yml`, job `conformance`).
 2. **The tag.** Images are tagged `sha-<first 7 of the commit>`. The `coder` workflow
    (`.github/workflows/coder.yml`) builds the image on every pull request that touches the
@@ -61,7 +61,7 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
    `chore: release main`, open on `main`; merging it tags `vX.Y.Z`. One version for the repository:
    every line marked `# x-release-please-version` (the workspace `version`, every path dependency's
    `version`, `deploy/coder/Chart.yaml`'s `version` and `appVersion`) moves together, and the job
-   then runs `tools/release/sync.sh` on the release branch (`cargo metadata` for the lockfiles,
+   then runs `cargo xtask release sync` on the release branch (`cargo metadata` for the lockfiles,
    `deploy/coder/tests/render-goldens.sh` for the goldens, whose labels and ConfigMap checksums carry
    the chart's version). On the tag, `.github/workflows/release.yml` waits for `coder.yml`'s image
    job to pass on that commit, builds the image again with `provenance: mode=max` and `sbom: true`,
@@ -69,10 +69,10 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
    `X.Y.Z` and `X.Y` (never `latest`); it packages `deploy/coder` with `image.tag` set to `X.Y.Z` in a
    copy (`bump-tag.sh` accepts `X.Y.Z`), pushes it to `oci://ghcr.io/vymalo/another-adam-rs/charts`
    and signs it. A new path dependency with a version needs the mark, or
-   `sh tools/release/check-versions.sh` (CI, job `fmt`) fails. The release needs a GitHub App
+   `cargo xtask check versions` (CI, job `fmt`) fails. The release needs a GitHub App
    (secrets `RELEASE_PLEASE_APP_CLIENT_ID`, `RELEASE_PLEASE_APP_PRIVATE_KEY`): a tag made with
    `GITHUB_TOKEN` starts no workflow. Every pull request title is a Conventional Commit
-   (`cargo xtask check commit-lint`, workflow `commit-lint.yml`): it is the commit release-please reads.
+   (`tools/commit-lint.sh`, workflow `commit-lint.yml`): it is the commit release-please reads.
    **Production deploys a release**, pinned `X.Y.Z@sha256:<digest>`:
 
    ```sh
@@ -94,7 +94,7 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
      takes an offline major upgrade on the release that brings the pin (back it up first; keep its
      distribution: `deploy/coder/README.md`, "PostgreSQL 18").
    * `workspace.placement`: empty, `isolated`, `affinity` or `shared` (ADR 0002,
-     `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0002-workspace-placement.md`); `replicaCount` above 1 needs one.
+     ADR 0002); `replicaCount` above 1 needs one.
    * `github.auth: token` (default) or `app` (`github.app.id`, `.privateKeySecret`, and exactly
      one of `.installationId`, a pin to one installation, or `.owners`, the accounts the App may
      act for, the installation of each found with the App's key: `GITHUB_APP_OWNERS`, ADR 0017;
@@ -119,7 +119,7 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
      Service port `activity`, and a NetworkPolicy rule that gives `activity.allowedNamespace` that port alone. The A2A
      port then stops serving the route; without it the route stays on the A2A port behind the A2A tokens
      (**deprecated**). An activity token that is also an A2A token, or the address without tokens, is exit 78 (ADR 0083,
-     `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0083-the-activity-route-has-a-listener-and-tokens-of-its-own.md`; chart README, "The activity port").
+     ADR 0083; chart README, "The activity port").
      The chart's render is read by another-agentic-platform's parity goldens: say so in the pull request.
    * The model gateway's URL (`MODEL_BASE_URL`) is the literal `config.modelBaseUrl` (a placeholder by
      default). To keep it out of git set `config.modelBaseUrlFromSecret: true`: the workers read it by
@@ -177,18 +177,18 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
      with a warning, not exit 69); a plain `http` URL needs `mcp.websearch.allowInsecure` (or
      `config.extraEnv.MCP_ALLOW_INSECURE`). Put the AWS properties in place before turning one on (chart
      README, "Extra MCP servers").
-   * `cache.allowedClaims` (empty by default): the chart mounts **no cache**. The image keeps the caches of npm,
+   * `cache.allowedClaims` (empty by default): the chart mounts **no cache**. The image keeps the caches of
      pnpm and cargo under `/cache`, a directory of each container's own file system; a deployment that wants them
      across pods gives each run its own claim through the platform
      (`AgentConfig.environment.cache.existingClaim`), and this value names the claims a **run pod** may mount besides
      the work claim — the admission policy refuses any other. A claim is one trust domain, its root must be writable
      by uid and gid 10001, and cargo takes no lock on NFS (ADR 0040, amended 2026-11-26,
-     `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0040-a-shared-package-cache-at-cache.md`; chart README, "The package cache"). The image must be
+     ADR 0040; chart README, "The package cache"). The image must be
      on the workspace base `1.98.1-8c297d3` or later, which has the caches under `/cache`.
    * No Ingress: the service is cluster-internal and reached over A2A with a bearer token.
    * A repository's own environment is a run pod of its image, never a container engine in the coder
      (ADR 0052). The chart's answer is `runPods.enabled` (off by default and then invisible): each active run's processes run in a pod of its own
-     (`RUN_ENVIRONMENT=kubernetes`, ADR 0019, `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0019-a-runs-processes-in-a-pod-of-their-own.md`). The
+     (`RUN_ENVIRONMENT=kubernetes`, ADR 0019). The
      chart renders the pod template (a ConfigMap; image, resources and volumes are values), a `PriorityClass` and a
      `ResourceQuota` scoped to it (a quota cannot select pods by label), a ServiceAccount with a Role for `pods` and
      `pods/exec`, a `ValidatingAdmissionPolicy` that refuses every pod of that ServiceAccount but the intended one,
@@ -199,12 +199,15 @@ https://github.com/vymalo/another-adam-rs/blob/main/deploy/coder/README.md.
      `/opt/adam/bin/adam-exec` for the pod's init container (no `opencode`, ADR 0038) (chart README, "Run pods").
      A repository may bring its own `devcontainer.json`: with `runPods.repositoryImages.allowedPrefixes` (empty by
      default) the coder offers `use_repository_environment` and the policy admits an image under a prefix for the `run`
-     container alone (ADR 0052, `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0052-no-podman-a-repositorys-own-environment-is-a-run-pod-of-its-image.md`).
-   * The deployment's hook programs are **not** a chart value yet (ADR 0050, slice P3): the binaries
-     already read `ADAM_HOOKS_FILE` (a mounted JSON file of `programs`) and `HOOKS_ALLOW_PROGRAMS=true`,
-     start the programs that apply to the agent they serve, and exit 78 when one cannot start. Until
-     the chart renders a `hooks.file`, mount the file and its program outside the agent's folder and
-     workspace and set both variables by hand (`docs/reference/environment.md`).
+     container alone (ADR 0052).
+     `runPods.workspaceImage` (empty by default) is one `<name>@sha256:<64 hex>` reference. A repository with
+     `.adam/environment.json` `{"workspace": true}` and no `devcontainer.json` gets that image. The policy admits exactly
+     that reference for the `run` container alone. The chart refuses a tag (ADR 0052, slice 7c).
+   * The deployment's hook programs are a chart value (ADR 0050, slice P3): `config.hooks.configMap` names an
+     existing ConfigMap with the hooks file (`config.hooks.file`) and its programs, mounted read-only at
+     `/etc/adam/hooks` with mode 0555, and `config.hooks.allowPrograms: true` is the switch (the chart refuses one
+     without the other). The binaries start the programs that apply to the agent they serve and exit 78 when one
+     cannot start (chart README, "Hook programs").
 6. **Change the chart with its guards.** Render-time validation is in
    `deploy/coder/templates/_validate.tpl`; the default render is pinned by
    `deploy/coder/tests/golden/combined.yaml`; `deploy/coder/tests/render-check.sh` asserts the
@@ -241,7 +244,7 @@ helm template coder deploy/coder --namespace <ns> > /dev/null
 sh deploy/coder/tests/render-check.sh        # from the repository root
 sh deploy/coder/tests/config-check-in-image.sh coder:smoke   # the rendered adam.yaml passes `adam-coder config check` in the image (needs helm, docker, jq)
 sh deploy/coder/tests/bump-tag-test.sh
-sh tools/release/check-versions.sh           # every version a release moves is marked, and the Cargo lines agree
+cargo xtask check versions           # every version a release moves is marked, and the Cargo lines agree
 sh deploy/coder/tests/render-goldens.sh && git diff --exit-code deploy/coder/tests/golden   # goldens are the chart's render
 shellcheck deploy/coder/bump-tag.sh deploy/coder/tests/*.sh docker/coder/test/*.sh dev/*.sh
 docker buildx build -f docker/coder/Dockerfile -t coder:smoke --load .
@@ -266,7 +269,7 @@ kubectl -n another-agentic-system port-forward svc/coder 8080:8080
 
 Try it out calls the address the page was opened from, so it works through the port-forward. `config.extraEnv.A2A_DOCS:
 "false"` turns the docs off (chart README, "Swagger UI",
-https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/deploy/coder/README.md#swagger-ui).
+deploy/coder/README.md).
 
 Then the compose scenarios of the `image` job in `.github/workflows/coder.yml`
 (`dev/coder-e2e.sh`, `dev/greeting-e2e.sh`, `dev/agent-e2e.sh`, `dev/coder-choices-e2e.sh`,
