@@ -229,7 +229,7 @@ webhooks:
 # Who is asking, and what they may do (ADR 0033, docs/api/config.md "Authentication" and "Roles and permissions"). The orchestrator is an
 # OAuth2 resource server: it reads no identity header, only `Authorization: Bearer <JWT>`, validated against the keys of the
 # issuer, here `mock-oidc` (dev/mock-oidc, whose users and roles are dev/mock-oidc/users.json). oauth2-proxy forwards the ID
-# token of a person signed in (its `aud` is its client id, `dev-chat`), or a script's own token of the same issuer (dev/auth-header.sh);
+# token of a person signed in (its `aud` is its client id, `dev-chat`), or a script's own token of the same issuer (cargo xtask dev auth-header);
 # the orchestrator checks the token again. The issuer is plain http on the compose network, which the orchestrator accepts only while
 # `server.environment` is `development` (the default, set above); a production process refuses it.
 # `GET /api/me` says what a token's roles grant. With `roles` given they replace the built-in `user` and `admin`:
@@ -257,7 +257,7 @@ auth:
   # anything is written and before any agent is asked; no cryptography happens here (the verifier behind the model gateway
   # checks the signature). The mock issuer's client is `dev-chat`, which no entry names, so every dev scenario is a client that is
   # never asked; `dev-signing` is a name no client of the issuer has, minted by the mock's dev-only `azp` extension (`OIDC_AZP`
-  # of dev/auth-header.sh). The envelope is covered by the Rust tests of `orch-surface-agui` (`tests/prompt_signature.rs`).
+  # of cargo xtask dev auth-header). The envelope is covered by the Rust tests of `orch-surface-agui` (`tests/prompt_signature.rs`).
   # The rule that a production profile refuses an empty list is not built yet.
   signingClients: [dev-signing]
   defaultRole: user

@@ -18,7 +18,7 @@
 //! A greeting right after a restart can meet a connection the orchestrator still holds to the old
 //! container: each is tried up to three times, five seconds apart.
 //!
-//! It exits 77 (a skip, see dev/e2e-all.sh) when `docker compose` is not here or the coder is not a
+//! It exits 77 (a skip, see `all.rs`) when `docker compose` is not here or the coder is not a
 //! service of this compose project: it needs the Docker daemon of the machine that runs the stack,
 //! because the copy is a directory of this machine. It is for the offline stack (compose.yaml):
 //! restarting the coder of `-f compose.live.yaml` with this command would drop the override.

@@ -13,6 +13,8 @@
 # Run inside a container image or a pod (busybox sh, no cargo): the entrypoints of the dev stack.
 dev/coder/git-server/cgi.sh
 dev/coder/git-server/entrypoint.sh
+# The gate of the sandbox project: the coder runs it in its container, as a project's own check.
+dev/coder/git-server/seed/local/sandbox/check.sh
 # The CI stand-in of the dev stack: the entrypoint of an alpine image (dev/mock-ci/Dockerfile).
 dev/mock-ci/mock-ci.sh
 dev/model-unwrap/init-leaf.sh
@@ -23,7 +25,3 @@ web/scripts/screens-compare.sh
 web/scripts/screens-select.sh
 # Follow-up groups: not yet ported (see the pull request that introduced this file).
 apps/tauri/scripts/verify-macos-release.sh
-dev/auth-header.sh
-dev/coder/git-server/seed/local/sandbox/check.sh
-dev/e2e-all.sh
-dev/lib/rpc.sh

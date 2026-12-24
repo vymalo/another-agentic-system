@@ -14,7 +14,7 @@ It saves the preset `lead-reads` (lead `lead` on `team-lead`, member `helper`) a
 The script reads the model's journal to check each result went back to the lead. By hand:
 
 ```sh [terminal]
-rpc_cat exportThread threadId="$THREAD" | jq -c '.events[] | select(.kind == "team_summary") | {seq, data}'
+cargo xtask dev export-thread "$THREAD" - | jq -c '.events[] | select(.kind == "team_summary") | {seq, data}'
 ```
 
 **Not shown:** the members' own tokens, since only the lead's agent may call the team tools and `helper` gets no turn. Also not shown: a summary the model wrote, as the script's text never changes.
@@ -22,5 +22,5 @@ rpc_cat exportThread threadId="$THREAD" | jq -c '.events[] | select(.kind == "te
 ## Clean up
 
 ```sh [terminal]
-rpc deleteTeam teamId="$TEAM_ID"
+cargo xtask dev rpc deleteTeam teamId="$TEAM_ID"
 ```
