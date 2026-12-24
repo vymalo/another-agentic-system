@@ -194,6 +194,31 @@ async fn an_approved_hand_off_runs_the_next_members_turn_in_its_own_context_and_
 }
 
 #[tokio::test]
+async fn a_members_safety_stop_is_recorded_under_the_member_s_agent() {
+    let w = World::new();
+    w.agent.stop_tasks_for_safety("plain");
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    let id = start(&app, preset.preset().id().clone(), "go").await;
+    eventually("the member's turn is over", || async {
+        kinds_of(&app, id)
+            .await
+            .contains(&EventKind::TurnFinished)
+            .then_some(())
+    })
+    .await;
+    let kept = w.store.safety_stops(10).await.unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].agent, AgentId::new("plain"));
+    assert_eq!(kept[0].thread_id, id);
+    run.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_stopped_hand_off_leaves_the_thread_idle_with_a_note_and_runs_nobody() {
     let w = World::new();
     let app = w.app();

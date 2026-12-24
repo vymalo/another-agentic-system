@@ -49,7 +49,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
                 && has(out, r#"^apiVersion: monitoring\.coreos\.com/v1$"#)?)
         },
     );
-    plan.check("alerts on: the five rules, and no quota rule without its own switch", spec(&["--set", "alerts.enabled=true"]), |out| Ok(al_alerts(out)? == format!("{} ", "AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize AgenticHopAddedTooHigh AgenticHopFirstByteTooHigh")));
+    plan.check("alerts on: the six rules, and no quota rule without its own switch", spec(&["--set", "alerts.enabled=true"]), |out| Ok(al_alerts(out)? == format!("{} ", "AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize AgenticHopAddedTooHigh AgenticHopFirstByteTooHigh AgenticRunStoppedBySafetyCheck")));
     plan.check(
         "alerts on: no kube_resourcequota without its own switch",
         spec(&["--set", "alerts.enabled=true"]),
@@ -60,7 +60,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             )
         },
     );
-    plan.check("alerts on: the rules read these six metrics and no other word", spec(&["--set", "alerts.enabled=true"]), |out| al_names_are(out, "db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds"));
+    plan.check("alerts on: the rules read these seven metrics and no other word", spec(&["--set", "alerts.enabled=true"]), |out| al_names_are(out, "db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds orch_safety_stops_total"));
     {
         let (metrics, agent) = (metrics_rs(), agent_metrics_rs());
         al_check_names(
@@ -80,7 +80,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         );
     }
     plan.check(
-        "alerts on: every rule is held for a while (a for clause each)",
+        "alerts on: every rule but the safety stop's is held for a while (a for clause each)",
         spec(&["--set", "alerts.enabled=true"]),
         |out| count(out, r#"^          for: "[0-9]+[smh]"$"#, 5),
     );
@@ -97,8 +97,8 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         },
     );
     plan.require(spec(&["-f", &al_values]));
-    plan.check("alerts on, values set: the six rules", spec(&["-f", &al_values]), |out| Ok(al_alerts(out)? == format!("{} ", "AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize AgenticHopAddedTooHigh AgenticHopFirstByteTooHigh AgenticCpuThrottled AgenticRunPodQuotaNearLimit")));
-    plan.check("alerts on, quota on: the names that are not ours are the cluster's", spec(&["-f", &al_values]), |out| al_names_are(out, "container_cpu_cfs_periods_total container_cpu_cfs_throttled_periods_total db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds"));
+    plan.check("alerts on, values set: the eight rules", spec(&["-f", &al_values]), |out| Ok(al_alerts(out)? == format!("{} ", "AgenticDispatcherSlotsNearLimit AgenticOutboxOldestDueTooOld AgenticDbPoolNearSize AgenticHopAddedTooHigh AgenticHopFirstByteTooHigh AgenticRunStoppedBySafetyCheck AgenticCpuThrottled AgenticRunPodQuotaNearLimit")));
+    plan.check("alerts on, quota on: the names that are not ours are the cluster's", spec(&["-f", &al_values]), |out| al_names_are(out, "container_cpu_cfs_periods_total container_cpu_cfs_throttled_periods_total db_pool_connections db_pool_max_connections dispatcher_slots_configured dispatcher_slots_in_use kube_resourcequota orch_hop_added_seconds_bucket orch_outbox_oldest_due_age_seconds orch_safety_stops_total"));
     {
         let (metrics, agent) = (metrics_rs(), agent_metrics_rs());
         al_check_names(
@@ -586,7 +586,7 @@ fn al_names(render: &str) -> Result<String> {
     let words = grep(&["-Eo"], "[a-zA-Z_:][a-zA-Z0-9_:]*", &bare)?.1;
     let names = grep(
         &["-Evx"],
-        "sum|max|min|avg|and|or|unless|histogram_quantile|rate",
+        "sum|max|min|avg|and|or|unless|histogram_quantile|rate|increase",
         &words,
     )?
     .1;

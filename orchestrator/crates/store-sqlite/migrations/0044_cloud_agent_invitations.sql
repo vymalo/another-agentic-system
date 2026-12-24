@@ -1,5 +1,5 @@
 -- The invitations to a person's cloud agent, and the members they make (ADR 0131, amendment 13), the SQLite
--- form of Postgres migration 0091: see `store-postgres/migrations/0091_cloud_agent_invitations.sql` for what
+-- form of Postgres migration 0093: see `store-postgres/migrations/0093_cloud_agent_invitations.sql` for what
 -- each column means. `owner` is the member, NULL while nobody accepted.
 --
 --   id           the invitation's id, as hyphenated text

@@ -138,7 +138,7 @@ const KEYS: &str = r#"
     const e = createECDH("prime256v1");
     e.generateKeys();
     process.stdout.write(JSON.stringify({
-      privateKey: e.getPrivateKey().toString("base64url"),
+      privateKey: Buffer.concat([Buffer.alloc(32), e.getPrivateKey()]).subarray(-32).toString("base64url"),
       p256dh: e.getPublicKey().toString("base64url"),
       auth: randomBytes(16).toString("base64url"),
     }));"#;

@@ -60,6 +60,7 @@ mod prompts;
 mod public_auth;
 mod routes;
 mod rpc_metrics;
+mod safety_stops;
 mod schedules;
 mod search;
 mod shared;
@@ -116,7 +117,8 @@ pub use orch_prompt_envelope::Received;
 pub use problem::{ApiError, Problem};
 pub use prompt_signature::{Intake as PromptIntake, check_prompt_signature, prompt_user_signature};
 pub use public_auth::BrowserAuth;
-pub use routes::parse_thread_id;
+pub use routes::{ThreadsQuery, parse_thread_id, thread_view, threads_page};
+pub use search::{SearchPage, SearchQuery, SearchRefusal, search_page};
 pub use shared::too_many_streams;
 
 /// Everything configurable about the router.
@@ -193,6 +195,13 @@ pub struct ApiConfig {
     pub base_path: Option<String>,
 }
 
+/// How often one person may search their threads by default (ADR 0068): a burst of 20, then two a second, per
+/// surface and per process.
+pub const SEARCH_LIMITS: AuthorizeLimits = AuthorizeLimits {
+    burst: 20,
+    refill: Duration::from_millis(500),
+};
+
 impl Default for ApiConfig {
     fn default() -> Self {
         ApiConfig {
@@ -204,10 +213,7 @@ impl Default for ApiConfig {
             browser_auth: None,
             cors_allowed_origins: Vec::new(),
             authorize_limits: AuthorizeLimits::default(),
-            search_limits: AuthorizeLimits {
-                burst: 20,
-                refill: Duration::from_millis(500),
-            },
+            search_limits: SEARCH_LIMITS,
             client_metadata: None,
             catalog: None,
             min_client_version: None,
@@ -307,8 +313,6 @@ pub(crate) struct ApiState<P: Ports> {
     pub(crate) search: Arc<AuthorizeLimiter>,
     /// The brake on test pushes (per person, in this process).
     pub(crate) test_push: Arc<AuthorizeLimiter>,
-    /// The searches this process runs at once, for everybody (`search::MAX_CONCURRENT_SEARCHES`).
-    pub(crate) search_slots: Arc<tokio::sync::Semaphore>,
     /// [`ApiConfig::signing_clients`].
     pub(crate) signing_clients: Arc<[String]>,
     /// [`ApiConfig::route_prefix`]: what a link the API hands out (a `Location`, a kept file's
@@ -325,7 +329,6 @@ impl<P: Ports> Clone for ApiState<P> {
             links: Arc::clone(&self.links),
             search: Arc::clone(&self.search),
             test_push: Arc::clone(&self.test_push),
-            search_slots: Arc::clone(&self.search_slots),
             signing_clients: Arc::clone(&self.signing_clients),
             route_prefix: Arc::clone(&self.route_prefix),
         }
@@ -466,7 +469,6 @@ pub fn health_router<P: Ports>(app: Arc<App<P>>) -> Router {
             links: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             search: Arc::new(AuthorizeLimiter::new(AuthorizeLimits::default())),
             test_push: Arc::new(AuthorizeLimiter::new(devices::TEST_PUSH_LIMITS)),
-            search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
             // no resource route is served here
             signing_clients: Arc::from([]),
             route_prefix: Arc::from(""),
@@ -523,7 +525,6 @@ pub fn router_with_surfaces<P: Ports>(
         links: Arc::new(AuthorizeLimiter::new(cfg.authorize_limits)),
         search: Arc::new(AuthorizeLimiter::new(cfg.search_limits)),
         test_push: Arc::new(AuthorizeLimiter::new(devices::TEST_PUSH_LIMITS)),
-        search_slots: Arc::new(tokio::sync::Semaphore::new(search::MAX_CONCURRENT_SEARCHES)),
         signing_clients: Arc::from(cfg.signing_clients.clone()),
         route_prefix: Arc::from(cfg.route_prefix()),
     };
@@ -835,6 +836,12 @@ pub fn router_with_surfaces<P: Ports>(
                     get(blocks::list::<P>).post(blocks::block::<P>),
                 )
                 .route("/api/admin/blocks/lift", post(blocks::lift::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // The runs a safety check stopped (issue #295): for the operators. Never kept by a cache.
+            Router::new()
+                .route("/api/admin/safety-stops", get(safety_stops::list::<P>))
                 .with_state(state.clone()),
         )
         .merge(

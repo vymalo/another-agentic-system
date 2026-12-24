@@ -2,7 +2,8 @@
 
 use a2a::{Message, PartContent, TaskStatus};
 use orch_core::{
-    AgentTaskState, AgentUpdate, MessagePurpose, TRUSTED_COMPONENTS_EXTENSION, TrustedRequestData,
+    AgentTaskState, AgentUpdate, MessagePurpose, SafetyCheck, TRUSTED_COMPONENTS_EXTENSION,
+    TrustedRequestData,
 };
 use orch_ports::{AgentEnvelope, IdemKey};
 use serde_json::Value;
@@ -117,6 +118,22 @@ pub(super) fn status_envelopes(
             live: None,
         });
     }
+    // A run a safety check of the agent stopped (adam's `adam.stop: "cpu_guard"` on the `canceled`
+    // status message): said before the status, which ends the run. Once for the task: a replay and a
+    // poll collapse into it.
+    if state == Some(AgentTaskState::Canceled)
+        && let Some(check) = message.and_then(safety_check)
+    {
+        out.push(AgentEnvelope {
+            task_id: task_id.to_owned(),
+            context_id: context_id.to_owned(),
+            task_state: None,
+            revision: revision.clone(),
+            key: IdemKey::Task(format!("a2a:{task_id}:safety-stop:{}", check.as_str())),
+            update: Some(AgentUpdate::SafetyStopped { check }),
+            live: None,
+        });
+    }
     // A step is a `working` status whose message says so; anything else is a plain status.
     let step = message
         .filter(|_| state == Some(AgentTaskState::Working))
@@ -160,6 +177,16 @@ pub(super) fn status_envelopes(
         }
     }
     out
+}
+
+/// The key of a `canceled` status message's metadata that names the safety check which stopped the run
+/// (adam's A2A server, `adam.stop`).
+const STOP_KEY: &str = "adam.stop";
+
+/// The safety check that stopped the task, when `message` names one this build knows. Any other value is
+/// no safety stop: the task is then cancelled as any other.
+fn safety_check(message: &Message) -> Option<SafetyCheck> {
+    SafetyCheck::parse(message.metadata.as_ref()?.get(STOP_KEY)?.as_str()?)
 }
 
 /// The key of a status message's metadata that says what the task waits on, and its value for a

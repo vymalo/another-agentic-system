@@ -526,6 +526,22 @@ async fn everything_of_the_person_goes_and_nothing_of_anybody_else() {
             .unwrap();
     }
 
+    // a record of a safety stop of each
+    for (n, owner, id) in [(1, &me, mine[0]), (2, &other, theirs)] {
+        let stop = orch_ports::SafetyStop {
+            id: uuid::Uuid::from_u128(n),
+            owner: owner.clone(),
+            thread_id: id,
+            agent: orch_core::AgentId::new("coder"),
+            check: orch_core::SafetyCheck::CpuGuard,
+            stopped_at: at(NOW),
+            delete_after: at(NOW)
+                .checked_add(SignedDuration::from_hours(90 * 24))
+                .unwrap(),
+        };
+        assert!(rig.store.record_safety_stop(&stop).await.unwrap());
+    }
+
     let done = rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
 
     assert_eq!(done.threads_erased, 3);
@@ -544,6 +560,9 @@ async fn everything_of_the_person_goes_and_nothing_of_anybody_else() {
     }
     assert!(github.asked().contains(&"unlink force=false".to_owned()));
     assert!(!github.linked_now(), "revoked at GitHub and removed");
+    let stops = rig.store.safety_stops(10).await.unwrap();
+    assert_eq!(stops.len(), 1, "ana's record is gone, ben's stays");
+    assert_eq!(stops[0].owner, other);
     // ben's is whole
     assert!(alive(&rig.store, theirs).await);
     assert!(rig.files.get(&meta.key(theirs)).await.unwrap().is_some());

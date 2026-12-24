@@ -2,7 +2,7 @@
 //! the other scripts of that mock are adam-rs's, vendored: the coder makes three files, shares them
 //! and places two of them in a surface, and what it writes is compared with
 //! dev/wiremock/coder-share/files/, the one source of the bytes), `[mock:tier]`
-//! (cargo xtask dev e2e tier-real), `[mock:upload]` (`ci upload-e2e`) and `[mock:commands]`
+//! (cargo xtask dev e2e tier-real), `[mock:person]` (cargo xtask dev e2e person), `[mock:upload]` (`ci upload-e2e`) and `[mock:commands]`
 //! (cargo xtask dev e2e commands). It speaks the Responses wire (adam-rs 0.24.0), so it has its own helpers;
 //! each turn is told by the call ids of the history, and each has an SSE twin.
 
@@ -235,6 +235,7 @@ pub(super) fn run(r: &mut Run) -> Result<()> {
 
     share(r)?;
     tier(r)?;
+    person(r)?;
     upload(r)?;
     commands(r)?;
     let answer = jqr(
@@ -414,6 +415,109 @@ fn tier(r: &mut Run) -> Result<()> {
     for n in 0..=2 {
         r.rtwin(&format!("mock-coder [mock:tier], turn {n}"), &input(n)?)?;
     }
+    Ok(())
+}
+
+/// `[mock:person]` (dev/wiremock/coder-person): prepare_workspace, write_file, run_checks,
+/// commit_and_push, open_pull_request, an answer. What a refusal of the coder says turns it: a
+/// refused clone or push is answered in words, a rejected token is tried once more.
+fn person(r: &mut Run) -> Result<()> {
+    /// What it does, the calls so far (an id and what its tool answered), and the turn wanted.
+    type Turn<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a str);
+    const NOT: &str = "Not done for http://git-server:8080/local/sandbox.git: ";
+    let words = ruser(
+        "[mock:person] In http://git-server:8080/local/sandbox.git, add hello.txt containing hello.",
+    )?;
+    // The input after `calls`, each an id and what its tool answered.
+    let input = |calls: &[(&str, &str)]| -> Result<String> {
+        let mut items = words.clone();
+        for (id, said) in calls {
+            items = format!(
+                "{items}, {}, {}",
+                rcall(id, "some_tool")?,
+                rresult(id, said)?
+            );
+        }
+        Ok(format!("[{items}]"))
+    };
+    let rejected = format!("{NOT}GitHub does not accept the person's token.");
+    let unlinked = format!("{NOT}the person has not linked a GitHub account.");
+    let read_only = format!("{NOT}the person may not write this repository.");
+    let ready = ("person-call-1", "Worktree ready.");
+    let pushed = [
+        ready,
+        ("person-call-2", "ok"),
+        ("person-call-3", "ok"),
+        ("person-call-4", "pushed"),
+        ("person-call-5", "opened"),
+    ];
+    let not_pushed = [
+        pushed[0],
+        pushed[1],
+        pushed[2],
+        ("person-call-4", &*read_only),
+    ];
+    let again = ("person-call-1", &*rejected);
+    let turns: [Turn; 10] = [
+        (
+            "first it prepares the workspace",
+            &[],
+            "function_call | person-call-1 | prepare_workspace",
+        ),
+        (
+            "then it writes a file",
+            &pushed[..1],
+            "function_call | person-call-2 | write_file",
+        ),
+        (
+            "then it runs the checks",
+            &pushed[..2],
+            "function_call | person-call-3 | run_checks",
+        ),
+        (
+            "then it pushes",
+            &pushed[..3],
+            "function_call | person-call-4 | commit_and_push",
+        ),
+        (
+            "then it opens a pull request",
+            &pushed[..4],
+            "function_call | person-call-5 | open_pull_request",
+        ),
+        ("then it answers in words", &pushed, "message |  | "),
+        (
+            "a refused clone is answered in words",
+            &[("person-call-1", &unlinked)],
+            "message |  | ",
+        ),
+        (
+            "a refused push is answered in words",
+            &not_pushed,
+            "message |  | ",
+        ),
+        (
+            "a rejected token is tried again",
+            &[again],
+            "function_call | person-again-1 | prepare_workspace",
+        ),
+        (
+            "and only once",
+            &[again, ("person-again-1", &rejected)],
+            "message |  | ",
+        ),
+    ];
+    for (what, calls, want) in turns {
+        let input = input(calls)?;
+        let answer = tool_of(&r.rturn(&input)?)?;
+        r.check(&format!("mock-coder [mock:person]: {what}"), &answer, want);
+        r.rtwin(&format!("mock-coder [mock:person], {what}"), &input)?;
+    }
+    let answer = r.off_script("person-call")?;
+    r.check(
+        "mock-coder [mock:person]: a conversation without the keyword never gets this script",
+        &answer,
+        "404",
+    );
     Ok(())
 }
 

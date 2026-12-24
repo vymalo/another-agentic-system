@@ -46,6 +46,7 @@ const PARTS: [(Module, &[&str]); 4] = [
             "account",
             "signup",
             "blocks",
+            "safety_stops",
             "apikeys",
             "links",
             "memory",

@@ -1,6 +1,6 @@
 //! `CloudAgentSharing` over SQLite: the invitations to a person's cloud agent and the members they make
 //! (ADR 0131, amendment 13), the SQLite form of `store-postgres/src/cloud_agent_sharing.rs`. The table is
-//! `cloud_agent_invitations` (migration `0043`), whose rows go with the agent's.
+//! `cloud_agent_invitations` (migration `0044`), whose rows go with the agent's.
 //!
 //! Each write is one transaction of the store's one writer, so of many callers at once one takes an open
 //! invitation.

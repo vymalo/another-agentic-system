@@ -360,6 +360,7 @@ pub mod identity_table {
         unary block_person = "blockPerson" Post "/api/admin/blocks" query [] headers [] body true;
         unary unblock_person = "unblockPerson" Post "/api/admin/blocks/lift" query [] headers [] body true;
         unary list_blocks = "listBlocks" Get "/api/admin/blocks" query [] headers [] body false;
+        unary list_safety_stops = "listSafetyStops" Get "/api/admin/safety-stops" query [] headers [] body false;
         unary list_my_memories = "listMyMemories" Get "/api/me/memories" query ["limit", "offset"] headers [] body false;
         unary create_my_memory = "createMyMemory" Post "/api/me/memories" query [] headers [] body true;
         unary edit_my_memory = "editMyMemory" Patch "/api/me/memories/{memoryId}" query [] headers [] body true;

@@ -1,5 +1,5 @@
 //! `CloudAgentSharing` over Postgres: the invitations to a person's cloud agent and the members they make
-//! (ADR 0131, amendment 13). The table is `cloud_agent_invitations` (migration `0091`), beside
+//! (ADR 0131, amendment 13). The table is `cloud_agent_invitations` (migration `0093`), beside
 //! `cloud_agents`, whose rows it goes with.
 //!
 //! - **Accepting is one conditional `UPDATE`**, so of many callers at once one takes an open invitation.

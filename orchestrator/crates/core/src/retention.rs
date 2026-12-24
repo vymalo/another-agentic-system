@@ -21,11 +21,13 @@ pub enum RetentionClass {
     OrphanFiles,
     /// Reports on an answer, removed 90 days after they were made.
     AnswerReports,
+    /// Records of the runs a safety check stopped, removed 90 days after the stop.
+    SafetyStops,
 }
 
 impl RetentionClass {
     /// Every class, in the order the counter lists them.
-    pub const ALL: [RetentionClass; 7] = [
+    pub const ALL: [RetentionClass; 8] = [
         RetentionClass::Threads,
         RetentionClass::Inbox,
         RetentionClass::Watches,
@@ -33,6 +35,7 @@ impl RetentionClass {
         RetentionClass::FilesByAge,
         RetentionClass::OrphanFiles,
         RetentionClass::AnswerReports,
+        RetentionClass::SafetyStops,
     ];
 
     /// The label value.
@@ -45,6 +48,7 @@ impl RetentionClass {
             RetentionClass::FilesByAge => "files_by_age",
             RetentionClass::OrphanFiles => "orphan_files",
             RetentionClass::AnswerReports => "answer_reports",
+            RetentionClass::SafetyStops => "safety_stops",
         }
     }
 
@@ -58,6 +62,7 @@ impl RetentionClass {
             RetentionClass::FilesByAge => 4,
             RetentionClass::OrphanFiles => 5,
             RetentionClass::AnswerReports => 6,
+            RetentionClass::SafetyStops => 7,
         }
     }
 }

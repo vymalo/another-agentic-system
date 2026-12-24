@@ -14,3 +14,4 @@ Part of [Local development](../README.md). All on `127.0.0.1`. Each has a variab
 | 8097, 8098 | the chat, the researcher |
 | 8099 | the mock issuer |
 | 8100 | the browser; 9000 RustFS |
+| 8109 | the mock GitHub that knows people (`mock-github-person`) |

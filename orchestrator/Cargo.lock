@@ -4812,6 +4812,7 @@ dependencies = [
  "orch-authz",
  "orch-cell",
  "orch-core",
+ "orch-log-filter",
  "orch-ports",
  "orch-prompt-envelope",
  "orch-rpc",
@@ -4828,6 +4829,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 

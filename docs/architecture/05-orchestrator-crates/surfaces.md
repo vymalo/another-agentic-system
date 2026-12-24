@@ -7,7 +7,7 @@ Back to [Orchestrator crates](../05-orchestrator-crates.md). A surface is an inb
 | `orch-api` | The HTTP edge over `App`: RFC 9457 problems, resource API, health, the mount point. |
 | `orch-rpc` | The chat API as CrateStack RPC, under `/rpc/` and `/public/rpc/`. |
 | `orch-surface-agui` | AG-UI: run, connect stream, capabilities. |
-| `orch-surface-mcp` | The MCP server at `/mcp`: `list_agents`, `start_job`, `get_job`, `wait_for_job`, `answer`, `cancel_job`. |
+| `orch-surface-mcp` | The MCP server at `/mcp`: `list_agents`, `start_job`, `get_job`, `wait_for_job`, `answer`, `cancel_job`, `search_threads`, `list_threads`, `get_thread`. |
 | `orch-surface-thread-tools` | The per-thread MCP endpoint, opened by the thread token. Uses `Window`, `ToolServerClient`. |
 | `orch-surface-webhook` | Signed CI reports (`/webhooks/ci`, `/webhooks/github`) that become inbox rows. |
 | `orch-auth-header` | `auth.mode: proxy_header`. |

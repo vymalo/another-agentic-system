@@ -29,6 +29,7 @@ mod a2ui;
 mod answer;
 mod busy;
 mod reasoning;
+mod safety_stop;
 mod sessions;
 mod steps;
 mod text_stream;

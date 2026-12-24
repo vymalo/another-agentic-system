@@ -1219,6 +1219,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "listSafetyStops",
+    stream: false,
+    verb: "GET",
+    path: "/api/admin/safety-stops",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "listMyMemories",
     stream: false,
     verb: "GET",

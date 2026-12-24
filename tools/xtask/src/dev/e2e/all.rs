@@ -20,7 +20,8 @@
 //! `folder` runs last: it restarts the coder, and puts it back when it ends. It does so without
 //! `dev/compose.github-app.yaml`, so run it on the default stack. `share` restarts the orchestrator
 //! twice, once with `sharing.mode: public`. A stack it was killed on is put back with
-//! `docker compose --profile app up -d --no-build --no-deps orchestrator`.
+//! `docker compose --profile app up -d --no-build --no-deps orchestrator`. `person` needs docker
+//! too: it reads the git server's log, and stops and starts the mock GitHub.
 //!
 //! Not in the list, because they need another shape of the stack: `split`, `provisioner`,
 //! `browser-auth`, `chat-browser` and `kagent`. `cargo xtask dev e2e <scenario>` runs them.
@@ -62,6 +63,7 @@ const ALL: &[Scenario] = &[
     Scenario::UsageLedger,
     Scenario::Tier,
     Scenario::TierReal,
+    Scenario::Person,
     Scenario::Pick,
     Scenario::PickReal,
     Scenario::Commands,
@@ -122,6 +124,7 @@ fn needs(scenario: Scenario) -> &'static [&'static str] {
         Scenario::UsageLedger => &["mock-usage", "mock-sessions"],
         Scenario::Tier => &["mock-tiered", "mock-coder"],
         Scenario::TierReal => &["coder-share"],
+        Scenario::Person => &["coder-person"],
         Scenario::Pick => &["mock-pick", "mock-coder"],
         Scenario::PickReal | Scenario::LocaleReal => &["chat", "researcher"],
         Scenario::Commands => &["adam", "chat"],
@@ -425,6 +428,8 @@ mod tests {
         let why = missing(Scenario::Greeting, "").unwrap_or_default();
         assert!(why.contains("(it lists: none)"), "{why}");
         assert_eq!(missing(Scenario::Verify, ""), None);
+        let why = missing(Scenario::Person, "adam coder-share").unwrap_or_default();
+        assert!(why.contains("does not list 'coder-person'"), "{why}");
     }
 
     #[test]

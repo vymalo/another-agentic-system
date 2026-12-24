@@ -101,6 +101,7 @@ fn kinds(envs: &[AgentEnvelope]) -> Vec<String> {
             Some(AgentUpdate::UsageRejected(why)) => format!("usage-rejected:{}", why.as_str()),
             Some(AgentUpdate::TierRejected) => "tier-rejected".to_owned(),
             Some(AgentUpdate::ModelBusy { .. }) => "model-busy".to_owned(),
+            Some(AgentUpdate::SafetyStopped { .. }) => "safety-stopped".to_owned(),
             Some(AgentUpdate::ChildSessions(_)) => "sessions".to_owned(),
             Some(AgentUpdate::ChildSessionsRejected(_)) => "sessions-rejected".to_owned(),
             Some(AgentUpdate::TrustedRequest(_)) => "trusted".to_owned(),

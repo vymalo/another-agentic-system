@@ -75,7 +75,7 @@ const extensionPages = [
   { text: "A2UI (generative UI)", link: `/api/${AGUI}/a2ui#a2ui-generative-ui` },
 ];
 // Reference > Configuration: what an operator sets or a deployment must honour.
-const configurationPages = ["config", "client-version", "model-injector", "signup", "signup-hook", "kill-switch", "answer-reports", "comments", "limits", "api-keys", "metrics"].map((f) => page(`api/${f}`));
+const configurationPages = ["config", "client-version", "model-injector", "signup", "signup-hook", "kill-switch", "safety-stops", "answer-reports", "comments", "limits", "api-keys", "metrics"].map((f) => page(`api/${f}`));
 
 // Every page of docs/api/ must be placed: a page in none of the groups would be on the site and in no sidebar.
 {

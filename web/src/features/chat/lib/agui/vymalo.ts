@@ -237,7 +237,7 @@ export type ArtifactContent = WithActor<{
 export type ErrorContent = WithActor<{ message: string; retryable: boolean }>;
 export type LimitContent = {
   action: "deferred" | "stopped";
-  /** The problem code a refusal of the same limit has: `over_limit` or `allowance_spent`. */
+  /** The problem code a refusal of the same limit has: `over_limit` or `allowance_spent`; `safety_stop` when a safety check stopped the run. */
   code: string;
   /** The name of the limit, as `over_limit` names it (`tokens_per_month`). */
   limit: string;

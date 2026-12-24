@@ -18,7 +18,8 @@
 //! The same pass removes the reports on an answer whose `delete_after` has come (90 days after they were
 //! made, [`ANSWER_REPORT_KEEP_DAYS`](orch_ports::ANSWER_REPORT_KEEP_DAYS)). That age is fixed by the
 //! privacy decision, not by `retention.inboxDays`: it runs even when the inbox is kept `forever`. It
-//! reuses this timer on purpose, so no second free-running timer exists.
+//! reuses this timer on purpose, so no second free-running timer exists. The records of the runs a safety check
+//! stopped go the same way, after [`SAFETY_STOP_KEEP_DAYS`](orch_ports::SAFETY_STOP_KEEP_DAYS).
 //!
 //! It runs wherever the dispatcher runs (the `worker` and `all` roles).
 
@@ -106,7 +107,8 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
     }
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
-        let reports = self.sweep_answer_reports(shutdown).await;
+        let reports =
+            self.sweep_answer_reports(shutdown).await + self.sweep_safety_stops(shutdown).await;
         let Some(days) = self.app.inbox_retention_days() else {
             return reports;
         };
@@ -192,6 +194,36 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
         self.app.removed(RetentionClass::AnswerReports, removed);
         if removed > 0 {
             tracing::info!(answer_reports = removed, "the answer reports were swept");
+        }
+        removed
+    }
+
+    /// Removes the records of safety stops that are due, a batch at a time, the oldest first; returns how many.
+    async fn sweep_safety_stops(&self, shutdown: &CancellationToken) -> u64 {
+        let now = self.app.ports().clock().now();
+        let batch = self.cfg.batch.max(1);
+        let store = self.app.ports().store();
+        let mut removed = 0_u64;
+        for _ in 0..MAX_BATCHES_PER_PASS {
+            match store.delete_expired_safety_stops(now, batch).await {
+                Ok(n) => {
+                    removed += u64::from(n);
+                    if n < batch {
+                        break;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(error = %report(&e), "the safety stops sweep failed");
+                    break;
+                }
+            }
+            if self.rest(shutdown).await {
+                break;
+            }
+        }
+        self.app.removed(RetentionClass::SafetyStops, removed);
+        if removed > 0 {
+            tracing::info!(safety_stops = removed, "the safety stops were swept");
         }
         removed
     }
