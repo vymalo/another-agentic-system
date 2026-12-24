@@ -1,6 +1,6 @@
 // Load test of the dev stack: many signed-in people, each run an AG-UI `runAgent` call held open until its stream ends, ramped in steps against the
 // WireMock agents and the scripted `mock-model`. Node standard library only (Node 26: fetch, streams). Mocks only, no secret:
-// tokens come from the mock issuer through dev/auth-header.sh. See dev/README.md "Load test".
+// tokens come from the mock issuer through `cargo xtask dev auth-header`. See dev/README.md "Load test".
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -37,7 +37,7 @@ const fmt = (v, d = 0) => (v === null || v === undefined || Number.isNaN(v) ? "n
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function token(email) {
-  const { stdout } = await sh("sh", [join(here, "../auth-header.sh"), email], { env });
+  const { stdout } = await sh("cargo", ["xtask", "dev", "auth-header", email], { env, cwd: join(here, "../..") });
   return stdout.trim().replace(/^Authorization: /, "");
 }
 const auth = new Map();

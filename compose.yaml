@@ -6,7 +6,7 @@
 #
 #   docker compose --profile app up --build            # the whole system -> http://127.0.0.1:8080
 #   docker compose up -d --wait                        # infrastructure + mocks only (fast, nothing is built)
-#   dev/e2e-all.sh                                     # every scenario against a running `app` stack
+#   cargo xtask dev e2e-all                            # every scenario against a running `app` stack
 #
 # Needs Docker Compose v2. compose.live.yaml needs v2.24.4 or newer (it uses the `!override` tag). The `app` profile
 # pulls the coder image (about 2.9 GB, linux/amd64 only, run under emulation on an ARM machine) and builds
@@ -15,7 +15,7 @@
 # Sign-in is real, and local (ADR 0033): the `edge` (Caddy) asks a real oauth2-proxy about every request to the web, the API and the
 # AG-UI routes, the `mock-oidc` issuer approves everyone (the user of `login_hint`, else the default, `dev@example.com`), and the
 # orchestrator is an OAuth2 resource server (`auth.mode: jwt`, dev/orchestrator.yaml) that validates the token oauth2-proxy forwards.
-# A script gets a token from the mock (dev/auth-header.sh). dev/README.md, "Sign in: a mock issuer and oauth2-proxy".
+# A script gets a token from the mock (cargo xtask dev auth-header). dev/README.md, "Sign in: a mock issuer and oauth2-proxy".
 #
 # The `app` profile is offline and deterministic: the model, GitHub and CI are scripts. `cargo xtask dev e2e coder`
 # turns one chat message into a pull request, and the job ends `done` when the coder's own checks passed on
@@ -128,6 +128,16 @@ x-orchestrator-env: &orchestrator-env
   # mock journals and cargo xtask dev e2e tools reads, and looks for in everything the system says (it must never be there). Every role reads them.
   WEBSEARCH_TOKEN: dev-search-token # local development only
   WEBSEARCH_TENANT: dev-tenant-5c1f0a7e # local development only
+  # The GitHub link and who the person is (`links` and `person` of dev/orchestrator.yaml, ADR 0064, `cargo xtask dev e2e person`). EVERY role gets them.
+  # All made up for this stack: the client secret `mock-github-person` expects, the key of the pseudonyms, the key that signs the assertions (`k1` of
+  # docs/api/person-v1/vectors.md, whose seed is the bytes 0 to 31: public, never a real one) and the lease key of `coder-person`, its PERSON_LEASE_KEY.
+  GITHUB_LINK_CLIENT_SECRET: dev-github-link-client-secret # local development only
+  PERSON_SUBJECT_KEY: dev-person-subject-key-0123456789abcdef0123456789abcdef # local development only
+  PERSON_SIGNING_KEY: |
+    -----BEGIN PRIVATE KEY-----
+    MC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f
+    -----END PRIVATE KEY-----
+  PERSON_LEASE_KEY: &person-lease-key dev-person-lease-key-0123456789abcdef0123456789abcdef # local development only
   # Push notifications (`push` of dev/orchestrator.yaml, ADR 0077, cargo xtask dev e2e notify): the key the digest of a device's address is made with (at least
   # 32 bytes) and the VAPID private key (32 octets, base64url). Both are made up for this stack: a real deployment makes its own (`npx web-push
   # generate-vapid-keys`). EVERY role gets them (every role checks the section). `SSL_CERT_FILE` makes the dev CA of `mock-push` the one root the
@@ -709,7 +719,8 @@ services:
   # vendored ones (dev/coder/wiremock, byte for byte from adam-rs) and ours (dev/wiremock/coder-share: the `[mock:share]` script,
   # where the coder makes three files and shares them, cargo xtask dev e2e artifact; dev/wiremock/coder-commands: the `[mock:commands]` script,
   # one plain answer, cargo xtask dev e2e commands; dev/wiremock/coder-tier: the `[mock:tier]` script, where
-  # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, cargo xtask dev e2e tier-real; dev/wiremock/coder-upload: the `[mock:upload]` script, where it makes an 11 MiB file and shares it, which goes by an upload slot, cargo xtask ci upload-e2e). They are mounted beside each other, not one inside the
+  # it starts a scratch project and writes a file, which the access tier of the message allows or refuses, cargo xtask dev e2e tier-real; dev/wiremock/coder-upload: the `[mock:upload]` script, where it makes an 11 MiB file and shares it, which goes by an upload slot, cargo xtask ci upload-e2e;
+  # dev/wiremock/coder-person: the `[mock:person]` script, chat to pull request for `coder-person`, which asks GitHub as the person first, cargo xtask dev e2e person). They are mounted beside each other, not one inside the
   # other, because a mount point cannot be made inside a read-only mount.
   # Journal: http://127.0.0.1:8091/__admin/requests (and /unmatched).
   mock-openai:
@@ -723,6 +734,7 @@ services:
       - ./dev/wiremock/coder-commands/mappings:/home/wiremock/mappings/coder-commands:ro
       - ./dev/wiremock/coder-tier/mappings:/home/wiremock/mappings/coder-tier:ro
       - ./dev/wiremock/coder-upload/mappings:/home/wiremock/mappings/coder-upload:ro
+      - ./dev/wiremock/coder-person/mappings:/home/wiremock/mappings/coder-person:ro
 
   # The GitHub REST subset the coder uses: list and open pull requests, create a repository (`POST /orgs/{o}/repos`, `scratch`
   # is an organisation), and trade a GitHub App's JWT for an installation token (dev/compose.github-app.yaml).
@@ -735,6 +747,20 @@ services:
     volumes:
       - ./dev/coder/wiremock/mock-github/mappings:/home/wiremock/mappings:ro
       - ./dev/coder/wiremock/mock-github/__files:/home/wiremock/__files:ro
+
+  # The GitHub of `coder-person` and of the orchestrator's `links.github` (ADR 0064, `cargo xtask dev e2e person`): what `mock-github` answers
+  # (the vendored mappings), and beside it the side of GitHub that knows people (dev/wiremock/github-person, ours): the authorize redirect, the token
+  # exchange and refresh, `GET /user`, `GET /repos/{owner}/{repo}` with permissions that depend on the token, and the deletion of the grant. A service
+  # of its own, so that the scenario can stop it. Journal: http://127.0.0.1:8109/__admin/requests
+  mock-github-person:
+    <<: *wiremock
+    profiles: [app]
+    ports:
+      - "127.0.0.1:${MOCK_GITHUB_PERSON_PORT:-8109}:8080"
+    volumes:
+      - ./dev/coder/wiremock/mock-github/mappings:/home/wiremock/mappings/vendored:ro
+      - ./dev/coder/wiremock/mock-github/__files:/home/wiremock/__files:ro
+      - ./dev/wiremock/github-person/mappings:/home/wiremock/mappings/person:ro
 
   # The GitHub MCP server's streamable HTTP endpoint, as the coder reads GitHub through it (adam-rs ADR 0009, ADR 0017): `initialize`,
   # `tools/list` (the twelve read tools of the coder's allow-list) and `tools/call` of `get_me` and `list_branches`, behind a
@@ -959,6 +985,59 @@ services:
       # through mock-github-mcp instead. This file (no credential in it: the coder sends each call's) goes over the folder's
       # mcp.json, so a folder in CODER_AGENT_DIR must have one (a copy of dev/coder/agent does). compose.live.yaml drops this mount:
       # live, the shipped mcp.json runs.
+      - ./dev/coder/coder-agent/mcp.json:/etc/adam/agent/mcp.json:ro
+    healthcheck:
+      # Plain TCP connect: the image is not guaranteed to ship curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  # A second coder that knows who the person is (`identity/v1`, ADR 0064) and asks GitHub, with the person's own token, before it clones or pushes
+  # (`cargo xtask dev e2e person`). The same image and folder as `coder`, with four differences: PERSON_*, its GitHub is `mock-github-person`, its runs
+  # are in the folder agents' database (scoped by the agent's name, which none of them shares), and it publishes no port.
+  coder-person:
+    profiles: [app]
+    image: *adam-image # pinned once, at the top of this file
+    platform: linux/amd64
+    depends_on:
+      agents-postgres:
+        condition: service_healthy
+      mock-openai:
+        condition: service_healthy
+      mock-github-person:
+        condition: service_healthy
+      mock-github-mcp:
+        condition: service_healthy
+      git-server:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@agents-postgres:5432/agents
+      MODEL_BASE_URL: http://mock-openai:8080/v1
+      MODEL_API_KEY: mock-api-key # dummy: the mock accepts anything
+      MODEL: mock-coder # the coder's script
+      GITHUB_API_URL: http://mock-github-person:8080
+      GITHUB_TOKEN: dev-github-token # dummy: the deployment's own credential, which must never stand in for the person's
+      A2A_BEARER_TOKENS: dev-coder-token # the orchestrator sends it as CODER_A2A_TOKEN
+      A2A_BINDINGS: standard
+      PUBLIC_URL: http://coder-person:8080/
+      WORKSPACE_ROOT: /work
+      ALLOWED_REPO_HOSTS: git-server # development only, as for `coder`
+      ALLOW_LOCAL_REPOS: "true"
+      ADAM_PROFILE: coder
+      ADAM_AGENT_DIR: /etc/adam/agent
+      MCP_ALLOW_INSECURE: "true"
+      GITHUB_MCP_URL: http://mock-github-mcp:8080
+      # `optional`: a message with no assertion is served as no person, and the check of a repository then refuses it.
+      PERSON_MODE: optional
+      PERSON_ISSUER: http://orchestrator:8080 # `person.issuer` of dev/orchestrator.yaml
+      PERSON_AUDIENCE: http://coder-person:8080/.well-known/agent-card.json # its `cardUrl` in dev/agents.yaml
+      PERSON_JWKS_URL: http://orchestrator:8080/identity/v1/jwks.json
+      PERSON_LEASE_KEY: *person-lease-key
+    volumes:
+      - coder-person-work:/work
+      - ./dev/coder/agent:/etc/adam/agent:ro
       - ./dev/coder/coder-agent/mcp.json:/etc/adam/agent/mcp.json:ro
     healthcheck:
       # Plain TCP connect: the image is not guaranteed to ship curl.
@@ -1336,5 +1415,6 @@ volumes:
   coder-postgres-data:
   agents-postgres-data:
   git-data:
+  coder-person-work:
   coder-work:
   local-postgres-data:

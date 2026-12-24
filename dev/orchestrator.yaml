@@ -175,6 +175,28 @@ userToolServers:
     allowHttp: true
     allow: [mock-mcp-search, "*.strangers.test"]
 
+# People link their GitHub account, and one coder asks GitHub as the person (ADR 0064, `cargo xtask dev e2e person`). The GitHub is a mock,
+# `mock-github-person` (dev/wiremock/github-person): the scenario plays the browser, which cannot resolve the compose name. Only `coder-person`
+# (dev/agents.yaml) lists `identity/v1` and holds a lease key, so every other agent of this stack is sent what it was sent before.
+links:
+  github:
+    clientId: Iv1.dev-person-link
+    clientSecret: { env: GITHUB_LINK_CLIENT_SECRET }
+    leaseRenewMaxSecs: 0 # no `renewal` in the answer: the pinned coder refuses one that has it (docs/api/person-v1/the-lease.md)
+    webUrl: http://mock-github-person:8080
+    apiUrl: http://mock-github-person:8080
+    redirectUris: [http://127.0.0.1:8080/links]
+person:
+  issuer: http://orchestrator:8080
+  subjectKey: { env: PERSON_SUBJECT_KEY }
+  signing:
+    keys: [{ id: dev1, key: { env: PERSON_SIGNING_KEY } }]
+    current: dev1
+  agents:
+    coder-person:
+      claims: [github]
+      leaseKey: { env: PERSON_LEASE_KEY }
+
 # Push notifications (ADR 0077, docs/api/config/people/push.md, cargo xtask dev e2e notify): a person registers a device (a browser's Web Push subscription) and the
 # orchestrator pushes to it when a thread waits for them or ends. The addresses are sealed in the store of `secrets` above. The keys are dummies of
 # compose.yaml (`PUSH_ADDRESS_KEY`, `PUSH_VAPID_KEY`). The push service here is `mock-push` (dev/mock-push), https with the stack's own CA, on the
@@ -219,7 +241,7 @@ webhooks:
 # Who is asking, and what they may do (ADR 0033, docs/api/config.md "Authentication" and "Roles and permissions"). The orchestrator is an
 # OAuth2 resource server: it reads no identity header, only `Authorization: Bearer <JWT>`, validated against the keys of the
 # issuer, here `mock-oidc` (dev/mock-oidc, whose users and roles are dev/mock-oidc/users.json). oauth2-proxy forwards the ID
-# token of a person signed in (its `aud` is its client id, `dev-chat`), or a script's own token of the same issuer (dev/auth-header.sh);
+# token of a person signed in (its `aud` is its client id, `dev-chat`), or a script's own token of the same issuer (cargo xtask dev auth-header);
 # the orchestrator checks the token again. The issuer is plain http on the compose network, which the orchestrator accepts only while
 # `server.environment` is `development` (the default, set above); a production process refuses it.
 # `GET /api/me` says what a token's roles grant. With `roles` given they replace the built-in `user` and `admin`:
@@ -232,6 +254,7 @@ webhooks:
 #              other role does (cargo xtask dev e2e account)
 #   prompt-sharer a user who also holds `prompts.share` (ADR 0070): shares a prompt of their own with roles. No other role does: `admin` does not
 #              imply it (cargo xtask dev e2e prompts)
+#   linker        a user who also holds `account.link` (ADR 0064): may link a GitHub account (`cargo xtask dev e2e person`)
 # Each lists `thread.share` (ADR 0040) and `thread.delete` (ADR 0043): a role that lists its permissions does not get them by itself, and
 # without `thread.delete` a person cannot delete a thread (403), which is how a deployment holds threads for a legal reason.
 # The roles are the `roles` claim of the token. A valid token with none of them (`guest@example.com`) gets `defaultRole`.
@@ -247,7 +270,7 @@ auth:
   # anything is written and before any agent is asked; no cryptography happens here (the verifier behind the model gateway
   # checks the signature). The mock issuer's client is `dev-chat`, which no entry names, so every dev scenario is a client that is
   # never asked; `dev-signing` is a name no client of the issuer has, minted by the mock's dev-only `azp` extension (`OIDC_AZP`
-  # of dev/auth-header.sh). The envelope is covered by the Rust tests of `orch-surface-agui` (`tests/prompt_signature.rs`).
+  # of cargo xtask dev auth-header). The envelope is covered by the Rust tests of `orch-surface-agui` (`tests/prompt_signature.rs`).
   # The rule that a production profile refuses an empty list is not built yet.
   signingClients: [dev-signing]
   defaultRole: user
@@ -258,3 +281,4 @@ auth:
     tool-maker: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, tools.user.add], scope: own, agents: ["*"] }
     eraser: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, tools.user.add, account.delete], scope: own, agents: ["*"] }
     prompt-sharer: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, prompts.share], scope: own, agents: ["*"] }
+    linker: { permissions: [agent.read, agent.invoke, thread.read, thread.write, thread.share, thread.delete, artifact.read, account.link], scope: own, agents: ["*"] }

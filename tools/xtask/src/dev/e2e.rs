@@ -1,15 +1,17 @@
 //! `cargo xtask dev e2e <scenario>`: the scenarios of the local stack, one module each. A scenario
 //! speaks to the stack as the web does, prints one ok or FAIL line per check and ends with an exit
-//! code. `dev/e2e-all.sh` runs them.
+//! code. `cargo xtask dev e2e-all` ([`all`]) runs them.
 //!
 //! The assertions are `jq` programs over what the stack answered, and the calls go through `curl`.
 
 mod account;
 mod agent_schedules;
 mod agents;
+mod all;
 mod artifact;
 mod browser;
 mod browser_auth;
+mod by_hand;
 mod cards;
 mod chat_browser;
 mod child_sessions;
@@ -29,6 +31,7 @@ mod locale_real;
 mod mcp;
 mod mentions;
 mod notify;
+mod person;
 mod pick;
 mod pick_real;
 mod prompt_envelope;
@@ -79,7 +82,7 @@ use clap::ValueEnum;
 
 use crate::util::{Exit, root, which};
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum Scenario {
     /// "hi" gets the coder's greeting, and its tokens are counted
     Greeting,
@@ -95,6 +98,8 @@ pub enum Scenario {
     Tier,
     /// The access tier against the real coder
     TierReal,
+    /// A linked GitHub account, and the real coder asking GitHub as that person (needs docker compose)
+    Person,
     /// The suggestions after a job's final answer
     Suggestions,
     /// The interface locale of a message, against a WireMock agent
@@ -614,6 +619,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Reasoning => reasoning::run(env, &mut Sheet::new()),
         Scenario::Tier => tier::run(env, &mut Sheet::new()),
         Scenario::TierReal => tier_real::run(env, &mut Sheet::new()),
+        Scenario::Person => person::run(env, &mut Sheet::new()),
         Scenario::Suggestions => suggestions::run(env, &root(), &mut Sheet::new()),
         Scenario::Locale => locale::run(env, &mut Sheet::new()),
         Scenario::LocaleReal => locale_real::run(env, &root(), &mut Sheet::new()),
@@ -664,6 +670,8 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
     }
 }
 
+pub(crate) use by_hand::auth_line;
+pub(super) use by_hand::print_auth_header;
 /// `dev e2e-folder-restore`: the same for the coder that `folder` moved.
 pub(super) use folder::restore as restore_folder;
 /// `dev e2e-sub-restore`: puts the stack back once the `sub` scenario that started it has ended.
@@ -672,9 +680,28 @@ pub(super) use sub::restore as restore_sub;
 pub(super) use tidy::tidy;
 
 pub fn run(scenario: Scenario) -> Result<()> {
-    match exit_code(scenario, &Env::process())? {
-        0 => Ok(()),
-        code => Err(Exit(code).into()),
+    left_with(exit_code(scenario, &Env::process()))
+}
+
+/// `dev e2e-all`.
+pub(super) fn run_all(scenarios: &[Scenario]) -> Result<()> {
+    left_with(all::run(&Env::process(), scenarios))
+}
+
+/// `dev rpc`.
+pub(super) fn call(procedure: &str, words: &[String], events: bool) -> Result<()> {
+    left_with(by_hand::call(procedure, words, events))
+}
+
+fn left_with(code: Result<i32>) -> Result<()> {
+    let code = match code {
+        Ok(code) => code,
+        Err(e) => e.downcast::<Stop>()?.0,
+    };
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(Exit(code).into())
     }
 }
 

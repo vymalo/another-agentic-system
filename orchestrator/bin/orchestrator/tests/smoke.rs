@@ -1268,6 +1268,21 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
             "PUSH_VAPID_KEY",
             "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
         ),
+        // The GitHub link and the signed identity (`links` and `person` of dev/orchestrator.yaml, ADR 0064).
+        ("GITHUB_LINK_CLIENT_SECRET", "dev-github-link-client-secret"),
+        (
+            "PERSON_SUBJECT_KEY",
+            "dev-person-subject-key-0123456789abcdef0123456789abcdef",
+        ),
+        (
+            "PERSON_LEASE_KEY",
+            "dev-person-lease-key-0123456789abcdef0123456789abcdef",
+        ),
+        // `k1` of docs/api/person-v1/vectors.md: the seed is the bytes 0 to 31.
+        (
+            "PERSON_SIGNING_KEY",
+            "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
+        ),
     ];
     let routes = [
         (
@@ -1306,6 +1321,10 @@ fn the_dev_configuration_files_are_valid_for_every_role_they_are_used_with() {
                 && !out.stdout.contains("postgres:postgres")
                 && !out.stdout.contains("dev-search-token")
                 && !out.stdout.contains("dev-sharing-secret")
+                && !out.stdout.contains("dev-github-link-client-secret")
+                && !out.stdout.contains("dev-person-subject-key")
+                && !out.stdout.contains("dev-person-lease-key")
+                && !out.stdout.contains("PRIVATE KEY")
                 && !out.stdout.contains("dev-tenant-5c1f0a7e")
                 && !out.stdout.contains(USER_SECRETS_KEY)
                 && !out.stdout.contains("dev-account-pseudonym-key")

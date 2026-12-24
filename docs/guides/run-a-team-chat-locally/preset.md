@@ -19,13 +19,11 @@ Part of [Run a team chat locally](../run-a-team-chat-locally.md). A preset is a 
 }
 ```
 
-In the web, sign in as `team@example.com` and open **My teams** in the account menu; the form has the same fields. Or use the API with `dev/lib/rpc.sh`:
+In the web, sign in as `team@example.com` and open **My teams** in the account menu; the form has the same fields. Or call the API as that user:
 
 ```sh [terminal]
-base=http://127.0.0.1:8080
-id_header=$(sh dev/auth-header.sh team@example.com)
-. dev/lib/rpc.sh
-rpc createTeam body:=@preset.json
+export AUTH_EMAIL=team@example.com
+cargo xtask dev rpc createTeam body:=@preset.json
 ```
 
 The answer holds the preset's `id`; keep it.

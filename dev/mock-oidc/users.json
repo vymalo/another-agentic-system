@@ -156,6 +156,18 @@
       "roles": [
         "user"
       ]
+    },
+    "linker@example.com": {
+      "name": "Linker (may push)",
+      "roles": [
+        "linker"
+      ]
+    },
+    "linker-reader@example.com": {
+      "name": "Linker (may only read)",
+      "roles": [
+        "linker"
+      ]
     }
   }
 }

@@ -63,6 +63,14 @@
   # and nothing is waiting for CI; since the status note of 2026-10-04 (ADR 0018: only pushed work is verified) it would be an
   # answer and end done, so the entry no longer exists for the gate's sake. It stays as it is so that the scenario is unchanged;
   # running cargo xtask dev e2e artifact on `coder` itself is the follow-up that proves the rule on the coder. The keyword `[mock:share]` selects the script (dev/wiremock/coder-share).
+- id: coder-person
+  name: Adam (asks GitHub as the person)
+  cardUrl: http://coder-person:8080/.well-known/agent-card.json
+  wire: a2a
+  tokenEnv: CODER_A2A_TOKEN
+  # A second coder, the same image, that is told who the person is (`identity/v1`, ADR 0064) and holds a lease key: before it clones or pushes it
+  # asks GitHub, with the person's own token, whether they may. `cargo xtask dev e2e person`; the keyword `[mock:person]` selects the script
+  # (dev/wiremock/coder-person). A coder of its own, because one with a lease key refuses everybody who linked nothing. No gate.
 - id: mock-coder
   name: Mock coder
   cardUrl: http://mock-agent:8080/.well-known/agent-card.json

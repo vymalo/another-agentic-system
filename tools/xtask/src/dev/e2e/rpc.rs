@@ -1,6 +1,6 @@
-//! The chat API as a scenario speaks it: CrateStack RPC (ADR 0125), as `dev/lib/rpc.sh` does it
-//! for the scripts, and the token of `dev/auth-header.sh`. Both files stay until the last script
-//! that uses them is ported; a change to one side is a change to the other.
+//! The chat API as a scenario speaks it: CrateStack RPC (ADR 0125), and the token
+//! that signs it in. The names in backticks (`rpc_file`, `rpc_events`, ...) are those of the shell
+//! helper this module replaced (issue #1120).
 
 use std::process::{Child, Command, Stdio};
 
@@ -12,7 +12,26 @@ use super::{Env, head, jq, jqr};
 use crate::util::TempDir;
 
 /// The header line a scenario sends, to be `email`: a token of the mock issuer (`mock-oidc`), or
-/// what `AUTH_MODE` or `AUTH_BEARER` say. See `dev/auth-header.sh` for the variables.
+/// what `AUTH_MODE` or `AUTH_BEARER` say.
+///
+/// The edge has oauth2-proxy in front of the API (ADR 0033), and the orchestrator is an OAuth2
+/// resource server (`auth.mode: jwt`): a request is somebody only with a bearer token. The mock
+/// gives one for a client_credentials request that names the user, an extension of that mock for
+/// scripts. oauth2-proxy lets a token it can verify through, and the orchestrator validates it
+/// again. A token lasts an hour.
+///
+/// The variables, all optional; the defaults match compose.yaml on one machine:
+///
+/// - `OIDC_URL` (`http://127.0.0.1:${MOCK_OIDC_PORT:-8099}`): the mock issuer.
+/// - `OIDC_CLIENT_ID` (`dev-chat`), `OIDC_CLIENT_SECRET` (`dev-client-secret`, a dummy).
+/// - `OIDC_AUDIENCE` (the client id): the `aud`; another one is refused by both.
+/// - `OIDC_ROLES` (the user's own, of dev/mock-oidc/users.json): a comma list that replaces them in
+///   this token. Set and empty is no role: the same person with a role taken away.
+/// - `OIDC_AZP` (the client id): the client the token says it was issued to. `dev-signing` is the
+///   signing client of `auth.signingClients`: its prompts must carry their envelope (ADR 0087).
+/// - `AUTH_BEARER`: a token you already have; nothing is asked of the issuer.
+/// - `AUTH_MODE` (`bearer`): `proxy-header` sends `X-Auth-Request-Email`, for an orchestrator
+///   started by hand with `auth.mode: proxy_header`.
 pub fn auth_header(env: &Env, email: &str) -> Result<String> {
     if env.or("AUTH_MODE", "bearer") == "proxy-header" {
         return Ok(format!("X-Auth-Request-Email: {email}"));

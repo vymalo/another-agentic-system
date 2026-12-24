@@ -30,7 +30,7 @@
 //! - [`browse`]: `[mock:browse]`, `mock-browse` (ADR 0057) and `[mock:browser-tool]`.
 //! - [`plan`]: `[mock:plan]` and `[mock:plan-session]` (ADR 0050), and the unmatched requests.
 //! - [`coder`]: the coder's model, `mock-coder` on `mock-openai`: `[mock:share]`, `[mock:tier]`,
-//!   `[mock:upload]` and `[mock:commands]`.
+//!   `[mock:person]`, `[mock:upload]` and `[mock:commands]`.
 //!
 //! Since adam-rs cf6ddbb the agents stream their model calls, so each script has an SSE twin
 //! (`*-stream.json`); [`Run::twin`] plays both ways and both must say the same.

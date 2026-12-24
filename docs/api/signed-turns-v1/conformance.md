@@ -4,7 +4,7 @@ Part of [signed turns (v1)](../signed-turns-v1.md). Follows [what the build chan
 
 ## Conformance
 
-Not built (card ANR-914, after adam's ANR-910 and a pin bump): `dev/signed-turns-real-e2e.sh`, in `dev/e2e-all.sh`. With the real adam image and a turn key from the stack:
+Not built (card ANR-914, after adam's ANR-910 and a pin bump): `dev/signed-turns-real-e2e.sh`, in `cargo xtask dev e2e-all`. With the real adam image and a turn key from the stack:
 
 1. The card lists the extension and its key set.
 2. A task's rows verify against the card's key set.

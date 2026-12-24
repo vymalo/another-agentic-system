@@ -22,10 +22,10 @@ You change the local stack and the scripts that prove it.
 The commands of `.github/workflows/compose.yml`:
 
 - `docker compose config -q` for each profile, including `--profile '*'`, and the live override with `-f compose.yaml -f compose.live.yaml --env-file .env.example`
-- `shellcheck dev/*.sh dev/mock-ci/*.sh dev/smee/*.sh`
+- `shellcheck dev/mock-ci/*.sh dev/mock-push/*.sh dev/smee/*.sh`
 - `node --check` and `node --test` for `dev/mock-mcp-search`, `dev/mock-oidc` and `dev/searxng-mcp`
 - `cargo xtask check mocks` and `cargo xtask check agent-mocks`
-- the scenario you changed, then `dev/e2e-all.sh`
+- the scenario you changed, then `cargo xtask dev e2e-all`
 
 Report the changed files, the commands you ran and their results; say plainly what you could not run (for example, no Docker here).
 

@@ -140,7 +140,7 @@ cd .. && node tools/docs-check/check-docs.mjs        # "docs OK" (npm --prefix t
 
 Then open the pull request and wait for **Coder E2E** (`.github/workflows/coder-e2e.yml`: its path
 filter includes `compose.yaml`, `dev/**` and `orchestrator/**`, so a bump always runs it). It pulls the
-new image and runs `dev/e2e-all.sh`, every scenario on the new pin, then the GitHub App, work-environment
+new image and runs `cargo xtask dev e2e-all`, every scenario on the new pin, then the GitHub App, work-environment
 and split passes. It is the only run that proves the image works with this stack; `cargo xtask check vendored`
 only proves the files agree. Say in the pull request which of these you ran yourself and which only CI ran.
 The Rust checks need a lot of disk and time (the first `agent-local` build fetches adam-rs by git).

@@ -4,7 +4,7 @@ Part of [A2A extension: agent mode (v1)](../agent-mode-v1.md).
 
 ## Conformance
 
-*Unbuilt:* `dev/mode-real-e2e.sh`, in `dev/e2e-all.sh`. The real `chat` (a folder with two modes) gets a message with the second mode. Its model request in `mock-model`'s journal carries that mode's instructions. An unlisted mode is `422`, and "nothing sent" holds on both journals. First a `bump-adam` (the coder pin predates `2c2b551d`). `dev/agents/chat/agent/` needs a `modes/` folder with two modes narrowing by `tools:` only.
+*Unbuilt:* `dev/mode-real-e2e.sh`, in `cargo xtask dev e2e-all`. The real `chat` (a folder with two modes) gets a message with the second mode. Its model request in `mock-model`'s journal carries that mode's instructions. An unlisted mode is `422`, and "nothing sent" holds on both journals. First a `bump-adam` (the coder pin predates `2c2b551d`). `dev/agents/chat/agent/` needs a `modes/` folder with two modes narrowing by `tools:` only.
 
 Mock-agent checks, each red before its fix:
 

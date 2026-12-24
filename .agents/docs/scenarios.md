@@ -8,8 +8,8 @@ the mock agents, the mocks and the edge. What each asserts, script by script, in
 carry, is below; the commands, the ports and the services are in `dev/README.md`.
 
 ```sh
-dev/e2e-all.sh                 # every scenario, one after the other, then a summary
-dev/e2e-all.sh verify mcp      # only these
+cargo xtask dev e2e-all              # every scenario, one after the other, then a summary
+cargo xtask dev e2e-all verify mcp   # only these
 ```
 
 CI runs them in `coder-e2e.yml` (`kagent-e2e.yml` for the two kagent jobs).
