@@ -512,6 +512,14 @@ orchestrator:
       tokenProperty: ""
       namespace: ""
       matchLabels: {}
+    # The one service that may erase an account by its id, on this port and never through the edge (`server.internal.eraser`; account-erase.md).
+    # OFF by default. Needs `account.erase` (below), `auth.userClaim: sub` and an image that knows the key: an older one refuses it (exit 78).
+    # The token is a property of the AWS secret, at least 32 bytes and not another caller's. An empty selector is refused.
+    eraser:
+      enabled: false
+      tokenProperty: ""
+      namespace: ""
+      matchLabels: {}
   # `ui.showDescriptions`.
   showDescriptions: true
   # `ui.languages`: the interface languages the web offers (ADR 0085, card ANR-957), each a language tag an interface
@@ -721,6 +729,16 @@ orchestrator:
           caConfigMap:
             name: ""
             key: ca.pem
+  # Erasing an account (`account.erase` of the configuration, ADR 0098; account-erase.md). OFF by default: no `account` key and no property asked
+  # of the AWS secret. `pseudonymKeyProperty` is the AWS property of the key (at least 32 characters) the counts of an erased person are kept
+  # under: add it to the AWS secret first. `keepDays` null: the orchestrator's 90, not written. It grants nobody `account.delete`: a role that
+  # should let people erase their own account names it in `auth.roles`.
+  account:
+    erase:
+      enabled: false
+      pseudonymKeyProperty: ""
+      keepDays: null
+      identityNote: ""
   # Who a person is for the agents (`person` of the configuration, ADR 0064; docs/api/config/people/person.md). OFF by default: no `person` key
   # and no property asked of the AWS secret. Every key is an AWS property, mounted as a file and read as `{ file }`, never a value here.
   # `issuer` empty: the thread-tools URL. `signing.keys` is 1 to 8 `{ id, property }` (an Ed25519 PKCS#8 PEM each); `signing.current` is one `id`.

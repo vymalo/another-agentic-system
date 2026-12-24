@@ -114,6 +114,14 @@ spec:
             - name: ORCH_DB_DIRECT_URL
               value: {{ printf "postgresql://$(ORCH_DB_USER):$(ORCH_DB_PASSWORD)@%s:5432/$(ORCH_DB_NAME)" (include "agentic.db.host" .) | quote }}
             {{- end }}
+            {{- if include "agentic.accountErase" . }}
+            {{- /* The key an erased account's pseudonym is made with (ADR 0098): the configuration names the variable, not a file. */}}
+            - name: ACCOUNT_PSEUDONYM_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "agentic.secret.orchestrator" . }}
+                  key: account-pseudonym-key
+            {{- end }}
             {{- /* The bearer of each agent: the agents file names the variable (tokenEnv), the ExternalSecret fills the key. */}}
             {{- range (include "agentic.tokenEnvs" . | trim | splitList "\n") }}
             {{- if . }}
@@ -291,6 +299,10 @@ spec:
               {{- range $agent, $_ := .Values.orchestrator.internal.agents }}
               - key: {{ printf "internal-agent-%s-token" (toString $agent) }}
                 path: {{ printf "internal-agent-%s-token" (toString $agent) }}
+              {{- end }}
+              {{- if .Values.orchestrator.internal.eraser.enabled }}
+              - key: internal-eraser-token
+                path: internal-eraser-token
               {{- end }}
               {{- if .Values.orchestrator.internal.meter.enabled }}
               - key: internal-meter-token

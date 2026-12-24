@@ -256,14 +256,6 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             &["--set", "orchestrator.internal.eraser.namespace="],
         ),
         (
-            "orchestrator.internal.eraser.matchLabels is required",
-            "an eraser without a selector (it would admit the whole namespace)",
-            &[
-                "--set-json",
-                "orchestrator.internal.eraser.matchLabels={\"app.kubernetes.io/name\":null}",
-            ],
-        ),
-        (
             "orchestrator.internal.eraser.matchLabels must be a map",
             "an eraser selector that is a list, not a map",
             &["--set", "orchestrator.internal.eraser.matchLabels={a,b}"],
@@ -271,6 +263,23 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     ] {
         plan.refused_says(words, desc, service_with(sets));
     }
+    // Without the labels file: a `--set` cannot take a label out of a map that a file filled.
+    plan.refused_says(
+        "orchestrator.internal.eraser.matchLabels is required",
+        "an eraser without a selector (it would admit the whole namespace)",
+        spec(&[
+            "-f",
+            &internal,
+            "-f",
+            &erase,
+            "--set",
+            "orchestrator.internal.eraser.enabled=true",
+            "--set",
+            "orchestrator.internal.eraser.tokenProperty=internal_eraser_token",
+            "--set",
+            "orchestrator.internal.eraser.namespace=identity",
+        ]),
+    );
 }
 
 /// Whether the rule of the internal port (8081), and no other rule of the policy, names `label`.
