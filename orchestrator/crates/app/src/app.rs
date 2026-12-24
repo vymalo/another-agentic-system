@@ -187,6 +187,10 @@ fn serialized_len(value: &impl serde::Serialize) -> usize {
     let _ = serde_json::to_writer(&mut count, value);
     count.0
 }
+/// The most searches one process runs at the same time, for everybody and every surface: a search over a large
+/// index is the costliest read of the API, and a limit per person does not bound the sum of many people. Over it
+/// a search is refused at once (no queue: a queue under a slow database only holds connections longer).
+pub const MAX_CONCURRENT_SEARCHES: usize = 8;
 const MAX_TEXT_CHARS: usize = 100_000;
 const MAX_SOURCE_CHARS: usize = 64;
 const MAX_INBOX_KEY_CHARS: usize = 256;
@@ -831,6 +835,7 @@ pub struct App<P: Ports> {
     history_counters: HistoryCounters,
     load_gauges: Arc<load::LoadGauges>,
     pub(crate) authorize_locks: AuthorizeLocks,
+    search_slots: tokio::sync::Semaphore,
 }
 
 pub(crate) fn validate_text(text: &str) -> Result<(), AppError> {
@@ -987,6 +992,7 @@ impl<P: Ports> App<P> {
             history_counters: HistoryCounters::default(),
             load_gauges: Arc::default(),
             authorize_locks: AuthorizeLocks::default(),
+            search_slots: tokio::sync::Semaphore::new(MAX_CONCURRENT_SEARCHES),
         })
     }
 

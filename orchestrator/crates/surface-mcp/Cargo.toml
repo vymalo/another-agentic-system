@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "The MCP server surface: list_agents, start_job, get_job, answer and cancel_job over streamable HTTP (stateless), guarded by static bearer tokens. Mounted by ORCH_SURFACES=mcp."
+description = "The MCP server surface: list_agents, start_job, get_job, wait_for_job, answer, cancel_job, search_threads, list_threads and get_thread over streamable HTTP (stateless), guarded by static bearer tokens. Mounted by ORCH_SURFACES=mcp."
 readme = "README.md"
 
 [dependencies]
@@ -41,6 +41,9 @@ orch-testsupport.workspace = true
 # the test builds the person's envelope an answer is sent with
 orch-prompt-envelope.workspace = true
 base64.workspace = true
+# the log test reads what the process logs under the filter the service runs with
+orch-log-filter.workspace = true
+tracing-subscriber.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 reqwest.workspace = true
 # `test-util` gives tests/wait.rs its paused clock.

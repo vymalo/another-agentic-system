@@ -2,7 +2,9 @@
 //!
 //! The rules are `docs/api/thread-search-v1.md` and `orch_core::search`; the store is only the index
 //! ([`orch_ports::ThreadSearch`]). This module reads the request, decides the terms (the only text of a
-//! query that goes anywhere), asks the application, cuts the snippets and writes the page.
+//! query that goes anywhere), asks the application, cuts the snippets and writes the page. What is between
+//! the words of a request and the page is [`search_page`], which the MCP server's `search_threads` calls too
+//! (ADR 0019), so the two surfaces cannot disagree.
 //!
 //! **The words of a query are in no log line, no trace and no error text**: the route is a `POST` so they
 //! are in no URL, a body that does not parse answers fixed words (never the parser's, which may quote the
@@ -14,7 +16,7 @@ use axum::extract::{Extension, Request, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, RETRY_AFTER};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use orch_app::{AppError, Permission};
+use orch_app::{App, AppError, Permission};
 use orch_core::ThreadId;
 use orch_core::search::{
     MAX_QUERY_LENGTH, MAX_TERMS, QueryError, SearchRole, SearchTerms, Snippet, snippet,
@@ -27,7 +29,7 @@ use sha2::{Digest, Sha256};
 
 use crate::ApiState;
 use crate::problem::{ApiError, Problem};
-use crate::routes::thread_json;
+use crate::routes::thread_view;
 
 type ApiResult<T> = Result<T, ApiError>;
 
@@ -41,13 +43,9 @@ const MAX_CURSOR_BYTES: usize = 512;
 const MAX_BODY_BYTES: usize = 16 * 1024;
 /// What a client is told to wait when the store could not answer, in seconds.
 const RETRY_AFTER_UNAVAILABLE: u64 = 5;
-/// What a client is told to wait when this process is already running [`MAX_CONCURRENT_SEARCHES`], in seconds.
+/// What a client is told to wait when this process is already running as many searches as it runs
+/// ([`orch_app::MAX_CONCURRENT_SEARCHES`]), in seconds.
 const RETRY_AFTER_BUSY: u64 = 1;
-/// The most searches one process runs at the same time, for everybody: a search over a large index is the
-/// costliest read of the API, and the limiter per person does not bound the sum of many people. Over it a
-/// search is answered at once with 503 `search_unavailable` and `Retry-After` (no queue: a queue under a
-/// slow database only holds connections longer).
-pub(crate) const MAX_CONCURRENT_SEARCHES: usize = 8;
 
 /// `search` of `GET /api/config`: its presence is the capability, its numbers what is enforced.
 #[derive(Serialize)]
@@ -96,16 +94,56 @@ fn bad_request(detail: &str) -> ApiError {
     Problem::bad_request(detail).with_code("bad_request").into()
 }
 
-fn bad_cursor() -> ApiError {
-    Problem::bad_request("the cursor is not the `next` of a page of this request")
-        .with_code("bad_cursor")
-        .into()
+/// A search as a surface read it, before its rules are checked.
+#[derive(Clone, Copy)]
+pub struct SearchQuery<'a> {
+    /// What the person typed.
+    pub q: &'a str,
+    /// Threads per page: 1 to 50, 20 when absent.
+    pub limit: Option<i64>,
+    /// The `next` of the page before.
+    pub cursor: Option<&'a str>,
+    /// `include` (the default), `exclude` or `only`.
+    pub archived: Option<&'a str>,
+    /// `include`, or absent for no branches.
+    pub branches: Option<&'a str>,
 }
 
-fn query_problem(error: QueryError) -> ApiError {
-    Problem::bad_request(error.to_string())
-        .with_code(error.code())
-        .into()
+/// Why a search has no page. No variant holds a word of the query.
+#[derive(Debug)]
+pub enum SearchRefusal {
+    /// The request breaks a rule of the contract.
+    Invalid {
+        /// `query_empty`, `query_too_long`, `bad_cursor` or `bad_request`.
+        code: &'static str,
+        /// The rule, in fixed words.
+        detail: String,
+    },
+    /// The store could not answer, or this process runs as many searches as it runs.
+    Unavailable {
+        /// When to ask again.
+        retry_after_secs: u64,
+    },
+    /// What the application refused.
+    App(AppError),
+}
+
+impl SearchRefusal {
+    fn bad_request(detail: &str) -> Self {
+        SearchRefusal::Invalid {
+            code: "bad_request",
+            detail: detail.to_owned(),
+        }
+    }
+}
+
+impl From<QueryError> for SearchRefusal {
+    fn from(error: QueryError) -> Self {
+        SearchRefusal::Invalid {
+            code: error.code(),
+            detail: error.to_string(),
+        }
+    }
 }
 
 /// The request as a JSON body: media type exactly `application/json` (parameters such as `charset` are
@@ -180,8 +218,8 @@ fn decode_cursor(cursor: &str, fingerprint: &str) -> Option<SearchPosition> {
 }
 
 #[derive(Serialize)]
-struct Query<'a> {
-    terms: &'a [String],
+struct Query {
+    terms: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -206,9 +244,10 @@ struct ThreadHit {
     message_hits: u32,
 }
 
+/// A page of results, the contract's `ThreadSearchPage`. It holds a person's words: never logged, never cached.
 #[derive(Serialize)]
-struct Page<'a> {
-    query: Query<'a>,
+pub struct SearchPage {
+    query: Query,
     results: Vec<ThreadHit>,
     #[serde(skip_serializing_if = "Option::is_none")]
     next: Option<String>,
@@ -259,31 +298,81 @@ pub(crate) async fn search_threads<P: Ports>(
         return Err(AppError::missing_permission(Permission::ThreadRead).into());
     }
     let body = read_body(request).await?;
-    let terms = SearchTerms::parse(&body.q).map_err(query_problem)?;
-    let limit = body.limit.unwrap_or(i64::from(DEFAULT_LIMIT));
+    let query = SearchQuery {
+        q: &body.q,
+        limit: body.limit,
+        cursor: body.cursor.as_deref(),
+        archived: body.archived.as_deref(),
+        branches: body.branches.as_deref(),
+    };
+    let page = match search_page(&state.app, &principal, &query).await {
+        Ok(page) => page,
+        Err(SearchRefusal::Invalid { code, detail }) => {
+            return Err(Problem::bad_request(detail).with_code(code).into());
+        }
+        Err(SearchRefusal::Unavailable { retry_after_secs }) => {
+            return Ok(unavailable(retry_after_secs));
+        }
+        Err(SearchRefusal::App(error)) => return Err(error.into()),
+    };
+    let mut response = Json(page).into_response();
+    // a person's words: never kept by a cache
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+/// One page of `principal`'s own threads that match `query`, by the rules of `docs/api/thread-search-v1.md`.
+/// The caller limits how often a person asks ([`crate::AuthorizeLimiter`]); how many searches run at once is
+/// bounded here, for every surface of the process together.
+///
+/// # Errors
+/// [`SearchRefusal`]; roles without `thread.read` are refused before the query is looked at.
+pub async fn search_page<P: Ports>(
+    app: &App<P>,
+    principal: &Principal,
+    query: &SearchQuery<'_>,
+) -> Result<SearchPage, SearchRefusal> {
+    if !app.access(principal).has(Permission::ThreadRead) {
+        return Err(SearchRefusal::App(AppError::missing_permission(
+            Permission::ThreadRead,
+        )));
+    }
+    let terms = SearchTerms::parse(query.q)?;
+    let limit = query.limit.unwrap_or(i64::from(DEFAULT_LIMIT));
     if !(1..=MAX_LIMIT).contains(&limit) {
-        return Err(bad_request("`limit` must be between 1 and 50"));
+        return Err(SearchRefusal::bad_request(
+            "`limit` must be between 1 and 50",
+        ));
     }
     let limit = u32::try_from(limit).unwrap_or(DEFAULT_LIMIT);
-    let archived = match body.archived.as_deref() {
+    let archived = match query.archived {
         None | Some("include") => ArchivedFilter::Include,
         Some("exclude") => ArchivedFilter::Exclude,
         Some("only") => ArchivedFilter::Only,
         Some(_) => {
-            return Err(bad_request(
+            return Err(SearchRefusal::bad_request(
                 "`archived` must be `exclude`, `only` or `include`",
             ));
         }
     };
-    let include_edits = match body.branches.as_deref() {
+    let include_edits = match query.branches {
         None => false,
         Some("include") => true,
-        Some(_) => return Err(bad_request("`branches` must be `include`")),
+        Some(_) => return Err(SearchRefusal::bad_request("`branches` must be `include`")),
     };
     let print = fingerprint(&terms, archived, include_edits);
-    let after = match body.cursor.as_deref() {
+    let after = match query.cursor {
         None => None,
-        Some(cursor) => Some(decode_cursor(cursor, &print).ok_or_else(bad_cursor)?),
+        Some(cursor) => {
+            Some(
+                decode_cursor(cursor, &print).ok_or_else(|| SearchRefusal::Invalid {
+                    code: "bad_cursor",
+                    detail: "the cursor is not the `next` of a page of this request".to_owned(),
+                })?,
+            )
+        }
     };
     let asked = SearchRequest {
         terms: terms.clone(),
@@ -292,19 +381,23 @@ pub(crate) async fn search_threads<P: Ports>(
         after,
         limit,
     };
-    // at most MAX_CONCURRENT_SEARCHES at once in this process, for everybody: over it, at once, no queue
-    let Ok(_slot) = state.search_slots.try_acquire() else {
+    // one bound for every surface of this process: over it, at once, no queue
+    let Some(_slot) = app.search_slot() else {
         tracing::warn!("a search was refused: this process is running the most it runs at once");
-        return Ok(unavailable(RETRY_AFTER_BUSY));
+        return Err(SearchRefusal::Unavailable {
+            retry_after_secs: RETRY_AFTER_BUSY,
+        });
     };
-    let rows = match state.app.search_threads(&principal, &asked).await {
+    let rows = match app.search_threads(principal, &asked).await {
         Ok(rows) => rows,
         Err(AppError::Store(StoreError::Unavailable { source })) => {
             // The cause is logged, never sent; and nothing of the query is in it.
             tracing::warn!(error = %source, "a search could not be answered");
-            return Ok(unavailable(RETRY_AFTER_UNAVAILABLE));
+            return Err(SearchRefusal::Unavailable {
+                retry_after_secs: RETRY_AFTER_UNAVAILABLE,
+            });
         }
-        Err(other) => return Err(other.into()),
+        Err(other) => return Err(SearchRefusal::App(other)),
     };
     let next = rows.more.then(|| rows.rows.last()).flatten().map(|last| {
         encode_cursor(
@@ -357,7 +450,7 @@ pub(crate) async fn search_threads<P: Ports>(
                 }
             }
             ThreadHit {
-                thread: thread_json(&state, &row.thread, false),
+                thread: thread_view(app, &row.thread, false),
                 rank: row.rank.number(),
                 hits,
                 message_hits: row.message_hits,
@@ -370,19 +463,13 @@ pub(crate) async fn search_threads<P: Ports>(
         results = results.len(),
         "threads searched"
     );
-    let page = Page {
+    Ok(SearchPage {
         query: Query {
-            terms: terms.as_slice(),
+            terms: terms.as_slice().to_vec(),
         },
         results,
         next,
-    };
-    let mut response = Json(page).into_response();
-    // a person's words: never kept by a cache
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(response)
+    })
 }
 
 /// The snippet of `text` when it matches every term (a document matches only as a whole).

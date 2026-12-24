@@ -3075,7 +3075,7 @@ async fn mcp_is_mounted_by_its_name_and_a_token_lists_the_tools() {
         assert_eq!(resp.status().as_u16(), 401);
         assert_eq!(resp.headers()["www-authenticate"], "Bearer");
     }
-    // With the token: one tools/list gives the five tools.
+    // With the token: one tools/list gives every tool.
     let (status, messages) = mcp_call(&client, &base, Some(MCP_TOKEN), &list).await;
     assert_eq!(status, 200, "{messages:?}");
     let tools: Vec<&str> = messages
@@ -3093,7 +3093,10 @@ async fn mcp_is_mounted_by_its_name_and_a_token_lists_the_tools() {
             "get_job",
             "wait_for_job",
             "answer",
-            "cancel_job"
+            "cancel_job",
+            "search_threads",
+            "list_threads",
+            "get_thread"
         ]
     );
     // A tool runs as the token's user: the agent list is the configured one.

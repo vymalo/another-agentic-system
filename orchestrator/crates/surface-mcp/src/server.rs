@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use orch_api::{ApiError, SearchQuery, SearchRefusal, ThreadsQuery};
 use orch_app::{App, AppError, Creation, Inbound, NewThread, PromptRefusal, RenderPrompt};
 use orch_core::prompt::PromptId;
 use orch_core::{AgentId, AgentTarget, Classify, ErrorClass, Input, Origin, ThreadId, report};
@@ -32,8 +33,10 @@ use crate::Settings;
 use crate::auth::McpUser;
 use crate::id::{MAX_CLIENT_REQUEST_ID_BYTES, job_id_for};
 use crate::job::{JobSummary, summarise};
+use crate::threads::{max_turns, read_page};
 use crate::tools::{
-    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, NoArgs, StartJobArgs, ToolName, WaitForJobArgs,
+    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, GetThreadArgs, ListThreadsArgs, NoArgs,
+    SearchThreadsArgs, StartJobArgs, ToolName, WaitForJobArgs,
 };
 use crate::wait::{ProgressSink, WaitEnd, WaitRequest, effective_timeout, wait_for_job};
 
@@ -44,7 +47,11 @@ const INSTRUCTIONS: &str = "Start a job with start_job and look at it with get_j
     end of the thread: answer starts its next job (same job_id, the job number says which). Jobs \
     are the caller's own; a job_id that is not yours is reported as unknown. The person's prompt \
     library is served as prompts: prompts/list, then prompts/get with its arguments for the text \
-    filled in (nothing is sent).";
+    filled in (nothing is sent). To find an earlier chat use search_threads or list_threads, and \
+    read it with get_thread.";
+
+/// The threads of a `list_threads` page when the caller does not say.
+const DEFAULT_THREADS: i64 = 50;
 
 /// The server for one request.
 pub(crate) struct McpServer<P: Ports> {
@@ -195,6 +202,19 @@ fn failure(err: &AppError) -> Result<CallToolResult, ErrorData> {
             Err(ErrorData::internal_error("internal error", None))
         }
     }
+}
+
+/// [`failure`] for the tools that speak of threads: one answer for a thread that is another person's and one that
+/// does not exist (ADR 0039).
+fn thread_failure(err: &AppError) -> Result<CallToolResult, ErrorData> {
+    match err.class() {
+        ErrorClass::NotFound => Ok(no_such_thread()),
+        _ => failure(err),
+    }
+}
+
+fn no_such_thread() -> CallToolResult {
+    refused("no such thread")
 }
 
 /// What a prompt failure looks like to a client. `prompts/get` carries no tool-level refusal, so a
@@ -709,6 +729,91 @@ impl<P: Ports> McpServer<P> {
         }))
     }
 
+    /// The search of `POST /api/search/threads` (ADR 0068). Nothing here logs the query, a snippet or a refusal's
+    /// words: the shared search says how many terms and results there were, and no more.
+    async fn search_threads(
+        &self,
+        who: &Principal,
+        args: SearchThreadsArgs,
+    ) -> Result<CallToolResult, ErrorData> {
+        if let Err(limited) = self.settings.searches.admit(&who.user) {
+            return Ok(refused(format!(
+                "too many searches; try again in {} s",
+                limited.retry_after_secs
+            )));
+        }
+        let query = SearchQuery {
+            q: &args.q,
+            limit: args.limit,
+            cursor: args.cursor.as_deref(),
+            archived: args.archived.as_deref(),
+            branches: args.branches.as_deref(),
+        };
+        match orch_api::search_page(&self.app, who, &query).await {
+            Ok(page) => success(&page),
+            Err(SearchRefusal::Invalid { detail, .. }) => Ok(refused(detail)),
+            Err(SearchRefusal::Unavailable { retry_after_secs }) => Ok(refused(format!(
+                "search is unavailable now; try again in {retry_after_secs} s"
+            ))),
+            Err(SearchRefusal::App(e)) => thread_failure(&e),
+        }
+    }
+
+    /// The page `GET /api/threads` answers for the same filters and cursor.
+    async fn list_threads(
+        &self,
+        who: &Principal,
+        args: ListThreadsArgs,
+    ) -> Result<CallToolResult, ErrorData> {
+        let limit = args.limit.unwrap_or(DEFAULT_THREADS);
+        let query = ThreadsQuery {
+            limit: Some(limit),
+            before: args.before,
+            branches: args.branches,
+            archived: args.archived,
+            ..ThreadsQuery::default()
+        };
+        let threads = match orch_api::threads_page(&self.app, who, query).await {
+            Ok(threads) => threads,
+            Err(ApiError::App(e)) => return thread_failure(&e),
+            Err(ApiError::Problem(problem)) => {
+                return Ok(refused(problem.detail.unwrap_or_default()));
+            }
+        };
+        let full = usize::try_from(limit).is_ok_and(|limit| threads.len() >= limit);
+        let next = threads.last().filter(|_| full).map(|t| t["id"].clone());
+        let mut result = json!({ "threads": threads });
+        if let Some(next) = next {
+            result["next"] = next;
+        }
+        success(&result)
+    }
+
+    async fn get_thread(
+        &self,
+        who: &Principal,
+        args: GetThreadArgs,
+    ) -> Result<CallToolResult, ErrorData> {
+        let Some(id) = job_id(&args.thread_id) else {
+            return Ok(no_such_thread());
+        };
+        if args.before.is_some_and(|before| before < 1) {
+            return Ok(refused("before must be 1 or more"));
+        }
+        let most = max_turns(&self.app);
+        let turns = match args.limit {
+            None => None,
+            Some(limit) => match usize::try_from(limit) {
+                Ok(turns) if (1..=most).contains(&turns) => Some(turns),
+                _ => return Ok(refused(format!("limit must be between 1 and {most}"))),
+            },
+        };
+        match read_page(&self.app, who, id, args.before, turns).await {
+            Ok(page) => success(&page),
+            Err(e) => thread_failure(&e),
+        }
+    }
+
     /// Every prompt the person sees: their own and the ones shared with their roles, across the
     /// store's pages. The viewer is built from the principal by `App`, so nothing here decides who
     /// sees what.
@@ -923,6 +1028,24 @@ impl<P: Ports> ServerHandler for McpServer<P> {
             ToolName::CancelJob => {
                 let args = parse_args(request.arguments)?;
                 within(limit, tool, self.cancel_job(&user, args)).await
+            }
+            ToolName::SearchThreads => {
+                // fixed words: the parser's own may quote what was typed
+                let args = parse_args(request.arguments).map_err(|_| {
+                    ErrorData::invalid_params(
+                        "invalid arguments: q, and optionally limit, cursor, archived, branches",
+                        None,
+                    )
+                })?;
+                within(limit, tool, self.search_threads(&user, args)).await
+            }
+            ToolName::ListThreads => {
+                let args = parse_args(request.arguments)?;
+                within(limit, tool, self.list_threads(&user, args)).await
+            }
+            ToolName::GetThread => {
+                let args = parse_args(request.arguments)?;
+                within(limit, tool, self.get_thread(&user, args)).await
             }
         };
         result.map(CallToolResponse::from)

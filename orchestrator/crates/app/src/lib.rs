@@ -79,10 +79,10 @@ pub use app::{
 pub use app::{
     DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode,
     DownloadModeError, HistorySettings, HistoryStats, IdentitySettings, JobFiles, LateSource,
-    LeafProbe, LinkSource, LoadStats, MAX_USAGE_BREAKDOWN_LIMIT, PoolProbe, PoolReading,
-    ReadableFile, SubscriberGuard, TeamSettings, TeamTurnWritten, TierStats, UploadCaller,
-    UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError, UploadSlot,
-    UsageBreakdownView, UsageDrop, UsageSettings, UsageStats,
+    LeafProbe, LinkSource, LoadStats, MAX_CONCURRENT_SEARCHES, MAX_USAGE_BREAKDOWN_LIMIT,
+    PoolProbe, PoolReading, ReadableFile, SubscriberGuard, TeamSettings, TeamTurnWritten,
+    TierStats, UploadCaller, UploadRefusal, UploadRequest, UploadSettings, UploadSettingsError,
+    UploadSlot, UsageBreakdownView, UsageDrop, UsageSettings, UsageStats,
 };
 pub use app::{GithubRouted, github_message};
 pub use app::{
