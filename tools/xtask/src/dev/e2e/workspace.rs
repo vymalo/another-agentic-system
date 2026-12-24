@@ -64,7 +64,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result};
 
 use super::docker::Docker;
-use super::rpc::{Arg, Rpc, frames_code};
+use super::rpc::{Arg, Rpc, events_of, frames_code};
 use super::scene::{
     curl, events, give_up, holds, made, mock, outcome, person, show, stop, verdict,
 };
@@ -270,6 +270,11 @@ fn number(count: &str) -> Option<u64> {
     count.parse().ok()
 }
 
+/// The words the coder spoke in a run, of its frames.
+fn said(frames: &str) -> Result<String> {
+    said_live(&events_of(frames)?)
+}
+
 impl Scene<'_> {
     /// A check of the scenario that is running: its lines begin with its name.
     fn check(&mut self, passed: bool, name: &str, otherwise: &str) {
@@ -340,7 +345,7 @@ impl Scene<'_> {
         let every = Duration::from_secs(2);
         let run = Run {
             outcome: outcome(&frames)?,
-            said: said_live(&events(&frames)?)?,
+            said: said(&frames)?,
             state: wait_stopped(&self.rpc, &self.thread, every, deadline)?,
             events: self.rpc.log_of(&self.thread)?,
             frames,
@@ -1313,6 +1318,17 @@ mod tests {
         }
         let mut sheet = Sheet::new();
         assert_eq!(scenario(&[("CATALOG_FILE", "/nowhere")], &mut sheet)?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn the_words_of_a_run_are_read_from_its_frames() -> Result<()> {
+        let frames = r#"[
+            {"kind":"event","event":{"type":"TEXT_MESSAGE_START","role":"assistant","messageId":"m"}},
+            {"kind":"event","event":{"type":"TEXT_MESSAGE_CONTENT","messageId":"m","delta":"where shold"}},
+            {"kind":"event","event":{"type":"TEXT_MESSAGE_CONTENT","messageId":"m","delta":"should it go","metadata":{"vymalo.live":{"offset":6}}}},
+            {"kind":"event","event":{"type":"TEXT_MESSAGE_CONTENT","messageId":"other","delta":"no"}}]"#;
+        assert_eq!(said(frames)?, "where should it go");
         Ok(())
     }
 
