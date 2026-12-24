@@ -1091,6 +1091,14 @@ pub enum Command {
         /// What to feed back.
         timer: Timer,
     },
+    /// Feed `timer` back as [`Input::TimerFired`] shortly before `at`, a time another system gave:
+    /// the application knows the clock and leaves room for its own answer to arrive first.
+    ScheduleBefore {
+        /// The time to be ahead of.
+        at: jiff::Timestamp,
+        /// What to feed back.
+        timer: Timer,
+    },
     /// Store this as the thread's title (`threads.title`), in the commit of the `thread_titled`
     /// event that says so.
     SetTitle(String),
@@ -1289,6 +1297,9 @@ fn approval_not_open(call_id: &str, answered_by: &Option<ToolApprovalBy>) -> Str
         }
         Some(ToolApprovalBy::Mode(mode)) => {
             format!("the tool call {call_id} was answered already, by the permission mode {mode}")
+        }
+        Some(ToolApprovalBy::Expiry) => {
+            format!("the tool call {call_id} was refused already, because nobody answered in time")
         }
         None => format!("no answer is waited for the tool call {call_id}"),
     }
@@ -1830,6 +1841,9 @@ fn ui_action(
     cmds
 }
 
+/// The reason of a refusal nobody gave, as the agent's model reads it.
+const NOBODY_ANSWERED: &str = "nobody answered in time";
+
 /// The person's decision on the call the job holds (`approvals/v1`, ADR 0135).
 ///
 /// The ledger is checked first and inside the commit's version check, so two presses, a retry
@@ -1869,13 +1883,6 @@ fn approval(
     }
     let answered = ToolApprovalAnswered::new(call_id, decision.clone(), ToolApprovalBy::Person)
         .map_err(TransitionError::ApprovalInvalid)?;
-    job.approval.close();
-    job.approval.answered = Some(AnsweredCall {
-        call_id: call_id.to_owned(),
-        by: ToolApprovalBy::Person,
-    });
-    job.answer.reset();
-    job.hold = None;
     // as for an action: what continues the task is sent under the tier of the job, lowered to what
     // the person's role and the card allow now
     if tier.is_some() || tier_cap.is_some() {
@@ -1884,16 +1891,54 @@ fn approval(
     }
     Ok((
         ThreadState::Queued,
-        vec![
-            append(Actor::user(user), EventBody::ToolApprovalAnswered(answered)),
-            Command::DelegateApproval {
-                call_id: call_id.to_owned(),
-                decision: decision.clone(),
-                tier: job.tier,
-                tier_cap: job.tier_cap,
-            },
-        ],
+        settle_call(job, Actor::user(user), answered),
     ))
+}
+
+/// The time to answer a held call ran out: it is refused for the person, which the agent does by
+/// itself a moment later. Stale, and changes nothing, once the call was answered or the job held
+/// another one.
+fn approval_expired(
+    state: ThreadState,
+    job: &mut Job,
+    of: u32,
+    ask: u32,
+) -> (ThreadState, Vec<Command>) {
+    let waits = state == ThreadState::Blocked && job.number == of && job.approval.asks == ask;
+    let Some(call_id) = job.approval.open.clone().filter(|_| waits) else {
+        return (state, vec![]);
+    };
+    let decision = ToolApprovalDecision::Refuse {
+        reason: Some(NOBODY_ANSWERED.to_owned()),
+    };
+    match ToolApprovalAnswered::new(call_id, decision, ToolApprovalBy::Expiry) {
+        Ok(answered) => (
+            ThreadState::Queued,
+            settle_call(job, Actor::system(), answered),
+        ),
+        Err(_) => (state, vec![]),
+    }
+}
+
+/// Closes the held call with its answer: logged, and sent to the agent under the tier of the job.
+fn settle_call(job: &mut Job, actor: Actor, answered: ToolApprovalAnswered) -> Vec<Command> {
+    job.approval.close();
+    job.approval.answered = Some(AnsweredCall {
+        call_id: answered.call_id.clone(),
+        by: answered.by.clone(),
+    });
+    job.answer.reset();
+    job.hold = None;
+    let (call_id, decision) = (answered.call_id.clone(), answered.decision.clone());
+    vec![
+        append(actor, EventBody::ToolApprovalAnswered(answered)),
+        Command::DelegateApproval {
+            call_id,
+            decision,
+            tier: job.tier,
+            tier_cap: job.tier_cap,
+        },
+    ]
 }
 
 /// Decides the next state, job and commands for `input` in `snapshot`. Pure: no I/O, no clock.
@@ -3527,13 +3572,24 @@ fn agent_input(
                 .answered
                 .as_ref()
                 .is_some_and(|a| a.call_id == asked.call_id);
-            if job.after_stop.is_none() && !answered {
+            let mut cmds = vec![append(actor, EventBody::ToolApprovalAsked(asked.clone()))];
+            if job.after_stop.is_none()
+                && !answered
+                && job.approval.open.as_deref() != Some(asked.call_id.as_str())
+            {
                 job.approval.open = Some(asked.call_id.clone());
+                job.approval.asks = job.approval.asks.saturating_add(1);
+                if let Some(at) = asked.expires_at {
+                    cmds.push(Command::ScheduleBefore {
+                        at,
+                        timer: Timer::ApprovalExpiry {
+                            job: job.number,
+                            ask: job.approval.asks,
+                        },
+                    });
+                }
             }
-            Ok((
-                state,
-                vec![append(actor, EventBody::ToolApprovalAsked(asked.clone()))],
-            ))
+            Ok((state, cmds))
         }
         // What the model thought: logged as it came, bounded again here (the door is checked at the
         // door, whatever adapter sent it). Not an answer and not a summary: it touches nothing else.
@@ -4189,6 +4245,9 @@ fn timer_fired(state: ThreadState, job: &mut Job, timer: Timer) -> (ThreadState,
     if let Timer::AskDeadline { job: of, ask } = timer {
         return (state, ask::deadline(job, of, ask));
     }
+    if let Timer::ApprovalExpiry { job: of, ask } = timer {
+        return approval_expired(state, job, of, ask);
+    }
     // A hand-off's timers are the team's, folded by `TeamLedger::due`, not a job's.
     if matches!(
         timer,
@@ -4240,9 +4299,10 @@ fn timer_fired(state: ThreadState, job: &mut Job, timer: Timer) -> (ThreadState,
             }
         }
         // handled above, for every state
-        Timer::AskDeadline { .. } | Timer::HandoffAuto { .. } | Timer::HandoffExpiry { .. } => {
-            (state, vec![])
-        }
+        Timer::AskDeadline { .. }
+        | Timer::HandoffAuto { .. }
+        | Timer::HandoffExpiry { .. }
+        | Timer::ApprovalExpiry { .. } => (state, vec![]),
     }
 }
 

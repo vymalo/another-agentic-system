@@ -19,6 +19,7 @@ It comes beside the unchanged status `input_required`, whose text is the questio
 | `arguments` | an object, at most 16 KiB of JSON | What the call runs with. Absent when none. |
 | `argumentsCut` | boolean | The arguments were cut: they are not what runs. |
 | `run` | string, optional | The run the call belongs to. |
+| `expiresAt` | RFC 3339 time, optional | When the agent refuses the call by itself. Absent when it waits as long as it takes. |
 
 A value over a bound refuses the whole ask: nothing is logged. Nothing is cut to fit: a cut value would show something other than what runs.
 

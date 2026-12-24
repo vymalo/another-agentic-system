@@ -338,10 +338,108 @@ fn an_ask_replayed_after_its_answer_does_not_reopen_the_call() {
 fn the_ledger_round_trips_with_the_job() {
     let s = blocked_on("call-1");
     let json = serde_json::to_value(&s.job).unwrap();
-    assert_eq!(json["approval"], json!({"open": "call-1"}));
+    assert_eq!(json["approval"], json!({"open": "call-1", "asks": 1}));
     let back: Job = serde_json::from_value(json).unwrap();
     assert_eq!(back.approval.open.as_deref(), Some("call-1"));
     // a job stored before the field has none, and says nothing of it
     let none = serde_json::to_value(Job::default()).unwrap();
     assert!(none.get("approval").is_none());
+}
+
+fn expiry() -> jiff::Timestamp {
+    "2027-01-02T00:00:00Z".parse().unwrap()
+}
+
+/// The ask of a call the agent stops waiting for at [`expiry`].
+fn ask_until(call: &str) -> Input {
+    let Input::Agent {
+        agent,
+        revision,
+        update: AgentUpdate::ToolApprovalAsked(asked),
+    } = ask(call)
+    else {
+        unreachable!()
+    };
+    Input::Agent {
+        agent,
+        revision,
+        update: AgentUpdate::ToolApprovalAsked(asked.with_expiry(expiry())),
+    }
+}
+
+fn timers(cmds: &[Command]) -> Vec<(jiff::Timestamp, Timer)> {
+    cmds.iter()
+        .filter_map(|c| match c {
+            Command::ScheduleBefore { at, timer } => Some((*at, *timer)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The thread that waits for `call-1` until [`expiry`], and the timer its ask armed.
+fn blocked_until() -> (Snapshot, Timer) {
+    let (s, _) = transition(&started(), &status(AgentTaskState::Working)).unwrap();
+    let (s, cmds) = transition(&s, &ask_until("call-1")).unwrap();
+    let armed = timers(&cmds);
+    assert_eq!(armed.len(), 1);
+    assert_eq!(armed[0].0, expiry());
+    // the same ask again (a replay under another key) arms nothing new
+    let (s, again) = transition(&s, &ask_until("call-1")).unwrap();
+    assert_eq!(timers(&again), []);
+    let (s, _) = transition(&s, &status(AgentTaskState::InputRequired)).unwrap();
+    (s, armed[0].1)
+}
+
+/// Nobody answered: the timer refuses the call as the system, by id, and says that nobody did.
+#[test]
+fn the_expiry_refuses_the_call_for_nobody_and_a_later_press_is_told_so() {
+    let (s, timer) = blocked_until();
+    let (after, cmds) = transition(&s, &Input::TimerFired(timer)).unwrap();
+    assert_eq!(after.state, ThreadState::Queued);
+    let Command::Append(EventDraft { actor, .. }) = &cmds[0] else {
+        panic!("{cmds:?}")
+    };
+    assert_eq!(actor.r#type, ActorType::System);
+    let logged = bodies(&cmds);
+    let [EventBody::ToolApprovalAnswered(a)] = logged.as_slice() else {
+        panic!("{logged:?}")
+    };
+    assert_eq!(
+        (a.call_id.as_str(), &a.by),
+        ("call-1", &ToolApprovalBy::Expiry)
+    );
+    assert_eq!(serde_json::to_value(&a.by).unwrap(), json!("expiry"));
+    assert!(matches!(a.decision, ToolApprovalDecision::Refuse { .. }));
+    assert!(cmds.iter().any(|c| matches!(
+        c,
+        Command::DelegateApproval { call_id, decision: ToolApprovalDecision::Refuse { .. }, .. }
+            if call_id == "call-1"
+    )));
+
+    let err = transition(&after, &answer("call-1", ToolApprovalDecision::Allow)).unwrap_err();
+    assert!(err.to_string().contains("nobody answered in time"), "{err}");
+    // and the timer fires once
+    let (same, none) = transition(&after, &Input::TimerFired(timer)).unwrap();
+    assert_eq!((same.state, none.len()), (ThreadState::Queued, 0));
+}
+
+/// The timer is stale once the person answered, and never refuses the job's next call.
+#[test]
+fn the_expiry_is_stale_after_an_answer_and_for_a_later_call() {
+    let (s, timer) = blocked_until();
+    let (s, _) = transition(&s, &answer("call-1", ToolApprovalDecision::Allow)).unwrap();
+    let (s, _) = transition(&s, &status(AgentTaskState::Working)).unwrap();
+    let (s, cmds) = transition(&s, &ask_until("call-2")).unwrap();
+    assert_ne!(timers(&cmds)[0].1, timer, "each ask has its own timer");
+    let (s, _) = transition(&s, &status(AgentTaskState::InputRequired)).unwrap();
+    let (after, cmds) = transition(&s, &Input::TimerFired(timer)).unwrap();
+    assert!(cmds.is_empty(), "{cmds:?}");
+    assert_eq!(after.job.approval.open.as_deref(), Some("call-2"));
+}
+
+/// An agent that says no time waits as long as it takes.
+#[test]
+fn an_ask_without_an_expiry_arms_no_timer() {
+    let (_, cmds) = transition(&started(), &ask("call-1")).unwrap();
+    assert_eq!(timers(&cmds), []);
 }

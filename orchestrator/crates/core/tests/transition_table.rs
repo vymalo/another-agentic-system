@@ -67,6 +67,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::RequestCancel { .. }
             | Command::Watch { .. }
             | Command::Schedule { .. }
+            | Command::ScheduleBefore { .. }
             | Command::SetTitle(_)
             | Command::SetSharing { .. }
             | Command::ClearSharing
@@ -419,6 +420,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 route: None,
                 // ADR 0135: a call the job waits on is the job's: the next job has none
                 approval: orch_core::ApprovalLedger {
+                    asks: 0,
                     open: Some("call-1".into()),
                     answered: None,
                 },
@@ -1643,6 +1645,7 @@ fn delivery(cmds: &[Command]) -> Option<&UiDelivery> {
         | Command::RequestCancel { .. }
         | Command::Watch { .. }
         | Command::Schedule { .. }
+        | Command::ScheduleBefore { .. }
         | Command::SetTitle(_)
         | Command::SetSharing { .. }
         | Command::ClearSharing

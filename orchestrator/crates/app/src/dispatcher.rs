@@ -1672,6 +1672,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             let waited = self.now().duration_since(row.created_at);
             orch_ports::AgentMetrics::global().observe_hop_first_byte(waited.as_secs_f64());
         }
+        let answered_task = matches!(row.payload, OutboxPayload::Approval { .. })
+            .then(|| binding.task_id.clone())
+            .flatten();
         match self.app.ports().agents().send_stream(req).await {
             Ok(stream) => {
                 let guard_stale = continues.is_some();
@@ -1690,10 +1693,24 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                             .ok_or_else(|| AppError::internal("task id missing after send"))?;
                         self.follow_task(&ctx, task).await
                     }
-                    Flow::Failed(e) => self.send_failed(&ctx.row, e).await,
+                    Flow::Failed(e) => self.unsent(&ctx, answered_task, e).await,
                 }
             }
-            Err(e) => self.send_failed(&ctx.row, e).await,
+            Err(e) => self.unsent(&ctx, answered_task, e).await,
+        }
+    }
+
+    /// A message the agent did not take. `answered_task` is the task an answer to a held call was
+    /// for: an agent that refuses the answer waits for it no more (its own limit ended the wait, and
+    /// it may have gone on for hours), so what the task did since is read, and the thread does not
+    /// fail for an answer that came late.
+    async fn unsent(&self, ctx: &Ctx, answered_task: Option<String>, e: AgentError) -> Done {
+        match (answered_task, &e) {
+            (Some(task), AgentError::Rejected(_)) => {
+                tracing::info!(id = %ctx.row.id, error = %report(&e), "the agent waits for this answer no more; following its task");
+                self.follow_task(ctx, task).await
+            }
+            _ => self.send_failed(&ctx.row, e).await,
         }
     }
 
