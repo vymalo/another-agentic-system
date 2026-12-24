@@ -217,7 +217,7 @@ pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
 pub use retention::RetentionClass;
 pub use run_limit::{
-    Deferral, RunLimitAction, RunLimitedData, RunTerms, StopFacts, TokenCap,
+    Deferral, RunLimitAction, RunLimitedData, RunTerms, StopFacts, TokenCap, Unproven,
     message as run_limit_message,
 };
 pub use sandbox::{

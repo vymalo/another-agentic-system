@@ -42,6 +42,9 @@
 //! times out or answers badly is 503 `signup_hook_unavailable`. An operator passes the
 //! gate without an invitation, so is never asked.
 //!
+//! This is `signup.mode: invite_only`. The other mode, `verify`, has no invitation and leaves sign-up open: see
+//! `proof.rs`.
+//!
 //! Revoking an invitation takes the admission it gave away. Nothing is deleted: the row records who issued
 //! it, who revoked it and when.
 
@@ -227,7 +230,7 @@ pub enum SignupRefusal {
         limit: usize,
     },
     /// The store cannot be reached now: 503, and asking again can help.
-    #[error("invitations cannot be checked now")]
+    #[error("sign-up cannot be checked now")]
     Unavailable,
     /// The operator's verification hook said no: 403 `signup_denied`. The sentence is fixed: the hook's
     /// reason goes to the log and never to the person.
@@ -237,15 +240,20 @@ pub enum SignupRefusal {
     /// 503 `signup_hook_unavailable`. The gate fails closed.
     #[error("sign-up cannot be checked now")]
     HookUnavailable,
+    /// The operator's hook did not allow the person's first run on an agent that needs a proof (`signup.mode:
+    /// verify`): 403 `verification_required`. The sentence is fixed, as for [`Denied`](Self::Denied).
+    #[error("this account must be verified before it can use this agent")]
+    Unproven,
 }
 
 impl Classify for SignupRefusal {
     fn class(&self) -> ErrorClass {
         match self {
             SignupRefusal::Disabled => ErrorClass::NotFound,
-            SignupRefusal::Closed | SignupRefusal::InvalidInvitation | SignupRefusal::Denied => {
-                ErrorClass::Forbidden
-            }
+            SignupRefusal::Closed
+            | SignupRefusal::InvalidInvitation
+            | SignupRefusal::Denied
+            | SignupRefusal::Unproven => ErrorClass::Forbidden,
             SignupRefusal::TooMany { .. } => ErrorClass::Rejected,
             SignupRefusal::Unavailable | SignupRefusal::HookUnavailable => ErrorClass::Transient,
         }
@@ -312,7 +320,7 @@ impl InvitationState {
     }
 }
 
-fn store_error(error: SignupError) -> AppError {
+pub(super) fn store_error(error: SignupError) -> AppError {
     match error {
         SignupError::TooMany { limit } => AppError::Signup(SignupRefusal::TooMany { limit }),
         _ => AppError::Signup(SignupRefusal::Unavailable),

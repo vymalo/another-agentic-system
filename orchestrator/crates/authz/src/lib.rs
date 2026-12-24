@@ -102,11 +102,16 @@ pub enum Permission {
     /// is made, and never this one. Listing and revoking one's own keys are not gated by it, so a person
     /// whose permission is taken away can still revoke what they made.
     ApiKeyCreate,
+    /// `person.block`: use the kill switch (issue #295): block a person, lift a block and list the blocks. It
+    /// takes no scope, and **it is granted to no built-in role**; a deployment lists it for the roles it chooses.
+    /// It gives nothing else of what `admin` gives, and `admin` may use the switch without it. A person who
+    /// holds it can be blocked, which only `admin` prevents.
+    PersonBlock,
 }
 
 impl Permission {
     /// Every permission, in the order they are listed.
-    pub const ALL: [Permission; 13] = [
+    pub const ALL: [Permission; 14] = [
         Permission::AgentRead,
         Permission::AgentInvoke,
         Permission::ThreadRead,
@@ -120,6 +125,7 @@ impl Permission {
         Permission::AccountLink,
         Permission::AccountDelete,
         Permission::ApiKeyCreate,
+        Permission::PersonBlock,
     ];
 
     /// The name used in the configuration and by `GET /api/me`.
@@ -138,6 +144,7 @@ impl Permission {
             Permission::AccountLink => "account.link",
             Permission::AccountDelete => "account.delete",
             Permission::ApiKeyCreate => "apikey.create",
+            Permission::PersonBlock => "person.block",
         }
     }
 
@@ -524,6 +531,12 @@ pub trait Requester {
         None
     }
 
+    /// The person's e-mail address, as the credential carries it ([`Principal::email`]): `None` for one that
+    /// names none (the edge, a bare [`UserId`]). Told to the operator's sign-up hook and to nothing else.
+    fn email(&self) -> Option<&str> {
+        None
+    }
+
     /// The permissions an API key may use, by name, when the request is made with one ([`Principal::key_scopes`]):
     /// `None` for every other credential. The policy cuts the roles' grants to these.
     fn key_scopes(&self) -> Option<&BTreeSet<String>> {
@@ -552,6 +565,10 @@ impl Requester for Principal {
 
     fn subject(&self) -> Option<&str> {
         self.subject.as_deref()
+    }
+
+    fn email(&self) -> Option<&str> {
+        self.email.as_deref()
     }
 
     fn key_scopes(&self) -> Option<&BTreeSet<String>> {
@@ -879,6 +896,8 @@ impl<'p> Access<'p> {
             (Permission::AccountDelete, Resource::Anything) => true,
             // Making a key is not about anyone's: it is a key of the person's own.
             (Permission::ApiKeyCreate, Resource::Anything) => true,
+            // Using the kill switch: whom it stops is the application's to check.
+            (Permission::PersonBlock, Resource::Anything) => true,
             // A permission asked of a resource it is not about.
             _ => false,
         }

@@ -910,6 +910,7 @@ mod model_keys {
                     erase_stores: Some(orch_app::EraseStores::new(
                         store.clone(),
                         orch_ports::memory::MemorySignupInvites::new(),
+                        orch_ports::memory::MemorySignupProofs::new(),
                         orch_ports::memory::MemoryProfileAssignments::new(),
                         orch_ports::memory::MemoryPersonRoles::new(),
                         key_store.clone(),

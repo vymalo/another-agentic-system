@@ -97,7 +97,7 @@ impl Deferral {
 }
 
 /// What the application knows about the limits of the person when a message is accepted, put on the job the
-/// message starts or continues. Only a deployment with a `limits` section sends one.
+/// message starts or continues. Only a deployment with a `limits` section or `signup.mode: verify` sends one.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RunTerms {
     /// The person is over a `pause` rule: the run starts at the turn of the window, not now.
@@ -108,6 +108,26 @@ pub struct RunTerms {
     pub token_cap: Option<TokenCap>,
     /// The caps the person's rules put on the sandboxes of the job (sys#1077); `None` when no sandbox rule holds.
     pub sandbox: Option<crate::SandboxCaps>,
+    /// The person has not proved who they are (`signup.mode: verify`); `None` when they have, or when nobody asks.
+    pub unproven: Option<Unproven>,
+}
+
+/// A person who has not proved who they are (`signup.mode: verify`, issue #295), kept on the job for the agents
+/// it starts later (asked agents, team members, the verifier): the dispatcher has no requester, so what the
+/// operator's hook is told is kept with it. `Debug` shows nothing of it.
+#[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Unproven {
+    /// The credential's token subject (`sub`), when it had one. **Not conversation content**: an export and a
+    /// read never hold it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+}
+
+impl std::fmt::Debug for Unproven {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Unproven").finish_non_exhaustive()
+    }
 }
 
 /// The token allowance a job is held to, as the rule said when the job's message was accepted.

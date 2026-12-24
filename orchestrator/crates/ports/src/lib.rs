@@ -111,6 +111,7 @@ mod schedules;
 mod search;
 mod secrets;
 mod signup;
+mod signup_proofs;
 mod store;
 mod team_bindings;
 mod teams;
@@ -277,6 +278,7 @@ pub use signup::{
     Invitation, InvitationId, MAX_INVITE_EMAIL_CHARS, MAX_LISTED_INVITATIONS, MAX_OPEN_INVITATIONS,
     NewInvitation, SignupError, SignupInvites,
 };
+pub use signup_proofs::SignupProofs;
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease, ListOrder,

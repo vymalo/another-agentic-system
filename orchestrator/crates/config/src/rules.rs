@@ -32,8 +32,8 @@ use crate::types::{
     MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
     OwnKeys, Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
     RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit,
-    SharingRateLimitBackend, Signup, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
-    UserToolServers, WebhookGithubApps,
+    SharingRateLimitBackend, Signup, SignupMode, Surface, ToolServer, ToolServerSigning, UrlRef,
+    UserSecrets, UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -3800,7 +3800,8 @@ impl Checker<'_> {
     /// the name of the variable that holds the key of the pseudonym (read with the secrets).
     /// `signup` (issue #295): an invitation names an e-mail address and the person redeeming it is matched by
     /// their key, so the key must be the address. A deployment whose people are named by the provider's `sub`
-    /// would lock out everybody who is not an operator, so the file is refused.
+    /// would lock out everybody who is not an operator, so the file is refused. `mode: verify` has no invitation,
+    /// so it takes people under any name, and it is nothing without the hook it asks.
     fn signup(&mut self, cfg: &Config, signup: &Signup) {
         if !(1..=MAX_SIGNUP_INVITE_DAYS).contains(&signup.invite_days) {
             self.invalid(
@@ -3832,12 +3833,17 @@ impl Checker<'_> {
                 );
             }
         }
-        if reads_sub(&cfg.auth) {
-            self.invalid(
+        match signup.mode {
+            SignupMode::Verify if signup.hook.is_none() => self.invalid(
+                "signup.hook",
+                "is required with signup.mode verify: the hook is what says who may start a first run",
+            ),
+            SignupMode::InviteOnly if reads_sub(&cfg.auth) => self.invalid(
                 "signup",
                 "needs people named by their e-mail address: an invitation is for an address, and \
                  with auth.jwt.userClaim sub (or the edge) a person's key is never one",
-            );
+            ),
+            SignupMode::Verify | SignupMode::InviteOnly => {}
         }
     }
 

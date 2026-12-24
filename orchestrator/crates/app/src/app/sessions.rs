@@ -176,11 +176,13 @@ impl<P: Ports> App<P> {
         // The person's own agent, made or resumed and ready, before the start is written (ANR-806);
         // a repeat of a start that is recorded writes nothing and asks nothing.
         if !self.is_replay_of_key(parent, Some(&key)).await? {
+            self.check_own_agent_proof(&access, who, &thread.target.agent_id)
+                .await?;
             self.ensure_route(who.user(), &thread).await?;
             // a helper session is a thread of its own, run by the same agent (sys#1077)
             self.check_sandbox(
                 &access,
-                who.user(),
+                who,
                 &thread.target.agent_id,
                 thread.job.route.as_ref(),
             )

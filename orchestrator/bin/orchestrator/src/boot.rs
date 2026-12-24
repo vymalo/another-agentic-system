@@ -602,6 +602,17 @@ struct Shared {
     local: Option<Local>,
 }
 
+/// The operator's sign-up hook over HTTPS. Built at startup, so that a client that cannot be made stops the
+/// process (78), and not a person's first question.
+fn signup_hook(
+    settings: orch_signup_hook::HookSettings,
+) -> Result<orch_signup_hook::HttpHook, ConfigError> {
+    orch_signup_hook::HttpHook::new(settings).map_err(|e| ConfigError::Invalid {
+        var: "signup.hook",
+        reason: e.to_string(),
+    })
+}
+
 /// What the application is configured with in this process: the file's settings and the stores behind them.
 ///
 /// A worker fires schedules and drives jobs, so whatever refuses or limits a person there is built for every
@@ -631,6 +642,7 @@ fn app_config_of(
     app_config.erase_stores = Some(orch_app::EraseStores::new(
         store.clone(),
         orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
+        orch_store_postgres::PgSignupProofs::from_pool(store.pool().clone()),
         orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
         orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
@@ -652,27 +664,40 @@ fn app_config_of(
     // The sign-up gate (issue #295): present only when the file has a `signup` section, and kept in the thread
     // store's own pool. Every role: a schedule's firing is asked too. Without the section nothing is read and no
     // answer changes.
-    if let Some(signup) = cfg.signup.as_ref() {
-        let mut settings = orch_app::SignupSettings::new(
-            orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
-            signup.invite_days,
-        );
-        // The operator's verification hook (`signup.hook`): only a route redeems an invitation, so only a
-        // process that serves routes asks it. Built here so that a client that cannot be made stops the process
-        // at startup (78), and not at a person's first redemption.
-        if let Some(hook) = cfg
-            .signup_hook
-            .clone()
-            .filter(|_| cfg.role.runs_control_plane())
-        {
-            let hook = orch_signup_hook::HttpHook::new(hook).map_err(|e| ConfigError::Invalid {
-                var: "signup.hook",
-                reason: e.to_string(),
-            })?;
-            settings = settings.with_hook(Arc::new(hook));
-            tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
+    match cfg.signup.as_ref() {
+        None => {}
+        Some(signup) if signup.mode == orch_config::SignupMode::Verify => {
+            // Every role: a worker asks the hook too, before a job starts another agent.
+            let Some(hook) = cfg.signup_hook.clone() else {
+                return Err(ConfigError::Invalid {
+                    var: "signup.hook",
+                    reason: "is required with signup.mode verify".to_owned(),
+                }
+                .into());
+            };
+            app_config.proof = Some(orch_app::ProofSettings::new(
+                orch_store_postgres::PgSignupProofs::from_pool(store.pool().clone()),
+                Arc::new(signup_hook(hook)?),
+            ));
+            tracing::info!("a first run asks the operator's hook (signup.mode verify)");
         }
-        app_config.signup = Some(settings);
+        Some(signup) => {
+            let mut settings = orch_app::SignupSettings::new(
+                orch_store_postgres::PgSignupInvites::from_pool(store.pool().clone()),
+                signup.invite_days,
+            );
+            // The operator's verification hook (`signup.hook`): only a route redeems an invitation, so only a
+            // process that serves routes asks it.
+            if let Some(hook) = cfg
+                .signup_hook
+                .clone()
+                .filter(|_| cfg.role.runs_control_plane())
+            {
+                settings = settings.with_hook(Arc::new(signup_hook(hook)?));
+                tracing::info!("the sign-up gate asks the operator's hook (signup.hook)");
+            }
+            app_config.signup = Some(settings);
+        }
     }
     // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
     // store's own pool. Every role: schedules fire on workers. Without the section nothing is read and no

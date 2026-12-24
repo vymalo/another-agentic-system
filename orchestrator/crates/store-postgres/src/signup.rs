@@ -234,7 +234,7 @@ impl SignupInvites for PgSignupInvites {
 }
 
 /// A driver's error as the port says it: `Unavailable`, with a sentence that names nothing.
-fn db_err(err: SqlError) -> SignupError {
+pub(crate) fn db_err(err: SqlError) -> SignupError {
     let failure = DbFailure::of(&err);
     let detail = match failure.code() {
         Some(_) => "the database refused the request",

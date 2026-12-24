@@ -12,6 +12,7 @@ use orch_ports::{
 };
 use tokio::time::Instant;
 
+use super::limits::StartedTerms;
 use super::{
     ADMISSION_POLL, App, ApplyOutcome, Creation, Inbound, MAX_TITLE_CHARS, NewThread,
     check_catalog, default_title, validate_text,
@@ -164,14 +165,20 @@ impl<P: Ports> App<P> {
             Ok(None) => {}
             Err(e) => return Err(e.into()),
         }
+        // an agent of the person's own is not made for somebody who must prove who they are first (issue #295)
+        if inbound.agent_firing.is_none() {
+            self.check_own_agent_proof(&access, who, &req.target.agent_id)
+                .await?;
+        }
         let route = self.ensure_own_agent(user, &req.target.agent_id).await?;
-        // The agent's sandbox against the person's caps (sys#1077): after their own agent is there, before
-        // anything is written. A firing the agent ran already is told, not started.
-        let sandbox = if inbound.agent_firing.is_none() {
-            self.check_sandbox(&access, user, &req.target.agent_id, route.as_ref())
+        // The agent's sandbox against the person's caps (sys#1077) and the proof before a first run (issue #295):
+        // after their own agent is there, before anything is written. A firing the agent ran already is told, not
+        // started.
+        let started = if inbound.agent_firing.is_none() {
+            self.check_sandbox(&access, who, &req.target.agent_id, route.as_ref())
                 .await?
         } else {
-            None
+            StartedTerms::default()
         };
         // the wait may have taken seconds: the message is stamped when it is written, after it
         let now = self.ports.clock().now();
@@ -202,7 +209,7 @@ impl<P: Ports> App<P> {
         let first = match first {
             message @ Input::UserMessage { .. } => {
                 match self
-                    .run_terms(&access, user, deferral, sandbox, false)
+                    .run_terms(&access, user, deferral, started, false)
                     .await?
                 {
                     Some(terms) => Input::WithTerms {
@@ -367,14 +374,15 @@ impl<P: Ports> App<P> {
         self.check_block(&access, who).await?;
         self.check_signup(&access, who).await?;
         self.check_thread_limit(&access, user).await?;
+        self.check_own_agent_proof(&access, who, &agent).await?;
         let route = self.ensure_own_agent(user, &agent).await?;
-        let sandbox = self
-            .check_sandbox(&access, user, &agent, route.as_ref())
+        let started = self
+            .check_sandbox(&access, who, &agent, route.as_ref())
             .await?;
         let now = self.ports.clock().now();
         let mut job = Job::with_gate(self.resolve_gate(&agent, None)?);
         job.route = route;
-        job.sandbox_caps = sandbox;
+        started.keep_on(&mut job);
         job.thread_edge_client = who.edge_client().cloned();
         let commit = self.build_commit(
             &target,

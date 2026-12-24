@@ -76,6 +76,7 @@ fn config_of(file: &str, role: &str, database_url: &str) -> Config {
     let env: HashMap<&str, String> = HashMap::from([
         ("DATABASE_URL", database_url.to_owned()),
         ("PSEUDONYM_KEY", "k".repeat(32)),
+        ("HOOK_SECRET", "h".repeat(40)),
     ]);
     let file = format!("{file}server: {{ role: {role}, listen: '127.0.0.1:0' }}\n");
     let args = Args::try_parse_from(["orchestrator", "--config", "/etc/orch/config.yaml"]).unwrap();
@@ -118,6 +119,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             // read by what a worker runs: a schedule that fires, a job that goes on
             kill_switch,
             signup,
+            proof,
             limits,
             person_roles,
             api_keys,
@@ -167,7 +169,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
         } = app;
         let needed = [
             ("killSwitch", kill_switch.is_some()),
-            ("signup", signup.is_some()),
+            ("signup", signup.is_some() || proof.is_some()),
             ("limits", limits.is_some()),
             ("auth.jwt.rolesClaim", person_roles.is_some()),
             ("API keys", api_keys.is_some()),
@@ -183,6 +185,29 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
     );
     assert_eq!(worker, control_plane, "a worker misses a setting");
     assert!(!worker_memory, "memory is read by routes only");
+}
+
+/// `signup.mode: verify`: a worker starts agents for a job, so it asks the hook too; there is no invitation.
+#[test]
+fn verify_is_a_proof_and_no_gate_in_every_role() {
+    let sections = SECTIONS.replace(
+        "signup: {}",
+        "signup: { mode: verify, hook: { url: 'https://hook.example.test/', secret: { env: HOOK_SECRET } } }",
+    );
+    let url = "postgres://nobody@127.0.0.1:1/nothing";
+    for role in ["control-plane", "worker"] {
+        let store = PgStore::from_pool(PgPool::new(url.parse().unwrap(), 1).unwrap());
+        let app = app_config_of(
+            &config_of(&format!("{AUTH}{sections}"), role, url),
+            &store,
+            None,
+            None,
+            #[cfg(feature = "push-webpush")]
+            None,
+        )
+        .unwrap();
+        assert!(app.proof.is_some() && app.signup.is_none(), "{role}");
+    }
 }
 
 /// The whole start-up of both halves of a split deployment on one database.

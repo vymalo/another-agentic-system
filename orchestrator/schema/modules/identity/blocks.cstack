@@ -7,7 +7,7 @@ part of "../identity.cstack"
 // is stopped. With the switch on, a person with a standing block is refused 403 `person_blocked` when they start a thread, send a
 // message or fork, before anything is written. `blockPerson` also cancels the person's running jobs, a due schedule of theirs is not fired while the block stands, and `eraseAccount` is refused 403 `person_blocked` until the lift.
 //
-// An operator (the permission `admin`) blocks one person by the person's key (the owner key: normally the e-mail), with a reason.
+// An operator (the permission `person.block` or `admin`) blocks one person by the person's key (the owner key: normally the e-mail), with a reason.
 // The key is in the body, never in the path. Every switch is recorded: who, when and why, for the block and for its lift. The
 // reason is for the operators and is never shown to the person.
 
@@ -42,16 +42,16 @@ type UnblockPersonRequest {
   reason String
 }
 
-// POST /api/admin/blocks (204). The permission `admin`. 400 for a bad key or reason, or the operator's own key; 404
+// POST /api/admin/blocks (204). The permission `person.block` or `admin`. 400 for a bad key or reason, or the operator's own key; 404
 // `kill_switch_disabled`; 409 `already_blocked` (a block stands for that person; nothing is written); 503 `kill_switch_unavailable`.
 mutation procedure blockPerson(body: BlockPersonRequest): NoContent
   @allow(auth() != null)
 
 // POST /api/admin/blocks/lift (204): the standing block ends; the row stays, with who lifted it, when and why. The permission
-// `admin`. 404 for a person with no standing block; 404 `kill_switch_disabled`; 400 for a bad key or reason.
+// `person.block` or `admin`. 404 for a person with no standing block; 404 `kill_switch_disabled`; 400 for a bad key or reason.
 mutation procedure unblockPerson(body: UnblockPersonRequest): NoContent
   @allow(auth() != null)
 
-// GET /api/admin/blocks. The newest 500, standing and lifted. The permission `admin`. 404 `kill_switch_disabled`.
+// GET /api/admin/blocks. The newest 500, standing and lifted. The permission `person.block` or `admin`. 404 `kill_switch_disabled`.
 procedure listBlocks(): Blocks
   @allow(auth() != null)
