@@ -2615,7 +2615,12 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
-    async fn requeue_as_delegate(&self, lease: &Lease, now: Timestamp) -> Result<bool, StoreError> {
+    async fn requeue_as_delegate(
+        &self,
+        lease: &Lease,
+        job_pick: Option<orch_core::ModelPick>,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
         let lease = lease.clone();
         self.call(move |conn| {
             write(conn, |tx| {
@@ -2636,7 +2641,7 @@ impl ThreadStore for SqliteStore {
                 };
                 let payload: OutboxPayload = serde_json::from_str(&held)
                     .map_err(|e| StoreError::corrupt_with("outbox payload", e))?;
-                let Some(delegate) = payload.steer_as_delegate() else {
+                let Some(delegate) = payload.steer_as_delegate(job_pick.as_ref()) else {
                     return Ok(false);
                 };
                 let delegate = serde_json::to_string(&delegate)
