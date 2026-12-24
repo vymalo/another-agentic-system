@@ -11,7 +11,7 @@
 //! docker compose -f compose.yaml -f dev/compose.browser-auth.yaml --profile app up -d --build --wait
 //! ```
 //!
-//! `dev/e2e-all.sh` does not run it: it needs the override. dev/README.md, "Tokens in the browser",
+//! `dev e2e-all` does not run it: it needs the override. dev/README.md, "Tokens in the browser",
 //! is the guide.
 //!
 //! What it asserts itself: dev/orchestrator.browser-auth.yaml is dev/orchestrator.yaml plus its

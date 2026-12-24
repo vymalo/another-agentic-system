@@ -18,13 +18,13 @@
 //!   RELEASE     channel or revision         (only for mock-coder-releases)
 //!   THREAD_ID   send TEXT as a follow-up to this thread instead of creating one
 //!   AUTH_EMAIL  the user (default dev@example.com): a token of the mock issuer
-//!               (dev/auth-header.sh), which the compose `edge` wants. Talking to `cargo run`
+//!               (cargo xtask dev auth-header), which the compose `edge` wants. Talking to `cargo run`
 //!               directly with `auth.mode: proxy_header` (or AUTH_DEV_USER), use
 //!               AUTH_MODE=proxy-header: it sends X-Auth-Request-Email, which identifies you.
 //!   TIMEOUT     seconds to wait for the thread to stop moving (default 60)
 //!
 //! Exit status: 0 when the thread ends `done` or `blocked`, 1 on `failed`/`cancelled` or a timeout,
-//! 2 without TEXT. Needs curl, jq and sh (for dev/auth-header.sh).
+//! 2 without TEXT. Needs curl and jq.
 
 use std::cell::Cell;
 use std::fs;
@@ -33,7 +33,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 
-use crate::ci::upload_e2e::{Rpc, auth_header, new_uuid};
+use crate::ci::upload_e2e::{Rpc, new_uuid};
+use crate::dev::e2e::auth_line;
 use crate::util::{Cmd, Exit, TempDir, pass_on, which};
 
 /// The body of `runAgent`. The release channel or revision (ADR 0008) travels in forwardedProps,
@@ -93,14 +94,13 @@ fn seconds(name: &str) -> Result<u64> {
 }
 
 pub fn run(words: &[String]) -> Result<()> {
-    for tool in ["curl", "jq", "sh"] {
+    for tool in ["curl", "jq"] {
         if which(tool).is_none() {
             bail!("{tool} is needed and is not on PATH");
         }
     }
-    // The API wants a bearer token of the mock issuer (ADR 0033): dev/auth-header.sh prints the
-    // header line.
-    let auth = auth_header(&var("AUTH_EMAIL", "dev@example.com"))?;
+    // The API wants a bearer token of the mock issuer (ADR 0033).
+    let auth = auth_line(&var("AUTH_EMAIL", "dev@example.com"))?;
     if words.is_empty() {
         eprintln!("usage: cargo xtask dev try-thread TEXT...");
         return Err(Exit(2).into());

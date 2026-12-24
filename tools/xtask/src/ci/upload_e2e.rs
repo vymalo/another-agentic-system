@@ -48,7 +48,7 @@
 //! (http://127.0.0.1:$RUSTFS_PORT or 9000), MOCK_OPENAI_URL (the journal of the coder's model,
 //! port 8091), TIMEOUT (120 s per wait), AUTH_EMAIL and OTHER_EMAIL (users of
 //! dev/mock-oidc/users.json). It EMPTIES the request journal of `mock-openai` first. Needs curl
-//! and jq (and sha256sum or shasum), and `sh` for dev/auth-header.sh.
+//! and jq (and sha256sum or shasum).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 
+use crate::dev::e2e::auth_line;
 use crate::util::{Cmd, Exit, TempDir, which};
 
 const BUCKET: &str = "orch-test";
@@ -396,7 +397,7 @@ fn status_of_curl(code_out: Result<(i32, String, String)>) -> (String, String) {
     }
 }
 
-// ---- the RPC client (dev/lib/rpc.sh, the part this job uses) ----
+// ---- the RPC client ----
 
 pub struct Rpc {
     pub base: String,
@@ -676,17 +677,8 @@ fn http_code(args: &[&str]) -> String {
     }
 }
 
-pub fn auth_header(email: &str) -> Result<String> {
-    let out = Cmd::new("sh")
-        .arg("dev/auth-header.sh")
-        .arg(email)
-        .output()
-        .with_context(|| format!("dev/auth-header.sh could not sign in {email}"))?;
-    Ok(out.trim().to_string())
-}
-
 pub fn run() -> Result<()> {
-    for tool in ["curl", "jq", "sh"] {
+    for tool in ["curl", "jq"] {
         if which(tool).is_none() {
             bail!("{tool} is needed and is not on PATH");
         }
@@ -703,8 +695,8 @@ pub fn run() -> Result<()> {
     let timeout: u64 = env_var("TIMEOUT")
         .map_or(Ok(120), |t| t.parse())
         .context("TIMEOUT is no number of seconds")?;
-    let id_header = auth_header(&email)?;
-    let other_header = auth_header(&other_email)?;
+    let id_header = auth_line(&email)?;
+    let other_header = auth_line(&other_email)?;
 
     let tmp = TempDir::new("upload-e2e")?;
     let t = tmp.path();

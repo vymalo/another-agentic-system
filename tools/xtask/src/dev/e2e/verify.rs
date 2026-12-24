@@ -22,7 +22,7 @@
 //!
 //! Variables (all optional): `BASE_URL` (http://127.0.0.1:8080), `AGENT_ID` (mock-coder-gated),
 //! `AUTH_EMAIL` (dev@example.com), `TIMEOUT` (90, the seconds a run may take), `RPC_TIMEOUT` (60),
-//! and those of the token (`dev/auth-header.sh`). Exit status 0 when every assertion holds.
+//! and those of the token (`rpc::auth_header`). Exit status 0 when every assertion holds.
 
 use anyhow::Result;
 

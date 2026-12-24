@@ -2,7 +2,7 @@
 //! to `Cmd` and a line to `run`; a job with real code gets its own file under `dev/`.
 
 mod ci_webhook;
-mod e2e;
+pub(crate) mod e2e;
 mod export_thread;
 mod load;
 pub(crate) mod stack_isolation;
@@ -40,6 +40,26 @@ pub enum Cmd {
         #[arg(value_enum)]
         scenario: e2e::Scenario,
     },
+    /// Every scenario of the local stack, or the ones named, then a summary (needs curl, jq, git and openssl)
+    E2eAll {
+        #[arg(value_enum)]
+        scenarios: Vec<e2e::Scenario>,
+    },
+    /// Prints the header line that signs a user of the mock issuer in (needs curl and jq)
+    AuthHeader {
+        /// The user, of dev/mock-oidc/users.json [default: $AUTH_EMAIL, else dev@example.com]
+        email: Option<String>,
+    },
+    /// Calls one procedure of the chat API as $AUTH_EMAIL and prints the answer (needs curl and jq)
+    Rpc {
+        /// The procedure is a stream: print its events, one JSON per line
+        #[arg(long)]
+        events: bool,
+        /// As orchestrator/schema/chat.cstack names it: getMe, listAgents, ...
+        procedure: String,
+        /// name=text, name:=JSON or name:=@FILE, one word each
+        args: Vec<String>,
+    },
     /// Proves that two compose projects keep their own volumes (needs Docker with Compose v2)
     StackIsolation,
     /// Removes what stack-isolation made, once its standard input closes
@@ -64,6 +84,13 @@ pub fn run(cmd: Cmd) -> Result<()> {
         Cmd::ExportThread { args } => export_thread::run(&args),
         Cmd::CiWebhook { args } => ci_webhook::run(&args),
         Cmd::E2e { scenario } => e2e::run(scenario),
+        Cmd::E2eAll { scenarios } => e2e::run_all(&scenarios),
+        Cmd::AuthHeader { email } => e2e::print_auth_header(email),
+        Cmd::Rpc {
+            events,
+            procedure,
+            args,
+        } => e2e::call(&procedure, &args, events),
         Cmd::StackIsolation => stack_isolation::run(),
         Cmd::StackIsolationCleanup { work, pid } => stack_isolation::cleanup(&work, pid),
         Cmd::E2eSubRestore { dir } => e2e::restore_sub(&dir),

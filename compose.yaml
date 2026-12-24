@@ -6,7 +6,7 @@
 #
 #   docker compose --profile app up --build            # the whole system -> http://127.0.0.1:8080
 #   docker compose up -d --wait                        # infrastructure + mocks only (fast, nothing is built)
-#   dev/e2e-all.sh                                     # every scenario against a running `app` stack
+#   cargo xtask dev e2e-all                            # every scenario against a running `app` stack
 #
 # Needs Docker Compose v2. compose.live.yaml needs v2.24.4 or newer (it uses the `!override` tag). The `app` profile
 # pulls the coder image (about 2.9 GB, linux/amd64 only, run under emulation on an ARM machine) and builds
@@ -15,7 +15,7 @@
 # Sign-in is real, and local (ADR 0033): the `edge` (Caddy) asks a real oauth2-proxy about every request to the web, the API and the
 # AG-UI routes, the `mock-oidc` issuer approves everyone (the user of `login_hint`, else the default, `dev@example.com`), and the
 # orchestrator is an OAuth2 resource server (`auth.mode: jwt`, dev/orchestrator.yaml) that validates the token oauth2-proxy forwards.
-# A script gets a token from the mock (dev/auth-header.sh). dev/README.md, "Sign in: a mock issuer and oauth2-proxy".
+# A script gets a token from the mock (cargo xtask dev auth-header). dev/README.md, "Sign in: a mock issuer and oauth2-proxy".
 #
 # The `app` profile is offline and deterministic: the model, GitHub and CI are scripts. `cargo xtask dev e2e coder`
 # turns one chat message into a pull request, and the job ends `done` when the coder's own checks passed on
