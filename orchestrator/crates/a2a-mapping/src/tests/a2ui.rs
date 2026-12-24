@@ -561,3 +561,76 @@ fn the_media_type_is_recognised_in_both_spellings_and_only_that() {
     let envs = ok(StreamMapper::default().map(artifact_update(a, None, Some(true))));
     assert!(matches!(envs[0].update, Some(AgentUpdate::Artifact { .. })));
 }
+
+fn approval_message(id: &str, asks: Vec<Value>) -> Message {
+    let mut parts = vec![Part::text("Write notes.md?")];
+    parts.extend(
+        asks.into_iter()
+            .map(|ask| Part::data(ask).with_media_type(orch_core::TOOL_APPROVAL_MEDIA_TYPE)),
+    );
+    let mut message = Message::new(Role::Agent, parts);
+    message.message_id = id.into();
+    message
+}
+
+fn an_ask() -> Value {
+    json!({"callId": "call-1", "tool": "write_file", "question": "Write notes.md?",
+        "arguments": {"path": "notes.md", "lines": 3.0}, "argumentsCut": false})
+}
+
+fn approvals_in(envs: &[AgentEnvelope]) -> Vec<(usize, &IdemKey, &orch_core::ToolApprovalAsked)> {
+    envs.iter()
+        .enumerate()
+        .filter_map(|(at, e)| match &e.update {
+            Some(AgentUpdate::ToolApprovalAsked(asked)) => Some((at, &e.key, asked)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_held_call_on_the_status_of_an_input_required_task_comes_before_the_status() {
+    let message = approval_message("m-a1", vec![an_ask()]);
+    let envs =
+        ok(StreamMapper::default().map(status_update(TaskState::InputRequired, Some(message))));
+    let found = approvals_in(&envs);
+    let [(at, key, asked)] = found.as_slice() else {
+        panic!("not one ask: {envs:?}");
+    };
+    // the call names it, not the message: a re-read of the task under another id is the same ask
+    assert_eq!(**key, IdemKey::Task(format!("a2a:{T}:approval:call-1")));
+    assert_eq!(asked.tool, "write_file");
+    assert_eq!(
+        asked.arguments.clone().map(Value::Object),
+        Some(json!({"path": "notes.md", "lines": 3}))
+    );
+    let status = envs
+        .iter()
+        .position(|e| {
+            matches!(&e.update, Some(AgentUpdate::Status { detail, .. })
+                if detail.as_deref() == Some("Write notes.md?"))
+        })
+        .expect("the status, with the words an old client shows");
+    assert!(*at < status);
+}
+
+#[test]
+fn a_held_call_is_read_only_whole_alone_and_from_the_pause() {
+    let refused = |state, asks| {
+        let message = approval_message("m-a2", asks);
+        let envs = ok(StreamMapper::default().map(status_update(state, Some(message))));
+        assert!(approvals_in(&envs).is_empty(), "{envs:?}");
+    };
+    // a bound broken, a member missing
+    let mut long = an_ask();
+    long["callId"] = json!("c".repeat(129));
+    refused(TaskState::InputRequired, vec![long]);
+    refused(TaskState::InputRequired, vec![json!({"callId": "call-1"})]);
+    // two asks: which one the words are about is unknown
+    let mut other = an_ask();
+    other["callId"] = json!("call-2");
+    refused(TaskState::InputRequired, vec![an_ask(), other]);
+    // not a pause
+    refused(TaskState::Working, vec![an_ask()]);
+    refused(TaskState::Completed, vec![an_ask()]);
+}

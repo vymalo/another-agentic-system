@@ -61,6 +61,18 @@
       },
       "type": "object"
     },
+    "Approvals": {
+      "additionalProperties": false,
+      "description": "Tool calls an agent holds for the person's yes (`approvals/v1`, ADR 0135).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Whether an A2A agent that lists `approvals/v1` may hold a tool call and ask in data (default `false`: such an agent asks in words). Set it to `true` only when every client people use draws the ask with its buttons: while a call is held, a message is refused with `409 approval_pending`, so a client without them can only stop the run.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ArtifactDownloads": {
       "description": "How the download routes send a file of an S3 store (`artifacts.s3.downloads`).",
       "enum": [
@@ -3806,6 +3818,13 @@
       "$ref": "#/$defs/Agents",
       "default": {},
       "description": "The agents: a file, in-process agents, the platform's registry."
+    },
+    "approvals": {
+      "$ref": "#/$defs/Approvals",
+      "default": {
+        "enabled": false
+      },
+      "description": "Tool calls agents hold for the person's yes (ADR 0135). Absent: off."
     },
     "artifacts": {
       "$ref": "#/$defs/Artifacts",

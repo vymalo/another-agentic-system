@@ -100,6 +100,25 @@ pub(super) fn status_envelopes(
             live: None,
         });
     }
+    // A tool call the agent holds for the person's yes (`approvals/v1`, ADR 0135): the data part of
+    // [`orch_core::TOOL_APPROVAL_MEDIA_TYPE`] in the status message of an `input-required` task,
+    // read as a whole or not at all (the status's words are then the ask). It comes before the
+    // status. Keyed by the call, not by the message: a reconnect and a re-read of the task say the
+    // same call again, and it is asked once. Whether the request activated the extension is the
+    // client's to check, which drops an ask nobody asked for.
+    if state == Some(AgentTaskState::InputRequired)
+        && let Some(asked) = message.and_then(approval_of)
+    {
+        out.push(AgentEnvelope {
+            task_id: task_id.to_owned(),
+            context_id: context_id.to_owned(),
+            task_state: None,
+            revision: revision.clone(),
+            key: IdemKey::Task(format!("a2a:{task_id}:approval:{}", asked.call_id)),
+            update: Some(AgentUpdate::ToolApprovalAsked(asked)),
+            live: None,
+        });
+    }
     // A wait on a busy model (adam's `adam.wait: "model_busy"` on the `working` status message,
     // with the wait it was asked for): the run goes on by itself, and the person is told why it
     // is slow. One for each turn: the key is the turn's, so the next attempt of the same wait, a
@@ -208,6 +227,26 @@ pub(super) fn questions_of(message: &Message) -> Option<orch_core::QuestionsAske
             PartContent::Text(_) | PartContent::Raw(_) | PartContent::Url(_) => None,
         }
     })
+}
+
+/// The held tool call a status message carries (`approvals/v1`): its data part of
+/// [`TOOL_APPROVAL_MEDIA_TYPE`](orch_core::TOOL_APPROVAL_MEDIA_TYPE), checked by the core. `None`
+/// for a message with no such part, for one with more than one (which call the words are about is
+/// then unknown) and for an ask that breaks a bound (fail closed: the text part stays the ask).
+fn approval_of(message: &Message) -> Option<orch_core::ToolApprovalAsked> {
+    let mut asks = message
+        .parts
+        .iter()
+        .filter(|part| part.media_type.as_deref() == Some(orch_core::TOOL_APPROVAL_MEDIA_TYPE));
+    let (Some(ask), None) = (asks.next(), asks.next()) else {
+        return None;
+    };
+    match &ask.content {
+        PartContent::Data(value) => {
+            orch_core::ToolApprovalAsked::from_value(&whole_doubles(value)).ok()
+        }
+        PartContent::Text(_) | PartContent::Raw(_) | PartContent::Url(_) => None,
+    }
 }
 
 /// `value` with every number that is a whole double within 2^53 - 1 of zero written as that

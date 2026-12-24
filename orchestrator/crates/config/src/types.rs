@@ -121,6 +121,9 @@ pub struct Config {
     /// What a step records.
     #[serde(default)]
     pub steps: Steps,
+    /// Tool calls agents hold for the person's yes (ADR 0135). Absent: off.
+    #[serde(default)]
+    pub approvals: Approvals,
     /// Asked agents: how deep, how many and how long an agent may ask the agents the person
     /// mentioned (ADR 0026, the thread tool `ask_agent`).
     #[serde(default)]
@@ -1580,6 +1583,18 @@ impl Default for Chat {
     fn default() -> Self {
         Chat { parts: true }
     }
+}
+
+/// Tool calls an agent holds for the person's yes (`approvals/v1`, ADR 0135).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Approvals {
+    /// Whether an A2A agent that lists `approvals/v1` may hold a tool call and ask in data (default
+    /// `false`: such an agent asks in words). Set it to `true` only when every client people use
+    /// draws the ask with its buttons: while a call is held, a message is refused with
+    /// `409 approval_pending`, so a client without them can only stop the run.
+    #[serde(default)]
+    pub enabled: bool,
 }
 
 /// What a step records.

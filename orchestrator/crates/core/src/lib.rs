@@ -72,7 +72,8 @@ pub use agent::{AgentTaskState, AgentUpdate, FileRefusal};
 pub use answer::{AnswerError, AnswerLedger, MAX_ANSWER_BYTES, check_answer};
 pub use approvals::{
     AnsweredCall, ApprovalLedger, MAX_TOOL_APPROVAL_ARGUMENT_BYTES, MAX_TOOL_APPROVAL_ID_CHARS,
-    MAX_TOOL_APPROVAL_QUESTION_BYTES, MAX_TOOL_APPROVAL_REASON_CHARS, ToolApprovalAnswered,
+    MAX_TOOL_APPROVAL_QUESTION_BYTES, MAX_TOOL_APPROVAL_REASON_CHARS,
+    TOOL_APPROVAL_ANSWER_MEDIA_TYPE, TOOL_APPROVAL_MEDIA_TYPE, ToolApprovalAnswered,
     ToolApprovalAsked, ToolApprovalBy, ToolApprovalDecision, ToolApprovalRefused,
 };
 pub use ask::{

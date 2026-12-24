@@ -5,7 +5,7 @@ sidebarTitle: "Approvals (v1)"
 # A2A extension: approvals (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/approvals/v1`
-- **Status:** ⚠️ partial · experimental, proposed for the owner to accept. Built for the **embedded engine only**: the ask, its log, the answer and its guards. The cloud agent (A2A), the run API and the web card are not built.
+- **Status:** ⚠️ partial · experimental, proposed for the owner to accept. Built: the ask, its log, the answer and its guards, for the embedded engine and for a cloud agent (A2A). For a cloud agent it is **off** until `approvals.enabled` is set. The run API and the web card are not built.
 - **Decided in:** [ADR 0135](../architecture/09-architecture-decisions.md) (proposed), [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** this system. **Served by:** agents that hold a call for the person's yes. **Used by:** the orchestrator and clients. MUST, SHOULD, MAY: RFC 2119.
 
@@ -20,6 +20,10 @@ With this extension the agent says which call it holds, in data. A client draws 
 ## 1. The card
 
 The agent lists the URI in `capabilities.extensions`, with no `params`. The live card is read for every message, never cached ([ADR 0008](../architecture/09-architecture-decisions.md)).
+
+## 2. The switch
+
+The orchestrator activates the extension for a request only when `approvals.enabled` is `true` ([configuration](config/agents/steps-and-asks.md)) **and** the live card lists the URI. Otherwise the agent asks in words, and an ask it sends anyway is dropped. Turn it on only when every client people use draws the ask: while a call waits, words are refused. The embedded engine does not read the switch.
 
 ## Parts
 

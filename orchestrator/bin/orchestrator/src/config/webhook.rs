@@ -129,6 +129,8 @@ pub(super) struct Resolved {
     pub(super) route_prefix: String,
     /// `chat.parts`: on unless the file says not, whichever way the configuration was loaded.
     pub(super) chat_parts: ChatParts,
+    /// `approvals.enabled` (ADR 0135): off unless the file says so (it has no variable).
+    pub(super) approvals: bool,
     /// `catalog` (ADR 0117).
     pub(super) catalog: Option<orch_config::Catalog>,
     /// `server.history`.

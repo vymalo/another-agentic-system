@@ -280,6 +280,9 @@ pub struct Config {
     /// default; set to `false`, a run that names a part is refused, and an agent's input modes are listed
     /// either way.
     pub chat_parts: bool,
+    /// `approvals.enabled` (ADR 0135): whether an A2A agent may hold a tool call for the person's
+    /// yes in data. Off by default: a client that draws no buttons could then only stop the run.
+    pub approvals: bool,
     /// `catalog` (ADR 0117): the API catalogue the file writes, or `None` for the default (the resource API at
     /// `/api`, at the origin of `server.publicOrigin` or of the address the process listens on).
     pub catalog: Option<orch_config::Catalog>,
@@ -363,6 +366,7 @@ impl fmt::Debug for Config {
             .field("public_origin", &self.public_origin)
             .field("route_prefix", &self.route_prefix)
             .field("chat_parts", &self.chat_parts)
+            .field("approvals", &self.approvals)
             .field("catalog", &self.catalog)
             .field("history", &self.history)
             .field("internal", &self.internal)
@@ -950,6 +954,7 @@ impl Config {
             public_origin: resolved.public_origin,
             route_prefix: resolved.route_prefix,
             chat_parts: resolved.chat_parts.0,
+            approvals: resolved.approvals,
             catalog: resolved.catalog,
             history: resolved.history,
             teams: resolved.teams,
