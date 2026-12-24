@@ -3,6 +3,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use orch_app::App;
 use orch_authz::{Permission, Scope};
 use orch_core::{
     AgentId, AgentInfo, AgentTarget, ShareLevel, ThreadId, ThreadRecord, Timestamp, Visibility,
@@ -128,21 +129,41 @@ pub(crate) async fn registry_status<P: Ports>(
     Ok(response)
 }
 
-#[derive(Deserialize)]
-pub(crate) struct ListThreadsQuery {
-    limit: Option<i64>,
-    before: Option<String>,
-    branches: Option<String>,
-    order: Option<String>,
-    archived: Option<String>,
-    owner: Option<String>,
+/// What `GET /api/threads` (`listThreads`) is asked for, as text: [`threads_page`] checks it.
+#[derive(Debug, Default, Deserialize)]
+pub struct ThreadsQuery {
+    /// Threads per page: 1 to 100, 50 when absent.
+    pub limit: Option<i64>,
+    /// The id of the last thread of the page before.
+    pub before: Option<String>,
+    /// `include` to list the threads an edit made too.
+    pub branches: Option<String>,
+    /// `recent` (the default) or `rail`.
+    pub order: Option<String>,
+    /// `exclude` (the default), `only` or `include`.
+    pub archived: Option<String>,
+    /// Refused when present: nobody lists another person's threads (ADR 0039).
+    pub owner: Option<String>,
 }
 
 pub(crate) async fn list_threads<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
-    ApiQuery(q): ApiQuery<ListThreadsQuery>,
+    ApiQuery(q): ApiQuery<ThreadsQuery>,
 ) -> ApiResult<Json<Vec<serde_json::Value>>> {
+    Ok(Json(threads_page(&state.app, &principal, q).await?))
+}
+
+/// One page of `principal`'s own threads, each as the contract's `Thread`: what `listThreads` answers, and the
+/// MCP server's `list_threads` (ADR 0019).
+///
+/// # Errors
+/// A 400 problem for a parameter that breaks its rule, and what [`App::list_threads`] refuses.
+pub async fn threads_page<P: Ports>(
+    app: &App<P>,
+    principal: &Principal,
+    q: ThreadsQuery,
+) -> Result<Vec<serde_json::Value>, ApiError> {
     let limit = q.limit.unwrap_or(50);
     if !(1..=100).contains(&limit) {
         return Err(Problem::bad_request("limit must be between 1 and 100").into());
@@ -182,10 +203,9 @@ pub(crate) async fn list_threads<P: Ports>(
     if q.owner.is_some() {
         return Err(Problem::bad_request("owner is not supported (ADR 0039)").into());
     }
-    let threads = state
-        .app
+    let threads = app
         .list_threads(
-            &principal,
+            principal,
             ThreadListing {
                 before,
                 limit,
@@ -198,12 +218,10 @@ pub(crate) async fn list_threads<P: Ports>(
         .await?;
     // The owner's own list says which of their threads are shared and at what: the sidebar shows
     // it. The link is not in a list, only in the thread itself.
-    Ok(Json(
-        threads
-            .iter()
-            .map(|thread| thread_json(&state, thread, false))
-            .collect(),
-    ))
+    Ok(threads
+        .iter()
+        .map(|thread| thread_view(app, thread, false))
+        .collect())
 }
 
 #[derive(Deserialize)]
@@ -250,8 +268,18 @@ pub(crate) fn thread_json<P: Ports>(
     thread: &ThreadRecord,
     with_url: bool,
 ) -> serde_json::Value {
+    thread_view(&state.app, thread, with_url)
+}
+
+/// [`thread_json`] for a surface that has no [`ApiState`]. Call it for the thread's owner only: `with_url` adds
+/// the link of a shared thread.
+pub fn thread_view<P: Ports>(
+    app: &App<P>,
+    thread: &ThreadRecord,
+    with_url: bool,
+) -> serde_json::Value {
     let mut value = serde_json::to_value(thread).unwrap_or(serde_json::Value::Null);
-    if let (Some(view), Some(object)) = (state.app.share_view(thread), value.as_object_mut()) {
+    if let (Some(view), Some(object)) = (app.share_view(thread), value.as_object_mut()) {
         let mut share = serde_json::Map::new();
         share.insert("visibility".to_owned(), view.visibility.as_str().into());
         share.insert("effective".to_owned(), view.effective.as_str().into());
