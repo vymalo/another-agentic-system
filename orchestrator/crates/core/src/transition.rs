@@ -3466,6 +3466,22 @@ fn agent_input(
             | ThreadState::Failed
             | ThreadState::Cancelled => Ok((state, vec![])),
         },
+        // a safety check stopped the run: the log says why, and the `canceled` status that follows ends it
+        AgentUpdate::SafetyStopped { check } => match state {
+            ThreadState::Queued | ThreadState::Working => Ok((
+                state,
+                vec![append(
+                    Actor::system(),
+                    EventBody::RunLimited(crate::run_limit::RunLimitedData::safety_stop(*check)),
+                )],
+            )),
+            ThreadState::Blocked
+            | ThreadState::Verifying
+            | ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
+        },
         // the dispatcher hands sessions to the application, which writes the events through
         // `Input::ChildSession`; a core that is handed them here changes nothing
         AgentUpdate::ChildSessions(_) | AgentUpdate::ChildSessionsRejected(_) => {

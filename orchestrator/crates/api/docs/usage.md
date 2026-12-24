@@ -17,5 +17,6 @@
 | `api_keys_created_total{roles_mode}`, `api_keys_revoked_total`, `api_key_auth_total{result}` | API key counters |
 | `accounts_erased_total` | erased accounts, names nobody |
 | `answer_reports_total{home,kind}` | answer reports |
+| `orch_safety_stops_total{check}` | runs a safety check stopped |
 
 [Every metric](../../../../docs/api/metrics.md).

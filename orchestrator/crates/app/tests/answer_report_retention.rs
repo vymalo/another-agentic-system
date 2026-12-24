@@ -155,3 +155,34 @@ async fn the_inbox_kept_forever_does_not_keep_the_reports() {
     assert_eq!(worker(&app).sweep().await, 1);
     assert_eq!(left(&store).await, [2]);
 }
+
+/// The records of the runs a safety check stopped go in the same pass, after 90 days, and are counted apart.
+#[tokio::test]
+async fn safety_stops_older_than_ninety_days_are_removed_by_the_same_sweep() {
+    let store = MemoryStore::new();
+    let app = app(&store, RetentionSettings::default());
+    for (n, age) in [(1, 91), (2, 90), (3, 89), (4, 200)] {
+        let stopped_at = days_ago(age);
+        let stop = orch_ports::SafetyStop {
+            id: Uuid::from_u128(n),
+            owner: UserId::new("ann@example.com"),
+            thread_id: orch_core::ThreadId(Uuid::from_u128(n)),
+            agent: orch_core::AgentId::new("coder"),
+            check: orch_core::SafetyCheck::CpuGuard,
+            stopped_at,
+            delete_after: stopped_at
+                + SignedDuration::from_hours(24 * orch_ports::SAFETY_STOP_KEEP_DAYS),
+        };
+        assert!(store.record_safety_stop(&stop).await.unwrap());
+    }
+    assert_eq!(worker(&app).sweep().await, 3);
+    let left = store.safety_stops(10).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, Uuid::from_u128(3));
+    let count = |class| {
+        let all = app.retention_stats().removed;
+        all.into_iter().find(|(c, _)| *c == class).unwrap().1
+    };
+    assert_eq!(count(RetentionClass::SafetyStops), 3);
+    assert_eq!(count(RetentionClass::AnswerReports), 0);
+}

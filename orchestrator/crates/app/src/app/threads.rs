@@ -508,6 +508,13 @@ impl<P: Ports> App<P> {
             .await?)
     }
 
+    /// A place for one search, given back when it is dropped; `None` when this process already runs
+    /// [`MAX_CONCURRENT_SEARCHES`](crate::MAX_CONCURRENT_SEARCHES). Every surface that searches takes one,
+    /// so the bound holds for all of them together.
+    pub fn search_slot(&self) -> Option<tokio::sync::SemaphorePermit<'_>> {
+        self.search_slots.try_acquire().ok()
+    }
+
     /// Searches the person's own threads (ADR 0068), and nobody else's: a thread is a hit only when its
     /// title, its description or one of its messages holds every term of `request` as the start of a
     /// word (`docs/api/thread-search-v1.md`). What it returns is always a subset of

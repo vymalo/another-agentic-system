@@ -263,6 +263,8 @@ impl Answer {
                 | AgentUpdate::TierRejected
                 // an asked agent's wait on a busy model is its own: the ask runs on
                 | AgentUpdate::ModelBusy { .. }
+                // kept for the operators where the stream is read (`Dispatcher::ask_safety_stop`)
+                | AgentUpdate::SafetyStopped { .. }
                 // an asked agent's sessions are not followed (ADR 0072)
                 | AgentUpdate::ChildSessions(_)
                 | AgentUpdate::ChildSessionsRejected(_)
@@ -885,6 +887,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     }
                     answer.note(&env);
                     self.ask_usage(a, &env).await?;
+                    self.ask_safety_stop(a, &env).await?;
                     // an echo that is not one of the four tiers is counted, as for the thread's own
                     // agent, and never applied
                     if matches!(env.update, Some(AgentUpdate::TierRejected)) {
@@ -910,6 +913,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 }
             }
         }
+    }
+
+    /// Keeps for the operators that a safety check stopped the asked agent's run. The thread says nothing of it:
+    /// the ask ends as a cancelled one.
+    async fn ask_safety_stop(&self, a: &Asking, env: &AgentEnvelope) -> Done {
+        if let Some(AgentUpdate::SafetyStopped { check }) = &env.update {
+            self.app
+                .record_safety_stop(a.thread, &a.agent, &env.task_id, *check)
+                .await?;
+        }
+        Ok(())
     }
 
     /// The asked agent's tokens (`usage/v1`, ADR 0056): a call report or its task's totals, applied to
@@ -1048,6 +1062,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     for env in &snap.envelopes {
                         answer.note(env);
                         self.ask_usage(a, env).await?;
+                        self.ask_safety_stop(a, env).await?;
                         // a snapshot comes again every poll: its refused echo counts once
                         if !echo_counted && matches!(env.update, Some(AgentUpdate::TierRejected)) {
                             self.app.tier_echo_dropped(a.thread);

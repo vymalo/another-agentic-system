@@ -1,0 +1,487 @@
+{
+  "mappings": [
+    {
+      "name": "coder person 0: prepare_workspace local/sandbox (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 0: prepare_workspace local/sandbox"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "local/sandbox.git"
+          },
+          {
+            "doesNotContain": "person-call-1"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-1-sandbox\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-1\",\"call_id\":\"person-call-1\",\"name\":\"prepare_workspace\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"{\\\"repo_url\\\":\\\"http://git-\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"server:8080/local/sandbo\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"x.git\\\",\\\"base_branch\\\":\\\"ma\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"in\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/sandbox.git\\\",\\\"base_branch\\\":\\\"main\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-1\",\"call_id\":\"person-call-1\",\"name\":\"prepare_workspace\",\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/sandbox.git\\\",\\\"base_branch\\\":\\\"main\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-1-sandbox\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-call-1\",\"call_id\":\"person-call-1\",\"name\":\"prepare_workspace\",\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/sandbox.git\\\",\\\"base_branch\\\":\\\"main\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 0: prepare_workspace local/library (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 0: prepare_workspace local/library"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "local/library.git"
+          },
+          {
+            "doesNotContain": "person-call-1"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-1-library\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-1\",\"call_id\":\"person-call-1\",\"name\":\"prepare_workspace\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"{\\\"repo_url\\\":\\\"http://git-\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"server:8080/local/librar\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"y.git\\\",\\\"base_branch\\\":\\\"ma\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"delta\":\"in\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-call-1\",\"output_index\":0,\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/library.git\\\",\\\"base_branch\\\":\\\"main\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-1\",\"call_id\":\"person-call-1\",\"name\":\"prepare_workspace\",\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/library.git\\\",\\\"base_branch\\\":\\\"main\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-1-library\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-call-1\",\"call_id\":\"person-call-1\",\"name\":\"prepare_workspace\",\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/library.git\\\",\\\"base_branch\\\":\\\"main\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 1: prepare_workspace again after a rejected token (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 1: prepare_workspace again after a rejected token"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-1"
+          },
+          {
+            "contains": "GitHub does not accept the person's token"
+          },
+          {
+            "doesNotContain": "person-again-1"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-again\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-again-1\",\"call_id\":\"person-again-1\",\"name\":\"prepare_workspace\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-again-1\",\"output_index\":0,\"delta\":\"{\\\"repo_url\\\":\\\"http://git-\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-again-1\",\"output_index\":0,\"delta\":\"server:8080/local/sandbo\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-again-1\",\"output_index\":0,\"delta\":\"x.git\\\",\\\"base_branch\\\":\\\"ma\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-again-1\",\"output_index\":0,\"delta\":\"in\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-again-1\",\"output_index\":0,\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/sandbox.git\\\",\\\"base_branch\\\":\\\"main\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-again-1\",\"call_id\":\"person-again-1\",\"name\":\"prepare_workspace\",\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/sandbox.git\\\",\\\"base_branch\\\":\\\"main\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-again\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-again-1\",\"call_id\":\"person-again-1\",\"name\":\"prepare_workspace\",\"arguments\":\"{\\\"repo_url\\\":\\\"http://git-server:8080/local/sandbox.git\\\",\\\"base_branch\\\":\\\"main\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 1: write_file (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 1: write_file"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-1"
+          },
+          {
+            "contains": "Worktree ready."
+          },
+          {
+            "doesNotContain": "person-call-2"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-2\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-2\",\"call_id\":\"person-call-2\",\"name\":\"write_file\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-2\",\"output_index\":0,\"delta\":\"{\\\"path\\\":\\\"hello.txt\\\",\\\"con\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-2\",\"output_index\":0,\"delta\":\"tent\\\":\\\"hello\\\\n\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-call-2\",\"output_index\":0,\"arguments\":\"{\\\"path\\\":\\\"hello.txt\\\",\\\"content\\\":\\\"hello\\\\n\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-2\",\"call_id\":\"person-call-2\",\"name\":\"write_file\",\"arguments\":\"{\\\"path\\\":\\\"hello.txt\\\",\\\"content\\\":\\\"hello\\\\n\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-2\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-call-2\",\"call_id\":\"person-call-2\",\"name\":\"write_file\",\"arguments\":\"{\\\"path\\\":\\\"hello.txt\\\",\\\"content\\\":\\\"hello\\\\n\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 2: run_checks (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 2: run_checks"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-2"
+          },
+          {
+            "doesNotContain": "person-call-3"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-3\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-3\",\"call_id\":\"person-call-3\",\"name\":\"run_checks\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-3\",\"output_index\":0,\"delta\":\"{\\\"command\\\":\\\"sh ./check.s\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-3\",\"output_index\":0,\"delta\":\"h\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-call-3\",\"output_index\":0,\"arguments\":\"{\\\"command\\\":\\\"sh ./check.sh\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-3\",\"call_id\":\"person-call-3\",\"name\":\"run_checks\",\"arguments\":\"{\\\"command\\\":\\\"sh ./check.sh\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-3\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-call-3\",\"call_id\":\"person-call-3\",\"name\":\"run_checks\",\"arguments\":\"{\\\"command\\\":\\\"sh ./check.sh\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 3: commit_and_push (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 3: commit_and_push"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-3"
+          },
+          {
+            "doesNotContain": "person-call-4"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-4\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-4\",\"call_id\":\"person-call-4\",\"name\":\"commit_and_push\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-4\",\"output_index\":0,\"delta\":\"{\\\"message\\\":\\\"feat: add he\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-4\",\"output_index\":0,\"delta\":\"llo.txt\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-call-4\",\"output_index\":0,\"arguments\":\"{\\\"message\\\":\\\"feat: add hello.txt\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-4\",\"call_id\":\"person-call-4\",\"name\":\"commit_and_push\",\"arguments\":\"{\\\"message\\\":\\\"feat: add hello.txt\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-4\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-call-4\",\"call_id\":\"person-call-4\",\"name\":\"commit_and_push\",\"arguments\":\"{\\\"message\\\":\\\"feat: add hello.txt\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 4: open_pull_request (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 4: open_pull_request"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-4"
+          },
+          {
+            "doesNotContain": "may not write"
+          },
+          {
+            "doesNotContain": "person-call-5"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-5\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-5\",\"call_id\":\"person-call-5\",\"name\":\"open_pull_request\",\"arguments\":\"\",\"status\":\"in_progress\"}}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"delta\":\"{\\\"title\\\":\\\"feat: add hell\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"delta\":\"o.txt\\\",\\\"body\\\":\\\"## Summar\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"delta\":\"y\\\\n\\\\nAdds `hello.txt`.\\\\n\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"delta\":\"\\\\n## Verification\\\\n\\\\n- `\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"delta\":\"sh ./check.sh`: passed (\"}\n\nevent: response.function_call_arguments.delta\ndata: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"delta\":\"exit code 0)\\\\n\\\"}\"}\n\nevent: response.function_call_arguments.done\ndata: {\"type\":\"response.function_call_arguments.done\",\"item_id\":\"fc-person-call-5\",\"output_index\":0,\"arguments\":\"{\\\"title\\\":\\\"feat: add hello.txt\\\",\\\"body\\\":\\\"## Summary\\\\n\\\\nAdds `hello.txt`.\\\\n\\\\n## Verification\\\\n\\\\n- `sh ./check.sh`: passed (exit code 0)\\\\n\\\"}\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"id\":\"fc-person-call-5\",\"call_id\":\"person-call-5\",\"name\":\"open_pull_request\",\"arguments\":\"{\\\"title\\\":\\\"feat: add hello.txt\\\",\\\"body\\\":\\\"## Summary\\\\n\\\\nAdds `hello.txt`.\\\\n\\\\n## Verification\\\\n\\\\n- `sh ./check.sh`: passed (exit code 0)\\\\n\\\"}\",\"status\":\"completed\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-5\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc-person-call-5\",\"call_id\":\"person-call-5\",\"name\":\"open_pull_request\",\"arguments\":\"{\\\"title\\\":\\\"feat: add hello.txt\\\",\\\"body\\\":\\\"## Summary\\\\n\\\\nAdds `hello.txt`.\\\\n\\\\n## Verification\\\\n\\\\n- `sh ./check.sh`: passed (exit code 0)\\\\n\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 5: final answer (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 5: final answer"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-5"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-final\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-final\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-final\",\"output_index\":0,\"content_index\":0,\"delta\":\"The pull request is open.\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-final\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"The pull request is open.\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-final\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"message\",\"id\":\"msg-person-final\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"The pull request is open.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 4: final answer (the push was refused) (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 4: final answer (the push was refused)"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-4"
+          },
+          {
+            "contains": "may not write"
+          },
+          {
+            "doesNotContain": "person-call-5"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-not-pushed\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-not-pushed\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-not-pushed\",\"output_index\":0,\"content_index\":0,\"delta\":\"I could not push: the step \"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-not-pushed\",\"output_index\":0,\"content_index\":0,\"delta\":\"above says why.\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-not-pushed\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I could not push: the step above says why.\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-not-pushed\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"message\",\"id\":\"msg-person-not-pushed\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I could not push: the step above says why.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 1: final answer (refused) (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 1: final answer (refused)"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-call-1"
+          },
+          {
+            "doesNotContain": "Worktree ready."
+          },
+          {
+            "doesNotContain": "GitHub does not accept the person's token"
+          },
+          {
+            "doesNotContain": "person-call-2"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-refused\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-refused\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-refused\",\"output_index\":0,\"content_index\":0,\"delta\":\"I could not start: the step\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-refused\",\"output_index\":0,\"content_index\":0,\"delta\":\" above says why.\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-refused\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I could not start: the step above says why.\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-refused\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"message\",\"id\":\"msg-person-refused\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I could not start: the step above says why.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    },
+    {
+      "name": "coder person 1: final answer (refused twice) (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "coder person 1: final answer (refused twice)"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/responses",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-coder"
+            }
+          },
+          {
+            "contains": "[mock:person]"
+          },
+          {
+            "contains": "person-again-1"
+          },
+          {
+            "doesNotContain": "Worktree ready."
+          },
+          {
+            "contains": "GitHub does not accept the person's token"
+          },
+          {
+            "doesNotContain": "person-call-2"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp-person-refused-twice\",\"object\":\"response\",\"created_at\":1700000000,\"model\":\"mock-coder\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-refused-twice\",\"status\":\"in_progress\",\"role\":\"assistant\",\"content\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-refused-twice\",\"output_index\":0,\"content_index\":0,\"delta\":\"I could not start: the step\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"item_id\":\"msg-person-refused-twice\",\"output_index\":0,\"content_index\":0,\"delta\":\" above says why.\"}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"message\",\"id\":\"msg-person-refused-twice\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I could not start: the step above says why.\",\"annotations\":[]}]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp-person-refused-twice\",\"object\":\"response\",\"created_at\":1700000000,\"status\":\"completed\",\"model\":\"mock-coder\",\"output\":[{\"type\":\"message\",\"id\":\"msg-person-refused-twice\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"I could not start: the step above says why.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":100,\"output_tokens\":20,\"total_tokens\":120,\"input_tokens_details\":{\"cached_tokens\":64},\"output_tokens_details\":{\"reasoning_tokens\":5}}}}\n\n"
+      }
+    }
+  ]
+}

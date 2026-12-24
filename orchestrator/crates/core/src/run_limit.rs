@@ -8,6 +8,8 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::SafetyCheck;
+
 /// What the limit did to the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -29,7 +31,8 @@ pub enum RunLimitAction {
 pub struct RunLimitedData {
     /// What the limit did.
     pub action: RunLimitAction,
-    /// The problem code a refusal of the same limit carries: `over_limit` or `allowance_spent`.
+    /// The problem code a refusal of the same limit carries: `over_limit` or `allowance_spent`;
+    /// [`SAFETY_STOP`] for a run a safety check stopped.
     pub code: String,
     /// The name of the limit, as `over_limit` names it (`tokens_per_month`, `messages_per_minute`).
     pub limit: String,
@@ -48,6 +51,9 @@ pub struct RunLimitedData {
     pub retry_after_secs: Option<u32>,
 }
 
+/// The code of a run that a safety check of the agent's host stopped. The limit name is the check's word.
+pub const SAFETY_STOP: &str = "safety_stop";
+
 /// The code and the limit name of a wait on a busy model.
 pub const MODEL_BUSY: &str = "model_busy";
 
@@ -62,6 +68,19 @@ impl RunLimitedData {
             max: 0,
             until: None,
             retry_after_secs,
+        }
+    }
+
+    /// The stop by a safety check: nobody reached a limit, so the counts are 0 and no moment is named.
+    pub fn safety_stop(check: SafetyCheck) -> Self {
+        RunLimitedData {
+            action: RunLimitAction::Stopped,
+            code: SAFETY_STOP.to_owned(),
+            limit: check.as_str().to_owned(),
+            in_use: 0,
+            max: 0,
+            until: None,
+            retry_after_secs: None,
         }
     }
 }
@@ -187,6 +206,11 @@ pub fn message(data: &RunLimitedData) -> String {
             "You are over a limit ({}): this message waits for the limit to turn.",
             data.limit
         ),
+        (RunLimitAction::Stopped, _) if data.code == SAFETY_STOP => {
+            "A safety check stopped this run. You can send a new message. If this keeps happening, \
+             contact the operator of this deployment."
+                .to_owned()
+        }
         (RunLimitAction::Stopped, Some(until)) => format!(
             "The run was stopped: you reached a limit ({}, {} of {}). You can send again at {until}.",
             data.limit, data.in_use, data.max

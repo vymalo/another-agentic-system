@@ -1,6 +1,7 @@
 //! The MCP server surface (ADR 0019): the tools `list_agents`, `start_job`, `get_job`,
 //! `wait_for_job`, `answer` and `cancel_job` over MCP streamable HTTP, at `/mcp`, so that Claude Code, opencode or any MCP
-//! client can give the orchestrator a job and follow it.
+//! client can give the orchestrator a job and follow it; and `search_threads`, `list_threads` and `get_thread`, so
+//! that it can find and read the person's own threads.
 //!
 //! # Where it sits
 //!
@@ -34,6 +35,9 @@
 //!                         -> follows the job (progress notifications), then the summary + outcome
 //! answer {job_id, text}   -> {job_id, state}
 //! cancel_job {job_id}     -> {job_id, state, finished}
+//! search_threads {q, limit?, cursor?, archived?, branches?} -> {query, results, next?}
+//! list_threads {limit?, before?, archived?, branches?}      -> {threads, next?}
+//! get_thread {thread_id, before?, limit?} -> {thread, messages: [{seq, role, at, text}], before?, newer}
 //! list_agents {}          -> {agents: [{id, name, description}], unavailable_sources?: [name]}
 //! ```
 //!
@@ -54,6 +58,7 @@ mod id;
 mod job;
 mod server;
 mod slots;
+mod threads;
 mod tools;
 pub mod wait;
 
@@ -62,7 +67,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::middleware::from_fn_with_state;
-use orch_api::SurfaceRoutes;
+use orch_api::{AuthorizeLimiter, SEARCH_LIMITS, SurfaceRoutes};
 use orch_app::App;
 use orch_core::ThreadId;
 use orch_ports::Ports;
@@ -75,8 +80,10 @@ pub use id::{MAX_CLIENT_REQUEST_ID_BYTES, job_id_for};
 pub use job::{Branch, Findings, JobSummary, LastCheck, PullRequest};
 pub use orch_api::is_host_authority;
 pub use slots::{Busy, WaitPermit, WaitSlots};
+pub use threads::{ThreadMessage, ThreadPage};
 pub use tools::{
-    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, NoArgs, StartJobArgs, ToolName, WaitForJobArgs,
+    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, GetThreadArgs, ListThreadsArgs, NoArgs,
+    SearchThreadsArgs, StartJobArgs, ToolName, WaitForJobArgs,
 };
 
 /// The path the server is mounted at.
@@ -268,6 +275,8 @@ pub(crate) struct Settings {
     heartbeat: Duration,
     tool_timeout: Duration,
     waits: Arc<WaitSlots>,
+    /// How often one person searches here, as on the HTTP route.
+    searches: AuthorizeLimiter,
 }
 
 impl Settings {
@@ -299,6 +308,7 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: McpConfig) -> SurfaceRoutes {
         heartbeat,
         tool_timeout,
         waits: WaitSlots::new(wait_max_concurrent, wait_max_per_user),
+        searches: AuthorizeLimiter::new(SEARCH_LIMITS),
     });
     let http = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)

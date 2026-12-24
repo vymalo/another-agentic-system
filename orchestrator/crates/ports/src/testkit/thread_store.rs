@@ -10440,6 +10440,69 @@ pub async fn erasing_a_person_deletes_their_answer_reports_only<S: ThreadStore>(
     );
 }
 
+// ---------------------------------------------------------------------------- runs a safety check stopped
+
+fn safety_stop(n: u128, owner: &str, stopped: Timestamp) -> crate::SafetyStop {
+    crate::SafetyStop {
+        id: Uuid::from_u128(n),
+        owner: UserId::new(owner),
+        thread_id: thread_id(n),
+        agent: AgentId::new("coder"),
+        check: orch_core::SafetyCheck::CpuGuard,
+        stopped_at: stopped,
+        delete_after: stopped
+            .checked_add(SignedDuration::from_hours(
+                24 * crate::SAFETY_STOP_KEEP_DAYS,
+            ))
+            .unwrap(),
+    }
+}
+
+/// A stop is kept whole and once, whatever the number of times it is told, and the thread it names need not
+/// exist; the read gives everybody's, newest first, at most `limit`.
+pub async fn a_safety_stop_is_kept_once_and_listed_newest_first<S: ThreadStore>(store: S) {
+    let first = safety_stop(1, "ann@example.com", at(10));
+    let second = safety_stop(2, "bob@example.com", at(20));
+    assert!(store.record_safety_stop(&first).await.unwrap());
+    assert!(store.record_safety_stop(&second).await.unwrap());
+    let again = crate::SafetyStop {
+        stopped_at: at(30),
+        ..first.clone()
+    };
+    assert!(!store.record_safety_stop(&again).await.unwrap());
+    assert_eq!(
+        store.safety_stops(10).await.unwrap(),
+        [second.clone(), first]
+    );
+    assert_eq!(store.safety_stops(1).await.unwrap(), [second]);
+}
+
+/// The sweep takes the stops whose age has come, the oldest first, at most `limit`; erasing an account takes that
+/// person's and no one else's. Both are safe to repeat.
+pub async fn safety_stops_go_by_age_and_with_the_person<S: ThreadStore>(store: S) {
+    let day = 24 * 3600;
+    for (n, owner, stopped) in [
+        (1, "ann@example.com", at(0)),
+        (2, "ann@example.com", at(day)),
+        (3, "ann@example.com", at(200 * day)),
+        (4, "bob@example.com", at(200 * day)),
+    ] {
+        let stop = safety_stop(n, owner, stopped);
+        assert!(store.record_safety_stop(&stop).await.unwrap());
+    }
+    let due = |now, limit| store.delete_expired_safety_stops(now, limit);
+    assert_eq!(due(at(90 * day - 1), 10).await.unwrap(), 0);
+    assert_eq!(due(at(90 * day), 10).await.unwrap(), 1);
+    assert_eq!(due(at(100 * day), 10).await.unwrap(), 1);
+    assert_eq!(due(at(100 * day), 10).await.unwrap(), 0);
+    let ann = UserId::new("ann@example.com");
+    assert_eq!(store.erase_safety_stops_of(&ann).await.unwrap(), 1);
+    assert_eq!(store.erase_safety_stops_of(&ann).await.unwrap(), 0);
+    let left = store.safety_stops(10).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].owner, UserId::new("bob@example.com"));
+}
+
 fn new_main(owner: &UserId, n: u128, agent: &str) -> NewThreadRecord {
     let mut new = new_thread(owner, n);
     new.main = true;

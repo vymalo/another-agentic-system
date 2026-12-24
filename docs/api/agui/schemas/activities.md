@@ -6,7 +6,7 @@ The JSON Schemas of the activity contents are in [`vymalo-schemas-continued.json
 
 ## `vymalo.limit`
 
-A limit held the run: deferred to the turn of its window, or stopped mid-run ([limits](../../limits.md)). Or the model is busy and the run waits in its queue: `waiting`, which holds and stops nothing. The message id is `limit-<seq>`, and the activity does not `replace`.
+A limit held the run: deferred to the turn of its window, or stopped mid-run ([limits](../../limits.md)). Or the model is busy and the run waits in its queue: `waiting`, which holds and stops nothing. Or [a safety check](../../safety-stops.md) stopped it: `stopped` with the code `safety_stop`, `inUse` and `max` 0 and no `until`. The message id is `limit-<seq>`, and the activity does not `replace`.
 
 ```json
 {
@@ -16,8 +16,8 @@ A limit held the run: deferred to the turn of its window, or stopped mid-run ([l
   "additionalProperties": false,
   "properties": {
     "action": { "enum": ["deferred", "stopped", "waiting"] },
-    "code": { "enum": ["over_limit", "allowance_spent", "model_busy"], "description": "The problem code a refusal of the same limit has; model_busy for waiting" },
-    "limit": { "type": "string", "description": "The name of the limit, as over_limit names it (tokens_per_month, messages_per_hour); model_busy for waiting" },
+    "code": { "enum": ["over_limit", "allowance_spent", "model_busy", "safety_stop"], "description": "The problem code a refusal of the same limit has; model_busy for waiting; safety_stop when a safety check stopped the run" },
+    "limit": { "type": "string", "description": "The name of the limit, as over_limit names it (tokens_per_month, messages_per_hour); model_busy for waiting; the check (cpu_guard) for safety_stop" },
     "inUse": { "type": "integer", "minimum": 0, "description": "0 for waiting" },
     "max": { "type": "integer", "minimum": 0, "description": "0 for waiting" },
     "until": { "type": "string", "format": "date-time", "description": "deferred: when the run starts. stopped: when the window turns, so when the person may send again. waiting: when the wait the model asked for ends, the event's time plus retryAfterSecs; absent when the agent gave no wait" },

@@ -305,6 +305,7 @@ fn env_state(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::UsageRejected(_)
             | AgentUpdate::TierRejected
             | AgentUpdate::ModelBusy { .. }
+            | AgentUpdate::SafetyStopped { .. }
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)
             | AgentUpdate::TrustedRequest(_)
@@ -2452,6 +2453,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         if matches!(env.update, Some(AgentUpdate::TierRejected)) {
             self.app.tier_echo_dropped(ctx.thread);
             return Ok(());
+        }
+        // A safety stop is kept for the operators before the thread's log says it: a write that fails
+        // is tried again with the envelope, and a second one of the same task changes nothing.
+        if let Some(AgentUpdate::SafetyStopped { check }) = &env.update {
+            self.app
+                .record_safety_stop(ctx.thread, &ctx.agent, &env.task_id, *check)
+                .await?;
         }
         // What an agent says of its sessions (`child-sessions/v1`, ADR 0072) is the application's:
         // a thread for each session and the parent's events. A report the adapter refused is

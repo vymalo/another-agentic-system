@@ -71,6 +71,8 @@ struct Inner {
     watches: HashMap<String, ThreadId>,
     /// The `answer_reports` table, in insertion order.
     answer_reports: Vec<crate::AnswerReport>,
+    /// The `safety_stops` table, in insertion order.
+    safety_stops: Vec<crate::SafetyStop>,
     /// Failures the next `commit`s return instead of running (fault injection).
     commit_faults: std::collections::VecDeque<StoreError>,
     /// Commits that win the race against the next `commit`s, one each (fault injection).
@@ -2508,6 +2510,54 @@ impl ThreadStore for MemoryStore {
             let before = inner.answer_reports.len();
             inner.answer_reports.retain(|r| &r.owner != owner);
             Ok((before - inner.answer_reports.len()) as u64)
+        })
+    }
+
+    async fn record_safety_stop(&self, stop: &crate::SafetyStop) -> Result<bool, StoreError> {
+        self.inner.with(|inner| {
+            if inner.safety_stops.iter().any(|s| s.id == stop.id) {
+                return Ok(false);
+            }
+            inner.safety_stops.push(stop.clone());
+            Ok(true)
+        })
+    }
+
+    async fn safety_stops(&self, limit: u32) -> Result<Vec<crate::SafetyStop>, StoreError> {
+        self.inner.with(|inner| {
+            let mut all = inner.safety_stops.clone();
+            all.sort_by_key(|s| std::cmp::Reverse((s.stopped_at, s.id)));
+            all.truncate(limit as usize);
+            Ok(all)
+        })
+    }
+
+    async fn delete_expired_safety_stops(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        self.inner.with(|inner| {
+            let mut due: Vec<_> = inner
+                .safety_stops
+                .iter()
+                .filter(|s| s.delete_after <= now)
+                .map(|s| (s.delete_after, s.id))
+                .collect();
+            due.sort();
+            due.truncate(limit as usize);
+            inner
+                .safety_stops
+                .retain(|s| !due.iter().any(|(_, id)| *id == s.id));
+            Ok(u32::try_from(due.len()).unwrap_or(u32::MAX))
+        })
+    }
+
+    async fn erase_safety_stops_of(&self, owner: &UserId) -> Result<u64, StoreError> {
+        self.inner.with(|inner| {
+            let before = inner.safety_stops.len();
+            inner.safety_stops.retain(|s| &s.owner != owner);
+            Ok((before - inner.safety_stops.len()) as u64)
         })
     }
 

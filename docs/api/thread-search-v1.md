@@ -2,6 +2,7 @@
 
 - **Status:** [ADR 0067](../architecture/09-architecture-decisions.md) (wave 1, slice 7); [ADR 0068](../architecture/09-architecture-decisions.md).
 - **Covers:** the route [`searchThreads`](../../orchestrator/schema/chat.cstack) (`POST /api/search/threads`) and the rules that make **every server and client agree on threads, snippets, offsets and order**. Implemented by [`orch_core::search`](../../orchestrator/crates/core/src/search.rs) and [`web/mock/search.ts`](../../web/mock/search.ts).
+- **Also over MCP:** the tool `search_threads` of `/mcp` takes the same members and gives the same page ([reference](../../orchestrator/crates/surface-mcp/docs/threads.md)).
 - **Vectors:** [`examples/thread-search/`](examples/thread-search/), read by tests.
 
 A person searches **their own threads only** ([ADR 0039](../architecture/09-architecture-decisions.md)). It needs `thread.read`. Hits are a subset of what [`listThreads`](../../orchestrator/schema/chat.cstack) lists for the same `archived` and `branches`.
