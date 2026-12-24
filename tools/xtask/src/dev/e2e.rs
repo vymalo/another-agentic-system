@@ -6,43 +6,69 @@
 
 mod account;
 mod agent_schedules;
+mod agents;
+mod artifact;
+mod browser;
+mod browser_auth;
+mod cards;
+mod chat_browser;
+mod child_sessions;
 mod ci;
+mod coder;
 mod commands;
 mod delete;
 mod description;
 mod docker;
+mod folder;
 mod fork;
 mod gate;
 mod greeting;
+mod kagent;
 mod locale;
 mod locale_real;
+mod mcp;
+mod mentions;
+mod notify;
 mod person;
 mod pick;
 mod pick_real;
 mod prompt_envelope;
 mod prompts;
+mod provisioner;
 mod questions;
 mod rail;
 mod rbac;
 mod reasoning;
+mod registry;
 mod rpc;
+mod scene;
 mod schedules;
 mod search;
+mod share;
+mod split;
 mod steer;
 mod sub;
 mod suggestions;
+mod talk;
 mod team;
 mod team_lead;
 #[cfg(test)]
 mod testing;
+mod tidy;
 mod tier;
 mod tier_real;
 mod title;
+mod tools;
 mod usage;
+mod usage_ledger;
+mod user_tools;
+mod user_tools_relay;
 mod utility;
 mod verifier;
 mod verify;
 mod wait;
+mod windows;
+mod workspace;
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -120,6 +146,52 @@ pub enum Scenario {
     Rail,
     /// Deleting a thread, its files and its link (needs docker)
     Delete,
+    /// A push notification, from the thread to the device (needs node)
+    Notify,
+    /// A person's own agent, made, resumed and waited for (needs dev/compose.provisioner.yaml)
+    Provisioner,
+    /// The platform's agent registry: read live, down, and who sees what
+    Registry,
+    /// A thread shared by a revocable link, through the edge (needs docker compose)
+    Share,
+    /// The split roles: a worker is killed and the other one finishes (needs docker compose)
+    Split,
+    /// An attached tool: called once, then taken away
+    Tools,
+    /// What a person's agents spent in a month
+    UsageLedger,
+    /// The MCP servers people add themselves
+    UserTools,
+    /// An agent calls a person's own MCP server
+    UserToolsRelay,
+    /// A window opened, looked at and closed by an agent
+    Windows,
+    /// The coder's workspaces: a repository it creates, a second one it adds (needs git)
+    Workspace,
+    /// Three agents, each in its role; the chat's planner, once and as a kept-open session
+    Agents,
+    /// The coder makes three files, and who may read them
+    Artifact,
+    /// The researcher answers with cards and a graph
+    Cards,
+    /// The browser agent, asked by the chat and by the person (the bearer check needs docker compose)
+    Browser,
+    /// The web's own sign-in, DPoP (needs -f dev/compose.browser-auth.yaml and docker compose)
+    BrowserAuth,
+    /// The coder restarted on a copy of its folder with another name (needs docker compose)
+    Folder,
+    /// The chat's own sub-agent `browser` (needs -f dev/compose.chat-browser.yaml)
+    ChatBrowser,
+    /// A helper's session as a thread of its own, the agent's and a person's
+    ChildSessions,
+    /// A job started and followed over the MCP server
+    Mcp,
+    /// The default agent: a message becomes a pull request (needs git)
+    Coder,
+    /// Three agents mentioned in one message
+    Mentions,
+    /// A kagent agent over plain A2A (needs a kind cluster of `cluster kagent-up` and dev/compose.kagent.yaml)
+    Kagent,
 }
 
 /// The variables a scenario reads, from the process or, in a test, from a table.
@@ -407,6 +479,17 @@ fn empty_journal(sheet: &mut Sheet, base: &str) -> Result<bool> {
     Ok(status == "200")
 }
 
+/// Empties the call journal of the mock web search, as a check.
+fn empty_search_journal(sheet: &mut Sheet, search: &str) -> Result<()> {
+    let status = delete_status(&format!("{search}/__journal"))?;
+    sheet.check(
+        status == "200",
+        &format!("journal reset: {search}"),
+        &format!("journal reset: {search} answered HTTP {status}"),
+    );
+    Ok(())
+}
+
 /// Exit 2 when one of the agents a scenario needs is not listed.
 fn require_agents(rpc: &rpc::Rpc, needed: &[&str]) -> Result<()> {
     let agents = listed_agents(rpc)?;
@@ -502,10 +585,14 @@ fn fetch(url: &str) -> Result<String> {
 
 /// The HTTP status of emptying a WireMock's request journal; `000` when nothing answered.
 fn reset_journal(base: &str) -> Result<String> {
+    delete_status(&format!("{base}/__admin/requests"))
+}
+
+/// The HTTP status of a DELETE; `000` when nothing answered.
+fn delete_status(url: &str) -> Result<String> {
     let out = Command::new("curl")
         .args(["-s", "-o", "/dev/null", "-w", "%{http_code}"])
-        .args(["--max-time", "30", "-X", "DELETE"])
-        .arg(format!("{base}/__admin/requests"))
+        .args(["--max-time", "30", "-X", "DELETE", url])
         .output()
         .context("run curl")?;
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
@@ -555,11 +642,38 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Fork => fork::run(env, &mut Sheet::new()),
         Scenario::Rail => rail::run(env, &mut Sheet::new()),
         Scenario::Delete => delete::run(env, &root(), &mut Sheet::new()),
+        Scenario::Notify => notify::run(env, &mut Sheet::new()),
+        Scenario::Provisioner => provisioner::run(env, &mut Sheet::new()),
+        Scenario::Registry => registry::run(env, &root(), &mut Sheet::new()),
+        Scenario::Share => share::run(env, &mut Sheet::new()),
+        Scenario::Split => split::run(env, &root(), &mut Sheet::new()),
+        Scenario::Tools => tools::run(env, &root(), &mut Sheet::new()),
+        Scenario::UsageLedger => usage_ledger::run(env, &mut Sheet::new()),
+        Scenario::UserTools => user_tools::run(env, &mut Sheet::new()),
+        Scenario::UserToolsRelay => user_tools_relay::run(env, &mut Sheet::new()),
+        Scenario::Windows => windows::run(env, &mut Sheet::new()),
+        Scenario::Workspace => workspace::run(env, &mut Sheet::new()),
+        Scenario::Agents => agents::run(env, &root(), &mut Sheet::new()),
+        Scenario::Artifact => artifact::run(env, &root(), &mut Sheet::new()),
+        Scenario::Cards => cards::run(env, &root(), &mut Sheet::new()),
+        Scenario::Browser => browser::run(env, &mut Sheet::new()),
+        Scenario::BrowserAuth => browser_auth::run(env, &mut Sheet::new()),
+        Scenario::Folder => folder::run(env, &mut Sheet::new()),
+        Scenario::ChatBrowser => chat_browser::run(env, &mut Sheet::new()),
+        Scenario::ChildSessions => child_sessions::run(env, &mut Sheet::new()),
+        Scenario::Mcp => mcp::run(env, &mut Sheet::new()),
+        Scenario::Coder => coder::run(env, &mut Sheet::new()),
+        Scenario::Mentions => mentions::run(env, &mut Sheet::new()),
+        Scenario::Kagent => kagent::run(env, &mut Sheet::new()),
     }
 }
 
+/// `dev e2e-folder-restore`: the same for the coder that `folder` moved.
+pub(super) use folder::restore as restore_folder;
 /// `dev e2e-sub-restore`: puts the stack back once the `sub` scenario that started it has ended.
 pub(super) use sub::restore as restore_sub;
+/// `dev e2e-tidy`: puts away what a scenario left, once it has ended.
+pub(super) use tidy::tidy;
 
 pub fn run(scenario: Scenario) -> Result<()> {
     match exit_code(scenario, &Env::process())? {

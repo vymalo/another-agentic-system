@@ -27,19 +27,31 @@ not a local one.
 ## Chat and agents
 
 - `cargo xtask dev e2e greeting` — "hi" gets the coder's greeting
-- `agents-e2e.sh` — three agents, each answers in its role, the researcher's search a step with its input and output
+- `cargo xtask dev e2e agents` — three agents, each answers in its role, the researcher's search a step with its input and output
 - `cargo xtask dev e2e questions` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
-- `cards-e2e.sh` — the researcher answers with one surface of cards and a graph
-- `tools-e2e.sh` — a web search attached to a chat: `GET /api/tool-servers` lists it with its icon, the chat's model calls the relayed tool and the call is one step with `icon: mcp-server:websearch`, its input and output, the search is sent the configured bearer and header and no secret is in the export or frames, and after a detach the chat answers "No web search attached"
+- `cargo xtask dev e2e cards` — the researcher answers with one surface of cards and a graph
+- `cargo xtask dev e2e tools` — a web search attached to a chat. `GET /api/tool-servers` lists it with its icon. The chat's model calls the relayed tool, and the call is one step with `icon: mcp-server:websearch`, its input and output. The search is sent the configured bearer and header, and no secret is in the export or frames. After a detach the chat answers "No web search attached"
 - `cargo xtask dev e2e steer` — a message sent while an agent works, the chat on a model that takes 20 s. Send is read by the running task, whose next model request ends with it, in one job. Stop & send ends the task `canceled` within 5 s and job 2 continues it. The script `[mock:slow]` is ours
-- `mentions-e2e.sh` — the owner's football sentence mentioning `@researcher @browser @coder`: a mention of an unknown agent is 422 and writes nothing; the chat's model, the script `[mock:football]` of `mock-persona`, calls `ask_agent` on `mock-researcher`, `mock-browser` and `mock-coder`, WireMock agents, in order: three `ask_started` by `main`, each `ask_finished` completed, each agent sent only its own request, the final message names the three answers and the AG-UI stream has `SUBAGENT_STARTED` `sub-ask-1..3` under the chat's run; the asked agents are mocks, so no child step under an `ask-<n>` is asserted, the script's header says why
-- `browser-e2e.sh` — the browser agent, ADR 0057: `browser`, a folder served by `adam-agent` with obscura, a headless browser with an MCP server, as its sidecar in one network namespace (`browser-obscura` holds it; `--allow-private-network` in dev only), on a scripted `mock-browse`; a person mentions `@browser` to the chat, whose `[mock:browse]` script asks it with `ask_agent`; it resets, opens `browser-site` (`dev/browser-site/`, Caddy), reads it and takes a screenshot, and the answers hold words only that page has; obscura refuses a request without its bearer; the folder is the chart's `deploy/chart/files/browser/`
-- `chat-browser-e2e.sh` — needs `dev/compose.chat-browser.yaml`, an override that gives the chat agent the browser as a remote sub-agent with `files: true`: the chat's scripted model asks the browser, the browser's calls obscura's screenshot tool, and the screenshot is an `artifact` of the chat thread's run
+- `cargo xtask dev e2e mentions` — the owner's football sentence mentioning `@researcher @browser @coder`.
+  - A mention of an unknown agent is 422 and writes nothing.
+  - The chat's model is the script `[mock:football]` of `mock-persona`. It calls `ask_agent` on `mock-researcher`, `mock-browser` and `mock-coder`, WireMock agents, in order.
+  - The log has three `ask_started` by `main`, each `ask_finished` completed. Each agent is sent only its own request.
+  - The final message names the three answers. The AG-UI stream has `SUBAGENT_STARTED` `sub-ask-1..3` under the chat's run.
+  - The asked agents are mocks, so no child step under an `ask-<n>` is asserted. The scenario's header says why.
+- `cargo xtask dev e2e browser` — the browser agent, ADR 0057, on a scripted `mock-browse`.
+  - `browser` is a folder served by `adam-agent`. Its sidecar is obscura, a headless browser with an MCP server, in one network namespace.
+  - `browser-obscura` holds that namespace, with `--allow-private-network` in dev only.
+  - A person mentions `@browser` to the chat, whose `[mock:browse]` script asks it with `ask_agent`.
+  - The browser resets, opens `browser-site` (`dev/browser-site/`, Caddy), reads it and takes a screenshot. The answers hold words only that page has.
+  - Obscura refuses a request without its bearer. The folder is the chart's `deploy/chart/files/browser/`.
+- `cargo xtask dev e2e chat-browser` — needs `dev/compose.chat-browser.yaml`. This override gives the chat agent the browser as a remote sub-agent with `files: true`.
+  - The chat's scripted model asks the browser, and the browser's calls obscura's screenshot tool.
+  - The screenshot is an `artifact` of the chat thread's run.
 
 ## Usage and the usage ledger
 
 - `cargo xtask dev e2e usage` — token usage, ADR 0056: `mock-usage`, a WireMock agent of ours, `dev/wiremock/usage/`, that lists `usage/v1`. It reports three model calls, one under a sub-agent step and one said twice. It keeps its totals on the task. The log gets three `model_usage` attributed to the agent or the step. A `model_usage_total` is read with `GetTask` and carries the task's `sandbox`. That is the time a run's commands used in a pod (adam-rs ADR 0043, ADR 0056 amended 2026-10-27). AG-UI says `vymalo.usage`, `vymalo.usage_total` (with the sandbox) and `RUN_FINISHED.usage` (the tokens alone). `mock-coder`, whose card does not list it, is asked for none and its thread has none
-- `usage-ledger-e2e.sh` — the usage ledger of the people, ADR 0065: two threads of `mock-usage` by `usage-ledger@example.com`, a user of `mock-oidc/users.json` that no other scenario uses; `GET /api/me/usage` answers `tasks: 2`, per model the sum of the two tasks' totals priced by the `usage` table of `dev/orchestrator.yaml` (`glm-5.3` priced, `glm-5.3-mini` left unpriced: `price: null`, `complete: false`, named), the sandbox priced and a total that is the sum of the priced lines, the expected amounts constants computed by hand in the script; another user reads an empty complete month and `?owner=` is 400; a bad month is 400 and no token 401; one thread is deleted and the answer is the same, with nothing of the threads in it; skipped on a second run on the same database
+- `cargo xtask dev e2e usage-ledger` — the usage ledger of the people, ADR 0065: two threads of `mock-usage` by `usage-ledger@example.com`, a user of `mock-oidc/users.json` that no other scenario uses. `GET /api/me/usage` answers `tasks: 2`, and per model the sum of the two tasks' totals priced by the `usage` table of `dev/orchestrator.yaml`. `glm-5.3` is priced; `glm-5.3-mini` is left unpriced (`price: null`, `complete: false`, named). The sandbox is priced, and the total is the sum of the priced lines. The expected amounts are constants computed by hand in the scenario. Another user reads an empty complete month, and `?owner=` is 400. A bad month is 400 and no token 401. One thread is deleted and the answer is the same, with nothing of the threads in it. Skipped on a second run on the same database
 
 ## The access tier
 
@@ -48,7 +60,15 @@ not a local one.
 
 ## Child sessions
 
-- `child-sessions-e2e.sh` — child sessions, ADR 0072: `mock-sessions`, a WireMock agent of ours, `dev/wiremock/sessions/`, whose card lists `child-sessions/v1` and which serves it as adam does: the first `Task` says its sessions, the event `opened` comes while the parent works, the parent ends while the helper still works, and the round, held 2.5 s, is served by `SubscribeToTask` and `GetTask` to a request that activates the extension (and refused with `InvalidParams` to another) and reports and closes the session by its own object; the helper is exactly one child thread (`childOf`, `nestedUnder`, in the person's list) whose log is the round alone, read by task, the agent got exactly `SendStreamingMessage` once, `GetTask` and `SubscribeToTask` (nothing sent for the child), the parent's log has `child_session_opened`, `child_session_reported` and `child_session_closed` once each, the helper's usage is `counted: false` and `GET /api/me/usage` counts the parent's totals once, exact per model (the difference of the month of `child-sessions@example.com`, a user no other scenario uses, so it runs again on the same database), and the AG-UI stream has the `planner` subagent with `vymalo.childThread`, the `vymalo.session` card and, in the child's, the `vymalo.job` card with the round
+- `cargo xtask dev e2e child-sessions` — child sessions, ADR 0072. `mock-sessions` is a WireMock agent of ours, `dev/wiremock/sessions/`. Its card lists `child-sessions/v1`, and it serves it as adam does.
+  - The first `Task` says its sessions. The event `opened` comes while the parent works, and the parent ends while the helper still works.
+  - The round, held 2.5 s, is served by `SubscribeToTask` and `GetTask` to a request that activates the extension. Another request is refused with `InvalidParams`. The round reports and closes the session by its own object.
+  - The helper is exactly one child thread (`childOf`, `nestedUnder`, in the person's list). Its log is the round alone, read by task.
+  - The agent got exactly `SendStreamingMessage` once, `GetTask` and `SubscribeToTask`: nothing was sent for the child.
+  - The parent's log has `child_session_opened`, `child_session_reported` and `child_session_closed` once each.
+  - The helper's usage is `counted: false`. `GET /api/me/usage` counts the parent's totals once, exact per model.
+  - That count is the difference of the month of `child-sessions@example.com`, a user no other scenario uses. So it runs again on the same database.
+  - The AG-UI stream has the `planner` subagent with `vymalo.childThread` and the `vymalo.session` card. The child's stream has the `vymalo.job` card with the round.
 
 ## Team chat
 

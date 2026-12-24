@@ -1,4 +1,4 @@
-//! `[mock:plan]` (dev/agents-e2e.sh, ADR 0050): the chat starts its `planner` helper with
+//! `[mock:plan]` (cargo xtask dev e2e agents, ADR 0050): the chat starts its `planner` helper with
 //! `subagent_start` and waits, the helper's run answers with a plan, and the chat shows its goal and
 //! questions from the result. `[mock:plan-session]` (adam-rs ADR 0045 slice 6): the chat starts the
 //! planner in a session it keeps open, says it waits, then says the plan is ready when adam hands it

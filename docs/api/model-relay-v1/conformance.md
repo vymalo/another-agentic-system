@@ -14,4 +14,4 @@ A build is tested for (the fake agent and a WireMock model server play the other
 - budgets refuse with 429 before a call, with one `error` event per job, and a call that starts under the budget finishes.
 - timeouts: 504 before the first byte, an error event and no `[DONE]` after; no retry.
 - the sentinel test of [logging](logging.md) finds nothing.
-- `dev/kagent-e2e.sh` passes unchanged.
+- `cargo xtask dev e2e kagent` passes unchanged.

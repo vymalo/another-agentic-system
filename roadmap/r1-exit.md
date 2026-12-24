@@ -12,4 +12,4 @@ Part of the [roadmap](../ROADMAP.md), after [R1](r1.md). Measured on a real depl
 8. Agent-team's end-to-end is green, and one live hand-off between two agents, approved by a person, is recorded.
 9. The owner tries the chat and accepts it (ADR 0037).
 10. A2UI v1.0 is the only dialect: sys#380's proofs are green, and nothing writes or relays v0.9.1.
-11. Push works: `dev/notify-e2e.sh` is green and a real device receives one push with no word of the thread.
+11. Push works: `cargo xtask dev e2e notify` is green and a real device receives one push with no word of the thread.

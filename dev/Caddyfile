@@ -18,7 +18,7 @@
 #   * the public link of a shared thread (ADR 0040, section 9): exactly `GET` and `HEAD` of `/api/public/shared/*`, `/agui/public/shared/*`
 #     and the web's page and files (`/s/*`, `/_next/static/*`, the icons), with NO sign-in and with no identity allowed to ride along. They
 #     are the chart's three blocks (deploy/chart/files/Caddyfile, `sharing.mode: public`), here always on: with `sharing.mode` below `public`
-#     the orchestrator answers the two public API routes with its one 404, which dev/share-e2e.sh asserts beside everything else that stays
+#     the orchestrator answers the two public API routes with its one 404, which cargo xtask dev e2e share asserts beside everything else that stays
 #     behind sign-in.
 # Local development only. Never expose it beyond 127.0.0.1 (the issuer approves anybody).
 {
@@ -89,7 +89,7 @@
 	# the request goes on to the orchestrator AS IT CAME. So `/API/user-tool-servers/oauth/callback`, `//api/…`, `…/oauth%2Fcallback` and
 	# `…/oauth/../oauth/callback` all take this handle, with `Authorization` dropped. That is fail closed: the orchestrator's router matches the
 	# path exactly (axum: case-sensitive, not decoded, dot segments kept), so those are no route there, and its fallback is behind the identity
-	# layer, which answers 401 to a request with no credential. No near miss reaches the callback. dev/user-tools-e2e.sh asserts it through this
+	# layer, which answers 401 to a request with no credential. No near miss reaches the callback. cargo xtask dev e2e user-tools asserts it through this
 	# edge and `a_near_miss_of_the_callback_path_is_the_identity_layers_401_and_spends_nothing` (orchestrator/crates/api/tests/user_tools_oauth.rs)
 	# without it. A public path added here later must be as exact on the orchestrator's side as the callback is.
 	@oauthCallback {

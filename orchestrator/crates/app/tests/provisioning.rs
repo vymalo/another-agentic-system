@@ -510,7 +510,7 @@ fn the_owner_key_is_stable_distinct_and_short_enough_for_every_kind() {
     );
     assert_ne!(a, Provisioning::owner_of(&bob()));
     assert!(!a.as_str().contains('@'), "the key names nobody");
-    // a fixed vector: dev/provisioner-e2e.sh computes the same with `sha256sum | cut -c1-24` of
+    // a fixed vector: cargo xtask dev e2e provisioner computes the same with `sha256sum | cut -c1-24` of
     // the user id its stack reads
     assert_eq!(
         Provisioning::owner_of(&orch_core::UserId::new("dev@example.com")).as_str(),

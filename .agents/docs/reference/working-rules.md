@@ -65,6 +65,7 @@ cargo xtask cluster platform-up|platform-down   # (also in CI, platform-e2e.yml;
 cargo xtask cluster kagent-check          # (also in CI, kagent-e2e.yml; needs helm, jq, python3 with PyYAML and jsonschema) the charts, pins and manifests of dev/kagent, with no cluster
 cargo xtask cluster spike-up | spike | spike-down   # (also in CI, agent-router-spike.yml) the Agent Router spike's kind cluster, its proof and its removal; UPSTREAM_FILE and BRIDGE=1 as in dev/agent-router-spike/README.md
 cargo xtask cluster spike-bridge          # (also in CI, injector-bridge.yml) the chart's injector objects in the bridge mode on that cluster, called the way adam calls them
+cargo xtask cluster backup-e2e | pooler-e2e | ratelimit-e2e [render]   # (also in CI, the workflow of the same name) the chart's backups, pooler or rate limit on the current kind cluster, which must be a throwaway one; render needs only helm
 cargo xtask ci dashboards                 # (also in CI, deploy.yml; needs python3) regenerates deploy/dashboards from tools/dashboards/*.py
 cargo xtask ci compose-diag snapshot LABEL|health|print   # (CI, coder-e2e.yml; needs docker) saves and prints the compose logs and health; never fails
 cargo test --manifest-path tools/xtask/Cargo.toml   # the xtask crate's own tests

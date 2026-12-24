@@ -1,6 +1,6 @@
 # The scenario
 
-Part of the [pooler end-to-end](README.md). The orchestrator image is the one `values.yaml` pins, at or after the commit that introduced `database.directUrl`. The script checks with git and stops before spending ten minutes. The configuration is the chart's rendered ConfigMap with **two lines changed**: `server.environment` (`development`) and `auth.jwt.issuer` (the mock issuer's `http://oidc:8080`). Production takes an https issuer only, and kind has no CA for one. The script asserts those two lines are the whole difference.
+Part of the [pooler end-to-end](README.md). The orchestrator image is the one `values.yaml` pins, at or after the commit that introduced `database.directUrl`. The scenario checks with git and stops before spending ten minutes. The configuration is the chart's rendered ConfigMap with **two lines changed**: `server.environment` (`development`) and `auth.jwt.issuer` (the mock issuer's `http://oidc:8080`). Production takes an https issuer only, and kind has no CA for one. The scenario asserts those two lines are the whole difference.
 
 Steps:
 

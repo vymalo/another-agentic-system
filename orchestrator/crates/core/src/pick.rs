@@ -184,6 +184,28 @@ impl ModelPick {
             reasoning_effort: self.reasoning_effort.or(thread_default.reasoning_effort),
         }
     }
+
+    /// The pick of a job after a message named `said`. A message that names a model names the whole pair: the effort
+    /// of the model before it does not carry over. One that names only an effort keeps the model, unless that model is
+    /// the person's own, which takes none. One that names nothing changes nothing.
+    #[must_use]
+    pub fn then(earlier: Option<ModelPick>, said: Option<&ModelPick>) -> Option<ModelPick> {
+        let Some(said) = said else { return earlier };
+        if said.model.is_some() {
+            return Some(said.clone());
+        }
+        let model = earlier.as_ref().and_then(|p| p.model.clone());
+        let own = model
+            .as_ref()
+            .is_some_and(|m| own_model_provider(m.as_str()).is_some());
+        Some(ModelPick {
+            model,
+            reasoning_effort: said
+                .reasoning_effort
+                .or_else(|| earlier.and_then(|p| p.reasoning_effort))
+                .filter(|_| !own),
+        })
+    }
 }
 
 /// One model an agent offers: its alias, the name a person reads, and — when the card names one —
@@ -408,6 +430,14 @@ pub enum PickRefusal {
         /// The aliases the card lists.
         offered: Vec<String>,
     },
+    /// An own name that no ready key of the person lists (`model_not_offered`).
+    #[error(
+        "no working key of yours lists the model '{picked}'; add the key or choose another model"
+    )]
+    OwnModelNotListed {
+        /// The name that was picked.
+        picked: String,
+    },
     /// The effort is not one the card offers (`reasoning_not_offered`).
     #[error("this agent does not take the reasoning effort '{picked}'")]
     ReasoningNotOffered {
@@ -432,7 +462,9 @@ impl PickRefusal {
     /// The stable code a client acts on.
     pub fn code(&self) -> &'static str {
         match self {
-            PickRefusal::ModelNotOffered { .. } => "model_not_offered",
+            PickRefusal::ModelNotOffered { .. } | PickRefusal::OwnModelNotListed { .. } => {
+                "model_not_offered"
+            }
             PickRefusal::ReasoningNotOffered { .. }
             | PickRefusal::ReasoningNotDeliverable { .. } => "reasoning_not_offered",
         }
@@ -443,7 +475,9 @@ impl PickRefusal {
         match self {
             PickRefusal::ModelNotOffered { offered, .. }
             | PickRefusal::ReasoningNotOffered { offered, .. } => offered,
-            PickRefusal::ReasoningNotDeliverable { .. } => &[],
+            PickRefusal::OwnModelNotListed { .. } | PickRefusal::ReasoningNotDeliverable { .. } => {
+                &[]
+            }
         }
     }
 }
@@ -542,6 +576,18 @@ mod tests {
                     .unwrap(),
             ),
         }
+    }
+
+    /// An agent that takes no picks is not a matter of the person's key: "add the key" would send them the wrong way.
+    #[test]
+    fn an_agent_that_takes_no_picks_does_not_tell_the_person_to_add_a_key() {
+        let refusal = PickListings {
+            model: Listing::Absent,
+            effort: Listing::Absent,
+        }
+        .check(&ModelPick::model("own.openai.gpt-5").unwrap())
+        .unwrap_err();
+        assert!(!refusal.to_string().contains("add the key"), "{refusal}");
     }
 
     #[test]

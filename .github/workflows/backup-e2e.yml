@@ -5,7 +5,7 @@ name: Backup E2E
 # barman-cloud plugin (their charts pinned by version and SHA-256, deploy/chart/tests/backup-e2e/UPSTREAM), a RustFS as the S3 server (the image compose.yaml pins),
 # the chart's own Cluster, ObjectStore and ScheduledBackup (`helm template -s`, the values of deploy/chart/tests/backup-e2e/values.yaml), the orchestrator's migrations
 # and a thread written as the owner, a base backup and WAL in the bucket, and a restore into a new cluster that returns the thread.
-# deploy/chart/tests/backup-e2e/backup-e2e.sh says what each step asserts and what the run does not prove (netcup, AWS S3, the retention, the cutover).
+# cargo xtask cluster backup-e2e says what each step asserts and what the run does not prove (netcup, AWS S3, the retention, the cutover).
 #
 # Not required by anything: it needs a cluster and pulls a few GB of images, so it runs when the objects it applies or its own files change, weekly (the pins
 # move: a new patch of an operator, the plugin or RustFS) and on demand. Not part of Deploy (nothing there touches a cluster) nor of Coder E2E.
@@ -19,6 +19,9 @@ on:
       - "deploy/chart/values.yaml"
       - "deploy/chart/examples/restore-*.yaml"
       - "deploy/chart/tests/backup-e2e/**"
+      - "tools/xtask/src/cluster/backup.rs"
+      - "tools/xtask/src/cluster/postgres.rs"
+      - "tools/xtask/src/cluster/throwaway.rs"
       - ".github/workflows/backup-e2e.yml"
   schedule:
     - cron: "23 4 * * 2" # Tuesdays, 04:23 UTC
@@ -37,6 +40,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/xtask
       - name: Install kind, kubectl and helm at pinned versions (checksums checked)
         # kind v0.33.0 and kubectl v1.37.3 are the versions of kagent-e2e.yml (checksums recomputed on 2026-10-17: kind's .sha256sum, dl.k8s.io's .sha256);
         # helm v4.3.2 is the version deploy.yml checks the chart with (get.helm.sh's .sha256sum). The node image is the pin of UPSTREAM, read below.
@@ -63,7 +67,7 @@ jobs:
       - name: The objects the chart renders (no cluster)
         # Fails in seconds when the chart no longer renders what the scenario applies (the Cluster, the ObjectStore and the ScheduledBackup, the Secret
         # and the keys they name, the storage that examples/restore-cluster.yaml has).
-        run: sh deploy/chart/tests/backup-e2e/backup-e2e.sh render > /dev/null
+        run: cargo xtask cluster backup-e2e render > /dev/null
       - name: The cluster (the node image of deploy/chart/tests/backup-e2e/UPSTREAM)
         run: |
           set -eu
@@ -72,9 +76,9 @@ jobs:
           kind create cluster --name backup-e2e --image "$image" --wait 120s
           kubectl config current-context
           kubectl get nodes -o wide
-      - name: The scenario (deploy/chart/tests/backup-e2e/backup-e2e.sh)
+      - name: The scenario (cargo xtask cluster backup-e2e)
         # It prints the state of the cluster itself when it fails, and undoes what it made.
-        run: sh deploy/chart/tests/backup-e2e/backup-e2e.sh
+        run: cargo xtask cluster backup-e2e
       - name: What the cluster says
         if: failure()
         run: |

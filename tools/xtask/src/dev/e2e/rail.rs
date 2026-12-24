@@ -203,7 +203,7 @@ fn place(side: &str, id: &str) -> Result<String> {
     .1)
 }
 
-fn invalid(status: &str) -> &str {
+pub(super) fn invalid(status: &str) -> &str {
     match status {
         "400" | "406" | "422" => "invalid",
         other => other,

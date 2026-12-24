@@ -11,16 +11,16 @@
 # (the header of a script, or of tools/xtask/src/dev/e2e/<scenario>.rs, says exactly what it asserts):
 #
 #   greeting          "hi" gets a greeting that says the coder's name, not a task    xtask: e2e greeting
-#   agents            three agents (coder, chat, researcher); each answers in its     agents-e2e.sh
+#   agents            three agents (coder, chat, researcher); each answers in its     xtask: e2e agents
 #                     role on the mocks, the researcher with a source it searched for;
 #                     the chat starts its planner once and waits for its report, and
 #                     once as a kept-open child session, with subagent_start, on the real adam
 #   questions         the coder asks three questions as one set, a broken answer is   xtask: e2e questions
 #                     refused with its code, a good one reaches it as data
-#   cards             the researcher searches and answers with one surface of cards    cards-e2e.sh
+#   cards             the researcher searches and answers with one surface of cards    xtask: e2e cards
 #                     and a graph under the web's catalog; an older screen keeps the
 #                     thread's catalog; a screen without Cards gets words only
-#   tools             a web search is attached to a chat (the run that creates the   tools-e2e.sh
+#   tools             a web search is attached to a chat (the run that creates the   xtask: e2e tools
 #                     thread names it); the chat's model calls the relayed tool
 #                     `websearch__web_search` and answers from its result; the call is
 #                     ONE step with the icon `mcp-server:websearch`, its input and its
@@ -42,7 +42,7 @@
 #                     the reply, the log one `agent_reasoning` with the whole text and
 #                     nowhere else, a reconnect says it once, and a second message's
 #                     model request carries none of it (it is never sent back)
-#   mentions          the owner's football sentence, mentioning @researcher @browser     mentions-e2e.sh
+#   mentions          the owner's football sentence, mentioning @researcher @browser     xtask: e2e mentions
 #                     @coder: a mention of nobody is 422 and writes nothing; the chat's
 #                     model asks the three (WireMock agents) with `ask_agent`, one after
 #                     the other: three `ask_started` by `main` in order, each
@@ -51,7 +51,7 @@
 #                     the AG-UI stream has SUBAGENT_STARTED sub-ask-1..3 under the chat
 #                     agent's run (the asked agents are mocks: no child steps, see the
 #                     script's header)
-#   browser           the browser agent (ADR 0057): a person mentions @browser to the     browser-e2e.sh
+#   browser           the browser agent (ADR 0057): a person mentions @browser to the     xtask: e2e browser
 #                     chat, whose model asks it with `ask_agent`; the browser (adam-agent
 #                     beside obscura) resets, opens dev/browser-site, reads it and takes a
 #                     screenshot; its answer and the chat's hold words only that page has,
@@ -66,7 +66,7 @@
 #                     `vymalo.usage`, `vymalo.usage_total` and RUN_FINISHED.usage;
 #                     mock-coder, whose card does not list it, is asked for none and
 #                     its thread has none
-#   usage-ledger      the usage ledger of the people (ADR 0065): first, a child     usage-ledger-e2e.sh
+#   usage-ledger      the usage ledger of the people (ADR 0065): first, a child     xtask: e2e usage-ledger
 #                     round of mock-sessions that outlives its parent's task is
 #                     counted once in the difference of a month (one task, the
 #                     helper's tokens once; this part runs on every run); then
@@ -136,7 +136,7 @@
 #                     a string that is not a BCP 47 tag is 400 and writes nothing; the
 #                     plain agent, whose card does not list it, gets the plain message;
 #                     and nothing of the tag is in the log or in the AG-UI stream
-#   child-sessions    child sessions (ADR 0072): mock-sessions (a WireMock agent that  child-sessions-e2e.sh
+#   child-sessions    child sessions (ADR 0072): mock-sessions (a WireMock agent that  xtask: e2e child-sessions
 #                     lists child-sessions/v1) opens a session of its helper `planner`
 #                     and ends before it does; the helper is a child thread, nested
 #                     under the parent, whose log is its round (read by task, nothing
@@ -234,7 +234,7 @@
 #                     says what it cannot erase, a second call is 404, another person's
 #                     data is untouched, and no secret is in an answer or the log
 #                     (needs docker: it reads the artifact volume and the database)
-#   share             sharing a thread by a revocable link (ADR 0040) through the real   share-e2e.sh
+#   share             sharing a thread by a revocable link (ADR 0040) through the real   xtask: e2e share
 #                     edge: the owner shares as internal, a second signed-in user reads it
 #                     (no owner, no e-mail, step input and output) and every write by them
 #                     is refused; a new link kills the old one; revoking is a 404 and ends
@@ -245,7 +245,7 @@
 #                     edge sends / and /threads/x to sign in and answers 401 for the API and
 #                     anything wider than the public link (needs docker compose: it restarts
 #                     the orchestrator, twice)
-#   registry          the platform's agent registry (mock-registry): its agent is     registry-e2e.sh
+#   registry          the platform's agent registry (mock-registry): its agent is     xtask: e2e registry
 #                     listed after dev/agents.yaml's with the releases of its own card,
 #                     an agent added to it shows up with no restart, a registry that
 #                     is down leaves the static agents and says so (503 for its agents),
@@ -258,7 +258,7 @@
 #                     (?owner= is 400) or reads another's thread (404, ADR 0039), a token for
 #                     another audience is 401, `chat-only` is refused the coder (403)
 #                     and is listed only the chat
-#   user-tools        the MCP servers people add themselves (ADR 0046): a person who   user-tools-e2e.sh
+#   user-tools        the MCP servers people add themselves (ADR 0046): a person who   xtask: e2e user-tools
 #                     holds `tools.user.add` (the role `tool-maker`; no other does) adds a
 #                     server that wants nothing, one with a bearer token and one with an API
 #                     key in a header, lists, renames, re-keys and moves them (a new URL
@@ -267,7 +267,7 @@
 #                     another person's server a 404, a user without the permission 403; the
 #                     secrets are sealed in Postgres and are in no response and no log (the
 #                     last two checks need docker compose). Needs no agent
-#   user-tools-relay  an agent calls a person's own MCP server (ADR 0046): the        user-tools-relay-e2e.sh
+#   user-tools-relay  an agent calls a person's own MCP server (ADR 0046): the        xtask: e2e user-tools-relay
 #                     tool-maker adds "My search" (a bearer token made up for the run, which
 #                     the stack holds only as a prefix), attaches it to a chat, and the chat's
 #                     scripted model calls `<u-id>__web_search`, a name it reads from the
@@ -286,7 +286,7 @@
 #                     in CI or with REQUIRE_DOCKER=1); a wrong key answers 401, the
 #                     definition becomes `needs_reauth`, attaching it is 422
 #                     `tool_server_needs_auth`, and a new key makes it work with the new token
-#   notify            a push notification, end to end (ADR 0077, issue #384 slice N8):  notify-e2e.sh
+#   notify            a push notification, end to end (ADR 0077, issue #384 slice N8):  xtask: e2e notify
 #                     a person registers two devices (test keypairs) at the mock push
 #                     service (dev/mock-push, https with the stack's own CA, let through
 #                     the egress guard of ADR 0046 by the test-only allowance of
@@ -298,7 +298,7 @@
 #                     connect stream open gets no push while the other device does; a
 #                     thread that ends pushes `done` or `pull_request`, once per kind; the log has
 #                     the warning of the allowance and no endpoint, key or payload
-#   windows           the window tools (ADR 0092, slice 3): the chat's scripted model     windows-e2e.sh
+#   windows           the window tools (ADR 0092, slice 3): the chat's scripted model     xtask: e2e windows
 #                     opens a window, looks at it and closes it through the tools the
 #                     orchestrator serves on the thread's endpoint, on the FAKE adapter
 #                     (a build with the Cargo feature `window-fake`, which the stack's
@@ -307,15 +307,15 @@
 #                     result of window_open names a window and a frame handed over by
 #                     reference, window_look and window_close name that same window, and
 #                     window_close answers closed; no frame reaches the model as bytes
-#   coder             chat -> coder -> branch -> mock-ci -> green -> pull request   coder-e2e.sh
+#   coder             chat -> coder -> branch -> mock-ci -> green -> pull request   xtask: e2e coder
 #                     (the work as a tree of steps, the answer shown as it is written)
-#   workspace         the coder needs no repository to start: a scratch project, a      workspace-e2e.sh
+#   workspace         the coder needs no repository to start: a scratch project, a      xtask: e2e workspace
 #                     repository it creates only after the person says yes (and none
 #                     after no), a second repository that joins the workspace only
 #                     after yes; each question is a form from the web's catalog, one
 #                     action answers it; the gate, the CI card and the pull request
 #                     are those of the repository the work reached
-#   artifact          the coder makes three files (an SVG with a script in it, a PNG, a   artifact-e2e.sh
+#   artifact          the coder makes three files (an SVG with a script in it, a PNG, a   xtask: e2e artifact
 #                     JSON report) and shares them with `share_file`; the orchestrator
 #                     keeps them in its artifact store and the log holds only the
 #                     references (`vymalo.artifact`, href and sha256); the surface that
@@ -326,9 +326,9 @@
 #   verify            red once -> rework -> green; red always -> failed; the gate    xtask: e2e verify
 #                     cannot be weakened by a run
 #   verifier          the verifier finds fault -> rework -> the verifier passes      xtask: e2e verifier
-#   mcp               an MCP client starts a job and follows it, with progress       mcp-e2e.sh
+#   mcp               an MCP client starts a job and follows it, with progress       xtask: e2e mcp
 #   ci                a signed CI report sends the agent back, then ends the job     xtask: e2e ci
-#   folder            the coder restarted on a copy of its agent folder with another  agent-folder-e2e.sh
+#   folder            the coder restarted on a copy of its agent folder with another  xtask: e2e folder
 #                     name says that name, then on its own folder says its own again
 #
 # `ci` passes once per database (a commit belongs to the first job that pushed it): on a second run it is
@@ -341,10 +341,10 @@
 # `share` restarts the orchestrator, and only it, twice: once on a copy of dev/orchestrator.yaml whose `sharing.mode` says `public`, once on the stack's
 # own file again (also when it fails or is interrupted); it needs `docker compose` too and is SKIPPED without it. A stack it was killed on, at `public`, is
 # put back with `docker compose --profile app up -d --no-build --no-deps orchestrator`.
-# The split roles (dev/split-e2e.sh) need another shape of the stack and are not part of this list; neither
-# is dev/browser-auth-e2e.sh (the web's own sign-in, ADR 0054), which needs the stack WITH -f dev/compose.browser-auth.yaml (dev/README.md, "Tokens in the browser"),
-# nor dev/chat-browser-e2e.sh (the chat's browser sub-agent, ADR 0057), which needs the stack WITH -f dev/compose.chat-browser.yaml (dev/README.md, "The browser agent").
-# Nor is dev/kagent-e2e.sh: it needs a kind cluster with kagent and Agent Substrate (cargo xtask cluster kagent-up) and the stack WITH -f dev/compose.kagent.yaml
+# The split roles (cargo xtask dev e2e split) need another shape of the stack and are not part of this list; neither
+# is cargo xtask dev e2e browser-auth (the web's own sign-in, ADR 0054), which needs the stack WITH -f dev/compose.browser-auth.yaml (dev/README.md, "Tokens in the browser"),
+# nor cargo xtask dev e2e chat-browser (the chat's browser sub-agent, ADR 0057), which needs the stack WITH -f dev/compose.chat-browser.yaml (dev/README.md, "The browser agent").
+# Nor is cargo xtask dev e2e kagent: it needs a kind cluster with kagent and Agent Substrate (cargo xtask cluster kagent-up) and the stack WITH -f dev/compose.kagent.yaml
 # (dev/README.md, "kagent"; CI runs it in .github/workflows/kagent-e2e.yml).
 #
 # Each script's output goes to a file, and only the tail of a failing one is printed; the file is kept in
@@ -634,16 +634,16 @@ xtask_e2e() { (cd "$here/.." && cargo xtask dev e2e "$1"); }
 for s in "$@"; do
   case $s in
     greeting) run greeting xtask_e2e greeting ;;
-    agents) run agents sh "$here/agents-e2e.sh" ;;
+    agents) run agents xtask_e2e agents ;;
     questions) run questions xtask_e2e questions ;;
-    cards) run cards sh "$here/cards-e2e.sh" ;;
-    tools) run tools sh "$here/tools-e2e.sh" ;;
+    cards) run cards xtask_e2e cards ;;
+    tools) run tools xtask_e2e tools ;;
     steer) run steer xtask_e2e steer ;;
     reasoning) run reasoning xtask_e2e reasoning ;;
-    mentions) run mentions sh "$here/mentions-e2e.sh" ;;
-    browser) run browser sh "$here/browser-e2e.sh" ;;
+    mentions) run mentions xtask_e2e mentions ;;
+    browser) run browser xtask_e2e browser ;;
     usage) run usage xtask_e2e usage ;;
-    usage-ledger) run usage-ledger sh "$here/usage-ledger-e2e.sh" ;;
+    usage-ledger) run usage-ledger xtask_e2e usage-ledger ;;
     tier) run tier xtask_e2e tier ;;
     tier-real) run tier-real xtask_e2e tier-real ;;
     person) run person xtask_e2e person ;;
@@ -652,7 +652,7 @@ for s in "$@"; do
     commands) run commands xtask_e2e commands ;;
     locale) run locale xtask_e2e locale ;;
     locale-real) run locale-real xtask_e2e locale-real ;;
-    child-sessions) run child-sessions sh "$here/child-sessions-e2e.sh" ;;
+    child-sessions) run child-sessions xtask_e2e child-sessions ;;
     team) run team xtask_e2e team ;;
     team-lead) run team-lead xtask_e2e team-lead ;;
     title) run title xtask_e2e title ;;
@@ -667,22 +667,22 @@ for s in "$@"; do
     prompt-envelope) run prompt-envelope xtask_e2e prompt-envelope ;;
     delete) run delete xtask_e2e delete ;;
     account) run account xtask_e2e account ;;
-    share) run share sh "$here/share-e2e.sh" ;;
+    share) run share xtask_e2e share ;;
     sub) run sub xtask_e2e sub ;;
-    registry) run registry sh "$here/registry-e2e.sh" ;;
+    registry) run registry xtask_e2e registry ;;
     rbac) run rbac xtask_e2e rbac ;;
-    user-tools) run user-tools sh "$here/user-tools-e2e.sh" ;;
-    user-tools-relay) run user-tools-relay sh "$here/user-tools-relay-e2e.sh" ;;
-    notify) run notify sh "$here/notify-e2e.sh" ;;
-    windows) run windows sh "$here/windows-e2e.sh" ;;
-    coder) run coder sh "$here/coder-e2e.sh" ;;
-    workspace) run workspace sh "$here/workspace-e2e.sh" ;;
-    artifact) run artifact sh "$here/artifact-e2e.sh" ;;
+    user-tools) run user-tools xtask_e2e user-tools ;;
+    user-tools-relay) run user-tools-relay xtask_e2e user-tools-relay ;;
+    notify) run notify xtask_e2e notify ;;
+    windows) run windows xtask_e2e windows ;;
+    coder) run coder xtask_e2e coder ;;
+    workspace) run workspace xtask_e2e workspace ;;
+    artifact) run artifact xtask_e2e artifact ;;
     verify) run verify xtask_e2e verify ;;
     verifier) run verifier xtask_e2e verifier ;;
-    mcp) run mcp sh "$here/mcp-e2e.sh" ;;
+    mcp) run mcp xtask_e2e mcp ;;
     ci) run ci xtask_e2e ci ;;
-    folder) run folder sh "$here/agent-folder-e2e.sh" ;;
+    folder) run folder xtask_e2e folder ;;
   esac
 done
 

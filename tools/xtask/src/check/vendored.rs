@@ -12,7 +12,7 @@
 //!    vendored too, and `dev/coder/git-server`, `dev/coder/coder-agent` and `dev/coder/agent` hold
 //!    exactly the files of `dev/git-server`, `dev/coder-agent` and `crates/adam-coder/agent` upstream
 //!    at that commit. The mappings are a deliberate subset (the scripted coder run only): a mapping
-//!    the coder starts to need upstream shows up as an unmatched request in `dev/coder-e2e.sh`.
+//!    the coder starts to need upstream shows up as an unmatched request in `cargo xtask dev e2e coder`.
 //!    `dev/coder/wiremock/mock-github/mappings` holds every mapping of the mock GitHub upstream.
 //! 3. `compose.yaml` must pin the adam image to the tag `sha-<first 7 characters of that commit>`,
 //!    with a digest, so the image, the mocks and the agent folder are always the same upstream

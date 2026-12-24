@@ -206,14 +206,14 @@ fn dev_has(render: &str, first: &str, last: &str, lines: usize) -> Result<bool> 
         && chart == dev.trim_end_matches('\n'))
 }
 
-/// dev/Caddyfile (the edge dev/user-tools-e2e.sh runs against) has the same block, line for line,
+/// dev/Caddyfile (the edge cargo xtask dev e2e user-tools runs against) has the same block, line for line,
 /// with its upstream's name.
 pub fn dev_has_the_chart_oauth_callback(render: &str) -> Result<bool> {
     dev_has(render, "@oauthCallback {", "handle @oauthCallback {", 8)
 }
 
 /// The three public blocks, from `@publicApi {` to the end of `handle @publicWeb`: dev/Caddyfile
-/// (the edge that dev/share-e2e.sh runs against) and the chart's say the same, line for line.
+/// (the edge that cargo xtask dev e2e share runs against) and the chart's say the same, line for line.
 pub fn dev_has_the_chart_public_blocks(render: &str) -> Result<bool> {
     dev_has(render, "@publicApi {", "handle @publicWeb {", 20)
 }

@@ -52,7 +52,7 @@ agents:
   # without a restart, and a mock that is down leaves the static agents and says so (dev/README.md, "The agent
   # registry"). Take `registry` out and only agents.yaml is read. Who may use a registry agent is also its item's `audience` (ADR 0045):
   # `["*"]` everybody, a value of the roles claim of the token, and no audience, or a malformed one, administrators only; the agents of
-  # agents.yaml have none and are decided by `auth.roles` alone (dev/wiremock/registry, dev/mock-oidc/users.json, dev/registry-e2e.sh).
+  # agents.yaml have none and are decided by `auth.roles` alone (dev/wiremock/registry, dev/mock-oidc/users.json, cargo xtask dev e2e registry).
   registry:
     url: http://mock-registry:8080/registry/v1/agents
     agentToken: { env: AGENT_REGISTRY_AGENT_TOKEN } # sent to every agent the registry lists; the mocks accept any token
@@ -116,7 +116,7 @@ artifacts:
   fs: { root: /var/lib/orchestrator/artifacts }
 
 # The usage ledger of the people (ADR 0065, docs/api/config.md "usage"): `GET /api/me/usage` puts a price on a person's UTC month with this
-# table when it is read. The prices are made up for the stack and are the ones dev/usage-ledger-e2e.sh computes its amounts from; change one
+# table when it is read. The prices are made up for the stack and are the ones cargo xtask dev e2e usage-ledger computes its amounts from; change one
 # and that script's constants change with it. `glm-5.3` (what `mock-usage` reports, dev/wiremock/usage) is priced, with a cache discount;
 # `glm-5.3-mini`, the model of its sub-agent, is left UNPRICED on purpose: the answer then says "price": null and `total.complete: false`
 # and names it, which the scenario asserts. The sandbox prices apply to what the pod requested (`mock-usage` reports 250 millicores, 512 MiB).
@@ -149,7 +149,7 @@ sharing:
 # (the researcher has a search of its own, in its folder). The orchestrator calls it for the agent, as one step per call with the icon
 # `mcp-server:websearch`, and holds what it needs: `bearer` is sent as `Authorization: Bearer <value>`, and `headers` are sent as they
 # are. Both are secrets, so references (compose.yaml sets the two variables to dummies; the mock requires the token and journals the
-# header, which dev/tools-e2e.sh reads). `tools` lets the agent have `web_search` and nothing else the server might add. The icon is the
+# header, which cargo xtask dev e2e tools reads). `tools` lets the agent have `web_search` and nothing else the server might add. The icon is the
 # mock's own (a magnifier), a `data:` URI the screen draws as it is: an icon at a URL is never fetched. The live stack lists
 # `searxng-mcp` under the same id (dev/orchestrator.live.yaml).
 toolServers:
@@ -170,10 +170,10 @@ toolServers:
 # the orchestrator keeps the token or the key sealed (AES-256-GCM, in the orchestrator's Postgres) under the key `USER_SECRETS_KEY`, a dummy of
 # compose.yaml. Plain `http` and a server on the compose network are development's: `allowHttp` is refused in production, and `allow` names the one host
 # this stack has (`mock-mcp-search`), which also lifts the ban on private addresses for it; a host that no entry names is refused here (`url_refused`), so
-# dev/user-tools-e2e.sh can show the guard. The entry `*.strangers.test` admits a NAME and nothing else: it never lifts the ban on a private address,
+# cargo xtask dev e2e user-tools can show the guard. The entry `*.strangers.test` admits a NAME and nothing else: it never lifts the ban on a private address,
 # and `mock-mcp-search.strangers.test` is an alias of the same container (compose.yaml), so a server added at that name is accepted and attached and
-# is refused at the connection, with nothing sent (dev/user-tools-relay-e2e.sh). Take both sections out and the routes are 404, the roles below still
-# parse. dev/user-tools-e2e.sh, dev/user-tools-relay-e2e.sh.
+# is refused at the connection, with nothing sent (cargo xtask dev e2e user-tools-relay). Take both sections out and the routes are 404, the roles below still
+# parse. cargo xtask dev e2e user-tools, cargo xtask dev e2e user-tools-relay.
 secrets:
   store: pg
   pg:
@@ -207,7 +207,7 @@ person:
       claims: [github]
       leaseKey: { env: PERSON_LEASE_KEY }
 
-# Push notifications (ADR 0077, docs/api/config/people/push.md, dev/notify-e2e.sh): a person registers a device (a browser's Web Push subscription) and the
+# Push notifications (ADR 0077, docs/api/config/people/push.md, cargo xtask dev e2e notify): a person registers a device (a browser's Web Push subscription) and the
 # orchestrator pushes to it when a thread waits for them or ends. The addresses are sealed in the store of `secrets` above. The keys are dummies of
 # compose.yaml (`PUSH_ADDRESS_KEY`, `PUSH_VAPID_KEY`). The push service here is `mock-push` (dev/mock-push), https with the stack's own CA, on the
 # compose network, so its name resolves to a private address, which the egress guard of ADR 0046 refuses. `testOnly` says this is a development stack
@@ -231,7 +231,7 @@ account:
     identityNote: Delete your account at the identity provider of this stack, if it has one.
     pseudonymKeyEnv: ACCOUNT_PSEUDONYM_KEY
 
-# The MCP server: Claude Code, opencode or dev/mcp-e2e.sh reach it through the `edge`, which does not put it behind oauth2-proxy: the
+# The MCP server: Claude Code, opencode or cargo xtask dev e2e mcp reach it through the `edge`, which does not put it behind oauth2-proxy: the
 # server authenticates a static bearer token itself. The token is named by mcp-tokens.yaml and belongs to dev@example.com with the
 # role `user` (one of `auth.roles` below), so the jobs it starts are in that user's chat. `Host` values are the edge's own address
 # (127.0.0.1 or localhost, any port).
@@ -259,7 +259,7 @@ webhooks:
 #   admin      a user who also holds `admin`: operational and content-free, over their own threads like everyone (ADR 0039)
 #   chat-only  a user limited to the agent `chat`: Adam and the researcher answer it 403
 #   tool-maker a user who also holds `tools.user.add` (ADR 0046): adds, edits and re-keys MCP servers of their own. No other role does: a
-#              deployment gives the permission to the roles it chooses, and `admin` does not imply it (dev/user-tools-e2e.sh)
+#              deployment gives the permission to the roles it chooses, and `admin` does not imply it (cargo xtask dev e2e user-tools)
 #   eraser     a user who also holds `tools.user.add` (a person with a server to erase) and `account.delete` (ADR 0098): erases their own account. No
 #              other role does (cargo xtask dev e2e account)
 #   prompt-sharer a user who also holds `prompts.share` (ADR 0070): shares a prompt of their own with roles. No other role does: `admin` does not
@@ -289,7 +289,7 @@ auth:
   # above, the client the mock issuer's public client `dev-web` (dev/mock-oidc, `WEB_CLIENT_ID`), whose access tokens carry `dev-chat` in
   # `aud` like the confidential client's, so `audiences` above holds. A request with `Authorization: DPoP <token>` and a `DPoP` proof is
   # verified here: `htu` is one of `publicOrigins` plus the request's path (the address the CALLER signs, whatever it connects to):
-  #   http://edge:8080                    dev/browser-auth-e2e.sh, which runs inside the compose network
+  #   http://edge:8080                    cargo xtask dev e2e browser-auth, which runs inside the compose network
   #   http://127.0.0.1:8080, localhost    a browser on the host, the edge on its default port
   #   http://127.0.0.1:8081, localhost    a browser on the host with EDGE_PORT=8081 (dev/README.md, "Tokens in the browser")
   dpop:

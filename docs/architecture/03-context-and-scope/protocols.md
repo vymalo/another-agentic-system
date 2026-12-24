@@ -12,7 +12,7 @@ The orchestrator is a server and a client of each protocol. Back to [Context and
 
 - Server: `orch-surface-mcp`, streamable HTTP, stateless, bearer tokens. It goes straight to `App`, not through the inbox (ADR 0019).
 - Client: the `ToolServerClient` port and `orch-tools-mcp` (ADR 0024).
-- Relay: calls the servers a person attached, for the agent, on the thread-tools endpoint (`orch-surface-thread-tools`, feature `tool-relay`; ADR 0024, ADR 0046). Verified 2026-11-27 against `dev/tools-e2e.sh`.
+- Relay: calls the servers a person attached, for the agent, on the thread-tools endpoint (`orch-surface-thread-tools`, feature `tool-relay`; ADR 0024, ADR 0046). Verified 2026-11-27 against `cargo xtask dev e2e tools`.
 
 ## AG-UI
 

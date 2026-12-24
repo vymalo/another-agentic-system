@@ -1,4 +1,4 @@
-// The mock Web Push service of the local stack (dev/README.md, "Mock push service"; dev/notify-e2e.sh). It plays the push service a browser
+// The mock Web Push service of the local stack (dev/README.md, "Mock push service"; cargo xtask dev e2e notify). It plays the push service a browser
 // gives a person (RFC 8030), over HTTPS with the stack's dev CA (dev/mock-push/init-tls.sh), and it checks what the orchestrator sends:
 //
 //   * the headers of the contract (docs/api/notifications-v1.md, "The Web Push request"): `Content-Encoding: aes128gcm`, `TTL` (a whole number

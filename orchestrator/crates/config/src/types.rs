@@ -3428,7 +3428,7 @@ pub struct PushWebPush {
     /// or an `https:` URI of at most 256 characters, none a control character or a double quote.
     #[schemars(length(min = 8, max = 256))]
     pub subject: String,
-    /// **For a development or test stack only** (the local stack's push scenario, `dev/notify-e2e.sh`): says
+    /// **For a development or test stack only** (the local stack's push scenario, `cargo xtask dev e2e notify`): says
     /// that this process is such a stack, so that `testOnlyEgressAllow` is read. Default `false`. **Refused when
     /// `server.environment` is `production`.** Setting it makes the process log a loud warning at startup.
     #[serde(default)]

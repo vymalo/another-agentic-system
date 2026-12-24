@@ -17,7 +17,7 @@
 #   OIDC_CLIENT_SECRET  dev-client-secret                         its secret (`CLIENT_SECRET`); a dummy
 #   OIDC_AUDIENCE       (the client id)  the `aud` of the token; another one is refused by oauth2-proxy and by the orchestrator
 #   OIDC_ROLES          (the user's roles in dev/mock-oidc/users.json)  a comma list that replaces them in this token, empty for none:
-#                       the same person (same subject, same e-mail) with a role taken away, as dev/user-tools-relay-e2e.sh needs. A
+#                       the same person (same subject, same e-mail) with a role taken away, as cargo xtask dev e2e user-tools-relay needs. A
 #                       variable that is SET and empty is "no role"; leave it unset for the user's own
 #   OIDC_AZP            (the client id)  the `azp` of the token: the client it says it was issued to. A dev-only extension of the
 #                       mock (dev/mock-oidc/server.mjs), so that a script is a *signing client* while it authenticates as `dev-chat`:

@@ -9,4 +9,4 @@ Never a prompt, an answer, a tool argument or a reasoning text. Per call, one st
 - status, duration, request size in bytes, token counts and outcome.
  No setting logs bodies. If one is ever wanted it is its own decision.
 
-A test plants a sentinel in a prompt, a tool argument and a model answer. It then searches everything the system keeps or says: log, export, every frame, log line, metric and table. `dev/tools-e2e.sh` does the same for a configured secret.
+A test plants a sentinel in a prompt, a tool argument and a model answer. It then searches everything the system keeps or says: log, export, every frame, log line, metric and table. `cargo xtask dev e2e tools` does the same for a configured secret.

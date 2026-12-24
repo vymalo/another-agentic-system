@@ -1,4 +1,4 @@
-# The kind cluster of dev/kagent-e2e.sh (dev/README.md, "kagent"). It is kagent's own configuration, scripts/kind/kind-config.yaml of
+# The kind cluster of cargo xtask dev e2e kagent (dev/README.md, "kagent"). It is kagent's own configuration, scripts/kind/kind-config.yaml of
 # kagent v1.0.0-alpha8 (dev/kagent/UPSTREAM), with three changes of ours: no certSAN for a docker-in-docker service, a host
 # port for each of the two NodePorts the scenario reaches (below), and the node image pinned by tag AND digest.
 #
@@ -26,7 +26,7 @@ runtimeConfig:
   "certificates.k8s.io/v1beta1": "true"
 nodes:
   - role: control-plane
-    # The two NodePorts of the scenario, on the loopback of the host (never on 0.0.0.0): the script reaches kagent's controller (the
+    # The two NodePorts of the scenario, on the loopback of the host (never on 0.0.0.0): the scenario reaches kagent's controller (the
     # A2A gateway: what a request with no bearer gets, and the tasks it holds) and the model mock's journal from the host.
     extraPortMappings:
       - containerPort: 30083 # kagent-controller (nodePort patched by cargo xtask cluster kagent-up)

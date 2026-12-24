@@ -254,7 +254,7 @@ fn is_hash(name: &str) -> bool {
 }
 
 /// The SHA-256 of `bytes` as `sha256sum` (else `shasum -a 256`) prints it.
-fn sha256(bytes: &[u8]) -> Result<String> {
+pub(super) fn sha256(bytes: &[u8]) -> Result<String> {
     let mut command = if crate::util::which("sha256sum").is_some() {
         Command::new("sha256sum")
     } else {

@@ -40,7 +40,7 @@ kind_node_image=kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a26
 kubectl_ate_sha256=81e60a6dfd9691ff1c41c8ffafb1042db05bfd0a94f8e0ec466a853284956faf
 
 # ======================================================================================================================================
-# SECOND SECTION: kagent 0.10 (cargo xtask cluster kagent-up 0.10; KAGENT_VERSION=0.10 of dev/kagent-e2e.sh). Read by the same pin parser: its keys start with `kagent010_`.
+# SECOND SECTION: kagent 0.10 (cargo xtask cluster kagent-up 0.10; KAGENT_VERSION=0.10 of cargo xtask dev e2e kagent). Read by the same pin parser: its keys start with `kagent010_`.
 # The node image (`kind_node_image`), the bundled Postgres' and WireMock's digests above are shared.
 #
 # kagent v0.10.3 (2026-09-28) is the newest 0.10. It runs a declarative agent as an ordinary Deployment of its own runtime image (Go ADK `golang-adk`, or

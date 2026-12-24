@@ -102,6 +102,23 @@ fn scrub_own_names(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
+/// What a reader is told in place of a sentence about the owner's key, which names their provider or their model.
+const OWN_KEY_STOPPED: &str = "The run could not continue.";
+
+/// The sentences the gateway and this orchestrator say about a person's own key.
+const OWN_KEY_SENTENCES: [&str; 4] = [
+    "daily cap on your",
+    "did not accept your key",
+    "your key is over its limit",
+    "key of yours",
+];
+
+fn hide_own_sentence(text: &mut String) {
+    if OWN_KEY_SENTENCES.iter().any(|s| text.contains(s)) {
+        OWN_KEY_STOPPED.clone_into(text);
+    }
+}
+
 fn hide_own_names(text: &mut String) {
     if let Cow::Owned(hidden) = scrub_own_names(text) {
         *text = hidden;
@@ -219,11 +236,13 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         EventBody::Error(error) => {
             let mut error = error.clone();
             hide_own_names(&mut error.message);
+            hide_own_sentence(&mut error.message);
             EventBody::Error(error)
         }
         EventBody::AgentStatus(status) => {
             let mut status = status.clone();
             status.detail.iter_mut().for_each(hide_own_names);
+            status.detail.iter_mut().for_each(hide_own_sentence);
             EventBody::AgentStatus(status)
         }
         // Token counts: labels and numbers, no words (ADR 0056).
@@ -1146,5 +1165,37 @@ mod tests {
                 assert_eq!(total.totals[0].provider, None);
             }
         }
+    }
+
+    /// The gateway's sentences about the owner's key name their provider: a reader is told a neutral one.
+    #[test]
+    fn a_reader_is_not_told_whose_key_or_cap_stopped_the_run() {
+        for said in [
+            "model call failed: Your daily cap on your OpenAI key is reached. It resets at 00:00 UTC.",
+            "model call failed: The provider did not accept your key. Add your key again.",
+            "no working key of yours lists the model 'own.openai.gpt-5'; add the key or choose another model",
+        ] {
+            let error = orch_core::ErrorData {
+                message: said.to_owned(),
+                retryable: false,
+            };
+            let seen = reader_event(
+                &ev(1, owner(), EventBody::Error(error)),
+                &ReaderRules::internal(),
+            );
+            let EventBody::Error(seen) = seen.body else {
+                panic!("an error")
+            };
+            assert_eq!(seen.message, "The run could not continue.", "{said}");
+        }
+        let plain = orch_core::ErrorData {
+            message: "the agent could not be reached".to_owned(),
+            retryable: true,
+        };
+        let seen = reader_event(
+            &ev(1, owner(), EventBody::Error(plain.clone())),
+            &ReaderRules::internal(),
+        );
+        assert_eq!(seen.body, EventBody::Error(plain));
     }
 }

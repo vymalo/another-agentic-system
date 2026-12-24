@@ -14,7 +14,7 @@
 //! Environment (all optional):
 //!   BASE_URL    where the API is served     (default http://127.0.0.1:8080, the compose `edge`)
 //!   AGENT_ID    target agent id             (default mock-coder, NOT the default agent of
-//!               dev/agents.yaml, which is the real `coder`: use dev/coder-e2e.sh for that one)
+//!               dev/agents.yaml, which is the real `coder`: use cargo xtask dev e2e coder for that one)
 //!   RELEASE     channel or revision         (only for mock-coder-releases)
 //!   THREAD_ID   send TEXT as a follow-up to this thread instead of creating one
 //!   AUTH_EMAIL  the user (default dev@example.com): a token of the mock issuer
