@@ -89,7 +89,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 6] = [
+const CASES: [Case; 7] = [
     Case {
         name: "default",
         values: &[],
@@ -128,6 +128,11 @@ const CASES: [Case; 6] = [
             "orchestrator.links.github.leaseRateLimit.redis.prefix=lease:",
             "orchestrator.links.github.leaseRateLimit.redis.caConfigMap.name=lease-redis-ca",
         ],
+    },
+    Case {
+        name: "account.erase on",
+        values: &["account-erase.values.yaml"],
+        sets: &[],
     },
 ];
 
@@ -226,6 +231,10 @@ fn check_case(bin: &str, chart: &Path, dir: &Path, case: &Case) -> Result<()> {
         .env(
             "CHAT_A2A_TOKEN",
             "check-chat-token-0123456789abcdef0123456789",
+        )
+        .env(
+            "ACCOUNT_PSEUDONYM_KEY",
+            "check-account-pseudonym-key-0123456789abcdef",
         )
         .args(["--check", "--config"])
         .arg(&config_path)

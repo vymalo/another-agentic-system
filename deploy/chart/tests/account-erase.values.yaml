@@ -1,0 +1,6 @@
+# Layered over examples/netcup.values.yaml by `cargo xtask chart render-check`: the `account.erase` section on (ADR 0098). Placeholders only.
+orchestrator:
+  account:
+    erase:
+      enabled: true
+      pseudonymKeyProperty: account_pseudonym_key
