@@ -13,6 +13,8 @@ The person's schedules are stopped before step 1. A platform that cannot be reac
 
 Every step can repeat. A second call is a `NotFound`. Test: `tests/account.rs`.
 
+`App::erase_account_for_service` is the same erase for the service that runs a person's deletion. It checks no permission and no confirmation, and nothing left is a success.
+
 ## When a feature is off
 
 `AppConfig.erase_stores` (`EraseStores`) clears these even when their section is absent: memory notes and grants, sign-up invitations, limit profiles and seen roles. It also clears own model keys, [within limits](#own-model-keys-with-ownkeys-off). API keys are always built. Prompts, saved teams, answer reports and device rows are in the thread store and always go. Test: `bin/orchestrator/src/boot/role_tests.rs`.

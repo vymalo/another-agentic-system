@@ -17,8 +17,9 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, Uri};
-use axum::response::Response;
-use orch_app::AccountErased;
+use axum::response::{IntoResponse as _, Response};
+use orch_app::{AccountErased, App};
+use orch_core::AccountId;
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
@@ -80,7 +81,24 @@ pub(crate) async fn delete<P: Ports>(
     let app = Arc::clone(&state.app);
     let erased: AccountErased =
         to_the_end(async move { app.erase_account(&principal, &account, &confirm).await }).await?;
-    Ok(no_store(
+    Ok(accepted(&erased))
+}
+
+/// Erases `account` for the service that runs a person's deletion, on the internal listener. **It authenticates
+/// nobody**: mount it only behind `orch_credential_broker::erase_router`, which lets that one service through.
+///
+/// 202 with the body of `deleteAccount`, also when nothing is left, so the service may ask again. Every other
+/// status means the account is not erased: 403 `person_blocked`, 404 for a deployment that erases no accounts,
+/// 409 `account_busy`, and 503 when something it needs cannot be reached.
+pub async fn erase_account_for_service<P: Ports>(app: Arc<App<P>>, account: AccountId) -> Response {
+    match to_the_end(async move { app.erase_account_for_service(&account).await }).await {
+        Ok(erased) => accepted(&erased),
+        Err(refused) => refused.into_response(),
+    }
+}
+
+fn accepted(erased: &AccountErased) -> Response {
+    no_store(
         StatusCode::ACCEPTED,
         ErasedView {
             status: "erasing",
@@ -90,5 +108,5 @@ pub(crate) async fn delete<P: Ports>(
             not_erased: NOT_ERASED,
             identity_note: &erased.identity_note,
         },
-    ))
+    )
 }

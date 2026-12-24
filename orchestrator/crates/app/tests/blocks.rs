@@ -610,7 +610,6 @@ async fn a_service_cannot_erase_a_blocked_person_until_the_lift() {
     let store = MemoryPersonBlocks::new();
     let on = app(&w, Some(&store));
     let person = member("sub-blocked");
-    start(&on, &person).await.unwrap();
     on.block_person(&operator(), "sub-blocked", "abuse")
         .await
         .unwrap();

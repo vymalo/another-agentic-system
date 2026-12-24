@@ -1036,11 +1036,13 @@ async fn listen(cfg: &Config) -> anyhow::Result<(TcpListener, SocketAddr)> {
 
 /// The internal listener of the broker's run routes and its router (ADR 0084 decision 5), when the
 /// configuration has `server.internal` and this role serves routes: the broker's three run routes
-/// and **nothing else** — no surface, no health, no edge route. `None` without the section, and for
+/// and, with `server.internal.eraser`, the erase of an account for that one service. **Nothing else** — no
+/// surface, no health, no edge route. `None` without the section, and for
 /// a role that serves no routes (a worker that shares the file binds nothing).
 async fn run_routes(
     cfg: &Config,
     store: &PgStore,
+    app: &Arc<App<Stack>>,
 ) -> anyhow::Result<Option<(TcpListener, Router)>> {
     let Some(settings) = cfg.internal.as_ref() else {
         return Ok(None);
@@ -1059,15 +1061,23 @@ async fn run_routes(
         agents = settings.agent_tokens.len(),
         meter = settings.meter_token.is_some(),
         injector = settings.injector_token.is_some(),
+        eraser = settings.eraser_token.is_some(),
         "the run routes listen"
     );
-    let tokens = run_route_tokens(settings);
+    let tokens = Arc::new(run_route_tokens(settings));
     let leases = RunLeaseBroker::new(
         PgRunBindings::from_pool(store.pool().clone()),
         NoCredentials,
     )
     .with_tombstone_retention(tombstone_retention(settings));
-    let router = orch_credential_broker::router(Arc::new(leases), Arc::new(tokens));
+    let mut router = orch_credential_broker::router(Arc::new(leases), Arc::clone(&tokens));
+    if settings.eraser_token.is_some() {
+        let app = Arc::clone(app);
+        router = router.merge(orch_credential_broker::erase_router(
+            tokens,
+            move |account| orch_api::erase_account_for_service(Arc::clone(&app), account),
+        ));
+    }
     Ok(Some((listener, router)))
 }
 
@@ -1298,7 +1308,8 @@ async fn agent_verify(
 /// Who may call the run routes: the orchestrator, each agent, when the deployment runs the
 /// model-credential injector, the injector (`server.internal.injector`, ADR 0084 decision 2), and,
 /// when it runs the operator's meter, the meter (ADR 0108; the configuration only reads its token
-/// under `auth.jwt.userClaim: sub`). Without the injector's token no caller presents as
+/// under `auth.jwt.userClaim: sub`), and the service that erases accounts (`server.internal.eraser`).
+/// Without the injector's token no caller presents as
 /// `RunCaller::Injector` and its every lease lookup is a `401`.
 fn run_route_tokens(settings: &crate::config::InternalSettings) -> SharedTokens {
     let agents = settings
@@ -1308,6 +1319,10 @@ fn run_route_tokens(settings: &crate::config::InternalSettings) -> SharedTokens 
     let tokens = SharedTokens::new(settings.orchestrator_token.expose_secret(), agents);
     let tokens = match &settings.injector_token {
         Some(injector) => tokens.with_injector(injector.expose_secret()),
+        None => tokens,
+    };
+    let tokens = match &settings.eraser_token {
+        Some(eraser) => tokens.with_eraser(eraser.expose_secret()),
         None => tokens,
     };
     match &settings.meter_token {
@@ -1726,7 +1741,7 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     let (listener, bound) = listen(&cfg).await?;
     // The broker's run routes on their own port, when the configuration has one (ADR 0084
     // decision 5). Bound here, with everything else that can fail, before any component starts.
-    let run_routes = run_routes(&cfg, &store).await?;
+    let run_routes = run_routes(&cfg, &store, &app).await?;
     // The agents' listener, when the configuration has one (ADR 0122), bound here for the same reason.
     // Where the lease routes keep their count (`links.github.leaseRateLimit`): connected here, so that a Redis that cannot
     // be reached stops the process naming the key, and not at the first agent's call.
@@ -1966,6 +1981,7 @@ mod tests {
                 SecretString::from("coder-token".to_owned()),
             )]),
             meter_token: meter.map(|token| SecretString::from(token.to_owned())),
+            eraser_token: None,
             injector_token: injector.map(|token| SecretString::from(token.to_owned())),
         }
     }

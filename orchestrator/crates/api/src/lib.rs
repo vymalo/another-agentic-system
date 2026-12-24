@@ -91,6 +91,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::limiter::PublicLimiter;
 
+pub use account::erase_account_for_service;
 pub use artifacts::{
     CACHE_CONTROL as ARTIFACT_CACHE_CONTROL,
     CONTENT_SECURITY_POLICY as ARTIFACT_CONTENT_SECURITY_POLICY, MAX_SVG_INLINE_BYTES,

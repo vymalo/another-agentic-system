@@ -38,10 +38,11 @@ use crate::types::{
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
 const MIN_PSEUDONYM_KEY_CHARS: usize = 32;
-/// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's.
+/// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's, the eraser's.
 type InternalTokens = (
     Option<Secret>,
     BTreeMap<String, Secret>,
+    Option<Secret>,
     Option<Secret>,
     Option<Secret>,
 );
@@ -136,6 +137,8 @@ pub struct Secrets {
     pub internal_agent_tokens: BTreeMap<String, Secret>,
     /// `server.internal.meter`: the operator's meter bearer token on the account route (ADR 0108).
     pub internal_meter_token: Option<Secret>,
+    /// `server.internal.eraser`: the bearer token of the service that erases accounts.
+    pub internal_eraser_token: Option<Secret>,
     /// `server.internal.injector`: the model-credential injector's bearer token on the lease route
     /// (ADR 0084).
     pub internal_injector_token: Option<Secret>,
@@ -1034,6 +1037,23 @@ impl Checker<'_> {
                  to the sub with the owner-key migration (ANR-1524): run `orchestrator owners \
                  report` first (ANR-1523)",
             );
+        }
+        if internal.eraser.is_some() {
+            // The service names an account by its `sub`. Under any other claim nobody has that key, so every erase
+            // would find nothing and answer that it is done.
+            if !reads_sub(&cfg.auth) {
+                self.invalid(
+                    "server.internal.eraser",
+                    "needs people known by the identity provider's sub (auth.jwt.userClaim: sub, and no mode that \
+                     reads the identity header): the service names an account by its sub",
+                );
+            }
+            if cfg.account.as_ref().is_none_or(|a| a.erase.is_none()) {
+                self.invalid(
+                    "server.internal.eraser",
+                    "needs account.erase: without it no account is ever erased",
+                );
+            }
         }
         for agent in internal.agents.keys() {
             if !is_agent_id(agent) {
@@ -2208,7 +2228,7 @@ impl Checker<'_> {
     /// the orchestrator's token first, so a duplicate would silently make one caller another.
     fn internal_tokens(&mut self, cfg: &Config) -> InternalTokens {
         let Some(section) = &cfg.server.internal else {
-            return (None, BTreeMap::new(), None, None);
+            return (None, BTreeMap::new(), None, None, None);
         };
         let token = self.resolve(&section.token, "server.internal.token", true);
         if let Some(token) = &token {
@@ -2230,6 +2250,11 @@ impl Checker<'_> {
         let injector = section.injector.as_ref().and_then(|reference| {
             let secret = self.resolve(reference, "server.internal.injector", true)?;
             self.at_least(&secret, "server.internal.injector");
+            Some(secret)
+        });
+        let eraser = section.eraser.as_ref().and_then(|reference| {
+            let secret = self.resolve(reference, "server.internal.eraser", true)?;
+            self.at_least(&secret, "server.internal.eraser");
             Some(secret)
         });
         let mut seen: Vec<(String, &str)> = Vec::new();
@@ -2256,6 +2281,16 @@ impl Checker<'_> {
                 seen.push(("server.internal.meter".to_owned(), meter.expose()));
             }
         }
+        if let Some(eraser) = &eraser {
+            if seen.iter().any(|(_, value)| *value == eraser.expose()) {
+                self.invalid(
+                    "server.internal.eraser",
+                    "is the same token as another caller of the run routes: each caller has its own",
+                );
+            } else {
+                seen.push(("server.internal.eraser".to_owned(), eraser.expose()));
+            }
+        }
         for (agent, secret) in &agents {
             let at = format!("server.internal.agents.{}", crate::tree::display_key(agent));
             if seen.iter().any(|(_, value)| *value == secret.expose()) {
@@ -2267,7 +2302,7 @@ impl Checker<'_> {
                 seen.push((at, secret.expose()));
             }
         }
-        (token, agents, meter, injector)
+        (token, agents, meter, injector, eraser)
     }
 
     /// Resolves every secret the process uses. `None` when `database.url` cannot be.
@@ -2447,8 +2482,13 @@ impl Checker<'_> {
         {
             let _ = self.pem_file(Some(path), "sharing.rateLimit.redis.caFile");
         }
-        let (internal_token, internal_agent_tokens, internal_meter_token, internal_injector_token) =
-            self.internal_tokens(cfg);
+        let (
+            internal_token,
+            internal_agent_tokens,
+            internal_meter_token,
+            internal_injector_token,
+            internal_eraser_token,
+        ) = self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
             Some(section) if serves => self.list(
                 &section.secrets,
@@ -2627,6 +2667,7 @@ impl Checker<'_> {
             ("sharing.previousSecret", &sharing_previous_secret),
             ("server.internal.token", &internal_token),
             ("server.internal.meter", &internal_meter_token),
+            ("server.internal.eraser", &internal_eraser_token),
             ("server.internal.injector", &internal_injector_token),
             ("agents.registry.token", &registry_token),
             ("agents.registry.agentToken", &registry_agent_token),
@@ -2736,6 +2777,7 @@ impl Checker<'_> {
             internal_token,
             internal_agent_tokens,
             internal_meter_token,
+            internal_eraser_token,
             internal_injector_token,
             webhook_generic,
             webhook_github,

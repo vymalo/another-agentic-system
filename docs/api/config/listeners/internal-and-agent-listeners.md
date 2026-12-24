@@ -2,7 +2,7 @@
 
 ## The run routes
 
-Served on **their own port** and nothing else: no surface, no `/healthz`, no resource API, and no Ingress or edge route names it. Only a process that serves routes (`all`, `control-plane`) binds it; a worker that shares the file checks the section and opens nothing. The chart's `orchestrator.internal` values turn it on ([chart README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
+Served on **their own port**, with [an erase asked by a service](../account/account-service.md) and nothing else: no surface, no `/healthz`, no resource API, and no Ingress or edge route names it. Only a process that serves routes (`all`, `control-plane`) binds it; a worker only checks the section. The chart's `orchestrator.internal` values turn it on ([chart README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-run-routes-adr-0084-cards-anr-378-and-anr-578)).
 
 ```yaml [orchestrator.yaml]
 server:

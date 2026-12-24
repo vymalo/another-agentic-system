@@ -63,6 +63,9 @@ pub struct SharedTokens {
     /// The operator's pod-minute meter token, when the deployment runs one: the only caller of the
     /// account route, and refused everything else.
     meter: Option<[u8; 32]>,
+    /// The token of the service that erases accounts, when the deployment runs one: the only caller of
+    /// the erase route ([`erase_router`]), and refused everything else.
+    eraser: Option<[u8; 32]>,
     agents: BTreeMap<[u8; 32], AgentId>,
 }
 
@@ -76,6 +79,7 @@ impl SharedTokens {
             orchestrator: digest(orchestrator),
             injector: None,
             meter: None,
+            eraser: None,
             agents: agents
                 .into_iter()
                 .map(|(token, agent)| (digest(&token), agent))
@@ -104,6 +108,16 @@ impl SharedTokens {
     }
 }
 
+impl SharedTokens {
+    /// The same scheme with the eraser's token: the caller that may erase a person's account and may do
+    /// nothing else.
+    #[must_use]
+    pub fn with_eraser(mut self, eraser: &str) -> Self {
+        self.eraser = Some(digest(eraser));
+        self
+    }
+}
+
 fn digest(token: &str) -> [u8; 32] {
     Sha256::digest(token.as_bytes()).into()
 }
@@ -128,6 +142,9 @@ impl RunCallerAuth for SharedTokens {
         }
         if self.meter.as_ref().is_some_and(is) {
             return Some(RunCaller::Meter);
+        }
+        if self.eraser.as_ref().is_some_and(is) {
+            return Some(RunCaller::Eraser);
         }
         self.agents.get(&presented).cloned().map(RunCaller::Agent)
     }
@@ -205,11 +222,11 @@ where
         .with_state(state)
 }
 
-fn refuse(status: StatusCode, code: &'static str) -> Response {
+pub(crate) fn refuse(status: StatusCode, code: &'static str) -> Response {
     (status, Json(Refusal { code })).into_response()
 }
 
-fn unauthenticated() -> Response {
+pub(crate) fn unauthenticated() -> Response {
     let mut response = refuse(StatusCode::UNAUTHORIZED, "unauthenticated");
     response.headers_mut().insert(
         header::WWW_AUTHENTICATE,
@@ -238,7 +255,7 @@ where
 {
     match state.auth.caller(&headers) {
         Some(RunCaller::Orchestrator) => {}
-        Some(RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter) => {
+        Some(RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter | RunCaller::Eraser) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }
         None => return unauthenticated(),
@@ -277,7 +294,7 @@ where
 {
     match state.auth.caller(&headers) {
         Some(RunCaller::Orchestrator) => {}
-        Some(RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter) => {
+        Some(RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter | RunCaller::Eraser) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }
         None => return unauthenticated(),

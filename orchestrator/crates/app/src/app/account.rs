@@ -31,7 +31,9 @@
 //! read), so a thread that starts work in between fails the erase with the same refusal.
 //!
 //! **A person erases only their own account**: the account named is compared with the caller's key, and
-//! any other is [`AppError::NotFound`], an administrator's included (ADR 0039).
+//! any other is [`AppError::NotFound`], an administrator's included (ADR 0039). The one other way in is
+//! [`App::erase_account_for_service`], for the service that runs a person's deletion: who may call it is
+//! decided at the internal listener, never by a role.
 //!
 //! Nothing here reads a secret, and nothing names a key, a thread or a title in a log line: the log holds
 //! counts only, and no record keeps that a person was erased (decision 7).
@@ -43,7 +45,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use hmac::{Hmac, Mac};
 use jiff::{SignedDuration, Timestamp};
-use orch_core::{ForkKind, ThreadId, ThreadRecord, UserId, deletable};
+use orch_core::{AccountId, ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
     Clock, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore, PersonRoles, Ports,
     Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
@@ -402,6 +404,48 @@ impl<P: Ports> App<P> {
         if confirm != user.as_str() {
             return Err(AccountRefusal::ConfirmationMismatch.into());
         }
+        self.erase_person(who, settings)
+            .await?
+            .ok_or(AppError::NotFound)
+    }
+
+    /// Erases `account` because the service that runs a person's deletion asks for it. The caller has
+    /// authenticated that service: nothing here asks for a permission or a confirmation, which are the
+    /// person's own ([`App::erase_account`]). Everything else is the same erase, in the same order.
+    ///
+    /// The service asks again until it is told the account is erased, so an account with nothing left is a
+    /// success with no counts, not a refusal.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] when the deployment erases no accounts, and what [`App::erase_account`] answers
+    /// for a blocked person, a thread that works, and a provider or a store that cannot be reached.
+    pub async fn erase_account_for_service(
+        &self,
+        account: &AccountId,
+    ) -> Result<AccountErased, AppError> {
+        let Some(settings) = self.cfg.account_erase.as_ref() else {
+            return Err(AppError::NotFound);
+        };
+        // No role is known of the person here, so an operator who is blocked is refused like anybody else.
+        let person = Principal::of(UserId::new(account.as_str()));
+        Ok(self
+            .erase_person(&person, settings)
+            .await?
+            .unwrap_or_else(|| AccountErased {
+                threads_erased: 0,
+                files_pending: 0,
+                kept_until: None,
+                identity_note: settings.identity_note.clone(),
+            }))
+    }
+
+    /// The erase itself, once the caller may ask for it. `None` when the person had nothing here.
+    async fn erase_person(
+        &self,
+        who: &impl Requester,
+        settings: &AccountEraseSettings,
+    ) -> Result<Option<AccountErased>, AppError> {
+        let user = who.user();
         // A blocked person erases nothing until the block is lifted (owner decision of 2026-12-15); an
         // `admin` is never blocked. Nothing outside has been touched yet.
         self.check_block(&self.access(who), who).await?;
@@ -471,7 +515,7 @@ impl<P: Ports> App<P> {
         };
 
         if found.nothing() {
-            return Err(AppError::NotFound);
+            return Ok(None);
         }
         self.account_counters.erased.fetch_add(1, Ordering::Relaxed);
         tracing::info!(
@@ -483,12 +527,12 @@ impl<P: Ports> App<P> {
             kept_counts = found.counts,
             "an account was erased"
         );
-        Ok(AccountErased {
+        Ok(Some(AccountErased {
             threads_erased: threads,
             files_pending: pending,
             kept_until: (found.counts > 0).then_some(kept_until),
             identity_note: settings.identity_note.clone(),
-        })
+        }))
     }
 
     /// Every thread of `owner`, edits, archived and child sessions included, newest first.

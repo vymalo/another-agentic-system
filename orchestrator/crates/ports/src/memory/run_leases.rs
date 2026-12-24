@@ -155,7 +155,9 @@ impl RunLeases for MemoryRunLeases {
             // As the broker: the orchestrator and the injector lease, an agent never does, its own
             // run included (ADR 0084 decision 2, amended 2026-11-24).
             RunCaller::Orchestrator | RunCaller::Injector => {}
-            RunCaller::Agent(_) | RunCaller::Meter => return Err(RunLeaseError::NotBound),
+            RunCaller::Agent(_) | RunCaller::Meter | RunCaller::Eraser => {
+                return Err(RunLeaseError::NotBound);
+            }
         }
         let account = account_of(&binding.person)?;
         let model = binding

@@ -7,6 +7,7 @@
 mod broker;
 mod config;
 mod discovery;
+mod erase_route;
 mod flights;
 mod http;
 mod material;
@@ -21,6 +22,7 @@ pub use config::{
     DEFAULT_LEASE_TTL, DEFAULT_MAX_RESPONSE_BYTES, DEFAULT_REFRESH_MARGIN, DEFAULT_REQUEST_TIMEOUT,
     MAX_FLOW_TTL, MAX_LEASE_TTL, MAX_REFRESH_MARGIN, MAX_RESPONSE_BYTES, MAX_TIMEOUT,
 };
+pub use erase_route::erase_router;
 pub use http::{HostLookup, LookupFuture, SystemLookup};
 pub use routes::{BindBody, MAX_FIELD_CHARS, RunCallerAuth, SharedTokens, router};
 pub use run_client::{DEFAULT_BIND_TIMEOUT, RunBindingClient, deadline_in};

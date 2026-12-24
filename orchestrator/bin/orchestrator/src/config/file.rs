@@ -1947,6 +1947,11 @@ fn internal_settings(valid: &Validated) -> Result<Option<InternalSettings>, Conf
             .internal_meter_token
             .as_ref()
             .map(|secret| SecretString::from(secret.expose().to_owned())),
+        eraser_token: valid
+            .secrets
+            .internal_eraser_token
+            .as_ref()
+            .map(|secret| SecretString::from(secret.expose().to_owned())),
         injector_token: valid
             .secrets
             .internal_injector_token
