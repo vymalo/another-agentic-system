@@ -44,12 +44,12 @@ An asked agent's stop and a team member's stop are recorded too. The thread show
 
 ## What an operator reads
 
-`listSafetyStops` needs `admin`. It gives the newest 500 records, newest first: `id`, `person`, `threadId`, `agent`, `check` and `stoppedAt`. A record holds no word of the thread. The same stop is kept once, however often the agent tells it.
+`listSafetyStops` needs `person.block` or `admin`, as [the kill switch](kill-switch.md) does. It gives the newest 500 records, newest first: `id`, `person`, `threadId`, `agent`, `check` and `stoppedAt`. A record holds no word of the thread. The same stop is kept once, however often the agent tells it.
 
 - A record is deleted 90 days after the stop, by the [inbox sweep](../orchestrator/retention-sweeps.md).
 - It outlives the thread, so deleting a thread does not hide a stop.
 - Erasing the account deletes the person's records.
-- To stop the person, use [the kill switch](kill-switch.md).
+- To stop the person, use the kill switch.
 
 ## The alert
 

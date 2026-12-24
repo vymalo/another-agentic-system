@@ -5,7 +5,7 @@
 //!
 //! | What | Where | Who reads it |
 //! |---|---|---|
-//! | The person, the thread, the agent, the check, the time | the table `safety_stops`, 90 days | an operator (`listSafetyStops`, `admin`) |
+//! | The person, the thread, the agent, the check, the time | the table `safety_stops`, 90 days | an operator (`listSafetyStops`, `person.block` or `admin`) |
 //! | A count per check | `orch_safety_stops_total{check}` | the metrics, and the alert of the chart |
 //! | The thread and the check | one `WARN` line | the logs |
 //!
@@ -92,15 +92,17 @@ impl<P: Ports> App<P> {
         Ok(())
     }
 
-    /// The newest stops of everybody, newest first, at most [`MAX_SAFETY_STOPS_LISTED`]. Needs `admin`.
+    /// The newest stops of everybody, newest first, at most [`MAX_SAFETY_STOPS_LISTED`]. Needs `person.block` or
+    /// `admin`, as the kill switch does: who may stop a person reads why.
     ///
     /// # Errors
-    /// [`AppError::Forbidden`] without `admin`; [`AppError::Store`] when the store fails.
+    /// [`AppError::Forbidden`] without either permission; [`AppError::Block`] for a holder of `person.block` who is
+    /// blocked; [`AppError::Store`] when the store fails.
     pub async fn list_safety_stops(
         &self,
         who: &impl Requester,
     ) -> Result<Vec<SafetyStop>, AppError> {
-        self.require_admin(who)?;
+        self.may_switch(who).await?;
         Ok(self
             .ports()
             .store()

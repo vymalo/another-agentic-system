@@ -925,6 +925,8 @@ async fn a_blocked_moderator_cannot_use_the_switch_and_an_operator_still_can() {
             .unwrap_err(),
     );
     blocked(&on.list_blocks(&mod_b).await.unwrap_err());
+    // nor read the runs a safety check stopped
+    blocked(&on.list_safety_stops(&mod_b).await.unwrap_err());
     // an operator who is named is not stopped, and lifts what stands
     on.block_person(&mod_a, "operator@example.com", "a try")
         .await
@@ -933,4 +935,5 @@ async fn a_blocked_moderator_cannot_use_the_switch_and_an_operator_still_can() {
         .await
         .unwrap();
     assert!(on.list_blocks(&mod_b).await.is_ok());
+    assert!(on.list_safety_stops(&mod_b).await.is_ok());
 }
