@@ -125,15 +125,27 @@ pub struct SandboxCaps {
     /// The largest memory limit, in bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_bytes: Option<u64>,
+    /// The most seconds of commands the person's sandboxes may run in the UTC day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds_per_day: Option<u64>,
+    /// The most seconds of commands the person's sandboxes may run in the UTC month.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds_per_month: Option<u64>,
 }
 
 impl SandboxCaps {
-    /// Whether no resource is capped.
+    /// Whether nothing is capped.
     pub fn is_empty(&self) -> bool {
-        self.cpu_millis.is_none() && self.memory_bytes.is_none()
+        *self == SandboxCaps::default()
     }
 
-    /// Whether an agent that declares `declared` fits every cap, the CPU first.
+    /// Whether the size of a sandbox is capped.
+    pub fn caps_size(&self) -> bool {
+        self.cpu_millis.is_some() || self.memory_bytes.is_some()
+    }
+
+    /// Whether an agent that declares `declared` fits every cap on the size, the CPU first. The caps on the time
+    /// are held against what the person used, which this does not know.
     ///
     /// # Errors
     /// The first cap it does not fit: the resource, its `max` and what the agent's size is.
@@ -273,6 +285,8 @@ mod tests {
     #[test]
     fn caps_report_the_first_resource_that_does_not_fit() {
         let caps = SandboxCaps {
+            seconds_per_day: Some(1),
+            seconds_per_month: Some(1),
             cpu_millis: Some(500),
             memory_bytes: Some(1024),
         };

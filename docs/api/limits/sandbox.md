@@ -1,6 +1,6 @@
 # Limits: sandbox size
 
-Part of [Limits](../limits.md). `sandboxCpu` and `sandboxMemory` cap the size of **one run's** sandbox. They cap the command container's limits, not requests, totals or use.
+Part of [Limits](../limits.md). `sandboxCpu` and `sandboxMemory` cap the size of **one run's** sandbox. They cap the command container's limits, not requests, totals or use. The time a person may use is [`sandboxTime`](sandbox-time.md).
 
 | Resource | `max` | `limit` in the problem |
 |---|---|---|

@@ -1458,7 +1458,8 @@
         "threads",
         "fileStorage",
         "sandboxCpu",
-        "sandboxMemory"
+        "sandboxMemory",
+        "sandboxTime"
       ],
       "type": "string"
     },

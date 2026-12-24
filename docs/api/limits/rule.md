@@ -6,11 +6,11 @@ Part of [Limits](../limits.md).
 
 | Key | Meaning |
 |---|---|
-| `resource` | `runsAtOnce`, `messages`, `tokens`, `threads`, `fileStorage`, `sandboxCpu` or `sandboxMemory`. |
-| `window` | `minute`, `hour` or `day` for `messages`; `month` for `tokens`; none for the others. Minute, hour and day slide back from now. The month is the UTC calendar month. |
-| `max` | The most the person may use in the window, at least 1. Threads for `threads`, bytes for `fileStorage`. The [sandbox](sandbox.md) rules cap one run instead. |
+| `resource` | `runsAtOnce`, `messages`, `tokens`, `threads`, `fileStorage`, `sandboxCpu`, `sandboxMemory` or `sandboxTime`. |
+| `window` | `minute`, `hour` or `day` for `messages`; `month` for `tokens`; `day` or `month` for `sandboxTime`; none for the others. Minute, hour and day slide back from now. The month is the UTC calendar month. The day of `sandboxTime` is the UTC calendar day. |
+| `max` | The most the person may use in the window, at least 1. Threads for `threads`, bytes for `fileStorage`, seconds for [`sandboxTime`](sandbox-time.md). The [sandbox](sandbox.md) rules cap one run instead. |
 | `appliesTo` | `{ role: name }`, `{ group: name }` or `{ person: key }`. Absent: everybody (the default level). |
-| `onExceed` | `refuse` (default), `queue` or `pause`. `threads`, `fileStorage`, `sandboxCpu` and `sandboxMemory` take `refuse` only. `pause` defers the run to the turn of the window ([held runs](held-runs.md)). |
+| `onExceed` | `refuse` (default), `queue` or `pause`. `threads`, `fileStorage`, `sandboxCpu`, `sandboxMemory` and `sandboxTime` take `refuse` only. `pause` defers the run to the turn of the window ([held runs](held-runs.md)). |
 
 A rule is identified by its target, resource and window: write it once. Another window of the same resource is another rule.
 

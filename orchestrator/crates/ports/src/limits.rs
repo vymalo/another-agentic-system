@@ -39,7 +39,7 @@ pub const MAX_GROUP_MEMBERS: usize = 1000;
 /// What a rule limits. A closed set: a new resource is a new [`Meter`](crate::Meter) and a new variant here, and
 /// every `match` on it fails to compile until it says what the new one does. The meters do not know one another.
 ///
-/// The two sandbox resources are not metered: their cap is checked against what the agent declares ([`orch_core::sandbox_fits`]).
+/// The two sandbox sizes are not metered: their cap is checked against what the agent declares ([`orch_core::sandbox_fits`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LimitResource {
     /// The person's jobs that have not finished (queued, working or waiting for an ask). No window.
@@ -59,11 +59,14 @@ pub enum LimitResource {
     /// The memory limit of one run's sandbox, in bytes (sys#1077). No window and no meter, as
     /// [`SandboxCpu`](Self::SandboxCpu).
     SandboxMemory,
+    /// The seconds the commands of the person's sandboxes ran in a calendar window (the UTC day or month), from the
+    /// usage ledger (sys#295).
+    SandboxTime,
 }
 
 impl LimitResource {
     /// Every resource.
-    pub const ALL: [LimitResource; 7] = [
+    pub const ALL: [LimitResource; 8] = [
         LimitResource::RunsAtOnce,
         LimitResource::Messages,
         LimitResource::Tokens,
@@ -71,6 +74,7 @@ impl LimitResource {
         LimitResource::FileStorage,
         LimitResource::SandboxCpu,
         LimitResource::SandboxMemory,
+        LimitResource::SandboxTime,
     ];
 
     /// The name the file and the wire use.
@@ -83,6 +87,7 @@ impl LimitResource {
             LimitResource::FileStorage => "fileStorage",
             LimitResource::SandboxCpu => "sandboxCpu",
             LimitResource::SandboxMemory => "sandboxMemory",
+            LimitResource::SandboxTime => "sandboxTime",
         }
     }
 
@@ -96,6 +101,7 @@ impl LimitResource {
             | LimitResource::SandboxMemory => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
+            LimitResource::SandboxTime => &[LimitWindow::Day, LimitWindow::Month],
         }
     }
 
@@ -107,12 +113,14 @@ impl LimitResource {
             LimitResource::Threads
             | LimitResource::FileStorage
             | LimitResource::SandboxCpu
-            | LimitResource::SandboxMemory => &[OnExceed::Refuse],
+            | LimitResource::SandboxMemory
+            | LimitResource::SandboxTime => &[OnExceed::Refuse],
         }
     }
 }
 
 /// The window a rule counts in. Minute, hour and day slide back from now; the month is the UTC calendar month.
+/// For [`LimitResource::SandboxTime`] the day is the UTC calendar day: the usage ledger keeps days, not moments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LimitWindow {
     /// The last 60 seconds.
@@ -289,7 +297,7 @@ pub struct LimitTable {
 }
 
 impl LimitTable {
-    /// Whether any rule, of the table or of a profile, caps a sandbox.
+    /// Whether any rule, of the table or of a profile, caps a sandbox: its size or its time.
     pub fn has_sandbox_rules(&self) -> bool {
         self.rules
             .iter()
@@ -297,7 +305,9 @@ impl LimitTable {
             .any(|r| {
                 matches!(
                     r.resource,
-                    LimitResource::SandboxCpu | LimitResource::SandboxMemory
+                    LimitResource::SandboxCpu
+                        | LimitResource::SandboxMemory
+                        | LimitResource::SandboxTime
                 )
             })
     }
