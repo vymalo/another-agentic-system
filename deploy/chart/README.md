@@ -20,5 +20,6 @@ First install on your own cluster: [Deploy to Kubernetes](../../docs/guides/depl
 - [The web behind an external edge](readme/external-edge.md), [its effects](readme/external-edge-effects.md).
 - [The Platform API under `/v1`](readme/platform-api.md), for the admin area.
 - [Signed prompts and the client floor](readme/signed-prompts.md); [follow roles](readme/follow-roles.md).
-- [The service account](leaf.md) and [leaf](leaf-token.md); [a person's own coder on dac-plane](dac-plane.md); [the GitHub link](links-github.md) and [the person section](person.md); [erasing an account](account-erase.md); [the sharing rate limit](sharing-rate-limit.md); [releases](releases.md).
+- [The service account](leaf.md) and [leaf](leaf-token.md); [a person's own coder on dac-plane](dac-plane.md); [the GitHub link](links-github.md) and [the person section](person.md); [the sharing rate limit](sharing-rate-limit.md); [releases](releases.md).
+- [Erasing an account](account-erase.md).
 - [Sections not on these pages](readme/not-here.md).
