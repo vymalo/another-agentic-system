@@ -2,7 +2,7 @@
 
 Part of [A2A extension: approvals (v1)](../approvals-v1.md).
 
-## 2. The ask
+## 3. The ask
 
 It comes beside the unchanged status `input_required`, whose text is the question; an old client sees only the status. The orchestrator logs it as the event `tool_approval_asked`:
 
@@ -23,5 +23,7 @@ It comes beside the unchanged status `input_required`, whose text is the questio
 A value over a bound refuses the whole ask: nothing is logged. Nothing is cut to fit: a cut value would show something other than what runs.
 
 `argumentsCut` is `true` when the engine cut a string (512 characters ending in `…`) or replaced the input by its size. It is also `true` when no arguments are shown: the engine sends none for a call with none, so that call reads as cut. The orchestrator also sets it when it drops arguments (`ORCH_STEPS_RECORD_IO=false`). A client disables Allow, or warns, when it is `true`.
+
+Over A2A the ask is a data part of media type `application/vnd.vymalo.approval+json`, beside the text part, in the message of the `input-required` status. A status with two such parts has no ask: which call its words are about is unknown.
 
 Draw every text of the ask as text, never markup. Its key is `a2a:<run>:approval:<callId>`: a resubscribe logs nothing new.

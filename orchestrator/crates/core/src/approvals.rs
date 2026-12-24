@@ -21,6 +21,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+/// The media type of the data part that carries an ask over A2A: the JSON of [`ToolApprovalAsked`],
+/// beside the words of an `input-required` status.
+pub const TOOL_APPROVAL_MEDIA_TYPE: &str = "application/vnd.vymalo.approval+json";
+
+/// The media type of the data part that carries the answer over A2A: `{callId, decision}`, the only
+/// part of a message on the task that waits.
+pub const TOOL_APPROVAL_ANSWER_MEDIA_TYPE: &str = "application/vnd.vymalo.approval-answer+json";
+
 /// The most characters of a call's id or a tool's name (one line).
 pub const MAX_TOOL_APPROVAL_ID_CHARS: usize = 128;
 

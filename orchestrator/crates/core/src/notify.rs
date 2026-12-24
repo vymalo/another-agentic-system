@@ -176,8 +176,9 @@ pub fn fold(
                 }
                 waiting = 0;
             }
-            // The person answered: a surface action, or a message of theirs.
-            EventBody::UiAction(_) => {
+            // The person answered: a surface action, the decision of a held tool call (ADR 0135), or
+            // a message of theirs.
+            EventBody::UiAction(_) | EventBody::ToolApprovalAnswered(_) => {
                 if waiting > 0 && fresh {
                     out.push(Notify::Withdraw {
                         thread,
@@ -269,11 +270,13 @@ pub fn may_make_intent(event: &Event) -> bool {
     }
 }
 
-/// Whether `event` is the person's answer to a wait (see [`fold`]): a surface action, a message of theirs
-/// or the decision of a hand-off.
+/// Whether `event` is the person's answer to a wait (see [`fold`]): a surface action, a message of theirs,
+/// the decision of a held tool call or the decision of a hand-off.
 pub fn may_answer(event: &Event) -> bool {
     match &event.body {
-        EventBody::UiAction(_) | EventBody::HandoffDecided(_) => true,
+        EventBody::UiAction(_)
+        | EventBody::HandoffDecided(_)
+        | EventBody::ToolApprovalAnswered(_) => true,
         EventBody::UserMessage(_) => event.actor.r#type == ActorType::User,
         _ => false,
     }
