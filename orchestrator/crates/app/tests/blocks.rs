@@ -603,6 +603,25 @@ async fn a_blocked_person_cannot_erase_their_account_until_the_lift() {
         .unwrap();
 }
 
+/// Deletion must not hide abuse: the service that erases accounts gets the same refusal.
+#[tokio::test]
+async fn a_service_cannot_erase_a_blocked_person_until_the_lift() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let person = member("sub-blocked");
+    start(&on, &person).await.unwrap();
+    on.block_person(&operator(), "sub-blocked", "abuse")
+        .await
+        .unwrap();
+    let account = orch_core::AccountId::of_user(&person.user).unwrap();
+    blocked(&on.erase_account_for_service(&account).await.unwrap_err());
+    on.unblock_person(&operator(), "sub-blocked", "reviewed")
+        .await
+        .unwrap();
+    on.erase_account_for_service(&account).await.unwrap();
+}
+
 #[tokio::test]
 async fn an_operator_is_not_stopped_from_erasing_their_account() {
     let w = World::new();

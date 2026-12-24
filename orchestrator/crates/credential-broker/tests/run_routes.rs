@@ -11,9 +11,10 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::response::IntoResponse as _;
 use jiff::Timestamp;
-use orch_core::AgentId;
-use orch_credential_broker::{RunLeaseBroker, SharedTokens, router};
+use orch_core::{AccountId, AgentId};
+use orch_credential_broker::{RunLeaseBroker, SharedTokens, erase_router, router};
 use orch_ports::memory::{MemoryModelCredentials, MemoryRunBindingStore};
 use orch_ports::{RunId, RunLeases, ToolSecret};
 use serde_json::{Value, json};
@@ -22,6 +23,7 @@ use tower::ServiceExt;
 const ORCHESTRATOR: &str = "orchestrator-token";
 const INJECTOR: &str = "injector-token";
 const METER: &str = "meter-token";
+const ERASER: &str = "eraser-token";
 const CODER: &str = "coder-token";
 const CHAT: &str = "chat-token";
 const MODEL: &str = "model-x";
@@ -41,6 +43,7 @@ fn tokens() -> SharedTokens {
     )
     .with_injector(INJECTOR)
     .with_meter(METER)
+    .with_eraser(ERASER)
 }
 
 fn broker() -> Arc<RunLeaseBroker<MemoryRunBindingStore, MemoryModelCredentials>> {
@@ -179,6 +182,7 @@ async fn the_orchestrator_the_injector_and_every_agent_are_refused_the_account()
     for (who, token) in [
         ("the orchestrator", ORCHESTRATOR),
         ("the injector", INJECTOR),
+        ("the eraser", ERASER),
         ("the run's own agent", CODER),
         ("another agent", CHAT),
     ] {
@@ -233,6 +237,91 @@ async fn the_meter_reads_the_account_and_nothing_else() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     // The binding is intact after the refused unbind.
     assert_eq!(account(&app, "run-m4", Some(METER)).await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_eraser_binds_nothing_unbinds_nothing_and_leases_nothing() {
+    let (app, _) = app();
+    bind(&app, "run-e1", "coder", &at(Duration::from_secs(60))).await;
+    assert_eq!(
+        lease(&app, "run-e1", Some(ERASER)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let body = bind_body("run-e2", "coder", &at(Duration::from_secs(60)));
+    for request in [
+        request("POST", "/internal/runs", Some(ERASER), Some(body)),
+        request("DELETE", "/internal/runs/run-e1", Some(ERASER), None),
+    ] {
+        assert_eq!(call(&app, request).await.0, StatusCode::FORBIDDEN);
+    }
+}
+
+/// The erase route behind the door, with an erase that only records which account it was asked for.
+fn erase_app() -> (Router, Arc<orch_cell::Cell<Vec<String>>>) {
+    let asked = Arc::new(orch_cell::Cell::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let app = erase_router(Arc::new(tokens()), move |account: AccountId| {
+        seen.with(|asked| asked.push(account.to_string()));
+        std::future::ready(StatusCode::ACCEPTED.into_response())
+    });
+    (app, asked)
+}
+
+async fn erase(app: &Router, account: &str, token: Option<&str>) -> (StatusCode, String) {
+    let path = format!("/internal/accounts/{account}");
+    let (status, _, body) = call(app, request("DELETE", &path, token, None)).await;
+    (status, body)
+}
+
+#[tokio::test]
+async fn only_the_eraser_may_ask_for_an_erase() {
+    let (app, asked) = erase_app();
+    for (who, token) in [
+        ("the orchestrator", ORCHESTRATOR),
+        ("the injector", INJECTOR),
+        ("the meter", METER),
+        ("an agent", CODER),
+    ] {
+        let (status, body) = erase(&app, PERSON, Some(token)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{who}");
+        assert!(!body.contains(PERSON), "{who}: {body}");
+    }
+    for token in [None, Some("not-a-token")] {
+        let (status, _) = erase(&app, PERSON, token).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{token:?}");
+    }
+    assert_eq!(asked.with(|a| a.clone()), Vec::<String>::new());
+
+    let (status, _) = erase(&app, PERSON, Some(ERASER)).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(asked.with(|a| a.clone()), [PERSON]);
+}
+
+/// A deployment that names no eraser has none: the token is nobody's.
+#[tokio::test]
+async fn without_an_eraser_token_nobody_is_the_eraser() {
+    let door = SharedTokens::new(ORCHESTRATOR, []);
+    let app = erase_router(Arc::new(door), |_| {
+        std::future::ready(StatusCode::ACCEPTED.into_response())
+    });
+    let (status, _) = erase(&app, PERSON, Some(ERASER)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// An id that is no account id is refused before an erase starts, so an e-mail address sent by mistake is never
+/// answered as an account with nothing left.
+#[tokio::test]
+async fn an_id_that_is_no_account_id_is_refused() {
+    let (app, asked) = erase_app();
+    for bad in ["person%40example.com", "%20", "a%20b"] {
+        let (status, body) = erase(&app, bad, Some(ERASER)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).expect("JSON"),
+            json!({"code": "account_not_opaque"})
+        );
+    }
+    assert!(asked.with(|a| a.is_empty()));
 }
 
 #[test]

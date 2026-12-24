@@ -187,6 +187,7 @@ impl Resp {
 }
 
 struct Api {
+    app: Arc<App<Stack>>,
     base: String,
     client: orch_rpc::testing::Client,
     store: MemoryStore,
@@ -261,11 +262,12 @@ async fn start(erase: bool) -> Api {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let router = orch_api::router_with_surfaces(app, ApiConfig::default(), Vec::new());
+    let router = orch_api::router_with_surfaces(Arc::clone(&app), ApiConfig::default(), Vec::new());
     let server = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
     Api {
+        app,
         base,
         client: orch_rpc::testing::Client::new(),
         store,
@@ -539,4 +541,77 @@ async fn no_key_is_in_any_answer_or_log_line() {
         "{}",
         logs()
     );
+}
+
+/// The eraser's token, and an account id as the identity provider makes one.
+const ERASER: &str = "zqerasertokenzq";
+const SUB: &str = "zqsub-4f2a9c1e";
+
+impl Api {
+    /// `DELETE /internal/accounts/{account}` on the internal listener, as the service that erases accounts.
+    async fn service_erase(&self, account: &str) -> (u16, axum::http::HeaderMap, String) {
+        use tower::ServiceExt as _;
+        let app = Arc::clone(&self.app);
+        let door =
+            orch_credential_broker::SharedTokens::new("orchestrator-token", []).with_eraser(ERASER);
+        let router = orch_credential_broker::erase_router(Arc::new(door), move |account| {
+            orch_api::erase_account_for_service(Arc::clone(&app), account)
+        });
+        let request = axum::http::Request::builder()
+            .method("DELETE")
+            .uri(format!("/internal/accounts/{account}"))
+            .header("authorization", format!("Bearer {ERASER}"))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        let (status, headers) = (response.status().as_u16(), response.headers().clone());
+        let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+            .await
+            .unwrap();
+        (status, headers, String::from_utf8_lossy(&body).into_owned())
+    }
+}
+
+#[tokio::test]
+async fn a_service_erases_an_account_may_ask_again_and_hears_the_same_success() {
+    let api = start(true).await;
+    let mine = api.thread(SUB, ThreadState::Done).await;
+    let theirs = api.thread(BEN, ThreadState::Done).await;
+    for erased in [1, 0] {
+        let (status, headers, body) = api.service_erase(SUB).await;
+        assert_eq!(status, 202, "{body}");
+        assert_eq!(headers["cache-control"], "no-store");
+        let answer: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(answer["status"], "erasing");
+        assert_eq!(answer["threadsErased"], erased);
+        assert!(!body.contains(SUB), "{body}");
+    }
+    assert!(!api.alive(mine).await);
+    assert!(api.alive(theirs).await, "somebody else's is whole");
+    assert!(!logs().contains(SUB), "the account is in a log line");
+}
+
+/// Every answer but the success is a refusal the caller can tell from it, so it never takes data for erased.
+#[tokio::test]
+async fn a_service_is_told_why_an_account_is_not_erased() {
+    let api = start(true).await;
+    let working = api.thread(SUB, ThreadState::Working).await;
+    let (status, _, body) = api.service_erase(SUB).await;
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("account_busy"), "{body}");
+    assert!(api.alive(working).await);
+
+    api.github.0.with(|s| {
+        s.linked = true;
+        s.down = true;
+    });
+    let (status, headers, body) = api.service_erase("zqsub-other").await;
+    assert_eq!(status, 503, "{body}");
+    assert!(headers.contains_key("retry-after"));
+
+    let off = start(false).await;
+    let id = off.thread(SUB, ThreadState::Done).await;
+    let (status, _, body) = off.service_erase(SUB).await;
+    assert_eq!(status, 404, "{body}");
+    assert!(off.alive(id).await);
 }

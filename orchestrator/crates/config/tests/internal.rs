@@ -416,3 +416,98 @@ fn the_injector_has_a_token_of_its_own_that_is_long_enough() {
         "{errors:?}"
     );
 }
+
+/// A file with the run routes on, the eraser's token, and the given `auth` and `account` sections.
+fn with_eraser(auth: &str, account: &str) -> String {
+    format!(
+        "\
+version: 1
+server:
+  internal:
+    token: {{ env: ORCH_RUN_TOKEN }}
+    eraser: {{ env: ERASER_TOKEN }}
+{auth}{account}database:
+  url: {{ env: DATABASE_URL }}
+agents:
+  file: agents.yaml
+"
+    )
+}
+
+const ERASE: &str = "account:\n  erase:\n    pseudonymKeyEnv: PSEUDONYM_KEY\n";
+
+fn eraser_env() -> Fake {
+    env()
+        .env(
+            "ERASER_TOKEN",
+            "eraser0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        )
+        .env(
+            "PSEUDONYM_KEY",
+            "pseudonym0123456789abcdef0123456789abcdef0123456789abcdef0123456",
+        )
+}
+
+#[test]
+fn an_eraser_token_is_read_when_accounts_are_erased_and_people_are_their_sub() {
+    // as the production deployment reads people: a token, or the edge's stamp, and the `sub` either way
+    for mode in ["jwt", "jwt_or_edge"] {
+        let auth = JWT_SUB.replace("mode: jwt", &format!("mode: {mode}"));
+        let valid = load(&with_eraser(&auth, ERASE), &eraser_env()).unwrap();
+        assert_eq!(
+            valid.config.server.internal.as_ref().unwrap().eraser,
+            Some(SecretRef::Env("ERASER_TOKEN".to_owned()))
+        );
+        let token = valid.secrets.internal_eraser_token.as_ref().unwrap();
+        assert!(token.expose().starts_with("eraser0123"));
+        let shown = format!("{valid:?}");
+        assert!(!shown.contains(token.expose()), "{shown}");
+    }
+}
+
+/// By e-mail the account id names nobody, so every erase would find nothing and answer that it is done.
+#[test]
+fn an_eraser_is_refused_where_people_are_not_their_sub() {
+    let by_email = JWT_SUB.replace("userClaim: sub", "userClaim: email");
+    for auth in ["", by_email.as_str()] {
+        let errors = lines(load(&with_eraser(auth, ERASE), &eraser_env()));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("server.internal.eraser") && e.contains("sub")),
+            "{auth}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn an_eraser_is_refused_where_no_account_is_erased() {
+    let errors = lines(load(&with_eraser(JWT_SUB, ""), &eraser_env()));
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.contains("server.internal.eraser") && e.contains("account.erase")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn the_eraser_has_a_token_of_its_own_that_is_long_enough() {
+    let file = with_eraser(JWT_SUB, ERASE);
+    for (name, value, says) in [
+        ("SHORT", "too-short", "shorter than"),
+        ("SAME", LONG, "same token"),
+    ] {
+        let errors = lines(load(
+            &file.replace("ERASER_TOKEN", name),
+            &eraser_env().env(name, value),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("server.internal.eraser") && e.contains(says)),
+            "{name}: {errors:?}"
+        );
+        assert!(errors.iter().all(|e| !e.contains(value)), "{errors:?}");
+    }
+}

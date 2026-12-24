@@ -30,6 +30,8 @@ const AGENT_TOKEN: &str = "agent-run-token-0123456789abcdef0123456789abcdef";
 const OTHER_TOKEN: &str = "other-run-token-0123456789abcdef0123456789abcdef";
 /// The model-credential injector's token (`server.internal.injector`): it reads a lease, nothing else.
 const INJECTOR_TOKEN: &str = "injector-run-token-0123456789abcdef0123456789abcdef";
+/// The token of the service that erases accounts (`server.internal.eraser`).
+const ERASER_TOKEN: &str = "eraser-token-0123456789abcdef0123456789abcdef0123";
 /// The deployment's key for the endpoint `default`, and what a lease of it answers.
 const AGENT: &str = "fake";
 const PERSON: &str = "4f2a9c1e-0b7d-4c55-9e1a-6d3f8a2b7c10";
@@ -182,9 +184,27 @@ struct Started {
     _scratch: Scratch,
 }
 
+/// The same file with accounts erased and an eraser. It needs people to be their `sub`, so tokens are read; the issuer
+/// is never asked, because no test here signs a person in.
+fn config_with_eraser(scratch: &Scratch) -> PathBuf {
+    let text = fs::read_to_string(config(scratch)).unwrap();
+    let text = text.replace(
+        "    agents:\n",
+        "    eraser: { env: ERASER_TOKEN }\n    agents:\n",
+    ) + "account: { erase: { pseudonymKeyEnv: PSEUDONYM_KEY } }
+auth: { mode: jwt, jwt: { issuer: 'http://127.0.0.1:9/realm', audiences: [web], userClaim: sub } }
+";
+    scratch.write("config.yaml", &text)
+}
+
 /// Starts the binary against `db`, and waits for both listeners and `/healthz`.
 async fn start(db: &pgdb::TestDb, scratch: Scratch) -> Started {
     let config = config(&scratch);
+    start_with(db, scratch, config).await
+}
+
+/// [`start`] with the configuration file `config`.
+async fn start_with(db: &pgdb::TestDb, scratch: Scratch, config: PathBuf) -> Started {
     let database_url = db.pinned_url();
     let direct = pgdb::direct_counterpart(&database_url);
     let mut env: Vec<(&str, &str)> = vec![
@@ -193,6 +213,11 @@ async fn start(db: &pgdb::TestDb, scratch: Scratch) -> Started {
         ("AGENT_RUN_TOKEN", AGENT_TOKEN),
         ("OTHER_RUN_TOKEN", OTHER_TOKEN),
         ("INJECTOR_RUN_TOKEN", INJECTOR_TOKEN),
+        ("ERASER_TOKEN", ERASER_TOKEN),
+        (
+            "PSEUDONYM_KEY",
+            "pseudonym-key-0123456789abcdef0123456789abcdef",
+        ),
         ("SMOKE_AGENT_TOKEN", OTHER_TOKEN),
         ("NO_PROXY", "127.0.0.1,localhost"),
         // Every level, so the log the tests grep is the whole log: a value that only a `debug` line
@@ -468,6 +493,51 @@ async fn the_injector_reads_a_lease_and_does_nothing_else() {
     )
     .await;
     assert_eq!(status, 403, "{body}");
+}
+
+/// `server.internal.eraser` is wired: its token erases an account that is there to erase, here one with nothing, and
+/// every other caller of the listener is told there is no such route for it.
+#[tokio::test]
+async fn the_eraser_erases_an_account_and_no_other_caller_does() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let scratch = Scratch::new();
+    let config = config_with_eraser(&scratch);
+    let started = start_with(&db, scratch, config).await;
+    let path = format!("/internal/accounts/{PERSON}");
+    for (token, expected) in [
+        (Some(ERASER_TOKEN), 202),
+        (Some(ORCH_TOKEN), 404),
+        (Some(INJECTOR_TOKEN), 404),
+        (Some(AGENT_TOKEN), 404),
+        (None, 401),
+    ] {
+        let (status, body) = call(&started, reqwest::Method::DELETE, &path, token, None).await;
+        assert_eq!(status, expected, "{token:?}: {body}");
+    }
+    let log = started.run.borrow().log();
+    assert!(
+        !log.contains(PERSON),
+        "the account id is in the log:\n{log}"
+    );
+}
+
+/// Without the key there is no eraser and no route.
+#[tokio::test]
+async fn without_an_eraser_the_listener_has_no_erase_route() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let started = start(&db, Scratch::new()).await;
+    let path = format!("/internal/accounts/{PERSON}");
+    for token in [ERASER_TOKEN, ORCH_TOKEN] {
+        let (status, body) =
+            call(&started, reqwest::Method::DELETE, &path, Some(token), None).await;
+        assert_eq!((status, body.as_str()), (404, ""));
+    }
 }
 
 #[tokio::test]
