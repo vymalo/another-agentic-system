@@ -79,6 +79,7 @@ mod memory;
 mod model_keys;
 mod notify;
 mod person_roles;
+mod safety_stops;
 mod settings;
 mod signup;
 mod uploads;
@@ -110,6 +111,7 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub use safety_stops::SafetyStopStats;
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
 pub use signup::{
     CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
@@ -823,6 +825,7 @@ pub struct App<P: Ports> {
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
     answer_report_counters: answer_reports::AnswerReportCounters,
+    safety_stop_counters: safety_stops::SafetyStopCounters,
     api_key_counters: api_keys::ApiKeyCounters,
     pub(crate) schedule_counters: crate::schedules::ScheduleCounters,
     client_counters: ClientCounters,
@@ -979,6 +982,7 @@ impl<P: Ports> App<P> {
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
             answer_report_counters: answer_reports::AnswerReportCounters::default(),
+            safety_stop_counters: safety_stops::SafetyStopCounters::default(),
             api_key_counters: api_keys::ApiKeyCounters::default(),
             schedule_counters: crate::schedules::ScheduleCounters::default(),
             client_counters: ClientCounters::default(),

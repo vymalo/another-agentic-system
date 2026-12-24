@@ -14,7 +14,7 @@ The run starts when the window turns: the next UTC month for `tokens`, the momen
 
 The log gets `run_limited` with `action: stopped`, the limit, use, allowance and `until`. The task is asked once to cancel, as a Stop asks, and the thread ends `cancelled`. The run ends with a `RUN_ERROR` whose `code` is `allowance_spent` (`refuse`) or `over_limit` (`pause`).
 
-The next message starts the next job under the same rules. Only `tokens` is read during a run. A Stop & send job keeps the allowance of the person's last message.
+The next message starts the next job under the same rules. [A safety stop](../safety-stops.md) logs the same event with the code `safety_stop`; it is no limit of the person's. Only `tokens` is read during a run. A Stop & send job keeps the allowance of the person's last message.
 
 ## A run that waits for the model
 

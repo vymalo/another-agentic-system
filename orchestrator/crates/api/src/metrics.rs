@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{
     AnswerReportStats, ChildSessionStats, ClientStats, DeleteStats, HistoryStats, LoadStats,
-    PoolReading, RetentionStats, SharingStats, TierStats, UsageStats,
+    PoolReading, RetentionStats, SafetyStopStats, SharingStats, TierStats, UsageStats,
 };
 use orch_ports::{OutboxStats, Ports};
 
@@ -178,6 +178,23 @@ pub(crate) fn render_answer_reports(stats: &AnswerReportStats) -> String {
             "answer_reports_total{{home=\"{}\",kind=\"{}\"}} {n}\n",
             home.as_str(),
             kind.as_str()
+        ));
+    }
+    out
+}
+
+/// The runs a safety check stopped: `orch_safety_stops_total{check}`, the stops this process recorded. `check` is a word of
+/// a closed set (`cpu_guard`), listed at `0` before its first stop, so that an alert can read an increase. Counts
+/// only: no person, thread or agent is ever a label.
+pub(crate) fn render_safety_stops(stats: &SafetyStopStats) -> String {
+    let mut out = String::from(
+        "# HELP orch_safety_stops_total Runs that a safety check of the agent's host stopped, recorded by this process, by check.\n\
+         # TYPE orch_safety_stops_total counter\n",
+    );
+    for (check, n) in stats.recorded {
+        out.push_str(&format!(
+            "orch_safety_stops_total{{check=\"{}\"}} {n}\n",
+            check.as_str()
         ));
     }
     out
@@ -406,6 +423,7 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
             text.push_str(&render_retention(&state.app.retention_stats()));
             text.push_str(&render_cloud_agents(state.app.cloud_agents_without_row()));
             text.push_str(&render_answer_reports(&state.app.answer_report_stats()));
+            text.push_str(&render_safety_stops(&state.app.safety_stop_stats()));
             text.push_str(&render_schedules(&state.app.schedule_stats()));
             text.push_str(&render_api_keys(&state.app.api_key_stats()));
             text.push_str(&render_clients(&state.app.client_stats()));
@@ -777,7 +795,8 @@ shared_reads_total{visibility=\"public\"} 9
              retention_removed_total{class=\"agent_journal\"} 3\n\
              retention_removed_total{class=\"files_by_age\"} 4\n\
              retention_removed_total{class=\"orphan_files\"} 5\n\
-             retention_removed_total{class=\"answer_reports\"} 6\n"
+             retention_removed_total{class=\"answer_reports\"} 6\n\
+             retention_removed_total{class=\"safety_stops\"} 7\n"
         );
     }
 

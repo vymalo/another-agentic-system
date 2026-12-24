@@ -152,6 +152,36 @@ fn the_start_time_is_gone_once_the_agent_works() {
 }
 
 #[test]
+fn a_run_a_safety_check_stopped_says_one_plain_line_and_ends_with_its_own_error() {
+    let frames = project(&[
+        user(1, "go"),
+        working(2),
+        ev(
+            3,
+            Actor::system(),
+            EventBody::RunLimited(RunLimitedData::safety_stop(
+                orch_core::SafetyCheck::CpuGuard,
+            )),
+        ),
+        thread(4, ThreadState::Cancelled),
+    ]);
+    let cards = activities(&frames, "vymalo.limit");
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0]["action"], "stopped");
+    assert_eq!(cards[0]["code"], "safety_stop");
+    let words = cards[0]["message"].as_str().unwrap();
+    assert!(
+        words.starts_with("A safety check stopped this run."),
+        "{words}"
+    );
+    let said = lines(&frames);
+    assert!(
+        said.last().unwrap().starts_with("RUN_ERROR safety_stop"),
+        "{said:#?}"
+    );
+}
+
+#[test]
 fn a_run_a_limit_stopped_ends_with_the_limits_error_and_not_as_a_stop() {
     for (code, want) in [
         ("allowance_spent", "RUN_ERROR allowance_spent"),

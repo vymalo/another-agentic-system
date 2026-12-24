@@ -1,0 +1,25 @@
+part of "../identity.cstack"
+
+// GENERATED from chat/safety_stops.cstack. Do not edit it here.
+
+// The runs a safety check of an agent's host stopped (issue #295). Served as a procedure, not as REST (ADR 0133). The person
+// reads one line in the thread; the record here is for the operators, who decide what to do. Nothing blocks a person by itself.
+
+/// `person` is the key of the person whose thread it was. `check` is the check that stopped the run: `cpu_guard`, and later
+/// more; show an unknown word as it is. `stoppedAt` is RFC 3339 text. No word of the thread is here.
+type SafetyStopView {
+  id String
+  person String
+  threadId String
+  agent String
+  check String
+  stoppedAt String
+}
+
+type SafetyStops {
+  stops SafetyStopView[]
+}
+
+// GET /api/admin/safety-stops. The newest 500, newest first; a record is deleted 90 days after its stop. The permission `admin`.
+procedure listSafetyStops(): SafetyStops
+  @allow(auth() != null)

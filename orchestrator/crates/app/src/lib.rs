@@ -63,7 +63,8 @@ pub use app::{
     address_digest,
 };
 pub use app::{
-    AnswerReportRequest, AnswerReportStats, CommentPage, NewComment, PinChange, TeamRosterView,
+    AnswerReportRequest, AnswerReportStats, CommentPage, NewComment, PinChange, SafetyStopStats,
+    TeamRosterView,
 };
 pub use app::{
     AttachmentRefusal, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks,

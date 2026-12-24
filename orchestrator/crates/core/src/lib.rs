@@ -46,6 +46,7 @@ mod reasoning;
 mod redact;
 mod retention;
 mod run_limit;
+mod safety_stop;
 mod sandbox;
 pub mod schedule;
 pub mod search;
@@ -217,9 +218,10 @@ pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};
 pub use redact::{REDACTED, is_secret_key, redact_text, redact_value};
 pub use retention::RetentionClass;
 pub use run_limit::{
-    Deferral, RunLimitAction, RunLimitedData, RunTerms, StopFacts, TokenCap,
+    Deferral, RunLimitAction, RunLimitedData, RunTerms, SAFETY_STOP, StopFacts, TokenCap,
     message as run_limit_message,
 };
+pub use safety_stop::SafetyCheck;
 pub use sandbox::{
     MAX_SANDBOX_QUANTITY, SandboxCaps, SandboxDeclaration, SandboxResource, SandboxSize,
     SandboxTooLarge, sandbox_fits,

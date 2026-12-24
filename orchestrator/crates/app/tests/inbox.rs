@@ -1077,6 +1077,10 @@ impl ThreadStore for RacyStore {
             -> Result<Vec<orch_ports::AnswerReport>, StoreError>;
         delete_expired_answer_reports(now: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
         erase_answer_reports_of(owner: &orch_core::UserId) -> Result<u64, StoreError>;
+        record_safety_stop(stop: &orch_ports::SafetyStop) -> Result<bool, StoreError>;
+        safety_stops(limit: u32) -> Result<Vec<orch_ports::SafetyStop>, StoreError>;
+        delete_expired_safety_stops(now: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;
+        erase_safety_stops_of(owner: &orch_core::UserId) -> Result<u64, StoreError>;
         idle_threads_with_files(before: orch_core::Timestamp, after: Option<(orch_core::Timestamp, ThreadId)>, limit: u32)
             -> Result<Vec<orch_ports::IdleThread>, StoreError>;
         mark_files_erased(thread: ThreadId, idle_since: orch_core::Timestamp, now: orch_core::Timestamp)
