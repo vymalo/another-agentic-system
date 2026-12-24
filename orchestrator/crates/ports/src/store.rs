@@ -659,7 +659,10 @@ impl OutboxPayload {
     /// catalog and mentions, a message of the job it was written in (`new_job` false). `None` for
     /// any other payload. The stores' [`requeue_as_delegate`](ThreadStore::requeue_as_delegate) rewrites the
     /// row with it.
-    pub fn steer_as_delegate(&self) -> Option<OutboxPayload> {
+    pub fn steer_as_delegate(
+        &self,
+        job_pick: Option<&orch_core::ModelPick>,
+    ) -> Option<OutboxPayload> {
         match self {
             OutboxPayload::Steer {
                 text,
@@ -684,7 +687,8 @@ impl OutboxPayload {
                 tier: *tier,
                 tier_cap: *tier_cap,
                 locale: locale.clone(),
-                pick: pick.clone(),
+                // what the message named over what the job runs on: a late steer does not leave the job's model
+                pick: orch_core::ModelPick::then(job_pick.cloned(), pick.as_ref()),
                 signed_prompt: signed_prompt.clone(),
                 client: client.clone(),
                 subject: subject.clone(),
@@ -1812,10 +1816,12 @@ pub trait ThreadStore:
     /// released. The row keeps its place in the thread's order (its position among the outbox rows
     /// and its creation time), so the delegation waits behind the one in flight and goes out in
     /// the order the person wrote; `attempts`, which fences the leases, is not reset. `false` if
-    /// `lease` is no longer the row's current claim, or the row is not a `steer` row.
+    /// `lease` is no longer the row's current claim, or the row is not a `steer` row. `job_pick` is what the thread's
+    /// job runs on: the delegation takes it for what the steered message does not name.
     fn requeue_as_delegate(
         &self,
         lease: &Lease,
+        job_pick: Option<orch_core::ModelPick>,
         now: Timestamp,
     ) -> impl Future<Output = Result<bool, StoreError>> + Send;
 
@@ -2155,7 +2161,7 @@ mod payload_tests {
         assert_eq!(json["steer"]["mentions"].as_array().map(Vec::len), Some(1));
         assert_eq!(serde_json::from_value::<OutboxPayload>(json).unwrap(), with);
         // the delegation it becomes holds the same references
-        let Some(OutboxPayload::Delegate { mentions, .. }) = with.steer_as_delegate() else {
+        let Some(OutboxPayload::Delegate { mentions, .. }) = with.steer_as_delegate(None) else {
             panic!("a delegation");
         };
         assert_eq!(mentions, [mention()]);
