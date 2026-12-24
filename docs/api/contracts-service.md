@@ -20,6 +20,7 @@ sidebarTitle: "Contracts: service and operation"
 | [limits](limits.md) | Limits on runs, messages, tokens | ✅ built |
 | [signup-hook](signup-hook.md) | The sign-up verification hook | ✅ built |
 | [kill-switch](kill-switch.md) | Stop one person from starting new work | ✅ built |
+| [safety-stops](safety-stops.md) | A run the agent's host stopped: the record, the line and the alert | ✅ built |
 | [answer-reports](answer-reports.md) | A bad answer reported; kept 90 days | ✅ built |
 | [comments](comments.md) | Comments and pins on a thread; the `vymalo.comment` activity | ✅ built, with the agent's `comment.*` tools |
 | [client-version](client-version.md) | The minimum application version | **Built**; off by default |

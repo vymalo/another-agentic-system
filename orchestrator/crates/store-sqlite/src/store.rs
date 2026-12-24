@@ -3112,6 +3112,93 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn record_safety_stop(&self, s: &orch_ports::SafetyStop) -> Result<bool, StoreError> {
+        let s = s.clone();
+        self.call(move |conn| {
+            exec(
+                conn,
+                "INSERT INTO safety_stops (id, owner, thread_id, agent, check_name, stopped_at, delete_after) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (id) DO NOTHING",
+                &[
+                    &s.id.to_string(),
+                    &s.owner.as_str(),
+                    &s.thread_id.0.to_string(),
+                    &s.agent.as_str(),
+                    &s.check.as_str(),
+                    &to_db(s.stopped_at)?,
+                    &to_db(s.delete_after)?,
+                ],
+            )
+            .map(|n| n > 0)
+        })
+        .await
+    }
+
+    async fn safety_stops(&self, limit: u32) -> Result<Vec<orch_ports::SafetyStop>, StoreError> {
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id, owner, thread_id, agent, check_name, stopped_at, delete_after \
+                 FROM safety_stops ORDER BY stopped_at DESC, id DESC LIMIT ?1",
+                &[&i64::from(limit)],
+                |r| {
+                    let corrupt = |_: uuid::Error| {
+                        StoreError::corrupt("a row of the safety stops does not decode")
+                    };
+                    let id: String = r.get(0).map_err(store_err)?;
+                    let owner: String = r.get(1).map_err(store_err)?;
+                    let thread: String = r.get(2).map_err(store_err)?;
+                    let agent: String = r.get(3).map_err(store_err)?;
+                    let check: String = r.get(4).map_err(store_err)?;
+                    Ok(orch_ports::SafetyStop {
+                        id: uuid::Uuid::parse_str(&id).map_err(corrupt)?,
+                        owner: orch_core::UserId::new(&owner),
+                        thread_id: ThreadId(uuid::Uuid::parse_str(&thread).map_err(corrupt)?),
+                        agent: orch_core::AgentId::new(agent),
+                        check: orch_core::SafetyCheck::parse(&check).ok_or_else(|| {
+                            StoreError::corrupt("a safety stop has an unknown check")
+                        })?,
+                        stopped_at: from_db(r.get(5).map_err(store_err)?)?,
+                        delete_after: from_db(r.get(6).map_err(store_err)?)?,
+                    })
+                },
+            )
+        })
+        .await
+    }
+
+    async fn delete_expired_safety_stops(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        let now = to_db(now)?;
+        self.call(move |conn| {
+            exec(
+                conn,
+                "DELETE FROM safety_stops WHERE id IN ( \
+                   SELECT id FROM safety_stops WHERE delete_after <= ?1 \
+                   ORDER BY delete_after, id LIMIT ?2)",
+                &[&now, &i64::from(limit)],
+            )
+            .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
+        })
+        .await
+    }
+
+    async fn erase_safety_stops_of(&self, owner: &orch_core::UserId) -> Result<u64, StoreError> {
+        let owner = owner.clone();
+        self.call(move |conn| {
+            exec(
+                conn,
+                "DELETE FROM safety_stops WHERE owner = ?1",
+                &[&owner.as_str()],
+            )
+            .map(|n| n as u64)
+        })
+        .await
+    }
+
     async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
         let before = to_db(before)?;
         self.call(move |conn| {

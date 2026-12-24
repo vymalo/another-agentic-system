@@ -14,6 +14,7 @@ use crate::answer_reports::AnswerReport;
 use crate::inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, NewInbox, NewTimer, Parking, Received,
 };
+use crate::safety_stops::SafetyStop;
 
 /// Identifier of an outbox row. It doubles as the A2A `messageId` of the delegated message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1976,6 +1977,33 @@ pub trait ThreadStore:
 
     /// Deletes every report `owner` made (the erasure of an account); how many. Idempotent.
     fn erase_answer_reports_of(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send;
+
+    /// Keeps the record of a run a safety check stopped; `false` when a record of that id is there already
+    /// (nothing is written).
+    fn record_safety_stop(
+        &self,
+        stop: &SafetyStop,
+    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
+    /// The newest `limit` stops of everybody, newest first: for the operators.
+    fn safety_stops(
+        &self,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<SafetyStop>, StoreError>> + Send;
+
+    /// The sweep of the stops: deletes up to `limit` whose `delete_after` is not later than `now`, the oldest
+    /// first. Returns how many it deleted. Safe to repeat and to run on several replicas at once.
+    fn delete_expired_safety_stops(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> impl Future<Output = Result<u32, StoreError>> + Send;
+
+    /// Deletes every stop that names `owner` (the erasure of an account); how many. Idempotent.
+    fn erase_safety_stops_of(
         &self,
         owner: &UserId,
     ) -> impl Future<Output = Result<u64, StoreError>> + Send;

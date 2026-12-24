@@ -8,6 +8,8 @@ Part of [the kill switch](../kill-switch.md).
 | `unblockPerson` | `admin` | Lifts the standing block. Body: `person` and `reason`. 204. |
 | `listBlocks` | `admin` | The newest 500 blocks, standing and lifted. |
 
+[Safety stops](../safety-stops.md) list the runs an agent's host stopped, a reason to look at a person.
+
 The key is in the body, never the path. `reason` is 1 to 500 characters. The procedures are in [`blocks.cstack`](../../../orchestrator/schema/chat/blocks.cstack) and [the reference](../reference.md).
 
 - **An operator is never stopped.** A person whose roles hold `admin` passes the check, so operators cannot lock each other out. To stop one, take the role away at the identity provider.

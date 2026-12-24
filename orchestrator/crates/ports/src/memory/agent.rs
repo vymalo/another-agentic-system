@@ -221,6 +221,8 @@ struct State {
     verifiers: HashMap<AgentId, VerdictScript>,
     /// Agents whose every task fails, with what each says of why ([`ScriptedAgent::fail_tasks`]).
     failing: HashMap<AgentId, Option<String>>,
+    /// Agents whose every task a safety check stops ([`ScriptedAgent::stop_tasks_for_safety`]).
+    safety_stopped: HashSet<AgentId>,
     /// What the `files` script sends, in order ([`ScriptedAgent::set_files`]).
     files: Vec<AgentUpdate>,
     /// Whether a message that continues a task begins its stream with the task as it stands.
@@ -332,6 +334,7 @@ struct Shared {
 /// - `steps`: `working`, a sub-agent step `OpenCode` with two commands under it (the second fails),
 ///   the sub-agent's end, an artifact `echo`, `completed` (the steps are reported the way an agent
 ///   that speaks `steps/v1` does; ids are prefixed with the task id);
+/// - `safety-stop`: `working`, then a safety check stopped the run (`adam.stop`) and the task ends cancelled.
 /// - `usage`: `working`, then the tokens of its model calls (`usage/v1`, ADR 0056) as an adapter
 ///   reports them: `c1` (the agent's own), a sub-agent step `Researcher` (`tool:call_1`), `c2` under it,
 ///   `c2` again (a replay, under the same key), the step's end, a report that broke the contract
@@ -799,6 +802,13 @@ impl ScriptedAgent {
     /// and the agent assigns it (`ctx-1`, `ctx-2`, ...), which every envelope of its task carries.
     pub fn reject_unknown_contexts(&self, on: bool) {
         self.shared.state.with(|state| state.strict_contexts = on);
+    }
+
+    /// Every task the agent `agent` is sent from here on plays the `safety-stop` script, whatever the text.
+    pub fn stop_tasks_for_safety(&self, agent: &str) {
+        self.shared.state.with(|state| {
+            state.safety_stopped.insert(AgentId::new(agent));
+        });
     }
 
     /// Every task the agent `agent` is sent from here on says `working` and ends `failed`,
@@ -1585,6 +1595,18 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
                 )),
             );
             shared.push_status(&task, Completed, None);
+        }
+        "safety-stop" => {
+            shared.push(
+                &task,
+                None,
+                None,
+                IdemKey::Task(format!("a2a:{task}:safety-stop:cpu_guard")),
+                Some(AgentUpdate::SafetyStopped {
+                    check: orch_core::SafetyCheck::CpuGuard,
+                }),
+            );
+            shared.push_status(&task, AgentTaskState::Canceled, Some("cpu_guard"));
         }
         "failed" => shared.push_status(&task, Failed, Some("scripted failure")),
         "pushed" => {
@@ -2375,6 +2397,15 @@ impl AgentClient for ScriptedAgent {
             .shared
             .state
             .with(|state| state.failing.get(&req.endpoint.id).cloned());
+        let text = if self
+            .shared
+            .state
+            .with(|state| state.safety_stopped.contains(&req.endpoint.id))
+        {
+            "safety-stop".to_owned()
+        } else {
+            text
+        };
         match verifier {
             _ if failing.is_some() => {
                 let shared = Arc::clone(&self.shared);

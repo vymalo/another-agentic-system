@@ -19,5 +19,6 @@ One counter on `/metrics`: `retention_removed_total{class}`. `class` is its only
 | `files_by_age` | objects of idle threads | `retention.filesDays` |
 | `orphan_files` | unnamed objects | `retention.orphanFilesDays` |
 | `answer_reports` | [reports on an answer](../api/answer-reports.md), after 90 days | fixed |
+| `safety_stops` | records of [safety stops](../api/safety-stops.md), after 90 days | fixed |
 
 A `forever` class stays at `0`, as does `files_by_age` in `bucket` mode.

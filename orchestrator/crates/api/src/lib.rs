@@ -59,6 +59,7 @@ mod prompts;
 mod public_auth;
 mod routes;
 mod rpc_metrics;
+mod safety_stops;
 mod schedules;
 mod search;
 mod shared;
@@ -817,6 +818,12 @@ pub fn router_with_surfaces<P: Ports>(
                     get(blocks::list::<P>).post(blocks::block::<P>),
                 )
                 .route("/api/admin/blocks/lift", post(blocks::lift::<P>))
+                .with_state(state.clone()),
+        )
+        .merge(
+            // The runs a safety check stopped (issue #295): for the operators. Never kept by a cache.
+            Router::new()
+                .route("/api/admin/safety-stops", get(safety_stops::list::<P>))
                 .with_state(state.clone()),
         )
         .merge(

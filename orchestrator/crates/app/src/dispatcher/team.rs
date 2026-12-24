@@ -567,6 +567,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 self.app.tier_echo_dropped(t.thread);
                 return Ok(());
             }
+            // kept for the operators; the member's turn ends by its status, as any cancelled one
+            AgentUpdate::SafetyStopped { check } => {
+                self.app
+                    .record_safety_stop(t.thread, &t.agent, &env.task_id, *check)
+                    .await?;
+                return Ok(());
+            }
             // Not for a member yet: the status ends its turn and is the ledger's; a surface, a
             // question, a held call, a session or a trusted component belong to the thread's one
             // agent until the slices of the team's interrupts (T6) and sessions (T7).
