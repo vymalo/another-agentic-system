@@ -71,14 +71,14 @@ before you rely on a detail here.
      the process at startup.
    * Secrets and endpoints never go in the file: the validator rejects `api_key`, `apiKey`,
      `token`, `secret`, `password` and `base_url` (`docs/reference/agent-files.md`, "File formats").
-   * `plugins:` names **compiled hooks the deployment registered**, never a program: each entry is a
-     name or `{name, options}` of scalars, and it must be one the serving binary or the embedding host
-     registered (`AgentDef::plugin`, or `plugin_with` when the entry's options decide how the plugin is
-     made). A name nobody registered stops startup (exit 78), a subagent runs its parent's plugins and
-     then its own, and an option whose name looks like a secret is refused. **No shipped binary
-     registers one yet** (*verified 2026-11-27*), so `plugins:` in a folder `adam-agent` serves is exit
-     78: `adam-plugin`'s `Audit` (one JSON line per observed event) and the `adam-hooks/1` program
-     adapter (`adam-hook-exec`) are for a host that registers them. `hooks:` stays an ignored key.
+   * `plugins:` names **compiled hooks the deployment registered**, never a program. Each entry is a
+     name or `{name, options}` of scalars. It must be one the serving binary or the embedding host
+     registered (`AgentDef::plugin`, or `plugin_with` when the entry's options decide how it is built). A name nobody registered stops startup (exit 78). A subagent runs its parent's plugins and
+     then its own. An option whose name looks like a secret is refused. **The `coder` profile
+     registers one, `audit`** (*verified 2026-12-13*): `adam-plugin`'s `Audit`, one JSON line per observed
+     event in the process's log, an observer that decides nothing. The `chat` profile registers none, so
+     `plugins:` in a folder it serves is exit 78. The `adam-hooks/1` program adapter (`adam-hook-exec`) is
+     the deployment's `ADAM_HOOKS_FILE`, never a name in `plugins:`. `hooks:` stays an ignored key.
 3. **Body**: the system prompt. Optional `skills/<name>/SKILL.md` (Agent Skills format, loaded on
    demand by `load_skill` and `read_skill_file`, which take a plain string name and page; a folder with no `skills:` has all of them, `skills: []` none) and `subagents/` (each a child run with only the tools it lists,
    registered as `<name>/<subagent>`). **A subagent is no tool** (ADR 0089 slice C4): an agent with subagents gets the
@@ -90,6 +90,7 @@ before you rely on a detail here.
    wider is an error result naming both). Another key or word is exit 78; on the root it is a warning and ignored
    (ADR 0089 slice C3; `docs/reference/agent-files.md`).
    A root with subagents also gets the six session tools (`subagent_start` .. `subagent_list`) and a fixed *Child sessions* section at the end of its prompt, after the skills catalog (the tools, the helpers sorted, what `config` takes): do not write a paragraph about them in the instructions.
+   **A root that declares no subagent has one, `general`** (ADR 0115): a copy of the agent with a context of its own (its instructions, model, skills, limits, tools, plugins and the host's hooks; the access tier and the person's yes are the parent's), made when the agent binds, so there is no file to write and nothing to add to `subagents/`. It has no session tools, so it cannot start another copy. A root that declares a subagent has exactly those and no `general` (one named `general` is the declared one). Do not write a `general.md` to get it, and do not tell the model about it: the *Child sessions* section does.
    A subagent file with `a2a: <agent-card URL>` is a **remote subagent** (another A2A agent): render the URL into
    the file, and give its token through `auth: bearer:VAR` (a variable of the process, from a Secret; unset is exit
    78). Plain `http` to a service of the same cluster needs `A2A_ALLOW_INSECURE_REMOTES=true` on `adam-agent`, and
@@ -111,7 +112,7 @@ before you rely on a detail here.
    to keep it; a subagent has no plan). Everything else comes from the folder, mainly MCP. Tell the agent in its
    instructions to offer options with `ask_user` and `choices` (a `title`, a `description` of why it asks,
    options that each have a `label` and a `description`) and never as a list in its reply: a prose list gets
-   answers like "yes, add that" that cannot be told apart (`https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0035-questions-carry-a-title-a-description-and-typed-options.md`).
+   answers like "yes, add that" that cannot be told apart (ADR 0035).
 5. **MCP servers**: `agent/mcp.json` with `{"mcpServers": {...}}`; tools are named
    `<server>__<tool>`, `tools` in a server entry is the allow-list. Credentials go in `headers`
    as `${VAR}` (unset without default: exit 78 naming the variable). What kinds of server are
@@ -151,7 +152,7 @@ before you rely on a detail here.
      conversation's file store (`uploads/v1`, up to 256 MiB) when the person's message activated it; otherwise it is
      refused, never inlined. To give the person a text file the agent wrote (or a long result it kept), put `share_text`
      in `tools:` (opt-in: it is not a default tool; `name` and `content` or `output_id`). Rules:
-     `crates/adam-mcp/README.md` ("Files"), `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0033-files-from-mcp-results-are-shared-files.md`.
+     `crates/adam-mcp/README.md` ("Files"), ADR 0033.
    * Pictures for the model are the **deployment's** word, not a key of `mcp.json`: with
      `MODEL_INPUT_MODALITIES=text,image` and `mcp` in `MODEL_IMAGE_SOURCES` (default `person,workspace`: a server's
      call can carry credentials, and an image is never scrubbed) an image block of a result is also offered to the
@@ -200,7 +201,7 @@ before you rely on a detail here.
    operator in vymalo/another-agentic-platform: no manifest to write by hand
    (https://github.com/vymalo/another-agentic-platform/blob/main/deploy/operator/README.md).
 8. **Edits apply at the next start** (ADR 0004,
-   `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0004-agent-folders-at-run-time.md`): restart the service, no rebuild. There
+   ADR 0004): restart the service, no rebuild. There
    is no hot reload in release images.
 
 ## Verify

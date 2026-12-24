@@ -11,6 +11,7 @@
 //! |---|---|
 //! | `echo` (or anything else) | `working`, artifact `echo: <text>` with a PR URL, `completed` |
 //! | `ask` | `working`, `input-required("Which branch?")`; the follow-up on the same task: `working`, artifact `answered: <text>`, `completed` |
+//! | `approve` | `working`, then `input-required("Write notes.md?")` whose message also carries the ask of [`approval_ask`] as a data part (`approvals/v1`, ADR 0135). It is sent **whether or not** the request activated the extension, so that a test can prove an ask nobody activated is not believed; the follow-up on the same task (the answer, whose parts are in [`Call::parts`]) answers like the one of `ask` |
 //! | `artifact-answer` | `working`, then what kagent's Go runtime streams (v0.10.3, `go/adk/pkg/a2a/executor.go`): the reply as `working` statuses whose agent message carries it, two deltas marked `adk_partial` and then the whole `<answer>` (the message text after the word), then the **same text as ONE unnamed artifact** (a fresh id, no name, no append, `lastChunk`), then `completed` with no message. Nothing is streamed under `text-stream/v1` and no `Message` is sent: the answer is only in the artifact (and in the working statuses' words) |
 //! | `gate` | `working`, then waits for [`FakeAgent::release_gate`], then artifact and `completed` |
 //! | `slow` | `working`, then runs until cancelled |
@@ -2762,6 +2763,17 @@ fn split_history(text: String) -> (Option<String>, String) {
     (first, message)
 }
 
+/// The ask the `approve` script holds its call with (`approvals/v1`).
+pub fn approval_ask() -> Value {
+    json!({
+        "callId": "call-1",
+        "tool": "write_file",
+        "question": "Write notes.md?",
+        "arguments": {"path": "notes.md"},
+        "argumentsCut": false,
+    })
+}
+
 async fn script(
     shared: Arc<Shared>,
     tx: mpsc::Sender<Result<StreamResponse, A2AError>>,
@@ -3555,6 +3567,20 @@ async fn script(
                 ctx.status(TaskState::InputRequired, Some("Which branch?")),
             )
             .await?;
+        }
+        "approve" => {
+            shared
+                .asking
+                .with(|state| state.insert(ctx.task_id.clone()));
+            let mut update = ctx.status(TaskState::InputRequired, Some("Write notes.md?"));
+            if let StreamResponse::StatusUpdate(event) = &mut update
+                && let Some(message) = &mut event.status.message
+            {
+                message.parts.push(
+                    Part::data(approval_ask()).with_media_type(orch_core::TOOL_APPROVAL_MEDIA_TYPE),
+                );
+            }
+            emit(&tx, update).await?;
         }
         "ask" => {
             let (a, done) = finish(shared.next_artifact_id(), format!("answered: {text}"));

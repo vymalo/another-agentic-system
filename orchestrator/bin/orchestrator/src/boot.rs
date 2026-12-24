@@ -550,9 +550,13 @@ fn platform_registry(_cfg: &Config) -> Result<Option<Platform>, ConfigError> {
 
 /// The A2A client's configuration: the defaults, and the issuer of the thread-tools grants when the
 /// keys and the URL are set (every role has them: the worker sends, the control plane serves).
-fn a2a_config(cfg: &Config) -> A2aConfig {
+pub(crate) fn a2a_config(cfg: &Config) -> A2aConfig {
     #[allow(unused_mut)]
-    let mut a2a = A2aConfig::default();
+    let mut a2a = A2aConfig {
+        // `approvals/v1` (ADR 0135): off unless the file turns it on.
+        approvals: cfg.approvals,
+        ..A2aConfig::default()
+    };
     #[cfg(feature = "surface-thread-tools")]
     if let Some(settings) = &cfg.thread_tools {
         tracing::info!(

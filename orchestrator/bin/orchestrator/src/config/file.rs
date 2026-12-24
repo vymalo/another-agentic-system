@@ -1777,6 +1777,7 @@ fn project(
         // checked by the rules: `/` or a path the router nests every route under
         route_prefix: c.route_prefix().to_owned(),
         chat_parts: super::webhook::ChatParts(c.chat.parts),
+        approvals: c.approvals.enabled,
         catalog: c.catalog.clone(),
         // The run routes' own listener (ADR 0084 decision 5), only when the file has the section.
         internal: internal_settings(valid)?,
@@ -3334,6 +3335,19 @@ auth:
                 ..
             }
         )));
+    }
+
+    #[test]
+    fn an_agent_may_hold_a_call_only_when_the_file_turns_approvals_on() {
+        let off = load_file_only(&base(), FILE).unwrap().config;
+        assert!(!off.approvals, "off by default (ADR 0135)");
+        let on = load_file_only(&base(), &format!("{FILE}approvals: {{ enabled: true }}\n"))
+            .unwrap()
+            .config;
+        assert!(on.approvals);
+        // and the A2A client is told
+        assert!(!crate::boot::a2a_config(&off).approvals);
+        assert!(crate::boot::a2a_config(&on).approvals);
     }
 
     #[test]

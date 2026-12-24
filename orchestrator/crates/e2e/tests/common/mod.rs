@@ -280,6 +280,9 @@ pub struct Setup {
     /// URL is the first instance made with [`World::instance_with_thread_tools`] (its address is
     /// bound beforehand, so the adapter can be told it). An agent still has to list the extension.
     pub thread_tools: bool,
+    /// Whether the A2A adapter lets an agent that lists `approvals/v1` hold a tool call
+    /// (`approvals.enabled`, ADR 0135). Off by default, as in the configuration.
+    pub approvals: bool,
     /// The gate new threads start under (the deployment's; empty: no gate).
     pub gate: GatePolicy,
     /// The `gate` key of an agent's `AGENTS_FILE` entry, by agent id.
@@ -371,6 +374,7 @@ impl Default for Setup {
             coder_token: None,
             plain_token: None,
             thread_tools: false,
+            approvals: false,
             // No source is required, but `ci/build` is the check a request that adds `ci` waits
             // for: a gate that requires CI must name its checks (`GateError::CiWithoutChecks`).
             gate: GatePolicy {
@@ -597,6 +601,7 @@ impl World {
                 asks: thread_tools.is_some(),
                 thread_tools,
                 fetch_files,
+                approvals: setup.approvals,
                 ..A2aConfig::default()
             })
             .unwrap(),
