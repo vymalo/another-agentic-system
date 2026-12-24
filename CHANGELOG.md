@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.55.1](https://github.com/vymalo/another-agentic-system/compare/v0.55.0...v0.55.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **orchestrator:** let a person pick their own model for a chat ([#1294](https://github.com/vymalo/another-agentic-system/issues/1294)) ([d4319a1](https://github.com/vymalo/another-agentic-system/commit/d4319a147dea8132edb6f413b0f1dcc0ae59dff3))
+* **own-keys:** never leave a person's own model without saying so ([#1300](https://github.com/vymalo/another-agentic-system/issues/1300)) ([941ca91](https://github.com/vymalo/another-agentic-system/commit/941ca911e70b5c5defebed05ef07e32ab5ab0121))
+
+
+### Refactoring
+
+* **xtask:** move fifteen scenarios to Rust ([#1295](https://github.com/vymalo/another-agentic-system/issues/1295)) ([e1eeac3](https://github.com/vymalo/another-agentic-system/commit/e1eeac3aa9cb13f798c58cc9b6fc129d7e97f779))
+
+
+### Tests
+
+* **e2e:** eleven more scenarios are xtask jobs ([#1297](https://github.com/vymalo/another-agentic-system/issues/1297)) ([3c859bc](https://github.com/vymalo/another-agentic-system/commit/3c859bc7f8d2b3750a81ee1e8e91c0c7b7468a4e))
+* **web:** run the admin area against the real Platform API ([#1299](https://github.com/vymalo/another-agentic-system/issues/1299)) ([a26705a](https://github.com/vymalo/another-agentic-system/commit/a26705ae8225af5bab082915221f5b96ae63a7cf))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-d4319a1 ([9d09cce](https://github.com/vymalo/another-agentic-system/commit/9d09cced0f27b6eb8753563dce5ecc92e2181df3))
+* **deploy:** bump orchestrator to sha-e1eeac3 ([62d2204](https://github.com/vymalo/another-agentic-system/commit/62d220470470bc832e44477443a144bc05581747))
+* **deploy:** bump web to sha-7919003 ([7237aeb](https://github.com/vymalo/another-agentic-system/commit/7237aeb5aba4200f9799abe39d88dead15c01a9e))
+* **deploy:** bump web to sha-a26705a ([eb1065e](https://github.com/vymalo/another-agentic-system/commit/eb1065eb5164dd4c3e2436bd6fe3e291d3880b02))
+
 ## [0.55.0](https://github.com/vymalo/another-agentic-system/compare/v0.54.0...v0.55.0) (2026-12-23)
 
 
