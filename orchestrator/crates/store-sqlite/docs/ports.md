@@ -15,4 +15,4 @@ All green on their suites, none skipped. Each store mirrors its Postgres twin in
 | `PendingAuthorizations` (ADR 0046) | `take` is one `DELETE … RETURNING`; `put` replaces the target's row; the state is stored as its SHA-256 |
 | `NotificationStore` | limit of ten devices; keyed digest, no address |
 | `ApiKeys`, `PersonRoles` | digest and last four characters, never a key; roles: one row per person |
-| `TeamBindingStore`, `CloudAgentStore`, `PersonBlocks`, `ProfileAssignments` | the person's cloud-agent lock is a process mutex, since the lock file admits one process |
+| `TeamBindingStore`, `CloudAgentStore`, `CloudAgentSharing`, `PersonBlocks`, `ProfileAssignments` | the person's cloud-agent lock is a process mutex, since the lock file admits one process |

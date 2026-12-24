@@ -15,19 +15,22 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_app::{
-    AgentScope, App, AppConfig, AppError, Creation, Dispatcher, ForkAt, ForkRequest, Inbound,
-    NewThread, Permission, Policy, RoleGrant, ToolServerInfo,
+    AgentScope, App, AppConfig, AppError, CloudAgentRefusal, Creation, Dispatcher, ForkAt,
+    ForkRequest, Inbound, KombiSharing, NewThread, Permission, Policy, RoleGrant, ToolServerInfo,
 };
 use orch_core::{
-    AgentId, AgentSource, AgentTarget, Classify, ErrorClass, Input, Mention, Origin, ThreadId,
-    ThreadState, UiActionData, UiVersion,
+    AgentId, AgentSource, AgentTarget, Classify, CloudAgentForm, CloudAgentId, CloudAgentKind,
+    CloudAgentRole, ErrorClass, Input, Mention, Origin, ThreadId, ThreadState, UiActionData,
+    UiVersion,
 };
 use orch_ports::memory::{
-    MemoryRegistry, MemoryStore, MemoryWakeup, ScriptedAgent, ScriptedModel, SeqIds,
+    MemoryCloudAgentStore, MemoryRegistry, MemoryStore, MemoryWakeup, ScriptedAgent, ScriptedModel,
+    SeqIds,
 };
+use orch_ports::testkit::cloud_agent_store as kit;
 use orch_ports::{
-    AgentAudience, AgentEndpoint, CompositeRegistry, FixedRegistry, PortSet, Principal,
-    RegistryEntry, Role, SystemClock, ThreadListing, ThreadStore,
+    AgentAudience, AgentEndpoint, CloudAgentStore, CompositeRegistry, FixedRegistry, PortSet,
+    Principal, RegistryEntry, Role, SystemClock, ThreadListing, ThreadStore,
 };
 use support::*;
 use tokio_util::sync::CancellationToken;
@@ -1070,4 +1073,229 @@ async fn the_owner_starts_a_thread_on_their_cloud_agent_and_it_is_dispatched_to_
     app.post_message(&ann, t.id, "echo more".to_owned(), None)
         .await
         .unwrap();
+}
+
+// ---------------------------------------------------------------- a cloud agent its creator shares
+
+/// What a test of a shared cloud agent needs: ann's agent, listed by the registry, and its rows.
+struct Shared {
+    w: World,
+    app: Arc<RegistryApp>,
+    rows: MemoryCloudAgentStore,
+    ann: Principal,
+    id: String,
+}
+
+impl Shared {
+    async fn new(role: Option<CloudAgentRole>) -> Self {
+        Self::of(CloudAgentKind::Folder, role).await
+    }
+
+    async fn of(kind: CloudAgentKind, role: Option<CloudAgentRole>) -> Self {
+        let w = World::new();
+        let ann = person("ann@example.com", &["user"]);
+        let mine = kombi(&ann, "abc123");
+        let id = mine.endpoint.id.as_str().to_owned();
+        let registry = MemoryRegistry::new();
+        registry.add(mine);
+        let rows = MemoryCloudAgentStore::new();
+        let form = CloudAgentForm {
+            kind,
+            role,
+            ..kit::form("Trip planner")
+        };
+        rows.insert(
+            &ann.user,
+            &CloudAgentId::parse(&id).unwrap(),
+            &form,
+            kit::at(0),
+        )
+        .await
+        .unwrap();
+        let app = app_over(
+            &w,
+            &registry,
+            AppConfig {
+                kombi_sharing: Some(KombiSharing::new(rows.clone())),
+                ..narrow()
+            },
+        );
+        Shared {
+            w,
+            app,
+            rows,
+            ann,
+            id,
+        }
+    }
+
+    /// `who` accepts a new invitation of ann's; the answer is its id.
+    async fn invite(&self, who: &Principal) -> String {
+        let issued = self
+            .app
+            .create_cloud_agent_invitation(&self.ann, &self.id, "A friend")
+            .await
+            .unwrap();
+        self.app
+            .accept_cloud_agent_invitation(who, issued.code())
+            .await
+            .unwrap();
+        issued.invitation.id.0.to_string()
+    }
+
+    async fn lists(&self, who: &Principal) -> bool {
+        let list = self.app.list_agents(who).await.unwrap();
+        ids(&list).contains(&self.id.as_str())
+    }
+}
+
+#[tokio::test]
+async fn an_invited_member_uses_the_cloud_agent_and_nobody_else_does() {
+    let s = Shared::new(None).await;
+    let bob = person("bob@example.com", &["user"]);
+    let eve = person("eve@example.com", &["user"]);
+    assert!(!s.lists(&bob).await, "nobody is let in before they accept");
+    s.invite(&bob).await;
+
+    for (who, may_use) in [
+        (&s.ann, true),
+        (&bob, true),
+        (&eve, false),
+        (&admin(), false),
+    ] {
+        assert_eq!(s.lists(who).await, may_use, "{who:?}");
+        let found = s
+            .app
+            .find_agent(who, &AgentId::new(&s.id))
+            .await
+            .unwrap()
+            .is_some();
+        assert_eq!(found, may_use, "{who:?}");
+        let started = s.app.create_thread(who, new_thread(&s.id, "echo hi")).await;
+        match started {
+            Ok(_) => assert!(may_use, "{who:?}"),
+            Err(e) => {
+                assert!(!may_use, "{who:?}: {e:?}");
+                assert_eq!(invalid(e), unknown(&s.id));
+            }
+        }
+    }
+}
+
+/// A coder pushes with its creator's GitHub App for whoever asks, so a member could change the creator's
+/// repositories: nobody is invited to one.
+#[tokio::test]
+async fn a_coder_takes_no_invitation() {
+    let s = Shared::of(CloudAgentKind::Coder, None).await;
+    let refused = s
+        .app
+        .create_cloud_agent_invitation(&s.ann, &s.id, "A friend")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            AppError::CloudAgent(CloudAgentRefusal::NotShareable)
+        ),
+        "{refused:?}"
+    );
+    // a stranger learns nothing of it
+    let eve = person("eve@example.com", &["user"]);
+    let hidden = s
+        .app
+        .create_cloud_agent_invitation(&eve, &s.id, "")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(hidden, AppError::CloudAgent(CloudAgentRefusal::NotFound)),
+        "{hidden:?}"
+    );
+    let left = s
+        .app
+        .list_cloud_agent_invitations(&s.ann, &s.id)
+        .await
+        .unwrap();
+    assert!(left.is_empty());
+}
+
+#[tokio::test]
+async fn a_revoked_member_is_out_at_the_next_message_and_keeps_their_thread() {
+    let s = Shared::new(None).await;
+    let (bob, cat) = (
+        person("bob@example.com", &["user"]),
+        person("cat@example.com", &["user"]),
+    );
+    let invitation = s.invite(&bob).await;
+    s.invite(&cat).await;
+    let t = s
+        .app
+        .create_thread(&bob, new_thread(&s.id, "echo hi"))
+        .await
+        .unwrap();
+    // the creator never reads a member's thread
+    assert!(matches!(
+        s.app.get_thread(&s.ann, t.id).await,
+        Err(AppError::NotFound)
+    ));
+
+    s.app
+        .revoke_cloud_agent_invitation(&s.ann, &s.id, &invitation)
+        .await
+        .unwrap();
+    let refused = s
+        .app
+        .post_message(&bob, t.id, "echo more".to_owned(), None)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.class(), ErrorClass::Forbidden, "{refused:?}");
+    assert!(!s.lists(&bob).await);
+    s.app.get_thread(&bob, t.id).await.unwrap();
+    // the other member stays
+    assert!(s.lists(&cat).await);
+}
+
+#[tokio::test]
+async fn a_shared_assistant_is_usable_and_is_no_choice_of_the_members_picker() {
+    let s = Shared::new(Some(CloudAgentRole::Assistant)).await;
+    let bob = person("bob@example.com", &["user"]);
+    s.invite(&bob).await;
+    assert!(!s.lists(&bob).await, "it is one chat, pinned in the app");
+    let shared = s.app.list_shared_cloud_agents(&bob).await.unwrap();
+    assert_eq!(shared.len(), 1);
+    assert_eq!(shared[0].role, CloudAgentRole::Assistant);
+    let (thread, made) = s
+        .app
+        .open_main_thread(&bob, &AgentId::new(&s.id))
+        .await
+        .unwrap();
+    assert!(made);
+    assert_eq!(thread.owner, bob.user);
+}
+
+#[tokio::test]
+async fn rows_that_cannot_be_read_let_no_member_in() {
+    let s = Shared::new(None).await;
+    let bob = person("bob@example.com", &["user"]);
+    s.invite(&bob).await;
+    s.rows.set_unavailable(true);
+    assert!(!s.lists(&bob).await);
+    let refused = s
+        .app
+        .create_thread(&bob, new_thread(&s.id, "echo hi"))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.class(), ErrorClass::Transient, "{refused:?}");
+    // the list of everything else is still served
+    let list = s.app.list_agents(&bob).await.unwrap();
+    assert!(!list.agents.is_empty());
+    s.rows.set_unavailable(false);
+    assert!(s.lists(&bob).await);
+    assert_eq!(
+        s.w.store
+            .list_threads(&bob.user, ThreadListing::recent(None, 10, true))
+            .await
+            .unwrap()
+            .len(),
+        0
+    );
 }

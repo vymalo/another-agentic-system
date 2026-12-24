@@ -6,6 +6,7 @@ mod app;
 mod asks;
 mod catalog;
 mod cloud_agent_audit;
+mod cloud_agent_sharing;
 mod cloud_agents;
 mod directory;
 mod dispatcher;
@@ -87,12 +88,18 @@ pub use app::{
 };
 pub use app::{GithubRouted, github_message};
 pub use app::{
+    IssuedCloudAgentInvitation, PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told,
+    notify_row_id,
+};
+pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
-pub use app::{PresenceGuard, SUPPORTED_LANGUAGES, TEST_PUSH_TTL, Told, notify_row_id};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
 pub use cloud_agent_audit::{CLOUD_AGENT_CONFIRM_AFTER, CloudAgentAudit};
+pub use cloud_agent_sharing::{
+    CLOUD_AGENT_INVITATION_DAYS, CloudAgentAccess, KombiSharing, MAX_INVITATION_LABEL_CHARS,
+};
 pub use cloud_agents::{
     CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,
     CloudAgentService, CloudAgentSettings, CloudAgentView, OfferedModel, OfferedToolServer,

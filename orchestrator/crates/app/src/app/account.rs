@@ -57,6 +57,7 @@ use super::limits::ProfileStore;
 use super::memory::PersonMemoryStore;
 use super::person_roles::PersonRolesStore;
 use super::signup::SignupStore;
+use crate::cloud_agent_sharing::KombiSharing;
 use crate::cloud_agents::CloudAgentRefusal;
 use crate::model_keys::ModelKeyTraces;
 use crate::{AppError, Permission, Requester};
@@ -90,11 +91,13 @@ pub struct EraseStores {
     pub(super) profiles: Arc<dyn ProfileStore>,
     pub(super) person_roles: Arc<dyn PersonRolesStore>,
     pub(super) model_keys: ModelKeyTraces,
+    pub(super) sharing: KombiSharing,
 }
 
 impl EraseStores {
     /// The stores of memory notes and grants, sign-up invitations, limit profiles, seen roles and own model keys
-    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off). API keys
+    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off), and the person's memberships of
+    /// other people's cloud agents. API keys
     /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
     /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
     pub fn new(
@@ -103,6 +106,7 @@ impl EraseStores {
         profiles: impl ProfileAssignments,
         person_roles: impl PersonRoles,
         model_keys: impl ModelKeyStore,
+        sharing: KombiSharing,
     ) -> Self {
         EraseStores {
             memory: Arc::new(memory),
@@ -110,6 +114,7 @@ impl EraseStores {
             profiles: Arc::new(profiles),
             person_roles: Arc::new(person_roles),
             model_keys: ModelKeyTraces::new(model_keys),
+            sharing,
         }
     }
 }
@@ -438,11 +443,12 @@ impl<P: Ports> App<P> {
         let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
-        // the keys, the sign-up invitations, the kill-switch blocks, the records of safety stops and the limit-profile assignment that name the person: both are rows the person's own account
+        // the keys, the sign-up invitations, the memberships of other people's cloud agents, the kill-switch blocks, the records of safety stops and the limit-profile assignment that name the person: both are rows the person's own account
         // owns, and the count is the one the "nothing to erase" check reads
         let keys = model_keys
             + self.erase_api_keys_of(user).await?
             + self.erase_signup_of(user).await?
+            + self.erase_kombi_memberships_of(user).await?
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
             + self.erase_safety_stops_of(user).await?

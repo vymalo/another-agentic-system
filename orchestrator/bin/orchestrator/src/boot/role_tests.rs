@@ -140,6 +140,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             private_provisioning: _,
             github_targets: _,
             kombi_models: _,
+            kombi_sharing: _,
             // never absent
             card_timeout: _,
             stream_poll: _,
@@ -451,6 +452,7 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         FixedTier(None),
         CloudAgentSettings::new(offer, None),
     ));
+    app_config.kombi_sharing = Some(super::kombi_sharing(&store));
     let directory = AgentDirectory::new(Vec::new());
     let app = App::new(
         PortSet {
@@ -489,6 +491,19 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
     app.create_cloud_agent(&ana, None, &form).await.unwrap();
     app.create_cloud_agent(&ana, None, &form).await.unwrap();
     app.create_my_memory(&ana, "a note").await.unwrap();
+    // ana is a member of ben's agent: the membership is hers, and goes with her account
+    let ben = Principal {
+        roles: [Role::new("user")].into(),
+        ..Principal::of(UserId::new("ben"))
+    };
+    let shared = app.create_cloud_agent(&ben, None, &form).await.unwrap();
+    let issued = app
+        .create_cloud_agent_invitation(&ben, shared.id.as_str(), "")
+        .await
+        .unwrap();
+    app.accept_cloud_agent_invitation(&ana, issued.code())
+        .await
+        .unwrap();
 
     platform.set_unavailable(true);
     let refused = app.erase_account(&ana, key, key).await;
@@ -499,13 +514,13 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         ),
         "{refused:?}"
     );
-    for table in ["cloud_agents", "user_memories"] {
+    for table in ["cloud_agents", "cloud_agent_invitations", "user_memories"] {
         assert!(rows(&url, table, "owner = $1", key).await > 0, "{table}");
     }
 
     platform.set_unavailable(false);
     app.erase_account(&ana, key, key).await.unwrap();
-    for table in ["cloud_agents", "user_memories"] {
+    for table in ["cloud_agents", "cloud_agent_invitations", "user_memories"] {
         assert_eq!(rows(&url, table, "owner = $1", key).await, 0, "{table}");
     }
 }
