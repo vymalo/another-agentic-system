@@ -74,7 +74,7 @@ impl<P: Ports> App<P> {
     ///
     /// # Errors
     /// [`CloudAgentRefusal::NotFound`], [`CloudAgentRefusal::Invalid`] (`label`),
-    /// [`CloudAgentRefusal::InvitationLimit`], [`CloudAgentRefusal::Off`], and the store's failures.
+    /// [`CloudAgentRefusal::NotShareable`] for a coder, [`CloudAgentRefusal::InvitationLimit`], [`CloudAgentRefusal::Off`], and the store's failures.
     pub async fn create_cloud_agent_invitation(
         &self,
         who: &Principal,

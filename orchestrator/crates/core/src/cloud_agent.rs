@@ -709,6 +709,8 @@ pub enum CloudAgentErrorCode {
     CloudAgentInvitationNotFound,
     /// The cloud agent has as many open and accepted invitations as it may.
     CloudAgentInvitationLimit,
+    /// The cloud agent is of a kind that takes no invitation (a coder).
+    CloudAgentNotShareable,
     /// The deployment has no `marketplace.skills` catalogue.
     SkillMarketplaceOff,
     /// The skills catalogue holds no skill of that id.
@@ -717,7 +719,7 @@ pub enum CloudAgentErrorCode {
 
 impl CloudAgentErrorCode {
     /// Every code.
-    pub const ALL: [CloudAgentErrorCode; 13] = [
+    pub const ALL: [CloudAgentErrorCode; 14] = [
         CloudAgentErrorCode::CloudAgentsOff,
         CloudAgentErrorCode::CloudAgentInvalid,
         CloudAgentErrorCode::CloudAgentLimit,
@@ -729,6 +731,7 @@ impl CloudAgentErrorCode {
         CloudAgentErrorCode::GithubAppExchange,
         CloudAgentErrorCode::CloudAgentInvitationNotFound,
         CloudAgentErrorCode::CloudAgentInvitationLimit,
+        CloudAgentErrorCode::CloudAgentNotShareable,
         CloudAgentErrorCode::SkillMarketplaceOff,
         CloudAgentErrorCode::SkillMarketplaceItemNotFound,
     ];
@@ -747,6 +750,7 @@ impl CloudAgentErrorCode {
             CloudAgentErrorCode::GithubAppExchange => "github_app_exchange",
             CloudAgentErrorCode::CloudAgentInvitationNotFound => "cloud_agent_invitation_not_found",
             CloudAgentErrorCode::CloudAgentInvitationLimit => "cloud_agent_invitation_limit",
+            CloudAgentErrorCode::CloudAgentNotShareable => "cloud_agent_not_shareable",
             CloudAgentErrorCode::SkillMarketplaceOff => "skill_marketplace_off",
             CloudAgentErrorCode::SkillMarketplaceItemNotFound => "skill_marketplace_item_not_found",
         }
@@ -762,7 +766,8 @@ impl CloudAgentErrorCode {
                 ErrorClass::Invalid
             }
             CloudAgentErrorCode::CloudAgentLimit
-            | CloudAgentErrorCode::CloudAgentInvitationLimit => ErrorClass::Rejected,
+            | CloudAgentErrorCode::CloudAgentInvitationLimit
+            | CloudAgentErrorCode::CloudAgentNotShareable => ErrorClass::Rejected,
             CloudAgentErrorCode::CloudAgentBusy => ErrorClass::Conflict,
             CloudAgentErrorCode::CloudAgentNotFound
             | CloudAgentErrorCode::CloudAgentShareNotFound

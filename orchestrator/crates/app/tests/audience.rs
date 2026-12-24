@@ -15,12 +15,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_app::{
-    AgentScope, App, AppConfig, AppError, Creation, Dispatcher, ForkAt, ForkRequest, Inbound,
-    KombiSharing, NewThread, Permission, Policy, RoleGrant, ToolServerInfo,
+    AgentScope, App, AppConfig, AppError, CloudAgentRefusal, Creation, Dispatcher, ForkAt,
+    ForkRequest, Inbound, KombiSharing, NewThread, Permission, Policy, RoleGrant, ToolServerInfo,
 };
 use orch_core::{
-    AgentId, AgentSource, AgentTarget, Classify, CloudAgentForm, CloudAgentId, CloudAgentRole,
-    ErrorClass, Input, Mention, Origin, ThreadId, ThreadState, UiActionData, UiVersion,
+    AgentId, AgentSource, AgentTarget, Classify, CloudAgentForm, CloudAgentId, CloudAgentKind,
+    CloudAgentRole, ErrorClass, Input, Mention, Origin, ThreadId, ThreadState, UiActionData,
+    UiVersion,
 };
 use orch_ports::memory::{
     MemoryCloudAgentStore, MemoryRegistry, MemoryStore, MemoryWakeup, ScriptedAgent, ScriptedModel,
@@ -1087,6 +1088,10 @@ struct Shared {
 
 impl Shared {
     async fn new(role: Option<CloudAgentRole>) -> Self {
+        Self::of(CloudAgentKind::Folder, role).await
+    }
+
+    async fn of(kind: CloudAgentKind, role: Option<CloudAgentRole>) -> Self {
         let w = World::new();
         let ann = person("ann@example.com", &["user"]);
         let mine = kombi(&ann, "abc123");
@@ -1095,6 +1100,7 @@ impl Shared {
         registry.add(mine);
         let rows = MemoryCloudAgentStore::new();
         let form = CloudAgentForm {
+            kind,
             role,
             ..kit::form("Trip planner")
         };
@@ -1174,6 +1180,42 @@ async fn an_invited_member_uses_the_cloud_agent_and_nobody_else_does() {
             }
         }
     }
+}
+
+/// A coder pushes with its creator's GitHub App for whoever asks, so a member could change the creator's
+/// repositories: nobody is invited to one.
+#[tokio::test]
+async fn a_coder_takes_no_invitation() {
+    let s = Shared::of(CloudAgentKind::Coder, None).await;
+    let refused = s
+        .app
+        .create_cloud_agent_invitation(&s.ann, &s.id, "A friend")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            AppError::CloudAgent(CloudAgentRefusal::NotShareable)
+        ),
+        "{refused:?}"
+    );
+    // a stranger learns nothing of it
+    let eve = person("eve@example.com", &["user"]);
+    let hidden = s
+        .app
+        .create_cloud_agent_invitation(&eve, &s.id, "")
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(hidden, AppError::CloudAgent(CloudAgentRefusal::NotFound)),
+        "{hidden:?}"
+    );
+    let left = s
+        .app
+        .list_cloud_agent_invitations(&s.ann, &s.id)
+        .await
+        .unwrap();
+    assert!(left.is_empty());
 }
 
 #[tokio::test]

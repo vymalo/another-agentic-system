@@ -21,6 +21,7 @@ Every call takes a signed-in person. None needs a role.
 
 ## An invitation
 
+- Only a Kombi of the kind `folder` can be shared. A `coder` pushes with its creator's GitHub App for whoever asks, so an invited person could change the creator's repositories.
 - It is for one person. Whoever holds the code first can accept it, so the creator sends it to one person.
 - It can be accepted for 7 days. A membership does not expire.
 - The code starts with `kinv_`. The orchestrator keeps only its SHA-256 digest.
@@ -82,4 +83,5 @@ sequenceDiagram
 | 404 | `cloud_agent_not_found` | the caller is neither the creator nor a member, or a member asks what only the creator may |
 | 404 | `cloud_agent_invitation_not_found` | the code is unknown, expired, revoked or taken, or is the creator's own; or no such invitation |
 | 409 | `cloud_agent_invitation_limit` | the Kombi has 50 open and accepted invitations |
+| 409 | `cloud_agent_not_shareable` | the Kombi is a coder |
 | 422 | `cloud_agent_invalid` | the `label` is too long or holds a control character |

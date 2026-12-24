@@ -141,6 +141,10 @@ pub enum CloudAgentRefusal {
         "a cloud agent has at most {MAX_CLOUD_AGENT_INVITATIONS} open and accepted invitations"
     )]
     InvitationLimit,
+    /// The agent is a coder, which takes no invitation (`cloud_agent_not_shareable`): it pushes with its
+    /// creator's GitHub App, whoever asks.
+    #[error("a coder cannot be shared: it would act with its creator's GitHub access")]
+    NotShareable,
     /// The deployment has no skills catalogue (`skill_marketplace_off`).
     #[error("this deployment does not offer a skills catalogue")]
     MarketplaceOff,
@@ -172,6 +176,7 @@ impl CloudAgentRefusal {
             CloudAgentRefusal::InvitationLimit => {
                 Some(CloudAgentErrorCode::CloudAgentInvitationLimit)
             }
+            CloudAgentRefusal::NotShareable => Some(CloudAgentErrorCode::CloudAgentNotShareable),
             CloudAgentRefusal::MarketplaceOff => Some(CloudAgentErrorCode::SkillMarketplaceOff),
             CloudAgentRefusal::MarketplaceItemNotFound => {
                 Some(CloudAgentErrorCode::SkillMarketplaceItemNotFound)

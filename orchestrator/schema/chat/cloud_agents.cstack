@@ -19,6 +19,7 @@ part of "../chat.cstack"
 //   404 cloud_agent_invitation_not_found   no invitation for the caller: a code nobody made, one that is expired,
 //                                 revoked or taken, or an id that is not of the caller's agent, all one answer
 //   409 cloud_agent_invitation_limit       the agent has 50 open and accepted invitations
+//   409 cloud_agent_not_shareable          the agent is a coder, which would act with its creator's GitHub access
 //   503                           the platform is unavailable: ask again
 
 /// The kinds of cloud agent a person may make. The deployment offers a subset (`getCloudAgentOffer`).

@@ -12,7 +12,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use orch_core::{CloudAgentForm, CloudAgentId, FormIssue, FormRule, Timestamp, UserId};
+use orch_core::{
+    CloudAgentForm, CloudAgentId, CloudAgentKind, FormIssue, FormRule, Timestamp, UserId,
+};
 use orch_ports::{
     CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, CloudAgentStore,
     CloudAgentStoreError, InviteOutcome, KeyDigest, MAX_CLOUD_AGENT_INVITATIONS,
@@ -161,6 +163,17 @@ fn agent_id(id: &str) -> Result<CloudAgentId, AppError> {
     CloudAgentId::parse(id).map_err(|_| CloudAgentRefusal::NotFound.into())
 }
 
+/// Whether a creator may invite people to an agent of this kind, which never changes after it is made.
+///
+/// A coder clones, commits and pushes with its creator's GitHub App for whoever asks: nothing the platform
+/// configures makes it ask GitHub what the person may do. So a member could change the creator's repositories.
+fn shareable(kind: CloudAgentKind) -> bool {
+    match kind {
+        CloudAgentKind::Folder => true,
+        CloudAgentKind::Coder => false,
+    }
+}
+
 /// The creator's note as it is kept: trimmed, one line, at most [`MAX_INVITATION_LABEL_CHARS`].
 fn label_of(raw: &str) -> Result<String, AppError> {
     let label = raw.trim();
@@ -216,7 +229,8 @@ impl KombiSharing {
     /// # Errors
     /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's,
     /// [`CloudAgentRefusal::Invalid`] for a label that breaks its rule,
-    /// [`CloudAgentRefusal::InvitationLimit`], and the store's failures.
+    /// [`CloudAgentRefusal::NotShareable`] for a coder, [`CloudAgentRefusal::InvitationLimit`], and the
+    /// store's failures.
     pub(crate) async fn invite(
         &self,
         owner: &UserId,
@@ -227,6 +241,18 @@ impl KombiSharing {
         now: Timestamp,
     ) -> Result<CloudAgentInvitation, AppError> {
         let agent = agent_id(agent)?;
+        let (creator, form) = self
+            .rows
+            .find(&agent)
+            .await
+            .map_err(store_error)?
+            .ok_or(CloudAgentRefusal::NotFound)?;
+        if creator != *owner {
+            return Err(CloudAgentRefusal::NotFound.into());
+        }
+        if !shareable(form.kind) {
+            return Err(CloudAgentRefusal::NotShareable.into());
+        }
         let expires_at = now
             .checked_add(jiff::SignedDuration::from_hours(
                 CLOUD_AGENT_INVITATION_DAYS * 24,
