@@ -42,6 +42,7 @@ fn make() -> SqliteStore {
 }
 
 orch_ports::cloud_agent_store_conformance!(make);
+orch_ports::cloud_agent_sharing_conformance!(make);
 
 /// A thread of `owner` with nothing in it, and the commit that makes it.
 fn a_thread(owner: &UserId, n: u128) -> (NewThreadRecord, Commit) {

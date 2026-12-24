@@ -44,6 +44,7 @@
 mod account_links;
 mod api_keys;
 mod blocks;
+mod cloud_agent_sharing;
 mod cloud_agents;
 mod codec;
 mod comments;

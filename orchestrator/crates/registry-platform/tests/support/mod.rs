@@ -260,6 +260,7 @@ pub fn item_of(entry: &RegistryEntry) -> Value {
         // The platform writes none for a person's own agent; the consumer reads it from the name.
         AgentAudience::AdminsOnly | AgentAudience::Owner(_) => {}
         AgentAudience::Static => panic!("a registry's agent is not a static one"),
+        AgentAudience::Shared { .. } => panic!("no registry builds the audience of a shared agent"),
     }
     item
 }
