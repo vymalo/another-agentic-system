@@ -913,6 +913,9 @@ mod model_keys {
                         orch_ports::memory::MemoryProfileAssignments::new(),
                         orch_ports::memory::MemoryPersonRoles::new(),
                         key_store.clone(),
+                        orch_app::KombiSharing::new(
+                            orch_ports::memory::MemoryCloudAgentStore::new(),
+                        ),
                     )),
                     ..AppConfig::default()
                 },

@@ -24,11 +24,11 @@ A form may leave `role` out. A create then makes an `agent`, so a client that pr
 |---|---|
 | `createCloudAgent`, `updateCloudAgent` | The form takes `role`. The answer holds it, always. |
 | `listMyCloudAgents` | Each entry holds `role`. |
-| `listAgents` | Leaves out the caller's own assistants. Every other agent is listed as before. |
+| `listAgents` | Leaves out the caller's own assistants and those [shared with them](shared-cloud-agents-v1.md). Every other agent is listed as before. |
 | `openMainThread` | Unchanged. The app calls it for an assistant, and for any Kombi it opens as one chat. |
 | `listHookThreads`, `listThreads` | Unchanged. |
 
-No policy changes: every procedure above keeps `auth() != null`, and a person reaches their own Kombis alone.
+No policy changes: every procedure above keeps `auth() != null`, and a person reaches their own Kombis and those [shared with them](shared-cloud-agents-v1.md).
 
 ## Where a call from GitHub goes
 

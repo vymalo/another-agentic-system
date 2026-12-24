@@ -35,7 +35,8 @@ use orch_core::{
 };
 use orch_ports::{
     AgentOwner, CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError,
-    CloudAgents, CloudAgentsError, Principal, ProvisionError, StoreError, TierQuery, TierSource,
+    CloudAgents, CloudAgentsError, MAX_CLOUD_AGENT_INVITATIONS, Principal, ProvisionError,
+    StoreError, TierQuery, TierSource,
 };
 
 use crate::error::AppError;
@@ -131,6 +132,15 @@ pub enum CloudAgentRefusal {
     /// No such agent of the caller (`cloud_agent_not_found`).
     #[error("no such cloud agent")]
     NotFound,
+    /// No such invitation for the caller (`cloud_agent_invitation_not_found`): one answer for a code nobody
+    /// made, one that is expired, revoked or taken, and an id that is not of the caller's agent.
+    #[error("no such invitation")]
+    InvitationNotFound,
+    /// The agent has as many open and accepted invitations as it may (`cloud_agent_invitation_limit`).
+    #[error(
+        "a cloud agent has at most {MAX_CLOUD_AGENT_INVITATIONS} open and accepted invitations"
+    )]
+    InvitationLimit,
     /// The deployment has no skills catalogue (`skill_marketplace_off`).
     #[error("this deployment does not offer a skills catalogue")]
     MarketplaceOff,
@@ -156,6 +166,12 @@ impl CloudAgentRefusal {
             CloudAgentRefusal::Limit { .. } => Some(CloudAgentErrorCode::CloudAgentLimit),
             CloudAgentRefusal::Busy => Some(CloudAgentErrorCode::CloudAgentBusy),
             CloudAgentRefusal::NotFound => Some(CloudAgentErrorCode::CloudAgentNotFound),
+            CloudAgentRefusal::InvitationNotFound => {
+                Some(CloudAgentErrorCode::CloudAgentInvitationNotFound)
+            }
+            CloudAgentRefusal::InvitationLimit => {
+                Some(CloudAgentErrorCode::CloudAgentInvitationLimit)
+            }
             CloudAgentRefusal::MarketplaceOff => Some(CloudAgentErrorCode::SkillMarketplaceOff),
             CloudAgentRefusal::MarketplaceItemNotFound => {
                 Some(CloudAgentErrorCode::SkillMarketplaceItemNotFound)
@@ -209,9 +225,7 @@ pub struct CloudAgentView {
 
 /// A cloud agent as a member of a shared Kombi sees it (ADR 0131, amendments 13 and 14): the title,
 /// the description and each skill's name and description. **Never** the instructions, the model, a
-/// skill's text or its files. Nothing builds one for a person other than the owner yet: invitations
-/// are not in this code, and the list is the owner's alone. This is the one projection a member's read
-/// must go through.
+/// skill's text or its files. This is the one projection a member's read goes through.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudAgentMemberView {
@@ -225,17 +239,20 @@ pub struct CloudAgentMemberView {
     pub description: String,
     /// Each skill's name and description.
     pub skills: Vec<SkillSummary>,
+    /// Whether it is an agent of the picker or an assistant with one long chat.
+    pub role: CloudAgentRole,
 }
 
-impl CloudAgentView {
-    /// What a member of a shared Kombi may see of this agent.
-    pub fn member_view(&self) -> CloudAgentMemberView {
+impl CloudAgentMemberView {
+    /// What a member may see of the agent `id` made from `form`.
+    pub fn of(id: CloudAgentId, form: &CloudAgentForm) -> Self {
         CloudAgentMemberView {
-            id: self.id.clone(),
-            kind: self.kind,
-            title: self.title.clone(),
-            description: self.description.clone(),
-            skills: self.skills.iter().map(CloudAgentSkill::summary).collect(),
+            id,
+            kind: form.kind,
+            title: form.title.clone(),
+            description: form.description.clone(),
+            skills: form.skills.iter().map(CloudAgentSkill::summary).collect(),
+            role: form.role(),
         }
     }
 }
@@ -450,7 +467,7 @@ fn suffix_of(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn store_error(error: CloudAgentStoreError) -> AppError {
+pub(crate) fn store_error(error: CloudAgentStoreError) -> AppError {
     match error {
         CloudAgentStoreError::Busy => CloudAgentRefusal::Busy.into(),
         CloudAgentStoreError::Unavailable { .. } => AppError::Store(StoreError::unavailable(error)),

@@ -4,7 +4,7 @@ The chat API as CrateStack RPC ([ADR 0125](../../../docs/architecture/09-archite
 
 | Module | Schema | Mounted at | Behind |
 |---|---|---|---|
-| `orch_rpc::conversation`, `collab`, `agents`, `identity` | `schema/chat.cstack` as four modules in `schema/modules/`, 118 procedures | `/rpc/procedure.<name>` | the identity layer |
+| `orch_rpc::conversation`, `collab`, `agents`, `identity` | `schema/chat.cstack` as four modules in `schema/modules/`, 124 procedures | `/rpc/procedure.<name>` | the identity layer |
 | `orch_rpc::public` | `schema/public.cstack`, 5 procedures | `/public/rpc/procedure.<name>` | the public routes' rate limit, no identity |
 
 It depends on [`orch-ports`](../ports/README.md) (the `Principal`), [`orch-agui-proto`](../agui-proto/README.md) (the compact stream it decodes) and CrateStack's `cratestack-api` 0.25.0 (`db = None`). It does not depend on [`orch-api`](../api/README.md): `orch-api` builds its handlers' router and hands it in as an `axum::Router`.

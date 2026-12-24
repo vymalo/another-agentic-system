@@ -25,7 +25,8 @@ const TOPICS = [
   ["memory", "Memory", null, ["chat/memory.cstack"]],
   ["devices", "Push devices", null, [["chat/devices.cstack", ["listMyDevices", "registerDevice", "deleteDevice", "sendTestPush"]]]],
   ["notifications", "Notification settings", null, [["chat/devices.cstack", ["getNotificationSettings", "putNotificationSettings", "getNotification", "getThreadNotifications", "putThreadNotifications"]]]],
-  ["cloud-agents", "Cloud agents", null, ["chat/cloud_agents.cstack"]],
+  ["cloud-agents", "Cloud agents", null, [["chat/cloud_agents.cstack", ["listMyCloudAgents", "getCloudAgentOffer", "createCloudAgent", "updateCloudAgent", "deleteCloudAgent", "listSkillMarketplace", "getSkillMarketplaceItem"]]]],
+  ["shared-agents", "Shared agents", "A person's cloud agent, and the people its creator invites: [the contract](../shared-cloud-agents-v1.md).", [["chat/cloud_agents.cstack", ["getCloudAgentAccess", "listSharedCloudAgents", "acceptCloudAgentInvitation", "listCloudAgentInvitations", "createCloudAgentInvitation", "revokeCloudAgentInvitation"]]]],
   ["model-keys", "Model keys", null, ["chat/model_keys.cstack"]],
   ["schedules", "Schedules", null, ["chat/schedules.cstack"]],
   ["teams", "Teams", null, ["chat/teams.cstack"]],
@@ -88,6 +89,12 @@ const WHAT = {
   createCloudAgent: "Makes a cloud agent with its skills and role; it starts at once.",
   updateCloudAgent: "Changes a cloud agent or its role, and replaces its skills; it keeps its id.",
   deleteCloudAgent: "Deletes a cloud agent.",
+  getCloudAgentAccess: "Says whether the person made a cloud agent or is a member of it; 404 for anybody else.",
+  listSharedCloudAgents: "Lists the cloud agents other people share with the person.",
+  acceptCloudAgentInvitation: "Makes the person a member of a cloud agent, by the code of an invitation.",
+  listCloudAgentInvitations: "Lists the invitations to the person's own cloud agent, never who accepted.",
+  createCloudAgentInvitation: "Makes an invitation to the person's own cloud agent; its code is shown once.",
+  revokeCloudAgentInvitation: "Ends an invitation, and the membership of who accepted it.",
   listMyModelKeyProviders: "Lists each provider with the person's key line. Never the key.",
   setMyModelKey: "Sets or replaces the person's key. Write only.",
   deleteMyModelKey: "Deletes the person's key of a provider.",
@@ -313,7 +320,7 @@ title: Chat API reference
 
 ${NOTE}
 
-The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. Every page in \`reference/\` is generated the same way. [How a call works](reference/how-a-call-works.md).
+The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
 
 ${list}
 `;

@@ -293,9 +293,11 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
         }
     };
     match refusal {
-        R::Off | R::NotFound | R::MarketplaceOff | R::MarketplaceItemNotFound => {
-            (coded(StatusCode::NOT_FOUND), None)
-        }
+        R::Off
+        | R::NotFound
+        | R::InvitationNotFound
+        | R::MarketplaceOff
+        | R::MarketplaceItemNotFound => (coded(StatusCode::NOT_FOUND), None),
         R::Invalid(issues) => {
             let problem = coded(StatusCode::UNPROCESSABLE_ENTITY);
             let problem = match issues.first() {
@@ -308,7 +310,7 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
             coded(StatusCode::CONFLICT).with_cloud_agent_limit(*limit, *in_use),
             None,
         ),
-        R::Busy => (coded(StatusCode::CONFLICT), None),
+        R::Busy | R::InvitationLimit => (coded(StatusCode::CONFLICT), None),
         R::Unavailable => (
             coded(StatusCode::SERVICE_UNAVAILABLE),
             Some(RETRY_AFTER_UNAVAILABLE),

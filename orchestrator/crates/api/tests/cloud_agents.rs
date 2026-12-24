@@ -82,12 +82,15 @@ async fn start(on: bool, limit: bool) -> Api {
     let auth = MemoryAuth::new();
     auth.allow("ana", principal("ana-sub"));
     auth.allow("ben", principal("ben-sub"));
+    auth.allow("eve", principal("eve-sub"));
     let policy = Policy::new(
         BTreeMap::from([(Role::new("user"), RoleGrant::user())]),
         Some(Role::new("user")),
     )
     .unwrap();
     let platform = MemoryCloudAgents::new();
+    let rows = MemoryCloudAgentStore::new();
+    let kombi_sharing = on.then(|| orch_app::KombiSharing::new(rows.clone()));
     let cloud_agents = on.then(|| {
         let limits = limit.then(|| {
             TierLimits::new(BTreeMap::from([(Tier::parse("none").unwrap(), 1)]), 1).unwrap()
@@ -99,12 +102,7 @@ async fn start(on: bool, limit: bool) -> Api {
         settings
             .tool_server_names
             .insert("websearch".to_owned(), "Web search".to_owned());
-        CloudAgentService::new(
-            MemoryCloudAgentStore::new(),
-            platform.clone(),
-            FixedTier(None),
-            settings,
-        )
+        CloudAgentService::new(rows.clone(), platform.clone(), FixedTier(None), settings)
     });
     let directory = AgentDirectory::new(vec![]);
     let app: Arc<App<Stack>> = Arc::new(
@@ -126,6 +124,7 @@ async fn start(on: bool, limit: bool) -> Api {
             AppConfig {
                 policy,
                 cloud_agents,
+                kombi_sharing,
                 ..AppConfig::default()
             },
         )
@@ -198,6 +197,32 @@ async fn with_no_section_every_procedure_is_cloud_agents_off() {
         (
             "DELETE",
             "/api/cloud-agents/k-000000000000000000000000-aaaaaa",
+            None,
+        ),
+        (
+            "GET",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa/access",
+            None,
+        ),
+        ("GET", "/api/shared-cloud-agents", None),
+        (
+            "POST",
+            "/api/shared-cloud-agents",
+            Some(json!({"code": "x"})),
+        ),
+        (
+            "GET",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa/invitations",
+            None,
+        ),
+        (
+            "POST",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa/invitations",
+            Some(json!({})),
+        ),
+        (
+            "DELETE",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa/invitations/x",
             None,
         ),
     ] {
@@ -509,4 +534,153 @@ async fn a_platform_that_is_down_is_503() {
     api.platform.set_unavailable(true);
     let resp = api.create("ana", form("One")).await;
     assert_eq!(resp.status, 503);
+}
+
+/// ana's agent, with a skill whose text no member may read. The answer is its id.
+async fn anas_agent(api: &Api) -> String {
+    let mut body = form("One");
+    body["instructions"] = json!("SECRET-INSTRUCTIONS");
+    body["skills"] =
+        json!([{"name": "trip", "description": "Use for trips.", "text": "SECRET-TEXT"}]);
+    let made = api.create("ana", body).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    made.body["id"].as_str().unwrap().to_owned()
+}
+
+async fn role(api: &Api, token: &str, id: &str) -> Result<String, (u16, String)> {
+    let got = api
+        .call(
+            token,
+            "GET",
+            &format!("/api/cloud-agents/{id}/access"),
+            None,
+        )
+        .await;
+    assert!(got.no_store());
+    if got.status == 200 {
+        assert_eq!(got.body["id"], id);
+        Ok(got.body["role"].as_str().unwrap().to_owned())
+    } else {
+        Err((
+            got.status,
+            got.body["code"].as_str().unwrap_or_default().to_owned(),
+        ))
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_creator_invites_a_person_who_is_a_member_until_the_invitation_is_revoked() {
+    let api = start(true, false).await;
+    let id = anas_agent(&api).await;
+    let not_found = Err((404, "cloud_agent_not_found".to_owned()));
+    assert_eq!(role(&api, "ana", &id).await, Ok("owner".to_owned()));
+    assert_eq!(role(&api, "ben", &id).await, not_found);
+    assert_eq!(role(&api, "ana", "no-agent").await, not_found);
+
+    let invitations = format!("/api/cloud-agents/{id}/invitations");
+    let issued = api
+        .call("ana", "POST", &invitations, Some(json!({"label": " Ben "})))
+        .await;
+    assert_eq!(issued.status, 200, "{:?}", issued.body);
+    assert!(issued.no_store());
+    let code = issued.body["code"].as_str().unwrap().to_owned();
+    assert!(code.starts_with("kinv_") && code.len() == 48, "{code}");
+    assert_eq!(issued.body["invitation"]["label"], "Ben");
+    assert_eq!(issued.body["invitation"]["state"], "open");
+    let invitation = issued.body["invitation"]["id"].as_str().unwrap().to_owned();
+
+    let accept = json!({"code": code});
+    let joined = api
+        .call(
+            "ben",
+            "POST",
+            "/api/shared-cloud-agents",
+            Some(accept.clone()),
+        )
+        .await;
+    assert_eq!(joined.status, 200, "{:?}", joined.body);
+    assert_eq!(joined.body["title"], "One");
+    assert_eq!(
+        joined.body["skills"],
+        json!([{"name": "trip", "description": "Use for trips."}])
+    );
+    assert!(!joined.body.to_string().contains("SECRET"));
+    let shared = api
+        .call("ben", "GET", "/api/shared-cloud-agents", None)
+        .await;
+    assert_eq!(shared.body, json!([joined.body]));
+    assert_eq!(role(&api, "ben", &id).await, Ok("member".to_owned()));
+    assert_eq!(role(&api, "eve", &id).await, not_found);
+
+    // the code is spent, and the creator sees that it was taken, never by whom
+    let late = api
+        .call(
+            "eve",
+            "POST",
+            "/api/shared-cloud-agents",
+            Some(accept.clone()),
+        )
+        .await;
+    assert_eq!(late.status, 404);
+    assert_eq!(late.body["code"], "cloud_agent_invitation_not_found");
+    let listed = api.call("ana", "GET", &invitations, None).await;
+    assert_eq!(listed.body[0]["state"], "accepted");
+    for hidden in ["ben-sub", &code] {
+        assert!(!listed.body.to_string().contains(hidden), "{hidden}");
+    }
+
+    // a member neither lists nor makes nor revokes invitations, and does not change the agent
+    let one = format!("{invitations}/{invitation}");
+    for (method, path, body) in [
+        ("GET", invitations.as_str(), None),
+        ("POST", invitations.as_str(), Some(json!({}))),
+        ("DELETE", one.as_str(), None),
+        (
+            "PUT",
+            &format!("/api/cloud-agents/{id}"),
+            Some(form("Mine")),
+        ),
+        ("DELETE", &format!("/api/cloud-agents/{id}"), None),
+    ] {
+        let refused = api.call("ben", method, path, body).await;
+        assert_eq!(refused.status, 404, "{method} {path}");
+    }
+
+    let gone = api.call("ana", "DELETE", &one, None).await;
+    assert_eq!(gone.status, 200, "{:?}", gone.body);
+    assert_eq!(role(&api, "ben", &id).await, not_found);
+    let shared = api
+        .call("ben", "GET", "/api/shared-cloud-agents", None)
+        .await;
+    assert_eq!(shared.body, json!([]));
+    let again = api
+        .call("ben", "POST", "/api/shared-cloud-agents", Some(accept))
+        .await;
+    assert_eq!(again.status, 404);
+    let twice = api.call("ana", "DELETE", &one, None).await;
+    assert_eq!(twice.body["code"], "cloud_agent_invitation_not_found");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_invitation_has_a_bounded_label_and_an_agent_a_bounded_number_of_them() {
+    let api = start(true, false).await;
+    let id = anas_agent(&api).await;
+    let invitations = format!("/api/cloud-agents/{id}/invitations");
+    for (label, rule) in [
+        ("x".repeat(81), "too_long"),
+        ("a\nb".to_owned(), "control_character"),
+    ] {
+        let refused = api
+            .call("ana", "POST", &invitations, Some(json!({"label": label})))
+            .await;
+        assert_eq!(refused.status, 422, "{rule}");
+        assert_eq!(refused.body["code"], "cloud_agent_invalid");
+    }
+    for n in 0..50 {
+        let made = api.call("ana", "POST", &invitations, Some(json!({}))).await;
+        assert_eq!(made.status, 200, "{n}: {:?}", made.body);
+    }
+    let full = api.call("ana", "POST", &invitations, Some(json!({}))).await;
+    assert_eq!(full.status, 409);
+    assert_eq!(full.body["code"], "cloud_agent_invitation_limit");
 }

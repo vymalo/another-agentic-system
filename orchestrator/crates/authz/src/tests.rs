@@ -1410,8 +1410,8 @@ mod audience_properties {
             AgentAudience::Static | AgentAudience::Everyone => true,
             AgentAudience::AdminsOnly => is_admin,
             AgentAudience::Roles(wanted) => is_admin || claims.iter().any(|c| wanted.contains(c)),
-            // Never generated here; the owner's rule has its own tests.
-            AgentAudience::Owner(_) => false,
+            // Never generated here; the rules of the owner and the members have their own tests.
+            AgentAudience::Owner(_) | AgentAudience::Shared { .. } => false,
         };
         granted && met
     }
@@ -1604,6 +1604,51 @@ fn the_owner_invokes_their_agent_whatever_the_agents_of_their_role_say() {
             Err(Denied::Audience(Permission::AgentInvoke))
         );
     }
+}
+
+/// A shared cloud agent (ADR 0131, amendment 13): its owner and its members use it, whatever the agents of
+/// their role say. Nobody else does, an administrator included.
+#[test]
+fn a_shared_audience_admits_the_owner_and_the_members_and_nobody_else() {
+    let (id, audience) = kombi_of("ann@x.io");
+    let AgentAudience::Owner(owner) = audience else {
+        panic!("not an owner's");
+    };
+    let audience = AgentAudience::Shared {
+        owner,
+        members: BTreeSet::from([user("bob@x.io")]),
+    };
+    let policy = narrow_policy();
+    for permission in [Permission::AgentInvoke, Permission::AgentRead] {
+        for (who, role, may_use) in [
+            ("ann@x.io", "user", true),
+            ("bob@x.io", "user", true),
+            ("eve@x.io", "user", false),
+            ("root@x.io", "admin", false),
+        ] {
+            let who = principal(who, &[role]);
+            assert_eq!(
+                may(&policy, &who, permission, id.as_str(), &audience),
+                may_use,
+                "{who:?}"
+            );
+        }
+    }
+    assert!(policy.any_role_may_invoke(&id, &audience));
+    // A member whose roles invoke nothing is refused as anyone is.
+    let guests = Policy::new(
+        BTreeMap::from([(Role::new("guest"), RoleGrant::none())]),
+        None,
+    )
+    .unwrap();
+    let bob = principal("bob@x.io", &["guest"]);
+    assert!(!may(
+        &guests,
+        &bob,
+        Permission::AgentInvoke,
+        id.as_str(),
+        &audience
+    ));
 }
 
 #[test]

@@ -18,6 +18,9 @@ part of "../agents.cstack"
 //                                 `.files[<path>]`, or `skills[<index>]` for its size (ADR 0131, amendment 14)
 //   409 cloud_agent_limit         the platform refused at the limit: `limit` and `inUse`
 //   409 cloud_agent_busy          the person's other create, edit or delete held the lock for 30 seconds: ask again
+//   404 cloud_agent_invitation_not_found   no invitation for the caller: a code nobody made, one that is expired,
+//                                 revoked or taken, or an id that is not of the caller's agent, all one answer
+//   409 cloud_agent_invitation_limit       the agent has 50 open and accepted invitations
 //   503                           the platform is unavailable: ask again
 
 /// The kinds of cloud agent a person may make. The deployment offers a subset (`getCloudAgentOffer`).
@@ -82,7 +85,8 @@ type CloudAgentForm {
 
 /// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
 /// so an edit opens from the entry. The list is the owner's alone. `id` is its name on the platform. A member of a
-/// shared Kombi will read a skill's name and description only, never its text (ADR 0131, amendment 14).
+/// shared Kombi reads a `SharedCloudAgent`: a skill's name and description only, never its text (ADR 0131,
+/// amendment 14).
 type CloudAgent {
   id String
   kind CloudAgentKind
@@ -123,6 +127,69 @@ type CloudAgentOffer {
   skills CloudAgentOfferSkills
 }
 
+/// What a person is to a cloud agent they may use: they made it, or they accepted an invitation that stands.
+enum CloudAgentAccessRole {
+  owner
+  member
+}
+
+type CloudAgentAccess {
+  id String
+  role CloudAgentAccessRole
+}
+
+/// A skill as a member of a shared cloud agent sees it.
+type SharedCloudAgentSkill {
+  name String
+  description String
+}
+
+/// A cloud agent another person shares with the caller (ADR 0131, amendments 13 and 14). It holds no
+/// instructions, no model, no tool server and no skill's text, and says nothing of its creator.
+type SharedCloudAgent {
+  id String
+  kind CloudAgentKind
+  title String
+  description String
+  skills SharedCloudAgentSkill[]
+  role CloudAgentRole
+}
+
+/// Where an invitation is. `accepted` is a member, until the creator revokes it; a membership does not expire.
+/// A revoked invitation is gone from the list.
+enum CloudAgentInvitationState {
+  open
+  accepted
+  expired
+}
+
+/// An invitation as the creator of the agent lists it. `label` is the creator's own note of whom it is for, and
+/// no member reads it. It says that somebody accepted, never who. The times are RFC 3339.
+type CloudAgentInvitation {
+  id String
+  label String
+  state CloudAgentInvitationState
+  createdAt String
+  expiresAt String
+  acceptedAt String?
+}
+
+/// An invitation just made. `code` is shown this once: the creator hands it to one person. Whoever holds it can
+/// accept it, so it is a secret until then.
+type CloudAgentInvitationIssued {
+  invitation CloudAgentInvitation
+  code String
+}
+
+/// `label` is one line of at most 80 characters, and may be left out.
+type CreateCloudAgentInvitationRequest {
+  label String?
+}
+
+type AcceptCloudAgentInvitationRequest {
+  code String
+}
+
 /// One line of the skills catalogue: what a person reads before they open a skill. `id` is the catalogue's own
 /// (1 to 64 of a-z, 0-9 and `-`). `size` is the bytes the skill weighs in a form (its description, text and
 /// files together, the unit of `maxSkillBytes`), so the app can say so before it adds the skill.
@@ -161,6 +228,37 @@ mutation procedure updateCloudAgent(id: String, body: CloudAgentForm): CloudAgen
 
 // DELETE /api/cloud-agents/{id} (204). Another person's id is 404 `cloud_agent_not_found`.
 mutation procedure deleteCloudAgent(id: String): NoContent
+  @allow(auth() != null)
+
+// Sharing (ADR 0131, amendment 13): the creator of a cloud agent invites people, and those who accept use it as
+// they use any agent, in threads of their own that the creator never reads. Nobody else meets it, administrators
+// included. An invitation is for one person and can be accepted for 7 days.
+
+// GET /api/cloud-agents/{id}/access. What the caller is to the agent. 404 `cloud_agent_not_found` for anybody who
+// is neither its creator nor a member. A service that keeps something for an agent asks this with the person's own
+// credential before it answers them.
+procedure getCloudAgentAccess(id: String): CloudAgentAccess
+  @allow(auth() != null)
+
+// GET /api/shared-cloud-agents. The agents other people share with the caller, by id.
+procedure listSharedCloudAgents(): SharedCloudAgent[]
+  @allow(auth() != null)
+
+// POST /api/shared-cloud-agents. Accepts an invitation. A person who is a member already gets the agent again and
+// the invitation stays open. 404 `cloud_agent_invitation_not_found` for every code that opens nothing.
+mutation procedure acceptCloudAgentInvitation(body: AcceptCloudAgentInvitationRequest): SharedCloudAgent
+  @allow(auth() != null)
+
+// GET /api/cloud-agents/{id}/invitations. The creator's alone: a member gets 404 `cloud_agent_not_found`.
+procedure listCloudAgentInvitations(id: String): CloudAgentInvitation[]
+  @allow(auth() != null)
+
+// POST /api/cloud-agents/{id}/invitations (201).
+mutation procedure createCloudAgentInvitation(id: String, body: CreateCloudAgentInvitationRequest): CloudAgentInvitationIssued
+  @allow(auth() != null)
+
+// DELETE /api/cloud-agents/{id}/invitations/{invitationId} (204). Who accepted it is out at their next call.
+mutation procedure revokeCloudAgentInvitation(id: String, invitationId: String): NoContent
   @allow(auth() != null)
 
 // The skills catalogue (read only): the skills a deployment offers to add to a person's own Kombi. It is the

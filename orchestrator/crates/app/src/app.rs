@@ -70,6 +70,7 @@ mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;
 mod blocks;
+mod cloud_agent_sharing;
 mod cloud_agents;
 mod devices;
 mod identity;
@@ -93,6 +94,7 @@ pub use api_keys::{
     MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS, is_api_key_bearer,
 };
 pub use blocks::{BlockRefusal, BlockStore, KillSwitchSettings};
+pub use cloud_agent_sharing::IssuedCloudAgentInvitation;
 pub use devices::{
     AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
@@ -325,6 +327,10 @@ pub struct AppConfig {
     /// (a worker) builds no `cloud_agents` service, and still must know that a run is on an own model. `None`: the
     /// `cloud_agents` service answers where there is one.
     pub kombi_models: Option<crate::KombiModels>,
+    /// Who may use a person's cloud agent beside its creator (ADR 0131, amendment 13), read from the rows alone:
+    /// every process that answers for a person holds it, a worker included. `None` (the default) lets in the
+    /// creator alone, and the procedures of the invitations answer `cloud_agents_off`.
+    pub kombi_sharing: Option<crate::KombiSharing>,
     /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
@@ -439,6 +445,7 @@ impl Default for AppConfig {
             cloud_agent_audit: None,
             model_keys: None,
             kombi_models: None,
+            kombi_sharing: None,
             skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
