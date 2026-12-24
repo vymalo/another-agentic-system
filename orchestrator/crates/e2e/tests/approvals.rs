@@ -11,6 +11,9 @@ use common::*;
 use orch_core::{APPROVALS_EXTENSION, TOOL_APPROVAL_ANSWER_MEDIA_TYPE};
 use orch_testsupport::FakeAgentOptions;
 use serde_json::{Value, json};
+use std::time::Duration;
+
+const WAIT: Duration = Duration::from_secs(20);
 
 async fn world(backend: Backend, approvals: bool) -> World {
     World::with(
@@ -72,6 +75,41 @@ async fn a_press_runs_the_held_call_of_a_cloud_agent_once(backend: Backend) {
     assert_eq!(of_kind(&events, "tool_approval_asked").len(), 1);
 }
 
+/// A client that pressed reads the run that goes on with `connect?mode=run` from just before the answer's `seq`: from its start to
+/// its end, and nothing of the run before it.
+async fn the_run_a_press_sets_going_is_read_from_the_answer_on(backend: Backend) {
+    let world = world(backend, true).await;
+    let orch = world.instance("orch-1").await;
+    let chat = world.chat(&orch);
+    let id = chat.seed_thread("plain", "approve the write", None).await;
+    chat.wait_state(&id, "blocked").await;
+    let press = format!("/api/threads/{id}/approvals/call-1");
+    let (status, body) = chat.post(&press, Some(json!({"decision": "allow"}))).await;
+    assert_eq!(status, 200, "{body}");
+
+    let mut sse = chat
+        .agui_connect(&id, Some(body["seq"].as_i64().unwrap() - 1), true)
+        .await;
+    let frames = sse.collect_frames(WAIT).await;
+    let types: Vec<&str> = frames
+        .iter()
+        .map(|f| f.event["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(types.first(), Some(&"RUN_STARTED"), "{types:?}");
+    assert_eq!(types.last(), Some(&"RUN_FINISHED"), "{types:?}");
+    assert_eq!(
+        frames.last().unwrap().event["outcome"],
+        json!({"type": "success"})
+    );
+    let said = |name: &str| frames.iter().filter(|f| f.event["name"] == name).count();
+    assert_eq!(said("vymalo.approvalAnswered"), 1, "{types:?}");
+    assert_eq!(
+        said("vymalo.approval"),
+        0,
+        "the run before is not said again"
+    );
+}
+
 async fn with_the_switch_off_the_agent_asks_in_words_and_words_answer_it(backend: Backend) {
     let world = world(backend, false).await;
     let orch = world.instance("orch-1").await;
@@ -91,5 +129,6 @@ async fn with_the_switch_off_the_agent_asks_in_words_and_words_answer_it(backend
 
 backends!(
     a_press_runs_the_held_call_of_a_cloud_agent_once,
+    the_run_a_press_sets_going_is_read_from_the_answer_on,
     with_the_switch_off_the_agent_asks_in_words_and_words_answer_it,
 );

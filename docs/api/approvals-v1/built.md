@@ -14,6 +14,7 @@ Part of [A2A extension: approvals (v1)](../approvals-v1.md).
 | Readers, forks, titles | A shared-thread reader sees both kinds inert (the owner's alone). A fork copies neither; no title is made from them. |
 | A2A | Built, off by default (`approvals.enabled`). The ask is read from the status, the answer is sent typed. Without the switch or the card an answer is refused (`Unsupported`). |
 | Notifications | The answer withdraws the "needs you" of the pause. |
-| The run API, the web card | Not built. |
+| The web card | Built (`web/src/features/approvals`): Allow and Cancel answer by the call's id. Allow is off when the arguments were cut. A message refuses the call first, then goes to the agent. |
+| The run API | Not built. |
 
-**Not decided here:** the run API and the web card. Also an answer by a permission mode, and a helper's ask shown by the helper's name.
+**Not decided here:** the run API. Also an answer by a permission mode, and a helper's ask shown by the helper's name.

@@ -2,6 +2,13 @@ import { AbstractAgent, type BaseEvent, EventType, type RunAgentInput } from "@a
 import { MessageNotSentError } from "@assistant-ui/react";
 import { Observable, ReplaySubject, type Subscription } from "rxjs";
 import {
+  APPROVAL_ANSWERED_EVENT,
+  APPROVAL_EVENT,
+  type HeldCall,
+  parseHeldCall,
+  stillHeld,
+} from "@/features/approvals/lib/held-call";
+import {
   OWN_CATALOG,
   type OwnCatalog,
   shouldSendCatalog,
@@ -274,6 +281,11 @@ export type ThreadSnapshot = {
   checkpoints: ReadonlyMap<string, CheckpointCard>;
   /** A team thread's latest list of members (`vymalo.team`, replaced each time it is said); null before it is said. */
   team: TeamCard | null;
+  /**
+   * The tool call the agent holds for the person's yes (`vymalo.approval`, approvals/v1), until it is answered or its wait is over;
+   * null otherwise. Never handed to the runtime: the card above the box draws it.
+   */
+  approval: HeldCall | null;
   /** The `vymalo.sessionStart` cards of a person's starts, by request, with the newest state. */
   sessionStarts: ReadonlyMap<string, SessionStartCard>;
   /** On a child thread: its own state, `session-self` (never drawn in the transcript). */
@@ -547,6 +559,7 @@ export class ThreadAgent extends AbstractAgent {
     handoffs: NO_HANDOFFS,
     checkpoints: NO_CHECKPOINTS,
     team: null,
+    approval: null,
   };
   /** The team cards this stream (or page) said at least once: the first sight of one is its home, where it is drawn. */
   private readonly teamSeen = new Set<string>();
@@ -872,12 +885,24 @@ export class ThreadAgent extends AbstractAgent {
         this.patch({
           failure: { code: str(event.code) ?? "", message: str(event.message) ?? "" },
           waiting: false,
+          approval: null,
         });
         break;
       case EventType.RUN_FINISHED:
-        this.patch({ waiting: isRecord(event.outcome) && event.outcome.type === "interrupt" });
+        this.patch({
+          waiting: isRecord(event.outcome) && event.outcome.type === "interrupt",
+          approval: stillHeld(this.snapshot.approval, event.outcome),
+        });
         break;
       case EventType.CUSTOM:
+        if (event.name === APPROVAL_EVENT || event.name === APPROVAL_ANSWERED_EVENT) {
+          // the answer opens the run that goes on, and takes the card away on the devices that did not press
+          this.patch({
+            approval: event.name === APPROVAL_EVENT ? parseHeldCall(event.value) : null,
+          });
+          if (this.route) this.runEnds.set(this.route.runId, this.groupSeq);
+          return;
+        }
         // token usage is the ring's, not the transcript's: folded here and never handed on, so a
         // run that holds only usage is not offered to the runtime
         if (event.name === USAGE_EVENT || event.name === USAGE_TOTAL_EVENT) {

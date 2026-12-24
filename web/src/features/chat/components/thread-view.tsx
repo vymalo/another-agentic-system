@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, useContext } from "react";
 import type { Keyed } from "@/components/assistant-ui/elements/stable-messages";
+import type { HeldCall } from "@/features/approvals/lib/held-call";
 import type { KeptFile } from "@/features/chat/lib/files";
 import type { SessionCard, SessionStartCard } from "@/features/sessions/lib/cards";
 import type { CheckpointCard, HandoffCard, TeamCard } from "@/features/teams/lib/cards";
@@ -48,6 +49,8 @@ export type ThreadView = {
   checkpoints?: ReadonlyMap<string, CheckpointCard> | undefined;
   /** The team's members as the stream said them last (`vymalo.team`): the redirect picker's list. Absent until said. */
   team?: TeamCard | null | undefined;
+  /** The tool call the agent holds for the person's yes (approvals/v1); null or absent when none waits. */
+  approval?: HeldCall | null | undefined;
   /** The thread is the person's own to answer in: a reader of a shared thread sees a team's cards inert. */
   mayAnswer?: boolean | undefined;
   /** In a subagent's own thread: the live `session-self` card, its state as the stream said it last. */
