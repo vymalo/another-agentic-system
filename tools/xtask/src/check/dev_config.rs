@@ -34,7 +34,7 @@ pub enum Which {
 }
 
 /// The dummies of `compose.yaml`, one per `{ env: NAME }` and per `tokenEnv` the two files name.
-const DUMMIES: [(&str, &str); 17] = [
+const DUMMIES: [(&str, &str); 21] = [
     (
         "DATABASE_URL",
         "postgresql://dev:dev@127.0.0.1:5432/orchestrator",
@@ -78,6 +78,20 @@ const DUMMIES: [(&str, &str); 17] = [
     (
         "PUSH_ADDRESS_KEY",
         "dev-push-address-key-0123456789abcdef0123456789abcdef",
+    ),
+    ("GITHUB_LINK_CLIENT_SECRET", "dev-github-link-client-secret"),
+    (
+        "PERSON_SUBJECT_KEY",
+        "dev-person-subject-key-0123456789abcdef0123456789abcdef",
+    ),
+    (
+        "PERSON_LEASE_KEY",
+        "dev-person-lease-key-0123456789abcdef0123456789abcdef",
+    ),
+    // `k1` of docs/api/person-v1/vectors.md: the seed is the bytes 0 to 31.
+    (
+        "PERSON_SIGNING_KEY",
+        "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
     ),
 ];
 const PUSH_VAPID_KEY: &str = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA";

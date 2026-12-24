@@ -107,6 +107,7 @@ mod provisioner;
 mod rate_limit;
 mod registry;
 mod route;
+mod safety_stops;
 mod schedules;
 mod search;
 mod secrets;
@@ -264,6 +265,7 @@ pub use registry::{
     RegistryError, STATIC_SOURCE, SourceStatus,
 };
 pub use route::ByTransport;
+pub use safety_stops::{MAX_SAFETY_STOPS_LISTED, SAFETY_STOP_KEEP_DAYS, SafetyStop};
 pub use schedules::{FIRING_LEASE, FiringId, ScheduleStore, ScheduleStoreError};
 pub use search::{
     MatchedMessage, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,

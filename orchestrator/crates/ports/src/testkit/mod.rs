@@ -176,6 +176,8 @@ macro_rules! thread_store_conformance {
             an_answer_report_keeps_the_question_and_the_answer
             answer_reports_older_than_ninety_days_are_deleted_and_the_rest_stay
             erasing_a_person_deletes_their_answer_reports_only
+            a_safety_stop_is_kept_once_and_listed_newest_first
+            safety_stops_go_by_age_and_with_the_person
             a_main_thread_is_one_per_owner_and_agent only_open_main_thread_makes_a_main_thread
             concurrent_opens_of_a_main_thread_make_one
             forks_and_helpers_of_a_main_thread_nest_under_it_and_are_not_main

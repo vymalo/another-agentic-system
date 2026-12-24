@@ -378,6 +378,32 @@ async fn an_asked_agents_usage_is_logged_under_its_ask_and_is_not_its_answer() {
     run.shutdown().await;
 }
 
+// ---- a safety check stopped the asked agent's run -------------------------------------------
+
+#[tokio::test]
+async fn an_asked_agents_safety_stop_is_recorded_and_the_ask_ends_cancelled() {
+    let w = World::new();
+    let app = app3(&w);
+    let t = working_thread(&*app, &w.store).await;
+    let ask = ask_of("coder", "safety-stop please", "k1");
+    put(&*app, &w.store, t.id, ask).await;
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let (done, _) = finished(&app, t.id, 1).await;
+    assert_eq!(done.state, AskOutcome::Canceled);
+    let kept = w.store.safety_stops(10).await.unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].agent, AgentId::new("coder"));
+    assert_eq!(kept[0].thread_id, t.id);
+    // the thread's own run goes on, and its log says nothing of a stop
+    assert!(
+        !events(&app, &alice(), t.id)
+            .await
+            .iter()
+            .any(|e| e.kind() == EventKind::RunLimited)
+    );
+    run.shutdown().await;
+}
+
 // ---- completed ----------------------------------------------------------------------------
 
 #[tokio::test]

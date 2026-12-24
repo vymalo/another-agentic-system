@@ -128,6 +128,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0088_model_keys.sql",
         "0089_model_key_locks_holder.sql",
         "0090_thread_purges_owner.sql",
+        "0092_safety_stops.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2957,7 +2958,12 @@ impl ThreadStore for PgStore {
         Ok(done)
     }
 
-    async fn requeue_as_delegate(&self, lease: &Lease, now: Timestamp) -> Result<bool, StoreError> {
+    async fn requeue_as_delegate(
+        &self,
+        lease: &Lease,
+        job_pick: Option<orch_core::ModelPick>,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
         let mut tx = self.pool.begin().await.map_err(store_err)?;
         let held = query(
             "SELECT payload FROM outbox \
@@ -2977,7 +2983,7 @@ impl ThreadStore for PgStore {
         let payload: serde_json::Value = held.try_get("payload").map_err(store_err)?;
         let payload: OutboxPayload = serde_json::from_value(payload)
             .map_err(|e| StoreError::corrupt_with("outbox payload", e))?;
-        let Some(delegate) = payload.steer_as_delegate() else {
+        let Some(delegate) = payload.steer_as_delegate(job_pick.as_ref()) else {
             rollback(tx).await;
             return Ok(false);
         };
@@ -3463,6 +3469,87 @@ impl ThreadStore for PgStore {
             .map_err(store_err)
     }
 
+    async fn record_safety_stop(&self, s: &orch_ports::SafetyStop) -> Result<bool, StoreError> {
+        query(
+            "INSERT INTO safety_stops (id, owner, thread_id, agent, check_name, stopped_at, delete_after) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(s.id)
+        .bind(s.owner.as_str())
+        .bind(s.thread_id.0)
+        .bind(s.agent.as_str())
+        .bind(s.check.as_str())
+        .bind(to_db(s.stopped_at))
+        .bind(to_db(s.delete_after))
+        .execute(&self.pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+        .map_err(store_err)
+    }
+
+    async fn safety_stops(&self, limit: u32) -> Result<Vec<orch_ports::SafetyStop>, StoreError> {
+        type Row = (
+            uuid::Uuid,
+            String,
+            uuid::Uuid,
+            String,
+            String,
+            Timestamp,
+            Timestamp,
+        );
+        let rows = query_as::<Row>(
+            "SELECT id, owner, thread_id, agent, check_name, stopped_at, delete_after \
+             FROM safety_stops ORDER BY stopped_at DESC, id DESC LIMIT $1",
+        )
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        rows.into_iter()
+            .map(|(id, owner, thread, agent, check, at, due)| {
+                Ok(orch_ports::SafetyStop {
+                    id,
+                    owner: orch_core::UserId::new(&owner),
+                    thread_id: ThreadId(thread),
+                    agent: orch_core::AgentId::new(agent),
+                    check: orch_core::SafetyCheck::parse(&check)
+                        .ok_or_else(|| StoreError::corrupt("a safety stop has an unknown check"))?,
+                    stopped_at: at,
+                    delete_after: due,
+                })
+            })
+            .collect()
+    }
+
+    async fn delete_expired_safety_stops(
+        &self,
+        now: Timestamp,
+        limit: u32,
+    ) -> Result<u32, StoreError> {
+        // the oldest due rows first, locked without waiting: a row another replica's sweep holds is left to it
+        query(
+            "WITH c AS ( \
+               SELECT id FROM safety_stops WHERE delete_after <= $1 \
+               ORDER BY delete_after, id LIMIT $2 FOR UPDATE SKIP LOCKED) \
+             DELETE FROM safety_stops WHERE id IN (SELECT id FROM c)",
+        )
+        .bind(to_db(now))
+        .bind(i64::from(limit))
+        .execute(&self.pool)
+        .await
+        .map(|r| u32::try_from(r.rows_affected()).unwrap_or(u32::MAX))
+        .map_err(store_err)
+    }
+
+    async fn erase_safety_stops_of(&self, owner: &orch_core::UserId) -> Result<u64, StoreError> {
+        query("DELETE FROM safety_stops WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&self.pool)
+            .await
+            .map(|r| r.rows_affected())
+            .map_err(store_err)
+    }
+
     async fn delete_idle_watches(&self, before: Timestamp, limit: u32) -> Result<u32, StoreError> {
         query(
             "WITH c AS ( \
@@ -3560,7 +3647,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 90);
+        assert_eq!(migrator.migrations().len(), 91);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

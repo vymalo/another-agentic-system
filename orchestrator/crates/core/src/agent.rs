@@ -5,6 +5,7 @@ use crate::approvals::ToolApprovalAsked;
 use crate::child_sessions::SessionNews;
 use crate::event::{FileRef, MessagePurpose};
 use crate::questions::QuestionsAskedData;
+use crate::safety_stop::SafetyCheck;
 use crate::step::StepReport;
 use crate::trusted::TrustedRequestData;
 use crate::usage::{UsageInvalid, UsageUpdate};
@@ -112,6 +113,13 @@ pub enum AgentUpdate {
         /// The wait the model asked for, in whole seconds, when the agent reported one (at most a
         /// day).
         retry_after_secs: Option<u32>,
+    },
+    /// A safety check of the agent's host stopped the run. It comes right before the `canceled` status
+    /// of the same task, is logged as a `run_limited` event with the action `stopped`, and moves
+    /// nothing else: the status that follows ends the run.
+    SafetyStopped {
+        /// Which check it was.
+        check: SafetyCheck,
     },
     /// A produced artifact (a branch, a PR URL, a patch, …).
     Artifact {

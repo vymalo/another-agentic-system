@@ -318,6 +318,46 @@ fn a_busy_model_is_logged_as_a_wait_and_changes_nothing_else() {
 }
 
 #[test]
+fn a_safety_stop_is_logged_once_before_the_end_and_worded_without_a_number() {
+    let stopped = Input::Agent {
+        agent: AgentId::new("coder"),
+        revision: None,
+        update: AgentUpdate::SafetyStopped {
+            check: SafetyCheck::CpuGuard,
+        },
+    };
+    for state in [ThreadState::Queued, ThreadState::Working] {
+        let before = Snapshot {
+            state,
+            job: Job::default(),
+        };
+        let (next, cmds) = transition(&before, &stopped).unwrap();
+        assert_eq!(next, before, "the status that follows ends the run");
+        assert_eq!(cmds.len(), 1, "nothing else is asked: {cmds:?}");
+        let held = limited(&cmds);
+        assert_eq!(held[0], RunLimitedData::safety_stop(SafetyCheck::CpuGuard));
+        assert_eq!(held[0].action, RunLimitAction::Stopped);
+        assert_eq!(
+            (held[0].code.as_str(), held[0].limit.as_str()),
+            ("safety_stop", "cpu_guard")
+        );
+        let words = run_limit_message(&held[0]);
+        assert!(
+            words.starts_with("A safety check stopped this run."),
+            "{words}"
+        );
+        assert!(
+            !words.contains("limit") && !words.contains("cpu") && !words.contains('0'),
+            "{words}"
+        );
+    }
+    let blocked = Snapshot::new(ThreadState::Blocked);
+    if let Ok((_, cmds)) = transition(&blocked, &stopped) {
+        assert!(limited(&cmds).is_empty(), "{cmds:?}");
+    }
+}
+
+#[test]
 fn a_busy_model_of_a_job_that_is_not_running_says_nothing() {
     for state in [
         ThreadState::Blocked,

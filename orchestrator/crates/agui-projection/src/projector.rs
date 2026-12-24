@@ -75,11 +75,11 @@ use crate::vocab::{
     ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS,
     ACTIVITY_TEAM, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
     CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
-    CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SESSION_FAILED,
-    CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_APPROVAL_ANSWERED,
-    CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY,
-    SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata, problem_metadata, questions_metadata,
-    response_schema, status_content, user_message_metadata,
+    CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SAFETY_STOP,
+    CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
+    CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
+    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata,
+    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -2051,10 +2051,10 @@ impl Projector {
             RunLimitAction::Stopped => {
                 self.limit_stop = Some(Failure {
                     message: orch_core::run_limit_message(d),
-                    code: if d.code == "allowance_spent" {
-                        CODE_ALLOWANCE_SPENT
-                    } else {
-                        CODE_OVER_LIMIT
+                    code: match d.code.as_str() {
+                        CODE_ALLOWANCE_SPENT => CODE_ALLOWANCE_SPENT,
+                        orch_core::SAFETY_STOP => CODE_SAFETY_STOP,
+                        _ => CODE_OVER_LIMIT,
                     },
                 });
             }

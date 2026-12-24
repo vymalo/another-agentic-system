@@ -789,7 +789,7 @@ async fn a_task_the_agent_made_for_a_message_as_the_thread_ended_is_adopted_and_
     assert_eq!(rows[0].kind, OutboxKind::Steer);
     assert!(
         w.store
-            .requeue_as_delegate(&rows[0].lease().unwrap(), SystemClock.now())
+            .requeue_as_delegate(&rows[0].lease().unwrap(), None, SystemClock.now())
             .await
             .unwrap()
     );

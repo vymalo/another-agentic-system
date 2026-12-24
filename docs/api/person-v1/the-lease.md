@@ -4,7 +4,7 @@ Part of [the identity extension (v1)](../person-v1.md).
 
 The last slice of [ADR 0064](../../architecture/09-architecture-decisions.md). A coder that must check what a person may do on GitHub asks the orchestrator for the person's token. The orchestrator hands it over for a short time, for one job, to no one else. This route is the only place it gives a token out. The token never appears in an event, export, frame or log.
 
-The coder's side (ADR 0072) is not built yet. This is its wire.
+The coder's side (ADR 0072) is built in adam-rs. Both halves run together in `cargo xtask dev e2e person`, against a mock GitHub. The coder redeems a lease but doesn't renew one. Up to the pinned release it also refuses an answer that holds `renewal`, so set `links.github.leaseRenewMaxSecs: 0` for it.
 
 | Part | Holds |
 |---|---|

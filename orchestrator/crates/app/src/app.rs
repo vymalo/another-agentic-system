@@ -79,6 +79,7 @@ mod memory;
 mod model_keys;
 mod notify;
 mod person_roles;
+mod safety_stops;
 mod settings;
 mod signup;
 mod uploads;
@@ -110,6 +111,7 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub use safety_stops::SafetyStopStats;
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
 pub use signup::{
     CreatedInvitation, DEFAULT_INVITE_DAYS, INVITE_TOKEN_PREFIX, InvitationState, MAX_INVITE_DAYS,
@@ -187,6 +189,10 @@ fn serialized_len(value: &impl serde::Serialize) -> usize {
     let _ = serde_json::to_writer(&mut count, value);
     count.0
 }
+/// The most searches one process runs at the same time, for everybody and every surface: a search over a large
+/// index is the costliest read of the API, and a limit per person does not bound the sum of many people. Over it
+/// a search is refused at once (no queue: a queue under a slow database only holds connections longer).
+pub const MAX_CONCURRENT_SEARCHES: usize = 8;
 const MAX_TEXT_CHARS: usize = 100_000;
 const MAX_SOURCE_CHARS: usize = 64;
 const MAX_INBOX_KEY_CHARS: usize = 256;
@@ -823,6 +829,7 @@ pub struct App<P: Ports> {
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
     answer_report_counters: answer_reports::AnswerReportCounters,
+    safety_stop_counters: safety_stops::SafetyStopCounters,
     api_key_counters: api_keys::ApiKeyCounters,
     pub(crate) schedule_counters: crate::schedules::ScheduleCounters,
     client_counters: ClientCounters,
@@ -831,6 +838,7 @@ pub struct App<P: Ports> {
     history_counters: HistoryCounters,
     load_gauges: Arc<load::LoadGauges>,
     pub(crate) authorize_locks: AuthorizeLocks,
+    search_slots: tokio::sync::Semaphore,
 }
 
 pub(crate) fn validate_text(text: &str) -> Result<(), AppError> {
@@ -979,6 +987,7 @@ impl<P: Ports> App<P> {
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
             answer_report_counters: answer_reports::AnswerReportCounters::default(),
+            safety_stop_counters: safety_stops::SafetyStopCounters::default(),
             api_key_counters: api_keys::ApiKeyCounters::default(),
             schedule_counters: crate::schedules::ScheduleCounters::default(),
             client_counters: ClientCounters::default(),
@@ -987,6 +996,7 @@ impl<P: Ports> App<P> {
             history_counters: HistoryCounters::default(),
             load_gauges: Arc::default(),
             authorize_locks: AuthorizeLocks::default(),
+            search_slots: tokio::sync::Semaphore::new(MAX_CONCURRENT_SEARCHES),
         })
     }
 

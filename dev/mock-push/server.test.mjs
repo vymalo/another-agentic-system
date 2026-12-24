@@ -12,7 +12,9 @@ const ORIGIN = 'https://mock-push:8443';
 function device() {
   const ecdh = createECDH('prime256v1');
   ecdh.generateKeys();
-  return { ecdh, privateKey: b64u(ecdh.getPrivateKey()), publicKey: ecdh.getPublicKey(), authSecret: randomBytes(16) };
+  // node drops the scalar's leading zeros: one key in 256 is shorter than the 32 octets the mock asks for.
+  const scalar = Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32);
+  return { ecdh, privateKey: b64u(scalar), publicKey: ecdh.getPublicKey(), authSecret: randomBytes(16) };
 }
 
 function vapid(claims = {}) {

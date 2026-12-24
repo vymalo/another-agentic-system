@@ -438,13 +438,14 @@ impl<P: Ports> App<P> {
         let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
-        // the keys, the sign-up invitations, the kill-switch blocks and the limit-profile assignment that name the person: both are rows the person's own account
+        // the keys, the sign-up invitations, the kill-switch blocks, the records of safety stops and the limit-profile assignment that name the person: both are rows the person's own account
         // owns, and the count is the one the "nothing to erase" check reads
         let keys = model_keys
             + self.erase_api_keys_of(user).await?
             + self.erase_signup_of(user).await?
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
+            + self.erase_safety_stops_of(user).await?
             + self.erase_profile_of(user).await?;
         // The seen roles are deleted but never counted: the request that erases wrote them itself (the identity layer
         // records a person's roles on each call), so they are no sign that an account existed.
