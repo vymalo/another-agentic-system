@@ -452,6 +452,7 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         FixedTier(None),
         CloudAgentSettings::new(offer, None),
     ));
+    app_config.kombi_sharing = Some(super::kombi_sharing(&store));
     let directory = AgentDirectory::new(Vec::new());
     let app = App::new(
         PortSet {
