@@ -6,7 +6,7 @@ Part of the [roadmap](../ROADMAP.md). No good first issue is open today.
 
 Anyone may comment in the issue or pull request; the owner decides.
 
-- ADRs still proposed on 2026-10-18: 0037, 0042, 0043, 0047, 0059, 0060, 0061. Not re-read since.
+- ADRs still proposed on 2026-12-24: 0037, 0042, 0043, 0059, 0060, 0061, 0129 and 0135.
 
 ## How to help
 
