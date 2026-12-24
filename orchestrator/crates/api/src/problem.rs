@@ -1316,8 +1316,7 @@ mod model_key_problem_tests {
     fn an_invitation_to_a_coder_is_a_409_with_its_own_code() {
         let (problem, retry) = cloud_agent_problem(&orch_app::CloudAgentRefusal::NotShareable);
         assert_eq!((problem.status, retry), (409, None));
-        let body = serde_json::to_value(&problem).unwrap();
-        assert_eq!(body["code"], "cloud_agent_not_shareable");
+        assert_eq!(problem.code.as_deref(), Some("cloud_agent_not_shareable"));
     }
 
     /// The in-process call of a procedure drops headers, so the `Retry-After` of the problem is read here, where it
