@@ -126,7 +126,7 @@ or point BASE_URL (or EDGE_PORT) at the edge you started. See dev/README.md, \"T
         );
         return Err(Stop(2).into());
     }
-    let anyone = Rpc::public(&env.with("RPC_TIMEOUT", "20"), base)?;
+    let anyone = Rpc::new(env, base, String::new())?.public().within(20);
     let code = anyone.status("getPublicAuth", &[])?;
     if code != "200" {
         eprintln!(

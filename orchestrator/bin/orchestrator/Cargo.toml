@@ -94,7 +94,7 @@ auth-jwt = ["dep:orch-auth-jwt"]
 agent-local = ["dep:orch-agent-adam", "orch-agent-adam/server"]
 # The window tools (`window_open`, `window_look`, `window_act`, `window_close`; ADR 0092, `windows-v1`) on
 # the FAKE adapter of `orch-window`: frames are made up and nothing touches a network. For the dev stack
-# (`dev/windows-e2e.sh`) and tests; **off by default and not in the image that ships**, until a real
+# (`cargo xtask dev e2e windows`) and tests; **off by default and not in the image that ships**, until a real
 # adapter exists. It needs the thread-tools surface; the tools are then on that endpoint and `GET /api/config`
 # says `windows`.
 window-fake = ["surface-thread-tools", "dep:orch-window"]

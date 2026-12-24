@@ -8,7 +8,7 @@ Back to [Building block view](../05-building-block-view.md).
 | **Tools** | GitHub, docs, search: MCP servers, relayed to the agent on the thread's own endpoint with the credentials kept here (ADR 0024, 0046). Thread tools, `ask_agent` included: [thread tools](../../api/thread-tools-v1.md). |
 | **Model endpoint** | The orchestrator's own model calls, on the OpenAI Responses wire. |
 
-Tools: built, verified 2026-12-09 at 303d1e7e against `surface-thread-tools/src/relay/`, `tools-mcp/` and `dev/tools-e2e.sh`.
+Tools: built, verified 2026-12-09 at 303d1e7e against `surface-thread-tools/src/relay/`, `tools-mcp/` and `cargo xtask dev e2e tools`.
 
 ## The model endpoint
 

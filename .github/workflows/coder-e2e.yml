@@ -19,7 +19,7 @@ name: Coder E2E
 # (dev/mock-oidc) that approves everybody, and the orchestrator as an OAuth2 resource server (`auth.mode: jwt`, ADR 0033); every script
 # gets a token of the mock (dev/auth-header.sh), and cargo xtask dev e2e rbac asserts the roles (a user sees only their threads, an administrator
 # reads all and acts on none of another's, a wrong audience is 401, `chat-only` is refused the coder).
-# The coder needs no repository to start (dev/workspace-e2e.sh): it builds in a scratch project, creates a repository only after the person
+# The coder needs no repository to start (cargo xtask dev e2e workspace): it builds in a scratch project, creates a repository only after the person
 # says yes to a form, and adds a second repository to its workspace only after a yes; GitHub is read over MCP (the mock `mock-github-mcp`),
 # and the coder pass is run twice, once with the coder's GitHub credential a token and once as a GitHub App, with no pinned installation
 # (dev/compose.github-app.yaml: mock-github trades the coder's signed JWT for an installation token).
@@ -27,7 +27,7 @@ name: Coder E2E
 #   vendored   the vendored files still equal upstream and compose.yaml pins the matching image
 #   coder-e2e  build orchestrator + web, pull the coder (about 2.9 GB; the chat and the researcher use the same image),
 #              run dev/e2e-all.sh (every scenario: the roles of the sign-in (cargo xtask dev e2e rbac), the coder's greeting, the three agents each answering in its role,
-#              a web search attached to a chat (dev/tools-e2e.sh),
+#              a web search attached to a chat (cargo xtask dev e2e tools),
 #              a message sent while an agent works (cargo xtask dev e2e steer: steered into the running task, or Stop & send),
 #              a model's reasoning before its answer (cargo xtask dev e2e reasoning: one reasoning span before the reply, one `agent_reasoning` in the log, never sent back to the model),
 #              the owner's football sentence mentioning three agents (cargo xtask dev e2e mentions: the chat's scripted model asks `mock-researcher`, `mock-browser` and
@@ -36,7 +36,7 @@ name: Coder E2E
 #              reads dev/browser-site and its answer holds words only that page has; asked directly, its screenshot is a file of the thread),
 #              token usage (cargo xtask dev e2e usage: `mock-usage`, a WireMock agent that lists usage/v1, reports its calls and keeps its totals on the
 #              task; the log, the AG-UI usage and the activation are asserted, and an agent that does not list it is asked for none),
-#              the usage ledger of the people (dev/usage-ledger-e2e.sh: a child round of `mock-sessions` is counted once in the difference of a month; GET /api/me/usage for a user who ran two threads of `mock-usage`, priced by the table of
+#              the usage ledger of the people (cargo xtask dev e2e usage-ledger: a child round of `mock-sessions` is counted once in the difference of a month; GET /api/me/usage for a user who ran two threads of `mock-usage`, priced by the table of
 #              dev/orchestrator.yaml, an unpriced model named, the same answer after one thread is deleted, another user's month empty),
 #              the access tier (cargo xtask dev e2e tier: `mock-tiered`, a WireMock agent that lists access-tier/v1; a message that names a tier is logged with it and sent
 #              under the extension's URI, the tier the agent echoes is logged, a tier the plain agent does not list is refused before anything is written),
@@ -57,7 +57,7 @@ name: Coder E2E
 #              and ends before it does; the helper is one child thread nested under the parent whose log is its round, read by task with nothing sent for it, the parent's log
 #              says it opened, then reported and closed once each, the helper's tokens are logged `counted: false` and the month counts the parent's totals once (exact
 #              tokens per model), and the AG-UI stream has the subagent and the session card),
-#              sharing a thread by a revocable link (dev/share-e2e.sh, ADR 0040: through the real edge, another signed-in user reads the link and every write by them is refused, a revoked link is a 404 and ends an open stream, an anonymous curl reads a public link with no e-mail and no step input or output, a fork is private, the cap `internal` makes a public link a 404, and the edge lets through the public link and nothing wider),
+#              sharing a thread by a revocable link (cargo xtask dev e2e share, ADR 0040: through the real edge, another signed-in user reads the link and every write by them is refused, a revoked link is a 404 and ends an open stream, an anonymous curl reads a public link with no e-mail and no step input or output, a fork is private, the cap `internal` makes a public link a 404, and the edge lets through the public link and nothing wider),
 #              the coder asking with Choices, the researcher answering with cards and a graph, forking a thread (the first message of the fork reaches the mock agent with the conversation it continues), the person's own list of threads (cargo xtask dev e2e rail: pin, order, archive and eject, a fork nested under its parent, none of it in the log), the platform's agent registry (an agent added
 #              to the mock registry shows up with no restart, a registry that is down leaves the static agents, and an agent's audience decides who is listed it and who is told it does not exist), the coder (it writes the change itself: no OpenCode since adam-rs 7418467), the verification gate, the verifier, MCP through
 #              the edge, the CI webhook, the coder's workspaces (a repository created or a second one added only after a yes), the files the coder
@@ -66,12 +66,12 @@ name: Coder E2E
 #              with the coder as a GitHub App (`-f dev/compose.github-app.yaml`; GITHUB_AUTH=app), then
 #              the web's own sign-in (the stack with `-f dev/compose.browser-auth.yaml` and cargo xtask dev e2e browser-auth: a public client of the mock
 #              issuer, PKCE, DPoP-bound tokens through the edge to the real orchestrator, a refresh token used once, revocation), then
-#              a person's own agent (the stack with `-f dev/compose.provisioner.yaml` and dev/provisioner-e2e.sh: a first message to the coder makes the person's agent on a
+#              a person's own agent (the stack with `-f dev/compose.provisioner.yaml` and cargo xtask dev e2e provisioner: a first message to the coder makes the person's agent on a
 #              platform stand-in and waits until it is ready, a suspended one is resumed, an agent that is never ready ends the run at the configured bound with a 503), then
 #              the chat's browser sub-agent (the stack with `-f dev/compose.chat-browser.yaml` and cargo xtask dev e2e chat-browser: the chat calls
 #              the browser as a remote sub-agent and its screenshot comes back as a file of the chat's run), then
 #              restart the orchestrator as a control plane beside two workers (profile `split`) and run
-#              dev/split-e2e.sh, which SIGKILLs the worker that holds a task (ADR 0015)
+#              cargo xtask dev e2e split, which SIGKILLs the worker that holds a task (ADR 0015)
 #
 # The path filters are broad on purpose: a change to the orchestrator, the web UI, the API contract
 # or the dev stack must meet the coder. Path filters mean this check must not be made "required"
@@ -170,7 +170,7 @@ jobs:
           load: true
           push: false
           tags: another-agentic-system/orchestrator:dev
-          # as `build.args` of the orchestrator in compose.yaml: the window tools on the fake adapter (ADR 0092, dev/windows-e2e.sh). A feature
+          # as `build.args` of the orchestrator in compose.yaml: the window tools on the fake adapter (ADR 0092, cargo xtask dev e2e windows). A feature
           # that is not the default one rebuilds the dependency layer, so this build does not reuse the cache of the Orchestrator workflow's.
           build-args: ORCH_FEATURES=window-fake
           cache-from: type=gha,scope=orchestrator
@@ -198,7 +198,7 @@ jobs:
         # The command the README gives an owner, so it is what CI runs: "hi" gets the coder's greeting, the chat and the
         # researcher answer in their role (the researcher searches the mock web search and cites a result), the coder's thread tools, plain http to the orchestrator, are offered to its model, the researcher
         # searches the mock web search and answers with one surface of a Text, three cards and a Mermaid graph (cargo xtask dev e2e cards; a screen
-        # without Cards gets words only), a web search attached to a conversation (dev/tools-e2e.sh: GET /api/tool-servers lists `websearch`
+        # without Cards gets words only), a web search attached to a conversation (cargo xtask dev e2e tools: GET /api/tool-servers lists `websearch`
         # with its icon; a chat created with `vymalo.tools` calls the relayed tool `websearch__web_search` of the thread's endpoint on the scripted
         # model, answers from its result and ends done; the export has `tools_attached` and exactly one tool step, running then completed, with the
         # icon `mcp-server:websearch`, the input and the output; the mock search is sent the configured bearer and header; no secret value is
@@ -219,7 +219,7 @@ jobs:
         # that the role reads and renders and never learns the author of, 404 for a person outside the audience and for the administrator, the limit of 100, and no word of a prompt in the log), deleting a thread (cargo xtask dev e2e delete, ADR 0043: a thread that works is refused with 409,
         # the owner's delete erases the thread, its files from the artifact volume and its link, keeps a fork whole and is a 404 for anybody else; a late model reply for a deleted thread is dropped and counted),
         # deleting an account (cargo xtask dev e2e account, ADR 0098: a person without `account.delete` is 403, another person's account a 404, a wrong confirmation a 400 and a thread that works a 409; the erase removes the threads, their files from the volume, the share link, the MCP servers with their sealed secrets and every row of the database, says what it cannot erase and leaves another person's data whole),
-        # sharing a thread by a revocable link (dev/share-e2e.sh, ADR 0040, through the edge of dev/Caddyfile: at the cap `internal` a second user reads the link, every write by them is a 404 or
+        # sharing a thread by a revocable link (cargo xtask dev e2e share, ADR 0040, through the edge of dev/Caddyfile: at the cap `internal` a second user reads the link, every write by them is a 404 or
         # a 405 and changes nothing, a new link kills the old one, revoking is a 404 and ends a stream open on the link; the script then restarts the orchestrator, only it, on a copy of
         # dev/orchestrator.yaml that says `public` and, last, on the file itself: an anonymous curl reads the public link, with no e-mail and no step input or output, a fork of the thread is private,
         # a revoked public link is a 404 and ends an open anonymous stream, the cap back at `internal` makes the link a 404 for anybody not signed in, and / and /threads/x still go to sign-in,
@@ -232,7 +232,7 @@ jobs:
         # agent back and then ends the job (`mock-coder-ci`, `cargo xtask dev ci-webhook` through the edge's /webhooks/*), and, last, the
         # coder restarted by `docker compose up -d --no-build coder` on a copy of dev/coder/agent that gives it another name
         # (cargo xtask dev e2e folder: a folder change needs a restart, no rebuild), then put back on its own folder. Before that, the coder's
-        # workspaces (dev/workspace-e2e.sh): a task that names no repository is built in a scratch project and the coder asks where to put it;
+        # workspaces (cargo xtask dev e2e workspace): a task that names no repository is built in a scratch project and the coder asks where to put it;
         # a repository it creates (POST /orgs/scratch/repos on mock-github, then an empty repository on git-server) only after the person
         # answers yes to a form, and none after no; a second repository (local/library) joins the workspace only after a yes, and
         # git-server's log shows it was never asked for after a no; the gate, the CI card (mock-ci found the new repository) and the pull
@@ -254,7 +254,7 @@ jobs:
         # Token usage (cargo xtask dev e2e usage, ADR 0056): `mock-usage` lists usage/v1 and reports three calls (one under a sub-agent step, one said twice),
         # keeping its totals on the task: three `model_usage` attributed to the agent or the step, a `model_usage_total` read with GetTask, the
         # AG-UI `vymalo.usage`, `vymalo.usage_total` and RUN_FINISHED.usage; `mock-coder` is asked for no usage and its thread has none.
-        # The usage ledger of the people (dev/usage-ledger-e2e.sh, ADR 0065): first, one thread of `mock-sessions` whose helper's round outlives the parent's task: the
+        # The usage ledger of the people (cargo xtask dev e2e usage-ledger, ADR 0065): first, one thread of `mock-sessions` whose helper's round outlives the parent's task: the
         # month grows by one task and the helper's tokens once. Then two threads of `mock-usage` by a user no other scenario uses; GET /api/me/usage answers
         # tasks 2 with, per model, the sum of the two tasks' totals priced by the `usage` table of dev/orchestrator.yaml (glm-5.3 priced, glm-5.3-mini unpriced:
         # `price: null`, `complete: false`), the sandbox priced, another user reading an empty month, a bad month 400 and no token 401; one thread is deleted and the answer is the same.
@@ -274,22 +274,22 @@ jobs:
         # its round is served by SubscribeToTask; the helper is one child thread nested under the parent (`childOf`, `nestedUnder`) whose log
         # is the round (nothing sent for it), the parent's log has `child_session_opened`, `child_session_reported` and `child_session_closed` once each, the helper's usage is
         # `counted: false` and GET /api/me/usage counts the parent's totals once (the helper's tokens are in them), and the AG-UI stream has the `planner` subagent and the `vymalo.session` card.
-        # The MCP servers people add themselves (dev/user-tools-e2e.sh, ADR 0046): `tool-maker` holds `tools.user.add` (no other role does) and adds a server with no authentication, one with a
+        # The MCP servers people add themselves (cargo xtask dev e2e user-tools, ADR 0046): `tool-maker` holds `tools.user.add` (no other role does) and adds a server with no authentication, one with a
         # bearer token and one with an API key, lists, renames (on the revision the listing gave; a stale one is 409), re-keys, moves (a new URL revokes the credential) and deletes them;
         # a URL the guard refuses is 400 `url_refused`, the ninth server 409, another person's server a 404 and a user without the permission 403; the secrets are sealed in `user_secrets`
         # and in no answer and no log (`docker compose logs orchestrator`). It needs no agent.
-        # An agent calls a person's own server (dev/user-tools-relay-e2e.sh, ADR 0046 slice 5): `tool-maker` adds "My search" with a token made up for the run (`mock-mcp-search` accepts
+        # An agent calls a person's own server (cargo xtask dev e2e user-tools-relay, ADR 0046 slice 5): `tool-maker` adds "My search" with a token made up for the run (`mock-mcp-search` accepts
         # any that starts with `MOCK_MCP_TOKEN_PREFIX` and journals the SHA-256 of the one each call carried and the `Host` it named), a chat created with the server attached has its scripted
         # model (`[mock:own-search]`) call `<u-id>__web_search`, a name it reads from the request: one step with `icon: mcp-server:<u-id>`, the mock sent exactly that token, and the token is in no
         # answer, export, frame, model request, journal or log; the same person with the role taken away (`OIDC_ROLES=user`) has the server detached by their next message; an alias of the mock
         # that only a `*.strangers.test` entry admits is accepted, attached and refused at the connection, with nothing sent to the mock under it; a wrong key is a 401 and `needs_reauth`.
-        # A push notification, end to end (dev/notify-e2e.sh, ADR 0077, slice N8 of #384): `notify@example.com` registers two devices (test keypairs) with the mock push service (`mock-push`: https
+        # A push notification, end to end (cargo xtask dev e2e notify, ADR 0077, slice N8 of #384): `notify@example.com` registers two devices (test keypairs) with the mock push service (`mock-push`: https
         # with the stack's own CA, which the orchestrator trusts through `SSL_CERT_FILE`; the egress guard of ADR 0046 lets that one host through by `push.webPush.testOnlyEgressAllow`, which
         # `push.webPush.testOnly` must also say and production refuses, and the script shows the guard still refuses `http`, a private address and `localhost`). A thread of `mock-coder` that asks
         # while no stream is open pushes `needs_you` to both devices; the mock verifies the VAPID token and the aes128gcm body, decrypts it and finds exactly `{v, id, kind, thread, count}`;
         # `getNotification` reads the same back, and another person's read is a 404. A device that holds the thread's connect stream open gets no push for it while the other device does; a thread
         # that ends pushes `done` or `pull_request` once per kind; the orchestrator's log has the warning that the allowance is set and no endpoint, key or payload.
-        # The window tools (dev/windows-e2e.sh, ADR 0092 slice 3), on the fake adapter of an orchestrator built with `ORCH_FEATURES=window-fake`: `GET /api/config` says `windows`, a chat created with
+        # The window tools (cargo xtask dev e2e windows, ADR 0092 slice 3), on the fake adapter of an orchestrator built with `ORCH_FEATURES=window-fake`: `GET /api/config` says `windows`, a chat created with
         # `[mock:window]` has its scripted model open a window on a public address, look at it and close it through `window_open`, `window_look` and `window_close` of the thread's endpoint; the model
         # was offered the four tools, each call names the window the open result named, the frame is an `artifact:` reference and never bytes, and the last result is `{"closed":true}`.
         # The gates are the orchestrator's, so scripted agents are enough for all but the coder's scenarios; the script also reads the mock
@@ -312,7 +312,7 @@ jobs:
           # The App has no pinned installation (GITHUB_APP_OWNERS): the first run after the coder started also asserts the installation
           # lookup, which the coder then keeps.
           EXPECT_INSTALLATION_LOOKUP=1 cargo xtask dev e2e coder
-          sh dev/workspace-e2e.sh
+          cargo xtask dev e2e workspace
           # Back on the base files, as every later step expects: the App override gave the coder another credential, and the
           # environment step that used to recreate it is gone (epic #359, slice 12, #372). Recreates only the coder.
           docker compose up -d --no-build --wait --wait-timeout 300 coder
@@ -334,7 +334,7 @@ jobs:
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc
           cargo xtask dev e2e browser-auth
-      - name: A person's own agent (the stack with dev/compose.provisioner.yaml; dev/provisioner-e2e.sh, ANR-806)
+      - name: A person's own agent (the stack with dev/compose.provisioner.yaml; cargo xtask dev e2e provisioner, ANR-806)
         # The orchestrator has a `provisioner` section (dev/orchestrator.provisioner.yaml) and the platform is `mock-platform`, a WireMock the script gives one
         # state machine per person: a first message to the coder makes the person's agent (`PUT If-None-Match: *`) and waits until it is ready before the message
         # is written, a suspended agent is resumed (`PUT If-Match`, `suspend: false`) by the first message and by a later one to the same thread, a message to an
@@ -349,7 +349,7 @@ jobs:
           cargo xtask ci compose-diag snapshot before-provisioner
           # shellcheck disable=SC2086
           docker compose $COMPOSE_FILES up -d --no-build --wait --wait-timeout 300 orchestrator edge mock-oidc mock-platform mock-own-agent mock-registry
-          dev/provisioner-e2e.sh
+          cargo xtask dev e2e provisioner
       - name: The chat's browser sub-agent (the stack with dev/compose.chat-browser.yaml; cargo xtask dev e2e chat-browser, ADR 0057)
         # What the chart renders with `browser.chatSubagent: true`: a one-shot copies the chat's folder into a volume and adds
         # dev/agents/browser/chat-subagent.md (`a2a:` the browser's card, `auth: bearer:BROWSER_A2A_TOKEN`, `files: true`), and the chat gets
@@ -396,7 +396,7 @@ jobs:
           # Keep what the containers the next `up` recreates have said so far (cargo xtask ci compose-diag; printed by "Logs and journals").
           cargo xtask ci compose-diag snapshot before-split
           docker compose up -d --no-build --wait --wait-timeout 300
-          dev/split-e2e.sh
+          cargo xtask dev e2e split
           # a file kept by a worker and served by the control plane: they must see the same directory (the volume orchestrator-artifacts)
           cargo xtask dev e2e artifact
       - name: Logs and journals

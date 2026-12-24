@@ -27,14 +27,3 @@ dev/auth-header.sh
 dev/coder/git-server/seed/local/sandbox/check.sh
 dev/e2e-all.sh
 dev/lib/rpc.sh
-dev/notify-e2e.sh
-dev/provisioner-e2e.sh
-dev/registry-e2e.sh
-dev/share-e2e.sh
-dev/split-e2e.sh
-dev/tools-e2e.sh
-dev/usage-ledger-e2e.sh
-dev/user-tools-e2e.sh
-dev/user-tools-relay-e2e.sh
-dev/windows-e2e.sh
-dev/workspace-e2e.sh

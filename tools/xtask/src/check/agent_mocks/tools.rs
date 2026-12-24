@@ -1,5 +1,5 @@
-//! `[mock:websearch]` (dev/tools-e2e.sh), `[mock:own-search]` (dev/user-tools-relay-e2e.sh,
-//! ADR 0046), `[mock:window]` (dev/windows-e2e.sh), and the SSE twins of the scripts so far.
+//! `[mock:websearch]` (cargo xtask dev e2e tools), `[mock:own-search]` (cargo xtask dev e2e user-tools-relay,
+//! ADR 0046), `[mock:window]` (cargo xtask dev e2e windows), and the SSE twins of the scripts so far.
 //!
 //! The search scripts read the functions the agent offers the model. With the relayed tool of the
 //! thread's endpoint among them (`websearch__web_search`, or a person's own

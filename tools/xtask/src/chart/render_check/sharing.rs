@@ -35,7 +35,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     plan.check("edge mode: the OAuth callback of a person's own MCP server is read with no sign-in, GET of its one path only, from the orchestrator, carrying no identity", spec(&[]), oauth_callback_exact);
     plan.check("edge mode: no other path under /api/user-tool-servers is public (the callback is the one the file names)", spec(&[]), no_other_user_tool_path);
     plan.check("edge mode: the OAuth callback comes before /api/* and /rpc/*, so that Caddy takes it first", spec(&[]), oauth_callback_first);
-    plan.check("edge mode: dev/Caddyfile has the same OAuth callback block, line for line (the dev edge of dev/user-tools-e2e.sh)", spec(&[]), dev_has_the_chart_oauth_callback);
+    plan.check("edge mode: dev/Caddyfile has the same OAuth callback block, line for line (the dev edge of cargo xtask dev e2e user-tools)", spec(&[]), dev_has_the_chart_oauth_callback);
     {
         let values = file("values.yaml");
         plan.plain(
@@ -236,7 +236,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     plan.check("sharing public: @publicWeb is GET and HEAD of the page and the web's files and of nothing else", spec(&["--set", "sharing.mode=public"]), |out| matcher_is(out, "@publicWeb", &["method GET HEAD", "path /s/* /_next/static/* /favicon.ico /icon.svg /apple-icon.png /manifest.webmanifest /brand/*"]));
     plan.check("sharing public: the public API and the stream drop both identity headers and are not buffered (flush_interval -1)", spec(&["--set", "sharing.mode=public"]), public_streams_unbuffered);
     plan.check("sharing public: the stream's request is buffered like the other stream routes' (request_buffers 8MiB), the page's block has none of that", spec(&["--set", "sharing.mode=public"]), public_buffering);
-    plan.check("sharing public: dev/Caddyfile has the same three public blocks, line for line (the dev edge of dev/share-e2e.sh)", spec(&["--set", "sharing.mode=public"]), dev_has_the_chart_public_blocks);
+    plan.check("sharing public: dev/Caddyfile has the same three public blocks, line for line (the dev edge of cargo xtask dev e2e share)", spec(&["--set", "sharing.mode=public"]), dev_has_the_chart_public_blocks);
     plan.check(
         "sharing public: the roles of sharing.roles hold thread.share",
         spec(&["--set", "sharing.mode=public"]),

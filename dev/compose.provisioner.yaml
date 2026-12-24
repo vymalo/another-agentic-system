@@ -3,14 +3,14 @@
 # or resumes the person's own agent on the platform and waits until it is ready, and only then is written and sent.
 #
 #   docker compose -f compose.yaml -f dev/compose.provisioner.yaml --profile app up -d --build --wait
-#   dev/provisioner-e2e.sh        # a first message makes the agent, a suspended one resumes, a wait that runs out ends at readyTimeoutSecs
+#   cargo xtask dev e2e provisioner        # a first message makes the agent, a suspended one resumes, a wait that runs out ends at readyTimeoutSecs
 #
 # Without this file the stack is what it was: no `provisioner` section, no platform, and a message goes straight to the agent.
 #
 # What it changes, and nothing else:
 #   * mock-own-agent  a WireMock A2A agent that stands for the person's own agent, listed in `mock-registry` by the script (ANR-1061).
 #   * mock-platform   a WireMock stand-in for the platform's owner routes (`/v1/owners/{owner}/agents/{name}`, the contract of
-#                     another-agentic-platform's `docs/api/platform-api-v1.openapi.json`). It starts with no stub: dev/provisioner-e2e.sh adds
+#                     another-agentic-platform's `docs/api/platform-api-v1.openapi.json`). It starts with no stub: cargo xtask dev e2e provisioner adds
 #                     the ones of each person through WireMock's admin API (a state machine per person: absent, saving, ready, suspended, stuck).
 #   * orchestrator    dev/orchestrator.provisioner.yaml in place of dev/orchestrator.yaml (`cargo xtask check dev-config provisioner` asserts that it is the
 #                     same file plus the marked `provisioner` blocks: the section itself and `auth.jwt.userClaim: sub`, so that a person is the
@@ -36,7 +36,7 @@ services:
       start_period: 5s
 
   # The person's own agent (ANR-1061): a WireMock A2A agent, the researcher's mappings (one fixed answer, `Data: ...`) under a journal of its own.
-  # dev/provisioner-e2e.sh lists it in `mock-registry` under `coder-<owner>`, the name the platform gives the agent it makes, and asserts that the
+  # cargo xtask dev e2e provisioner lists it in `mock-registry` under `coder-<owner>`, the name the platform gives the agent it makes, and asserts that the
   # person's message reached it (and not the deployment's `adam`). Nothing else in the stack names it.
   mock-own-agent:
     image: wiremock/wiremock:3.13.2@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # tag of x-wiremock in compose.yaml, digest of the index (read from the registry 2026-11-27)

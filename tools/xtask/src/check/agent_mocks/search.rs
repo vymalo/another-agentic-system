@@ -361,12 +361,12 @@ pub(super) fn run(r: &mut Run) -> Result<()> {
     )?;
     let answer = jqc(&r.journal()?, ".calls[-1].headers")?;
     r.check(
-        "journal: the X-* headers of a call are kept, lower-cased (dev/tools-e2e.sh reads the header a toolServers entry sends)",
+        "journal: the X-* headers of a call are kept, lower-cased (cargo xtask dev e2e tools reads the header a toolServers entry sends)",
         &answer,
         r#"{"x-search-tenant":"probe"}"#,
     );
 
-    // A person's own token (dev/user-tools-relay-e2e.sh): any token that starts with
+    // A person's own token (cargo xtask dev e2e user-tools-relay): any token that starts with
     // MOCK_MCP_TOKEN_PREFIX (compose.yaml: `user-token-`) is accepted too, and the journals say
     // which token a call carried (its SHA-256, never the token) and the Host it named.
     let prefix = var("MOCK_MCP_TOKEN_PREFIX", "user-token-");
