@@ -292,7 +292,7 @@ impl<P: Ports> App<P> {
         if !access.has(Permission::AgentRead) {
             return Err(AppError::missing_permission(Permission::AgentRead));
         }
-        let listing = self.ports.registry().list().await;
+        let (listing, shared_assistants) = self.listing_for(who.user()).await;
         for source in listing.unavailable() {
             tracing::warn!(source = %source.name, detail = ?source.detail, "a source of agents could not be read; its agents are not listed");
         }
@@ -309,7 +309,10 @@ impl<P: Ports> App<P> {
         };
         let entries = entries
             .into_iter()
-            .filter(|entry| !assistants.contains(entry.endpoint.id.as_str()))
+            .filter(|entry| {
+                let id = entry.endpoint.id.as_str();
+                !assistants.contains(id) && !shared_assistants.contains(id)
+            })
             .filter(|entry| {
                 access.allows(
                     Permission::AgentRead,
@@ -369,11 +372,16 @@ impl<P: Ports> App<P> {
     /// that could list it did not answer (so "no such agent" is never said while the registry is
     /// down). Read live, never cached here (ADR 0022).
     pub async fn resolve_agent(&self, id: &AgentId) -> Result<Option<RegistryEntry>, AppError> {
-        self.ports
+        let entry = self
+            .ports
             .registry()
             .get(&self.agents.canonical(id))
             .await
-            .map_err(|source| AppError::RegistryUnavailable { source })
+            .map_err(|source| AppError::RegistryUnavailable { source })?;
+        match entry {
+            Some(entry) => self.with_members(entry).await.map(Some),
+            None => Ok(None),
+        }
     }
 
     /// How each source of agents answers now (the static list, a platform registry): what
@@ -397,10 +405,8 @@ impl<P: Ports> App<P> {
     /// lets them in), `None` when nothing is listed or they may invoke none of it.
     pub async fn default_agent(&self, who: &impl Requester) -> Option<AgentId> {
         let access = self.access(who);
-        self.ports
-            .registry()
-            .list()
-            .await
+        let (listing, _) = self.listing_for(who.user()).await;
+        listing
             .entries
             .into_iter()
             .find(|e| {

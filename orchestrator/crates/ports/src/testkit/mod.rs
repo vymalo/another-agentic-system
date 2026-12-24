@@ -27,6 +27,7 @@ pub mod authenticator;
 pub mod bearer;
 pub mod blocks;
 pub mod chat_model;
+pub mod cloud_agent_sharing;
 pub mod cloud_agent_store;
 pub mod cloud_agents;
 pub mod comments;
@@ -1860,6 +1861,28 @@ macro_rules! cloud_agent_store_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agent_store::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `CloudAgentSharing` conformance case. `$make` is a `fn() -> S` that
+/// returns a fresh, empty store of cloud agents and their invitations.
+#[macro_export]
+macro_rules! cloud_agent_sharing_conformance {
+    ($make:path) => {
+        $crate::cloud_agent_sharing_conformance!(@cases $make;
+            an_accepted_invitation_makes_a_member an_invitation_is_good_for_one_person
+            what_cannot_be_accepted_is_one_answer a_member_does_not_spend_another_invitation
+            a_revoked_member_is_out only_the_creator_invites_and_lists
+            an_agent_has_so_many_invitations a_deleted_agent_has_no_members
+            an_erase_ends_the_memberships_of_one_person);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::cloud_agent_sharing::$case($make()).await;
             }
         )*
     };

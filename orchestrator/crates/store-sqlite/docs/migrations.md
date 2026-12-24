@@ -18,6 +18,7 @@ Each is the SQLite form of a Postgres migration (number in brackets where named)
 | `0020` | `account_links` |
 | `0023`, `0026`, `0028`, `0031` | `cloud_agents` (`0060`), `person_blocks`, `person_profiles`, `answer_reports` |
 | `0043` | `safety_stops` (`0092`) |
+| `0044` | `cloud_agent_invitations` (`0093`) |
 | `0024`, `0029`, `0035`, `0036` | API keys, their roles and use, `person_roles`, roles mode |
 
 **Why rebuilds.** SQLite cannot alter a CHECK constraint, so a new event kind rebuilds `events` (and `outbox` for outbox kinds).

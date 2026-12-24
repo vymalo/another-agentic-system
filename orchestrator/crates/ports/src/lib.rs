@@ -79,6 +79,7 @@ mod auth;
 mod blocks;
 mod bundle;
 mod clock;
+mod cloud_agent_sharing;
 mod cloud_agent_store;
 mod cloud_agents;
 mod comments;
@@ -164,6 +165,10 @@ pub use blocks::{
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
+pub use cloud_agent_sharing::{
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, InviteOutcome,
+    MAX_CLOUD_AGENT_INVITATIONS, NewCloudAgentInvitation,
+};
 pub use cloud_agent_store::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentStore, CloudAgentStoreError, StoredCloudAgent,
 };

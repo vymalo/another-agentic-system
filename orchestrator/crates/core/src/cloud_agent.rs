@@ -705,6 +705,12 @@ pub enum CloudAgentErrorCode {
     GithubAppState,
     /// GitHub or the platform failed during the exchange of a GitHub App's code.
     GithubAppExchange,
+    /// An invitation to a cloud agent that is unknown, expired, revoked or taken, all one answer.
+    CloudAgentInvitationNotFound,
+    /// The cloud agent has as many open and accepted invitations as it may.
+    CloudAgentInvitationLimit,
+    /// The cloud agent is of a kind that takes no invitation (a coder).
+    CloudAgentNotShareable,
     /// The deployment has no `marketplace.skills` catalogue.
     SkillMarketplaceOff,
     /// The skills catalogue holds no skill of that id.
@@ -713,7 +719,7 @@ pub enum CloudAgentErrorCode {
 
 impl CloudAgentErrorCode {
     /// Every code.
-    pub const ALL: [CloudAgentErrorCode; 11] = [
+    pub const ALL: [CloudAgentErrorCode; 14] = [
         CloudAgentErrorCode::CloudAgentsOff,
         CloudAgentErrorCode::CloudAgentInvalid,
         CloudAgentErrorCode::CloudAgentLimit,
@@ -723,6 +729,9 @@ impl CloudAgentErrorCode {
         CloudAgentErrorCode::CloudAgentShareNotFound,
         CloudAgentErrorCode::GithubAppState,
         CloudAgentErrorCode::GithubAppExchange,
+        CloudAgentErrorCode::CloudAgentInvitationNotFound,
+        CloudAgentErrorCode::CloudAgentInvitationLimit,
+        CloudAgentErrorCode::CloudAgentNotShareable,
         CloudAgentErrorCode::SkillMarketplaceOff,
         CloudAgentErrorCode::SkillMarketplaceItemNotFound,
     ];
@@ -739,6 +748,9 @@ impl CloudAgentErrorCode {
             CloudAgentErrorCode::CloudAgentShareNotFound => "cloud_agent_share_not_found",
             CloudAgentErrorCode::GithubAppState => "github_app_state",
             CloudAgentErrorCode::GithubAppExchange => "github_app_exchange",
+            CloudAgentErrorCode::CloudAgentInvitationNotFound => "cloud_agent_invitation_not_found",
+            CloudAgentErrorCode::CloudAgentInvitationLimit => "cloud_agent_invitation_limit",
+            CloudAgentErrorCode::CloudAgentNotShareable => "cloud_agent_not_shareable",
             CloudAgentErrorCode::SkillMarketplaceOff => "skill_marketplace_off",
             CloudAgentErrorCode::SkillMarketplaceItemNotFound => "skill_marketplace_item_not_found",
         }
@@ -753,10 +765,13 @@ impl CloudAgentErrorCode {
             CloudAgentErrorCode::CloudAgentInvalid | CloudAgentErrorCode::GithubAppState => {
                 ErrorClass::Invalid
             }
-            CloudAgentErrorCode::CloudAgentLimit => ErrorClass::Rejected,
+            CloudAgentErrorCode::CloudAgentLimit
+            | CloudAgentErrorCode::CloudAgentInvitationLimit
+            | CloudAgentErrorCode::CloudAgentNotShareable => ErrorClass::Rejected,
             CloudAgentErrorCode::CloudAgentBusy => ErrorClass::Conflict,
             CloudAgentErrorCode::CloudAgentNotFound
             | CloudAgentErrorCode::CloudAgentShareNotFound
+            | CloudAgentErrorCode::CloudAgentInvitationNotFound
             | CloudAgentErrorCode::SkillMarketplaceItemNotFound => ErrorClass::NotFound,
             CloudAgentErrorCode::AgentNotReady | CloudAgentErrorCode::GithubAppExchange => {
                 ErrorClass::Transient

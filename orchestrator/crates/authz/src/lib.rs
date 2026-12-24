@@ -432,9 +432,11 @@ impl Policy {
     pub fn any_role_may_invoke(&self, agent: &AgentId, audience: &AgentAudience) -> bool {
         // An owner's agent is not named by a role's `agents`: any role that invokes is enough. Before the registry is
         // read (`Static`, no audience yet) a cloud agent's id is asked the same way, as `check_scope` asks it.
-        let owned = matches!(audience, AgentAudience::Owner(_))
-            || (matches!(audience, AgentAudience::Static)
-                && CloudAgentId::parse(agent.as_str()).is_ok());
+        let owned = matches!(
+            audience,
+            AgentAudience::Owner(_) | AgentAudience::Shared { .. }
+        ) || (matches!(audience, AgentAudience::Static)
+            && CloudAgentId::parse(agent.as_str()).is_ok());
         let covered = self.roles.values().any(|grant| {
             grant.holds(Permission::AgentInvoke) && (owned || grant.agents.admits(agent))
         });
@@ -443,7 +445,8 @@ impl Policy {
                 AgentAudience::Static
                 | AgentAudience::Everyone
                 | AgentAudience::Roles(_)
-                | AgentAudience::Owner(_) => true,
+                | AgentAudience::Owner(_)
+                | AgentAudience::Shared { .. } => true,
                 AgentAudience::AdminsOnly => self
                     .roles
                     .values()
@@ -773,10 +776,11 @@ impl<'p> Access<'p> {
 
     /// Whether some role grants `permission` over `resource` (the roles' half of [`allows`](Self::allows)).
     fn granted(&self, permission: Permission, resource: &Resource<'_>) -> bool {
-        // A person's own cloud agent is for its owner by its audience (ADR 0131, amendment 12):
+        // A person's own cloud agent is for its owner, and for the members the owner invited, by its
+        // audience (ADR 0131, amendments 12 and 13):
         // the roles' `agents` scope is not asked, any role holding the permission is enough.
         if let Resource::Agent {
-            audience: AgentAudience::Owner(_),
+            audience: AgentAudience::Owner(_) | AgentAudience::Shared { .. },
             ..
         } = resource
             && matches!(permission, Permission::AgentRead | Permission::AgentInvoke)
@@ -811,6 +815,10 @@ impl<'p> Access<'p> {
             AgentAudience::AdminsOnly => self.has(Permission::Admin),
             // The owner and nobody else: no administrator bypass.
             AgentAudience::Owner(owner) => AgentOwner::of(&self.user) == *owner,
+            // The owner and the people they invited: no administrator bypass either.
+            AgentAudience::Shared { owner, members } => {
+                AgentOwner::of(&self.user) == *owner || members.contains(&self.user)
+            }
             AgentAudience::Roles(wanted) => {
                 self.has(Permission::Admin)
                     || self
@@ -830,7 +838,7 @@ impl<'p> Access<'p> {
     /// As [`check`](Self::check), without [`Denied::Audience`].
     pub fn check_scope(&self, permission: Permission, id: &AgentId) -> Result<(), Denied> {
         // A cloud agent's id is not named by any role's `agents`: its audience keeps it to its
-        // owner, so only the permission is asked here.
+        // owner and their members, so only the permission is asked here.
         if matches!(permission, Permission::AgentRead | Permission::AgentInvoke)
             && CloudAgentId::parse(id.as_str()).is_ok()
         {

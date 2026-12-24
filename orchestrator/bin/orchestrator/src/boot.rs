@@ -617,6 +617,13 @@ fn signup_hook(
     })
 }
 
+/// Who may use a shared Kombi, over the thread store's own pool.
+fn kombi_sharing(store: &PgStore) -> orch_app::KombiSharing {
+    orch_app::KombiSharing::new(orch_store_postgres::PgCloudAgents::from_pool(
+        store.pool().clone(),
+    ))
+}
+
 /// What the application is configured with in this process: the file's settings and the stores behind them.
 ///
 /// A worker fires schedules and drives jobs, so whatever refuses or limits a person there is built for every
@@ -650,6 +657,7 @@ fn app_config_of(
         orch_store_postgres::PgProfileAssignments::from_pool(store.pool().clone()),
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
         orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
+        kombi_sharing(store),
     ));
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
@@ -745,6 +753,8 @@ fn app_config_of(
         app_config.kombi_models = Some(orch_app::KombiModels::new(
             orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
         ));
+        // Who may use a shared Kombi, in every role: a worker fires a member's schedule.
+        app_config.kombi_sharing = Some(kombi_sharing(store));
     }
     // A person's own cloud agents (ADR 0131): built only when `cloudAgents` is configured, and only by a
     // process that serves routes.

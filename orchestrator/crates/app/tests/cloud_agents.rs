@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use orch_app::{
-    AppError, CloudAgentDraw, CloudAgentRefusal, CloudAgentService, CloudAgentSettings,
+    AppError, CloudAgentDraw, CloudAgentMemberView, CloudAgentRefusal, CloudAgentService,
+    CloudAgentSettings,
 };
 use orch_core::{
     CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentSkill,
@@ -755,7 +756,7 @@ async fn a_member_of_a_shared_kombi_reads_names_and_descriptions_never_the_text(
         .create(&who("ann"), None, &f, draw(1))
         .await
         .unwrap();
-    let member = made.member_view();
+    let member = CloudAgentMemberView::of(made.id.clone(), &f);
     assert_eq!(member.id, made.id);
     assert_eq!(member.title, "One");
     assert_eq!(

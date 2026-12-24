@@ -328,7 +328,7 @@ pub(super) fn store_error(error: SignupError) -> AppError {
 }
 
 /// The SHA-256 digest of a token, as the store keeps it.
-fn digest_of(token: &str) -> Result<KeyDigest, AppError> {
+pub(super) fn digest_of(token: &str) -> Result<KeyDigest, AppError> {
     let hash = Sha256::digest(token.as_bytes());
     let mut hex = String::with_capacity(64);
     for byte in hash {
