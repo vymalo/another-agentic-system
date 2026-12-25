@@ -1,0 +1,36 @@
+// GENERATED from schema/chat.cstack and schema/chat/*.cstack by tests/schema_modules.rs. Do not edit: run
+// `ORCH_UPDATE_SCHEMA_MODULES=1 cargo test -p orch-rpc --test schema_modules`.
+//
+// The `projects` module of the chat API (ADR 0125): one schema, one dispatcher, so that no dispatcher's stack
+// frame grows with the whole API. Below, the header of chat.cstack.
+
+// The chat API behind the identity layer (ADR 0125): every operation of the former OpenAPI document of the
+// chat API that is a procedure and needs a signed-in person. Its sibling public.cstack holds the ones that do not.
+//
+// The argument convention (ADR 0125), which a forwarder turns back into the REST call:
+//   - a path parameter is a top-level argument with its OpenAPI name;
+//   - a query parameter is a top-level optional argument with its OpenAPI name;
+//   - the JSON request body, when there is one, is one argument `body`;
+//   - a header the operation reads (`Prompt-User-Signature`, `Last-Event-ID`) is an optional argument.
+// The output is the 2xx body. An operation with no body answers `NoContent`, which is `{}`.
+// Timestamps are RFC 3339 text (`String`), not `DateTime`: the REST side writes them with jiff, which
+// trims trailing zeros of the fraction, and `DateTime` writes 3, 6 or 9 digits.
+
+datasource db {
+  provider = "none"
+}
+
+transport rpc
+
+// The signed-in person: their key is the lower-cased e-mail (`Me.user`).
+auth Caller {
+  id String
+}
+
+import "../shared/sharing.cstack"
+import "../shared/agui.cstack"
+import "../shared/files.cstack"
+
+import "common.cstack"
+
+part "projects/projects.cstack"

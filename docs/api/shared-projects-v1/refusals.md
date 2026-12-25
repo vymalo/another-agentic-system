@@ -1,0 +1,22 @@
+# Shared projects: refusals
+
+Part of [Shared projects (v1)](../shared-projects-v1.md).
+
+| Status | Code | When |
+|---|---|---|
+| 403 | `forbidden` | the caller is in the project, and their role may not do this; an API key |
+| 404 | `projects_off` | the deployment has no projects |
+| 404 | `project_not_found` | no such project, or the caller is not in it; a chat of it they cannot read |
+| 404 | `project_person_not_found`, `project_agent_not_found`, `proposal_not_found` | nothing of that id in the project |
+| 404 | `project_invitation_not_found` | the code is unknown, expired, revoked or taken; no such invitation |
+| 404 | `project_pledge_missing` | `getProjectPledge` before the first pledge |
+| 404 | `project_offer_not_found` | nothing is offered to the caller |
+| 409 | `project_pledge_missing` | an invitation before the first pledge |
+| 409 | `project_limit`, `project_people_limit`, `project_agent_limit` | 20 projects of one owner, 50 people and open invitations, 50 agents and teams |
+| 409 | `project_agent_not_shareable` | the agent acts with its maker's own accounts |
+| 409 | `stale_revision` | the pledge's revision is not higher than the one kept |
+| 409 | `proposal_closed` | the proposal is already sent or closed |
+| 422 | `project_invalid` | a name, a text or a label is empty, too long or holds a control character |
+| 422 | `bad_statement` | the pledge is not one of this owner for this project |
+
+A message to a paused project is not refused: it waits, and the thread says why.
