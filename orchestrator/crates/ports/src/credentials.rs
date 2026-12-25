@@ -788,8 +788,8 @@ pub enum RunCaller {
     /// The service through which an operator's staff block a person and lift the block: it asks for that and
     /// does nothing else here. It is refused the lease, the account, binding and unbinding.
     Blocker,
-    /// The service through which an operator's support staff list the reports on an answer: it reads that list
-    /// and does nothing else here. It is refused the lease, the account, binding and unbinding.
+    /// The service through which an operator's support staff read the reports on an answer: it lists them,
+    /// opens one, and does nothing else here. It is refused the lease, the account, binding and unbinding.
     ReportReader,
 }
 

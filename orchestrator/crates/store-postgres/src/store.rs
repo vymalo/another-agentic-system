@@ -2063,6 +2063,46 @@ async fn commit_in(
     })
 }
 
+/// A report as the queries select it: `owner`, then the columns of the table in their order.
+type AnswerReportRow = (
+    String,
+    uuid::Uuid,
+    String,
+    Option<uuid::Uuid>,
+    Option<i64>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+    String,
+    String,
+    Timestamp,
+    Timestamp,
+);
+
+fn answer_report_of(row: AnswerReportRow) -> Result<orch_ports::AnswerReport, StoreError> {
+    let (owner, id, home, thread, seq, run_id, model, billing_id, kind, note, q, a, at, due) = row;
+    Ok(orch_ports::AnswerReport {
+        id,
+        owner: orch_core::UserId::new(&owner),
+        home: orch_ports::ReportHome::parse(&home)
+            .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+        thread_id: thread.map(ThreadId),
+        seq,
+        run_id,
+        model,
+        billing_id,
+        kind: orch_ports::ReportKind::parse(&kind)
+            .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+        note,
+        question_text: q,
+        answer_text: a,
+        created_at: at,
+        delete_after: due,
+    })
+}
+
 impl ThreadStore for PgStore {
     async fn ping(&self) -> Result<(), StoreError> {
         query("SELECT 1")
@@ -3391,55 +3431,38 @@ impl ThreadStore for PgStore {
         owner: &orch_core::UserId,
         limit: u32,
     ) -> Result<Vec<orch_ports::AnswerReport>, StoreError> {
-        type Row = (
-            uuid::Uuid,
-            String,
-            Option<uuid::Uuid>,
-            Option<i64>,
-            Option<String>,
-            Option<String>,
-            Option<String>,
-            String,
-            Option<String>,
-            String,
-            String,
-            Timestamp,
-            Timestamp,
-        );
-        let rows = query_as::<Row>(
-            "SELECT id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
-                    answer_text, created_at, delete_after \
+        query_as::<AnswerReportRow>(
+            "SELECT owner, id, home, thread_id, seq, run_id, model, billing_id, kind, note, \
+                    question_text, answer_text, created_at, delete_after \
              FROM answer_reports WHERE owner = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
         )
         .bind(owner.as_str())
         .bind(i64::from(limit))
         .fetch_all(&self.pool)
         .await
-        .map_err(store_err)?;
-        rows.into_iter()
-            .map(|r| {
-                let (id, home, thread, seq, run_id, model, billing_id, kind, note, q, a, at, due) =
-                    r;
-                Ok(orch_ports::AnswerReport {
-                    id,
-                    owner: owner.clone(),
-                    home: orch_ports::ReportHome::parse(&home)
-                        .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
-                    thread_id: thread.map(ThreadId),
-                    seq,
-                    run_id,
-                    model,
-                    billing_id,
-                    kind: orch_ports::ReportKind::parse(&kind)
-                        .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
-                    note,
-                    question_text: q,
-                    answer_text: a,
-                    created_at: at,
-                    delete_after: due,
-                })
-            })
-            .collect()
+        .map_err(store_err)?
+        .into_iter()
+        .map(answer_report_of)
+        .collect()
+    }
+
+    async fn answer_report(
+        &self,
+        now: Timestamp,
+        id: uuid::Uuid,
+    ) -> Result<Option<orch_ports::AnswerReport>, StoreError> {
+        query_as::<AnswerReportRow>(
+            "SELECT owner, id, home, thread_id, seq, run_id, model, billing_id, kind, note, \
+                    question_text, answer_text, created_at, delete_after \
+             FROM answer_reports WHERE id = $1 AND delete_after > $2",
+        )
+        .bind(id)
+        .bind(to_db(now))
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(store_err)?
+        .map(answer_report_of)
+        .transpose()
     }
 
     async fn answer_report_summaries(

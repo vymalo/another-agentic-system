@@ -21,5 +21,5 @@ First install on your own cluster: [Deploy to Kubernetes](../../docs/guides/depl
 - [The Platform API under `/v1`](readme/platform-api.md), for the admin area.
 - [Signed prompts and the client floor](readme/signed-prompts.md); [follow roles](readme/follow-roles.md).
 - [The service account](leaf.md) and [leaf](leaf-token.md); [a person's own coder on dac-plane](dac-plane.md); [the GitHub link](links-github.md) and [the person section](person.md); [the sharing rate limit](sharing-rate-limit.md); [releases](releases.md).
-- [Erasing an account](account-erase.md); [blocking a person](kill-switch.md); [listing the answer reports](answer-reports.md); [the sign-up gate](signup.md).
+- [Erasing an account](account-erase.md); [blocking a person](kill-switch.md); [reading the answer reports](answer-reports.md); [the sign-up gate](signup.md).
 - [Sections not on these pages](readme/not-here.md).

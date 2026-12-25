@@ -1699,6 +1699,37 @@ fn fork_node_from_row(row: &Row<'_>) -> Result<ForkNode, StoreError> {
 
 // ------------------------------------------------------------------------------- the trait
 
+/// A report as the queries select it: `owner`, then the columns of the table in their order.
+fn answer_report_of(r: &rusqlite::Row<'_>) -> Result<orch_ports::AnswerReport, StoreError> {
+    let corrupt =
+        |_: uuid::Error| StoreError::corrupt("a row of the answer reports does not decode");
+    let owner: String = r.get(0).map_err(store_err)?;
+    let id: String = r.get(1).map_err(store_err)?;
+    let home: String = r.get(2).map_err(store_err)?;
+    let thread: Option<String> = r.get(3).map_err(store_err)?;
+    let kind: String = r.get(8).map_err(store_err)?;
+    Ok(orch_ports::AnswerReport {
+        id: uuid::Uuid::parse_str(&id).map_err(corrupt)?,
+        owner: orch_core::UserId::new(&owner),
+        home: orch_ports::ReportHome::parse(&home)
+            .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+        thread_id: thread
+            .map(|t| uuid::Uuid::parse_str(&t).map(ThreadId).map_err(corrupt))
+            .transpose()?,
+        seq: r.get(4).map_err(store_err)?,
+        run_id: r.get(5).map_err(store_err)?,
+        model: r.get(6).map_err(store_err)?,
+        billing_id: r.get(7).map_err(store_err)?,
+        kind: orch_ports::ReportKind::parse(&kind)
+            .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+        note: r.get(9).map_err(store_err)?,
+        question_text: r.get(10).map_err(store_err)?,
+        answer_text: r.get(11).map_err(store_err)?,
+        created_at: from_db(r.get(12).map_err(store_err)?)?,
+        delete_after: from_db(r.get(13).map_err(store_err)?)?,
+    })
+}
+
 impl ThreadStore for SqliteStore {
     async fn ping(&self) -> Result<(), StoreError> {
         self.call(|conn| scalar(conn, "SELECT 1", &[]).map(|_| ()))
@@ -3049,38 +3080,31 @@ impl ThreadStore for SqliteStore {
         self.call(move |conn| {
             rows(
                 conn,
-                "SELECT id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
+                "SELECT owner, id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
                         answer_text, created_at, delete_after \
                  FROM answer_reports WHERE owner = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2",
                 &[&owner.as_str(), &i64::from(limit)],
-                |r| {
-                    let corrupt = |_: uuid::Error| StoreError::corrupt("a row of the answer reports does not decode");
-                    let id: String = r.get(0).map_err(store_err)?;
-                    let home: String = r.get(1).map_err(store_err)?;
-                    let thread: Option<String> = r.get(2).map_err(store_err)?;
-                    let kind: String = r.get(7).map_err(store_err)?;
-                    Ok(orch_ports::AnswerReport {
-                        id: uuid::Uuid::parse_str(&id).map_err(corrupt)?,
-                        owner: owner.clone(),
-                        home: orch_ports::ReportHome::parse(&home)
-                            .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
-                        thread_id: thread
-                            .map(|t| uuid::Uuid::parse_str(&t).map(ThreadId).map_err(corrupt))
-                            .transpose()?,
-                        seq: r.get(3).map_err(store_err)?,
-                        run_id: r.get(4).map_err(store_err)?,
-                        model: r.get(5).map_err(store_err)?,
-                        billing_id: r.get(6).map_err(store_err)?,
-                        kind: orch_ports::ReportKind::parse(&kind)
-                            .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
-                        note: r.get(8).map_err(store_err)?,
-                        question_text: r.get(9).map_err(store_err)?,
-                        answer_text: r.get(10).map_err(store_err)?,
-                        created_at: from_db(r.get(11).map_err(store_err)?)?,
-                        delete_after: from_db(r.get(12).map_err(store_err)?)?,
-                    })
-                },
+                answer_report_of,
             )
+        })
+        .await
+    }
+
+    async fn answer_report(
+        &self,
+        now: Timestamp,
+        id: uuid::Uuid,
+    ) -> Result<Option<orch_ports::AnswerReport>, StoreError> {
+        self.call(move |conn| {
+            let found = rows(
+                conn,
+                "SELECT owner, id, home, thread_id, seq, run_id, model, billing_id, kind, note, question_text, \
+                        answer_text, created_at, delete_after \
+                 FROM answer_reports WHERE id = ?1 AND delete_after > ?2",
+                &[&id.to_string(), &to_db(now)?],
+                answer_report_of,
+            )?;
+            Ok(found.into_iter().next())
         })
         .await
     }

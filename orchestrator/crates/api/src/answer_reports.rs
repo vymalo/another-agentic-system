@@ -157,3 +157,58 @@ pub async fn list_answer_reports_for_service<P: Ports>(
         .collect();
     no_store(StatusCode::OK, ListedPage { reports, next })
 }
+
+/// One report as a service reads it: what the person sent, and not who sent it, from which thread or run.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Opened {
+    id: String,
+    home: &'static str,
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+    question_text: String,
+    answer_text: String,
+    created_at: String,
+    delete_after: String,
+}
+
+/// Opens one report with its text, for the same service and behind the same door as
+/// [`list_answer_reports_for_service`]. **It authenticates nobody.**
+///
+/// 200 the report; 404 `{"code":"report_not_found"}` for an id nobody reported or a report past its 90 days, which is not
+/// the `not_found` of a caller that has no such route; 503 when the store cannot be reached.
+pub async fn open_answer_report_for_service<P: Ports>(
+    app: Arc<App<P>>,
+    id: uuid::Uuid,
+) -> Response {
+    #[derive(Serialize)]
+    struct Code {
+        code: &'static str,
+    }
+    match app.answer_report_for_service(id).await {
+        Ok(r) => no_store(
+            StatusCode::OK,
+            Opened {
+                id: r.id.to_string(),
+                home: r.home.as_str(),
+                kind: r.kind.as_str(),
+                model: r.model,
+                note: r.note,
+                question_text: r.question_text,
+                answer_text: r.answer_text,
+                created_at: r.created_at.to_string(),
+                delete_after: r.delete_after.to_string(),
+            },
+        ),
+        Err(AppError::NotFound) => no_store(
+            StatusCode::NOT_FOUND,
+            Code {
+                code: "report_not_found",
+            },
+        ),
+        Err(refused) => ApiError::from(refused).into_response(),
+    }
+}

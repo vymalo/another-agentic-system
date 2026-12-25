@@ -612,6 +612,14 @@ async fn the_report_reader_lists_the_reports_and_no_other_caller_does() {
         .await;
         assert_eq!((status, body.as_str()), expected, "{token:?}");
     }
+    let one = "/internal/answer-reports/00000000-0000-0000-0000-000000000099";
+    for (token, expected) in [
+        (READER_TOKEN, r#"{"code":"report_not_found"}"#),
+        (BLOCKER_TOKEN, r#"{"code":"not_found"}"#),
+    ] {
+        let (status, body) = call(&started, reqwest::Method::GET, one, Some(token), None).await;
+        assert_eq!((status, body.as_str()), (404, expected));
+    }
 }
 
 /// Without the key there is no eraser and no route.

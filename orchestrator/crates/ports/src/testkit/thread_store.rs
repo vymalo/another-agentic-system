@@ -10429,6 +10429,36 @@ pub async fn the_list_of_answer_reports_is_everybodys_in_pages_and_without_the_t
     assert_eq!(ids(&left), [4, 3, 2]);
 }
 
+/// One report is read with everything it holds, whoever made it. An id nobody reported is `None`, and so is a
+/// report from the moment its 90 days are over, though no sweep has taken it.
+pub async fn one_answer_report_is_read_whole_until_its_ninety_days_are_over<S: ThreadStore>(
+    store: S,
+) {
+    let cloud = answer_report(1, "ann@example.com", crate::ReportHome::Cloud, at(10));
+    let bare = crate::AnswerReport {
+        note: None,
+        model: None,
+        ..answer_report(2, "bob@example.com", crate::ReportHome::Device, at(20))
+    };
+    for report in [&cloud, &bare] {
+        store.add_answer_report(report).await.unwrap();
+    }
+    for report in [cloud.clone(), bare] {
+        let read = store.answer_report(at(40), report.id).await.unwrap();
+        assert!(read == Some(report), "the report is read as it was sent");
+    }
+    let nobodys = uuid::Uuid::from_u128(99);
+    assert!(
+        store
+            .answer_report(at(40), nobodys)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let due = cloud.delete_after;
+    assert!(store.answer_report(due, cloud.id).await.unwrap().is_none());
+}
+
 /// The sweep deletes the reports whose `delete_after` has come, 90 days after they were made, and nothing
 /// else; the cut is inclusive, a pass takes at most `limit`, and it is safe to repeat.
 pub async fn answer_reports_older_than_ninety_days_are_deleted_and_the_rest_stay<S: ThreadStore>(

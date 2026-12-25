@@ -1982,6 +1982,14 @@ pub trait ThreadStore:
         limit: u32,
     ) -> impl Future<Output = Result<Vec<AnswerReportSummary>, StoreError>> + Send;
 
+    /// One report, whoever made it, with its text; `None` for an id nobody reported and for a report whose
+    /// `delete_after` is not later than `now`, though no sweep has taken it yet.
+    fn answer_report(
+        &self,
+        now: Timestamp,
+        id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<AnswerReport>, StoreError>> + Send;
+
     /// The answer reports sweep: deletes up to `limit` reports whose `delete_after` is not later than
     /// `now`, the oldest first. Returns how many it deleted. Safe to repeat and to run on several
     /// replicas at once: a row another sweep holds is left to it.

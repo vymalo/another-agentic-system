@@ -1028,9 +1028,9 @@ pub struct ServerInternal {
     /// Absent: there is no such route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<SecretRef>,
-    /// The token of the service through which an operator's support staff list the reports on an answer: the one
-    /// caller of `GET /internal/answer-reports`, and it may do nothing else. The list holds no question, answer or
-    /// note, and names nobody. At least 32 bytes, and not the token of another caller. Absent: there is no such
+    /// The token of the service through which an operator's support staff read the reports on an answer: the one
+    /// caller of `GET /internal/answer-reports` and `/{id}`, and it may do nothing else. The list holds no question,
+    /// answer or note; one report holds all three. Neither names the person. At least 32 bytes, and not the token of another caller. Absent: there is no such
     /// route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report_reader: Option<SecretRef>,

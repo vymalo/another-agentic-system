@@ -175,7 +175,7 @@ spec:
               {{- toYaml .Values.orchestrator.internal.blocker.matchLabels | nindent 14 }}
         {{- end }}
         {{- if .Values.orchestrator.internal.reportReader.enabled }}
-        # The one service through which support staff list the answer reports: `GET /internal/answer-reports` and nothing else. Its token, not
+        # The one service through which support staff read the answer reports: `GET /internal/answer-reports`, `/{id}` and nothing else. Its token, not
         # this rule, says it may; the rule says only its pods can reach the port.
         - namespaceSelector:
             matchLabels:

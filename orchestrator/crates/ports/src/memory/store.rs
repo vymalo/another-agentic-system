@@ -2517,6 +2517,20 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn answer_report(
+        &self,
+        now: Timestamp,
+        id: uuid::Uuid,
+    ) -> Result<Option<crate::AnswerReport>, StoreError> {
+        self.inner.with(|inner| {
+            Ok(inner
+                .answer_reports
+                .iter()
+                .find(|r| r.id == id && r.delete_after > now)
+                .cloned())
+        })
+    }
+
     async fn delete_expired_answer_reports(
         &self,
         now: Timestamp,

@@ -93,7 +93,7 @@ use tower_http::trace::TraceLayer;
 use crate::limiter::PublicLimiter;
 
 pub use account::erase_account_for_service;
-pub use answer_reports::list_answer_reports_for_service;
+pub use answer_reports::{list_answer_reports_for_service, open_answer_report_for_service};
 pub use artifacts::{
     CACHE_CONTROL as ARTIFACT_CACHE_CONTROL,
     CONTENT_SECURITY_POLICY as ARTIFACT_CONTENT_SECURITY_POLICY, MAX_SVG_INLINE_BYTES,

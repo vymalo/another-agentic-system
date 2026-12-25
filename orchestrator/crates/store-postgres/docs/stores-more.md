@@ -11,5 +11,5 @@ Every table keyed by a person names the column `owner`, so `orch_owner_move()` m
 | `0094_answer_reports_created` | The index of `answer_report_summaries`, the list of everybody's reports on an answer, newest first |
 | `0064_person_blocks` | `PgPersonBlocks`: a partial unique index holds one standing block per person; `block` is one `INSERT ... ON CONFLICT DO NOTHING`. Built when the file has `killSwitch` |
 | `0066_person_profiles` | `PgProfileAssignments`: primary key on `owner`; `assign` is one upsert. Built when the file has `limits` |
-| `0069_answer_reports` | `answer_reports` (question and answer text, kept 90 days); four `ThreadStore` methods; the sweep uses `SKIP LOCKED` |
+| `0069_answer_reports` | `answer_reports` (question and answer text, kept 90 days); six `ThreadStore` methods; the sweep uses `SKIP LOCKED` |
 | `0092_safety_stops` | `safety_stops` (person, thread, agent, check, time; kept 90 days; no foreign key, so it outlives the thread); four `ThreadStore` methods; the sweep uses `SKIP LOCKED` |

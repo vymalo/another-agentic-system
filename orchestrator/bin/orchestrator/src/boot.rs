@@ -1137,12 +1137,17 @@ async fn run_routes(
         ));
     }
     if settings.report_reader_token.is_some() {
-        let app = Arc::clone(app);
+        let (lists, opens) = (Arc::clone(app), Arc::clone(app));
         router = router.merge(orch_credential_broker::report_router(
             tokens,
             move |page: orch_credential_broker::ReportPageAsk| {
-                orch_api::list_answer_reports_for_service(Arc::clone(&app), page.after, page.limit)
+                orch_api::list_answer_reports_for_service(
+                    Arc::clone(&lists),
+                    page.after,
+                    page.limit,
+                )
             },
+            move |id| orch_api::open_answer_report_for_service(Arc::clone(&opens), id),
         ));
     }
     Ok(Some((listener, router)))
