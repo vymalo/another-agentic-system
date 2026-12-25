@@ -1,0 +1,12 @@
+# Layered over examples/netcup.values.yaml, internal.values.yaml and account-erase.values.yaml by `cargo xtask chart render-check`: the one
+# service that may erase an account by its id, with its token's AWS property and its pods admitted to the internal port. Placeholders only.
+auth:
+  userClaim: sub
+orchestrator:
+  internal:
+    eraser:
+      enabled: true
+      tokenProperty: internal_eraser_token
+      namespace: identity
+      matchLabels:
+        app.kubernetes.io/name: identity-provider

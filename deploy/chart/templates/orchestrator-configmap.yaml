@@ -109,6 +109,9 @@ data:
         {{- if .Values.orchestrator.internal.meter.enabled }}
         meter: { file: /run/secrets/orchestrator/internal-meter-token }
         {{- end }}
+        {{- if .Values.orchestrator.internal.eraser.enabled }}
+        eraser: { file: /run/secrets/orchestrator/internal-eraser-token }
+        {{- end }}
         {{- if .Values.injector.enabled }}
         {{- /* The injector's token (ADR 0084 decision 2): the same AWS property the injector's Secret reads, so the AuthConfig's
                lease lookup is the one caller of that name. Without this key every lookup is a 401. */}}
@@ -334,6 +337,20 @@ data:
         {{- if .caSecret }}
         caFile: /run/secrets/openbao-ca/ca.crt
         {{- end }}
+    {{- end }}
+    {{- end }}
+    {{- /* Only when on (ADR 0098): the default render has no `account` key. The orchestrator takes the key by the name of a variable, set in the Deployment. */}}
+    {{- if include "agentic.accountErase" . }}
+    {{- with .Values.orchestrator.account.erase }}
+    account:
+      erase:
+        {{- if not (kindIs "invalid" .keepDays) }}
+        keepDays: {{ int64 .keepDays }}
+        {{- end }}
+        {{- with .identityNote }}
+        identityNote: {{ . | quote }}
+        {{- end }}
+        pseudonymKeyEnv: ACCOUNT_PSEUDONYM_KEY
     {{- end }}
     {{- end }}
     {{- /* Only when on (ADR 0064): the default render has no `links` key. Each optional key is written only when set. The secrets are file references. */}}

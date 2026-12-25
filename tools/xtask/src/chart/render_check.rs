@@ -14,6 +14,7 @@
 //! print one `ok` or `FAIL` line each. A text match is a real `grep` on the same text the shell
 //! script matched, so a pattern means here what it meant there.
 
+mod account_erase;
 mod agent_listener;
 mod agent_names;
 mod agent_registry;
@@ -153,6 +154,8 @@ pub enum Section {
     GithubLink,
     /// The lease Redis CA and the `person` section
     Person,
+    /// Erasing an account, and the one service that may ask for it (ADR 0098)
+    AccountErase,
     /// The Platform API under /v1
     PlatformApi,
     /// The configuration the orchestrator binary accepts (needs `ORCH_BIN`; skipped without it)
@@ -666,6 +669,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::ExternalEdge => external_edge::plan(plan, chart),
         Section::GithubLink => github_link::plan(plan, chart),
         Section::Person => person::plan(plan, chart),
+        Section::AccountErase => account_erase::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),
         Section::BinaryCheck => binary_check::plan(plan, chart),
     }
@@ -884,7 +888,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person platform-api binary-check"
+             external-edge github-link person account-erase platform-api binary-check"
         );
     }
 

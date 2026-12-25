@@ -759,6 +759,36 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- if not .Values.orchestrator.internal.meter.matchLabels -}}
 {{- fail "orchestrator.internal.meter.matchLabels is required when the meter may reach the run routes: an empty selector admits every pod of the namespace" -}}
 {{- end -}}
+{{- $seen = append $seen (toString .Values.orchestrator.internal.meter.tokenProperty) -}}
+{{- end -}}
+{{- /* The one service that may erase an account by its id (`server.internal.eraser`): the orchestrator refuses it without `account.erase` or with
+       people keyed by anything but `sub`. */ -}}
+{{- $er := .Values.orchestrator.internal.eraser -}}
+{{- if not (kindIs "bool" $er.enabled) -}}
+{{- fail (printf "orchestrator.internal.eraser.enabled must be true or false, got %v" $er.enabled) -}}
+{{- end -}}
+{{- if $er.enabled -}}
+{{- if not (include "agentic.accountErase" .) -}}
+{{- fail "orchestrator.internal.eraser.enabled needs orchestrator.account.erase.enabled: without the section there is nothing to erase with" -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail (printf "orchestrator.internal.eraser.enabled needs auth.userClaim: sub, got %q: the service names an account by the identity provider's sub, never by an e-mail address" (toString .Values.auth.userClaim)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $er.tokenProperty) $er.tokenProperty) -}}
+{{- fail "orchestrator.internal.eraser.tokenProperty is required when a service may erase an account: the AWS property of its token" -}}
+{{- end -}}
+{{- if has $er.tokenProperty $seen -}}
+{{- fail "orchestrator.internal.eraser.tokenProperty names a token another caller of the internal listener already has: each caller has its own" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $er.namespace)) -}}
+{{- fail "orchestrator.internal.eraser.namespace is required when a service may erase an account, and is a namespace name" -}}
+{{- end -}}
+{{- if not (kindIs "map" $er.matchLabels) -}}
+{{- fail "orchestrator.internal.eraser.matchLabels must be a map of labels" -}}
+{{- end -}}
+{{- if not $er.matchLabels -}}
+{{- fail "orchestrator.internal.eraser.matchLabels is required when a service may erase an account: an empty selector admits every pod of the namespace" -}}
+{{- end -}}
 {{- end -}}
 {{- if .Values.orchestrator.internal.injector.enabled -}}
 {{- if ne (toString .Values.auth.userClaim) "sub" -}}
@@ -778,6 +808,8 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- fail "orchestrator.internal.injector.enabled needs orchestrator.internal.enabled" -}}
 {{- else if .Values.orchestrator.internal.meter.enabled -}}
 {{- fail "orchestrator.internal.meter.enabled needs orchestrator.internal.enabled" -}}
+{{- else if .Values.orchestrator.internal.eraser.enabled -}}
+{{- fail "orchestrator.internal.eraser.enabled needs orchestrator.internal.enabled" -}}
 {{- end -}}
 {{- /* The deployment's own values: no defaults, so a forgotten one is an error. */ -}}
 {{- if not .Values.host -}}
@@ -1116,6 +1148,25 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- if and (eq $be "memory") (kindIs "string" $lrl.backend) $lrl.backend (gt (int .Values.orchestrator.replicas) 1) -}}
 {{- fail "orchestrator.links.github.leaseRateLimit.backend memory needs orchestrator.replicas 1: each replica would count for itself, so the limit would be the rate times the replicas. Use postgres or redis, or leave the backend empty" -}}
+{{- end -}}
+{{- end -}}
+{{- /* `account.erase` (ADR 0098): the rules of the orchestrator's own check, so a bad value is found at render and not as an exit 78 at start. */ -}}
+{{- $ae := .Values.orchestrator.account.erase -}}
+{{- if not (kindIs "bool" $ae.enabled) -}}
+{{- fail (printf "orchestrator.account.erase.enabled must be true or false, got %v" $ae.enabled) -}}
+{{- end -}}
+{{- if $ae.enabled -}}
+{{- if not .Values.externalSecrets.enabled -}}
+{{- fail "orchestrator.account.erase needs externalSecrets.enabled: the key of the pseudonyms is a property of the AWS secret" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $ae.pseudonymKeyProperty) $ae.pseudonymKeyProperty) -}}
+{{- fail "orchestrator.account.erase needs pseudonymKeyProperty: the property of the AWS secret that holds the key the counts of an erased person are kept under" -}}
+{{- end -}}
+{{- if not (kindIs "invalid" $ae.keepDays) -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.account.erase.keepDays" "value" $ae.keepDays "min" 1 "max" 36500) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $ae.identityNote) (regexMatch "^[^[:cntrl:]]{0,500}$" $ae.identityNote)) -}}
+{{- fail "orchestrator.account.erase.identityNote must be at most 500 characters of plain text on one line" -}}
 {{- end -}}
 {{- end -}}
 {{- /* `person` (ADR 0064): the rules of the orchestrator's own check. Every key is a property of the AWS secret, never a value. */ -}}
