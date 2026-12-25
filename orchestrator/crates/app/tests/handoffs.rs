@@ -311,3 +311,39 @@ async fn a_message_of_the_person_ends_the_hand_off_that_waited() {
             .is_empty()
     );
 }
+
+/// An approval starts an agent's work, so the kill switch holds it as it holds a message. A stop starts nothing.
+#[tokio::test]
+async fn a_blocked_person_may_only_stop_a_hand_off() {
+    use orch_app::{AppConfig, BlockRefusal, KillSwitchSettings};
+    use orch_ports::PersonBlocks as _;
+
+    let w = World::new();
+    let blocks = orch_ports::memory::MemoryPersonBlocks::new();
+    let app = w.app_with(AppConfig {
+        kill_switch: Some(KillSwitchSettings::new(blocks.clone())),
+        ..AppConfig::default()
+    });
+    let thread = waiting(&app).await;
+    blocks
+        .block(&orch_ports::NewBlock {
+            id: orch_ports::BlockId(uuid::Uuid::now_v7()),
+            person: alice(),
+            by: bob(),
+            at: jiff::Timestamp::now(),
+            reason: "spam".to_owned(),
+        })
+        .await
+        .unwrap();
+    let refused = app
+        .decide_handoff(&alice(), thread, 1, HandoffDecision::Approve)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused, AppError::Block(BlockRefusal::Blocked)),
+        "{refused:?}"
+    );
+    app.decide_handoff(&alice(), thread, 1, HandoffDecision::Stop)
+        .await
+        .unwrap();
+}

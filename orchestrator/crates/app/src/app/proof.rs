@@ -40,7 +40,7 @@ use orch_signup_hook::{FirstRun, FirstRunHook, Verdict};
 
 use super::App;
 use super::signup::{SignupRefusal, store_error};
-use crate::{Access, AppError, Permission, Requester};
+use crate::{Access, AppError, CloudAgentRefusal, Permission, Requester};
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -222,12 +222,13 @@ impl<P: Ports> App<P> {
     }
 
     /// Holds an agent that the job of `thread` starts (an asked agent, a team member, the verifier) to what the
-    /// job knows of its person: the sandbox caps of their limits (sys#1077) and the proof before a first run.
+    /// job knows of its person: that they may still use a cloud agent, the sandbox caps of their limits (sys#1077) and the proof before a first run.
     /// The dispatcher has no requester, so both were read when the message was accepted; a person who proved
     /// themselves since is looked up again.
     ///
     /// # Errors
-    /// [`AppError::LimitReached`] and [`AppError::Signup`] with [`SignupRefusal::Unproven`] are refusals: see
+    /// [`CloudAgentRefusal::NotFound`], [`AppError::LimitReached`] and [`AppError::Signup`] with
+    /// [`SignupRefusal::Unproven`] are refusals: see
     /// [`refuses_started_agent`]. Any other error may pass.
     pub(crate) async fn check_started_agent(
         &self,
@@ -235,6 +236,7 @@ impl<P: Ports> App<P> {
         agent: &AgentId,
         endpoint: &AgentEndpoint,
     ) -> Result<(), AppError> {
+        self.check_still_invited(&thread.owner, agent).await?;
         if let Some(caps) = self.job_sandbox_caps(&thread.job) {
             self.check_sandbox_of(&caps, &thread.owner, endpoint)
                 .await?;
@@ -269,6 +271,8 @@ impl<P: Ports> App<P> {
 pub(crate) fn refuses_started_agent(error: &AppError) -> bool {
     matches!(
         error,
-        AppError::LimitReached { .. } | AppError::Signup(SignupRefusal::Unproven)
+        AppError::LimitReached { .. }
+            | AppError::Signup(SignupRefusal::Unproven)
+            | AppError::CloudAgent(CloudAgentRefusal::NotFound)
     )
 }

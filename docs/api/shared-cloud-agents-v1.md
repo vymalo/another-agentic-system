@@ -8,7 +8,7 @@ The creator of a Kombi (a cloud agent) invites people to use it. A person who ac
 
 ## The calls
 
-Every call takes a signed-in person. None needs a role.
+Every call takes a signed-in person. None needs a role. An [API key](api-keys.md) cannot make, list, revoke or accept an invitation (403): a membership outlives the key.
 
 | Procedure | Who | What it does |
 |---|---|---|
@@ -52,7 +52,7 @@ A Kombi on the creator's [own model key](config/platform/own-keys.md) runs for t
 
 ## When an invitation is revoked
 
-The orchestrator reads the members at each call and keeps no copy. The person is out at their next call: the Kombi leaves their lists, and a message to it is refused. They still read the threads they had. A run that has started goes on to its end.
+The orchestrator reads the members at each call and keeps no copy. The person is out at their next call: the Kombi leaves their lists, and a message to it is refused. What they had waiting is not sent: a message a limit holds, a turn of a [team](teams-v1.md), a question from another agent. A schedule the Kombi keeps for them ends as `permission_lost`. They still read the threads they had. A task that has started goes on to its end.
 
 ## For a service that keeps data for a Kombi
 

@@ -67,7 +67,7 @@ impl<P: Ports> App<P> {
     ///
     /// # Errors
     /// [`AppError::NotFound`] for a thread that is not the person's, [`AppError::Forbidden`] without
-    /// `thread.write`, [`AppError::Arrangement`] `not_team_thread` and `bad_redirect`,
+    /// `thread.write`, [`AppError::Block`] for a blocked person who does not stop it, [`AppError::Arrangement`] `not_team_thread` and `bad_redirect`,
     /// [`AppError::Blocked`] `no_pending_handoff` and `stale_handoff`, [`AppError::Invalid`] for an
     /// answer a person cannot give or a note that is blank or over 8 KiB.
     pub async fn decide_handoff(
@@ -77,11 +77,16 @@ impl<P: Ports> App<P> {
         proposal: u32,
         decision: HandoffDecision,
     ) -> Result<HandoffAnswered, AppError> {
+        let access = self.access(who);
         for _ in 0..ATTEMPTS {
-            let record = self.writable_thread(&self.access(who), thread).await?;
+            let record = self.writable_thread(&access, thread).await?;
             // `for_writing` is the owner's scope; this says it again where the rule is stated.
             if &record.owner != who.user() {
                 return Err(AppError::NotFound);
+            }
+            // what sends the hand-off on starts an agent's work; a blocked person may still stop it
+            if !matches!(decision, HandoffDecision::Stop) {
+                self.check_block(&access, who).await?;
             }
             // The version is read before the log: the write below holds only if nobody committed
             // since, so a message of the person that raced this answer is never missed.

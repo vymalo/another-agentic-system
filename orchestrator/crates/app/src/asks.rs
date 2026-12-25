@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use orch_core::{
     Actor, AgentId, AskRefusal, Caller, EventBody, Input, ThreadId, ThreadRecord, TransitionError,
-    ask_step_id,
+    UserId, ask_step_id,
 };
 use orch_ports::{AgentAudience, Ports, ThreadStore};
 
@@ -138,7 +138,7 @@ impl<P: Ports> App<P> {
                 .any(|a| a.by == call.caller && a.call_key.as_deref() == Some(key))
         });
         if !repeat && thread.job.mentioned.contains(&call.agent) {
-            self.check_askable(&call.agent).await?;
+            self.check_askable(&thread.owner, &call.agent).await?;
         }
 
         let binding = store.get_binding(call.thread).await?;
@@ -236,9 +236,11 @@ impl<P: Ports> App<P> {
     /// person's roles, which are not here (a role is a claim of a request's credential, never
     /// stored), so the question is whether anyone could: only an agent for administrators only, in
     /// a deployment where no role holds `admin`, is refused on its audience (ADR 0045). The
-    /// person's own roles were asked against the audience when they mentioned the agent. What the
+    /// person's own roles were asked against the audience when they mentioned the agent. A cloud agent's
+    /// audience names people, so `person`, the thread's owner, is asked again: their invitation may be revoked
+    /// since (ADR 0131, amendment 13). What the
     /// audience refuses is "no longer listed", as for an agent the registry does not list.
-    async fn check_askable(&self, agent: &AgentId) -> Result<(), AppError> {
+    async fn check_askable(&self, person: &UserId, agent: &AgentId) -> Result<(), AppError> {
         let canonical = self.canonical_agent(agent);
         if !self
             .policy()
@@ -250,7 +252,8 @@ impl<P: Ports> App<P> {
             Some(entry)
                 if self
                     .policy()
-                    .any_role_may_invoke(&canonical, &entry.audience) =>
+                    .any_role_may_invoke(&canonical, &entry.audience)
+                    && !entry.audience.shuts_out(person) =>
             {
                 Ok(())
             }

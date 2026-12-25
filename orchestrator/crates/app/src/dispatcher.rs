@@ -30,7 +30,9 @@ use tracing::Instrument as _;
 
 use crate::app::sandbox_rejection;
 use crate::provisioning::PrivateProvisioning;
-use crate::{App, AppError, ApplyOutcome, ChildSessionDrop, LateSource, UsageDrop};
+use crate::{
+    App, AppError, ApplyOutcome, ChildSessionDrop, CloudAgentRefusal, LateSource, UsageDrop,
+};
 
 mod ask;
 mod description;
@@ -1148,6 +1150,35 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => return Err(e.into()),
         };
+        // A member whose invitation is revoked is refused at their next call, and what they had waiting (held by a
+        // limit, queued) is refused here. A row that went out already is followed.
+        if row.sent_at.is_none()
+            && !matches!(
+                row.payload,
+                OutboxPayload::Cancel { .. }
+                    | OutboxPayload::Observe { .. }
+                    | OutboxPayload::SessionClose { .. }
+            )
+        {
+            match self
+                .app
+                .check_still_invited(&thread.owner, &binding.agent_id)
+                .await
+            {
+                Ok(()) => {}
+                Err(AppError::CloudAgent(CloudAgentRefusal::NotFound)) => {
+                    tracing::info!(id = %row.id, agent = %binding.agent_id, "a row for a cloud agent the person may no longer use");
+                    self.give_up_wake(
+                        row,
+                        format!("agent '{}' is no longer listed", binding.agent_id),
+                        "cloud agent: not a member any more".to_owned(),
+                    )
+                    .await?;
+                    return Ok(None);
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
         let ctx = Ctx {
             row: row.clone(),
             lease: self.lease(row),
