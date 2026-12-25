@@ -11,7 +11,7 @@ Part of [child sessions (v1)](../child-sessions-v1.md).
 
 **Run by hand:** `cargo xtask dev e2e agents` on the pinned adam. A kept-open `planner` reported into the chat's turn; one child thread, not one per round; the person sent a second round and closed it. The parent's log held one `child_session_opened`, both reports and one `child_session_closed`. Recorded on [#653](https://github.com/vymalo/another-agentic-system/pull/653) and again on a later pin on [#663](https://github.com/vymalo/another-agentic-system/pull/663). The `coder-e2e` job runs it too, green on main on [2026-12-25](https://github.com/vymalo/another-agentic-system/actions/runs/51824126344).
 
-**Run by hand on 2026-12-25**, with adam and the orchestrator built from source, adam at the pinned `139455d1`:
+**Run by hand on 2026-12-25**, with adam and the orchestrator built from source, adam at `139455d1`, and again at `ea19e84` for the scenario:
 
 - `cargo xtask dev e2e agents`, its part "a person starts, steers and stops a session". Every check of it passed:
   - A person starts a session. The same request again starts no second one.
@@ -22,10 +22,10 @@ Part of [child sessions (v1)](../child-sessions-v1.md).
 - The web app against the same servers: the start from the Subagents tab, the card in the parent, the steer, Stop, "Stop and send" and Close.
 - The card of the chat agent lists `agents[].config` for each helper.
 
-**Fails on the pinned adam**, fixed in adam-rs ([#1092](https://github.com/vymalo/another-adam-rs/pull/1092)) and right once the pin moves past it. Both were tried on an agent built with the fix:
+**Right since the pin `ea19e84`** (adam v0.45.0, [#1092](https://github.com/vymalo/another-adam-rs/pull/1092)). Both failed before it, and both were tried on an agent built with the fix:
 
-- A number in `start.config` or `edit.config` is refused, whole or not.
-- `close.delete` deletes the session, but the call answers `TaskNotFoundError`.
+- `start.config` and `edit.config` take whole numbers.
+- `close.delete` deletes the session and answers with the session as `closed` and `deleted`.
 
 **Unverified:**
 

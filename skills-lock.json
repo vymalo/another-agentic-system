@@ -92,43 +92,43 @@
       "sourceType": "github"
     },
     "adam-a2a-extensions": {
-      "commit": "e0a0a2cd5f276158eab3ffaf162106abeb07f686",
-      "computedHash": "3ac64daa05b680d218554770567eaf0e2de72b6f4c1283180aad0360bddb901f",
+      "commit": "ea19e841ab1eb50317e6684bfb917e4f9cbce7fd",
+      "computedHash": "5ecf27e2946cd6652bbacfaa1085ddcb0f8a47d03f26f94cd76690143bdd866a",
       "skillPath": ".agents/skills/adam-a2a-extensions/SKILL.md",
       "source": "vymalo/another-adam-rs",
       "sourceType": "github"
     },
     "adam-agent-folder": {
-      "commit": "e0a0a2cd5f276158eab3ffaf162106abeb07f686",
-      "computedHash": "4d14e2b4f522eba6ef38475ec12b660d39e5fa70431d574b44b837289e4bad65",
+      "commit": "ea19e841ab1eb50317e6684bfb917e4f9cbce7fd",
+      "computedHash": "dbe4316a3bae72c11959b5d0bdeea83ebb82fee7c854579fa6ff3136f1136716",
       "skillPath": ".agents/skills/adam-agent-folder/SKILL.md",
       "source": "vymalo/another-adam-rs",
       "sourceType": "github"
     },
     "adam-coder-deploy": {
-      "commit": "e0a0a2cd5f276158eab3ffaf162106abeb07f686",
-      "computedHash": "313ef1056a7e3e10707927bb6c6e81e1e07d0699d9d69087bdc25b68a2d281c6",
+      "commit": "ea19e841ab1eb50317e6684bfb917e4f9cbce7fd",
+      "computedHash": "d3faa90c3b73992490bc6cee585f5ed0fcfe3649dfa18b8dfd51363e2b5361b2",
       "skillPath": ".agents/skills/adam-coder-deploy/SKILL.md",
       "source": "vymalo/another-adam-rs",
       "sourceType": "github"
     },
     "adam-embed": {
-      "commit": "e0a0a2cd5f276158eab3ffaf162106abeb07f686",
+      "commit": "ea19e841ab1eb50317e6684bfb917e4f9cbce7fd",
       "computedHash": "5c61aa7447f8db4dbb21163fc948caaa6950d4c164118966cceef308e0c0b118",
       "skillPath": ".agents/skills/adam-embed/SKILL.md",
       "source": "vymalo/another-adam-rs",
       "sourceType": "github"
     },
     "adam-store-adapter": {
-      "commit": "e0a0a2cd5f276158eab3ffaf162106abeb07f686",
+      "commit": "ea19e841ab1eb50317e6684bfb917e4f9cbce7fd",
       "computedHash": "61a1c2a1ce2cf4004849ea24ab7b331373a775dc9dd3fe762574e87a05d19286",
       "skillPath": ".agents/skills/adam-store-adapter/SKILL.md",
       "source": "vymalo/another-adam-rs",
       "sourceType": "github"
     },
     "adam-upgrade": {
-      "commit": "e0a0a2cd5f276158eab3ffaf162106abeb07f686",
-      "computedHash": "505511f803763e28cfcb8fdec74cb029a408fda893c1961668939c03c89009ae",
+      "commit": "ea19e841ab1eb50317e6684bfb917e4f9cbce7fd",
+      "computedHash": "bb66b272c36aa61598c1d5bc620e6398d68ed844c5a1a5f4011f6d41a888f0db",
       "skillPath": ".agents/skills/adam-upgrade/SKILL.md",
       "source": "vymalo/another-adam-rs",
       "sourceType": "github"
