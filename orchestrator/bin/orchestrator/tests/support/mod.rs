@@ -64,9 +64,9 @@ pub fn run_routes_listening_addr(line: &str) -> Option<String> {
 }
 
 /// The address of the **agents' listener** (ADR 0122), which the binary logs as `the agents'
-/// listener serves the thread tools … addr=…`: a line of its own, as the run routes' is.
+/// listener serves what the agents call … addr=…`: a line of its own, as the run routes' is.
 pub fn agents_listening_addr(line: &str) -> Option<String> {
-    if !line.contains("the agents' listener serves the thread tools") {
+    if !line.contains("the agents' listener serves what the agents call") {
         return None;
     }
     if let Ok(json) = serde_json::from_str::<serde_json::Value>(line) {

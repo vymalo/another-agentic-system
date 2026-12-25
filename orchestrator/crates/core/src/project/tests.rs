@@ -325,6 +325,10 @@ fn an_old_pledge_never_comes_back() {
     p.put_pledge(&ana, pledge(5, 5)).unwrap();
     assert_eq!(p.put_pledge(&ana, pledge(5, 50)), stale);
     assert_eq!(p.put_pledge(&ana, pledge(4, 50)), stale);
+    // a revision nobody could go above is none
+    let ahead = Err(ProjectRefusal::BadStatement);
+    assert_eq!(p.put_pledge(&ana, pledge(u64::MAX, 50)), ahead);
+    assert_eq!(p.put_pledge(&ana, pledge(86_401, 50)), ahead);
 
     let nothing = Err(ProjectRefusal::OfferNotFound);
     assert_eq!(p.answer_offer(&mia, Some(pledge(1, 9)), at(3)), nothing);
@@ -336,16 +340,17 @@ fn an_old_pledge_never_comes_back() {
     p.answer_offer(&mia, None, at(3)).unwrap();
     assert_eq!(p.owner().unwrap().id, person_id(1), "she declined");
     p.offer(&ana, person_id(3)).unwrap();
-    p.answer_offer(&mia, Some(pledge(1, 9)), at(4)).unwrap();
+    assert_eq!(p.answer_offer(&mia, Some(pledge(5, 9)), at(4)), stale);
+    p.answer_offer(&mia, Some(pledge(6, 9)), at(4)).unwrap();
     assert_eq!(p.owner().unwrap().id, person_id(3));
     assert_eq!(p.pledge().unwrap().monthly_limit, 9);
     assert_eq!(p.person_of(&ana).unwrap().role, ProjectRole::Manager);
 
     // Handed back, Ana's former limit does not hold again.
     p.offer(&mia, person_id(1)).unwrap();
-    assert_eq!(p.answer_offer(&ana, Some(pledge(5, 5)), at(5)), stale);
+    assert_eq!(p.answer_offer(&ana, Some(pledge(6, 5)), at(5)), stale);
     assert_eq!(p.owner().unwrap().id, person_id(3));
-    p.answer_offer(&ana, Some(pledge(6, 5)), at(5)).unwrap();
+    p.answer_offer(&ana, Some(pledge(7, 5)), at(5)).unwrap();
     let owners = p.people.iter().filter(|x| x.role == ProjectRole::Owner);
     assert_eq!(owners.count(), 1);
 }

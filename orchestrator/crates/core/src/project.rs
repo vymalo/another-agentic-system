@@ -29,6 +29,9 @@ pub const MAX_PROJECT_LABEL_CHARS: usize = 80;
 /// What the others read in place of the name of a person whose account was erased.
 pub const FORMER_MEMBER: &str = "former member";
 
+/// How far ahead of the time in seconds a pledge's revision may be.
+const REVISION_AHEAD_SECONDS: i64 = 24 * 60 * 60;
+
 macro_rules! project_id {
     ($(#[$doc:meta])* $name:ident) => {
         $(#[$doc])*
@@ -212,7 +215,7 @@ type Result<T> = std::result::Result<T, ProjectRefusal>;
 pub struct KeptPledge {
     /// The signed envelope, base64url.
     pub statement: String,
-    /// Higher than every revision this person signed for this project before.
+    /// Higher than every revision signed for this project before, by whoever owned it.
     pub revision: u64,
     /// The most the project may use in a month.
     pub monthly_limit: u64,
@@ -649,22 +652,28 @@ impl Project {
     }
 
     fn keep_pledge(&mut self, person: ProjectPersonId, pledge: KeptPledge) -> Result<()> {
-        let person = self.present_mut(person)?;
-        if person
-            .pledge
-            .as_ref()
-            .is_some_and(|kept| pledge.revision <= kept.revision)
-        {
+        self.present_mut(person)?;
+        // a revision nobody could go above would keep the next owner out too
+        let newest = pledge
+            .signed_at
+            .as_second()
+            .saturating_add(REVISION_AHEAD_SECONDS);
+        if i128::from(pledge.revision) > i128::from(newest) {
+            return Err(ProjectRefusal::BadStatement);
+        }
+        let mut kept = self.people.iter().filter_map(|p| p.pledge.as_ref());
+        if kept.any(|kept| pledge.revision <= kept.revision) {
             return Err(ProjectRefusal::StaleRevision);
         }
-        person.pledge = Some(pledge);
+        self.present_mut(person)?.pledge = Some(pledge);
         Ok(())
     }
 
     /// Keeps the owner's next pledge.
     ///
     /// # Errors
-    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::Forbidden`], [`ProjectRefusal::StaleRevision`].
+    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::Forbidden`], [`ProjectRefusal::StaleRevision`], and
+    /// [`ProjectRefusal::BadStatement`] for a revision more than a day ahead of the time in seconds.
     pub fn put_pledge(&mut self, by: &UserId, pledge: KeptPledge) -> Result<()> {
         let owner = self.owned_by(by)?;
         self.keep_pledge(owner, pledge)
@@ -699,7 +708,7 @@ impl Project {
     /// all stays as it was.
     ///
     /// # Errors
-    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::OfferNotFound`], [`ProjectRefusal::StaleRevision`].
+    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::OfferNotFound`], and those of [`put_pledge`](Self::put_pledge).
     pub fn answer_offer(
         &mut self,
         by: &UserId,
