@@ -1,7 +1,7 @@
 # A2A extension: child sessions (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/child-sessions/v1`
-- **Status:** ✅ built · ([ADR 0072](../architecture/09-architecture-decisions.md), adam-rs ADR 0045; [web](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#subagents-child-sessions)). A person's start, steer and stop are proven on the mock only ([verified](child-sessions-v1/verified.md)).
+- **Status:** ✅ built · ([ADR 0072](../architecture/09-architecture-decisions.md), adam-rs ADR 0045; [web](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#subagents-child-sessions)). What runs against the real agent: [verified](child-sessions-v1/verified.md).
 - **Served by** agents that run helpers as sessions ([ADR 0008](../architecture/09-architecture-decisions.md)); **used by** the orchestrator.
 
 A helper an agent starts is a **session**: a conversation of its own, held open when started "keep open". With this extension a client follows each round as an A2A task. It talks to the session, stops a round, closes it and starts one. So the person can open the helper as a thread.

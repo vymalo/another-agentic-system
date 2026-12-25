@@ -9,9 +9,25 @@ Part of [child sessions (v1)](../child-sessions-v1.md).
 - `start.config` behaves as [documented](start-config.md) (`child_sessions.rs`: `parse_config`, `CONFIG_OPTIONS`).
 - A person's start and round ids derive from `messageId`, so a resend finds the same session or round. A round that only closes is not counted. A person's round reaches the parent's model without the person's text (adam-rs #181).
 
-**Run by hand:** `cargo xtask dev e2e agents` on the pinned adam. A kept-open `planner` reported into the chat's turn; one child thread, not one per round; the person sent a second round and closed it. The parent's log held one `child_session_opened`, both reports and one `child_session_closed`. Recorded on [#653](https://github.com/vymalo/another-agentic-system/pull/653) and again on the current pin on [#663](https://github.com/vymalo/another-agentic-system/pull/663). No green CI run exists.
+**Run by hand:** `cargo xtask dev e2e agents` on the pinned adam. A kept-open `planner` reported into the chat's turn; one child thread, not one per round; the person sent a second round and closed it. The parent's log held one `child_session_opened`, both reports and one `child_session_closed`. Recorded on [#653](https://github.com/vymalo/another-agentic-system/pull/653) and again on a later pin on [#663](https://github.com/vymalo/another-agentic-system/pull/663). The `coder-e2e` job runs it too, green on main on [2026-12-25](https://github.com/vymalo/another-agentic-system/actions/runs/51824126344).
+
+**Run by hand on 2026-12-25**, with adam and the orchestrator built from source, adam at the pinned `139455d1`:
+
+- `cargo xtask dev e2e agents`, its part "a person starts, steers and stops a session". Every check of it passed:
+  - A person starts a session. The same request again starts no second one.
+  - A message into a working round is read by that round.
+  - Stop cancels the round before the model answers. A kept-open session is then idle and takes the next message. One that closes when done is closed.
+  - The parent's model is told what the latest round produced, and nothing the person wrote.
+  - The start past four working rounds fails in adam's words. Closing with cancel closes all four.
+- The web app against the same servers: the start from the Subagents tab, the card in the parent, the steer, Stop, "Stop and send" and Close.
+- The card of the chat agent lists `agents[].config` for each helper.
+
+**Fails on the pinned adam**, fixed in adam-rs ([#1092](https://github.com/vymalo/another-adam-rs/pull/1092)) and right once the pin moves past it. Both were tried on an agent built with the fix:
+
+- A number in `start.config` or `edit.config` is refused, whole or not.
+- `close.delete` deletes the session, but the call answers `TaskNotFoundError`.
 
 **Unverified:**
 
-- The person's start, steer and stop against the real agent, and the web's cards.
-- `close.delete` and the card's `agents[].config`. No agent serves them yet (adam-rs ADR 0054 slice 10).
+- The orchestrator sends neither `config`, `edit` nor `close.delete`, so no scenario covers them.
+- The person's part of the scenario has not run in CI yet.

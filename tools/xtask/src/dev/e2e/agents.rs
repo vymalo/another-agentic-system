@@ -26,6 +26,7 @@
 //!   0072): the session is ONE child thread of the parent, however many rounds it has; the person
 //!   sends it a second round, then closes it, and a message to it is then refused; the AG-UI stream
 //!   has the session's card in the parent and `session-self` closed in the child;
+//! * CHAT, the planner as a session the PERSON starts, steers and stops ([`person`]);
 //! * ADAM (the coder), "hi", the contrast: `blocked`, and the words say "I'm Adam" (its folder's
 //!   name, vendored);
 //! * `mock-model` matched every request.
@@ -37,6 +38,8 @@
 //! (120, the seconds to wait for a thread to stop), `RPC_TIMEOUT`.
 //!
 //! It EMPTIES the request journal of `mock-model` and the call journal of `mock-mcp-search` first.
+
+mod person;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -279,6 +282,7 @@ fn body(env: &Env, root: &Path, sheet: &mut Sheet) -> Result<()> {
         && the_researcher(&stack, sheet)?
         && a_plan(&stack, sheet)?
         && a_session(&stack, sheet)?
+        && person::drives_a_session(&stack, sheet)?
         && adam(&stack, sheet)?;
     if went_on {
         all_matched(sheet, "mock-model", &stack.model)?;
