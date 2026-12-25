@@ -88,6 +88,7 @@ const ALL: &[Scenario] = &[
     Scenario::Sub,
     Scenario::Registry,
     Scenario::Rbac,
+    Scenario::Block,
     Scenario::UserTools,
     Scenario::UserToolsRelay,
     Scenario::Notify,
@@ -117,7 +118,8 @@ fn needs(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::Reasoning
         | Scenario::Suggestions
         | Scenario::UserToolsRelay
-        | Scenario::Windows => &["chat"],
+        | Scenario::Windows
+        | Scenario::Block => &["chat"],
         Scenario::Mentions => &["chat", "mock-researcher", "mock-browser", "mock-coder"],
         Scenario::Browser => &["chat", "browser"],
         Scenario::Usage => &["mock-usage", "mock-coder"],
