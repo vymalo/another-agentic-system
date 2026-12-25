@@ -3,13 +3,24 @@
 use std::collections::BTreeSet;
 
 use orch_core::{
-    AgentId, Input, MAX_ATTACHED_SERVERS, ThreadId, ThreadRecord, ToolsError, UserId, check_servers,
+    AgentId, CloudAgentId, Input, MAX_ATTACHED_SERVERS, ThreadId, ThreadRecord, ToolsError, UserId,
+    check_servers,
 };
-use orch_ports::{Ports, ThreadStore};
+use orch_ports::{AgentOwner, Ports, ThreadStore};
 use orch_user_tools::{ToolServerInfo, is_own_server_id};
 
 use super::{App, ApplyOutcome};
 use crate::{AppError, Permission, Requester};
+
+/// The most helper threads the store returns for one thread ([`ThreadStore::child_threads`]).
+const CHILD_PAGE: usize = 1000;
+
+/// Whether `agent` is a cloud agent that somebody other than `person` made. The id says whose it is, so a deleted one is
+/// known too. An agent of the deployment's, or one a person added, is nobody's cloud agent.
+pub(super) fn is_somebody_elses(agent: &AgentId, person: &UserId) -> bool {
+    CloudAgentId::parse(agent.as_str())
+        .is_ok_and(|id| id.owner() != AgentOwner::of(person).as_str())
+}
 
 impl<P: Ports> App<P> {
     /// The servers a person may attach, in the order the deployment lists them: what
@@ -88,13 +99,23 @@ impl<P: Ports> App<P> {
         }
     }
 
-    /// Whether the person's stamp may leave from `thread`: nobody but its owner has written in it, nor in the thread
-    /// its helper session came from, nor in any helper of theirs. The agent of all of them is one, and what a helper
-    /// reads reaches its parent. A thread the store cannot answer about may not.
+    /// Whether `agent` may reach what is its person's own from `thread`: nobody but the owner has written in it, nor in
+    /// the thread its helper session came from, nor in any helper of theirs. The agent of all of them is one, and what a
+    /// helper reads reaches its parent. A cloud agent somebody else made writes for its maker: where it leads the thread,
+    /// an agent it asks may not. A thread the store cannot answer about may not.
     ///
     /// # Errors
     /// The store's failures.
-    pub async fn is_the_owners_alone(&self, thread: &ThreadRecord) -> Result<bool, AppError> {
+    pub async fn is_the_owners_alone(
+        &self,
+        thread: &ThreadRecord,
+        agent: &AgentId,
+    ) -> Result<bool, AppError> {
+        if *agent != thread.target.agent_id
+            && is_somebody_elses(&thread.target.agent_id, &thread.owner)
+        {
+            return Ok(false);
+        }
         let store = self.ports.store();
         let mut seen = BTreeSet::from([thread.id]);
         let mut top = thread.clone();
@@ -114,7 +135,12 @@ impl<P: Ports> App<P> {
             if next.has_outside_words() {
                 return Ok(false);
             }
-            for child in store.child_threads(&next.owner, next.id).await? {
+            let children = store.child_threads(&next.owner, next.id).await?;
+            // a full page may leave some out, and nothing is known of those
+            if children.len() >= CHILD_PAGE {
+                return Ok(false);
+            }
+            for child in children {
                 if read.insert(child.id) {
                     rest.push(child);
                 }

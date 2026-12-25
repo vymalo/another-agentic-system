@@ -95,6 +95,8 @@ impl<P: Ports> App<P> {
         let (mut next, cmds) = import_commit(user, data, gate);
         next.job.route = route;
         started.keep_on(&mut next.job);
+        // the file is not signed: whoever made it may have written anything in it
+        next.job.outside_words = true;
         let job = (next.job != orch_core::Job::default()).then_some(next.job);
         let commit = self.build_commit(&target, next.state, job, cmds, None, None, now);
         let new = NewThreadRecord {
