@@ -106,6 +106,7 @@ impl EraseStores {
     /// other people's cloud agents and of shared projects. API keys
     /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
     /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         memory: impl MemoryNoteStore,
         signup: impl SignupInvites,
