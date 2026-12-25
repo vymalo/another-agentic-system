@@ -3,7 +3,7 @@
 use a2a::{Message, Part, Role, StreamResponse, TaskArtifactUpdateEvent};
 use orch_core::{
     AccessTier, AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MAX_REASONING_BYTES,
-    TRUSTED_COMPONENTS_EXTENSION, TrustedRequestData,
+    NetworkTier, TRUSTED_COMPONENTS_EXTENSION, TrustedRequestData,
 };
 use orch_ports::{AgentEnvelope, AgentError, IdemKey};
 
@@ -15,7 +15,7 @@ use crate::parts::{split_ui, ui_envelopes};
 use crate::sessions::{digest, sessions_entry, sessions_envelope};
 use crate::status::status_envelopes;
 use crate::text_stream::{Chunk, live_chunk_of, live_envelope};
-use crate::tier::{Echo, TierNews, echo_of, revision_of, tier_rejected_envelope};
+use crate::tier::{Echoes, TierNews, revision_of, tier_rejected_envelope};
 use crate::usage::{usage_call_envelope, usage_entry};
 
 /// An artifact held back because more chunks may follow.
@@ -134,9 +134,13 @@ pub struct StreamMapper {
     said: bool,
     /// The latest access tier the agent echoed on this stream (`access-tier/v1`, ADR 0061).
     echoed: Option<AccessTier>,
+    /// The latest network tier it echoed (`network-tier/v1`, ADR 0062).
+    echoed_network: Option<NetworkTier>,
     /// The tier a status of this stream already carried: the next status carries one only when it
     /// differs.
     reported: Option<AccessTier>,
+    /// The network tier a status of this stream already carried, as for `reported`.
+    reported_network: Option<NetworkTier>,
     /// How many times a status of this stream carried a tier: the key of the nth differs from the
     /// key of the one before it, even when the tier went back to an earlier one.
     reports: u32,
@@ -201,17 +205,13 @@ impl StreamMapper {
         }
     }
 
-    /// Reads the echo of the metadata of a `Task` or a status update (ADR 0061) and remembers a tier;
-    /// `true` when it was not one of the four.
-    fn note_echo(&mut self, metadata: &Metadata) -> bool {
-        match echo_of(metadata) {
-            Echo::Tier(tier) => {
-                self.echoed = Some(tier);
-                false
-            }
-            Echo::Invalid => true,
-            Echo::None => false,
-        }
+    /// Reads the echoes of the metadata of a `Task` or a status update (ADR 0061, ADR 0062) and
+    /// remembers the tiers they say.
+    fn note_echo(&mut self, metadata: &Metadata) -> Echoes {
+        let echoes = Echoes::of(metadata);
+        self.echoed = echoes.access.tier().or(self.echoed);
+        self.echoed_network = echoes.network.tier().or(self.echoed_network);
+        echoes
     }
 
     /// The tier the next status carries: the one the agent echoed, once, on the first status that is
@@ -220,13 +220,15 @@ impl StreamMapper {
         if matches!(state, None | Some(AgentTaskState::Submitted)) {
             return None;
         }
-        let tier = self.echoed.filter(|tier| self.reported != Some(*tier))?;
-        self.reported = Some(tier);
-        self.reports = self.reports.saturating_add(1);
-        Some(TierNews {
-            tier,
-            report: self.reports,
-        })
+        let tier = self.echoed.filter(|tier| self.reported != Some(*tier));
+        let network = self
+            .echoed_network
+            .filter(|tier| self.reported_network != Some(*tier));
+        let news = TierNews::new(tier, network, self.reports.saturating_add(1))?;
+        self.reported = tier.or(self.reported);
+        self.reported_network = network.or(self.reported_network);
+        self.reports = news.report;
+        Some(news)
     }
 
     /// Maps one stream item to zero or more envelopes (or an error).
@@ -253,10 +255,10 @@ impl StreamMapper {
             StreamResponse::Task(task) => {
                 self.learn(&task.id, &task.context_id);
                 out.extend(self.release_held().into_iter().map(Ok));
-                let invalid = self.note_echo(&task.metadata);
+                let echoes = self.note_echo(&task.metadata);
                 let tier = self.take_echo(state_of(&task.status.state));
                 out.extend(
-                    task_envelopes_echoing(&task, tier, invalid)
+                    task_envelopes_echoing(&task, tier, &echoes)
                         .into_iter()
                         .map(Ok),
                 );
@@ -320,13 +322,14 @@ impl StreamMapper {
                 out.extend(news.map(Ok));
                 // access-tier/v1 (ADR 0061): what the agent says of its tier rides on the event's
                 // metadata, and on the status that follows it
-                if self.note_echo(&u.metadata) {
-                    out.push(Ok(tier_rejected_envelope(
+                out.extend(self.note_echo(&u.metadata).refused().map(|refused| {
+                    Ok(tier_rejected_envelope(
                         &u.task_id,
                         &u.context_id,
                         revision.clone(),
-                    )));
-                }
+                        refused,
+                    ))
+                }));
                 if !report_only {
                     let tier = self.take_echo(state);
                     out.extend(

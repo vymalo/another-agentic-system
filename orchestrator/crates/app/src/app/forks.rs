@@ -16,7 +16,8 @@ use orch_ports::{
 
 use super::{
     App, BranchView, Branches, FirstMessage, ForkAt, ForkRequest, Forked, SiblingView,
-    check_catalog, is_fork_of, replaced_locale, replaced_pick, replaced_tier, validate_text,
+    check_catalog, is_fork_of, replaced_locale, replaced_network, replaced_pick, replaced_tier,
+    validate_text,
 };
 use crate::{AppError, Requester};
 
@@ -141,6 +142,10 @@ impl<P: Ports> App<P> {
                         mentions: first.mentions,
                         tier: first.tier,
                         tier_cap: None,
+                        network: orch_core::NetworkPin {
+                            tier: first.network_tier,
+                            cap: None,
+                        },
                         locale: first.locale,
                         pick: first.pick,
                         signed_prompt: first.signed_prompt,
@@ -155,6 +160,7 @@ impl<P: Ports> App<P> {
                 text,
                 message_id,
                 tier,
+                network_tier,
                 locale,
                 pick,
                 signed_prompt,
@@ -162,6 +168,7 @@ impl<P: Ports> App<P> {
                 validate_text(&text)?;
                 let mut edit = Replacement::edit(text, message_id, None, signed_prompt);
                 edit.tier = tier;
+                edit.network.tier = network_tier;
                 edit.locale = locale;
                 edit.pick = pick;
                 (ForkPoint::Replace(seq), ForkKind::Edit, Some(edit))
@@ -210,6 +217,14 @@ impl<P: Ports> App<P> {
                     .await?;
                 replacement.tier = pin.tier;
                 replacement.tier_cap = pin.cap;
+                // so is the network tier (ADR 0062)
+                let named = replacement.network.tier;
+                let inherited = replaced_seq
+                    .filter(|_| named.is_none())
+                    .and_then(|seq| replaced_network(&events, seq));
+                replacement.network = self
+                    .resolve_network(&access, &target.agent_id, named, inherited)
+                    .await?;
                 // An edit that names no interface locale carries the replaced message's, as it
                 // carries its tier: the message it continues was written on a screen that read in
                 // that language (ADR 0085).

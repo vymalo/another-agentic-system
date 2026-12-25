@@ -61,6 +61,7 @@ fn rig_with(rules: Vec<LimitRule>, model_keys: Option<orch_app::ModelKeyService>
     agent.reject_unknown_contexts(true);
     let clock = FixedClock::new(t0());
     let grant = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,

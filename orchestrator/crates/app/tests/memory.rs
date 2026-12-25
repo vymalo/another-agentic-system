@@ -24,6 +24,7 @@ fn policy() -> Policy {
         BTreeMap::from([(
             Role::new("member"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: BTreeSet::from([
                     Permission::AgentRead,
                     Permission::AgentInvoke,

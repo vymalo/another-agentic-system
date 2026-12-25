@@ -87,6 +87,7 @@ pub(crate) async fn answer<P: Ports>(
         // set by `submit` from the job's tier and the person's role
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     // a write of a person's decision is not cut short by a client that hangs up
     let app = std::sync::Arc::clone(&state.app);

@@ -29,6 +29,7 @@ fn um(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -49,6 +50,7 @@ fn status(state: AgentTaskState, detail: Option<&str>) -> Input {
         agent: agent(),
         revision: Some("rev-1".into()),
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: detail.map(Into::into),
             tier: None,
@@ -97,6 +99,7 @@ fn run(state: ThreadState, input: &Input) -> (ThreadState, Vec<Command>) {
 }
 fn status_body(s: AgentStatus, detail: Option<&str>) -> EventBody {
     EventBody::AgentStatus(AgentStatusData {
+        network_tier: None,
         status: s,
         detail: detail.map(Into::into),
         tier: None,
@@ -125,6 +128,7 @@ fn row1_user_message_in_queued_or_working() {
             Command::Steer {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -145,6 +149,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -168,6 +173,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                     parts: Vec::new(),
                     client_kind: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     text: "hi".into(),
@@ -193,6 +199,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                 Command::Steer {
                     parts: Vec::new(),
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -207,6 +214,7 @@ fn row1b_a_surface_names_the_message_and_the_run_and_the_log_records_both() {
                 Command::Delegate {
                     parts: Vec::new(),
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -228,6 +236,7 @@ fn row1c_the_origin_of_a_message_is_recorded_in_the_log() {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -267,6 +276,7 @@ fn row2_user_message_in_blocked_requeues() {
         Command::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -309,6 +319,7 @@ fn row3_user_message_in_terminal_starts_the_next_job() {
             Command::Delegate {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -404,6 +415,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
         let before = Snapshot {
             state: s,
             job: Job {
+                after_stop_network: orch_core::NetworkPin::default(),
                 // somebody else wrote in the conversation: the next job is told so too
                 outside_words: true,
                 signed_prompt: None,
@@ -500,6 +512,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 after_stop_tier_cap: Some(orch_core::AccessTier::Edits),
                 tier: None,
                 tier_cap: Some(orch_core::AccessTier::Plan),
+                network: orch_core::NetworkPin::default(),
                 mentioned_caps: [(AgentId::new("researcher"), orch_core::AccessTier::Plan)].into(),
                 // a limit's hold and stop belong to the finished job; the allowance belongs to the person
                 deferred_until: Some("2026-12-31T00:00:00Z".parse().unwrap()),
@@ -560,6 +573,7 @@ fn a_redelivery_that_was_sent_changes_the_thread_as_one_that_was_not_and_delegat
     let sent = |text: &str| Input::Redeliver {
         parts: Vec::new(),
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -619,6 +633,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -644,6 +659,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
             Command::Delegate {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -662,6 +678,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -683,6 +700,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                 &Input::Redeliver {
                     parts: Vec::new(),
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -699,6 +717,7 @@ fn row3c_redelivery_starts_the_next_job_unless_the_person_stopped() {
                 vec![Command::Delegate {
                     parts: Vec::new(),
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -1220,6 +1239,7 @@ fn row14b_a_step_is_the_sign_of_work_and_keeps_the_thread_working() {
         update: AgentUpdate::Step(step_report(StepState::Running)),
     };
     let working = EventBody::AgentStatus(AgentStatusData {
+        network_tier: None,
         status: AgentStatus::Working,
         detail: None,
         tier: None,
@@ -1445,6 +1465,7 @@ fn act() -> UiActionData {
     UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: "s1".into(),
         name: "submit".into(),
         source_component_id: "btn".into(),
@@ -1456,6 +1477,7 @@ fn act() -> UiActionData {
 fn ui_action(action: UiActionData) -> Input {
     Input::UiAction {
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         user: user(),
         action,
         catalog: None,
@@ -1525,6 +1547,7 @@ fn row_ui4_an_action_is_a_user_event_and_a_delegation() {
             cmds[1],
             Command::DelegateAction {
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 action: act(),
                 catalog: None,
                 tier: None,
@@ -1605,6 +1628,7 @@ fn um_with(text: &str, catalog: &UiCatalogData) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -1623,6 +1647,7 @@ fn um_with(text: &str, catalog: &UiCatalogData) -> Input {
 fn action_with(catalog: &UiCatalogData) -> Input {
     Input::UiAction {
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         user: user(),
         action: act(),
         catalog: Some(catalog.clone()),
@@ -1837,6 +1862,7 @@ fn row_cat9_a_new_job_without_a_catalog_keeps_the_conversations_and_a_redelivery
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -1863,6 +1889,7 @@ fn row_cat9_a_new_job_without_a_catalog_keeps_the_conversations_and_a_redelivery
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,

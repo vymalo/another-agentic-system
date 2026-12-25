@@ -1,6 +1,6 @@
 # Configuration: roles
 
-Roles, permissions, the agent audience, the access-tier cap, sign-up, limits and the kill switch.
+Roles, permissions, the agent audience, the tier caps, sign-up, limits and the kill switch.
 
 - [Roles and permissions](roles/roles.md)
 - [Role examples](roles/role-examples.md)
@@ -17,3 +17,4 @@ Roles, permissions, the agent audience, the access-tier cap, sign-up, limits and
 - [Who may use a platform agent](roles/agent-audience.md)
 - [A platform agent the audience hides](roles/agent-audience-hidden.md)
 - [The access-tier cap](roles/access-tier-cap.md)
+- [The network-tier cap](roles/network-tier-cap.md)

@@ -422,6 +422,15 @@
       ],
       "type": "string"
     },
+    "AuthNetworkTier": {
+      "description": "A network tier, as `auth.roles.<role>.maxNetworkTier` writes it (ADR 0062). The names are the extension's (`docs/api/network-tier-v1.md`); the application maps them to its own closed enum.",
+      "enum": [
+        "offline",
+        "allow-list",
+        "open"
+      ],
+      "type": "string"
+    },
     "AuthPermission": {
       "description": "A permission of a role. The names are the platform's (`another-agentic-platform` `docs/architecture/08-security.md`, section 52).",
       "enum": [
@@ -452,6 +461,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "maxNetworkTier": {
+          "$ref": "#/$defs/AuthNetworkTier",
+          "description": "The highest network tier a person with this role may pick for a message (ADR 0062, `network-tier/v1`): `offline`, `allow-list` or `open`, in that order of how much network the agent may use. The rules are those of `maxTier`: a ceiling, not a permission; absent (the default), no cap; only with a role that holds `agent.invoke`."
         },
         "maxTier": {
           "$ref": "#/$defs/AuthTier",

@@ -91,6 +91,7 @@ fn working_status() -> Input {
         agent: AgentId::new("plain"),
         revision: Some("r1".to_owned()),
         update: AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,
@@ -523,6 +524,7 @@ async fn every_refusal_writes_nothing_and_says_which_class_it_is() {
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: None,
                 tier: None,

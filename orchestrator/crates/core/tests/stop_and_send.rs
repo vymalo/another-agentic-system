@@ -23,6 +23,7 @@ fn said(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -42,6 +43,7 @@ fn stop(text: &str) -> Input {
     Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -66,6 +68,7 @@ fn agent_input(update: AgentUpdate) -> Input {
 }
 fn task(state: AgentTaskState) -> Input {
     agent_input(AgentUpdate::Status {
+        network_tier: None,
         state,
         detail: None,
         tier: None,
@@ -178,6 +181,7 @@ fn error_message(cmds: &[Command]) -> String {
 }
 fn status_event(status: AgentStatus, detail: Option<&str>) -> EventBody {
     EventBody::AgentStatus(AgentStatusData {
+        network_tier: None,
         status,
         detail: detail.map(Into::into),
         tier: None,
@@ -190,6 +194,7 @@ fn next_job(text: &str, abandoned: u32) -> [Command; 2] {
         Command::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -225,6 +230,7 @@ fn row1_a_stop_and_send_logs_the_message_asks_for_the_cancel_and_holds_the_text(
                 parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "do X instead".into(),
                 message_id: Some("m-1".into()),
                 run_id: Some("r-1".into()),
@@ -265,6 +271,7 @@ fn row1_the_catalog_the_screen_sent_is_recorded_first_and_the_next_job_is_told_a
     let input = Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -285,6 +292,7 @@ fn row1_the_catalog_the_screen_sent_is_recorded_first_and_the_next_job_is_told_a
     assert!(cmds.contains(&Command::Delegate {
         parts: Vec::new(),
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -395,6 +403,7 @@ fn row3_a_message_to_a_running_job_is_a_steer_and_the_job_goes_on() {
             [&Command::Steer {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -436,6 +445,7 @@ fn the_first_message_of_a_thread_is_delegated_with_no_delivery() {
             [&Command::Delegate {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -716,6 +726,7 @@ fn row5_a_working_status_while_stopping_is_logged_as_it_is_without_a_stop() {
     let (next, cmds) = step(
         &held,
         &agent_input(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: Some("still going".into()),
             tier: None,
@@ -742,6 +753,7 @@ fn row6_a_question_is_logged_and_the_thread_stays_working_with_the_stop_on_its_w
             let (next, cmds) = step(
                 &held,
                 &agent_input(AgentUpdate::Status {
+                    network_tier: None,
                     state,
                     detail: Some("which branch?".into()),
                     tier: None,
@@ -772,6 +784,7 @@ fn row6_the_cancel_that_follows_still_starts_the_next_job() {
         stopping(Working, "do X"),
         &[
             agent_input(AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::InputRequired,
                 detail: None,
                 tier: None,
@@ -783,6 +796,7 @@ fn row6_the_cancel_that_follows_still_starts_the_next_job() {
     assert!(cmds.contains(&Command::Delegate {
         parts: Vec::new(),
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -813,6 +827,7 @@ fn row7_a_cancel_refused_for_good_sends_the_text_to_the_agent_as_a_steer() {
             [&Command::Steer {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -918,6 +933,7 @@ fn a_message_redelivered_for_the_abandoned_job_is_superseded() {
         &Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: "old".into(),
             sent: false,
             mentions: Vec::new(),
@@ -939,6 +955,7 @@ fn an_action_on_a_job_being_abandoned_is_refused() {
     let action = UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: "s".into(),
         name: "go".into(),
         source_component_id: "b".into(),
@@ -950,6 +967,7 @@ fn an_action_on_a_job_being_abandoned_is_refused() {
         &held,
         &Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: user(),
             action,
             catalog: None,

@@ -76,6 +76,7 @@ fn request(ep: &AgentEndpoint, attachments: Vec<SendAttachment>) -> SendRequest 
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -152,6 +153,7 @@ async fn files_on_anything_but_a_text_message_are_refused() {
         action: UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s".into(),
             name: "go".into(),
             source_component_id: "go".into(),

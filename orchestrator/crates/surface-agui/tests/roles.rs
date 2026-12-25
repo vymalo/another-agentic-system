@@ -203,6 +203,7 @@ impl Rig {
 
 fn chat_policy() -> Policy {
     let chat = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,

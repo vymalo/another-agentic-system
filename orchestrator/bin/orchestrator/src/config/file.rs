@@ -2870,6 +2870,40 @@ auth:
     }
 
     #[test]
+    fn a_roles_max_network_tier_reaches_the_policy() {
+        use orch_core::NetworkTier;
+        let text = format!(
+            "{FILE}auth:\n  roles:\n    reader: {{ permissions: [agent.invoke], maxNetworkTier: offline }}\n    \
+             clerk: {{ permissions: [agent.invoke], agents: [coder], maxNetworkTier: allow-list }}\n"
+        );
+        let policy = load_file_only(&base(), &text).unwrap().config.auth.policy;
+        let on = |roles: &[&str], agent: &str| {
+            policy
+                .access(&orch_ports::Principal {
+                    subject: None,
+                    roles: roles.iter().map(|r| orch_ports::Role::new(*r)).collect(),
+                    ..orch_ports::Principal::of(orch_core::UserId::new("a@example.com"))
+                })
+                .max_network_tier_for(&orch_core::AgentId::new(agent))
+        };
+        assert_eq!(on(&["reader"], "coder"), Some(NetworkTier::Offline));
+        assert_eq!(
+            on(&["reader", "clerk"], "coder"),
+            Some(NetworkTier::AllowList)
+        );
+        // a role that cannot invoke the agent lifts nothing
+        assert_eq!(on(&["reader", "clerk"], "chat"), Some(NetworkTier::Offline));
+        // nobody is limited by default
+        let policy = load_file_only(&base(), FILE).unwrap().config.auth.policy;
+        let access = policy.access(&orch_ports::Principal {
+            subject: None,
+            roles: vec![orch_ports::Role::new("user")].into_iter().collect(),
+            ..orch_ports::Principal::of(orch_core::UserId::new("a@example.com"))
+        });
+        assert_eq!(access.max_network_tier(), None);
+    }
+
+    #[test]
     fn the_roles_of_the_file_become_the_policy() {
         use orch_app::{Permission, Resource, Scope};
         let user = orch_core::UserId::new("a@example.com");

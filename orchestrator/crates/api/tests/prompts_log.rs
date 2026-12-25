@@ -94,6 +94,7 @@ async fn nothing_a_prompt_holds_is_in_any_log_line() {
     );
     let all: Vec<Permission> = Permission::ALL.to_vec();
     let grant = |permissions: &[Permission]| RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,

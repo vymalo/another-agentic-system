@@ -598,6 +598,7 @@ async fn a_fork_after_a_turn_opens_the_files_it_inherited() {
 
 fn first_message(text: &str) -> FirstMessage {
     FirstMessage {
+        network_tier: None,
         text: text.to_owned(),
         message_id: Some("m-first".to_owned()),
         run_id: Some("run-1".to_owned()),
@@ -703,6 +704,7 @@ async fn an_edit_fork_opens_the_files_before_the_message_it_replaces() {
             parent,
             ForkRequest {
                 at: ForkAt::Replace {
+                    network_tier: None,
                     seq: second,
                     text: "echo edited".to_owned(),
                     message_id: Some("m-edit".to_owned()),

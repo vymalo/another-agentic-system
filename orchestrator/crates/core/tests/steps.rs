@@ -37,6 +37,7 @@ fn status_input(state: AgentTaskState) -> Input {
         agent: agent(),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier: None,

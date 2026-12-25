@@ -34,6 +34,7 @@ fn policy() -> Policy {
         BTreeMap::from([(
             Role::new("maker"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: all,
                 agents: AgentScope::All,
                 max_tier: None,

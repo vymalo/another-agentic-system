@@ -27,6 +27,7 @@ type MeAgents {
   invoke String[]
 }
 
+/// `maxNetworkTier` is one of offline, allow-list, open. It stays text because a name holds a hyphen.
 type Me {
   sharing SharingMode?
   user String
@@ -36,6 +37,7 @@ type Me {
   permissions Permission[]
   agents MeAgents
   maxTier AccessTier?
+  maxNetworkTier String?
 }
 
 enum SandboxEnvironment {

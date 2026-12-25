@@ -1961,6 +1961,8 @@ export class Projector {
     mentions?: unknown[],
     /** The access tier a user message named (ADR 0061): `vymalo.tier` of the START's metadata. */
     tier?: string,
+    /** The network tier it named (ADR 0062): `vymalo.networkTier` of the START's metadata. */
+    networkTier?: string,
     /** How a user message came to be, when it was not typed (issue #414): `vymalo.origin` of the START's metadata. */
     origin?: string,
   ): Ev[] {
@@ -1985,6 +1987,7 @@ export class Projector {
           ...(delivery ? { "vymalo.delivery": delivery } : {}),
           ...(mentions?.length ? { "vymalo.mentions": mentions } : {}),
           ...(tier ? { "vymalo.tier": tier } : {}),
+          ...(networkTier ? { "vymalo.networkTier": networkTier } : {}),
           ...(origin === "schedule" ? { "vymalo.origin": origin } : {}),
         },
       },
@@ -2261,6 +2264,7 @@ export class Projector {
               delivery,
               mentions,
               str(e.data.tier),
+              str(e.data.networkTier),
               str(e.data.origin),
             ),
           );

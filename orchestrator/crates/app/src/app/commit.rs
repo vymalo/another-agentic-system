@@ -92,6 +92,7 @@ impl<P: Ports> App<P> {
                     parts,
                     tier,
                     tier_cap,
+                    network,
                     locale,
                     pick,
                     signed_prompt,
@@ -108,6 +109,7 @@ impl<P: Ports> App<P> {
                         parts,
                         tier,
                         tier_cap,
+                        network,
                         locale,
                         pick,
                         // The person's envelope rides the row, never the log (ADR 0087): the
@@ -135,6 +137,7 @@ impl<P: Ports> App<P> {
                     parts,
                     tier,
                     tier_cap,
+                    network,
                     locale,
                     pick,
                     signed_prompt,
@@ -150,6 +153,7 @@ impl<P: Ports> App<P> {
                         parts,
                         tier,
                         tier_cap,
+                        network,
                         locale,
                         pick,
                         signed_prompt,
@@ -162,6 +166,7 @@ impl<P: Ports> App<P> {
                     catalog,
                     tier,
                     tier_cap,
+                    network,
                 } => outbox.push(NewOutbox {
                     id: orch_ports::OutboxId(self.ports.ids().new_id()),
                     payload: OutboxPayload::Action {
@@ -171,6 +176,7 @@ impl<P: Ports> App<P> {
                         ui_catalog: catalog,
                         tier,
                         tier_cap,
+                        network,
                     },
                 }),
                 // The person's decision on a held tool call (`approvals/v1`): a `delegate` row of
@@ -180,6 +186,7 @@ impl<P: Ports> App<P> {
                     decision,
                     tier,
                     tier_cap,
+                    network,
                 } => outbox.push(NewOutbox {
                     id: orch_ports::OutboxId(self.ports.ids().new_id()),
                     payload: OutboxPayload::Approval {
@@ -188,6 +195,7 @@ impl<P: Ports> App<P> {
                         release: target.release.clone(),
                         tier,
                         tier_cap,
+                        network,
                     },
                 }),
                 // Said by the commit itself: the store finishes the abandoned job's unsent rows in
@@ -220,6 +228,7 @@ impl<P: Ports> App<P> {
                     keep_open,
                     tier,
                     tier_cap,
+                    network,
                     signed_prompt,
                 } => outbox.push(NewOutbox {
                     id: orch_ports::OutboxId(self.ports.ids().new_id()),
@@ -231,6 +240,7 @@ impl<P: Ports> App<P> {
                         keep_open,
                         tier,
                         tier_cap,
+                        network,
                         signed_prompt,
                     },
                 }),

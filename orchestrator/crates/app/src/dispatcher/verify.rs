@@ -328,6 +328,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the verifier is asked for a verdict, under no tier of the person's (ADR 0061)
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt,

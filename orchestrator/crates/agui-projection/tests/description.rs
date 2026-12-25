@@ -42,6 +42,7 @@ fn status(seq: i64, status: AgentStatus) -> Event {
         seq,
         Actor::agent(&AgentId::new("plain"), None),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: None,
             tier: None,
@@ -203,6 +204,7 @@ fn a_description_of_a_cancelled_or_waiting_thread_ends_as_the_thread_ended() {
             3,
             Actor::agent(&AgentId::new("plain"), None),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::InputRequired,
                 detail: Some("Which branch?".to_owned()),
                 tier: None,

@@ -42,6 +42,7 @@ fn working_status() -> Input {
         agent: AgentId::new("plain"),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,
@@ -226,6 +227,7 @@ async fn a_refused_ask_writes_nothing_and_says_why() {
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: None,
                 tier: None,
@@ -447,6 +449,7 @@ async fn the_deadline_of_an_ask_the_job_ended_is_applied_and_changes_nothing() {
                 agent: AgentId::new("plain"),
                 revision: None,
                 update: AgentUpdate::Status {
+                    network_tier: None,
                     state: AgentTaskState::Completed,
                     detail: None,
                     tier: None,

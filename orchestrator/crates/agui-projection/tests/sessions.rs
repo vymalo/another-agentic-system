@@ -48,6 +48,7 @@ fn status(seq: i64, status: AgentStatus) -> Event {
         seq,
         plain(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: None,
             tier: None,
@@ -1018,6 +1019,7 @@ fn start_asked(seq: i64) -> Event {
         seq,
         person(),
         EventBody::ChildSessionStartAsked(ChildSessionStartAskedData {
+            network_tier: None,
             request: REQUEST.to_owned(),
             agent: "helper".to_owned(),
             description: "find the writers".to_owned(),

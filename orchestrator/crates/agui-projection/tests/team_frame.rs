@@ -304,6 +304,7 @@ fn settled_log() -> Vec<Event> {
             7,
             agent("agent-planner"),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Completed,
                 detail: Some("You continued the checkpoint, so the team is idle.".to_owned()),
                 tier: None,

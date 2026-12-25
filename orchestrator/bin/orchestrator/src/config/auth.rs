@@ -154,6 +154,11 @@ pub(super) fn policy_of(auth: &orch_config::Auth) -> Policy {
         orch_config::AuthPermission::AccountDelete => Permission::AccountDelete,
         orch_config::AuthPermission::ApiKeyCreate => Permission::ApiKeyCreate,
     };
+    let network = |t: orch_config::AuthNetworkTier| match t {
+        orch_config::AuthNetworkTier::Offline => orch_core::NetworkTier::Offline,
+        orch_config::AuthNetworkTier::AllowList => orch_core::NetworkTier::AllowList,
+        orch_config::AuthNetworkTier::Open => orch_core::NetworkTier::Open,
+    };
     let tier = |t: orch_config::AuthTier| match t {
         orch_config::AuthTier::Plan => orch_core::AccessTier::Plan,
         orch_config::AuthTier::Edits => orch_core::AccessTier::Edits,
@@ -169,6 +174,7 @@ pub(super) fn policy_of(auth: &orch_config::Auth) -> Policy {
                     let grant = RoleGrant {
                         permissions: role.permissions.iter().copied().map(permission).collect(),
                         max_tier: role.max_tier.map(tier),
+                        max_network_tier: role.max_network_tier.map(network),
                         agents: role
                             .agents
                             .as_ref()

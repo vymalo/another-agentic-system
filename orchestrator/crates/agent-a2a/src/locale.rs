@@ -114,6 +114,7 @@ mod tests {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: locale.map(|tag| LocaleHint::parse(tag).unwrap()),
             pick: None,
             signed_prompt: None,

@@ -564,6 +564,7 @@ fn person_block_is_a_permission_of_its_own() {
         BTreeMap::from([(
             Role::new("moderator"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: BTreeSet::from([Permission::PersonBlock]),
                 agents: AgentScope::All,
                 max_tier: None,
@@ -721,6 +722,7 @@ fn roles_are_unioned_and_each_is_judged_alone() {
             (
                 Role::new("reader"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::ThreadRead, Permission::AgentRead]),
                     agents: AgentScope::All,
                     max_tier: None,
@@ -729,6 +731,7 @@ fn roles_are_unioned_and_each_is_judged_alone() {
             (
                 Role::new("coder-user"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::ThreadWrite, Permission::AgentInvoke]),
                     agents: AgentScope::from_patterns(["coder"]),
                     max_tier: None,
@@ -1261,6 +1264,7 @@ fn an_administrator_passes_the_audience_and_still_needs_a_role_over_the_agent() 
             (
                 Role::new("watch"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::Admin]),
                     max_tier: None,
                     agents: AgentScope::Only(BTreeSet::new()),
@@ -1407,6 +1411,7 @@ fn somebody_could_invoke_an_agent_when_a_role_may_and_its_audience_can_let_someb
             (
                 Role::new("admin"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::Admin]),
                     max_tier: None,
                     agents: AgentScope::Only(BTreeSet::new()),
@@ -1767,6 +1772,7 @@ fn an_ask_to_a_cloud_agent_needs_the_permission_and_not_a_role_s_agents() {
         BTreeMap::from([(
             Role::new("reader"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: BTreeSet::from([Permission::AgentRead]),
                 max_tier: None,
                 agents: AgentScope::from_patterns(["*"]),
@@ -1776,6 +1782,30 @@ fn an_ask_to_a_cloud_agent_needs_the_permission_and_not_a_role_s_agents() {
     )
     .unwrap();
     assert!(!reader.any_role_may_invoke(&id, &AgentAudience::Static));
+}
+
+/// A role's cap holds on a cloud agent too, though no role's `agents` names one: its id is admitted by
+/// the permission alone, and a cap that asked for the scope would be no cap at all.
+#[test]
+fn a_cap_holds_on_a_cloud_agent_no_role_names() {
+    let (id, _) = kombi_of("ann@x.io");
+    let policy = Policy::new(
+        BTreeMap::from([(
+            Role::new("user"),
+            RoleGrant {
+                agents: AgentScope::from_patterns(["chat"]),
+                max_tier: Some(AccessTier::Edits),
+                max_network_tier: Some(NetworkTier::Offline),
+                ..RoleGrant::user()
+            },
+        )]),
+        None,
+    )
+    .unwrap();
+    let ann = principal("ann@x.io", &["user"]);
+    let access = policy.access(&ann);
+    assert_eq!(access.max_tier_for(&id), Some(AccessTier::Edits));
+    assert_eq!(access.max_network_tier_for(&id), Some(NetworkTier::Offline));
 }
 
 /// ADR 0083: an API key acts as its maker's roles cut to its scopes, and never holds the three permissions no key

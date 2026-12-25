@@ -203,6 +203,27 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// The live card of `endpoint`, read **now** (never cached, ADR 0008).
+    ///
+    /// # Errors
+    /// The card could not be read in [`AppConfig::card_timeout`](crate::AppConfig::card_timeout).
+    pub(crate) async fn read_card_in_time(
+        &self,
+        endpoint: &AgentEndpoint,
+    ) -> Result<AgentCardInfo, AgentError> {
+        tokio::time::timeout(
+            self.cfg.card_timeout,
+            self.ports.agents().read_card(endpoint),
+        )
+        .await
+        .unwrap_or_else(|_| {
+            Err(AgentError::unreachable(format!(
+                "the agent card did not arrive within {:?}",
+                self.cfg.card_timeout
+            )))
+        })
+    }
+
     /// What the live card of `endpoint` says about `access-tier/v1`, read **now** (never cached,
     /// ADR 0008).
     ///
@@ -212,19 +233,7 @@ impl<P: Ports> App<P> {
         &self,
         endpoint: &AgentEndpoint,
     ) -> Result<TierListing, AgentError> {
-        let card = tokio::time::timeout(
-            self.cfg.card_timeout,
-            self.ports.agents().read_card(endpoint),
-        )
-        .await;
-        match card {
-            Ok(Ok(card)) => Ok(card.access_tier),
-            Ok(Err(error)) => Err(error),
-            Err(_) => Err(AgentError::unreachable(format!(
-                "the agent card did not arrive within {:?}",
-                self.cfg.card_timeout
-            ))),
-        }
+        Ok(self.read_card_in_time(endpoint).await?.access_tier)
     }
 
     /// What the live card of `endpoint` says about `model-pick/v1` and `reasoning/v1`, read **now**
@@ -236,19 +245,7 @@ impl<P: Ports> App<P> {
         &self,
         endpoint: &AgentEndpoint,
     ) -> Result<orch_core::PickListings, AgentError> {
-        let card = tokio::time::timeout(
-            self.cfg.card_timeout,
-            self.ports.agents().read_card(endpoint),
-        )
-        .await;
-        match card {
-            Ok(Ok(card)) => Ok(card.pick),
-            Ok(Err(error)) => Err(error),
-            Err(_) => Err(AgentError::unreachable(format!(
-                "the agent card did not arrive within {:?}",
-                self.cfg.card_timeout
-            ))),
-        }
+        Ok(self.read_card_in_time(endpoint).await?.pick)
     }
 
     /// Notes in the thread's job ledger what `agent`'s live card says now, as the build the thread

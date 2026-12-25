@@ -76,6 +76,7 @@ impl Mode {
     fn config(&self) -> AppConfig {
         let hook: Arc<dyn FirstRunHook> = self.hook.clone();
         let everything = |extra: &[Permission]| RoleGrant {
+            max_network_tier: None,
             permissions: BTreeSet::from([
                 Permission::AgentRead,
                 Permission::AgentInvoke,
@@ -398,6 +399,7 @@ async fn ask_through_plain(
         .await
         .unwrap();
     let working = AgentUpdate::Status {
+        network_tier: None,
         state: AgentTaskState::Working,
         detail: None,
         tier: None,
@@ -494,6 +496,7 @@ async fn a_verifier_is_held_to_it_too() {
             text: Some(branch.to_string()),
         },
         AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: None,
             tier: None,

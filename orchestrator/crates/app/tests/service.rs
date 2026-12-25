@@ -453,6 +453,7 @@ async fn post_message_validates_and_a_finished_thread_takes_the_next_job() {
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: None,
                 tier: None,
@@ -495,6 +496,7 @@ async fn apply_is_idempotent_per_key_and_persists_the_binding() {
         agent: AgentId::new("plain"),
         revision: Some("r1".into()),
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier: None,
@@ -847,6 +849,7 @@ async fn submit_applies_under_a_key_and_a_replay_is_a_duplicate() {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -894,6 +897,7 @@ async fn submit_validates_the_text_and_checks_the_owner() {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,

@@ -672,6 +672,7 @@ impl<P: Ports> McpServer<P> {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             user: who.user.clone(),

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { InlineStatus } from "@/components/inline-status";
 import type { ThreadAgent } from "@/features/chat/lib/agui/thread-agent";
+import type { NetworkTier } from "@/features/network/lib/network-tier";
 import { type ForkTarget, useFork } from "@/features/threads/hooks/use-fork";
 import type { Tier } from "@/features/tier/lib/tier";
 import { isActive, type ThreadState } from "@/lib/api/types";
@@ -96,6 +97,7 @@ export function ForkProvider({
   readOnly = null,
   childReason = null,
   tier,
+  networkTier,
   children,
 }: {
   threadId: string;
@@ -112,6 +114,8 @@ export function ForkProvider({
   lastSeq: number;
   /** The tier the composer sends with its next message (ADR 0061): an edit is sent under it too. */
   tier?: Tier | undefined;
+  /** The network tier it sends with it (ADR 0062), likewise. */
+  networkTier?: NetworkTier | undefined;
   children: ReactNode;
 }) {
   const forker = useFork(threadId);
@@ -143,9 +147,15 @@ export function ForkProvider({
   const editMessage = useCallback(
     (seq: number, text: string, messageId: string) => {
       setErrorKind("edit");
-      return fork({ replace: seq, text, messageId, ...(tier ? { tier } : {}) });
+      return fork({
+        replace: seq,
+        text,
+        messageId,
+        ...(tier ? { tier } : {}),
+        ...(networkTier ? { networkTier } : {}),
+      });
     },
-    [fork, tier],
+    [fork, tier, networkTier],
   );
   // one id for each regenerate, kept only until it succeeds: a retry after a refusal is the same request
   // (the same fork id and message id), and the next regenerate, of this thread or another, is a new one
@@ -156,7 +166,7 @@ export function ForkProvider({
       if (regenerating.current?.key !== key) regenerating.current = { key, id: uuidv7() };
       const attempt = regenerating.current;
       setErrorKind("regenerate");
-      // no tier: the server keeps the tier of the message it replaces
+      // no tier and no network tier: the server keeps those of the message it replaces
       const made = await fork({ replace: seq, text, messageId: attempt.id });
       if (made && regenerating.current === attempt) regenerating.current = null;
       return made;

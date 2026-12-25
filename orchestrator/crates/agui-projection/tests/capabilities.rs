@@ -26,6 +26,8 @@ fn releases() -> Releases {
 #[test]
 fn a_card_with_releases_is_declared_under_the_extension_uri() {
     let card = CardFacts {
+        max_network_tier: None,
+        network_tier: None,
         description: Some("Codes things".to_owned()),
         version: Some("2.1.0".to_owned()),
         releases: Some(releases()),
@@ -65,6 +67,8 @@ fn a_card_with_releases_is_declared_under_the_extension_uri() {
 #[test]
 fn a_card_without_the_extension_declares_no_releases() {
     let card = CardFacts {
+        max_network_tier: None,
+        network_tier: None,
         description: None,
         version: None,
         releases: None,
@@ -377,4 +381,45 @@ fn an_agent_that_takes_files_lists_its_input_modes_and_a_deployment_that_takes_p
     // an agent that takes no file lists no modes, so a client offers no file to it
     let doc = agent_capabilities(&AgentId::new("coder"), "Coder", Some(&card(None, false)));
     assert!(serde_json::to_value(&doc).unwrap().get("custom").is_none());
+}
+
+#[test]
+fn the_network_tiers_of_the_card_are_listed_with_the_cap_of_the_person_asking() {
+    use orch_core::{NETWORK_TIER_EXTENSION, NetworkOffer, NetworkTier};
+    let offer =
+        || NetworkOffer::from_params(&json!({"tiers": ["offline", "open"], "default": "open"}));
+    for (cap, expected) in [
+        (
+            None,
+            json!({"tiers": ["offline", "open"], "default": "open"}),
+        ),
+        (
+            Some(NetworkTier::AllowList),
+            json!({"tiers": ["offline", "open"], "default": "open", "maxNetworkTier": "allow-list"}),
+        ),
+    ] {
+        let facts = CardFacts {
+            network_tier: offer(),
+            max_network_tier: cap,
+            ..CardFacts::default()
+        };
+        let doc = agent_capabilities(&AgentId::new("coder"), "Coder", Some(&facts));
+        assert_capabilities_conform(&doc);
+        assert_eq!(
+            serde_json::to_value(&doc).unwrap()["custom"][NETWORK_TIER_EXTENSION],
+            expected
+        );
+    }
+    // a cap on an agent that lists no network tier says nothing
+    let nothing = CardFacts {
+        max_network_tier: Some(NetworkTier::Offline),
+        ..CardFacts::default()
+    };
+    let doc = agent_capabilities(&AgentId::new("coder"), "Coder", Some(&nothing));
+    assert!(
+        serde_json::to_value(&doc)
+            .unwrap()
+            .get("custom")
+            .is_none_or(|c| c.get(NETWORK_TIER_EXTENSION).is_none())
+    );
 }

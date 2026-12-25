@@ -141,6 +141,8 @@ pub struct SendCall {
     /// The access tier the request carried (ADR 0061): what an adapter would activate
     /// `access-tier/v1` with.
     pub tier: Option<orch_core::AccessTier>,
+    /// The network tier the request carried (ADR 0062), as for `tier`.
+    pub network_tier: Option<orch_core::NetworkTier>,
     /// The interface locale the request carried (ADR 0085): what an adapter would activate
     /// `locale/v1` with, when the card lists it.
     pub locale: Option<orch_core::LocaleHint>,
@@ -185,6 +187,8 @@ struct TaskRec {
     /// The tier the message that started the task named, echoed on the task's `working` status as
     /// an agent that lists `access-tier/v1` does.
     tier: Option<orch_core::AccessTier>,
+    /// The network tier, echoed as `tier` is.
+    network_tier: Option<orch_core::NetworkTier>,
     log: Vec<AgentEnvelope>,
     message_ids: Vec<String>,
     /// The task is a round of a child session (`sessions` scripts): a poll of it carries the
@@ -423,6 +427,7 @@ impl ScriptedAgent {
                     extensions: BTreeSet::new(),
                     input_modes: Vec::new(),
                     access_tier: TierListing::Absent,
+                    network_tier: orch_core::NetworkListing::Absent,
                     locale: LocaleListing::Absent,
                     pick: PickListings::default(),
                     commands: CommandsListing::Absent,
@@ -599,6 +604,16 @@ impl ScriptedAgent {
                 .entry(AgentId::new(agent))
                 .or_insert_with(default_card);
             card.access_tier = offer.map_or(TierListing::Absent, TierListing::Offered);
+        })
+    }
+
+    /// Makes `agent`'s card say this about `network-tier/v1`. Takes effect on the next read.
+    pub fn set_network_tier(&self, agent: &str, listing: orch_core::NetworkListing) {
+        self.shared.state.with(|st| {
+            st.cards
+                .entry(AgentId::new(agent))
+                .or_insert_with(default_card)
+                .network_tier = listing;
         })
     }
 
@@ -893,6 +908,7 @@ fn default_card() -> AgentCardInfo {
         extensions: BTreeSet::new(),
         input_modes: Vec::new(),
         access_tier: TierListing::Absent,
+        network_tier: orch_core::NetworkListing::Absent,
         locale: LocaleListing::Absent,
         pick: PickListings::default(),
         commands: CommandsListing::Absent,
@@ -1010,12 +1026,13 @@ impl Shared {
     }
 
     fn push_status(&self, task: &str, state: AgentTaskState, detail: Option<&str>) {
-        let tier = (state == AgentTaskState::Working)
+        let (tier, network_tier) = (state == AgentTaskState::Working)
             .then(|| {
                 self.state
-                    .with(|state| state.tasks.get(task).and_then(|t| t.tier))
+                    .with(|state| state.tasks.get(task).map(|t| (t.tier, t.network_tier)))
             })
-            .flatten();
+            .flatten()
+            .unwrap_or_default();
         self.push(
             task,
             Some(state),
@@ -1025,6 +1042,7 @@ impl Shared {
                 state,
                 detail: detail.map(str::to_owned),
                 tier,
+                network_tier,
             }),
         );
     }
@@ -1770,6 +1788,7 @@ async fn sessions(shared: &Arc<Shared>, task: &str, text: &str) {
             st.tasks.insert(
                 round.clone(),
                 TaskRec {
+                    network_tier: None,
                     context_id: child_context.clone(),
                     state: Working,
                     detail: None,
@@ -1961,6 +1980,7 @@ fn add_round(shared: &Shared, round: &str, context: &str) {
         st.tasks.insert(
             round.to_owned(),
             TaskRec {
+                network_tier: None,
                 context_id: context.to_owned(),
                 state: AgentTaskState::Working,
                 detail: None,
@@ -2209,6 +2229,7 @@ impl AgentClient for ScriptedAgent {
                 steer: req.steer,
                 mentions: req.mentions.clone().into_boxed_slice(),
                 tier: req.tier,
+                network_tier: req.network.tier,
                 locale: req.locale.clone(),
                 pick: req.pick.clone(),
                 signed_prompt: req.signed_prompt.clone(),
@@ -2237,6 +2258,25 @@ impl AgentClient for ScriptedAgent {
                 return Err(AgentError::Unsupported(format!(
                     "the agent no longer takes the access tier '{tier}'"
                 )));
+            }
+            // neither is a network tier (ADR 0062), and a cap held for a card that listed none is
+            // decided again
+            let network = st
+                .cards
+                .get(&req.endpoint.id)
+                .map(|card| card.network_tier.clone())
+                .unwrap_or_default();
+            if let Some(tier) = req.network.tier
+                && !network.honours(tier)
+            {
+                return Err(AgentError::Unsupported(format!(
+                    "the agent no longer takes the network tier '{tier}'"
+                )));
+            }
+            if req.network.cap.is_some() && network != orch_core::NetworkListing::Absent {
+                return Err(AgentError::protocol(
+                    "the agent's network tiers changed while the message was being sent; it is decided again",
+                ));
             }
             // a pick is never dropped either (ADR 0086): nothing is sent to a card that does not
             // offer it
@@ -2300,7 +2340,7 @@ impl AgentClient for ScriptedAgent {
                     task_state: Some(rec.state),
                     revision: rec.revision.clone(),
                     key: IdemKey::Turn(format!("{id}:snapshot:{}", req.message_id)),
-                    update: Some(AgentUpdate::Status {
+                    update: Some(AgentUpdate::Status { network_tier: None,
                         state: rec.state,
                         detail: rec.detail.clone(),
                         tier: None,
@@ -2355,6 +2395,7 @@ impl AgentClient for ScriptedAgent {
                         detail: None,
                         revision,
                         tier: req.tier,
+                        network_tier: req.network.tier,
                         log: Vec::new(),
                         message_ids: vec![req.message_id.clone()],
                         of_session: false,
@@ -2500,6 +2541,7 @@ impl AgentClient for ScriptedAgent {
                 revision: rec.revision.clone(),
                 key: status_key(&task.task_id, rec.state),
                 update: Some(AgentUpdate::Status {
+                    network_tier: None,
                     state: rec.state,
                     detail: rec.detail.clone(),
                     tier: None,
@@ -2837,6 +2879,7 @@ fn steer_into(st: &mut State, req: &SendRequest) -> Result<(AgentEnvelope, bool)
             revision: rec.revision.clone(),
             key: IdemKey::Turn(format!("{id}:steer:{}", req.message_id)),
             update: Some(AgentUpdate::Status {
+                network_tier: None,
                 state: rec.state,
                 detail: None,
                 tier: None,
@@ -2875,6 +2918,7 @@ fn snapshot(st: &State, task: &str) -> Result<TaskSnapshot, AgentError> {
         revision: rec.revision.clone(),
         key: status_key(task, rec.state),
         update: Some(AgentUpdate::Status {
+            network_tier: None,
             state: rec.state,
             detail: rec.detail.clone(),
             tier: None,

@@ -31,6 +31,7 @@ use tokio::sync::Notify;
 
 fn grant(permissions: &[Permission]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::All,
         max_tier: None,

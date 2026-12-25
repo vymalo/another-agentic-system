@@ -324,6 +324,7 @@ async fn capped_world_listing(backend: Backend, params: Option<Value>) -> World 
     use orch_authz::{AgentScope, Permission, Policy, RoleGrant};
     use orch_ports::Role;
     let careful = RoleGrant {
+        max_network_tier: None,
         permissions: std::collections::BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,

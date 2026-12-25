@@ -251,6 +251,7 @@ fn a_marked_working_status_is_the_message_then_a_status_without_words() {
     assert_eq!(
         envs[1].update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,
@@ -278,6 +279,7 @@ fn a_marked_status_that_ends_the_turn_keeps_its_words() {
         assert_eq!(
             envs[1].update,
             Some(AgentUpdate::Status {
+                network_tier: None,
                 state: want,
                 detail: Some("Fibonacci in Rust.".into()),
                 tier: None,
@@ -350,6 +352,7 @@ fn a_marker_that_does_not_validate_is_a_plain_status() {
         assert_eq!(
             envs[0].update,
             Some(AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Working,
                 detail: Some("Fibonacci".into()),
                 tier: None,

@@ -784,6 +784,7 @@ pub fn record_step(
         cmds.push(append(
             actor.clone(),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: None,
                 tier: None,

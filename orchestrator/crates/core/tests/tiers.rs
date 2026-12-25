@@ -18,6 +18,7 @@ fn said(text: &str, tier: Option<AccessTier>) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -37,6 +38,7 @@ fn stop(text: &str, tier: Option<AccessTier>) -> Input {
     Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -57,6 +59,7 @@ fn status(state: AgentTaskState, tier: Option<AccessTier>) -> Input {
         agent: AgentId::new("coder"),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier,
@@ -273,6 +276,7 @@ fn a_redelivered_message_carries_the_tier_its_row_held() {
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "again".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -292,6 +296,7 @@ fn a_redelivered_message_carries_the_tier_its_row_held() {
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "again".into(),
                 sent: false,
                 mentions: Vec::new(),
@@ -317,6 +322,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_tier_it_went_out_und
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "again".into(),
                 sent: true,
                 mentions: Vec::new(),
@@ -348,6 +354,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_tier_it_went_out_und
         &Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: "again".into(),
             sent: true,
             mentions: Vec::new(),
@@ -412,6 +419,7 @@ fn the_rework_after_a_redelivery_of_a_sent_message_is_under_its_tier() {
         &Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: "go".into(),
             sent: true,
             mentions: Vec::new(),
@@ -527,10 +535,12 @@ fn an_action_on_a_surface_is_sent_under_the_tier_of_the_job() {
         &blocked,
         &Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: user(),
             action: UiActionData {
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 surface_id: "s1".into(),
                 name: "pick".into(),
                 source_component_id: "b1".into(),
@@ -563,10 +573,12 @@ fn an_action_the_application_lowered_is_sent_lowered_and_the_job_continues_under
         &blocked,
         &Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: user(),
             action: UiActionData {
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 surface_id: "s1".into(),
                 name: "pick".into(),
                 source_component_id: "b1".into(),

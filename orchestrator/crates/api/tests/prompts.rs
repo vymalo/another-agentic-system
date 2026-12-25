@@ -134,6 +134,7 @@ fn principal(email: &str, roles: &[&str]) -> Principal {
 
 fn grant(permissions: &[Permission]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,

@@ -53,6 +53,7 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,

@@ -64,6 +64,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         2 => "[a-z]{1,6}".prop_map(|text| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -80,7 +81,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         1 => Just(Input::Cancel {
             user: UserId::new("u@x.io")
         }),
-        6 => arb_task_state().prop_map(|state| agent(AgentUpdate::Status { state, detail: None, tier: None, })),
+        6 => arb_task_state().prop_map(|state| agent(AgentUpdate::Status { network_tier: None, state, detail: None, tier: None, })),
         4 => (sha.clone(), 0..REPOS.len()).prop_map(|(sha, r)| artifact(
             "branch",
             json!({"repository": REPOS[r], "branch": "agent/x", "commit": sha})
@@ -104,6 +105,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         1 => "[a-z]{1,6}".prop_map(|text| Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

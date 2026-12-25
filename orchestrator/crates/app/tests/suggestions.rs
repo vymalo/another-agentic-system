@@ -535,6 +535,7 @@ async fn a_long_job_still_carries_the_persons_message() {
                 agent: AgentId::new("plain"),
                 revision: None,
                 update: AgentUpdate::Status {
+                    network_tier: None,
                     state: AgentTaskState::Working,
                     detail: Some(format!("step {n}")),
                     tier: None,
@@ -553,6 +554,7 @@ async fn a_long_job_still_carries_the_persons_message() {
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: Some("done".to_owned()),
                 tier: None,
@@ -592,6 +594,7 @@ async fn a_row_whose_thread_moved_on_declines_without_asking() {
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: Some("done".to_owned()),
                 tier: None,

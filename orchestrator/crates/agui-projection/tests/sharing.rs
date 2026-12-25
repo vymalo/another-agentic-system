@@ -68,6 +68,7 @@ fn done_thread() -> Vec<Event> {
             2,
             Actor::agent(&AgentId::new("plain"), None),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Completed,
                 detail: Some("hello".into()),
                 tier: None,
@@ -121,6 +122,7 @@ fn a_share_inside_a_run_says_nothing_and_the_run_goes_on() {
             3,
             Actor::agent(&AgentId::new("plain"), None),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: None,
                 tier: None,
@@ -131,6 +133,7 @@ fn a_share_inside_a_run_says_nothing_and_the_run_goes_on() {
             5,
             Actor::agent(&AgentId::new("plain"), None),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Completed,
                 detail: Some("done".into()),
                 tier: None,

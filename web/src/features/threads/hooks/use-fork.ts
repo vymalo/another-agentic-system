@@ -1,5 +1,10 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
+import type { NetworkTier } from "@/features/network/lib/network-tier";
+import {
+  readPick as readNetworkPick,
+  writePick as writeNetworkPick,
+} from "@/features/network/lib/pick";
 import { readPick, writePick } from "@/features/tier/lib/pick";
 import type { Tier } from "@/features/tier/lib/tier";
 import { api, problemMessage } from "@/lib/api/client";
@@ -11,12 +16,13 @@ export type ForkTarget = { agentId: string; release?: string | null };
 /**
  * What to cut a thread at (`POST /api/threads/{id}/fork`, ADR 0029): `after` is an event of the
  * turn to copy ("fork from here", "continue with another agent"), `replace` a message of the
- * person to say again (an edit, a branch). An edit may name the access tier (ADR 0061) the new message is
- * sent under: the composer's pick; without one the server keeps the tier of the message it replaces.
+ * person to say again (an edit, a branch). An edit may name the access tier (ADR 0061) and the
+ * network tier (ADR 0062) the new message is sent under: the composer's picks; without one the server keeps
+ * the one of the message it replaces.
  */
 export type ForkRequest =
   | { after: number; target?: ForkTarget }
-  | { replace: number; text: string; messageId: string; tier?: Tier };
+  | { replace: number; text: string; messageId: string; tier?: Tier; networkTier?: NetworkTier };
 
 export type Forker = {
   /** A fork is being made. */
@@ -52,6 +58,7 @@ const bodyOf = (request: ForkRequest, id: string) =>
         text: request.text,
         messageId: request.messageId,
         ...(request.tier ? { tier: request.tier } : {}),
+        ...(request.networkTier ? { networkTier: request.networkTier } : {}),
       };
 
 /**
@@ -96,10 +103,12 @@ export function useFork(parentId: string | null): Forker {
           return false;
         }
         attempt.current = null;
-        // the fork continues the conversation: the person's pick goes with it (the chip of the new
-        // thread forgets it, with a word, if its agent does not offer it)
+        // the fork continues the conversation: the person's picks go with it (the chip of the new
+        // thread forgets one, with a word, if its agent does not offer it)
         const pick = readPick(parentId);
         if (pick !== undefined) writePick(data.id, pick);
+        const network = readNetworkPick(parentId);
+        if (network !== undefined) writeNetworkPick(data.id, network);
         router.push(`/threads/${data.id}${"replace" in request ? editLanding(data) : ""}`);
         return true;
       } catch (e) {

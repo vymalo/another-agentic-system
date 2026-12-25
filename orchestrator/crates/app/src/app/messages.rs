@@ -15,7 +15,6 @@ use super::{
     App, ApplyOutcome, MAX_INBOX_KEY_CHARS, MAX_REPORT_BYTES, MAX_SOURCE_CHARS, Received,
     check_catalog, describe_watch_key, validate_text,
 };
-use crate::tier::TierPin;
 use crate::{AppError, Requester};
 
 impl<P: Ports> App<P> {
@@ -74,6 +73,7 @@ impl<P: Ports> App<P> {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -127,6 +127,7 @@ impl<P: Ports> App<P> {
                 mentions: Vec::new(),
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: signed_prompt.clone(),
@@ -147,6 +148,7 @@ impl<P: Ports> App<P> {
                 mentions: Vec::new(),
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: signed_prompt.clone(),
@@ -373,6 +375,7 @@ impl<P: Ports> App<P> {
             mentions,
             tier,
             tier_cap,
+            network,
             origin,
             pick,
             ..
@@ -382,6 +385,7 @@ impl<P: Ports> App<P> {
             mentions,
             tier,
             tier_cap,
+            network,
             origin,
             pick,
             ..
@@ -409,6 +413,13 @@ impl<P: Ports> App<P> {
                 .resolve_tier(&access, &thread.target.agent_id, *tier, inherited)
                 .await?;
             (*tier, *tier_cap) = (pin.tier, pin.cap);
+            // The network tier (ADR 0062), by the same rule.
+            let inherited = (network.tier.is_none() && continues)
+                .then_some(thread.job.network.tier)
+                .flatten();
+            *network = self
+                .resolve_network(&access, &thread.target.agent_id, network.tier, inherited)
+                .await?;
             // The model and effort (ADR 0086): the message's own over the thread's default, checked
             // against the live card, and written on the message as resolved.
             let default = self.ports.store().thread_pick(id).await?;
@@ -440,16 +451,32 @@ impl<P: Ports> App<P> {
         // lowered to the person's cap and the agent's card as an answer's is. What a surface put
         // in the input is never kept: on a thread read as finished the action is refused by the
         // core, and should it have moved on meanwhile, the job's own tier stands.
-        if let Input::UiAction { tier, tier_cap, .. } | Input::Approval { tier, tier_cap, .. } =
-            &mut input
+        if let Input::UiAction {
+            tier,
+            tier_cap,
+            network,
+            ..
+        }
+        | Input::Approval {
+            tier,
+            tier_cap,
+            network,
+            ..
+        } = &mut input
         {
-            let pin = if thread.state.is_terminal() {
-                TierPin::default()
+            let agent = &thread.target.agent_id;
+            let (pin, net) = if thread.state.is_terminal() {
+                Default::default()
             } else {
-                self.resolve_tier(&access, &thread.target.agent_id, None, thread.job.tier)
-                    .await?
+                (
+                    self.resolve_tier(&access, agent, None, thread.job.tier)
+                        .await?,
+                    self.resolve_network(&access, agent, None, thread.job.network.tier)
+                        .await?,
+                )
             };
             (*tier, *tier_cap) = (pin.tier, pin.cap);
+            *network = net;
         }
         // A message over a `messages` rule of the person is refused here, before
         // anything is written (ADR 0081, decision 4); a card action is not a message.

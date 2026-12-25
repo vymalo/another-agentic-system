@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 fn grant(extra: &[Permission]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,
@@ -122,6 +123,7 @@ fn fork_after(seq: i64) -> ForkRequest {
 fn fork_replacing(seq: i64) -> ForkRequest {
     ForkRequest {
         at: ForkAt::Replace {
+            network_tier: None,
             seq,
             text: "edited".to_owned(),
             message_id: Some("m-edit".to_owned()),

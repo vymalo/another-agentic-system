@@ -84,6 +84,7 @@ fn delegate() -> NewOutbox {
         payload: OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -2878,6 +2879,7 @@ async fn migration_0013_upgrades_a_database_that_holds_an_outbox() {
         OutboxPayload::Steer {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -2903,6 +2905,7 @@ async fn migration_0013_upgrades_a_database_that_holds_an_outbox() {
         OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -4075,6 +4078,7 @@ async fn migration_0028_takes_the_four_kinds_of_a_persons_half_and_keeps_what_wa
 
     let bodies = [
         EventBody::ChildSessionStartAsked(orch_core::ChildSessionStartAskedData {
+            network_tier: None,
             request: "r1".into(),
             agent: "helper".into(),
             description: "look into it".into(),

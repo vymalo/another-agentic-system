@@ -33,6 +33,7 @@ fn said(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input 
         mentions: Vec::new(),
         tier,
         tier_cap: cap,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -52,6 +53,7 @@ fn stop(text: &str, tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input 
         mentions: Vec::new(),
         tier,
         tier_cap: cap,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -64,6 +66,7 @@ fn status(state: AgentTaskState) -> Input {
         agent: agent("coder"),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier: None,
@@ -114,6 +117,7 @@ fn action() -> UiActionData {
         run_id: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     }
 }
 fn acted(tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input {
@@ -123,6 +127,7 @@ fn acted(tier: Option<AccessTier>, cap: Option<AccessTier>) -> Input {
         catalog: None,
         tier,
         tier_cap: cap,
+        network: orch_core::NetworkPin::default(),
     }
 }
 fn started(cap: AccessTier) -> Snapshot {
@@ -314,6 +319,7 @@ fn a_redelivered_message_carries_the_cap_its_row_held() {
                 mentions: Vec::new(),
                 tier: None,
                 tier_cap: Some(Plan),
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -333,6 +339,7 @@ fn a_redelivered_message_carries_the_cap_its_row_held() {
                 mentions: Vec::new(),
                 tier: None,
                 tier_cap: Some(Edits),
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -358,6 +365,7 @@ fn a_redelivery_of_a_message_already_sent_gives_the_job_the_cap_it_went_out_unde
                 mentions: Vec::new(),
                 tier: None,
                 tier_cap: Some(Plan),
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -427,11 +435,13 @@ fn the_action_is_logged_with_the_tier_and_the_cap_it_went_out_under() {
         action: UiActionData {
             tier: Some(Bypass),
             tier_cap: Some(Bypass),
+            network: orch_core::NetworkPin::default(),
             ..action()
         },
         catalog: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     let capped = Snapshot {
         state: Blocked,
@@ -474,6 +484,7 @@ fn mentioning(text: &str, mentions: Vec<Mention>) -> Input {
         mentions,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -586,6 +597,7 @@ fn a_ledger_with_no_cap_is_what_it_always_was() {
     );
     let with = Job {
         tier_cap: Some(Plan),
+        network: orch_core::NetworkPin::default(),
         after_stop_tier_cap: Some(Edits),
         mentioned_caps: [(agent("coder"), Plan)].into(),
         ..Job::default()

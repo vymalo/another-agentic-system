@@ -124,6 +124,7 @@ fn status_without_message_uses_a_turn_scoped_key() {
     assert_eq!(
         env.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,
@@ -140,6 +141,7 @@ fn status_with_message_uses_a_task_scoped_key_and_carries_the_text() {
     assert_eq!(
         env.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::InputRequired,
             detail: Some("Which branch?".into()),
             tier: None,

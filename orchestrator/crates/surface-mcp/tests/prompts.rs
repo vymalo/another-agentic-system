@@ -28,6 +28,7 @@ fn policy() -> Policy {
     let mut sharing = base.clone();
     sharing.push(Permission::PromptsShare);
     let grant = |permissions: &[Permission]| RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,

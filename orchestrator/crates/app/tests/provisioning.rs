@@ -583,6 +583,7 @@ fn message(text: &str, id: &str) -> Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -599,6 +600,7 @@ fn card_action() -> Input {
         action: UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "go".into(),
             source_component_id: "go".into(),
@@ -609,6 +611,7 @@ fn card_action() -> Input {
         catalog: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     }
 }
 
@@ -735,6 +738,7 @@ async fn a_repeated_fork_with_its_message_is_not_a_reason_to_ask_the_platform() 
     let memory = MemoryProvisioner::new();
     let ready = app_with(&w, memory.clone(), &[AgentKind::Coder]);
     let first = || FirstMessage {
+        network_tier: None,
         text: "echo again".to_owned(),
         message_id: Some("m-fork".to_owned()),
         run_id: Some("run-fork".to_owned()),
@@ -782,6 +786,7 @@ async fn a_helper_session_waits_for_the_persons_agent_and_a_repeat_does_not_ask(
     );
     let parent = answered_coder(&w).await;
     let start = |request: &str| StartChildSession {
+        network_tier: None,
         request: request.into(),
         agent: "planner".into(),
         description: Some("Find the writers".into()),
@@ -914,6 +919,7 @@ async fn a_fork_message_is_stamped_when_the_agent_is_ready_and_not_before_the_wa
             1,
             None,
             FirstMessage {
+                network_tier: None,
                 text: "echo again".to_owned(),
                 message_id: Some("m-fork".to_owned()),
                 run_id: Some("run-fork".to_owned()),
@@ -1031,6 +1037,7 @@ async fn two_people_reach_two_agents_and_a_fork_keeps_the_agent() {
             1,
             None,
             FirstMessage {
+                network_tier: None,
                 text: "echo forked".to_owned(),
                 message_id: Some("m-fork".to_owned()),
                 run_id: Some("run-fork".to_owned()),
@@ -2806,6 +2813,7 @@ async fn session_row_beside_a_working_job(
                 &alice(),
                 thread,
                 StartChildSession {
+                    network_tier: None,
                     request: "req-1".to_owned(),
                     agent: "planner".to_owned(),
                     description: Some("Find the writers".to_owned()),

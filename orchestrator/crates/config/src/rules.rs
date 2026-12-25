@@ -2084,6 +2084,12 @@ impl Checker<'_> {
                             "only with a role that holds agent.invoke: it would silently do nothing",
                         );
                     }
+                    if role.max_network_tier.is_some() && !holds(&[AgentInvoke]) {
+                        self.invalid(
+                            format!("{at}.maxNetworkTier"),
+                            "only with a role that holds agent.invoke: it would silently do nothing",
+                        );
+                    }
                     if let Some(agents) = &role.agents {
                         if !holds(&[AgentRead, AgentInvoke]) {
                             self.invalid(

@@ -9,4 +9,6 @@ Part of [the network tier extension (v1)](../network-tier-v1.md).
 | Web | the chip, `Me.maxNetworkTier`, the tier on a message |
 | adam-rs | the card, the message, the echo and, for run pods, the proxy (its ADR) |
 
+The orchestrator and the web are [built](as-built.md). Adam-rs is not.
+
 [Conformance](conformance.md) lists what a build is tested for.

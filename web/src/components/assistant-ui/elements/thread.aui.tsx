@@ -58,6 +58,7 @@ import {
   useMentionsAny,
   useMessageMentions,
 } from "@/features/mentions/components/mentioned-text";
+import { MessageNetworkBadge } from "@/features/network/components/network-badge";
 import { OriginBadge } from "@/features/schedules/components/origin-badge";
 import { StartLine } from "@/features/sessions/components/start-line";
 import { isHomeCard } from "@/features/sessions/lib/words";
@@ -452,6 +453,7 @@ export const UserMessage: FC = () => {
       )}
       {editing ? null : <OriginBadge />}
       {editing ? null : <MessageTierBadge />}
+      {editing ? null : <MessageNetworkBadge />}
       {editing ? null : <DeliveryNote />}
       {editing ? null : (
         <div className="mt-0.5 flex items-center gap-0.5 text-muted-foreground">

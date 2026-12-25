@@ -60,6 +60,7 @@ async fn start() -> Api {
         BTreeMap::from([(
             Role::new("maker"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: [
                     Permission::ApiKeyCreate,
                     Permission::ThreadRead,

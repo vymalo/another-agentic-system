@@ -48,6 +48,7 @@ fn user_ids(seq: i64, text: &str, message_id: &str, run_id: &str) -> Event {
             parts: Vec::new(),
             client_kind: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: text.to_owned(),
             message_id: Some(message_id.to_owned()),
             run_id: Some(run_id.to_owned()),
@@ -68,6 +69,7 @@ fn status(seq: i64, status: AgentStatus, detail: Option<&str>) -> Event {
         seq,
         plain(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: detail.map(str::to_owned),
             tier: None,
@@ -1000,6 +1002,7 @@ fn the_revision_of_a_release_is_echoed_on_every_agent_attributed_frame() {
             2,
             coder,
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: None,
                 tier: None,

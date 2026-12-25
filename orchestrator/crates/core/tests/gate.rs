@@ -49,6 +49,7 @@ fn checks(passed: bool, sha: &str, findings: &[&str]) -> Input {
 }
 fn status(state: AgentTaskState) -> Input {
     agent_input(AgentUpdate::Status {
+        network_tier: None,
         state,
         detail: None,
         tier: None,
@@ -62,6 +63,7 @@ fn message(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -265,6 +267,7 @@ fn a_gate_that_requires_nothing_completes_exactly_as_before() {
             Command::Append(EventDraft {
                 actor: Actor::agent(&agent(), None),
                 body: EventBody::AgentStatus(AgentStatusData {
+                    network_tier: None,
                     status: AgentStatus::Completed,
                     detail: None,
                     tier: None,
@@ -1723,6 +1726,7 @@ fn the_completion_text_replaces_the_last_final_message_only_when_it_says_somethi
         &[
             branch(S1),
             agent_input(AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: Some("All done, tests pass.".into()),
                 tier: None,
@@ -1754,6 +1758,7 @@ fn the_completion_text_replaces_the_last_final_message_only_when_it_says_somethi
                     purpose: None,
                 }),
                 agent_input(AgentUpdate::Status {
+                    network_tier: None,
                     state: AgentTaskState::Completed,
                     detail: detail.map(str::to_owned),
                     tier: None,
@@ -2204,6 +2209,7 @@ fn delivery_failures_and_cancel_outcomes_while_verifying() {
     let action = UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: "s".into(),
         name: "go".into(),
         source_component_id: "b".into(),
@@ -2215,6 +2221,7 @@ fn delivery_failures_and_cancel_outcomes_while_verifying() {
         &verifying,
         &Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: user(),
             action,
             catalog: None,
@@ -3321,6 +3328,7 @@ fn a_redelivery_to_a_thread_that_moved_on_joins_the_job_it_reached() {
         &[Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: "second".into(),
             sent: false,
             mentions: Vec::new(),
@@ -3531,6 +3539,7 @@ fn an_action_during_a_verification_of_a_job_on_an_own_model_is_logged_and_sends_
         catalog: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     let (after, cmds) = step(&verifying, &action);
     // the checks may still pass: the job is left to them
@@ -3639,6 +3648,7 @@ fn a_held_message_that_names_only_an_effort_keeps_the_held_model() {
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -3657,6 +3667,7 @@ fn a_held_message_that_names_only_an_effort_keeps_the_held_model() {
                 mentions,
                 tier,
                 tier_cap,
+                network,
                 locale,
                 pick,
                 signed_prompt,

@@ -526,6 +526,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: pick.and_then(ModelPick::into_option),
             // The device path (ADR 0087): an embedded orchestrator runs in the app that holds the
@@ -590,6 +591,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
             // set by `submit` from the job's tier and the person's role
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
         };
         match self.app.submit(&self.person, thread, input, None).await? {
             ApplyOutcome::Applied { events, .. } => events

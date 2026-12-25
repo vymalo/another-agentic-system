@@ -46,6 +46,7 @@ function mount(
   over: {
     offer?: ChildSessionsOffer | null;
     tier?: "plan" | "edits" | "auto" | "bypass";
+    networkTier?: "offline" | "allow-list" | "open";
     initial?: StartDraft;
   } = {},
 ): Spies {
@@ -63,6 +64,7 @@ function mount(
       parent={parent}
       offer={over.offer === undefined ? offer : over.offer}
       tier={over.tier}
+      networkTier={over.networkTier}
       initial={over.initial}
       returnTo={returnTo}
       {...spies}
@@ -120,7 +122,12 @@ describe("the dialog", () => {
       agent: "adam",
       params: { tiers: ["plan", "edits", "auto"], default: "auto" },
     });
-    const spies = mount(parent, { tier: "plan" });
+    // and the network tiers (ADR 0062)
+    await page.api.json("POST", `/__mock/network-tiers?session=${page.who.name}`, {
+      agent: "adam",
+      params: { tiers: ["offline", "open"], default: "open" },
+    });
+    const spies = mount(parent, { tier: "plan", networkTier: "offline" });
     const box = screen.getByRole("checkbox", { name: /Close when done/ }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fill("Plan the release", "Go.");
@@ -135,7 +142,13 @@ describe("the dialog", () => {
     });
     expect(spies.onOpenChange).toHaveBeenCalledWith(false);
     const [event] = await asked(parent);
-    expect(event?.data).toMatchObject({ request, agent: "planner", keepOpen: false, tier: "plan" });
+    expect(event?.data).toMatchObject({
+      request,
+      agent: "planner",
+      keepOpen: false,
+      tier: "plan",
+      networkTier: "offline",
+    });
   });
 
   it("sends keepOpen: true when the box is cleared, and the helper that was picked", async () => {
@@ -297,6 +310,7 @@ describe("a refusal stays in the dialog with the draft", () => {
         parent={parent}
         offer={o}
         tier={undefined}
+        networkTier={undefined}
         returnTo={{ current: null }}
         {...spies}
       />
@@ -406,6 +420,7 @@ describe("the keyboard and the focus", () => {
           parent="00000000-0000-4000-8000-0000000000aa"
           offer={offer}
           tier={undefined}
+          networkTier={undefined}
           onOpened={() => {}}
           onCardChanged={() => {}}
           onWithdrawn={() => {}}

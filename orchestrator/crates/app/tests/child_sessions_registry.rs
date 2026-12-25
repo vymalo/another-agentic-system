@@ -83,6 +83,7 @@ fn person() -> Principal {
 
 fn start(request: &str, keep_open: bool) -> StartChildSession {
     StartChildSession {
+        network_tier: None,
         request: request.into(),
         agent: "planner".into(),
         description: Some("Find the writers".into()),

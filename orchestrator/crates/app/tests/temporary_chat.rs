@@ -333,6 +333,7 @@ async fn a_run_makes_a_temporary_chat_and_its_edits_and_forks_inherit_it() {
             id,
             ForkRequest {
                 at: ForkAt::Replace {
+                    network_tier: None,
                     seq,
                     text: "echo edited".into(),
                     message_id: None,

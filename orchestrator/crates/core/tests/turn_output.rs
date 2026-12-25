@@ -28,6 +28,7 @@ fn status(state: AgentTaskState, detail: Option<&str>) -> Input {
         agent: agent(),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: detail.map(Into::into),
             tier: None,
@@ -53,6 +54,7 @@ fn user_says(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -297,10 +299,12 @@ fn a_new_turn_forgets_the_announcement() {
     // the person answers a card
     let acted = Input::UiAction {
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         user: UserId::new("me@example.com"),
         action: UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "go".into(),
             source_component_id: "go".into(),

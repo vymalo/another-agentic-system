@@ -100,6 +100,8 @@ pub enum Input {
         /// job sends on the message's behalf: the dispatcher reads the live card when it sends,
         /// and sends the highest tier within the cap if the card offers tiers by then.
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The interface locale the person's screen named for this message (ADR 0085,
         /// `locale/v1`), already checked by the caller ([`LocaleHint::parse`](crate::LocaleHint::parse)):
         /// a hint, **recorded on the `user_message`** because the log is the state (so a redelivery,
@@ -165,6 +167,8 @@ pub enum Input {
         /// The cap that goes with `tier`, as for [`Input::UserMessage`]
         /// ([`Job::after_stop_tier_cap`]).
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The interface locale of the message, as for [`Input::UserMessage`]. When the message
         /// stops a running job it goes to **the next job**
         /// ([`Job::after_stop_locale`]).
@@ -216,6 +220,8 @@ pub enum Input {
         /// The cap of the person's role on the agent when no tier could be decided, as for
         /// [`Input::UserMessage`].
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
     },
     /// The person decided a tool call the agent holds (`approvals/v1`, ADR 0135): the decision on
     /// the call the job's ledger says waits ([`Job::approval`]), by id. It is not a message and
@@ -235,6 +241,8 @@ pub enum Input {
         tier: Option<AccessTier>,
         /// The cap of the person's role, as for [`Input::UiAction`].
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
     },
     /// A user message that is in the log already but whose delegation never reached the agent
     /// (its outbox row was claimed after the job ended). The dispatcher builds it so that the
@@ -263,6 +271,8 @@ pub enum Input {
         tier: Option<AccessTier>,
         /// The cap that went with it, as its `user_message` records it.
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The interface locale it was written with, as its `user_message` records it (ADR 0085):
         /// the redelivery carries it, because the log is the state and the hint changed the words
         /// the agent is about to be sent.
@@ -734,6 +744,8 @@ pub enum Input {
         tier: Option<AccessTier>,
         /// The cap that goes with `tier`, as for [`Input::UserMessage`].
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The person's prompt signature of `text` (ADR 0087), as for [`Input::UserMessage`]: it
         /// goes to [`Command::StartSession`] and is written in no event and held in no ledger.
         signed_prompt: Option<SignedPrompt>,
@@ -927,6 +939,8 @@ pub enum Command {
         /// still offers none gets the plain message. A rework carries the job's
         /// ([`Job::tier_cap`]).
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The interface locale the person's screen named for the message (ADR 0085, `locale/v1`):
         /// the dispatcher puts it on the request and the adapter sends it to an agent whose live
         /// card lists the extension. `None` for a rework, which is the core's own words, and for a
@@ -971,6 +985,8 @@ pub enum Command {
         tier: Option<AccessTier>,
         /// The cap that goes with `tier`, as for [`Command::Delegate`].
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The interface locale of the message, as for [`Command::Delegate`]; the delegation this
         /// steer may become keeps it.
         locale: Option<LocaleHint>,
@@ -1022,6 +1038,8 @@ pub enum Command {
         tier: Option<AccessTier>,
         /// The cap that goes with `tier`, as for [`Command::Delegate`].
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
         /// The person's prompt signature of `text`, as for [`Command::Delegate`]: the bytes
         /// received, for round 1's request.
         signed_prompt: Option<SignedPrompt>,
@@ -1053,6 +1071,8 @@ pub enum Command {
         tier: Option<AccessTier>,
         /// The cap that goes with `tier` ([`Job::tier_cap`]), as for [`Command::Delegate`].
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
     },
     /// Hand the person's decision on a held tool call to the agent (outbox kind `delegate`,
     /// `approvals/v1`): it names the call and carries no text.
@@ -1065,6 +1085,8 @@ pub enum Command {
         tier: Option<AccessTier>,
         /// The cap that goes with `tier`.
         tier_cap: Option<AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        network: crate::NetworkPin,
     },
     /// Ask the agent to cancel the running task (outbox kind `cancel`). `job` is the number of
     /// the job the person asked to stop: a row claimed after that job ended and the next began
@@ -1400,6 +1422,7 @@ fn clear_after_stop(job: &mut Job) {
     job.after_stop_mentions.clear();
     job.after_stop_tier = None;
     job.after_stop_tier_cap = None;
+    job.after_stop_network = crate::NetworkPin::default();
     job.after_stop_locale = None;
     job.after_stop_pick = None;
 }
@@ -1436,6 +1459,7 @@ fn agent_status(actor: Actor, status: AgentStatus, detail: Option<String>) -> Co
     append(
         actor,
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail,
             tier: None,
@@ -1477,6 +1501,7 @@ struct Said<'a> {
     parts: &'a [MessagePart],
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
+    network: crate::NetworkPin,
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
     /// The person's prompt signature (ADR 0087): carried to the delegation, never to the event.
@@ -1511,6 +1536,7 @@ fn user_message_event(said: &Said<'_>, delivery: Option<Delivery>) -> Command {
                 .collect(),
             tier: said.tier,
             tier_cap: said.tier_cap,
+            network: said.network,
             locale: said.locale.clone(),
             pick: said.pick.clone(),
             client_kind: said.edge.and_then(|e| e.kind),
@@ -1546,6 +1572,7 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.edge_client = said.edge.cloned();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    job.network = said.network;
     note_pick(job, said.pick.as_ref());
     job.signed_prompt = said.signed_prompt.cloned();
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
@@ -1559,6 +1586,7 @@ fn user_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         parts: said.parts.to_vec(),
         tier: said.tier,
         tier_cap: said.tier_cap,
+        network: said.network,
         locale: said.locale.clone(),
         pick: said.pick.clone(),
         signed_prompt: said.signed_prompt.cloned(),
@@ -1574,6 +1602,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
     job.answer.reset();
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    job.network = said.network;
     note_pick(job, said.pick.as_ref());
     job.signed_prompt = said.signed_prompt.cloned();
     let (record, delivery) = deliver(job, said.user, said.catalog.as_ref());
@@ -1588,6 +1617,7 @@ fn steered_message(job: &mut Job, said: &Said<'_>) -> Vec<Command> {
         parts: said.parts.to_vec(),
         tier: said.tier,
         tier_cap: said.tier_cap,
+        network: said.network,
         locale: said.locale.clone(),
         pick: said.pick.clone(),
         signed_prompt: said.signed_prompt.cloned(),
@@ -1646,6 +1676,9 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
         job.after_stop_tier = said.tier;
         job.after_stop_tier_cap = said.tier_cap;
     }
+    if !said.network.is_empty() {
+        job.after_stop_network = said.network;
+    }
     // the newest message that named a locale sets the next job's; one that names none leaves it
     if said.locale.is_some() {
         job.after_stop_locale = said.locale.clone();
@@ -1656,6 +1689,7 @@ fn stopping_message(job: &mut Job, said: &Said<'_>) -> Result<Vec<Command>, Tran
     }
     job.tier = said.tier;
     job.tier_cap = said.tier_cap;
+    job.network = said.network;
     note_pick(job, said.pick.as_ref());
     job.signed_prompt = said.signed_prompt.cloned();
     let (record, _) = deliver(job, said.user, said.catalog.as_ref());
@@ -1680,6 +1714,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
     let mentions = std::mem::take(&mut job.after_stop_mentions);
     let tier = job.after_stop_tier.take();
     let tier_cap = job.after_stop_tier_cap.take();
+    let network = std::mem::take(&mut job.after_stop_network);
     let locale = job.after_stop_locale.take();
     let pick = job.after_stop_pick.take();
     let abandoned = job.number;
@@ -1687,6 +1722,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
     job.edge_client = edge;
     job.tier = tier;
     job.tier_cap = tier_cap;
+    job.network = network;
     note_pick(job, pick.as_ref());
     job.signed_prompt = signed_prompt.clone();
     note_task(job, &text);
@@ -1702,6 +1738,7 @@ fn start_after_stop(job: &mut Job) -> Vec<Command> {
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             // the held message's own (ADR 0087): `text` is that message and nothing else
@@ -1734,6 +1771,7 @@ fn redelegate(
     mentions: &[Mention],
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
+    network: crate::NetworkPin,
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
     signed_prompt: Option<&SignedPrompt>,
@@ -1743,6 +1781,7 @@ fn redelegate(
     job.answer.reset();
     job.tier = tier;
     job.tier_cap = tier_cap;
+    job.network = network;
     note_pick(job, pick.as_ref());
     job.signed_prompt = signed_prompt.cloned();
     job.note_mentions(mentions);
@@ -1753,6 +1792,7 @@ fn redelegate(
         mentions: mentions.to_vec(),
         tier,
         tier_cap,
+        network,
         locale,
         pick,
         signed_prompt: signed_prompt.cloned(),
@@ -1772,6 +1812,7 @@ fn redelegation(
     mentions: &[Mention],
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
+    network: crate::NetworkPin,
     locale: Option<LocaleHint>,
     pick: Option<ModelPick>,
     signed_prompt: Option<&SignedPrompt>,
@@ -1786,6 +1827,7 @@ fn redelegation(
         // follows continues it
         job.tier = tier;
         job.tier_cap = tier_cap;
+        job.network = network;
         note_pick(job, pick.as_ref());
         job.signed_prompt = signed_prompt.cloned();
         Vec::new()
@@ -1797,6 +1839,7 @@ fn redelegation(
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -1813,6 +1856,7 @@ fn ui_action(
     catalog: &Option<UiCatalogData>,
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
+    network: crate::NetworkPin,
 ) -> Vec<Command> {
     job.answer.reset();
     let (record, delivery) = deliver(job, user, catalog.as_ref());
@@ -1825,11 +1869,15 @@ fn ui_action(
         job.tier = tier;
         job.tier_cap = tier_cap;
     }
+    if !network.is_empty() {
+        job.network = network;
+    }
     cmds.push(append(
         Actor::user(user),
         EventBody::UiAction(UiActionData {
             tier: job.tier,
             tier_cap: job.tier_cap,
+            network: job.network,
             ..action.clone()
         }),
     ));
@@ -1838,6 +1886,7 @@ fn ui_action(
         catalog: delivery,
         tier: job.tier,
         tier_cap: job.tier_cap,
+        network: job.network,
     });
     cmds
 }
@@ -1852,6 +1901,7 @@ const NOBODY_ANSWERED: &str = "nobody answered in time";
 /// answered. The answer is valid only on a thread that waits (`blocked`): before the pause is
 /// committed the agent does not wait for it yet, and the call would be sent to a task that does not
 /// continue.
+#[allow(clippy::too_many_arguments)]
 fn approval(
     state: ThreadState,
     job: &mut Job,
@@ -1860,6 +1910,7 @@ fn approval(
     decision: &ToolApprovalDecision,
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
+    network: crate::NetworkPin,
 ) -> Result<(ThreadState, Vec<Command>), TransitionError> {
     // a helper's ask is the helper's: the parent never answers for it
     if job.child.is_some() {
@@ -1889,6 +1940,9 @@ fn approval(
     if tier.is_some() || tier_cap.is_some() {
         job.tier = tier;
         job.tier_cap = tier_cap;
+    }
+    if !network.is_empty() {
+        job.network = network;
     }
     Ok((
         ThreadState::Queued,
@@ -1938,6 +1992,7 @@ fn settle_call(job: &mut Job, actor: Actor, answered: ToolApprovalAnswered) -> V
             decision,
             tier: job.tier,
             tier_cap: job.tier_cap,
+            network: job.network,
         },
     ]
 }
@@ -2115,6 +2170,7 @@ pub fn start_thread(
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -2133,6 +2189,7 @@ pub fn start_thread(
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -2151,6 +2208,7 @@ pub fn start_thread(
                 parts: parts_of(input),
                 tier: *tier,
                 tier_cap: *tier_cap,
+                network: *network,
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.as_ref(),
@@ -2374,6 +2432,7 @@ fn decide(
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -2393,6 +2452,7 @@ fn decide(
                 parts: parts_of(input),
                 tier: *tier,
                 tier_cap: *tier_cap,
+                network: *network,
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.as_ref(),
@@ -2412,6 +2472,7 @@ fn decide(
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -2430,6 +2491,7 @@ fn decide(
                 parts: parts_of(input),
                 tier: *tier,
                 tier_cap: *tier_cap,
+                network: *network,
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.as_ref(),
@@ -2446,6 +2508,7 @@ fn decide(
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -2477,6 +2540,7 @@ fn decide(
                         mentions,
                         *tier,
                         *tier_cap,
+                        *network,
                         locale.clone(),
                         pick.clone(),
                         signed_prompt.as_ref(),
@@ -2503,6 +2567,7 @@ fn decide(
                         mentions,
                         *tier,
                         *tier_cap,
+                        *network,
                         locale.clone(),
                         pick.clone(),
                         signed_prompt.as_ref(),
@@ -2523,6 +2588,7 @@ fn decide(
                     mentions,
                     *tier,
                     *tier_cap,
+                    *network,
                     locale.clone(),
                     pick.clone(),
                     signed_prompt.as_ref(),
@@ -2540,6 +2606,7 @@ fn decide(
             catalog,
             tier,
             tier_cap,
+            network,
         } => match state {
             // An answer to a job that is being stopped is not wanted (ADR 0036): its surface
             // belongs to a job the person has replaced.
@@ -2551,7 +2618,7 @@ fn decide(
             }
             ThreadState::Queued | ThreadState::Working => Ok((
                 state,
-                ui_action(job, user, action, catalog, *tier, *tier_cap),
+                ui_action(job, user, action, catalog, *tier, *tier_cap, *network),
             )),
             // The agent's task is over while its work is verified: the action would open a new one, with no prompt of
             // the person, which only their own message can give (ADR 0137).
@@ -2568,6 +2635,7 @@ fn decide(
                             EventBody::UiAction(UiActionData {
                                 tier: job.tier,
                                 tier_cap: job.tier_cap,
+                                network: job.network,
                                 ..action.clone()
                             }),
                         ),
@@ -2579,7 +2647,7 @@ fn decide(
                 job.hold = None;
                 Ok((
                     ThreadState::Queued,
-                    ui_action(job, user, action, catalog, *tier, *tier_cap),
+                    ui_action(job, user, action, catalog, *tier, *tier_cap, *network),
                 ))
             }
             ThreadState::Idle
@@ -2593,7 +2661,10 @@ fn decide(
             decision,
             tier,
             tier_cap,
-        } => approval(state, job, user, call_id, decision, *tier, *tier_cap),
+            network,
+        } => approval(
+            state, job, user, call_id, decision, *tier, *tier_cap, *network,
+        ),
         // Never reached: handled before the match.
         // taken apart before the match
         Input::WithTerms { .. } | Input::Unattended { .. } => Ok((state, vec![])),
@@ -2762,11 +2833,13 @@ fn decide(
                 let mentions = std::mem::take(&mut job.after_stop_mentions);
                 let tier = job.after_stop_tier.take();
                 let tier_cap = job.after_stop_tier_cap.take();
+                let network = std::mem::take(&mut job.after_stop_network);
                 let locale = job.after_stop_locale.take();
                 let pick = job.after_stop_pick.take();
                 // the held messages are the job's now, and so is the tier they named
                 job.tier = tier;
                 job.tier_cap = tier_cap;
+                job.network = network;
                 note_pick(job, pick.as_ref());
                 job.signed_prompt = signed_prompt.clone();
                 note_task(job, &text);
@@ -2788,6 +2861,7 @@ fn decide(
                             mentions,
                             tier,
                             tier_cap,
+                            network,
                             locale,
                             pick,
                             signed_prompt,
@@ -3053,6 +3127,7 @@ fn decide(
             keep_open,
             tier,
             tier_cap,
+            network,
             signed_prompt,
         } => Ok((
             state,
@@ -3067,6 +3142,7 @@ fn decide(
                     keep_open: *keep_open,
                     tier: *tier,
                     tier_cap: *tier_cap,
+                    network: *network,
                     signed_prompt: signed_prompt.as_ref(),
                 },
             )?,
@@ -3491,7 +3567,7 @@ fn agent_input(
         AgentUpdate::Usage(usage) => Ok(record_usage(state, job, actor, usage, None)),
         AgentUpdate::UsageRejected(_) => Ok((state, vec![])),
         // counted by the application before the core; a core that is handed one changes nothing
-        AgentUpdate::TierRejected => Ok((state, vec![])),
+        AgentUpdate::TierRejected | AgentUpdate::NetworkTierRejected => Ok((state, vec![])),
         // a run that waits in the model's queue says so in the log; the state, the job and the
         // delegation are as they were. Nothing runs in any other state, so nothing waits.
         AgentUpdate::ModelBusy { retry_after_secs } => match state {
@@ -3658,6 +3734,7 @@ fn agent_input(
             state: task,
             detail,
             tier,
+            network_tier,
         } => {
             // The words that end a turn that announced its answer are not its answer: the core
             // says them as working text, ahead of the status that carries them.
@@ -3672,7 +3749,8 @@ fn agent_input(
             };
             let stopping = job.after_stop.is_some()
                 && matches!(state, ThreadState::Queued | ThreadState::Working);
-            let echoing = tier.map(|tier| (actor.clone(), tier));
+            let echoing =
+                (tier.is_some() || network_tier.is_some()).then(|| (actor.clone(), *tier, *network_tier));
             // Any status but the pause says the run went on: a call it held is not held now.
             if *task != AgentTaskState::InputRequired {
                 job.approval.close();
@@ -3682,8 +3760,8 @@ fn agent_input(
             } else {
                 status_input(state, job, actor, *task, detail)?
             };
-            if let Some((actor, tier)) = echoing {
-                echo_tier(&mut cmds, actor, state, *task, detail, tier);
+            if let Some((actor, tier, network)) = echoing {
+                echo_tiers(&mut cmds, actor, state, *task, detail, tier, network);
             }
             if let Some(words) = words {
                 cmds.insert(0, words);
@@ -3693,16 +3771,17 @@ fn agent_input(
     }
 }
 
-/// Puts the access tier an agent echoed (ADR 0061) on the `agent_status` its status wrote. A
+/// Puts the access tier (ADR 0061) and the network tier (ADR 0062) an agent echoed on the `agent_status` its status wrote. A
 /// `working` status with no words, on a thread that works already, writes none, and an echo is
 /// news on it (the person changed the tier), so the status is written for it.
-fn echo_tier(
+fn echo_tiers(
     cmds: &mut Vec<Command>,
     actor: Actor,
     before: ThreadState,
     task: AgentTaskState,
     detail: &Option<String>,
-    tier: AccessTier,
+    tier: Option<AccessTier>,
+    network: Option<crate::NetworkTier>,
 ) {
     let mut written = false;
     for cmd in cmds.iter_mut() {
@@ -3711,7 +3790,8 @@ fn echo_tier(
             ..
         }) = cmd
         {
-            data.tier = Some(tier);
+            data.tier = tier;
+            data.network_tier = network;
             written = true;
         }
     }
@@ -3722,7 +3802,8 @@ fn echo_tier(
             ..
         }) = &mut cmd
         {
-            data.tier = Some(tier);
+            data.tier = tier;
+            data.network_tier = network;
         }
         cmds.push(cmd);
     }

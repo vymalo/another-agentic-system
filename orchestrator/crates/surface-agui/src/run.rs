@@ -18,13 +18,13 @@ use orch_api::{
 use orch_app::{
     App, AppError, ApplyOutcome, AttachmentRefusal, Creation, FirstMessage, GateLayer, Inbound,
     NewThread, PartRequest, THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY,
-    THREAD_MODEL_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TEAM_KEY,
+    THREAD_MODEL_KEY, THREAD_NETWORK_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TEAM_KEY,
     THREAD_TEMPORARY_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY, THREAD_UI_CATALOG_KEY,
-    check_catalog_schemas, locale, mentions, parts, pick, tier,
+    check_catalog_schemas, locale, mentions, network, parts, pick, tier,
 };
 use orch_core::{
     AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, MessagePart, ModelPick,
-    Origin, ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
+    NetworkTier, Origin, ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
 };
 use orch_ports::{Clock, Ports, Principal};
 
@@ -67,6 +67,7 @@ pub(crate) async fn run<P: Ports>(
     let tools = tools_request(&input)?;
     let mentioned = mentions_request(&input)?;
     let tiered = tier_request(&input)?;
+    let networked = network_request(&input)?;
     let locale = locale_request(&input)?;
     let picked = pick_request(&input)?;
     let fork = fork_request(&input, gate.is_some(), &tools)?;
@@ -108,6 +109,7 @@ pub(crate) async fn run<P: Ports>(
                 tools: &tools,
                 mentions: &mentioned,
                 tier: tiered,
+                network: networked,
                 locale: locale.as_ref(),
                 pick: picked.as_ref(),
                 fork,
@@ -298,6 +300,20 @@ fn tier_request(input: &RunAgentInput) -> Result<Option<AccessTier>, Problem> {
     tier::parse(value).map_err(|e| Problem::bad_request(e.to_string()))
 }
 
+/// The network tier the run's message names, `forwardedProps["vymalo.networkTier"]` (ADR 0062,
+/// [`network-tier-v1`](../../../../docs/api/network-tier-v1.md)), read and decided as
+/// [`tier_request`]'s is.
+fn network_request(input: &RunAgentInput) -> Result<Option<NetworkTier>, Problem> {
+    let Some(value) = input
+        .forwarded_props
+        .as_ref()
+        .and_then(|props| props.get(THREAD_NETWORK_KEY))
+    else {
+        return Ok(None);
+    };
+    network::parse(value).map_err(|e| Problem::bad_request(e.to_string()))
+}
+
 /// The interface locale of the run's message, `forwardedProps["vymalo.locale"]` (ADR 0085,
 /// [`locale-v1`](../../../../docs/api/locale-v1.md)): a BCP 47 tag, `null` or absent for none. Like
 /// the tier it is read on every run, so one that is not a tag is a **400** every time, before
@@ -448,6 +464,14 @@ fn tiering(mut input: Input, tier: &mut Option<AccessTier>) -> Input {
     if let Input::UserMessage { tier: own, .. } | Input::StopAndSend { tier: own, .. } = &mut input
     {
         *own = tier.take();
+    }
+    input
+}
+
+/// Gives the network tier of the run to the first input that is a message, as [`tiering`] does.
+fn networking(mut input: Input, tier: &mut Option<NetworkTier>) -> Input {
+    if let Input::UserMessage { network, .. } | Input::StopAndSend { network, .. } = &mut input {
+        network.tier = tier.take();
     }
     input
 }
@@ -654,6 +678,7 @@ struct Requested<'a> {
     tools: &'a [String],
     mentions: &'a [Mention],
     tier: Option<AccessTier>,
+    network: Option<NetworkTier>,
     locale: Option<&'a LocaleHint>,
     pick: Option<&'a ModelPick>,
     fork: Option<ForkRun>,
@@ -720,6 +745,7 @@ async fn attempt<P: Ports>(
         tools,
         mentions,
         tier,
+        network,
         locale,
         pick,
         fork,
@@ -990,6 +1016,7 @@ async fn attempt<P: Ports>(
                         ui_catalog: catalog.cloned(),
                         mentions: mentions.to_vec(),
                         tier,
+                        network_tier: network,
                         locale: locale.cloned(),
                         pick: pick.cloned(),
                         signed_prompt: signed_prompt.clone(),
@@ -1013,6 +1040,7 @@ async fn attempt<P: Ports>(
                 tools: tools.to_vec(),
                 mentions: mentions.to_vec(),
                 tier,
+                network_tier: network,
                 locale: locale.cloned(),
                 pick: pick.cloned(),
                 signed_prompt: signed_prompt.clone(),
@@ -1071,6 +1099,8 @@ async fn attempt<P: Ports>(
             let mut mentioned = mentions.to_vec();
             // and the access tier, which is the message's own too
             let mut tiered = tier;
+            // and the network tier
+            let mut networked = network;
             // and the interface locale, which is the message's own as well
             let mut located = locale.cloned();
             // and the model pick
@@ -1080,6 +1110,7 @@ async fn attempt<P: Ports>(
                 let next = carrying(next, &mut carried);
                 let next = mentioning(next, &mut mentioned);
                 let next = tiering(next, &mut tiered);
+                let next = networking(next, &mut networked);
                 let next = localizing(next, &mut located);
                 let next = picking(next, &mut picked);
                 let next = parting(next, &mut parted);
@@ -1100,6 +1131,9 @@ async fn attempt<P: Ports>(
             }
             if tiered.is_some() {
                 tracing::warn!(%thread, "{THREAD_TIER_KEY} on a run with no message to carry it was ignored");
+            }
+            if networked.is_some() {
+                tracing::warn!(%thread, "{THREAD_NETWORK_KEY} on a run with no message to carry it was ignored");
             }
             if located.is_some() {
                 tracing::warn!(%thread, "{THREAD_LOCALE_KEY} on a run with no message to carry it was ignored");
@@ -1188,6 +1222,7 @@ mod tests {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             user: UserId::new("a@b.c"),
@@ -1207,10 +1242,12 @@ mod tests {
     fn action() -> Input {
         Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: UserId::new("a@b.c"),
             action: UiActionData {
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 surface_id: "s".to_owned(),
                 name: "go".to_owned(),
                 source_component_id: "b".to_owned(),

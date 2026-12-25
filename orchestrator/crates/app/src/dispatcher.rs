@@ -237,6 +237,7 @@ struct Adopt {
     /// carries it as its own message does, and the cap that went with it.
     tier: Option<AccessTier>,
     tier_cap: Option<AccessTier>,
+    network: orch_core::NetworkPin,
     /// The interface locale it was written with (ADR 0085), as its row holds it: the adopted
     /// message keeps it, as it keeps its tier.
     locale: Option<orch_core::LocaleHint>,
@@ -306,6 +307,7 @@ fn env_state(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::Usage(_)
             | AgentUpdate::UsageRejected(_)
             | AgentUpdate::TierRejected
+            | AgentUpdate::NetworkTierRejected
             | AgentUpdate::ModelBusy { .. }
             | AgentUpdate::SafetyStopped { .. }
             | AgentUpdate::ChildSessions(_)
@@ -1298,6 +1300,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -1313,6 +1316,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 mentions,
                 tier,
                 tier_cap,
+                network,
                 locale,
                 pick,
                 signed_prompt,
@@ -1326,6 +1330,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 mentions,
                 tier,
                 tier_cap,
+                network,
                 locale,
                 pick,
                 signed_prompt,
@@ -1339,6 +1344,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 ui_catalog,
                 tier,
                 tier_cap,
+                network,
             } => (
                 SendContent::UiAction { action, at },
                 release,
@@ -1347,6 +1353,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 Vec::new(),
                 tier,
                 tier_cap,
+                network,
                 // an action is the person's act on a surface, not a message of a screen with a
                 // language (ADR 0085), names no model (ADR 0086), and carries no prompt
                 // signature (ADR 0087: an action is not a prompt yet, open question 3)
@@ -1365,6 +1372,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 release,
                 tier,
                 tier_cap,
+                network,
             } => (
                 SendContent::Approval { call_id, decision },
                 release,
@@ -1373,6 +1381,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 Vec::new(),
                 tier,
                 tier_cap,
+                network,
                 None,
                 None,
                 None,
@@ -1439,6 +1448,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 mentions,
                 tier,
                 tier_cap,
+                network,
                 locale,
                 pick,
                 signed_prompt,
@@ -1462,6 +1472,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                             mentions: mentions.clone(),
                             tier: *tier,
                             tier_cap: *tier_cap,
+                            network: *network,
                             locale: locale.clone(),
                             pick: pick.clone(),
                             // the row holds the person's envelope (ADR 0087): the redelivery sends
@@ -1591,6 +1602,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(sent_tier) => sent_tier,
             Err(e) => return self.send_failed(&row, e).await,
         };
+        // the network tier, by the same rule (ADR 0062)
+        let network = match self.app.network_for_send(&ctx.endpoint, network).await {
+            Ok(network) => network,
+            Err(e) => return self.send_failed(&row, e).await,
+        };
         // The message's data and files (ADR 0128), as the row holds them: only the words of a
         // message carry any, and every one goes or the send fails (an adapter never drops one).
         // Kept out of this frame, which a restart's recovery runs under (see `process`).
@@ -1651,6 +1667,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions,
             tier: sent_tier,
             tier_cap: plain_cap(sent_tier, tier_cap),
+            network,
             // the language of the screen the message came from, as the row holds it (ADR 0085): a
             // hint, so nothing is read from the card here and a card without the extension gets the
             // plain message
@@ -1672,6 +1689,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     mentions,
                     tier,
                     tier_cap,
+                    network,
                     locale,
                     pick,
                     ..
@@ -1683,6 +1701,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 mentions: mentions.clone(),
                 tier: *tier,
                 tier_cap: *tier_cap,
+                network: *network,
                 locale: locale.clone(),
                 pick: pick.clone(),
                 signed_prompt: signed_prompt.clone(),
@@ -1967,6 +1986,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions: adopt.mentions.clone(),
             tier: adopt.tier,
             tier_cap: adopt.tier_cap,
+            network: adopt.network,
             locale: adopt.locale.clone(),
             pick: adopt.pick.clone(),
             signed_prompt: adopt.signed_prompt.clone(),
@@ -2013,6 +2033,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions,
             tier,
             tier_cap,
+            network,
             locale,
             pick,
             signed_prompt,
@@ -2074,6 +2095,21 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
+        let network = match self.app.network_for_send(&ctx.endpoint, network).await {
+            Ok(network) => network,
+            Err(e) if e.is_retryable() && row.counted_attempts() < self.cfg.max_attempts => {
+                tracing::warn!(id = %row.id, attempt = row.attempts, error = %report(&e), "steer failed; will retry");
+                return self
+                    .retry(&row, self.delay(row.counted_attempts(), &e), report(&e))
+                    .await;
+            }
+            Err(e) => {
+                tracing::info!(id = %row.id, error = %report(&e), "the network tier of the steer cannot be decided");
+                return self
+                    .steer_falls_back(&row, "the agent cannot be given its network tier")
+                    .await;
+            }
+        };
         // what the steer carries beside its words, or the steer is not sent into the task: it falls
         // back to the delegation, which fails with the reason
         let (data, files) = match parts::send_parts(row.thread_id, &parts) {
@@ -2132,6 +2168,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions,
             tier: sent_tier,
             tier_cap: plain_cap(sent_tier, tier_cap),
+            network,
             // the language of the screen the message came from, as the row holds it (ADR 0085)
             locale,
             pick,
@@ -2491,6 +2528,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             self.app.tier_echo_dropped(ctx.thread);
             return Ok(());
         }
+        // nor is a network tier echo that is not one of its three words (ADR 0062)
+        if matches!(env.update, Some(AgentUpdate::NetworkTierRejected)) {
+            self.app.network_echo_dropped(ctx.thread);
+            return Ok(());
+        }
         // A safety stop is kept for the operators before the thread's log says it: a write that fails
         // is tried again with the envelope, and a second one of the same task changes nothing.
         if let Some(AgentUpdate::SafetyStopped { check }) = &env.update {
@@ -2681,6 +2723,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 revision: snap.revision.clone(),
                 key: IdemKey::Turn(format!("{}:status:{:?}", snap.task_id, snap.state)),
                 update: Some(AgentUpdate::Status {
+                    network_tier: None,
                     state: snap.state,
                     detail: None,
                     tier: None,

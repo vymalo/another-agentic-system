@@ -245,6 +245,7 @@ fn a_message_of_the_person_starts_the_next_job_of_an_idle_thread() {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

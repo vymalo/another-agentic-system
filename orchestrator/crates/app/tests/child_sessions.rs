@@ -707,6 +707,7 @@ async fn a_closed_helper_takes_no_message_steer_stop_and_send_or_action() {
         run_id: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     closed(
         app.submit(
@@ -718,6 +719,7 @@ async fn a_closed_helper_takes_no_message_steer_stop_and_send_or_action() {
                 catalog: None,
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
             },
             None,
         )

@@ -261,6 +261,7 @@ impl Answer {
                 // a refused echo is counted where the stream is read (`ask_stream`, `poll_ask`) and
                 // changes nothing here
                 | AgentUpdate::TierRejected
+                | AgentUpdate::NetworkTierRejected
                 // an asked agent's wait on a busy model is its own: the ask runs on
                 | AgentUpdate::ModelBusy { .. }
                 // kept for the operators where the stream is read (`Dispatcher::ask_safety_stop`)
@@ -782,6 +783,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions: Vec::new(),
             tier,
             tier_cap: plain_cap(tier, a.tier_cap),
+            // nothing is passed down (ADR 0062, decision 6): an asked agent works under its own
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt,
@@ -1256,6 +1259,7 @@ mod tests {
             state,
             detail: detail.map(str::to_owned),
             tier: None,
+            network_tier: None,
         })
     }
 

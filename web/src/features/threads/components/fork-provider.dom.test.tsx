@@ -24,7 +24,14 @@ function Probe() {
 }
 const mount = (threadId = "t-1") =>
   render(
-    <ForkProvider threadId={threadId} agent={agent} state="done" lastSeq={9} tier="edits">
+    <ForkProvider
+      threadId={threadId}
+      agent={agent}
+      state="done"
+      lastSeq={9}
+      tier="edits"
+      networkTier="offline"
+    >
       <Probe />
     </ForkProvider>,
   );
@@ -44,6 +51,7 @@ describe("ForkProvider.regenerate", () => {
     expect(bodies()[0]).toMatchObject({ replace: 3, text: "echo first" });
     expect(typeof bodies()[0]?.messageId).toBe("string");
     expect(bodies()[0]).not.toHaveProperty("tier");
+    expect(bodies()[0]).not.toHaveProperty("networkTier");
   });
 
   it("keeps the message id for a retry after a refusal", async () => {

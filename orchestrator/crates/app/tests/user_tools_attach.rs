@@ -979,6 +979,7 @@ async fn every_entry_that_starts_a_job_detaches_what_the_owner_may_no_longer_use
                 mentions: Vec::new(),
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -1056,6 +1057,7 @@ async fn a_fork_made_with_its_first_message_by_an_owner_who_lost_the_permission_
             1,
             None,
             orch_app::FirstMessage {
+                network_tier: None,
                 text: "from here".to_owned(),
                 message_id: None,
                 run_id: None,

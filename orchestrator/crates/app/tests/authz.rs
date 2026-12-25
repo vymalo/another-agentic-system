@@ -47,6 +47,7 @@ fn admin(email: &str) -> Principal {
 
 fn role(permissions: &[Permission], agents: &[&str]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(agents),
         max_tier: None,
@@ -242,6 +243,7 @@ async fn an_administrator_reads_and_changes_only_their_own_threads() {
                     parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -629,6 +631,7 @@ async fn agents_are_listed_described_and_invoked_by_the_roles_that_name_them() {
                     parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -665,6 +668,7 @@ async fn agents_are_listed_described_and_invoked_by_the_roles_that_name_them() {
                 done.id,
                 ForkRequest {
                     at: ForkAt::Replace {
+                        network_tier: None,
                         seq: 1,
                         text: "again".into(),
                         message_id: None,
@@ -719,6 +723,7 @@ async fn a_fork_made_with_its_first_message_takes_write_on_the_parent_and_invoke
         ),
     );
     let first = || FirstMessage {
+        network_tier: None,
         text: "again".into(),
         message_id: None,
         run_id: None,

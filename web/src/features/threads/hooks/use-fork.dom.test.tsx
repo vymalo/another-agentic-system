@@ -40,15 +40,27 @@ describe("useFork: the access tier of an edit", () => {
   it("is sent with the edit when the composer has a pick", async () => {
     const { result } = renderHook(() => useFork(PARENT));
     await act(() =>
-      result.current.fork({ replace: 3, text: "say it again", messageId: "m-9", tier: "edits" }),
+      result.current.fork({
+        replace: 3,
+        text: "say it again",
+        messageId: "m-9",
+        tier: "edits",
+        networkTier: "offline",
+      }),
     );
-    expect(bodyOfCall()).toMatchObject({ replace: 3, text: "say it again", tier: "edits" });
+    expect(bodyOfCall()).toMatchObject({
+      replace: 3,
+      text: "say it again",
+      tier: "edits",
+      networkTier: "offline",
+    });
   });
 
   it("is left out when there is none: the orchestrator keeps the tier of the message it replaces", async () => {
     const { result } = renderHook(() => useFork(PARENT));
     await act(() => result.current.fork({ replace: 3, text: "say it again", messageId: "m-9" }));
     expect(bodyOfCall()).not.toHaveProperty("tier");
+    expect(bodyOfCall()).not.toHaveProperty("networkTier");
   });
 
   it("is never part of a fork from here, which has no message", async () => {

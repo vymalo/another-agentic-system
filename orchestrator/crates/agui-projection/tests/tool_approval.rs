@@ -57,6 +57,7 @@ fn paused(answered: bool) -> Vec<Event> {
             3,
             agent(),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::InputRequired,
                 detail: Some("Write notes.md?".into()),
                 tier: None,
@@ -194,6 +195,7 @@ fn the_words_after_an_answer_are_said_once_when_no_working_status_came_between()
         7,
         agent(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::Completed,
             detail: Some("All done.".into()),
             tier: None,
@@ -219,6 +221,7 @@ fn status(seq: i64, status: AgentStatus) -> Event {
         seq,
         agent(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: Some("Write notes.md?".into()),
             tier: None,

@@ -335,6 +335,9 @@ pub enum OutboxPayload {
         /// existed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tier_cap: Option<orch_core::AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        #[serde(default, skip_serializing_if = "orch_core::NetworkPin::is_empty")]
+        network: orch_core::NetworkPin,
         /// The interface locale the person's screen named for the message (ADR 0085, `locale/v1`).
         /// Absent when the message names none and in a row written before the field existed. The
         /// dispatcher puts it on the request; the adapter sends it only to an agent whose live card
@@ -396,6 +399,9 @@ pub enum OutboxPayload {
         /// The cap that goes with `tier`, as for [`OutboxPayload::Delegate`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tier_cap: Option<orch_core::AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        #[serde(default, skip_serializing_if = "orch_core::NetworkPin::is_empty")]
+        network: orch_core::NetworkPin,
     },
     /// Delegate the person's decision on a tool call the agent holds (`approvals/v1`, ADR 0135).
     /// A `delegate` row like an action: the same claim, resume and retry rules apply, and it
@@ -413,6 +419,9 @@ pub enum OutboxPayload {
         /// The cap that goes with `tier`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tier_cap: Option<orch_core::AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        #[serde(default, skip_serializing_if = "orch_core::NetworkPin::is_empty")]
+        network: orch_core::NetworkPin,
     },
     /// Cancel. `job` is the job of the thread the person asked to stop (ADR 0020): a row claimed
     /// after that job ended and the next began is finished without calling the agent. A row
@@ -492,6 +501,9 @@ pub enum OutboxPayload {
         /// with the reason.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tier_cap: Option<orch_core::AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        #[serde(default, skip_serializing_if = "orch_core::NetworkPin::is_empty")]
+        network: orch_core::NetworkPin,
         /// The interface locale the person's screen named for the message, as for
         /// [`OutboxPayload::Delegate`]: a steer carries it into the running task, and the delegation
         /// it becomes keeps it.
@@ -599,6 +611,9 @@ pub enum OutboxPayload {
         /// The cap that goes with `tier`, as for [`OutboxPayload::Delegate`].
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tier_cap: Option<orch_core::AccessTier>,
+        /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+        #[serde(default, skip_serializing_if = "orch_core::NetworkPin::is_empty")]
+        network: orch_core::NetworkPin,
         /// The person's prompt signature of `text`, as for [`OutboxPayload::Delegate`]: kept here
         /// byte for byte and put on round 1's request. A row written before the field existed has
         /// none.
@@ -673,6 +688,7 @@ impl OutboxPayload {
                 parts,
                 tier,
                 tier_cap,
+                network,
                 locale,
                 pick,
                 signed_prompt,
@@ -687,6 +703,7 @@ impl OutboxPayload {
                 parts: parts.clone(),
                 tier: *tier,
                 tier_cap: *tier_cap,
+                network: *network,
                 locale: locale.clone(),
                 // what the message named over what the job runs on: a late steer does not leave the job's model
                 pick: orch_core::ModelPick::then(job_pick.cloned(), pick.as_ref()),
@@ -2216,6 +2233,7 @@ mod payload_tests {
         let with = OutboxPayload::Steer {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

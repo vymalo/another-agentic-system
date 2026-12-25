@@ -465,6 +465,7 @@ impl Rig {
             .find(|e| e.kind() == EventKind::UserMessage)
             .unwrap();
         let at = ForkAt::Replace {
+            network_tier: None,
             seq: first.seq,
             text: "again".to_owned(),
             message_id: None,

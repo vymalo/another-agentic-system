@@ -506,6 +506,7 @@ async fn mention_coder(app: &TestApp, id: ThreadId) {
                 parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -760,6 +761,7 @@ async fn a_task_the_agent_made_for_a_message_as_the_thread_ended_is_adopted_and_
     app.apply(
         t.id,
         from_worker(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,
@@ -812,6 +814,7 @@ async fn a_task_the_agent_made_for_a_message_as_the_thread_ended_is_adopted_and_
             purpose: None,
         },
         AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: None,
             tier: None,

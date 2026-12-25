@@ -131,6 +131,7 @@ fn only_the_two_usage_events_change_the_ledger() {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             source: None,

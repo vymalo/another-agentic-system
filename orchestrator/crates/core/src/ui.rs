@@ -322,6 +322,9 @@ pub struct UiActionData {
     /// [`UserMessageData::tier_cap`](crate::UserMessageData::tier_cap)). Set like `tier`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier_cap: Option<crate::AccessTier>,
+    /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+    #[serde(flatten)]
+    pub network: crate::NetworkPin,
 }
 
 /// The `version` of an action, read leniently: A2UI v1.0 is what this build writes, and a log
@@ -580,6 +583,7 @@ mod tests {
         UiActionData {
             tier: None,
             tier_cap: None,
+            network: crate::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "submit".into(),
             source_component_id: "btn".into(),

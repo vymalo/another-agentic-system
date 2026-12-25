@@ -47,6 +47,7 @@ fn status(seq: i64, status: AgentStatus, detail: Option<&str>) -> Event {
         seq,
         plain(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: detail.map(str::to_owned),
             tier: None,

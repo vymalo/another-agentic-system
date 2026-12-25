@@ -607,6 +607,8 @@ pub struct Inbound {
     /// ([`AppError::Unprocessable`], [`AppError::CardUnavailable`]). Recorded on the `user_message`
     /// as sent.
     pub tier: Option<AccessTier>,
+    /// The network tier the message names (ADR 0062), as for `tier`.
+    pub network_tier: Option<orch_core::NetworkTier>,
     /// The interface locale the first message names (AG-UI `forwardedProps["vymalo.locale"]`,
     /// ADR 0085), already read and checked by a surface ([`locale::parse`](crate::locale::parse)).
     /// A hint: it is recorded on the `user_message` (the log is the state, so a redelivery and a
@@ -692,6 +694,8 @@ pub enum ForkAt {
         /// The access tier the person names for it (ADR 0061). An edit that names none is sent under
         /// the tier of the message it replaces, as lowered to the person's cap and the agent's card.
         tier: Option<AccessTier>,
+        /// The network tier the person names for it (ADR 0062), as for `tier`.
+        network_tier: Option<orch_core::NetworkTier>,
         /// The interface locale the person names for it (ADR 0085). An edit that names none carries
         /// the one of the message it replaces, as the tier does.
         locale: Option<LocaleHint>,
@@ -725,6 +729,8 @@ pub struct FirstMessage {
     /// The access tier the message names (ADR 0061), checked against the person's cap and the live
     /// card of the fork's agent, as for the first message of a new thread.
     pub tier: Option<AccessTier>,
+    /// The network tier the message names (ADR 0062), as for `tier`.
+    pub network_tier: Option<orch_core::NetworkTier>,
     /// The interface locale the message names (ADR 0085): the language the person's screen reads
     /// in, a hint carried as the tier is, and recorded on the fork's first `user_message`.
     pub locale: Option<LocaleHint>,
@@ -1162,6 +1168,16 @@ fn replaced_locale(events: &[Event], seq: i64) -> Option<LocaleHint> {
         .find(|e| e.seq == seq)
         .and_then(|e| match &e.body {
             orch_core::EventBody::UserMessage(m) => m.locale.clone(),
+            _ => None,
+        })
+}
+
+fn replaced_network(events: &[Event], seq: i64) -> Option<orch_core::NetworkTier> {
+    events
+        .iter()
+        .find(|e| e.seq == seq)
+        .and_then(|e| match &e.body {
+            orch_core::EventBody::UserMessage(m) => m.network.tier,
             _ => None,
         })
 }

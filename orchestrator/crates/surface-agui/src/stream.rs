@@ -314,6 +314,7 @@ mod tests {
                 parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: text.to_owned(),
                 message_id: Some(format!("m-{seq}")),
                 run_id: Some(run.to_owned()),
@@ -334,6 +335,7 @@ mod tests {
             seq,
             Actor::agent(&AgentId::new("plain"), None),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: s,
                 detail: None,
                 tier: None,

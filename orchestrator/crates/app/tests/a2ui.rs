@@ -17,6 +17,7 @@ fn action(name: &str) -> UiActionData {
     UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: "s1".into(),
         name: name.into(),
         source_component_id: "go".into(),
@@ -29,6 +30,7 @@ fn action(name: &str) -> UiActionData {
 fn input(a: UiActionData) -> Input {
     Input::UiAction {
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         user: alice(),
         action: a,
         catalog: None,
@@ -184,6 +186,7 @@ async fn an_action_on_a_finished_thread_is_refused_and_someone_elses_thread_is_n
             t.id,
             Input::UiAction {
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 user: bob(),
                 action: action("go"),
                 catalog: None,

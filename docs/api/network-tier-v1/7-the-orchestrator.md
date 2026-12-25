@@ -17,6 +17,11 @@ A tier is never silently dropped: that would run the agent under its default, pe
 
 A tier that passes is stored as sent in the `user_message` event (`networkTier`, omitted when none). It is projected as `TEXT_MESSAGE_START.metadata["vymalo.networkTier"]`.
 
+**A message that names none** is sent under none, and no card is read. There are two exceptions, as for the [access tier](../access-tier-v1/no-tier-named.md):
+
+- **It continues a choice.** An answer to a blocked job, a rework, an action and an edit keep the tier of the job or of the message they replace. That tier is lowered to the person's cap and to what the card still lists. When it cannot be kept the answer is **422** "start a new chat".
+- **The person has a cap.** The limit is the lower of the cap and the agent's `default`. The message gets the highest tier the agent offers within that limit, or **422** when there is none. When the card lists no tier, the cap is kept with the message (`networkTierCap`) and decided again at the send.
+
 **At the send**, the dispatcher reads the card again. If the agent no longer honours the tier, the job fails with "the agent no longer takes the network tier 'offline'" and nothing is sent. It never falls back to the default.
 
-The agent's echo is recorded on the job's `agent_status` event (`data.networkTier`, proposed) and compared with nothing.
+The agent's echo is recorded on the job's `agent_status` event (`data.networkTier`) and compared with nothing. One that is not one of the three words is dropped and counted (`network_tier_echoes_dropped_total`).

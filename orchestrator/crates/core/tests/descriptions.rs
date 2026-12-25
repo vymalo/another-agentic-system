@@ -29,6 +29,7 @@ fn message(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -50,6 +51,7 @@ fn status(task: AgentTaskState, detail: Option<&str>) -> Input {
         agent: agent(),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state: task,
             detail: detail.map(Into::into),
             tier: None,
@@ -547,6 +549,7 @@ fn the_same_words_said_twice_by_the_agent_are_one_message() {
         at(
             3,
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Completed,
                 detail: Some("Fixed it".into()),
                 tier: None,
@@ -556,6 +559,7 @@ fn the_same_words_said_twice_by_the_agent_are_one_message() {
         at(
             4,
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: Some("Reading".into()),
                 tier: None,

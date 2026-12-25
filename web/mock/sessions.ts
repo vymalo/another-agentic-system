@@ -11,6 +11,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type http from "node:http";
+import type { NetworkTier } from "./network-tier";
 import type { components } from "./schema-types";
 import type { Step } from "./scripts";
 import type { Tier } from "./tier";
@@ -341,6 +342,13 @@ export type SessionsHost = {
     agentId: string,
     named: unknown,
   ) => { tier: Tier | undefined } | undefined;
+  /** The network tier of a start (ADR 0062), decided and refused as `tier` is. */
+  network: (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    agentId: string,
+    named: unknown,
+  ) => { tier: NetworkTier | undefined } | undefined;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -664,6 +672,8 @@ export function createSessions(host: SessionsHost) {
     }
     const tier = host.tier(req, res, parent.target.agentId, b.tier);
     if (!tier) return;
+    const network = host.network(req, res, parent.target.agentId, b.networkTier);
+    if (!network) return;
     const request = b.id as string;
     const hasContext = host.log(parent.id).some((e) => e.actor.type === "agent");
     if (!hasContext) {
@@ -704,6 +714,7 @@ export function createSessions(host: SessionsHost) {
         description: description.value,
         keepOpen,
         ...(tier.tier ? { tier: tier.tier } : {}),
+        ...(network.tier ? { networkTier: network.tier } : {}),
       },
     );
     const cfg = host.config(req);
@@ -734,6 +745,7 @@ export function createSessions(host: SessionsHost) {
         text,
         who,
         ...(tier.tier ? { tier: tier.tier } : {}),
+        ...(network.tier ? { networkTier: network.tier } : {}),
       });
     };
     const queue = waiting.get(parent.id) ?? new Map<string, () => void>();
@@ -747,7 +759,7 @@ export function createSessions(host: SessionsHost) {
   /** What the body of a start must be: every member of `ChildSessionStart` and no other (a 400 otherwise). */
   function badStart(body: unknown): string | undefined {
     if (!isRecord(body)) return "the body must be an object";
-    const members = ["id", "agent", "description", "text", "keepOpen", "tier"];
+    const members = ["id", "agent", "description", "text", "keepOpen", "tier", "networkTier"];
     const extra = Object.keys(body).find((k) => !members.includes(k));
     if (extra !== undefined) return `unknown member \`${extra}\``;
     if (typeof body.id !== "string" || !UUID.test(body.id)) return "`id` must be a UUID";
@@ -782,6 +794,7 @@ export function createSessions(host: SessionsHost) {
       text: string;
       who: string;
       tier?: Tier;
+      networkTier?: NetworkTier;
     },
   ) {
     const s = makeChild(parent, { ...o, by: "person" });
@@ -796,6 +809,7 @@ export function createSessions(host: SessionsHost) {
         messageId: `msg-${randomUUID()}`,
         runId: randomUUID(),
         ...(o.tier ? { tier: o.tier } : {}),
+        ...(o.networkTier ? { networkTier: o.networkTier } : {}),
       },
     );
     toParent(s, "child_session_opened", {

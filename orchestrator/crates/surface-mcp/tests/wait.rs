@@ -174,6 +174,7 @@ async fn status(app: &App<Ports>, id: ThreadId, state: AgentTaskState) {
         app,
         id,
         AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier: None,
@@ -482,6 +483,7 @@ async fn a_blocked_job_returns_blocked_and_waiting_again_after_the_answer_waits(
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

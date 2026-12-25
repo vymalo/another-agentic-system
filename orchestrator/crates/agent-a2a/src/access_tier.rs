@@ -131,6 +131,7 @@ mod tests {
 
     fn request(tier: Option<AccessTier>) -> SendRequest {
         SendRequest {
+            network: orch_core::NetworkPin::default(),
             endpoint: AgentEndpoint::a2a(AgentId::new("coder"), "http://coder/card", None),
             message_id: "m".to_owned(),
             context_id: None,
@@ -191,6 +192,7 @@ mod tests {
 
     fn plain(cap: Option<AccessTier>, tier: Option<AccessTier>) -> SendRequest {
         SendRequest {
+            network: orch_core::NetworkPin::default(),
             endpoint: AgentEndpoint::a2a(AgentId::new("a"), "http://a/card", None),
             message_id: "m".into(),
             context_id: None,

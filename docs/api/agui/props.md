@@ -12,6 +12,7 @@ Members of `forwardedProps`, read on every run and checked before any write.
 | `vymalo.mentions` | a message | [Mentions](props/mentions.md) |
 | `vymalo.parts` | a message | Data and uploaded file ids; `metadata["vymalo.parts"]` ([`message-parts-v1.md`](../message-parts-v1.md)). `422 parts_unavailable` when `chat.parts` is `false` (on by default) |
 | `vymalo.tier` | a message | [Access tier](props/tier.md); `metadata["vymalo.tier"]` |
+| `vymalo.networkTier` | a message | [Network tier](props/network-tier.md); `metadata["vymalo.networkTier"]` |
 | `vymalo.locale` | a message | [Locale](props/locale.md) hint |
 | `vymalo.model`, `vymalo.reasoningEffort` | a message | [Model pick](props/model-pick.md) |
 

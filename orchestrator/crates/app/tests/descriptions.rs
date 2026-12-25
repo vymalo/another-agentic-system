@@ -329,6 +329,7 @@ async fn a_persons_description_wins_over_the_one_the_model_was_going_to_write() 
             agent: AgentId::new("plain"),
             revision: None,
             update: orch_core::AgentUpdate::Status {
+                network_tier: None,
                 state: orch_core::AgentTaskState::Completed,
                 detail: None,
                 tier: None,

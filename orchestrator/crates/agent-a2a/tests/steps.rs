@@ -54,6 +54,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -177,6 +178,7 @@ async fn an_agent_that_lists_the_extension_is_asked_for_steps_and_its_steps_arri
     assert_eq!(
         last.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: Some("Done.".to_owned()),
             tier: None,

@@ -113,6 +113,7 @@ mod tests {
             mentions,
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -179,6 +180,7 @@ mod tests {
             action: orch_core::UiActionData {
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 surface_id: "s".into(),
                 name: "go".into(),
                 source_component_id: "b".into(),

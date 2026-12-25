@@ -41,6 +41,7 @@ fn all_tiers() -> TierOffer {
 
 fn grant(cap: Option<AccessTier>) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,
@@ -98,6 +99,7 @@ fn message(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -297,6 +299,7 @@ async fn the_first_message_of_a_fork_keeps_the_cap_when_the_card_offers_no_tier_
                 at: ForkAt::AfterTurn {
                     seq,
                     first: Some(FirstMessage {
+                        network_tier: None,
                         text: "echo next".to_owned(),
                         message_id: None,
                         run_id: None,

@@ -149,6 +149,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             keep_open,
             tier,
             tier_cap,
+            network,
             signed_prompt,
         } = row.payload.clone()
         else {
@@ -178,6 +179,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(sent_tier) => sent_tier,
             Err(e) => return self.start_failed(&row, &request, e).await,
         };
+        let network_tier = network.tier;
+        let network = match self.app.network_for_send(&ctx.endpoint, network).await {
+            Ok(network) => network,
+            Err(e) => return self.start_failed(&row, &request, e).await,
+        };
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -201,6 +207,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions: Vec::new(),
             tier: sent_tier,
             tier_cap: plain_cap(sent_tier, tier_cap),
+            network,
             locale: None,
             pick: None,
             // the bytes the person's app sent with the start (ADR 0087); `PersonPrompt`, which
@@ -243,6 +250,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             text,
             message_id: Some(request.clone()),
             tier,
+            network_tier,
         };
         let lease = self.lease(&row);
         if !self
@@ -325,6 +333,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

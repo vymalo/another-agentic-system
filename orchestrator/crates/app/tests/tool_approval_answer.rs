@@ -27,6 +27,7 @@ fn press(who: &orch_core::UserId, call: &str, decision: ToolApprovalDecision) ->
         decision,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     }
 }
 
@@ -350,6 +351,7 @@ async fn a_run_that_goes_on_without_the_answer_stops_refusing_messages() {
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Working,
                 detail: None,
                 tier: None,

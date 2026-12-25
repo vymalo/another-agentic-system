@@ -26,6 +26,7 @@ fn principal(email: &str, roles: &[&str]) -> Principal {
 
 fn role(permissions: &[Permission]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
@@ -257,6 +258,7 @@ async fn a_fork_is_nested_under_the_row_the_person_sees() {
             1,
             None,
             FirstMessage {
+                network_tier: None,
                 text: "echo two".to_owned(),
                 message_id: None,
                 ui_catalog: None,
@@ -311,6 +313,7 @@ async fn an_edit_is_not_listed_and_a_fork_of_one_is_nested_under_its_root() {
             parent.id,
             ForkRequest {
                 at: ForkAt::Replace {
+                    network_tier: None,
                     seq: 1,
                     text: "echo instead".to_owned(),
                     message_id: None,

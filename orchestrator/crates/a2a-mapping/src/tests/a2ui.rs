@@ -370,6 +370,7 @@ fn a_status_message_surface_comes_before_the_status() {
     assert_eq!(
         envs[1].update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::InputRequired,
             detail: Some("Fill this in".into()),
             tier: None,

@@ -191,6 +191,7 @@ fn request(
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -225,6 +226,7 @@ fn state_of(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::Usage(_)
             | AgentUpdate::UsageRejected(_)
             | AgentUpdate::TierRejected
+            | AgentUpdate::NetworkTierRejected
             | AgentUpdate::ModelBusy { .. }
             | AgentUpdate::SafetyStopped { .. }
             | AgentUpdate::ChildSessions(_)

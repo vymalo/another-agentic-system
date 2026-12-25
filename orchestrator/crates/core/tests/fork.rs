@@ -56,6 +56,7 @@ fn status(seq: i64, status: AgentStatus, detail: Option<&str>) -> Event {
         seq,
         Actor::agent(&AgentId::new("coder"), None),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: detail.map(str::to_owned),
             tier: None,
@@ -117,6 +118,7 @@ fn action(seq: i64) -> Event {
         EventBody::UiAction(UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s".into(),
             name: "choose".into(),
             source_component_id: "c".into(),
@@ -307,6 +309,7 @@ fn the_next_message_of_a_fork_starts_the_next_job() {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -474,6 +477,7 @@ fn a_fork_has_no_catalog_for_its_agent_has_been_sent_none() {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -690,6 +694,7 @@ fn first_message() -> Replacement {
     Replacement {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -767,6 +772,7 @@ fn a_fork_made_with_its_first_message_commits_it_as_the_next_job() {
         tier: None,
         tier_cap: None,
         locale: None,
+        network: _,
         pick: None,
         signed_prompt: None,
         client: None,

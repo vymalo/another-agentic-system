@@ -40,6 +40,7 @@ fn message(text: &str, catalog: Option<&UiCatalogData>) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -176,6 +177,7 @@ async fn an_action_carries_the_catalog_like_a_message_does() {
     let action = UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: "s1".into(),
         name: "answer".into(),
         source_component_id: "choices".into(),
@@ -188,6 +190,7 @@ async fn an_action_carries_the_catalog_like_a_message_does() {
         t.id,
         Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: alice(),
             action,
             catalog: Some(v1.clone()),

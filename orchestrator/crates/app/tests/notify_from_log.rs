@@ -105,6 +105,7 @@ async fn agent_says(f: &Fixture, thread: ThreadId, state: AgentTaskState) {
                 agent: AgentId::new("plain"),
                 revision: None,
                 update: AgentUpdate::Status {
+                    network_tier: None,
                     state,
                     detail: None,
                     tier: None,

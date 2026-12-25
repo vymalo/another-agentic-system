@@ -65,6 +65,7 @@ fn checks(passed: bool, findings: &[&str]) -> Input {
 
 fn completed() -> Input {
     from_agent(AgentUpdate::Status {
+        network_tier: None,
         state: AgentTaskState::Completed,
         detail: None,
         tier: None,
@@ -606,6 +607,7 @@ async fn a_replayed_completion_of_the_task_a_rework_left_changes_nothing() {
     let envelopes = [
         (
             from_agent(AgentUpdate::Status {
+                network_tier: None,
                 state: Working,
                 detail: None,
                 tier: None,

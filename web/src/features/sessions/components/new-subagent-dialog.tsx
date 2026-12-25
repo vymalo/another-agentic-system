@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import type { NetworkTier } from "@/features/network/lib/network-tier";
 import type { Tier } from "@/features/tier/lib/tier";
 import { uuidv7 } from "@/lib/uuid";
 import { type StartDraft, useStartSession } from "../hooks/use-start-session";
@@ -35,6 +36,8 @@ type Props = {
   offer: ChildSessionsOffer | null;
   /** The tier chip's current pick, sent as `tier`; the dialog has no control of its own. */
   tier: Tier | undefined;
+  /** The network chip's current pick (ADR 0062), sent as `networkTier`. */
+  networkTier: NetworkTier | undefined;
   /** What a retry of a start that failed brings back. */
   initial?: StartDraft | undefined;
   /** The dialog opened: read the card again (the helpers may have changed). */
@@ -83,6 +86,7 @@ function Form({
   parent,
   offer,
   tier,
+  networkTier,
   initial,
   onOpened,
   onCardChanged,
@@ -153,7 +157,7 @@ function Form({
       text,
       keepOpen: !closeWhenDone,
     };
-    const result = await start(request, draft, tier);
+    const result = await start(request, draft, tier, networkTier);
     if (result.ok) {
       onStarted(request, draft);
       onOpenChange(false);
