@@ -22,6 +22,10 @@
 //! `admin` can be blocked like anybody, and while they are, the three calls answer 403 `person_blocked`: nobody
 //! lifts their own block.
 //!
+//! [`block_person_for_service`](App::block_person_for_service) and
+//! [`unblock_person_for_service`](App::unblock_person_for_service) are the same two for the one service whose
+//! token the internal listener knows: no role is asked, and a repeat is a success.
+//!
 //! # Who is stopped
 //!
 //! Every person with a standing block, **except a person whose roles hold `admin`**: an operator is trusted,
@@ -54,7 +58,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use orch_core::{Classify, ErrorClass, Input, ThreadState, UserId};
+use orch_core::{AccountId, Classify, ErrorClass, Input, ThreadState, UserId};
 use orch_ports::{
     Block, BlockError, BlockId, Clock as _, IdGen as _, MAX_BLOCK_PERSON_CHARS,
     MAX_BLOCK_REASON_CHARS, NewBlock, PersonBlocks, Ports,
@@ -263,11 +267,39 @@ impl<P: Ports> App<P> {
         person: &str,
         reason: &str,
     ) -> Result<(), AppError> {
-        let settings = self.kill_switch_settings()?;
+        self.kill_switch_settings()?;
         self.may_switch(who).await?;
+        if self.block_as(who.user(), person, reason).await? {
+            Ok(())
+        } else {
+            Err(AppError::Block(BlockRefusal::AlreadyBlocked))
+        }
+    }
+
+    /// Blocks `person` because the service that an operator's staff use asks for it. The caller has
+    /// authenticated that service: no role is asked here. `by` is the staff member it names, for the record.
+    ///
+    /// Whether this call made the block. A block that stands already is a success that changed nothing, so the
+    /// service may ask again after a failure half way, and the person's jobs are stopped again.
+    ///
+    /// # Errors
+    /// [`AppError::Block`] for a deployment with no switch or a store that fails; [`AppError::Invalid`] for a bad
+    /// reason, or when `by` is the person.
+    pub async fn block_person_for_service(
+        &self,
+        by: &UserId,
+        person: &AccountId,
+        reason: &str,
+    ) -> Result<bool, AppError> {
+        self.block_as(by, person.as_str(), reason).await
+    }
+
+    /// The block itself, once `by` may ask for it. Whether no block stood before.
+    async fn block_as(&self, by: &UserId, person: &str, reason: &str) -> Result<bool, AppError> {
+        let settings = self.kill_switch_settings()?;
         let person = normalise_person(person)?;
         let reason = normalise_reason(reason)?;
-        if &person == who.user() {
+        if &person == by {
             return Err(AppError::Invalid(
                 "an operator cannot block themselves".to_owned(),
             ));
@@ -275,7 +307,7 @@ impl<P: Ports> App<P> {
         let new = NewBlock {
             id: BlockId(self.ports().ids().new_id()),
             person: person.clone(),
-            by: who.user().clone(),
+            by: by.clone(),
             at: self.ports().clock().now(),
             reason,
         };
@@ -287,11 +319,7 @@ impl<P: Ports> App<P> {
         // schedule worker repeats it every pass, so a failure here only delays it.
         self.reconcile_pauses_of(&person).await;
         stopped?;
-        if fresh {
-            Ok(())
-        } else {
-            Err(AppError::Block(BlockRefusal::AlreadyBlocked))
-        }
+        Ok(fresh)
     }
 
     /// Cancels every queued, working or verifying job of `person`, as their own Stop does: the input
@@ -349,22 +377,46 @@ impl<P: Ports> App<P> {
         person: &str,
         reason: &str,
     ) -> Result<(), AppError> {
-        let settings = self.kill_switch_settings()?;
+        self.kill_switch_settings()?;
         self.may_switch(who).await?;
+        if self.lift_as(who.user(), person, reason).await? {
+            Ok(())
+        } else {
+            Err(AppError::NotFound)
+        }
+    }
+
+    /// Lifts the block of `person` because the service that an operator's staff use asks for it, as
+    /// [`App::block_person_for_service`] blocks. Whether a block stood: none is a success that changed nothing.
+    ///
+    /// # Errors
+    /// [`AppError::Block`] for a deployment with no switch or a store that fails; [`AppError::Invalid`] for a bad
+    /// reason.
+    pub async fn unblock_person_for_service(
+        &self,
+        by: &UserId,
+        person: &AccountId,
+        reason: &str,
+    ) -> Result<bool, AppError> {
+        self.lift_as(by, person.as_str(), reason).await
+    }
+
+    /// The lift itself, once `by` may ask for it. Whether a block stood.
+    async fn lift_as(&self, by: &UserId, person: &str, reason: &str) -> Result<bool, AppError> {
+        let settings = self.kill_switch_settings()?;
         let person = normalise_person(person)?;
         let reason = normalise_reason(reason)?;
         let now = self.ports().clock().now();
         let done = settings
             .store
-            .lift(&person, who.user(), now, &reason)
+            .lift(&person, by, now, &reason)
             .await
             .map_err(store_error)?;
-        if !done {
-            return Err(AppError::NotFound);
+        if done {
+            // resume what the block paused at the agents (best effort; the schedule worker repeats it)
+            self.reconcile_pauses_of(&person).await;
         }
-        // resume what the block paused at the agents (best effort; the schedule worker repeats it)
-        self.reconcile_pauses_of(&person).await;
-        Ok(())
+        Ok(done)
     }
 
     /// The newest blocks, standing and lifted. Needs `person.block` or `admin`.

@@ -66,6 +66,9 @@ pub struct SharedTokens {
     /// The token of the service that erases accounts, when the deployment runs one: the only caller of
     /// the erase route ([`erase_router`]), and refused everything else.
     eraser: Option<[u8; 32]>,
+    /// The token of the service through which staff block a person, when the deployment runs one: the only
+    /// caller of the block routes ([`block_router`]), and refused everything else.
+    blocker: Option<[u8; 32]>,
     agents: BTreeMap<[u8; 32], AgentId>,
 }
 
@@ -80,6 +83,7 @@ impl SharedTokens {
             injector: None,
             meter: None,
             eraser: None,
+            blocker: None,
             agents: agents
                 .into_iter()
                 .map(|(token, agent)| (digest(&token), agent))
@@ -116,6 +120,14 @@ impl SharedTokens {
         self.eraser = Some(digest(eraser));
         self
     }
+
+    /// The same scheme with the blocker's token: the caller that may block a person and lift the block, and
+    /// may do nothing else.
+    #[must_use]
+    pub fn with_blocker(mut self, blocker: &str) -> Self {
+        self.blocker = Some(digest(blocker));
+        self
+    }
 }
 
 fn digest(token: &str) -> [u8; 32] {
@@ -145,6 +157,9 @@ impl RunCallerAuth for SharedTokens {
         }
         if self.eraser.as_ref().is_some_and(is) {
             return Some(RunCaller::Eraser);
+        }
+        if self.blocker.as_ref().is_some_and(is) {
+            return Some(RunCaller::Blocker);
         }
         self.agents.get(&presented).cloned().map(RunCaller::Agent)
     }
@@ -255,7 +270,13 @@ where
 {
     match state.auth.caller(&headers) {
         Some(RunCaller::Orchestrator) => {}
-        Some(RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter | RunCaller::Eraser) => {
+        Some(
+            RunCaller::Agent(_)
+            | RunCaller::Injector
+            | RunCaller::Meter
+            | RunCaller::Eraser
+            | RunCaller::Blocker,
+        ) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }
         None => return unauthenticated(),
@@ -294,7 +315,13 @@ where
 {
     match state.auth.caller(&headers) {
         Some(RunCaller::Orchestrator) => {}
-        Some(RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter | RunCaller::Eraser) => {
+        Some(
+            RunCaller::Agent(_)
+            | RunCaller::Injector
+            | RunCaller::Meter
+            | RunCaller::Eraser
+            | RunCaller::Blocker,
+        ) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }
         None => return unauthenticated(),

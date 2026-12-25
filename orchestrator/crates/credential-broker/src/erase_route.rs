@@ -51,7 +51,11 @@ where
     match auth.caller(&headers) {
         Some(RunCaller::Eraser) => {}
         Some(
-            RunCaller::Orchestrator | RunCaller::Agent(_) | RunCaller::Injector | RunCaller::Meter,
+            RunCaller::Orchestrator
+            | RunCaller::Agent(_)
+            | RunCaller::Injector
+            | RunCaller::Meter
+            | RunCaller::Blocker,
         ) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         None => return unauthenticated(),
     }

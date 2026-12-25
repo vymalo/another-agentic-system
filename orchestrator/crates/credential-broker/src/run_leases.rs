@@ -90,7 +90,7 @@ where
             // included (ADR 0084 decision 2, amended 2026-11-24): the binding names the agent, it
             // does not authorise it.
             RunCaller::Orchestrator | RunCaller::Injector => {}
-            RunCaller::Agent(_) | RunCaller::Meter | RunCaller::Eraser => {
+            RunCaller::Agent(_) | RunCaller::Meter | RunCaller::Eraser | RunCaller::Blocker => {
                 return Err(RunLeaseError::NotBound);
             }
         }

@@ -10,6 +10,8 @@ Procedures; handlers unmounted; every answer `no-store`; nothing logged from bod
 
 `blockPerson`, `unblockPerson` (`POST /api/admin/blocks/lift`), `listBlocks`, all `person.block` or `admin`. The person's key is in the body, never the path. Codes: `kill_switch_disabled` 404, `already_blocked` 409, `kill_switch_unavailable` 503; `person_blocked` 403 from the run check and from account erasure. [Contract](../../../../docs/api/kill-switch.md).
 
+`switch_block_for_service` is the same for a service ([contract](../../../../docs/api/kill-switch/service.md)). It authenticates nobody: mount it only behind `orch_credential_broker::block_router`.
+
 ## Limit profiles: `src/profiles.rs`
 
 `assignProfile`, `unassignProfile`, `listProfileAssignments`, all `admin`, person's key in the body. Without a `limits` section each answers 404 `limits_disabled`.

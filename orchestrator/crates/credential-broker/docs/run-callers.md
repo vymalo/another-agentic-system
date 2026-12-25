@@ -2,11 +2,15 @@
 
 ## `SharedTokens`
 
-`SharedTokens` is today's `RunCallerAuth`. It holds one bearer token each for the orchestrator, the injector (`with_injector`, `server.internal.injector`), the meter (`with_meter`), the service that erases accounts (`with_eraser`) and each agent. Tokens are compared by SHA-256 digest in constant time (`subtle`). The meter's token reads an account and nothing else. The injector's reads a lease and nothing else. The eraser's asks for an erase and nothing else. S9 replaces it with a TokenReview or mTLS (ADR 0084 decision 5). The routes do not change.
+`SharedTokens` is today's `RunCallerAuth`. It holds one bearer token each for the orchestrator, the injector (`with_injector`, `server.internal.injector`), the meter (`with_meter`), the service that erases accounts (`with_eraser`), the service through which staff block a person (`with_blocker`) and each agent. Tokens are compared by SHA-256 digest in constant time (`subtle`). The meter's token reads an account and nothing else. The injector's reads a lease and nothing else. The eraser's asks for an erase and nothing else. The blocker's asks for a block or a lift and nothing else. S9 replaces it with a TokenReview or mTLS (ADR 0084 decision 5). The routes do not change.
 
 ## `erase_router`
 
 `erase_router(auth, erase)` is the door of `DELETE /internal/accounts/{account}` (`src/erase_route.rs`). It lets the eraser through and hands the `AccountId` to `erase`. Any other known caller gets 404, no caller 401, and an id that is no account id 422. What the erase does is the application's.
+
+## `block_router`
+
+`block_router(auth, switch)` is the door of `POST /internal/blocks` and `/lift` (`src/block_route.rs`), built the same way. It hands a `BlockAsk` to `switch`. A body it cannot read is 422 `invalid_block`, and no refusal quotes it.
 
 ## Account tombstones (ADR 0108)
 

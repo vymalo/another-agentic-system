@@ -4,6 +4,7 @@
 //!
 //! See the README for the flow, the egress guard, the secrets hygiene and the tests.
 
+mod block_route;
 mod broker;
 mod config;
 mod discovery;
@@ -16,6 +17,7 @@ mod routes;
 mod run_client;
 mod run_leases;
 
+pub use block_route::{BlockAsk, block_router};
 pub use broker::{Broker, BrokerBuilder, egress_refusal};
 pub use config::{
     BrokerConfig, DEFAULT_CLIENT_NAME, DEFAULT_CONNECT_TIMEOUT, DEFAULT_FLOW_TTL,

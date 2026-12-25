@@ -99,6 +99,7 @@ pub use artifacts::{
 };
 pub use auth::IDENTITY_HEADER;
 pub use authorize_limit::{AuthorizeLimiter, AuthorizeLimits, MAX_PEOPLE};
+pub use blocks::switch_block_for_service;
 pub use catalog::{ApiSpec, Catalog, CatalogError, CatalogSpec, LinkSpec};
 pub use export::{
     FORMAT as EXPORT_FORMAT, ORCHESTRATOR_REVISION, UNKNOWN as UNKNOWN_BUILD,

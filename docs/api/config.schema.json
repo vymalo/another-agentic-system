@@ -2701,6 +2701,10 @@
           "description": "The token of each agent, by agent id: the one `GET /internal/runs/{run}/lease` presents, and it may lease only the runs bound to it. At least 32 bytes each, and no two the same.",
           "type": "object"
         },
+        "blocker": {
+          "$ref": "#/$defs/SecretRef",
+          "description": "The token of the service through which an operator's staff block a person: the one caller of `POST /internal/blocks` and `POST /internal/blocks/lift`, and it may do nothing else. It names the person by the identity provider's `sub`, and the staff member for the record. **Refused without `killSwitch`, and unless people are known by their `sub`** (exit 78 naming this key): any other deployment would block nobody and say it had. At least 32 bytes, and not the token of another caller. Absent: there is no such route."
+        },
         "eraser": {
           "$ref": "#/$defs/SecretRef",
           "description": "The token of the service that erases a person's account when they delete it: the one caller of `DELETE /internal/accounts/{account}`, and it may do nothing else. It names the account by the identity provider's `sub`. **Refused without `account.erase`, and unless people are known by their `sub`** (exit 78 naming this key): any other deployment would erase nothing and say it had. At least 32 bytes, and not the token of another caller. Absent: there is no such route."
