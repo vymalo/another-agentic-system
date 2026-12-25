@@ -439,3 +439,62 @@ fn a_stamp_stands_alone_and_a_server_of_the_agents_is_theirs_alone() {
         "{errors:?}"
     );
 }
+
+/// A bridge to a person's outside messages: signed requests, and one address for each agent.
+const MESSAGES: &str = "  - id: messages
+    name: Messages
+    url: http://connectors.internal:8332/mcp/telegram
+    signing:
+      key: { env: PLATFORM_CLIENT_SECRET }
+      audience: another-connectors
+      perAgent: true
+";
+
+fn with_messages(messages: &str) -> String {
+    let section = GOOD.replace("[websearch]", "[websearch, messages]");
+    format!("{BARE}{EDGE}{PROVISIONER}{TOOLS}{messages}{section}")
+}
+
+#[test]
+fn a_signed_server_may_have_an_address_of_each_agent() {
+    let valid = load(&with_messages(MESSAGES), &env()).unwrap();
+    let [web, messages] = &valid.config.tool_servers[..] else {
+        panic!("two servers");
+    };
+    assert!(messages.per_agent() && !messages.person_stamp);
+    assert!(!web.per_agent());
+    let shown = serde_norway::to_string(&valid.config.effective()).unwrap();
+    assert_eq!(shown.matches("perAgent").count(), 1, "{shown}");
+    // signed and nothing more: attached to threads, as before
+    let plain = MESSAGES.replace("      perAgent: true\n", "");
+    let valid = load(&with_messages(&plain), &env()).unwrap();
+    assert!(!valid.config.tool_servers[1].per_agent());
+}
+
+#[test]
+fn a_signed_server_of_the_agents_is_theirs_alone() {
+    for line in ["agents: [chat]", "defaultFor: ['*']"] {
+        let errors = lines(load(
+            &with_messages(&format!("{MESSAGES}    {line}\n")),
+            &env(),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.contains("toolServers[1].signing.perAgent")
+                    && l.contains("takes no agents")),
+            "{line}: {errors:?}"
+        );
+    }
+    let errors = lines(load(
+        &format!("{BARE}{EDGE}{PROVISIONER}{TOOLS}{MESSAGES}{GOOD}"),
+        &env(),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.contains("toolServers[1].signing.perAgent")
+                && l.contains("cloudAgents.toolServers")),
+        "{errors:?}"
+    );
+}

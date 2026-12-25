@@ -8,6 +8,7 @@ The deployment's `toolServers` and the servers people add (`userToolServers`).
 - [toolServers: protocol, defaultFor and the wildcard](tools/tool-servers-default-for.md)
 - [toolServers: signed requests, and what is public](tools/tool-servers-signing.md)
 - [toolServers: the person's stamp, and one address per cloud agent](tools/tool-servers-person-stamp.md)
+- [toolServers: signed requests, and one address per cloud agent](tools/tool-servers-signed-per-agent.md)
 - [toolServers: secrets and what is public](tools/tool-servers-secrets.md)
 - [Every key: userToolServers](tools/user-tool-servers.md)
 - [Every key: userToolServers egress](tools/user-tool-servers-egress-keys.md)

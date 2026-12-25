@@ -81,6 +81,15 @@ pub struct OfferedToolServer {
     pub per_agent: bool,
 }
 
+/// What a Kombi reads on the tool servers that have one address per agent, and who wrote that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ToolBindings {
+    /// The Kombi's creator. `None` for an agent that is no Kombi, which has no binding either.
+    pub creator: Option<UserId>,
+    /// The last segment of the address, by the server's id.
+    pub by_server: BTreeMap<String, String>,
+}
+
 /// What the deployment offers a form (`getCloudAgentOffer`, ADR 0131 decision 11): a read of the
 /// configuration, no call to the platform.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -343,10 +352,7 @@ trait Erased: Send + Sync {
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>>;
 
-    fn tool_bindings<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<BTreeMap<String, String>, AppError>>;
+    fn tool_bindings<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ToolBindings, AppError>>;
 
     fn assistants_of<'a>(
         &'a self,
@@ -446,7 +452,7 @@ impl CloudAgentService {
     ///
     /// # Errors
     /// The store's failures.
-    pub async fn tool_bindings(&self, id: &str) -> Result<BTreeMap<String, String>, AppError> {
+    pub async fn tool_bindings(&self, id: &str) -> Result<ToolBindings, AppError> {
         self.inner.tool_bindings(id).await
     }
 
@@ -782,20 +788,24 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .map(|(owner, form)| (owner, form.model)))
     }
 
-    async fn tool_bindings(&self, id: &str) -> Result<BTreeMap<String, String>, AppError> {
+    async fn tool_bindings(&self, id: &str) -> Result<ToolBindings, AppError> {
         let Ok(id) = CloudAgentId::parse(id) else {
-            return Ok(BTreeMap::new());
+            return Ok(ToolBindings::default());
         };
-        let Some((_, form)) = self.store.find(&id).await.map_err(store_error)? else {
-            return Ok(BTreeMap::new());
+        let Some((creator, form)) = self.store.find(&id).await.map_err(store_error)? else {
+            return Ok(ToolBindings::default());
         };
-        Ok(self
+        let by_server = self
             .settings
             .offer
             .per_agent_tool_servers
             .iter()
             .filter_map(|server| Some((server.clone(), form.tool_binding(server)?.to_owned())))
-            .collect())
+            .collect();
+        Ok(ToolBindings {
+            creator: Some(creator),
+            by_server,
+        })
     }
 
     async fn assistants_of(&self, owner: &UserId) -> Result<BTreeSet<String>, AppError> {
@@ -901,10 +911,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         Box::pin(Service::kombi_of(self, id))
     }
 
-    fn tool_bindings<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> BoxFuture<'a, Result<BTreeMap<String, String>, AppError>> {
+    fn tool_bindings<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ToolBindings, AppError>> {
         Box::pin(Service::tool_bindings(self, id))
     }
 

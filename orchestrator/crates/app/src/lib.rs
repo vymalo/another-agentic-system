@@ -104,6 +104,7 @@ pub use cloud_agent_sharing::{
 pub use cloud_agents::{
     CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,
     CloudAgentService, CloudAgentSettings, CloudAgentView, OfferedModel, OfferedToolServer,
+    ToolBindings,
 };
 pub use directory::{AgentDirectory, AgentEntry};
 pub use dispatcher::{

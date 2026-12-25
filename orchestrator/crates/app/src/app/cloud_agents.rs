@@ -8,6 +8,7 @@ use orch_ports::{Clock, IdGen, Ports, Principal};
 use super::App;
 use crate::cloud_agents::{
     CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService, CloudAgentView,
+    ToolBindings,
 };
 use crate::error::AppError;
 use crate::skill_marketplace::{SkillMarketplace, SkillMarketplacePage};
@@ -110,7 +111,7 @@ impl<P: Ports> App<P> {
     }
 
     /// What the agent `agent` reads on each tool server that has one address per agent
-    /// (`toolServers[].personStamp`), by the server's id. Empty for an agent that is no cloud agent of the
+    /// (`toolServers[].personStamp`, `toolServers[].signing.perAgent`), and who made the agent. Empty for an agent that is no cloud agent of the
     /// deployment's, and with no `cloudAgents` section.
     ///
     /// # Errors
@@ -118,10 +119,10 @@ impl<P: Ports> App<P> {
     pub async fn tool_bindings(
         &self,
         agent: &orch_core::AgentId,
-    ) -> Result<std::collections::BTreeMap<String, String>, AppError> {
+    ) -> Result<ToolBindings, AppError> {
         match &self.cfg.cloud_agents {
             Some(service) => service.tool_bindings(agent.as_str()).await,
-            None => Ok(std::collections::BTreeMap::new()),
+            None => Ok(ToolBindings::default()),
         }
     }
 

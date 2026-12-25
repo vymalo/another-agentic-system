@@ -3252,6 +3252,10 @@
           "$ref": "#/$defs/SecretRef",
           "description": "The Ed25519 private key the requests are signed with, a PKCS#8 PEM block (`openssl genpkey -algorithm ed25519`), by reference. One key for one server: the server pins its public half."
         },
+        "perAgent": {
+          "description": "Give each cloud agent an address of its own on the server (default false): `url` with one more path segment, which the agent's own form holds (`toolBindings`). The signature names the person and not the agent, so the server cannot tell who chose the address: its tools are served **only in the chats of the agent's own creator**, and never in a thread somebody else has written in. Such a server is not attached to a thread, so it is listed in `cloudAgents.toolServers` and has neither `agents` nor `defaultFor`.",
+          "type": "boolean"
+        },
         "ttlSecs": {
           "default": 30,
           "description": "Seconds a signed request lives, 1 to 60 (default 30).",

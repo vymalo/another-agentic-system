@@ -253,6 +253,10 @@ spec:
               - key: context7-api-key
                 path: context7-api-key
               {{- end }}
+              {{- if .Values.orchestrator.toolServers.messages.enabled }}
+              - key: messages-signing-key
+                path: messages-signing-key
+              {{- end }}
               {{- if include "agentic.links.github" . }}
               - key: links-github-client-secret
                 path: links-github-client-secret

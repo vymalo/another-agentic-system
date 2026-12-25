@@ -1008,6 +1008,7 @@ impl Checker<'_> {
 
         self.tool_servers(&cfg.tool_servers);
         self.stamped_tool_servers(cfg);
+        self.per_agent_tool_servers(cfg);
         self.auth(cfg);
     }
 
@@ -1302,7 +1303,7 @@ impl Checker<'_> {
     }
 
     /// `toolServers[].personStamp`: the stamp is the one identity a request carries, it is of a person the edge
-    /// knows, and such a server belongs to the cloud agents that name it and to nobody's thread.
+    /// knows.
     fn stamped_tool_servers(&mut self, cfg: &Config) {
         for (i, server) in cfg.tool_servers.iter().enumerate() {
             if !server.person_stamp {
@@ -1334,6 +1335,21 @@ impl Checker<'_> {
                     "x-account-id, x-edge-*, x-auth-* and x-user-* say who is calling: personStamp sets them",
                 );
             }
+        }
+    }
+
+    /// A server with one address per cloud agent (`personStamp`, `signing.perAgent`) belongs to the cloud agents that
+    /// name it and to nobody's thread.
+    fn per_agent_tool_servers(&mut self, cfg: &Config) {
+        for (i, server) in cfg.tool_servers.iter().enumerate() {
+            if !server.per_agent() {
+                continue;
+            }
+            let here = if server.person_stamp {
+                format!("toolServers[{i}].personStamp")
+            } else {
+                format!("toolServers[{i}].signing.perAgent")
+            };
             if server.agents.is_some() || server.default_for.is_some() {
                 self.invalid(
                     &here,
