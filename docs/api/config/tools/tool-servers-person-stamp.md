@@ -1,6 +1,6 @@
 # toolServers: the person's stamp
 
-Off by default ([ADR 0138](../../../architecture/09-architecture-decisions.md), proposed). For a service on your own network that reads the edge's stamp, such as a server of people's documents.
+Off by default ([ADR 0138](../../../architecture/09-architecture-decisions.md), accepted). For a service on your own network that reads the edge's stamp, such as a server of people's documents.
 
 `toolServers[].personStamp: true` does two things:
 
