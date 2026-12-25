@@ -127,6 +127,9 @@ macro_rules! thread_store_conformance {
             a_temporary_chat_is_in_no_listing
             a_hook_thread_is_in_no_listing_and_in_its_own
             a_hook_origin_is_kept_as_given
+            thread_changes_tell_what_the_list_shows thread_changes_tell_what_went
+            thread_changes_keep_to_the_list thread_changes_come_in_pages
+            thread_changes_start_again_from_an_unusable_cursor
             inbox_only_commit_finishes_the_row_and_leaves_the_thread_alone
             verify_rows_are_unordered_and_keep_their_task_on_the_row
             ask_rows_are_unordered_and_keep_their_task_on_the_row ask_events_roundtrip

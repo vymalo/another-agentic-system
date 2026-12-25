@@ -1247,6 +1247,30 @@ pub trait ThreadStore:
         limit: u32,
     ) -> impl Future<Output = Result<Vec<ThreadRecord>, StoreError>> + Send;
 
+    /// Which of the owner's threads were made, changed or erased since `after`, the earliest change first, at
+    /// most `limit` threads and removals together: what a client that holds the list asks for instead of
+    /// reading it again. Every thread [`list_threads`](Self::list_threads) can list is told, archived ones
+    /// too; a temporary chat and a hook thread never are, and one made by an edit only with `include_edits`
+    /// (its removal always).
+    ///
+    /// A change is what a client can see in the thread: a commit, a pin, an archive, a nesting, and a
+    /// parent that went. The rank alone is not, and nor is the thread's default model.
+    ///
+    /// **A change may be told twice and is never missed**: one whose transaction was still open when an
+    /// answer was made comes with a later answer.
+    ///
+    /// With no cursor, or one that cannot be continued ([`ThreadChangeCursor::is_usable`]), the answer is
+    /// [`ThreadChanges::reset`]: no thread, and a cursor taken now. The client reads its list **after** that
+    /// answer and then goes on from the cursor.
+    fn thread_changes(
+        &self,
+        owner: &UserId,
+        after: Option<&crate::ThreadChangeCursor>,
+        limit: u32,
+        include_edits: bool,
+        now: Timestamp,
+    ) -> impl Future<Output = Result<crate::ThreadChanges, StoreError>> + Send;
+
     /// Changes how the owner's list shows `id` (ADR 0042): one row update, in no event, with no
     /// change of `version` or `updated_at` (the conversation did not change). Returns the thread
     /// as it is after; a change that asks for the state the row has writes nothing.
@@ -1385,7 +1409,8 @@ pub trait ThreadStore:
         now: Timestamp,
     ) -> impl Future<Output = Result<Vec<PurgeClaim>, StoreError>> + Send;
 
-    /// Takes the name of `owner` off every purge row, leaving the rows: for an account erase, once
+    /// Takes the name of `owner` off every purge row, leaving the rows, and removes what
+    /// [`thread_changes`](Self::thread_changes) keeps of their erased threads: for an account erase, once
     /// the person's own files are gone and only the thread's files are left to erase. Idempotent.
     fn forget_purge_owner(
         &self,

@@ -1058,6 +1058,8 @@ impl ThreadStore for RacyStore {
             -> Result<Vec<ThreadRecord>, StoreError>;
         list_hook_threads(owner: &orch_core::UserId, before: Option<ThreadId>, limit: u32)
             -> Result<Vec<ThreadRecord>, StoreError>;
+        thread_changes(owner: &orch_core::UserId, after: Option<&orch_ports::ThreadChangeCursor>, limit: u32,
+            include_edits: bool, now: Timestamp) -> Result<orch_ports::ThreadChanges, StoreError>;
         arrange_thread(owner: &orch_core::UserId, id: ThreadId, change: orch_ports::Arrangement, now: Timestamp)
             -> Result<ThreadRecord, StoreError>;
         delete_threads(owner: &orch_core::UserId, threads: &[(ThreadId, i64)], now: Timestamp)

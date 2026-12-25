@@ -18,6 +18,7 @@ Each is the SQLite form of a Postgres migration (number in brackets where named)
 | `0020` | `account_links` |
 | `0023`, `0026`, `0028`, `0031` | `cloud_agents` (`0060`), `person_blocks`, `person_profiles`, `answer_reports` |
 | `0043` | `safety_stops` (`0092`) |
+| `0045` | `threads.changed_in`, `thread_removals`, `thread_change_clock` and three triggers (`0095`). A migration that rebuilds `threads` must make the triggers again |
 | `0044` | `cloud_agent_invitations` (`0093`) |
 | `0024`, `0029`, `0035`, `0036` | API keys, their roles and use, `person_roles`, roles mode |
 

@@ -508,6 +508,30 @@ impl<P: Ports> App<P> {
             .await?)
     }
 
+    /// Which of the person's own threads changed or went since `after`
+    /// ([`ThreadStore::thread_changes`]): what a client that holds the list asks for when it comes back.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`] when the person's roles do not hold `thread.read`.
+    pub async fn thread_changes(
+        &self,
+        who: &impl Requester,
+        after: Option<&orch_ports::ThreadChangeCursor>,
+        limit: u32,
+        include_edits: bool,
+    ) -> Result<orch_ports::ThreadChanges, AppError> {
+        let access = self.access(who);
+        if !access.has(Permission::ThreadRead) {
+            return Err(AppError::missing_permission(Permission::ThreadRead));
+        }
+        let now = self.ports.clock().now();
+        Ok(self
+            .ports
+            .store()
+            .thread_changes(who.user(), after, limit, include_edits, now)
+            .await?)
+    }
+
     /// A place for one search, given back when it is dropped; `None` when this process already runs
     /// [`MAX_CONCURRENT_SEARCHES`](crate::MAX_CONCURRENT_SEARCHES). Every surface that searches takes one,
     /// so the bound holds for all of them together.
