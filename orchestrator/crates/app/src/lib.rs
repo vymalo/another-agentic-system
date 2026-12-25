@@ -95,6 +95,7 @@ pub use app::{
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub use app::{ModelRelaySettings, RelayClosed, RelaySeat};
 pub use app::{ProofSettings, ProofStore};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};

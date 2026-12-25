@@ -283,6 +283,7 @@ async fn capped_world_listing(backend: Backend, params: Option<Value>) -> World 
         ]),
         agents: AgentScope::All,
         max_network_tier: Some(NetworkTier::AllowList),
+        models: None,
     };
     World::with(
         backend,

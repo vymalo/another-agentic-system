@@ -34,6 +34,7 @@ mod memory;
 mod mention;
 mod mission;
 mod model_key;
+mod model_relay;
 mod network_tier;
 mod notify;
 mod parts;
@@ -188,6 +189,10 @@ pub use model_key::{
     ModelKeyState, OWN_MODEL_PREFIX, OwnModel, ProviderError, ProviderId, check_daily_cap,
     check_key_shape, free_tokens, is_own_model, own_model_provider, platform_part, platform_tokens,
 };
+pub use model_relay::{
+    MAX_RELAY_MODELS, MODEL_RELAY_EXTENSION, RELAY_ESTIMATE_PROVIDER, RELAY_TASK_PREFIX, RelayCall,
+    RelayGrant, RelayModel, RelayOffer, RelayOfferError, relay_task, resolve_model,
+};
 pub use network_tier::{
     NETWORK_TIER_EXTENSION, NetworkCapRefusal, NetworkListing, NetworkOffer, NetworkPin,
     NetworkTier,
@@ -203,8 +208,8 @@ pub use parts::{
 };
 pub use pick::{
     AgentModelChoice, AgentPick, EffortOffer, Listing, MAX_MODEL_ID_LEN, MODEL_PICK_EXTENSION,
-    ModelChoice, ModelId, ModelPick, ModelPickOffer, PickError, PickListings, PickRefusal,
-    REASONING_EXTENSION, ReasoningEffort,
+    ModelChoice, ModelId, ModelLimit, ModelPick, ModelPickOffer, PickError, PickListings,
+    PickRefusal, REASONING_EXTENSION, ReasoningEffort,
 };
 pub use pricing::{
     Currency, CurrencyError, LinePrice, MAX_PRICE_MICROS, MAX_PRICED_MODELS, MICROS_PER_UNIT,

@@ -125,6 +125,12 @@ export const isLiveNow = (event: LiveEvent): boolean => {
   return mark !== null && !mark.final;
 };
 
+/** An activity made for this connection only: a piece of an interface the agent is still writing. */
+export const isLiveActivity = (event: LiveEvent): boolean =>
+  event.type === EventType.ACTIVITY_SNAPSHOT &&
+  isRecord(event.metadata) &&
+  isRecord(event.metadata[LIVE_KEY]);
+
 /** The drafts after one live frame (`isLiveNow`); the same array when it changes nothing. */
 export function applyLive(drafts: readonly Draft[], event: LiveEvent): readonly Draft[] {
   const mark = liveMark(event);

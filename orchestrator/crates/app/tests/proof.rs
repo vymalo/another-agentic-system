@@ -88,6 +88,7 @@ impl Mode {
             .collect(),
             agents: AgentScope::All,
             max_tier: None,
+            models: None,
         };
         AppConfig {
             policy: Policy::new(

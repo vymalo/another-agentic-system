@@ -446,6 +446,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt,
             identity,
             person: Some(t.ctx.stamp.clone()),
+            model_relay: None,
         };
         self.app.record_agent_build(t.thread, &t.ctx.endpoint).await;
         match self.app.ports().agents().send_stream(req).await {

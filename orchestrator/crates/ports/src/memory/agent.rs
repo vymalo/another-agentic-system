@@ -143,6 +143,9 @@ pub struct SendCall {
     pub tier: Option<orch_core::AccessTier>,
     /// The network tier the request carried (ADR 0062), as for `tier`.
     pub network_tier: Option<orch_core::NetworkTier>,
+    /// The relay's models the request was given (ADR 0063): what an adapter would mint a token of
+    /// `model-relay/v1` from, when the card lists it.
+    pub model_relay: Option<Box<orch_core::RelayGrant>>,
     /// The interface locale the request carried (ADR 0085): what an adapter would activate
     /// `locale/v1` with, when the card lists it.
     pub locale: Option<orch_core::LocaleHint>,
@@ -2269,6 +2272,7 @@ impl AgentClient for ScriptedAgent {
                 mentions: req.mentions.clone().into_boxed_slice(),
                 tier: req.tier,
                 network_tier: req.network.tier,
+                model_relay: req.model_relay.clone().map(Box::new),
                 locale: req.locale.clone(),
                 pick: req.pick.clone(),
                 signed_prompt: req.signed_prompt.clone(),
@@ -2320,12 +2324,17 @@ impl AgentClient for ScriptedAgent {
             // a pick is never dropped either (ADR 0086): nothing is sent to a card that does not
             // offer it
             if let Some(pick) = &req.pick {
-                let listings = st
-                    .cards
-                    .get(&req.endpoint.id)
-                    .map(|card| card.pick.clone())
-                    .unwrap_or_default();
-                if let Err(refusal) = listings.check(pick) {
+                let card = st.cards.get(&req.endpoint.id);
+                let listings = card.map(|card| card.pick.clone()).unwrap_or_default();
+                // an agent that takes its models from the relay is checked against what it is given
+                let relay = req.model_relay.as_ref().filter(|_| {
+                    card.is_some_and(|card| card.offers(KnownExtension::ModelRelay))
+                });
+                let checked = match relay {
+                    Some(relay) => listings.check_relayed(&relay.offer, pick),
+                    None => listings.check(pick),
+                };
+                if let Err(refusal) = checked {
                     return Err(AgentError::Unsupported(refusal.to_string()));
                 }
             }

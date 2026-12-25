@@ -37,6 +37,7 @@ use crate::gate::{
 use crate::ids::{AgentId, ThreadId, UserId};
 use crate::locale::LocaleHint;
 use crate::mention::{MAX_MENTIONS, Mention, utf16_len};
+use crate::model_relay::RelayCall;
 use crate::parts::MessagePart;
 use crate::pick::ModelPick;
 use crate::prompt_signature::SignedPrompt;
@@ -53,7 +54,7 @@ use crate::title::{ThreadTitledData, TitleSource, TitledBy, check_title, speaks}
 use crate::tools::{ToolsData, changes, normalized};
 use crate::ui::{UiActionData, UiSurfaceData, check_operation_list};
 use crate::ui_catalog::{UiCatalogData, UiDelivery};
-use crate::usage::{ModelTokens, UsageUpdate, record_small_job, record_usage};
+use crate::usage::{ModelTokens, UsageUpdate, record_relay_call, record_small_job, record_usage};
 use crate::usage_record::UsageKind;
 use crate::verify;
 
@@ -683,6 +684,19 @@ pub enum Input {
         /// The tokens the job spent, one entry per provider and model.
         totals: Vec<ModelTokens>,
     },
+    /// One model call the orchestrator's own relay forwarded for an agent (`model-relay/v1`, ADR
+    /// 0063): logged as one `model_usage`, by what the model server said it cost. Valid in every
+    /// state, finished or not: tokens spent are spent, and a call may outlive the state its agent
+    /// was in. Dropped when a label or a count fails the door. It moves no state, and is the relay's
+    /// alone (a person never submits it).
+    RelayUsage(Box<RelayCall>),
+    /// The thread's model budget is used up and the relay refused a call: one `error` in the log, so
+    /// the person sees why. The relay applies it once per job, under the job's own idempotency key.
+    /// Logged only while that job runs. It moves no state: the call failed, not the thread.
+    RelayBudgetSpent {
+        /// The job whose call was refused.
+        job: u32,
+    },
     /// The parent's agent told of a session (`child-sessions/v1`, ADR 0072), and the child thread
     /// for it exists (`child`). Valid in every state, finished or not, and never moves the
     /// thread: it writes the session's `child_session_opened`, `child_session_reported` and
@@ -877,6 +891,8 @@ impl Input {
             Input::AskFailed { .. } => "ask failure",
             Input::AskUsage { .. } => "ask usage",
             Input::UtilityUsage { .. } => "utility usage",
+            Input::RelayUsage(_) => "relay usage",
+            Input::RelayBudgetSpent { .. } => "relay budget spent",
             Input::ChildSession { .. } => "child session",
             Input::ChildSessionSaid(_) => "child session said",
             Input::RoundStarted { .. } => "round started",
@@ -1892,6 +1908,9 @@ fn ui_action(
 }
 
 /// The reason of a refusal nobody gave, as the agent's model reads it.
+/// What the log says when the thread's model budget refused a call (`model-relay/v1`).
+const RELAY_BUDGET_SPENT: &str = "this thread's model budget is used up";
+
 const NOBODY_ANSWERED: &str = "nobody answered in time";
 
 /// The person's decision on the call the job holds (`approvals/v1`, ADR 0135).
@@ -3077,6 +3096,24 @@ fn decide(
         Input::AskFailed { ask, reason, .. } => Ok((state, ask::failed(job, *ask, reason))),
         Input::UtilityUsage { kind, task, totals } => {
             Ok(record_small_job(state, job, *kind, task, totals))
+        }
+        Input::RelayUsage(call) => Ok(record_relay_call(state, job, call)),
+        Input::RelayBudgetSpent { job: of } => {
+            let running = matches!(
+                state,
+                ThreadState::Queued
+                    | ThreadState::Working
+                    | ThreadState::Blocked
+                    | ThreadState::Verifying
+            );
+            if *of != job.number || !running {
+                return Ok((state, vec![]));
+            }
+            let body = EventBody::Error(ErrorData {
+                message: RELAY_BUDGET_SPENT.to_owned(),
+                retryable: false,
+            });
+            Ok((state, vec![append(Actor::system(), body)]))
         }
         Input::AskUsage {
             job: of,

@@ -4,6 +4,7 @@ import {
   type Draft,
   drawnDrafts,
   drawnReasoning,
+  isLiveActivity,
   isLiveNow,
   type LiveEvent,
   liveMark,
@@ -106,6 +107,14 @@ describe("liveMark: which frames are live", () => {
 });
 
 describe("applyLive: the words as they are written", () => {
+  it("an activity made for this connection is no draft, and one of the log is not live", () => {
+    const surface = { type: "ACTIVITY_SNAPSHOT", messageId: "d" };
+    const live = { ...surface, metadata: { "vymalo.live": {} } };
+    expect(isLiveActivity(live)).toBe(true);
+    expect(isLiveNow(live)).toBe(false);
+    expect(isLiveActivity(surface)).toBe(false);
+  });
+
   it("a START opens an empty draft that knows who writes it", () => {
     const drafts = fold([start()]);
     expect(drafts).toEqual([drafted("")]);

@@ -49,6 +49,7 @@ fn request(fake: &FakeAgent, signed_prompt: Option<SignedPrompt>) -> SendRequest
         signed_prompt,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 

@@ -1,6 +1,6 @@
 # The agents' listener
 
-The agents call the orchestrator for one thing: the thread tools (`/thread-tools/{threadId}/mcp`, `thread-tools/v1`) with the thread token the orchestrator gave them. `server.agentListener` serves them on **their own port** and nothing else (no resource API, AG-UI, probe or identity layer); `server.listen` then no longer serves them.
+The agents call the orchestrator for the thread tools (`/thread-tools/{threadId}/mcp`, `thread-tools/v1`) with the thread token the orchestrator gave them. `server.agentListener` serves them on **their own port**, and [the model relay](../agents/model-relay.md) too when it is on. It serves nothing else: no resource API, AG-UI, probe or identity layer. `server.listen` then no longer serves them.
 
 ```yaml [orchestrator.yaml]
 server:

@@ -1,0 +1,41 @@
+[package]
+name = "orch-surface-model-relay"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The model relay surface (model-relay/v1): one OpenAI-compatible chat endpoint per thread at /model-relay/{threadId}/v1, opened by the token the A2A adapter mints, which serves the person's pick, counts every call and holds the thread to its budget."
+readme = "README.md"
+
+[dependencies]
+orch-cell.workspace = true
+orch-core.workspace = true
+orch-app.workspace = true
+orch-ports.workspace = true
+orch-api.workspace = true
+orch-thread-token.workspace = true
+axum.workspace = true
+bytes.workspace = true
+futures.workspace = true
+serde.workspace = true
+# The members of a call the relay does not read are passed on byte for byte (`src/call.rs`).
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+jiff.workspace = true
+orch-ports = { workspace = true, features = ["testkit"] }
+orch-auth-header.workspace = true
+orch-testsupport.workspace = true
+reqwest.workspace = true
+secrecy.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tokio-util.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

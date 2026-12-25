@@ -415,6 +415,7 @@ async fn a_role_that_cannot_invoke_an_agent_does_not_lift_the_cap_the_screen_is_
         permissions: BTreeSet::from([Permission::AgentRead, Permission::ThreadRead]),
         agents: AgentScope::All,
         max_tier: None,
+        models: None,
     };
     let policy = Policy::new(
         [
@@ -615,6 +616,7 @@ async fn me_lists_the_agents_of_a_role_and_answers_a_person_who_may_do_nothing()
         permissions: BTreeSet::from([Permission::AgentRead, Permission::AgentInvoke]),
         agents: AgentScope::from_patterns(["plain"]),
         max_tier: None,
+        models: None,
     };
     let policy = Policy::new(
         [
@@ -1051,12 +1053,14 @@ async fn arranging_the_list_needs_thread_read_and_not_thread_write() {
         permissions: BTreeSet::from([Permission::ThreadRead]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
+        models: None,
     };
     let writer = RoleGrant {
         max_network_tier: None,
         permissions: BTreeSet::from([Permission::ThreadWrite, Permission::AgentInvoke]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
+        models: None,
     };
     let policy = Policy::new(
         [
@@ -1119,6 +1123,7 @@ async fn deleting_needs_thread_delete_and_not_thread_write_and_no_role_reaches_a
         permissions: BTreeSet::from([Permission::ThreadRead, Permission::ThreadDelete]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
+        models: None,
     };
     let keeper = RoleGrant {
         max_network_tier: None,
@@ -1129,6 +1134,7 @@ async fn deleting_needs_thread_delete_and_not_thread_write_and_no_role_reaches_a
         ]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
+        models: None,
     };
     let policy = Policy::new(
         [

@@ -15,7 +15,7 @@ The metadata under the URI:
 
 | Member | Meaning |
 |---|---|
-| `url` | `modelRelay.publicUrl` plus `/model-relay/<threadId>`. An OpenAI client's base URL is `{url}/v1` |
+| `url` | `threadTools.url` plus `/model-relay/<threadId>`. An OpenAI client's base URL is `{url}/v1` |
 | `token` | A secret: the agent's API key here, never in its model's context or logs |
 | `expiresAt` | The token's `exp`, RFC 3339 |
 | `models` | Models the token allows: `id` (the name to send), optional `label`, `contextWindow`. Never an upstream name, endpoint or key. At most 16 |

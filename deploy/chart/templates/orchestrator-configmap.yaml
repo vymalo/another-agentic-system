@@ -359,6 +359,11 @@ data:
         pseudonymKeyEnv: ACCOUNT_PSEUDONYM_KEY
     {{- end }}
     {{- end }}
+    {{- /* Only when set (ADR 0063): the section's presence is the switch. */}}
+    {{- with .Values.orchestrator.modelRelay }}
+    modelRelay:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     {{- /* Only when on: the section's presence is the switch, and it has no key. */}}
     {{- if .Values.orchestrator.killSwitch.enabled }}
     killSwitch: {}

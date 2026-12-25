@@ -57,9 +57,9 @@ pub(super) fn text_stream_entry(
 
 /// What an artifact update is, under `text-stream/v1`.
 pub(super) enum Chunk {
-    /// A chunk of a reply or of reasoning.
+    /// A chunk of a reply, of reasoning or of a drawing.
     Piece(LiveChunk),
-    /// A chunk of a kind this reader does not know (`kind` is something but `"reasoning"`): it is
+    /// A chunk of a kind this reader does not know (`kind` is neither `"reasoning"` nor `"a2ui"`): it is
     /// neither shown nor made an artifact. A kind added later is ignored by a reader that predates it,
     /// as the contract says, and never read as a reply.
     Unknown,
@@ -83,11 +83,12 @@ pub(super) fn live_chunk_of(update: &TaskArtifactUpdateEvent) -> Option<Chunk> {
     if claims_a2ui(part) {
         return None;
     }
-    // What the stream is the words of: a reply when the entry says nothing, reasoning when it says so
-    // (`docs/api/text-stream-v1.md` "Reasoning"). A kind this reader does not know is not a reply.
+    // What the stream is the words of: a reply when the entry says nothing, reasoning or a drawing when it says so
+    // (`docs/api/text-stream-v1.md` "Reasoning" and "Drawings"). A kind this reader does not know is not a reply.
     let kind = match entry.get("kind") {
         None | Some(Value::Null) => LiveKind::Reply,
         Some(Value::String(kind)) if kind == "reasoning" => LiveKind::Reasoning,
+        Some(Value::String(kind)) if kind == "a2ui" => LiveKind::Surface,
         Some(_) => return Some(Chunk::Unknown),
     };
     // Giving up is said on the last chunk; said without `lastChunk` it ends the stream too.

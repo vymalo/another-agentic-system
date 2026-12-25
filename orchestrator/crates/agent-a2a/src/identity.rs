@@ -234,6 +234,7 @@ mod tests {
             signed_prompt: None,
             identity,
             person: None,
+            model_relay: None,
         }
     }
 

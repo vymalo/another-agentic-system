@@ -75,6 +75,7 @@ fn request(fake: &FakeAgent, pick: Option<ModelPick>) -> SendRequest {
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 
@@ -82,6 +83,7 @@ fn deep_high() -> ModelPick {
     ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
+        limit: None,
     }
 }
 
@@ -241,6 +243,7 @@ fn pick_of(model: Option<&str>, level: ReasoningEffort) -> ModelPick {
     ModelPick {
         model: model.map(|m| ModelId::parse(m).unwrap()),
         reasoning_effort: Some(level),
+        limit: None,
     }
 }
 
