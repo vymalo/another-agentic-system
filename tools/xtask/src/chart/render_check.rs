@@ -55,6 +55,7 @@ mod rate_limit;
 mod redis_sessions;
 mod refusals;
 mod replicas;
+mod report_reader;
 mod run_routes;
 mod sharing;
 mod shipped_values;
@@ -160,6 +161,8 @@ pub enum Section {
     AccountErase,
     /// The kill switch, and the one service through which staff block a person
     KillSwitch,
+    /// The one service through which support staff list the answer reports
+    ReportReader,
     /// The sign-up gate and the hook it asks
     Signup,
     /// The Platform API under /v1
@@ -677,6 +680,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::Person => person::plan(plan, chart),
         Section::AccountErase => account_erase::plan(plan, chart),
         Section::KillSwitch => kill_switch::plan(plan, chart),
+        Section::ReportReader => report_reader::plan(plan, chart),
         Section::Signup => signup::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),
         Section::BinaryCheck => binary_check::plan(plan, chart),
@@ -896,7 +900,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person account-erase kill-switch signup platform-api binary-check"
+             external-edge github-link person account-erase kill-switch report-reader signup platform-api binary-check"
         );
     }
 

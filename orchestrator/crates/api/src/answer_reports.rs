@@ -16,10 +16,10 @@ use std::sync::Arc;
 use axum::Extension;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::response::Response;
-use orch_app::{AnswerReportRequest, AppError};
+use axum::response::{IntoResponse as _, Response};
+use orch_app::{AnswerReportRequest, App, AppError};
 use orch_core::ThreadId;
-use orch_ports::{Ports, Principal, ReportHome, ReportKind};
+use orch_ports::{AnswerReportCursor, Ports, Principal, ReportHome, ReportKind};
 use serde::{Deserialize, Serialize};
 
 use crate::extract::ApiJson;
@@ -96,3 +96,64 @@ pub(crate) async fn report<P: Ports>(
 }
 
 use crate::ApiState;
+
+/// A report in the list a service reads. It holds nothing a person wrote.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Listed {
+    id: String,
+    home: &'static str,
+    kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    has_note: bool,
+    created_at: String,
+    delete_after: String,
+}
+
+/// A page of the list, and what to send back as `after` for the next one.
+#[derive(Serialize)]
+struct ListedPage {
+    reports: Vec<Listed>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<String>,
+}
+
+/// Lists everybody's reports without their text, for the service an operator's support staff use, on the
+/// internal listener. **It authenticates nobody**: mount it only behind `orch_credential_broker::report_router`,
+/// which lets that one service through.
+///
+/// 200 `{reports, next?}`, newest first; 503 when the store cannot be reached.
+pub async fn list_answer_reports_for_service<P: Ports>(
+    app: Arc<App<P>>,
+    after: Option<AnswerReportCursor>,
+    limit: u32,
+) -> Response {
+    // one more than asked says whether a page follows
+    let mut found = match app
+        .answer_reports_for_service(after, limit.saturating_add(1))
+        .await
+    {
+        Ok(found) => found,
+        Err(refused) => return ApiError::from(refused).into_response(),
+    };
+    let more = found.len() > limit as usize;
+    found.truncate(limit as usize);
+    let next = found
+        .last()
+        .filter(|_| more)
+        .map(|last| AnswerReportCursor::from(last).to_string());
+    let reports = found
+        .into_iter()
+        .map(|r| Listed {
+            id: r.id.to_string(),
+            home: r.home.as_str(),
+            kind: r.kind.as_str(),
+            model: r.model,
+            has_note: r.has_note,
+            created_at: r.created_at.to_string(),
+            delete_after: r.delete_after.to_string(),
+        })
+        .collect();
+    no_store(StatusCode::OK, ListedPage { reports, next })
+}

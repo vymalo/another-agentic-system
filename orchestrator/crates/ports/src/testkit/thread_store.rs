@@ -10365,6 +10365,70 @@ pub async fn an_answer_report_keeps_the_question_and_the_answer<S: ThreadStore>(
     );
 }
 
+/// The list is everybody's reports, newest first, a page at a time, with no report twice or missing when two
+/// were made at one instant. A report past its age is not in it, though no sweep ran.
+pub async fn the_list_of_answer_reports_is_everybodys_in_pages_and_without_the_text<
+    S: ThreadStore,
+>(
+    store: S,
+) {
+    let cloud = crate::ReportHome::Cloud;
+    let device = crate::ReportHome::Device;
+    let bare = crate::AnswerReport {
+        note: None,
+        model: None,
+        kind: crate::ReportKind::Harmful,
+        ..answer_report(4, "ann@example.com", device, at(30))
+    };
+    for report in [
+        answer_report(1, "ann@example.com", cloud, at(10)),
+        answer_report(3, "bob@example.com", device, at(20)),
+        answer_report(2, "ann@example.com", cloud, at(20)),
+        bare.clone(),
+    ] {
+        store.add_answer_report(&report).await.unwrap();
+    }
+    let all = store
+        .answer_report_summaries(at(40), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        all[0],
+        crate::AnswerReportSummary {
+            id: bare.id,
+            home: device,
+            kind: crate::ReportKind::Harmful,
+            model: None,
+            has_note: false,
+            created_at: bare.created_at,
+            delete_after: bare.delete_after,
+        }
+    );
+    assert!(all[1].has_note && all[1].model.as_deref() == Some("model-a"));
+    let ids = |page: &[crate::AnswerReportSummary]| {
+        page.iter().map(|r| r.id.as_u128()).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&all), [4, 3, 2, 1]);
+
+    let first = store
+        .answer_report_summaries(at(40), None, 2)
+        .await
+        .unwrap();
+    assert_eq!(ids(&first), [4, 3]);
+    let after = crate::AnswerReportCursor::from(&first[1]);
+    let after = after.to_string().parse().unwrap();
+    let second = store
+        .answer_report_summaries(at(40), Some(after), 2)
+        .await
+        .unwrap();
+    assert_eq!(ids(&second), [2, 1]);
+
+    // 90 days after the first, it is gone from the list and still in the table
+    let late = at(10 + 90 * 24 * 3600);
+    let left = store.answer_report_summaries(late, None, 10).await.unwrap();
+    assert_eq!(ids(&left), [4, 3, 2]);
+}
+
 /// The sweep deletes the reports whose `delete_after` has come, 90 days after they were made, and nothing
 /// else; the cut is inclusive, a pass takes at most `limit`, and it is safe to repeat.
 pub async fn answer_reports_older_than_ninety_days_are_deleted_and_the_rest_stay<S: ThreadStore>(

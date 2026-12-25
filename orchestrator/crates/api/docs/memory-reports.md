@@ -10,6 +10,8 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 
 `reportAnswer` (`POST /api/answer-reports`): 201 `{id}` with `thread.read`. 404 for a cloud thread not the caller's. 422 for a note over 500 characters, missing or oversized text, unknown `home` or `kind`, or a thread id that does not match the home. [Page](../../../../docs/api/answer-reports.md).
 
+`list_answer_reports_for_service` lists everybody's reports without their text ([contract](../../../../docs/api/answer-reports/service.md)). It authenticates nobody: mount it only behind `orch_credential_broker::report_router`.
+
 ## Safety stops: `src/safety_stops.rs`, `tests/safety_stops.rs`
 
 `listSafetyStops` (`GET /api/admin/safety-stops`): 200 `{stops}`, the newest 500, with `person.block` or `admin`. [Page](../../../../docs/api/safety-stops.md).

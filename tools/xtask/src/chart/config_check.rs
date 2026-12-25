@@ -26,7 +26,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 18] = [
+const SECRETS: [(&str, &str); 19] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -92,6 +92,10 @@ const SECRETS: [(&str, &str); 18] = [
         "check-internal-blocker-token-0123456789abcdef\n",
     ),
     (
+        "orchestrator/internal-report-reader-token",
+        "check-internal-report-reader-token-0123456789abcdef\n",
+    ),
+    (
         "orchestrator/signup-hook-secret",
         "check-signup-hook-secret-0123456789abcdef\n",
     ),
@@ -110,7 +114,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 10] = [
+const CASES: [Case; 11] = [
     Case {
         name: "default",
         values: &[],
@@ -167,6 +171,11 @@ const CASES: [Case; 10] = [
     Case {
         name: "killSwitch on, and a service that blocks for staff",
         values: &["internal.values.yaml", "blocker.values.yaml"],
+        sets: &[],
+    },
+    Case {
+        name: "a service that lists the answer reports",
+        values: &["internal.values.yaml", "report-reader.values.yaml"],
         sets: &[],
     },
     Case {

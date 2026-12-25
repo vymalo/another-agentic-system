@@ -176,6 +176,7 @@ macro_rules! thread_store_conformance {
             the_skip_of_unsent_delegates_leaves_observe_rows
             the_skip_of_unsent_delegates_leaves_session_start_and_close_rows a_session_id_is_bounded
             an_answer_report_keeps_the_question_and_the_answer
+            the_list_of_answer_reports_is_everybodys_in_pages_and_without_the_text
             answer_reports_older_than_ninety_days_are_deleted_and_the_rest_stay
             erasing_a_person_deletes_their_answer_reports_only
             a_safety_stop_is_kept_once_and_listed_newest_first

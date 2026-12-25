@@ -10,7 +10,7 @@ use orch_core::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::answer_reports::AnswerReport;
+use crate::answer_reports::{AnswerReport, AnswerReportCursor, AnswerReportSummary};
 use crate::inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, NewInbox, NewTimer, Parking, Received,
 };
@@ -1971,6 +1971,16 @@ pub trait ThreadStore:
         owner: &UserId,
         limit: u32,
     ) -> impl Future<Output = Result<Vec<AnswerReport>, StoreError>> + Send;
+
+    /// Everybody's reports, newest first (by `created_at`, then `id`), at most `limit`, starting after
+    /// `after`. A report whose `delete_after` is not later than `now` is left out, though no sweep has
+    /// taken it yet. It reads no text: an implementation selects neither the question, the answer nor the note.
+    fn answer_report_summaries(
+        &self,
+        now: Timestamp,
+        after: Option<AnswerReportCursor>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<AnswerReportSummary>, StoreError>> + Send;
 
     /// The answer reports sweep: deletes up to `limit` reports whose `delete_after` is not later than
     /// `now`, the oldest first. Returns how many it deleted. Safe to repeat and to run on several

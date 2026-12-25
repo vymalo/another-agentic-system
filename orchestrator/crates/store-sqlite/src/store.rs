@@ -3085,6 +3085,46 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn answer_report_summaries(
+        &self,
+        now: Timestamp,
+        after: Option<orch_ports::AnswerReportCursor>,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::AnswerReportSummary>, StoreError> {
+        let now = to_db(now)?;
+        let at = after.map(|a| to_db(a.created_at)).transpose()?;
+        let id = after.map(|a| a.id.to_string());
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id, home, kind, model, note IS NOT NULL, created_at, delete_after \
+                 FROM answer_reports \
+                 WHERE delete_after > ?1 AND (?2 IS NULL OR (created_at, id) < (?2, ?3)) \
+                 ORDER BY created_at DESC, id DESC LIMIT ?4",
+                &[&now, &at, &id, &i64::from(limit)],
+                |r| {
+                    let id: String = r.get(0).map_err(store_err)?;
+                    let home: String = r.get(1).map_err(store_err)?;
+                    let kind: String = r.get(2).map_err(store_err)?;
+                    Ok(orch_ports::AnswerReportSummary {
+                        id: uuid::Uuid::parse_str(&id).map_err(|_| {
+                            StoreError::corrupt("a row of the answer reports does not decode")
+                        })?,
+                        home: orch_ports::ReportHome::parse(&home)
+                            .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+                        kind: orch_ports::ReportKind::parse(&kind)
+                            .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+                        model: r.get(3).map_err(store_err)?,
+                        has_note: r.get(4).map_err(store_err)?,
+                        created_at: from_db(r.get(5).map_err(store_err)?)?,
+                        delete_after: from_db(r.get(6).map_err(store_err)?)?,
+                    })
+                },
+            )
+        })
+        .await
+    }
+
     async fn delete_expired_answer_reports(
         &self,
         now: Timestamp,

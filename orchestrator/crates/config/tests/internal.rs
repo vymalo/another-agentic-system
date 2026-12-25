@@ -580,3 +580,42 @@ fn the_blocker_has_a_token_of_its_own_that_is_long_enough() {
         assert!(errors.iter().all(|e| !e.contains(value)), "{errors:?}");
     }
 }
+
+/// A file with the run routes on and the report reader's token. It needs no `sub`: the list names nobody.
+fn with_report_reader() -> String {
+    with_eraser("", "").replace(
+        "    eraser: { env: ERASER_TOKEN }",
+        "    reportReader: { env: READER_TOKEN }",
+    )
+}
+
+const READER: &str = "reader0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+
+#[test]
+fn a_report_reader_token_is_read_and_never_shown() {
+    let valid = load(&with_report_reader(), &env().env("READER_TOKEN", READER)).unwrap();
+    let token = valid.secrets.internal_report_reader_token.as_ref().unwrap();
+    assert_eq!(token.expose(), READER);
+    let shown = format!("{valid:?}");
+    assert!(!shown.contains(READER), "{shown}");
+}
+
+#[test]
+fn the_report_reader_has_a_token_of_its_own_that_is_long_enough() {
+    for (name, value, says) in [
+        ("SHORT", "too-short", "shorter than"),
+        ("SAME", LONG, "same token"),
+    ] {
+        let errors = lines(load(
+            &with_report_reader().replace("READER_TOKEN", name),
+            &env().env(name, value),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("server.internal.reportReader") && e.contains(says)),
+            "{name}: {errors:?}"
+        );
+        assert!(errors.iter().all(|e| !e.contains(value)), "{errors:?}");
+    }
+}
