@@ -12,7 +12,7 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 
 ## Safety stops: `src/safety_stops.rs`, `tests/safety_stops.rs`
 
-`listSafetyStops` (`GET /api/admin/safety-stops`): 200 `{stops}`, the newest 500, with `admin`. [Page](../../../../docs/api/safety-stops.md).
+`listSafetyStops` (`GET /api/admin/safety-stops`): 200 `{stops}`, the newest 500, with `person.block` or `admin`. [Page](../../../../docs/api/safety-stops.md).
 
 ## Approvals: `src/approvals.rs`
 

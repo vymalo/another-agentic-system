@@ -99,6 +99,8 @@ for (const [name, message] of [
     expect(file.name).toBe(`thread-${id}.md`);
     expect(file.text).toContain(`thread: "${id}"`);
     expect(fixed(file.text, id)).toBe(await golden(name));
+    // the menu that made the file is closing: wait for it to be gone, then open it again
+    await expect(page.getByRole("menu")).toBeHidden();
     await expect(await exportMarkdownItem(page)).toBeEnabled();
   });
 }

@@ -3298,6 +3298,9 @@ pub enum LimitResource {
     SandboxCpu,
     /// The largest memory limit the sandbox of one run may have, in bytes. No `window`. `onExceed`: `refuse` only.
     SandboxMemory,
+    /// The seconds the commands of the person's sandboxes run in the UTC calendar `window`: `day` or `month`. `max`
+    /// is in seconds. `onExceed`: `refuse` only.
+    SandboxTime,
 }
 
 /// The window a rule counts in.
@@ -3308,7 +3311,7 @@ pub enum LimitWindow {
     Minute,
     /// The last 3600 seconds.
     Hour,
-    /// The last 86400 seconds.
+    /// The last 86400 seconds; for `sandboxTime`, the current UTC calendar day.
     Day,
     /// The current UTC calendar month.
     Month,

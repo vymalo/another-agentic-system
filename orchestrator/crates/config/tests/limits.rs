@@ -125,6 +125,13 @@ fn a_rule_must_fit_its_resource() {
             "window",
         ),
         ("{ resource: sandboxCpu, max: 0 }", "max"),
+        ("{ resource: sandboxTime, max: 1 }", "window"),
+        ("{ resource: sandboxTime, window: hour, max: 1 }", "window"),
+        ("{ resource: sandboxTime, window: day, max: 0 }", "max"),
+        (
+            "{ resource: sandboxTime, window: day, max: 1, onExceed: pause }",
+            "onExceed",
+        ),
         ("{ resource: fileStorage, window: month, max: 1 }", "window"),
         ("{ resource: fileStorage, max: 0 }", "max"),
         (
@@ -145,6 +152,22 @@ fn a_rule_must_fit_its_resource() {
             "{body} should be refused naming {needle}: {errors:?}"
         );
     }
+}
+
+#[test]
+fn the_sandbox_time_of_a_day_and_of_a_month_are_two_rules() {
+    let limits = accepted(
+        "\
+limits:
+  rules:
+    - { resource: sandboxTime, window: day, max: 14400 }
+    - { resource: sandboxTime, window: month, max: 180000, onExceed: refuse }
+",
+    );
+    assert_eq!(limits.rules[0].resource, LimitResource::SandboxTime);
+    assert_eq!(limits.rules[0].window, Some(LimitWindow::Day));
+    assert_eq!(limits.rules[1].window, Some(LimitWindow::Month));
+    assert_eq!(limits.rules[1].max, 180_000);
 }
 
 #[test]

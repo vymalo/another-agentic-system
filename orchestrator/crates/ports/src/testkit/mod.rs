@@ -1949,6 +1949,7 @@ macro_rules! meters_conformance {
         $crate::meters_conformance!(@cases $make;
             the_messages_meter_counts_the_persons_messages_in_the_window
             the_tokens_meter_sums_the_persons_tokens_of_the_month
+            the_sandbox_time_meter_sums_the_persons_seconds_of_the_day_and_the_month
             the_runs_meter_is_enforced_by_the_store_and_reads_nothing
             every_meter_knows_one_resource the_threads_meter_counts_the_persons_threads
         );

@@ -3,14 +3,14 @@
 
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
-    Actor, AgentId, AgentTarget, EventBody, ModelUsageData, ThreadId, ThreadState, TokenCounts,
-    UserId, UserMessageData,
+    Actor, AgentId, AgentTarget, EventBody, ModelUsageData, ModelUsageTotalData, SandboxEntry,
+    SandboxEnvironment, SandboxUsage, ThreadId, ThreadState, TokenCounts, UserId, UserMessageData,
 };
 use uuid::Uuid;
 
 use crate::{
     Commit, Enforcement, LimitResource, LimitWindow, MessagesMeter, Meter, NewEvent,
-    NewThreadRecord, RunsMeter, ThreadStore, ThreadsMeter, TokensMeter,
+    NewThreadRecord, RunsMeter, SandboxTimeMeter, ThreadStore, ThreadsMeter, TokensMeter,
 };
 
 fn t0() -> Timestamp {
@@ -199,6 +199,76 @@ pub async fn the_tokens_meter_sums_the_persons_tokens_of_the_month<S: ThreadStor
     );
 }
 
+/// The end of a task whose commands ran for `milliseconds` in a pod.
+fn sandbox_total(secs: i64, task: &str, milliseconds: u64) -> NewEvent {
+    NewEvent {
+        at: at(secs),
+        actor: Actor::agent(&AgentId::new("coder"), None),
+        body: EventBody::ModelUsageTotal(ModelUsageTotalData {
+            kind: None,
+            client_kind: None,
+            job: 1,
+            agent: "coder".into(),
+            task: task.into(),
+            path: Vec::new(),
+            totals: Vec::new(),
+            sandbox: Some(SandboxUsage {
+                environment: SandboxEnvironment::Kubernetes,
+                usage: Some(vec![SandboxEntry {
+                    cpu_millis: Some(250),
+                    memory_bytes: None,
+                    commands: 1,
+                    milliseconds,
+                }]),
+            }),
+            counted: true,
+        }),
+        idempotency_key: None,
+    }
+}
+
+/// The sandbox time meter sums the milliseconds of the person's tasks and answers whole seconds: those of the UTC
+/// day, or of the UTC month, each with the moment it ends. Another person's are not counted, a person with none
+/// reads zero, and a sliding window is refused.
+pub async fn the_sandbox_time_meter_sums_the_persons_seconds_of_the_day_and_the_month<
+    S: ThreadStore,
+>(
+    store: S,
+) {
+    const DAY: i64 = 86_400;
+    let (alice, bob) = (person(), person());
+    thread_with(&store, &alice, vec![sandbox_total(-DAY, "t1", 60_000)]).await;
+    thread_with(&store, &alice, vec![sandbox_total(1, "t2", 1_600)]).await;
+    thread_with(&store, &alice, vec![sandbox_total(2, "t3", 900)]).await;
+    thread_with(&store, &bob, vec![sandbox_total(1, "t4", 5_000)]).await;
+    let read = |who: &UserId, window| {
+        let who = who.clone();
+        let store = &store;
+        async move {
+            Meter::<S>::usage(&SandboxTimeMeter, store, &who, Some(window), at(60))
+                .await
+                .unwrap()
+                .expect("a read meter answers")
+        }
+    };
+    let day = read(&alice, LimitWindow::Day).await;
+    assert_eq!(day.used, 2, "2.5 s today, the parts of a second summed");
+    assert_eq!(day.frees_at.to_string(), "2026-01-16T00:00:00Z");
+    let month = read(&alice, LimitWindow::Month).await;
+    assert_eq!(month.used, 62);
+    assert_eq!(month.frees_at.to_string(), "2026-02-01T00:00:00Z");
+    assert_eq!(read(&bob, LimitWindow::Day).await.used, 5);
+    assert_eq!(read(&person(), LimitWindow::Day).await.used, 0);
+    assert_eq!(read(&person(), LimitWindow::Month).await.used, 0);
+    for window in [None, Some(LimitWindow::Hour)] {
+        assert!(
+            Meter::<S>::usage(&SandboxTimeMeter, &store, &alice, window, t0())
+                .await
+                .is_err()
+        );
+    }
+}
+
 /// The runs meter reads nothing: the store admits a job under the person's lock.
 pub async fn the_runs_meter_is_enforced_by_the_store_and_reads_nothing<S: ThreadStore>(store: S) {
     assert_eq!(Meter::<S>::enforcement(&RunsMeter), Enforcement::Admit);
@@ -237,7 +307,7 @@ pub async fn the_threads_meter_counts_the_persons_threads<S: ThreadStore>(store:
     );
 }
 
-/// Each meter names one resource, its own, and the two that read are `Read`.
+/// Each meter names one resource, its own, and those that read are `Read`.
 pub async fn every_meter_knows_one_resource<S: ThreadStore>(_store: S) {
     assert_eq!(Meter::<S>::resource(&RunsMeter), LimitResource::RunsAtOnce);
     assert_eq!(
@@ -246,6 +316,14 @@ pub async fn every_meter_knows_one_resource<S: ThreadStore>(_store: S) {
     );
     assert_eq!(Meter::<S>::resource(&TokensMeter), LimitResource::Tokens);
     assert_eq!(Meter::<S>::resource(&ThreadsMeter), LimitResource::Threads);
+    assert_eq!(
+        Meter::<S>::resource(&SandboxTimeMeter),
+        LimitResource::SandboxTime
+    );
+    assert_eq!(
+        Meter::<S>::enforcement(&SandboxTimeMeter),
+        Enforcement::Read
+    );
     assert_eq!(Meter::<S>::enforcement(&ThreadsMeter), Enforcement::Read);
     assert_eq!(Meter::<S>::enforcement(&MessagesMeter), Enforcement::Read);
     assert_eq!(Meter::<S>::enforcement(&TokensMeter), Enforcement::Read);

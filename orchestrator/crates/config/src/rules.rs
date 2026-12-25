@@ -4057,6 +4057,7 @@ impl Checker<'_> {
             | LimitResource::SandboxMemory => &[],
             LimitResource::Messages => &[LimitWindow::Minute, LimitWindow::Hour, LimitWindow::Day],
             LimitResource::Tokens => &[LimitWindow::Month],
+            LimitResource::SandboxTime => &[LimitWindow::Day, LimitWindow::Month],
         };
         match (windows, rule.window) {
             ([], Some(_)) => self.invalid(
@@ -4065,12 +4066,12 @@ impl Checker<'_> {
             ),
             (allowed, None) if !allowed.is_empty() => self.invalid(
                 format!("{key}.window"),
-                "this resource needs a window: messages takes minute, hour or day; tokens takes month",
+                "this resource needs a window: messages takes minute, hour or day; tokens takes month; sandboxTime takes day or month",
             ),
             (allowed, Some(window)) if !allowed.is_empty() && !allowed.contains(&window) => {
                 self.invalid(
                     format!("{key}.window"),
-                    "messages takes minute, hour or day; tokens takes month",
+                    "messages takes minute, hour or day; tokens takes month; sandboxTime takes day or month",
                 );
             }
             _ => {}
@@ -4087,13 +4088,14 @@ impl Checker<'_> {
             LimitResource::Threads
             | LimitResource::FileStorage
             | LimitResource::SandboxCpu
-            | LimitResource::SandboxMemory => &[LimitOnExceed::Refuse],
+            | LimitResource::SandboxMemory
+            | LimitResource::SandboxTime => &[LimitOnExceed::Refuse],
         };
         if !allowed.contains(&on_exceed) {
             self.invalid(
                 format!("{key}.onExceed"),
                 "runsAtOnce takes refuse or queue; messages and tokens take refuse or pause; threads, \
-                 fileStorage, sandboxCpu and sandboxMemory take refuse",
+                 fileStorage, sandboxCpu, sandboxMemory and sandboxTime take refuse",
             );
         }
         match (on_exceed, rule.wait_secs) {

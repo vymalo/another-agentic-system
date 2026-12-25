@@ -1,6 +1,6 @@
 # Limits
 
-Limits say what one person may use: jobs at once, messages in a window, tokens in a month, threads, file storage and sandbox size. Off by default: without a `limits` section nobody is limited and nothing is read. A rule can refuse a run, make a job wait for a slot, or defer a run to the turn of its window. A run that reaches the token allowance stops.
+Limits say what one person may use. They cover jobs at once, messages in a window, tokens in a month, threads, file storage, sandbox size and sandbox time. Off by default: without a `limits` section nobody is limited and nothing is read. A rule can refuse a run, make a job wait for a slot, or defer a run to the turn of its window. A run that reaches the token allowance stops.
 
 This page replaces `auth.defaultLimits` and `auth.roles.<role>.limits`, which are refused now.
 
@@ -30,3 +30,4 @@ limits:
 - [A run a limit holds](limits/held-runs.md): deferral and the stop mid-run.
 - [Meters](limits/meters.md): what each resource counts.
 - [Sandbox size](limits/sandbox.md): the caps on one run's CPU and memory.
+- [Sandbox time](limits/sandbox-time.md): the seconds of commands in a day or a month.

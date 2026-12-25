@@ -20,6 +20,6 @@ type SafetyStops {
   stops SafetyStopView[]
 }
 
-// GET /api/admin/safety-stops. The newest 500, newest first; a record is deleted 90 days after its stop. The permission `admin`.
+// GET /api/admin/safety-stops. The newest 500, newest first; a record is deleted 90 days after its stop. The permission `person.block` or `admin`.
 procedure listSafetyStops(): SafetyStops
   @allow(auth() != null)

@@ -3,7 +3,7 @@
 //!
 //! | Route | Procedure | Needs | Success |
 //! |---|---|---|---|
-//! | `GET /api/admin/safety-stops` | `listSafetyStops` | `admin` | 200 `{stops: [{id, person, threadId, agent, check, stoppedAt}]}` |
+//! | `GET /api/admin/safety-stops` | `listSafetyStops` | `person.block` or `admin` | 200 `{stops: [{id, person, threadId, agent, check, stoppedAt}]}` |
 //!
 //! The answer is `no-store` and holds no word of a thread.
 
@@ -47,7 +47,7 @@ struct Listed<'a> {
     stops: Vec<SafetyStopView<'a>>,
 }
 
-/// `GET /api/admin/safety-stops` (`listSafetyStops`): the newest 500, newest first. 403 without `admin`.
+/// `GET /api/admin/safety-stops` (`listSafetyStops`): the newest 500, newest first. 403 without `person.block` or `admin`.
 pub(crate) async fn list<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,

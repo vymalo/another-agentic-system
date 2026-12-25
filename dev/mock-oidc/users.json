@@ -102,6 +102,18 @@
         "user"
       ]
     },
+    "moderator@example.com": {
+      "name": "Moderator",
+      "roles": [
+        "moderator"
+      ]
+    },
+    "blocked@example.com": {
+      "name": "Blocked Person",
+      "roles": [
+        "user"
+      ]
+    },
     "eraser@example.com": {
       "name": "Eraser",
       "roles": [
