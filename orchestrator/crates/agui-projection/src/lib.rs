@@ -28,6 +28,7 @@
 mod capabilities;
 mod carry;
 mod connect;
+mod drawing;
 mod frame;
 mod history;
 mod live;

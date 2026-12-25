@@ -544,6 +544,8 @@ impl Follow {
                 self.reply_piece(stream, offset, &text, end);
             }
             LiveKind::Reasoning => self.reasoning_piece(stream, offset, &text, end),
+            // Relayed, and never logged: the artifact of the call states the whole surface.
+            LiveKind::Surface => {}
         }
     }
 
