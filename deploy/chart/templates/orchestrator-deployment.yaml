@@ -284,6 +284,10 @@ spec:
                 path: sharing-rate-limit-redis-url
               {{- end }}
               {{- end }}
+              {{- if include "agentic.signupHook" . }}
+              - key: signup-hook-secret
+                path: signup-hook-secret
+              {{- end }}
               {{- if .Values.orchestrator.agents.registry.url }}
               - key: agent-registry-token
                 path: agent-registry-token

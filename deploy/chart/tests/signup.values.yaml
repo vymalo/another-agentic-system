@@ -1,0 +1,9 @@
+# Layered over examples/netcup.values.yaml by `cargo xtask chart render-check`: the sign-up gate that asks a hook before a person's first run.
+# Placeholders only.
+orchestrator:
+  signup:
+    enabled: true
+    mode: verify
+    hook:
+      url: https://verify.example.org/first-run
+      secretProperty: signup_hook_secret

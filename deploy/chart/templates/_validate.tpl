@@ -1204,6 +1204,39 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail "orchestrator.account.erase.identityNote must be at most 500 characters of plain text on one line" -}}
 {{- end -}}
 {{- end -}}
+{{- /* `signup` (docs/api/signup.md): the rules of the orchestrator's own check, so a bad value is found at render and not as an exit 78 at start. */ -}}
+{{- $su := .Values.orchestrator.signup -}}
+{{- if not (kindIs "bool" $su.enabled) -}}
+{{- fail (printf "orchestrator.signup.enabled must be true or false, got %v" $su.enabled) -}}
+{{- end -}}
+{{- if $su.enabled -}}
+{{- if not (has (toString $su.mode) (list "verify" "invite_only")) -}}
+{{- fail (printf "orchestrator.signup.mode must be verify or invite_only, got %v" $su.mode) -}}
+{{- end -}}
+{{- if and (eq (toString $su.mode) "verify") (not $su.hook.url) -}}
+{{- fail "orchestrator.signup.mode verify needs orchestrator.signup.hook.url: the hook is what says who may start a first run" -}}
+{{- end -}}
+{{- if and (eq (toString $su.mode) "invite_only") (or (eq (toString .Values.auth.userClaim) "sub") (eq (toString .Values.auth.mode) "edge")) -}}
+{{- fail "orchestrator.signup.mode invite_only needs people named by their e-mail address, not auth.userClaim: sub or the edge: an invitation is for an address" -}}
+{{- end -}}
+{{- if not (kindIs "invalid" $su.inviteDays) -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.signup.inviteDays" "value" $su.inviteDays "min" 1 "max" 90) -}}
+{{- end -}}
+{{- if $su.hook.url -}}
+{{- if not (regexMatch "^https://[^/?#@[:space:]]+([/?][^#[:space:]]*)?$" (toString $su.hook.url)) -}}
+{{- fail (printf "orchestrator.signup.hook.url must be an https URL with a host, no user name or password and no fragment, got %v" $su.hook.url) -}}
+{{- end -}}
+{{- if not .Values.externalSecrets.enabled -}}
+{{- fail "orchestrator.signup.hook needs externalSecrets.enabled: its secret is a property of the AWS secret" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $su.hook.secretProperty) $su.hook.secretProperty) -}}
+{{- fail "orchestrator.signup.hook needs secretProperty: the property of the AWS secret that holds what the question is signed with" -}}
+{{- end -}}
+{{- if not (kindIs "invalid" $su.hook.timeoutMs) -}}
+{{- include "agentic.checkWhole" (dict "name" "orchestrator.signup.hook.timeoutMs" "value" $su.hook.timeoutMs "min" 100 "max" 10000) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* `person` (ADR 0064): the rules of the orchestrator's own check. Every key is a property of the AWS secret, never a value. */ -}}
 {{- $pe := .Values.orchestrator.person -}}
 {{- if not (kindIs "bool" $pe.enabled) -}}

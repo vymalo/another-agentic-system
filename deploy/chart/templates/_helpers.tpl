@@ -511,6 +511,8 @@ appendonly no
 {{- define "agentic.sharing.redis" -}}{{- if eq (include "agentic.sharing.backend" .) "redis" -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether that Redis has a CA file to mount (`sharing.rateLimit.redis.caConfigMap.name`). */}}
 {{- define "agentic.sharing.redisCA" -}}{{- if and (include "agentic.sharing.redis" .) .Values.sharing.rateLimit.redis.caConfigMap.name -}}true{{- end -}}{{- end -}}
+{{/* "true" or nothing: whether the sign-up gate asks a hook (`orchestrator.signup.hook.url`), so its secret is needed. */}}
+{{- define "agentic.signupHook" -}}{{- if and .Values.orchestrator.signup.enabled .Values.orchestrator.signup.hook.url -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether an account can be erased (`orchestrator.account.erase.enabled`, ADR 0098). */}}
 {{- define "agentic.accountErase" -}}{{- if .Values.orchestrator.account.erase.enabled -}}true{{- end -}}{{- end -}}
 {{/* "true" or nothing: whether the configuration has a `person` section (`orchestrator.person.enabled`, ADR 0064). */}}

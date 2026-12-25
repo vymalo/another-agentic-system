@@ -360,6 +360,24 @@ data:
     {{- if .Values.orchestrator.killSwitch.enabled }}
     killSwitch: {}
     {{- end }}
+    {{- /* Only when on: the default render has no `signup` key. Each optional key is written only when set. The secret is a file reference. */}}
+    {{- with .Values.orchestrator.signup }}
+    {{- if .enabled }}
+    signup:
+      mode: {{ .mode }}
+      {{- if not (kindIs "invalid" .inviteDays) }}
+      inviteDays: {{ int64 .inviteDays }}
+      {{- end }}
+      {{- if .hook.url }}
+      hook:
+        url: {{ .hook.url | quote }}
+        secret: { file: /run/secrets/orchestrator/signup-hook-secret }
+        {{- if not (kindIs "invalid" .hook.timeoutMs) }}
+        timeoutMs: {{ int64 .hook.timeoutMs }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
     {{- /* Only when on (ADR 0064): the default render has no `links` key. Each optional key is written only when set. The secrets are file references. */}}
     {{- if include "agentic.links.github" . }}
     {{- $g := .Values.orchestrator.links.github }}
