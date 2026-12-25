@@ -15,9 +15,9 @@ The first that applies is the answer.
 | `too_many` | `memory_save` when the person holds `MAX_NOTES`. |
 | `invalid` | A wrongly typed member, or `query` over `MAX_QUERY_BYTES`. |
 
-An agent the person never gave or refused a grant has no memory tool at all: a call is an unknown tool, and makes no step. Every other refusal is a failed step.
+An agent the person never decided about has no memory tool at all. Its call is an unknown tool, and makes no step. Every other refusal is a failed step.
 
-An unreachable store has no code: the answer says that memory cannot be reached now.
+A store that is down has no code: the answer says so, and to try again.
 
 `not_main_caller` and `no_grant` exist for a client that called a tool from a surface where it was briefly listed. They must not differ in what they reveal.
 
