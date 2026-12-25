@@ -782,6 +782,9 @@ pub enum RunCaller {
     /// ([`RunLeases::account`]) and does nothing else. It is refused the lease, binding and
     /// unbinding.
     Meter,
+    /// The service that erases a person's account when they delete it: it asks for that erase and does
+    /// nothing else here. It is refused the lease, the account, binding and unbinding.
+    Eraser,
 }
 
 /// What the orchestrator binds at run creation: the run, the agent it belongs to, the person it

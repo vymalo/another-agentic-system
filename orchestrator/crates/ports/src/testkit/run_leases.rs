@@ -235,6 +235,7 @@ pub async fn answers_the_account_to_the_meter_alone(broker: &impl RunLeases) {
     for (caller, name) in [
         (RunCaller::Orchestrator, "the orchestrator"),
         (RunCaller::Injector, "the injector"),
+        (RunCaller::Eraser, "the eraser"),
         (RunCaller::Agent(coder()), "the bound agent"),
         (RunCaller::Agent(chat()), "another agent"),
     ] {
@@ -253,6 +254,10 @@ pub async fn answers_the_account_to_the_meter_alone(broker: &impl RunLeases) {
     expect_not_bound(
         broker.lease(&run, &RunCaller::Meter).await,
         "the meter, for the lease",
+    );
+    expect_not_bound(
+        broker.lease(&run, &RunCaller::Eraser).await,
+        "the eraser, for the lease",
     );
 }
 

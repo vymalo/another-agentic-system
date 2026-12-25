@@ -19,8 +19,8 @@ use orch_app::{
 };
 use orch_cell::Cell;
 use orch_core::{
-    Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ModelUsageTotalData, ThreadId,
-    ThreadState, Timer, TokenCounts, UsageMonth, UserId, UserMessageData,
+    AccountId, Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ModelUsageTotalData,
+    ThreadId, ThreadState, Timer, TokenCounts, UsageMonth, UserId, UserMessageData,
 };
 use orch_ports::memory::{
     FixedClock, MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
@@ -1172,5 +1172,101 @@ mod model_keys {
             off.key_store.events(&UserId::new(ANA)).await.unwrap().len(),
             3
         );
+    }
+}
+
+// ---- another service asks --------------------------------------------------------------------------
+
+fn account(person: &Principal) -> AccountId {
+    AccountId::of_user(&person.user).unwrap()
+}
+
+fn sub(name: &str) -> Principal {
+    // no role: what a person may do is not what lets the service erase them
+    who(name, &[])
+}
+
+#[tokio::test]
+async fn a_service_erases_the_account_it_names_and_nobody_elses() {
+    let github = Github::linked();
+    let rig = rig(Some(&github), true);
+    let (gone, stays) = (sub("sub-gone"), sub("sub-stays"));
+    let mine = thread(&rig.store, &gone.user, ThreadState::Done, vec![]).await;
+    let theirs = thread(&rig.store, &stays.user, ThreadState::Done, vec![]).await;
+
+    let done = rig
+        .app
+        .erase_account_for_service(&account(&gone))
+        .await
+        .unwrap();
+    assert_eq!(done.threads_erased, 1);
+    assert!(
+        !github.linked_now(),
+        "the link is revoked, as for the person"
+    );
+    assert!(rig.store.get_thread(None, mine).await.unwrap().is_none());
+    assert!(rig.store.get_thread(None, theirs).await.unwrap().is_some());
+    assert_eq!(rig.app.accounts_erased(), 1);
+}
+
+/// The caller asks again until it is told the account is erased, so nothing left is that answer and no error.
+#[tokio::test]
+async fn a_service_may_ask_again_and_is_told_it_is_done() {
+    let rig = rig(None, true);
+    let gone = sub("sub-gone");
+    thread(&rig.store, &gone.user, ThreadState::Done, vec![]).await;
+    for threads in [1, 0, 0] {
+        let done = rig
+            .app
+            .erase_account_for_service(&account(&gone))
+            .await
+            .unwrap();
+        assert_eq!(done.threads_erased, threads);
+    }
+    assert_eq!(rig.app.accounts_erased(), 1, "one account, counted once");
+}
+
+/// A deployment that erases no accounts never says it did.
+#[tokio::test]
+async fn a_service_is_refused_where_no_account_is_erased() {
+    let rig = rig(None, false);
+    let gone = sub("sub-gone");
+    let id = thread(&rig.store, &gone.user, ThreadState::Done, vec![]).await;
+    let err = rig
+        .app
+        .erase_account_for_service(&account(&gone))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, AppError::NotFound), "{err:?}");
+    assert!(rig.store.get_thread(None, id).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn a_service_is_refused_while_a_thread_works_and_when_a_provider_is_down() {
+    let github = Github::linked();
+    let rig = rig(Some(&github), true);
+    let gone = sub("sub-gone");
+    let id = thread(&rig.store, &gone.user, ThreadState::Done, vec![]).await;
+    github.down(true);
+    let err = rig
+        .app
+        .erase_account_for_service(&account(&gone))
+        .await
+        .unwrap_err();
+    assert_eq!(err.class(), ErrorClass::Transient, "{err:?}");
+    assert!(rig.store.get_thread(None, id).await.unwrap().is_some());
+
+    let working = thread(&rig.store, &gone.user, ThreadState::Working, vec![]).await;
+    let err = rig
+        .app
+        .erase_account_for_service(&account(&gone))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, AppError::Account(AccountRefusal::Busy { running: 1 })),
+        "{err:?}"
+    );
+    for id in [id, working] {
+        assert!(rig.store.get_thread(None, id).await.unwrap().is_some());
     }
 }

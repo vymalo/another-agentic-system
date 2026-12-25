@@ -17,3 +17,5 @@ Procedures; handlers unmounted. Bodies are read without serde's messages, so no 
 ## Erasing an account (ADR 0098): `src/account.rs`, `tests/account.rs`
 
 `deleteAccount` (`DELETE /api/accounts/{account}?confirm=`) is a procedure, not REST. The erase runs in its own task, so a hang-up cannot leave an account half erased. Every answer is `no-store`. `AppError::Account`: 400 `confirmation_mismatch`, 409 `account_busy`. The request log writes the path and query as `…`, so the key is in no log line.
+
+`erase_account_for_service(app, account)` is the same erase for the service that runs a person's deletion ([contract](../../../../docs/api/config/account/account-service.md)). It authenticates nobody: mount it only behind `orch_credential_broker::erase_router`.
