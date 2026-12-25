@@ -39,10 +39,11 @@ use crate::types::{
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
 const MIN_PSEUDONYM_KEY_CHARS: usize = 32;
 /// The tokens of the run routes: the orchestrator's own, each agent's, the meter's, the injector's, the eraser's, the
-/// blocker's.
+/// blocker's, the report reader's.
 type InternalTokens = (
     Option<Secret>,
     BTreeMap<String, Secret>,
+    Option<Secret>,
     Option<Secret>,
     Option<Secret>,
     Option<Secret>,
@@ -143,6 +144,9 @@ pub struct Secrets {
     pub internal_eraser_token: Option<Secret>,
     /// `server.internal.blocker`: the bearer token of the service through which staff block a person.
     pub internal_blocker_token: Option<Secret>,
+    /// `server.internal.reportReader`: the bearer token of the service through which support staff list the
+    /// reports on an answer.
+    pub internal_report_reader_token: Option<Secret>,
     /// `server.internal.injector`: the model-credential injector's bearer token on the lease route
     /// (ADR 0084).
     pub internal_injector_token: Option<Secret>,
@@ -2248,7 +2252,7 @@ impl Checker<'_> {
     /// the orchestrator's token first, so a duplicate would silently make one caller another.
     fn internal_tokens(&mut self, cfg: &Config) -> InternalTokens {
         let Some(section) = &cfg.server.internal else {
-            return (None, BTreeMap::new(), None, None, None, None);
+            return (None, BTreeMap::new(), None, None, None, None, None);
         };
         let token = self.resolve(&section.token, "server.internal.token", true);
         if let Some(token) = &token {
@@ -2280,6 +2284,11 @@ impl Checker<'_> {
         let blocker = section.blocker.as_ref().and_then(|reference| {
             let secret = self.resolve(reference, "server.internal.blocker", true)?;
             self.at_least(&secret, "server.internal.blocker");
+            Some(secret)
+        });
+        let report_reader = section.report_reader.as_ref().and_then(|reference| {
+            let secret = self.resolve(reference, "server.internal.reportReader", true)?;
+            self.at_least(&secret, "server.internal.reportReader");
             Some(secret)
         });
         let mut seen: Vec<(String, &str)> = Vec::new();
@@ -2326,6 +2335,16 @@ impl Checker<'_> {
                 seen.push(("server.internal.blocker".to_owned(), blocker.expose()));
             }
         }
+        if let Some(reader) = &report_reader {
+            if seen.iter().any(|(_, value)| *value == reader.expose()) {
+                self.invalid(
+                    "server.internal.reportReader",
+                    "is the same token as another caller of the run routes: each caller has its own",
+                );
+            } else {
+                seen.push(("server.internal.reportReader".to_owned(), reader.expose()));
+            }
+        }
         for (agent, secret) in &agents {
             let at = format!("server.internal.agents.{}", crate::tree::display_key(agent));
             if seen.iter().any(|(_, value)| *value == secret.expose()) {
@@ -2337,7 +2356,15 @@ impl Checker<'_> {
                 seen.push((at, secret.expose()));
             }
         }
-        (token, agents, meter, injector, eraser, blocker)
+        (
+            token,
+            agents,
+            meter,
+            injector,
+            eraser,
+            blocker,
+            report_reader,
+        )
     }
 
     /// Resolves every secret the process uses. `None` when `database.url` cannot be.
@@ -2524,6 +2551,7 @@ impl Checker<'_> {
             internal_injector_token,
             internal_eraser_token,
             internal_blocker_token,
+            internal_report_reader_token,
         ) = self.internal_tokens(cfg);
         let webhook_generic = match &cfg.webhooks.generic {
             Some(section) if serves => self.list(
@@ -2705,6 +2733,10 @@ impl Checker<'_> {
             ("server.internal.meter", &internal_meter_token),
             ("server.internal.eraser", &internal_eraser_token),
             ("server.internal.blocker", &internal_blocker_token),
+            (
+                "server.internal.reportReader",
+                &internal_report_reader_token,
+            ),
             ("server.internal.injector", &internal_injector_token),
             ("agents.registry.token", &registry_token),
             ("agents.registry.agentToken", &registry_agent_token),
@@ -2816,6 +2848,7 @@ impl Checker<'_> {
             internal_meter_token,
             internal_eraser_token,
             internal_blocker_token,
+            internal_report_reader_token,
             internal_injector_token,
             webhook_generic,
             webhook_github,

@@ -15,7 +15,8 @@ use axum::response::IntoResponse as _;
 use jiff::Timestamp;
 use orch_core::{AccountId, AgentId};
 use orch_credential_broker::{
-    BlockAsk, RunLeaseBroker, SharedTokens, block_router, erase_router, router,
+    BlockAsk, ReportPageAsk, RunLeaseBroker, SharedTokens, block_router, erase_router,
+    report_router, router,
 };
 use orch_ports::memory::{MemoryModelCredentials, MemoryRunBindingStore};
 use orch_ports::{RunId, RunLeases, ToolSecret};
@@ -27,6 +28,7 @@ const INJECTOR: &str = "injector-token";
 const METER: &str = "meter-token";
 const ERASER: &str = "eraser-token";
 const BLOCKER: &str = "blocker-token";
+const REPORT_READER: &str = "report-reader-token";
 const CODER: &str = "coder-token";
 const CHAT: &str = "chat-token";
 const MODEL: &str = "model-x";
@@ -48,6 +50,7 @@ fn tokens() -> SharedTokens {
     .with_meter(METER)
     .with_eraser(ERASER)
     .with_blocker(BLOCKER)
+    .with_report_reader(REPORT_READER)
 }
 
 fn broker() -> Arc<RunLeaseBroker<MemoryRunBindingStore, MemoryModelCredentials>> {
@@ -188,6 +191,7 @@ async fn the_orchestrator_the_injector_and_every_agent_are_refused_the_account()
         ("the injector", INJECTOR),
         ("the eraser", ERASER),
         ("the blocker", BLOCKER),
+        ("the report reader", REPORT_READER),
         ("the run's own agent", CODER),
         ("another agent", CHAT),
     ] {
@@ -286,6 +290,7 @@ async fn only_the_eraser_may_ask_for_an_erase() {
         ("the injector", INJECTOR),
         ("the meter", METER),
         ("the blocker", BLOCKER),
+        ("the report reader", REPORT_READER),
         ("an agent", CODER),
     ] {
         let (status, body) = erase(&app, PERSON, Some(token)).await;
@@ -390,6 +395,7 @@ async fn only_the_blocker_may_ask_for_a_block_or_a_lift() {
             ("the injector", INJECTOR),
             ("the meter", METER),
             ("the eraser", ERASER),
+            ("the report reader", REPORT_READER),
             ("an agent", CODER),
         ] {
             let (status, answer) = switch(&app, path, Some(token), body.clone()).await;
@@ -467,6 +473,113 @@ async fn without_a_blocker_token_nobody_is_the_blocker() {
     });
     let body = json!({"person": PERSON, "by": "s", "reason": "r"});
     let (status, _) = switch(&app, BLOCK, Some(BLOCKER), body).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+const REPORTS: &str = "/internal/answer-reports";
+
+type Pages = Arc<orch_cell::Cell<Vec<ReportPageAsk>>>;
+
+/// The list of reports behind the door, with a list that only records which page it was asked for.
+fn report_app() -> (Router, Pages) {
+    let asked: Pages = Arc::new(orch_cell::Cell::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let app = report_router(Arc::new(tokens()), move |page| {
+        seen.with(|asked| asked.push(page));
+        std::future::ready(StatusCode::OK.into_response())
+    });
+    (app, asked)
+}
+
+#[tokio::test]
+async fn only_the_report_reader_may_list_the_reports() {
+    let (app, asked) = report_app();
+    for (token, expected) in [
+        (Some(ORCHESTRATOR), StatusCode::NOT_FOUND),
+        (Some(INJECTOR), StatusCode::NOT_FOUND),
+        (Some(METER), StatusCode::NOT_FOUND),
+        (Some(ERASER), StatusCode::NOT_FOUND),
+        (Some(BLOCKER), StatusCode::NOT_FOUND),
+        (Some(CODER), StatusCode::NOT_FOUND),
+        (Some("not-a-token"), StatusCode::UNAUTHORIZED),
+        (None, StatusCode::UNAUTHORIZED),
+    ] {
+        let (status, ..) = call(&app, request("GET", REPORTS, token, None)).await;
+        assert_eq!(status, expected, "{token:?}");
+    }
+    assert!(asked.with(|a| a.is_empty()));
+    let (status, ..) = call(&app, request("GET", REPORTS, Some(REPORT_READER), None)).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn the_report_reader_binds_nothing_unbinds_nothing_and_leases_nothing() {
+    let (app, _) = app();
+    bind(&app, "run-r1", "coder", &at(Duration::from_secs(60))).await;
+    assert_eq!(
+        lease(&app, "run-r1", Some(REPORT_READER)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let body = bind_body("run-r2", "coder", &at(Duration::from_secs(60)));
+    for request in [
+        request("POST", "/internal/runs", Some(REPORT_READER), Some(body)),
+        request("DELETE", "/internal/runs/run-r1", Some(REPORT_READER), None),
+    ] {
+        assert_eq!(call(&app, request).await.0, StatusCode::FORBIDDEN);
+    }
+}
+
+#[tokio::test]
+async fn a_page_is_read_from_the_query_and_a_wrong_one_is_refused() {
+    let (app, asked) = report_app();
+    let id = "00000000-0000-0000-0000-000000000007";
+    let good = [
+        (String::new(), 50, false),
+        ("?limit=100".to_owned(), 100, false),
+        (
+            format!("?limit=1&after=2026-12-25T08:00:00.123456Z_{id}"),
+            1,
+            true,
+        ),
+    ];
+    for (query, ..) in &good {
+        let path = format!("{REPORTS}{query}");
+        let (status, ..) = call(&app, request("GET", &path, Some(REPORT_READER), None)).await;
+        assert_eq!(status, StatusCode::OK, "{query}");
+    }
+    let read = asked.with(|a| a.clone());
+    for ((query, limit, after), page) in good.iter().zip(&read) {
+        assert_eq!(
+            (page.limit, page.after.is_some()),
+            (*limit, *after),
+            "{query}"
+        );
+    }
+    for query in [
+        "limit=0",
+        "limit=101",
+        "limit=-1",
+        "limit=many",
+        "after=yesterday",
+        "after=2026-12-25T08:00:00Z_7",
+        "owner=zq",
+    ] {
+        let path = format!("{REPORTS}?{query}");
+        let (status, _, body) = call(&app, request("GET", &path, Some(REPORT_READER), None)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}");
+        assert_eq!(body, r#"{"code":"invalid_page"}"#, "{query}");
+    }
+    assert_eq!(asked.with(|a| a.len()), good.len());
+}
+
+/// A deployment that names no report reader has none: the token is nobody's.
+#[tokio::test]
+async fn without_a_report_reader_token_nobody_is_the_report_reader() {
+    let door = SharedTokens::new(ORCHESTRATOR, []);
+    let app = report_router(Arc::new(door), |_| {
+        std::future::ready(StatusCode::OK.into_response())
+    });
+    let (status, ..) = call(&app, request("GET", REPORTS, Some(REPORT_READER), None)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 

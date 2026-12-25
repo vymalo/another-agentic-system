@@ -1076,7 +1076,8 @@ async fn listen(cfg: &Config) -> anyhow::Result<(TcpListener, SocketAddr)> {
 /// The internal listener of the broker's run routes and its router (ADR 0084 decision 5), when the
 /// configuration has `server.internal` and this role serves routes: the broker's three run routes
 /// and, with `server.internal.eraser`, the erase of an account for that one service, and, with
-/// `server.internal.blocker`, the block of a person for that one. **Nothing else** — no
+/// `server.internal.blocker`, the block of a person for that one, and, with `server.internal.reportReader`,
+/// the list of the reports on an answer, without their text, for that one. **Nothing else** — no
 /// surface, no health, no edge route. `None` without the section, and for
 /// a role that serves no routes (a worker that shares the file binds nothing).
 async fn run_routes(
@@ -1103,6 +1104,7 @@ async fn run_routes(
         injector = settings.injector_token.is_some(),
         eraser = settings.eraser_token.is_some(),
         blocker = settings.blocker_token.is_some(),
+        report_reader = settings.report_reader_token.is_some(),
         "the run routes listen"
     );
     let tokens = Arc::new(run_route_tokens(settings));
@@ -1122,7 +1124,7 @@ async fn run_routes(
     if settings.blocker_token.is_some() {
         let app = Arc::clone(app);
         router = router.merge(orch_credential_broker::block_router(
-            tokens,
+            Arc::clone(&tokens),
             move |ask: orch_credential_broker::BlockAsk| {
                 orch_api::switch_block_for_service(
                     Arc::clone(&app),
@@ -1131,6 +1133,15 @@ async fn run_routes(
                     ask.by,
                     ask.reason,
                 )
+            },
+        ));
+    }
+    if settings.report_reader_token.is_some() {
+        let app = Arc::clone(app);
+        router = router.merge(orch_credential_broker::report_router(
+            tokens,
+            move |page: orch_credential_broker::ReportPageAsk| {
+                orch_api::list_answer_reports_for_service(Arc::clone(&app), page.after, page.limit)
             },
         ));
     }
@@ -1365,7 +1376,8 @@ async fn agent_verify(
 /// model-credential injector, the injector (`server.internal.injector`, ADR 0084 decision 2), and,
 /// when it runs the operator's meter, the meter (ADR 0108; the configuration only reads its token
 /// under `auth.jwt.userClaim: sub`), the service that erases accounts (`server.internal.eraser`), and the
-/// one through which staff block a person (`server.internal.blocker`).
+/// one through which staff block a person (`server.internal.blocker`), and the one through which support staff
+/// list the reports on an answer (`server.internal.reportReader`).
 /// Without the injector's token no caller presents as
 /// `RunCaller::Injector` and its every lease lookup is a `401`.
 fn run_route_tokens(settings: &crate::config::InternalSettings) -> SharedTokens {
@@ -1384,6 +1396,10 @@ fn run_route_tokens(settings: &crate::config::InternalSettings) -> SharedTokens 
     };
     let tokens = match &settings.blocker_token {
         Some(blocker) => tokens.with_blocker(blocker.expose_secret()),
+        None => tokens,
+    };
+    let tokens = match &settings.report_reader_token {
+        Some(reader) => tokens.with_report_reader(reader.expose_secret()),
         None => tokens,
     };
     match &settings.meter_token {
@@ -2044,6 +2060,7 @@ mod tests {
             meter_token: meter.map(|token| SecretString::from(token.to_owned())),
             eraser_token: None,
             blocker_token: None,
+            report_reader_token: None,
             injector_token: injector.map(|token| SecretString::from(token.to_owned())),
         }
     }

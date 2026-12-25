@@ -69,6 +69,9 @@ pub struct SharedTokens {
     /// The token of the service through which staff block a person, when the deployment runs one: the only
     /// caller of the block routes ([`block_router`]), and refused everything else.
     blocker: Option<[u8; 32]>,
+    /// The token of the service through which support staff list the reports on an answer, when the deployment
+    /// runs one: the only caller of that list ([`crate::report_router`]), and refused everything else.
+    report_reader: Option<[u8; 32]>,
     agents: BTreeMap<[u8; 32], AgentId>,
 }
 
@@ -84,6 +87,7 @@ impl SharedTokens {
             meter: None,
             eraser: None,
             blocker: None,
+            report_reader: None,
             agents: agents
                 .into_iter()
                 .map(|(token, agent)| (digest(&token), agent))
@@ -128,6 +132,14 @@ impl SharedTokens {
         self.blocker = Some(digest(blocker));
         self
     }
+
+    /// The same scheme with the report reader's token: the caller that may list the reports on an answer, and
+    /// may do nothing else.
+    #[must_use]
+    pub fn with_report_reader(mut self, reader: &str) -> Self {
+        self.report_reader = Some(digest(reader));
+        self
+    }
 }
 
 fn digest(token: &str) -> [u8; 32] {
@@ -160,6 +172,9 @@ impl RunCallerAuth for SharedTokens {
         }
         if self.blocker.as_ref().is_some_and(is) {
             return Some(RunCaller::Blocker);
+        }
+        if self.report_reader.as_ref().is_some_and(is) {
+            return Some(RunCaller::ReportReader);
         }
         self.agents.get(&presented).cloned().map(RunCaller::Agent)
     }
@@ -275,7 +290,8 @@ where
             | RunCaller::Injector
             | RunCaller::Meter
             | RunCaller::Eraser
-            | RunCaller::Blocker,
+            | RunCaller::Blocker
+            | RunCaller::ReportReader,
         ) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }
@@ -320,7 +336,8 @@ where
             | RunCaller::Injector
             | RunCaller::Meter
             | RunCaller::Eraser
-            | RunCaller::Blocker,
+            | RunCaller::Blocker
+            | RunCaller::ReportReader,
         ) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }

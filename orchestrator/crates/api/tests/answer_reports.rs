@@ -47,6 +47,7 @@ struct Resp {
 }
 
 struct Api {
+    app: Arc<App<Stack>>,
     base: String,
     client: orch_rpc::testing::Client,
     store: MemoryStore,
@@ -106,11 +107,12 @@ async fn start() -> Api {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let router = orch_api::router_with_surfaces(app, ApiConfig::default(), Vec::new());
+    let router = orch_api::router_with_surfaces(Arc::clone(&app), ApiConfig::default(), Vec::new());
     let server = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
     Api {
+        app,
         base,
         client: orch_rpc::testing::Client::new(),
         store,
@@ -394,4 +396,70 @@ async fn the_counter_counts_by_home_and_kind_and_nothing_else() {
     for word in ["Tomorrow", "Summarise", "ana@", "model-a"] {
         assert!(!metrics.text.contains(word), "{word}");
     }
+}
+
+/// What the service through which support staff list the reports is answered, behind the door that lets it in.
+async fn as_service(api: &Api, query: &str) -> (u16, bool, String) {
+    use tower::ServiceExt as _;
+    let door =
+        orch_credential_broker::SharedTokens::new("orchestrator", []).with_report_reader("rdr");
+    let app = Arc::clone(&api.app);
+    let router = orch_credential_broker::report_router(
+        Arc::new(door),
+        move |page: orch_credential_broker::ReportPageAsk| {
+            orch_api::list_answer_reports_for_service(Arc::clone(&app), page.after, page.limit)
+        },
+    );
+    let request = axum::http::Request::get(format!("/internal/answer-reports{query}"))
+        .header("authorization", "Bearer rdr")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let no_store = response
+        .headers()
+        .get("cache-control")
+        .is_some_and(|v| v == "no-store");
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    (status, no_store, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn a_service_lists_everybodys_reports_in_pages_and_reads_nothing_a_person_wrote() {
+    let api = start().await;
+    let (status, no_store, empty) = as_service(&api, "").await;
+    assert_eq!(
+        (status, no_store, empty.as_str()),
+        (200, true, r#"{"reports":[]}"#)
+    );
+
+    let thread = api.thread("ana@example.com").await;
+    for (who, mut body) in [("ana", cloud(thread)), ("bob", device())] {
+        body["note"] = json!("zqnote");
+        body["questionText"] = json!("zqquestion");
+        body["answerText"] = json!("zqanswer");
+        assert!(matches!(api.report(who, &body).await.status, 200 | 201));
+    }
+    let mut query = "?limit=1".to_owned();
+    let mut homes = Vec::new();
+    for last in [false, true] {
+        let (status, _, text) = as_service(&api, &query).await;
+        assert_eq!(status, 200, "{text}");
+        for secret in ["zq", "ana", "bob", "example.com", &thread.0.to_string()] {
+            assert!(!text.contains(secret), "{secret}: {text}");
+        }
+        let page: Value = serde_json::from_str(&text).unwrap();
+        let reports = page["reports"].as_array().unwrap();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0]["hasNote"], true);
+        homes.push(reports[0]["home"].as_str().unwrap().to_owned());
+        assert_eq!(page.get("next").is_none(), last, "{text}");
+        if let Some(next) = page["next"].as_str() {
+            query = format!("?limit=1&after={next}");
+        }
+    }
+    homes.sort();
+    assert_eq!(homes, ["cloud", "device"]);
 }

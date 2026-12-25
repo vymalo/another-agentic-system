@@ -26,4 +26,5 @@ The procedure is `reportAnswer`. It needs `thread.read` and answers 201 with `{i
 - It is removed 90 days after creation by the inbox sweep, which already runs on a timer. The age is fixed; `retention.inboxDays` does not change it.
 - Erasing the account deletes the person's reports at once.
 - Only the support staff read the text, through the staff console, and each read is audited.
+- A service may read [the list, without the text](answer-reports/service.md).
 - `answer_reports_total{home,kind}` counts reports; `retention_removed_total{class="answer_reports"}` counts removals.

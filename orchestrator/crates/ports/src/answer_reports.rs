@@ -109,6 +109,68 @@ impl ReportKind {
     }
 }
 
+/// What a list of reports says about one: enough to see that it is there and how old it is, and **nothing a
+/// person wrote**. It holds no question, answer or note, and it does not name the reporter or the thread.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerReportSummary {
+    /// The id of the report.
+    pub id: Uuid,
+    /// Where the thread lives.
+    pub home: ReportHome,
+    /// The reason chip.
+    pub kind: ReportKind,
+    /// The model that wrote the answer, when known.
+    pub model: Option<String>,
+    /// Whether the person left a note. The note itself is not here.
+    pub has_note: bool,
+    /// When the report was made.
+    pub created_at: Timestamp,
+    /// When it is deleted.
+    pub delete_after: Timestamp,
+}
+
+/// Where a page of the list ended: the time and the id of its last report. The next page starts after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AnswerReportCursor {
+    /// `created_at` of that report.
+    pub created_at: Timestamp,
+    /// Its id, which orders the reports of one instant.
+    pub id: Uuid,
+}
+
+impl From<&AnswerReportSummary> for AnswerReportCursor {
+    fn from(last: &AnswerReportSummary) -> Self {
+        AnswerReportCursor {
+            created_at: last.created_at,
+            id: last.id,
+        }
+    }
+}
+
+/// `<created_at>_<id>`: what a caller sends back to read on.
+impl fmt::Display for AnswerReportCursor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}_{}", self.created_at, self.id)
+    }
+}
+
+impl std::str::FromStr for AnswerReportCursor {
+    type Err = NotACursor;
+
+    fn from_str(text: &str) -> Result<Self, NotACursor> {
+        let (created_at, id) = text.split_once('_').ok_or(NotACursor)?;
+        Ok(AnswerReportCursor {
+            created_at: created_at.parse().map_err(|_| NotACursor)?,
+            id: Uuid::parse_str(id).map_err(|_| NotACursor)?,
+        })
+    }
+}
+
+/// The text is no [`AnswerReportCursor`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("not a cursor of the answer reports")]
+pub struct NotACursor;
+
 /// A report, to keep and as a read returns it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AnswerReport {

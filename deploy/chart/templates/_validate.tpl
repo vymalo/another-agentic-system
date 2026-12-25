@@ -822,6 +822,30 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- if not $bl.matchLabels -}}
 {{- fail "orchestrator.internal.blocker.matchLabels is required when a service may block a person: an empty selector admits every pod of the namespace" -}}
 {{- end -}}
+{{- $seen = append $seen $bl.tokenProperty -}}
+{{- end -}}
+{{- /* The one service through which support staff list the reports on an answer (`server.internal.reportReader`). It names nobody, so it needs
+       no `sub`. */ -}}
+{{- $rr := .Values.orchestrator.internal.reportReader -}}
+{{- if not (kindIs "bool" $rr.enabled) -}}
+{{- fail (printf "orchestrator.internal.reportReader.enabled must be true or false, got %v" $rr.enabled) -}}
+{{- end -}}
+{{- if $rr.enabled -}}
+{{- if not (and (kindIs "string" $rr.tokenProperty) $rr.tokenProperty) -}}
+{{- fail "orchestrator.internal.reportReader.tokenProperty is required when a service may list the answer reports: the AWS property of its token" -}}
+{{- end -}}
+{{- if has $rr.tokenProperty $seen -}}
+{{- fail "orchestrator.internal.reportReader.tokenProperty names a token another caller of the internal listener already has: each caller has its own" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $rr.namespace)) -}}
+{{- fail "orchestrator.internal.reportReader.namespace is required when a service may list the answer reports, and is a namespace name" -}}
+{{- end -}}
+{{- if not (kindIs "map" $rr.matchLabels) -}}
+{{- fail "orchestrator.internal.reportReader.matchLabels must be a map of labels" -}}
+{{- end -}}
+{{- if not $rr.matchLabels -}}
+{{- fail "orchestrator.internal.reportReader.matchLabels is required when a service may list the answer reports: an empty selector admits every pod of the namespace" -}}
+{{- end -}}
 {{- end -}}
 {{- if .Values.orchestrator.internal.injector.enabled -}}
 {{- if ne (toString .Values.auth.userClaim) "sub" -}}
@@ -845,6 +869,8 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- fail "orchestrator.internal.eraser.enabled needs orchestrator.internal.enabled" -}}
 {{- else if .Values.orchestrator.internal.blocker.enabled -}}
 {{- fail "orchestrator.internal.blocker.enabled needs orchestrator.internal.enabled" -}}
+{{- else if .Values.orchestrator.internal.reportReader.enabled -}}
+{{- fail "orchestrator.internal.reportReader.enabled needs orchestrator.internal.enabled" -}}
 {{- end -}}
 {{- /* The deployment's own values: no defaults, so a forgotten one is an error. */ -}}
 {{- if not .Values.host -}}

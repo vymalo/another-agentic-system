@@ -1,0 +1,10 @@
+# Layered over examples/netcup.values.yaml and internal.values.yaml by `cargo xtask chart render-check`: the one service through which support
+# staff list the answer reports, with its token's AWS property and its pods admitted to the internal port. Placeholders only.
+orchestrator:
+  internal:
+    reportReader:
+      enabled: true
+      tokenProperty: internal_report_reader_token
+      namespace: staff
+      matchLabels:
+        app.kubernetes.io/name: staff-service

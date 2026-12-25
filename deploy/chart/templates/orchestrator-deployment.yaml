@@ -312,6 +312,10 @@ spec:
               - key: internal-blocker-token
                 path: internal-blocker-token
               {{- end }}
+              {{- if .Values.orchestrator.internal.reportReader.enabled }}
+              - key: internal-report-reader-token
+                path: internal-report-reader-token
+              {{- end }}
               {{- if .Values.orchestrator.internal.meter.enabled }}
               - key: internal-meter-token
                 path: internal-meter-token

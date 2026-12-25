@@ -1028,6 +1028,12 @@ pub struct ServerInternal {
     /// Absent: there is no such route.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<SecretRef>,
+    /// The token of the service through which an operator's support staff list the reports on an answer: the one
+    /// caller of `GET /internal/answer-reports`, and it may do nothing else. The list holds no question, answer or
+    /// note, and names nobody. At least 32 bytes, and not the token of another caller. Absent: there is no such
+    /// route.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_reader: Option<SecretRef>,
     /// The token of the model-credential injector (ADR 0084 decision 2, ADR 0101 amended
     /// 2026-11-30): the one caller besides the orchestrator and the run's own agent that may read
     /// `GET /internal/runs/{run}/lease`, and it may do nothing else. At least 32 bytes, and not the

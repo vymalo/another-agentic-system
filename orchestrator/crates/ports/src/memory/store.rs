@@ -2489,6 +2489,34 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn answer_report_summaries(
+        &self,
+        now: Timestamp,
+        after: Option<crate::AnswerReportCursor>,
+        limit: u32,
+    ) -> Result<Vec<crate::AnswerReportSummary>, StoreError> {
+        self.inner.with(|inner| {
+            let mut all: Vec<_> = inner
+                .answer_reports
+                .iter()
+                .filter(|r| r.delete_after > now)
+                .filter(|r| after.is_none_or(|a| (r.created_at, r.id) < (a.created_at, a.id)))
+                .map(|r| crate::AnswerReportSummary {
+                    id: r.id,
+                    home: r.home,
+                    kind: r.kind,
+                    model: r.model.clone(),
+                    has_note: r.note.is_some(),
+                    created_at: r.created_at,
+                    delete_after: r.delete_after,
+                })
+                .collect();
+            all.sort_by_key(|r| std::cmp::Reverse((r.created_at, r.id)));
+            all.truncate(limit as usize);
+            Ok(all)
+        })
+    }
+
     async fn delete_expired_answer_reports(
         &self,
         now: Timestamp,

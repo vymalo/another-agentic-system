@@ -529,6 +529,14 @@ orchestrator:
       tokenProperty: ""
       namespace: ""
       matchLabels: {}
+    # The one service through which support staff list the reports on an answer, on this port and never through the edge
+    # (`server.internal.reportReader`; answer-reports.md). OFF by default. Needs an image that knows the key: an older one refuses it (exit
+    # 78). The token is a property of the AWS secret, at least 32 bytes and not another caller's. An empty selector is refused.
+    reportReader:
+      enabled: false
+      tokenProperty: ""
+      namespace: ""
+      matchLabels: {}
   # `ui.showDescriptions`.
   showDescriptions: true
   # `ui.languages`: the interface languages the web offers (ADR 0085, card ANR-957), each a language tag an interface

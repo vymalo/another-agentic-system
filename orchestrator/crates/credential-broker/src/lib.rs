@@ -13,6 +13,7 @@ mod flights;
 mod http;
 mod material;
 mod oauth;
+mod report_route;
 mod routes;
 mod run_client;
 mod run_leases;
@@ -26,6 +27,7 @@ pub use config::{
 };
 pub use erase_route::erase_router;
 pub use http::{HostLookup, LookupFuture, SystemLookup};
+pub use report_route::{MAX_REPORT_PAGE, ReportPageAsk, report_router};
 pub use routes::{BindBody, MAX_FIELD_CHARS, RunCallerAuth, SharedTokens, router};
 pub use run_client::{DEFAULT_BIND_TIMEOUT, RunBindingClient, deadline_in};
 pub use run_leases::{LEASE_TTL, MAX_BINDING, RunLeaseBroker};

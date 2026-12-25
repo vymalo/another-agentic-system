@@ -131,6 +131,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0091_signup_proofs.sql",
         "0092_safety_stops.sql",
         "0093_cloud_agent_invitations.sql",
+        "0094_answer_reports_created.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -3434,6 +3435,53 @@ impl ThreadStore for PgStore {
                     note,
                     question_text: q,
                     answer_text: a,
+                    created_at: at,
+                    delete_after: due,
+                })
+            })
+            .collect()
+    }
+
+    async fn answer_report_summaries(
+        &self,
+        now: Timestamp,
+        after: Option<orch_ports::AnswerReportCursor>,
+        limit: u32,
+    ) -> Result<Vec<orch_ports::AnswerReportSummary>, StoreError> {
+        type Row = (
+            uuid::Uuid,
+            String,
+            String,
+            Option<String>,
+            bool,
+            Timestamp,
+            Timestamp,
+        );
+        // the newest first (`answer_reports_created_idx`); the text is not selected
+        let rows = query_as::<Row>(
+            "SELECT id, home, kind, model, note IS NOT NULL, created_at, delete_after \
+             FROM answer_reports \
+             WHERE delete_after > $1 \
+               AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid)) \
+             ORDER BY created_at DESC, id DESC LIMIT $4",
+        )
+        .bind(to_db(now))
+        .bind(after.map(|a| to_db(a.created_at)))
+        .bind(after.map(|a| a.id))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        rows.into_iter()
+            .map(|(id, home, kind, model, has_note, at, due)| {
+                Ok(orch_ports::AnswerReportSummary {
+                    id,
+                    home: orch_ports::ReportHome::parse(&home)
+                        .ok_or_else(|| StoreError::corrupt("a report has an unknown home"))?,
+                    kind: orch_ports::ReportKind::parse(&kind)
+                        .ok_or_else(|| StoreError::corrupt("a report has an unknown kind"))?,
+                    model,
+                    has_note,
                     created_at: at,
                     delete_after: due,
                 })

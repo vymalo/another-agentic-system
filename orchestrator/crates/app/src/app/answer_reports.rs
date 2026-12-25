@@ -17,8 +17,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use jiff::SignedDuration;
 use orch_core::ThreadId;
 use orch_ports::{
-    ANSWER_REPORT_KEEP_DAYS, AnswerReport, Clock as _, IdGen as _, MAX_REPORT_ID_CHARS,
-    MAX_REPORT_NOTE_CHARS, MAX_REPORT_TEXT_BYTES, Ports, ReportHome, ReportKind, ThreadStore as _,
+    ANSWER_REPORT_KEEP_DAYS, AnswerReport, AnswerReportCursor, AnswerReportSummary, Clock as _,
+    IdGen as _, MAX_REPORT_ID_CHARS, MAX_REPORT_NOTE_CHARS, MAX_REPORT_TEXT_BYTES, Ports,
+    ReportHome, ReportKind, ThreadStore as _,
 };
 
 use super::App;
@@ -167,6 +168,25 @@ impl<P: Ports> App<P> {
         self.answer_report_counters.made[request.home.index()][request.kind.index()]
             .fetch_add(1, Ordering::Relaxed);
         Ok(id)
+    }
+
+    /// A page of everybody's reports, newest first, at most `limit`, starting after `after`. It holds no text of
+    /// a person and names nobody. **It asks for no permission**: only the internal listener's report reader
+    /// reaches it.
+    ///
+    /// # Errors
+    /// [`AppError::Store`] when the store fails.
+    pub async fn answer_reports_for_service(
+        &self,
+        after: Option<AnswerReportCursor>,
+        limit: u32,
+    ) -> Result<Vec<AnswerReportSummary>, AppError> {
+        let now = self.ports().clock().now();
+        Ok(self
+            .ports()
+            .store()
+            .answer_report_summaries(now, after, limit)
+            .await?)
     }
 
     /// The reports this process kept, by home and kind (`answer_reports_total{home,kind}`).

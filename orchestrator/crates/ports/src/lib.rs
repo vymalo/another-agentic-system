@@ -142,8 +142,9 @@ pub use agent_schedules::{
     ScheduleCall, ScheduledFiring,
 };
 pub use answer_reports::{
-    ANSWER_REPORT_KEEP_DAYS, AnswerReport, MAX_REPORT_ID_CHARS, MAX_REPORT_NOTE_CHARS,
-    MAX_REPORT_TEXT_BYTES, ReportHome, ReportKind,
+    ANSWER_REPORT_KEEP_DAYS, AnswerReport, AnswerReportCursor, AnswerReportSummary,
+    MAX_REPORT_ID_CHARS, MAX_REPORT_NOTE_CHARS, MAX_REPORT_TEXT_BYTES, NotACursor, ReportHome,
+    ReportKind,
 };
 pub use api_keys::{
     ApiKey, ApiKeyError, ApiKeyGrant, ApiKeyId, ApiKeyRolesMode, ApiKeys, BadDigest, KeyDigest,
