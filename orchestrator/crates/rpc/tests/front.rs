@@ -1,4 +1,4 @@
-//! The front of the chat schema (`src/front.rs`): `/rpc/...` over four module routers (ADR 0125, amended 2026-12-19).
+//! The front of the chat schema (`src/front.rs`): `/rpc/...` over five module routers (ADR 0125, amended 2026-12-19).
 //!
 //! A call of one op goes to its module, a name no module holds gets CrateStack's own 404, and `/rpc/batch` holds the
 //! operations of one module: a batch of two is refused with a 400 before any frame runs.

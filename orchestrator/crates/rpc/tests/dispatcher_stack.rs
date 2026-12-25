@@ -155,6 +155,13 @@ fn the_identity_dispatcher_fits_the_budget() {
 }
 
 #[test]
+fn the_projects_dispatcher_fits_the_budget() {
+    let (status, body) = chat_call("listProjects", "/api/projects", json!({}), json!([]));
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!([]));
+}
+
+#[test]
 fn the_public_dispatcher_fits_the_budget() {
     let (status, body) = on_the_budget(|| async {
         let internal = Router::new().route("/api/public/auth", any(public_auth));

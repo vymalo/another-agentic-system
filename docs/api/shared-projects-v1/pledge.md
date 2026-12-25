@@ -1,0 +1,27 @@
+# Shared projects: the owner's pledge
+
+Part of [Shared projects (v1)](../shared-projects-v1.md).
+
+The work of a project counts for its owner, whoever asks. The owner agrees by a pledge: a statement their own device signs. It names the project, the owner, a limit a month, an optional limit per person, a revision and the time. The orchestrator checks its form, keeps it and hands it on. It signs none, so it alone cannot count work for an owner who did not agree.
+
+```mermaid
+stateDiagram-v2
+    accTitle: The pledge of a project
+    [*] --> no_pledge
+    no_pledge --> active: putProjectPledge
+    active --> active: a higher revision
+    active --> limit_reached: the month's limit is used
+    active --> allowance_spent: the owner's own allowance is used
+    limit_reached --> active: a higher limit, or a new month
+    allowance_spent --> active: the owner has allowance again
+    active --> no_pledge: a limit of zero
+```
+
+- **Everything counts:** the chats of both kinds, the line, and reading documents.
+- **The highest revision wins.** An older statement is refused with 409 `stale_revision`, so a former limit cannot come back.
+- **While the project is paused** (`Project.paused`), a message waits. The writer's signature is good for 24 hours. After that the writer sends it again.
+- **`getProjectUsage`** shows the owner an amount per person. It never says in which chat. Anybody else sees their own amount.
+
+## Handing over
+
+`offerProject` names one person of the project. Nothing changes until that person answers. To accept they send their own pledge, become the owner, and the former owner becomes a manager. If they decline, or the owner takes the offer back, all stays as it was.
