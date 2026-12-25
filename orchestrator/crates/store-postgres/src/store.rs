@@ -15,7 +15,9 @@ use orch_ports::{
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
     Lease, ListOrder, MainThread, NewEvent, NewInbox, NewOutbox, NewThreadRecord, NewTimer,
     OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place, PurgeClaim,
-    Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadStore,
+    Received, SharingChange, StoreError, THREAD_CHANGES_KEPT_DAYS, TIMER_SOURCE,
+    ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges, ThreadListing,
+    ThreadStore,
 };
 use tokio_postgres::Row as PgRow;
 
@@ -132,6 +134,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0092_safety_stops.sql",
         "0093_cloud_agent_invitations.sql",
         "0094_answer_reports_created.sql",
+        "0095_thread_changes.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -1277,8 +1280,42 @@ async fn delete(
         .execute(&mut **tx)
         .await
         .map_err(store_err)?;
+    // The marks the trigger `orch_thread_removed` left that no cursor can ask for any more, a bounded number
+    // of them, and none that another delete is removing.
+    query(
+        "DELETE FROM thread_removals WHERE thread_id IN ( \
+           SELECT thread_id FROM thread_removals WHERE removed_at < now() - make_interval(days => $1) \
+           ORDER BY removed_at LIMIT 1000 FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(i32::try_from(THREAD_CHANGES_KEPT_DAYS + 1).unwrap_or(i32::MAX))
+    .execute(&mut **tx)
+    .await
+    .map_err(store_err)?;
     Ok(())
 }
+
+/// Which history the transaction ids of this database count in, and the id below which every transaction is
+/// over. The history is the cluster and its timeline: a restored database, and a standby that took over, may
+/// have lost transactions a client was told of, so a cursor of before is not continued. Every role may call
+/// the three functions.
+const CHANGE_FLOOR: &str = "\
+    SELECT s.system_identifier::text || '-' || c.timeline_id::text AS log, \
+           pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS floor \
+    FROM pg_control_system() s, pg_control_checkpoint() c";
+
+/// What follows the position `($2, $3)` among the changes of the owner `$1`. A mark that is not below the
+/// snapshot's end was copied from another cluster by a dump: no transaction of this one made it.
+const CHANGE_MARKS: &str = "\
+    SELECT changed_in AS mark, id AS thread, false AS removed FROM threads \
+    WHERE owner = $1 AND (changed_in, id) > ($2, $3) \
+      AND changed_in < pg_snapshot_xmax(pg_current_snapshot())::text::bigint \
+      AND ($4 OR fork_kind IS DISTINCT FROM 'edit') AND NOT temporary AND hook_origin IS NULL \
+    UNION ALL \
+    SELECT r.removed_in, r.thread_id, true FROM thread_removals r \
+    WHERE r.owner = $1 AND (r.removed_in, r.thread_id) > ($2, $3) \
+      AND r.removed_in < pg_snapshot_xmax(pg_current_snapshot())::text::bigint \
+      AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = r.thread_id) \
+    ORDER BY mark, thread LIMIT $5";
 
 /// The family of edits of `$1` (a thread), the owner's `$2`: up the edit links to the thread the
 /// family started from, then down them. `message` is the first message of a person after the
@@ -2277,6 +2314,84 @@ impl ThreadStore for PgStore {
         .collect()
     }
 
+    async fn thread_changes(
+        &self,
+        owner: &UserId,
+        after: Option<&ThreadChangeCursor>,
+        limit: u32,
+        include_edits: bool,
+        now: Timestamp,
+    ) -> Result<ThreadChanges, StoreError> {
+        // The floor first, in a statement of its own: a transaction it does not see as over has an id at or
+        // above it, so what the later statements miss is told by the next walk.
+        let row = query(CHANGE_FLOOR)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_err)?;
+        let log: String = row.try_get("log").map_err(store_err)?;
+        let floor: i64 = row.try_get("floor").map_err(store_err)?;
+        let Some(from) = after.filter(|c| c.is_usable(&log, floor, now)) else {
+            return Ok(ThreadChanges {
+                changed: Vec::new(),
+                removed: Vec::new(),
+                cursor: ThreadChangeCursor {
+                    log,
+                    floor,
+                    at: None,
+                    issued: now,
+                },
+                more: false,
+                reset: true,
+            });
+        };
+        let (mark, thread) = from.after();
+        let found = query(CHANGE_MARKS)
+            .bind(owner.as_str())
+            .bind(mark)
+            .bind(thread.0)
+            .bind(include_edits)
+            .bind(i64::from(limit) + 1)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(store_err)?
+            .iter()
+            .map(|row| {
+                Ok(ThreadChangeMark {
+                    mark: row.try_get("mark").map_err(store_err)?,
+                    thread: ThreadId(row.try_get("thread").map_err(store_err)?),
+                    removed: row.try_get("removed").map_err(store_err)?,
+                })
+            })
+            .collect::<Result<Vec<_>, StoreError>>()?;
+        let page = ThreadChangePage::new(from, floor, now, found, limit);
+        let ids: Vec<uuid::Uuid> = page.changed.iter().map(|id| id.0).collect();
+        // A thread erased since the marks were read is not here, and its removal comes with a later page.
+        let changed = if ids.is_empty() {
+            Vec::new()
+        } else {
+            query(concat!(
+                "SELECT ",
+                thread_cols!(),
+                " FROM threads WHERE id = ANY($1) AND owner = $2 ORDER BY array_position($1, id)"
+            ))
+            .bind(&ids)
+            .bind(owner.as_str())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(store_err)?
+            .iter()
+            .map(thread_from_row)
+            .collect::<Result<Vec<_>, _>>()?
+        };
+        Ok(ThreadChanges {
+            changed,
+            removed: page.removed,
+            cursor: page.cursor,
+            more: page.more,
+            reset: false,
+        })
+    }
+
     async fn arrange_thread(
         &self,
         owner: &UserId,
@@ -2514,6 +2629,11 @@ impl ThreadStore for PgStore {
 
     async fn forget_purge_owner(&self, owner: &UserId) -> Result<(), StoreError> {
         query("UPDATE thread_purges SET owner = NULL WHERE owner = $1")
+            .bind(owner.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(store_err)?;
+        query("DELETE FROM thread_removals WHERE owner = $1")
             .bind(owner.as_str())
             .execute(&self.pool)
             .await
@@ -3720,7 +3840,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 93);
+        assert_eq!(migrator.migrations().len(), 95);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

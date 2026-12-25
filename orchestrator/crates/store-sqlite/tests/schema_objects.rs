@@ -1,5 +1,5 @@
 //! The fresh-database test of ADR 0107 decision 6 for SQLite: the store's migrations, applied to an
-//! empty file, create exactly the triggers and views [`OBJECTS`] lists (none before slice S1). A
+//! empty file, create exactly the triggers and views [`OBJECTS`] lists. A
 //! slice that adds, replaces or drops one moves this list in the same pull request, so one a
 //! migration leaves behind, or one it forgot, fails here. Needs no server.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -10,7 +10,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use orch_store_sqlite::SqliteStore;
 
 /// Every trigger and view of the store's file, as `trigger name` or `view name`.
-const OBJECTS: &[&str] = &[];
+const OBJECTS: &[&str] = &[
+    // 0045: the marks `thread_changes` reads
+    "trigger thread_changed",
+    "trigger thread_made",
+    "trigger thread_removed",
+];
 
 /// A file of its own under the process's temporary directory, removed with its directory when the
 /// test ends.
@@ -89,8 +94,8 @@ async fn a_stray_trigger_or_view_is_found() {
          CREATE VIEW orch_stray_view AS SELECT 1 AS one;",
     )
     .unwrap();
-    assert_eq!(
-        objects(&conn),
-        ["trigger orch_stray", "view orch_stray_view"]
-    );
+    let mut expected = vec!["trigger orch_stray", "view orch_stray_view"];
+    expected.extend(OBJECTS);
+    expected.sort_unstable();
+    assert_eq!(objects(&conn), expected);
 }

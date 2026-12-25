@@ -10879,6 +10879,258 @@ pub async fn forks_and_helpers_of_a_main_thread_nest_under_it_and_are_not_main<S
     assert_eq!(mains, 1);
 }
 
+/// One page of what changed for `owner`, as the numbers of the threads: changed, removed.
+async fn changes_of<S: ThreadStore>(
+    store: &S,
+    owner: &UserId,
+    after: &crate::ThreadChangeCursor,
+    limit: u32,
+    edits: bool,
+) -> (Vec<u128>, Vec<u128>, crate::ThreadChanges) {
+    let page = store
+        .thread_changes(owner, Some(after), limit, edits, at(1000))
+        .await
+        .unwrap();
+    assert!(!page.reset, "{:?}", page.cursor);
+    (
+        page.changed.iter().map(|t| number(t.id)).collect(),
+        page.removed.iter().map(|id| number(*id)).collect(),
+        page,
+    )
+}
+
+/// A cursor past everything the store holds now. A store may tell a change again while some transaction, of
+/// another test too, is open, so this asks until an answer is empty.
+async fn caught_up<S: ThreadStore>(store: &S, owner: &UserId) -> crate::ThreadChangeCursor {
+    let start = store
+        .thread_changes(owner, None, 100, true, at(1000))
+        .await
+        .unwrap();
+    assert!(start.reset && !start.more);
+    assert!(start.changed.is_empty() && start.removed.is_empty());
+    let mut cursor = start.cursor;
+    for _ in 0..400 {
+        let (changed, removed, page) = changes_of(store, owner, &cursor, 100, true).await;
+        cursor = page.cursor;
+        if changed.is_empty() && removed.is_empty() {
+            return cursor;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("the changes never came to rest");
+}
+
+/// Each change a person can see in their list is told, with the thread as it is now; a quiet store tells
+/// nothing, and a move alone is no change.
+pub async fn thread_changes_tell_what_the_list_shows<S: ThreadStore>(store: S) {
+    for n in 1..=4 {
+        seed(&store, &alice(), n).await;
+    }
+    seed_nested(&store, 5, 4).await;
+    let cursor = caught_up(&store, &alice()).await;
+
+    // nothing but the order of the list
+    arrange(&store, 1, put(crate::Place::After(thread_id(3))), 10)
+        .await
+        .unwrap();
+    let (changed, removed, page) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!((changed, removed), (vec![], vec![]));
+    assert!(!page.more);
+
+    let mut titled = commit(ThreadState::Done, vec![agent_event("one")], vec![]);
+    titled.title = Some("a new title".to_owned());
+    store.commit(thread_id(2), 1, titled).await.unwrap();
+    let pin = crate::Arrangement {
+        pinned: Some(true),
+        ..crate::Arrangement::default()
+    };
+    arrange(&store, 3, pin, 11).await.unwrap();
+    let archive = crate::Arrangement {
+        archived: Some(true),
+        ..crate::Arrangement::default()
+    };
+    arrange(&store, 1, archive, 12).await.unwrap();
+    let eject = crate::Arrangement {
+        unnest: true,
+        ..crate::Arrangement::default()
+    };
+    arrange(&store, 5, eject, 13).await.unwrap();
+    seed(&store, &alice(), 6).await;
+
+    let (changed, removed, page) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!((changed, removed), (vec![2, 3, 1, 5, 6], vec![]));
+    for told in &page.changed {
+        let read = store.get_thread(Some(&alice()), told.id).await.unwrap();
+        assert_eq!(Some(told), read.as_ref());
+    }
+    // the same answer for the same cursor: a client that lost the first one asks again
+    let (again, _, _) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!(again, vec![2, 3, 1, 5, 6]);
+}
+
+/// An erased thread is told as removed and not as changed, and the threads that lose their parent with it
+/// are told as changed.
+pub async fn thread_changes_tell_what_went<S: ThreadStore>(store: S) {
+    seed_conversation(&store, &alice(), 1, 0).await;
+    seed_nested(&store, 2, 1).await;
+    let origin = crate::ForkOrigin {
+        parent: thread_id(1),
+        cut: 2,
+        kind: orch_core::ForkKind::Fork,
+    };
+    store
+        .fork_thread(
+            new_thread(&alice(), 3),
+            origin,
+            commit(ThreadState::Done, vec![], vec![]),
+        )
+        .await
+        .unwrap();
+    seed(&store, &alice(), 4).await;
+    let cursor = caught_up(&store, &alice()).await;
+
+    delete_now(&store, &[1], 50).await.unwrap();
+    let (mut changed, removed, page) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    changed.sort_unstable();
+    assert_eq!((changed, removed), (vec![2, 3], vec![1]));
+    let fork = page.changed.iter().find(|t| t.id == thread_id(3)).unwrap();
+    assert_eq!(fork.forked_from.unwrap().thread_id, None);
+
+    // one made and erased between two answers
+    seed(&store, &alice(), 5).await;
+    delete_now(&store, &[5], 51).await.unwrap();
+    let (changed, removed, _) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert!(!changed.contains(&5) && removed.contains(&5));
+
+    // an erased account leaves no mark of the threads it had
+    store.forget_purge_owner(&alice()).await.unwrap();
+    let (_, removed, _) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!(removed, Vec::<u128>::new());
+}
+
+/// Another person's threads, temporary chats and hook threads are never told, made or erased; one made by an
+/// edit is told when the client asks for those.
+pub async fn thread_changes_keep_to_the_list<S: ThreadStore>(store: S) {
+    seed_conversation(&store, &alice(), 1, 0).await;
+    let cursor = caught_up(&store, &alice()).await;
+
+    seed(&store, &bob(), 2).await;
+    let mut temporary = new_thread(&alice(), 3);
+    temporary.temporary = true;
+    let mut hook = new_thread(&alice(), 4);
+    hook.hook = Some(hook_origin(orch_core::HookEvent::Issue, Some(7)));
+    for new in [temporary, hook] {
+        store
+            .create_thread(new, commit(ThreadState::Done, vec![], vec![]))
+            .await
+            .unwrap();
+    }
+    let origin = crate::ForkOrigin {
+        parent: thread_id(1),
+        cut: 2,
+        kind: orch_core::ForkKind::Edit,
+    };
+    store
+        .fork_thread(
+            new_thread(&alice(), 5),
+            origin,
+            commit(ThreadState::Done, vec![], vec![]),
+        )
+        .await
+        .unwrap();
+    let (changed, removed, _) = changes_of(&store, &alice(), &cursor, 100, false).await;
+    assert_eq!((changed, removed), (vec![], vec![]));
+    let (changed, _, _) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!(changed, vec![5]);
+
+    delete_now(&store, &[3, 4], 50).await.unwrap();
+    store
+        .delete_threads(&bob(), &[(thread_id(2), 1)], at(50))
+        .await
+        .unwrap();
+    let (_, removed, _) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!(removed, Vec::<u128>::new());
+}
+
+/// More changes than a page holds come in pages, removals among them, each once; what changes during the walk
+/// is told by its later pages or by the next walk.
+pub async fn thread_changes_come_in_pages<S: ThreadStore>(store: S) {
+    for n in 1..=3 {
+        seed(&store, &alice(), n).await;
+    }
+    let start = caught_up(&store, &alice()).await;
+    delete_now(&store, &[2], 50).await.unwrap();
+    for n in 4..=7 {
+        seed(&store, &alice(), n).await;
+    }
+    let (changed, removed, page) = changes_of(&store, &alice(), &start, 2, true).await;
+    assert_eq!((changed, removed), (vec![4], vec![2]));
+    assert!(page.more);
+    // one already given changes again, in the middle of the walk
+    store
+        .commit(
+            thread_id(4),
+            1,
+            commit(ThreadState::Done, vec![agent_event("one")], vec![]),
+        )
+        .await
+        .unwrap();
+    let (changed, _, page) = changes_of(&store, &alice(), &page.cursor, 2, true).await;
+    assert_eq!((changed, page.more), (vec![5, 6], true));
+    let (changed, _, page) = changes_of(&store, &alice(), &page.cursor, 2, true).await;
+    assert_eq!((changed, page.more), (vec![7, 4], false));
+    // exactly a page is the last page
+    let (changed, removed, page) = changes_of(&store, &alice(), &start, 5, true).await;
+    assert_eq!((changed.len(), removed.len(), page.more), (4, 1, false));
+}
+
+/// A cursor a store cannot go on from is answered like none: a reset, with a cursor that works.
+pub async fn thread_changes_start_again_from_an_unusable_cursor<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    let good = caught_up(&store, &alice()).await;
+    let days = |n: i64| {
+        good.issued
+            .checked_add(SignedDuration::from_hours(24 * n))
+            .unwrap()
+    };
+    let ask = |cursor: crate::ThreadChangeCursor, now| {
+        let store = &store;
+        async move {
+            store
+                .thread_changes(&alice(), Some(&cursor), 10, true, now)
+                .await
+                .unwrap()
+        }
+    };
+    let elsewhere = crate::ThreadChangeCursor {
+        log: "elsewhere".to_owned(),
+        ..good.clone()
+    };
+    let ahead = crate::ThreadChangeCursor {
+        floor: i64::MAX,
+        ..good.clone()
+    };
+    for (cursor, now) in [
+        (elsewhere, at(1000)),
+        (ahead, at(1000)),
+        (good.clone(), days(crate::THREAD_CHANGES_KEPT_DAYS + 1)),
+    ] {
+        let answer = ask(cursor, now).await;
+        assert!(answer.reset && answer.changed.is_empty() && !answer.more);
+        assert!(!ask(answer.cursor, now).await.reset);
+    }
+    assert!(
+        !ask(good.clone(), days(crate::THREAD_CHANGES_KEPT_DAYS))
+            .await
+            .reset
+    );
+    // the text a client keeps is the cursor
+    assert_eq!(
+        crate::ThreadChangeCursor::parse(&good.to_string()),
+        Some(good)
+    );
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {

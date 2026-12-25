@@ -176,7 +176,7 @@ pub enum Scenario {
     Windows,
     /// The coder's workspaces: a repository it creates, a second one it adds (needs git)
     Workspace,
-    /// Three agents, each in its role; the chat's planner, once and as a kept-open session
+    /// Three agents, each in its role; the chat's planner, once and as a session of the chat and of a person
     Agents,
     /// The coder makes three files, and who may read them
     Artifact,

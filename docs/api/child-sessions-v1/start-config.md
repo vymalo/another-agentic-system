@@ -17,7 +17,7 @@ An optional object of these camelCase members, reported as `config` on the sessi
 
 `instructions`, `reportSchema`, `models` and `skills` come later ([card](card-config.md)).
 
-- Numbers are JSON integers (a double like `20.0` is refused, unlike `maxOpen`) and at least 1 unless stated. `null` equals absent; `{}` equals no `config`.
+- Numbers are whole and at least 1 unless stated. A2A hands every number of a message's metadata over as a double, so `20.0` counts as `20`, as for `maxOpen`. The pinned adam still refuses every number ([verified](verified.md)). `null` equals absent; `{}` equals no `config`.
 - Values are admitted against the helper's limits (its folder, the deployment, the root).
 - `InvalidParams`, nothing started: unknown member, non-integer, out of bounds, non-object, or limits unknown (a role that builds no agent). The message names `start.config.<member>`, or `start.config` alone for unknown limits.
 - A remote helper takes only `timeLimit` and `maxRounds`.

@@ -117,6 +117,7 @@ mod signup_proofs;
 mod store;
 mod team_bindings;
 mod teams;
+mod thread_changes;
 mod tier;
 mod tools;
 mod usage_ledger;
@@ -298,6 +299,9 @@ pub use team_bindings::{CONTEXT_TAKEN, MEMBER_AGENT_CHANGED, MemberBinding, Team
 pub use teams::{
     MAX_TEAM_PRESETS, StoredTeamPreset, TEAM_PRESET_PAGE, TeamPresetPage, TeamPresetRevision,
     TeamPresetStore, TeamPresetStoreError, TeamPresetSummary,
+};
+pub use thread_changes::{
+    THREAD_CHANGES_KEPT_DAYS, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges,
 };
 pub use tier::{StampTier, TierError, TierQuery, TierSource};
 pub use tools::{

@@ -260,6 +260,66 @@ pub(crate) async fn list_hook_threads<P: Ports>(
     ))
 }
 
+#[derive(Deserialize)]
+pub(crate) struct ThreadChangesQuery {
+    cursor: Option<String>,
+    limit: Option<i64>,
+    branches: Option<String>,
+}
+
+/// Contract `ThreadChanges`.
+#[derive(Serialize)]
+pub(crate) struct ThreadChangesView {
+    changed: Vec<serde_json::Value>,
+    removed: Vec<ThreadId>,
+    cursor: String,
+    more: bool,
+    reset: bool,
+}
+
+/// `GET /api/thread-changes` (`listThreadChanges`): the caller's own threads that changed since `cursor`, each as
+/// `GET /api/threads` gives it, and the ids of those that were erased. No cursor, and any text that is not a cursor
+/// this store can go on from, is the answer `reset`: the client reads its list and goes on from the new cursor.
+pub(crate) async fn list_thread_changes<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    ApiQuery(q): ApiQuery<ThreadChangesQuery>,
+) -> ApiResult<Json<ThreadChangesView>> {
+    let limit = q.limit.unwrap_or(50);
+    if !(1..=100).contains(&limit) {
+        return Err(Problem::bad_request("limit must be between 1 and 100").into());
+    }
+    let include_edits = match q.branches.as_deref() {
+        None => false,
+        Some("include") => true,
+        Some(_) => return Err(Problem::bad_request("branches must be `include`").into()),
+    };
+    let after = q
+        .cursor
+        .as_deref()
+        .and_then(orch_ports::ThreadChangeCursor::parse);
+    let page = state
+        .app
+        .thread_changes(
+            &principal,
+            after.as_ref(),
+            u32::try_from(limit).unwrap_or(50),
+            include_edits,
+        )
+        .await?;
+    Ok(Json(ThreadChangesView {
+        changed: page
+            .changed
+            .iter()
+            .map(|thread| thread_json(&state, thread, false))
+            .collect(),
+        removed: page.removed,
+        cursor: page.cursor.to_string(),
+        more: page.more,
+        reset: page.reset,
+    }))
+}
+
 /// The thread as the contract's `Thread`, with the `share` of its owner's view when it is shared
 /// (ADR 0040): what it is stored as, what is served now and, when `with_url`, the link. Only the
 /// owner ever gets the link, and these routes are the owner's.

@@ -68,6 +68,7 @@ const INTS: &[(&str, &str)] = &[
     ("getPublicSharedThreadHistory", "after"),
     ("listThreads", "limit"),
     ("listHookThreads", "limit"),
+    ("listThreadChanges", "limit"),
     ("getMyUsageBreakdown", "limit"),
     ("decideHandoff", "proposal"),
     ("decideCheckpoint", "checkpoint"),

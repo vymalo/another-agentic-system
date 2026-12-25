@@ -27,8 +27,9 @@ use orch_ports::{
     Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
     Lease, ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewInbox, NewOutbox,
     NewThreadRecord, NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats,
-    Parking, Place, PurgeClaim, Received, SharingChange, StoreError, TIMER_SOURCE, ThreadListing,
-    ThreadStore,
+    Parking, Place, PurgeClaim, Received, SharingChange, StoreError, THREAD_CHANGES_KEPT_DAYS,
+    TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges,
+    ThreadListing, ThreadStore,
 };
 use rusqlite::types::Value;
 use rusqlite::{
@@ -800,7 +801,97 @@ fn delete(
         &format!("DELETE FROM threads WHERE id IN ({list})"),
         texts(&id_text),
     )?;
+    // The marks the trigger `thread_removed` left that no cursor can ask for any more.
+    exec(
+        tx,
+        "DELETE FROM thread_removals WHERE removed_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)",
+        &[&format!("-{} days", THREAD_CHANGES_KEPT_DAYS + 1)],
+    )?;
     Ok(())
+}
+
+/// [`ThreadStore::thread_changes`]: the marks are the ticks of `thread_change_clock`, which the triggers of
+/// `0045_thread_changes.sql` write. One connection reads and writes, so nothing is ever half visible.
+fn changes(
+    conn: &Connection,
+    owner: &str,
+    after: Option<&ThreadChangeCursor>,
+    limit: u32,
+    include_edits: bool,
+    now: Timestamp,
+) -> Result<ThreadChanges, StoreError> {
+    let (log, floor) = row_opt(
+        conn,
+        "SELECT log, tick + 1 FROM thread_change_clock",
+        &[],
+        |row| {
+            Ok((
+                row.get::<_, String>(0).map_err(store_err)?,
+                row.get::<_, i64>(1).map_err(store_err)?,
+            ))
+        },
+    )?
+    .ok_or_else(|| StoreError::corrupt("the clock of the thread changes has no row"))?;
+    let Some(from) = after.filter(|c| c.is_usable(&log, floor, now)) else {
+        return Ok(ThreadChanges {
+            changed: Vec::new(),
+            removed: Vec::new(),
+            cursor: ThreadChangeCursor {
+                log,
+                floor,
+                at: None,
+                issued: now,
+            },
+            more: false,
+            reset: true,
+        });
+    };
+    let (mark, thread) = from.after();
+    let found = rows(
+        conn,
+        &format!(
+            "SELECT changed_in AS mark, id AS thread, 0 AS removed FROM threads \
+             WHERE owner = ?1 AND (changed_in, id) > (?2, ?3) AND (?4 OR fork_kind IS NOT 'edit') AND {} \
+             UNION ALL \
+             SELECT removed_in, thread_id, 1 FROM thread_removals \
+             WHERE owner = ?1 AND (removed_in, thread_id) > (?2, ?3) \
+               AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = thread_id) \
+             ORDER BY mark, thread LIMIT ?5",
+            not_temporary("", false)
+        ),
+        &[
+            &owner,
+            &mark,
+            &thread.0.to_string(),
+            &include_edits,
+            &(i64::from(limit) + 1),
+        ],
+        |row| {
+            Ok(ThreadChangeMark {
+                mark: row.get(0).map_err(store_err)?,
+                thread: ThreadId(parse_id(&row.get::<_, String>(1).map_err(store_err)?)?),
+                removed: row.get(2).map_err(store_err)?,
+            })
+        },
+    )?;
+    let page = ThreadChangePage::new(from, floor, now, found, limit);
+    let ids: Vec<String> = page.changed.iter().map(|id| id.0.to_string()).collect();
+    let changed = dynamic_rows(
+        conn,
+        &format!(
+            "SELECT {THREAD_COLS} FROM threads WHERE id IN ({}) ORDER BY changed_in, id",
+            placeholders(ids.len())
+        ),
+        texts(&ids),
+        thread_from_row,
+    )?;
+    Ok(ThreadChanges {
+        changed,
+        removed: page.removed,
+        cursor: page.cursor,
+        more: page.more,
+        reset: false,
+    })
 }
 
 // ------------------------------------------------------------------------------- the writer
@@ -1939,6 +2030,20 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn thread_changes(
+        &self,
+        owner: &UserId,
+        after: Option<&ThreadChangeCursor>,
+        limit: u32,
+        include_edits: bool,
+        now: Timestamp,
+    ) -> Result<ThreadChanges, StoreError> {
+        let owner = owner.as_str().to_owned();
+        let after = after.cloned();
+        self.call(move |conn| changes(conn, &owner, after.as_ref(), limit, include_edits, now))
+            .await
+    }
+
     async fn arrange_thread(
         &self,
         owner: &UserId,
@@ -2164,6 +2269,11 @@ impl ThreadStore for SqliteStore {
             exec(
                 conn,
                 "UPDATE thread_purges SET owner = NULL WHERE owner = ?1",
+                &[&owner],
+            )?;
+            exec(
+                conn,
+                "DELETE FROM thread_removals WHERE owner = ?1",
                 &[&owner],
             )
             .map(|_| ())

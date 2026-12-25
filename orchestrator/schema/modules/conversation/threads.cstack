@@ -249,8 +249,28 @@ type ThreadSearchPage {
   next String?
 }
 
+/// What happened to a person's threads since a cursor. `changed` holds each thread as it is now, archived ones too, the
+/// earliest change first; `removed` holds the ids of erased threads, and may name one the client never held. A change may
+/// come twice, and none is missed. `cursor` is what to ask with next: opaque text, kept and sent back as it is. `more`
+/// says there is more to read now. `reset` says the cursor given could not be continued: nothing is told, and the client
+/// reads its list again, after this answer, and goes on from `cursor`.
+type ThreadChanges {
+  changed Thread[]
+  removed String[]
+  cursor String
+  more Boolean
+  reset Boolean
+}
+
 // GET /api/threads (a JSON array on the REST side: a list answer here)
 procedure listThreads(limit: Int?, before: String?, branches: BranchesFilter?, order: ListOrder?, archived: ArchivedFilter?): Thread[]
+  @allow(auth() != null)
+
+// GET /api/thread-changes. What a client that holds the list asks for when it comes back, in place of `listThreads`. A
+// call with no `cursor` answers `reset` with the first one, and so does a cursor that is unreadable, older than 90 days or
+// from before the server's database was restored. `limit` counts changed and removed threads together, 1 to 100, 50 when
+// absent. Temporary and hook threads are never told, as in `listThreads`; `branches` is that of `listThreads`.
+procedure listThreadChanges(cursor: String?, limit: Int?, branches: BranchesFilter?): ThreadChanges
   @allow(auth() != null)
 
 // GET /api/hook-threads (a JSON array on the REST side: a list answer here). The person's own hook threads, the runs that

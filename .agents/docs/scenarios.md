@@ -27,7 +27,7 @@ not a local one.
 ## Chat and agents
 
 - `cargo xtask dev e2e greeting` — "hi" gets the coder's greeting
-- `cargo xtask dev e2e agents` — three agents, each answers in its role, the researcher's search a step with its input and output
+- `cargo xtask dev e2e agents` — three agents, each answers in its role, the researcher's search a step with its input and output. A person starts, steers and stops a session of the chat's planner, up to adam's limit of working rounds
 - `cargo xtask dev e2e questions` — the coder asks three questions as one set (`questions/v1`). The interrupt carries it. A broken answer is 422 with its code, and a good one reaches the coder as data
 - `cargo xtask dev e2e cards` — the researcher answers with one surface of cards and a graph
 - `cargo xtask dev e2e tools` — a web search attached to a chat. `GET /api/tool-servers` lists it with its icon. The chat's model calls the relayed tool, and the call is one step with `icon: mcp-server:websearch`, its input and output. The search is sent the configured bearer and header, and no secret is in the export or frames. After a detach the chat answers "No web search attached"
