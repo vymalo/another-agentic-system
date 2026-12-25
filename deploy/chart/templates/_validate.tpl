@@ -708,6 +708,25 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (kindIs "bool" .Values.orchestrator.killSwitch.enabled) -}}
 {{- fail (printf "orchestrator.killSwitch.enabled must be true or false, got %v" .Values.orchestrator.killSwitch.enabled) -}}
 {{- end -}}
+{{- /* The model relay (ADR 0063): what the orchestrator would refuse at boot. */ -}}
+{{- $relay := .Values.orchestrator.modelRelay -}}
+{{- if not (kindIs "map" $relay) -}}
+{{- fail (printf "orchestrator.modelRelay must be a map with models, got %s" (kindOf $relay)) -}}
+{{- end -}}
+{{- if $relay -}}
+{{- if not $relay.models -}}
+{{- fail "orchestrator.modelRelay.models must name at least one model" -}}
+{{- end -}}
+{{- if not (include "agentic.leaf" .) -}}
+{{- fail "orchestrator.modelRelay needs orchestrator.leaf.enabled: true: each call it forwards is signed" -}}
+{{- end -}}
+{{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
+{{- fail "orchestrator.modelRelay needs the thread-tools surface: its address and its key are those of the thread tools" -}}
+{{- end -}}
+{{- if not .Values.orchestrator.tasks.baseUrl -}}
+{{- fail "orchestrator.modelRelay needs orchestrator.tasks.baseUrl: it is the model endpoint, named default" -}}
+{{- end -}}
+{{- end -}}
 {{- /* The internal listener of the run routes (ADR 0084 decision 5, card ANR-378): a port a deployment can prepare, and a
 policy that never admits the whole namespace by accident. */ -}}
 {{- if not (kindIs "bool" .Values.orchestrator.internal.enabled) -}}

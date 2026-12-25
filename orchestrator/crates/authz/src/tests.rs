@@ -568,6 +568,7 @@ fn person_block_is_a_permission_of_its_own() {
                 permissions: BTreeSet::from([Permission::PersonBlock]),
                 agents: AgentScope::All,
                 max_tier: None,
+                models: None,
             },
         )]),
         None,
@@ -726,6 +727,7 @@ fn roles_are_unioned_and_each_is_judged_alone() {
                     permissions: BTreeSet::from([Permission::ThreadRead, Permission::AgentRead]),
                     agents: AgentScope::All,
                     max_tier: None,
+                    models: None,
                 },
             ),
             (
@@ -735,6 +737,7 @@ fn roles_are_unioned_and_each_is_judged_alone() {
                     permissions: BTreeSet::from([Permission::ThreadWrite, Permission::AgentInvoke]),
                     agents: AgentScope::from_patterns(["coder"]),
                     max_tier: None,
+                    models: None,
                 },
             ),
         ]),
@@ -1268,6 +1271,7 @@ fn an_administrator_passes_the_audience_and_still_needs_a_role_over_the_agent() 
                     permissions: BTreeSet::from([Permission::Admin]),
                     max_tier: None,
                     agents: AgentScope::Only(BTreeSet::new()),
+                    models: None,
                 },
             ),
             (
@@ -1415,6 +1419,7 @@ fn somebody_could_invoke_an_agent_when_a_role_may_and_its_audience_can_let_someb
                     permissions: BTreeSet::from([Permission::Admin]),
                     max_tier: None,
                     agents: AgentScope::Only(BTreeSet::new()),
+                    models: None,
                 },
             ),
         ]),
@@ -1776,6 +1781,7 @@ fn an_ask_to_a_cloud_agent_needs_the_permission_and_not_a_role_s_agents() {
                 permissions: BTreeSet::from([Permission::AgentRead]),
                 max_tier: None,
                 agents: AgentScope::from_patterns(["*"]),
+                models: None,
             },
         )]),
         None,
@@ -1796,6 +1802,7 @@ fn a_cap_holds_on_a_cloud_agent_no_role_names() {
                 agents: AgentScope::from_patterns(["chat"]),
                 max_tier: Some(AccessTier::Edits),
                 max_network_tier: Some(NetworkTier::Offline),
+                models: Some(BTreeSet::from([ModelId::parse("fast").unwrap()])),
                 ..RoleGrant::user()
             },
         )]),
@@ -1806,6 +1813,62 @@ fn a_cap_holds_on_a_cloud_agent_no_role_names() {
     let access = policy.access(&ann);
     assert_eq!(access.max_tier_for(&id), Some(AccessTier::Edits));
     assert_eq!(access.max_network_tier_for(&id), Some(NetworkTier::Offline));
+    assert_eq!(
+        access.models_for(&id),
+        Some(BTreeSet::from([ModelId::parse("fast").unwrap()]))
+    );
+    assert_eq!(
+        access.models_for(&AgentId::new("coder")),
+        Some(BTreeSet::new())
+    );
+}
+
+/// The ceiling that goes with a message for the agents it may lead to: never wider than what the
+/// person would get from one of them directly.
+#[test]
+fn an_asked_agent_gets_no_more_models_than_any_the_person_may_start() {
+    let set = |ids: &[&str]| {
+        ids.iter()
+            .map(|id| ModelId::parse(id).unwrap())
+            .collect::<BTreeSet<_>>()
+    };
+    let asked = |roles: &[(&[&str], Option<&[&str]>)]| {
+        let names: Vec<String> = (0..roles.len()).map(|i| format!("r{i}")).collect();
+        let policy = Policy::new(
+            names
+                .iter()
+                .zip(roles)
+                .map(|(name, (agents, models))| {
+                    let grant = RoleGrant {
+                        agents: AgentScope::from_patterns(*agents),
+                        models: models.map(set),
+                        ..RoleGrant::user()
+                    };
+                    (Role::new(name.as_str()), grant)
+                })
+                .collect(),
+            None,
+        )
+        .unwrap();
+        let held: Vec<&str> = names.iter().map(String::as_str).collect();
+        policy.access(&principal("ann@x.io", &held)).models_asked()
+    };
+    let (fast, deep): (&[&str], &[&str]) = (&["fast"], &["deep"]);
+    assert_eq!(asked(&[(&["*"], None)]), None);
+    assert_eq!(asked(&[(&["*"], Some(fast))]), Some(set(fast)));
+    assert_eq!(asked(&[(&["*"], None), (&["helper"], Some(fast))]), None);
+    assert_eq!(
+        asked(&[(&["main"], None), (&["helper"], Some(fast))]),
+        Some(set(fast))
+    );
+    assert_eq!(
+        asked(&[(&["main"], Some(deep)), (&["helper"], Some(fast))]),
+        Some(set(&[]))
+    );
+    assert_eq!(
+        asked(&[(&["*"], Some(deep)), (&["helper"], Some(fast))]),
+        Some(set(deep))
+    );
 }
 
 /// ADR 0083: an API key acts as its maker's roles cut to its scopes, and never holds the three permissions no key

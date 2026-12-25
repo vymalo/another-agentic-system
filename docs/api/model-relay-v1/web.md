@@ -2,19 +2,14 @@
 
 Part of [model relay (v1)](../model-relay-v1.md).
 
-The web sends the pick on the run that carries the message: `forwardedProps["vymalo.model"] = "deep"` ([`agui.md`](../agui/props/signature.md)); `null` or absent is no pick. Before anything is written:
+The pick is [`model-pick/v1`](../model-pick-v1.md)'s, in every respect: the member `forwardedProps["vymalo.model"]`, the chip, the checks and the refusals. The web needed no change.
 
-| Check | Refused as |
+An agent that takes its model from the relay offers the relay's models, not its card's own. They are already cut to the person's roles. So the listing of the agents names them, and the chip shows them.
+
+| Check, before anything is written | Refused as |
 |---|---|
-| The member is a string of at most 64 bytes | **400** |
-| The person's roles allow the model (`auth.roles.<role>.models`, absent: all) | **422** "the model 'deep' is not allowed for your role" |
-| The agent's live card lists the extension and a relay serves that id | **422** "this agent does not take a model from the orchestrator" |
-| The card cannot be read | **503**, retryable; nothing written |
+| The person's roles allow the model (`auth.roles.<role>.models`, absent: all) and the relay serves it | **422** |
+| It is not one of [the person's own models](../model-pick-v1/own.md): their key is not the relay's | **422** |
+| The card can be read | **503**, retryable |
 
-A pick is never silently dropped. It is stored as sent in `user_message.model` and projected as `TEXT_MESSAGE_START.metadata["vymalo.model"]`. At the send the dispatcher reads the card again and, if it no longer lists the extension, the job fails and nothing is sent. A change applies from the next message's token.
-
-**The web** draws a model chip in the composer only when the agent's capabilities document has `custom[<uri>] = {models: [{id, label, contextWindow?}], default}`, already cut to the person's roles. Otherwise nothing.
-
-- It shows the default until a pick, then sends the pick with every message of the thread.
-- The pick is kept in the browser. The orchestrator stores it only on messages.
-- A pick no longer offered is forgotten. Read-only threads have no chip, and a message shows its model.
+At the send the dispatcher reads the card again. If it no longer lists the extension, the job fails and nothing is sent. The models the roles allowed are pinned on the message, so a role that changes applies from the next one.

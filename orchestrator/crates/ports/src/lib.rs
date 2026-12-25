@@ -14,6 +14,7 @@
 //! - [`Authenticator`]: who is calling, from the credentials a request carried (a bearer token or
 //!   the identity header of a proxy), failing closed (ADR 0033);
 //! - [`ChatModel`]: one question to a language model and its answer (the orchestrator's titles);
+//! - [`ModelForwarder`]: an agent's model call, sent on as it is and answered as a stream (the model relay);
 //! - [`AgentRegistry`]: which agents exist right now, read live and failing closed (ADR 0022), with
 //!   [`FixedRegistry`] (the static list) and [`CompositeRegistry`] (two registries as one); each
 //!   entry says whom it is for ([`AgentAudience`], ADR 0045);
@@ -95,6 +96,7 @@ mod links;
 mod lookup;
 mod meter;
 mod model;
+mod model_forward;
 mod model_keys;
 mod notes;
 mod notifications;
@@ -220,6 +222,7 @@ pub use meter::{
     TokensMeter, Usage,
 };
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
+pub use model_forward::{ForwardAnswer, ForwardBody, ForwardError, ForwardRequest, ModelForwarder};
 pub use model_keys::{
     Debt, KeyCheckFailure, KeyStatus, ModelKeyEvent, ModelKeyEventKind, ModelKeyGateway,
     ModelKeyGatewayError, ModelKeyRow, ModelKeyStore, ModelKeyStoreError, ModelKeyVault,

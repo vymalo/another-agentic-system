@@ -167,6 +167,21 @@ fn a_call_report_is_a_model_usage_of_the_agent_and_moves_nothing() {
     }
 }
 
+/// The relay counts the calls it forwards (ADR 0063). An agent that reported one again would have it
+/// count twice, and one that made up a report under the relay's task would write the thread's budget.
+#[test]
+fn an_agents_report_under_the_relays_task_is_dropped() {
+    let mut reported = call("c1", None);
+    reported.task = "relay:1".into();
+    let mut total = totals();
+    total.task = "relay:1".into();
+    for update in [UsageUpdate::Call(reported), UsageUpdate::Total(total)] {
+        let (after, cmds) = transition(&Snapshot::new(Working), &usage(update)).unwrap();
+        assert!(bodies(&cmds).is_empty(), "{cmds:?}");
+        assert_eq!(after.job.usage.calls(), 0);
+    }
+}
+
 #[test]
 fn a_finished_thread_refuses_a_report_as_a_late_update() {
     for state in [Done, Failed, Cancelled] {

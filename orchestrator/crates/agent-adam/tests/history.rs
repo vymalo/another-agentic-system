@@ -32,6 +32,7 @@ fn request(text: &str, message_id: &str, history: Option<ForkHistory>) -> SendRe
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 

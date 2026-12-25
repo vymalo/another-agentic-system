@@ -63,6 +63,7 @@ fn request(text: &str, message_id: &str, context_id: &str) -> SendRequest {
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 

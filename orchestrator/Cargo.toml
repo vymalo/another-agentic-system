@@ -60,6 +60,7 @@ orch-api = { path = "crates/api" }
 orch-surface-agui = { path = "crates/surface-agui" }
 orch-surface-mcp = { path = "crates/surface-mcp" }
 orch-surface-thread-tools = { path = "crates/surface-thread-tools" }
+orch-surface-model-relay = { path = "crates/surface-model-relay" }
 orch-surface-webhook = { path = "crates/surface-webhook" }
 orch-window = { path = "crates/window" }
 orch-chat-kit = { path = "crates/chat-kit" }

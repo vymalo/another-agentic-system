@@ -138,6 +138,7 @@ fn grant(permissions: &[Permission]) -> RoleGrant {
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
+        models: None,
     }
 }
 

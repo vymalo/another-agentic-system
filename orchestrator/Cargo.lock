@@ -4378,6 +4378,8 @@ dependencies = [
  "adam-cose-stream",
  "axum",
  "base64 0.22.1",
+ "bytes",
+ "futures",
  "jiff 0.2.37",
  "orch-cell",
  "orch-core",
@@ -4837,6 +4839,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-surface-model-relay"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures",
+ "jiff 0.2.37",
+ "orch-api",
+ "orch-app",
+ "orch-auth-header",
+ "orch-cell",
+ "orch-core",
+ "orch-ports",
+ "orch-testsupport",
+ "orch-thread-token",
+ "reqwest",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
 name = "orch-surface-thread-tools"
 version = "0.1.0"
 dependencies = [
@@ -5077,6 +5107,7 @@ dependencies = [
  "orch-store-postgres",
  "orch-surface-agui",
  "orch-surface-mcp",
+ "orch-surface-model-relay",
  "orch-surface-thread-tools",
  "orch-surface-webhook",
  "orch-testsupport",

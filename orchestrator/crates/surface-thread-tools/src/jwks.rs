@@ -16,6 +16,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use orch_api::host_allowed;
 
 pub use orch_identity::JWKS_PATH;
 
@@ -82,66 +83,5 @@ pub(crate) async fn require_host_for(
     match host {
         Some(host) if host_allowed(host, &allowed) => next.run(request).await,
         _ => StatusCode::MISDIRECTED_REQUEST.into_response(),
-    }
-}
-
-/// Whether `host` (a `Host` header value) is one of `allowed`: an entry with a port matches the
-/// name and the port, an entry without one matches the name on any port. Names compare without
-/// regard to case.
-pub(crate) fn host_allowed(host: &str, allowed: &[String]) -> bool {
-    let host = host.trim().to_ascii_lowercase();
-    let name = split_port(&host).0;
-    allowed.iter().any(|entry| {
-        let entry = entry.to_ascii_lowercase();
-        match split_port(&entry) {
-            (_, Some(_)) => entry == host,
-            (entry_name, None) => entry_name == name,
-        }
-    })
-}
-
-/// The name and the port of an authority: `a.b:80` is (`a.b`, `80`); `[::1]:80` is (`[::1]`, `80`).
-fn split_port(authority: &str) -> (&str, Option<&str>) {
-    match authority.rsplit_once(':') {
-        Some((name, port))
-            if !port.is_empty()
-                && port.bytes().all(|b| b.is_ascii_digit())
-                && (!name.contains(':') || name.ends_with(']')) =>
-        {
-            (name, Some(port))
-        }
-        _ => (authority, None),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn allowed(entries: &[&str]) -> Vec<String> {
-        entries.iter().map(|e| (*e).to_owned()).collect()
-    }
-
-    #[test]
-    fn a_name_without_a_port_matches_any_port_and_one_with_a_port_matches_that_port() {
-        let list = allowed(&["orchestrator", "orch.example.test:8080"]);
-        assert!(host_allowed("orchestrator", &list));
-        assert!(host_allowed("orchestrator:9999", &list));
-        assert!(host_allowed("ORCHESTRATOR", &list));
-        assert!(host_allowed("orch.example.test:8080", &list));
-        assert!(!host_allowed("orch.example.test", &list));
-        assert!(!host_allowed("orch.example.test:8081", &list));
-        assert!(!host_allowed("evil.example.test", &list));
-        assert!(!host_allowed("orchestrator.evil.example.test", &list));
-        assert!(!host_allowed("", &list));
-    }
-
-    #[test]
-    fn an_address_with_brackets_is_read_whole() {
-        let list = allowed(&["[::1]", "[::2]:80"]);
-        assert!(host_allowed("[::1]:3000", &list));
-        assert!(host_allowed("[::2]:80", &list));
-        assert!(!host_allowed("[::2]:81", &list));
-        assert!(!host_allowed("::1", &list));
     }
 }

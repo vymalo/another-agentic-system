@@ -1708,6 +1708,7 @@ fn project(
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
         own_keys: crate::model_keys::OwnKeysSettings::from_file(valid),
+        model_relay: valid.config.model_relay.clone(),
         marketplace: valid.config.marketplace.clone(),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]

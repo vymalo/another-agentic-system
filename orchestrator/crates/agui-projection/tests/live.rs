@@ -9,8 +9,9 @@ use orch_agui_proto::Event as Wire;
 use orch_core::{
     Actor, AgentId, AgentMessageData, AgentReasoningData, AgentStatus, AgentStatusData, Event,
     EventBody, LiveChunk, LiveEnd, LiveKind, LiveText, MessagePurpose, ThreadState,
-    ThreadStateData, Timestamp, UserId, UserMessageData,
+    ThreadStateData, Timestamp, UiSurfaceData, UserId, UserMessageData,
 };
+use serde_json::{Value, json};
 use support::log::{meta, thread_id};
 use support::{line, verify};
 
@@ -1515,4 +1516,213 @@ mod interleaved {
             }
         }
     }
+}
+
+// ---- drawings: a third lane, an interface that is still being written -------------------------
+
+/// A piece of a drawing.
+fn drawing(id: &str, offset: usize, text: &str, end: LiveEnd) -> LiveText {
+    let mut live = piece(id, offset as u64, text, end);
+    live.chunk.kind = LiveKind::Surface;
+    live
+}
+
+fn create(surface: &str) -> String {
+    format!(
+        "{}\n",
+        json!({"version": "1.0", "createSurface": {"surfaceId": surface, "catalogId": "c"}})
+    )
+}
+
+fn update(surface: &str, components: Value) -> String {
+    format!(
+        "{}\n",
+        json!({"version": "1.0",
+               "updateComponents": {"surfaceId": surface, "components": components}})
+    )
+}
+
+/// The log's whole surface.
+fn drawn(seq: i64, surface: &str) -> Event {
+    ev(
+        seq,
+        agent(),
+        EventBody::UiSurface(UiSurfaceData {
+            operations: vec![
+                json!({"version": "1.0",
+                       "createSurface": {"surfaceId": surface, "catalogId": "c"}}),
+                json!({"version": "1.0", "updateComponents":
+                       {"surfaceId": surface, "components": [{"id": "root"}]}}),
+            ],
+        }),
+    )
+}
+
+impl Conn {
+    /// Feeds a piece and gives the snapshots it made: `(messageId, operations, live)`.
+    fn draw(&mut self, piece: LiveText) -> Vec<(String, Value, Value)> {
+        let before = self.written.len();
+        self.live(piece);
+        surfaces(&self.written[before..])
+    }
+
+    fn log_surfaces(&mut self, event: Event) -> Vec<(String, Value, Value)> {
+        let before = self.written.len();
+        self.log(event);
+        surfaces(&self.written[before..])
+    }
+}
+
+fn surfaces(frames: &[Frame]) -> Vec<(String, Value, Value)> {
+    frames
+        .iter()
+        .filter_map(|frame| match &frame.event {
+            Wire::ActivitySnapshot(a) if a.activity_type == "a2ui-surface" => Some((
+                a.message_id.to_string(),
+                a.content["a2ui_operations"].clone(),
+                a.base
+                    .metadata
+                    .as_ref()
+                    .and_then(|m| m.get("vymalo.live"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A connection with the first block of `s` on the screen, and how much of the text was said.
+fn drawing_s() -> (Conn, usize) {
+    let mut c = Conn::working();
+    let text = create("s") + &update("s", json!([{"id": "root", "children": ["a"]}, {"id": "a"}]));
+    // Cut in the middle of the second line: nothing to show yet.
+    let cut = create("s").len() + 9;
+    assert!(
+        c.draw(drawing("d", 0, &text[..cut], LiveEnd::Open))
+            .is_empty()
+    );
+    let shown = c.draw(drawing("d", cut, &text[cut..], LiveEnd::Open));
+    assert_eq!(shown.len(), 1);
+    let (id, operations, live) = &shown[0];
+    assert_eq!((id.as_str(), live), ("d", &json!({})));
+    assert_eq!(operations[0]["createSurface"]["surfaceId"], "s");
+    assert_eq!(
+        operations[1]["updateComponents"]["components"],
+        json!([{"id": "root", "children": ["a"]}, {"id": "a"}])
+    );
+    (c, text.len())
+}
+
+#[test]
+fn a_drawing_is_said_whole_each_time_a_line_of_it_is() {
+    let (mut c, have) = drawing_s();
+    let more = update(
+        "s",
+        json!([{"id": "root", "children": ["a", "b"]}, {"id": "b"}]),
+    );
+    // An overlap is trimmed, and a changed component takes its own place.
+    let shown = c.draw(drawing("d", have, &more, LiveEnd::Last));
+    assert_eq!(
+        shown[0].1[1]["updateComponents"]["components"],
+        json!([{"id": "root", "children": ["a", "b"]}, {"id": "a"}, {"id": "b"}])
+    );
+    assert!(
+        c.draw(drawing("d", have, &more, LiveEnd::Last)).is_empty(),
+        "a repeat says nothing"
+    );
+    // The log's surface takes its place, and nothing is taken away at the end.
+    let logged = c.log_surfaces(drawn(3, "s"));
+    assert_eq!(logged.len(), 1);
+    assert_eq!(
+        (logged[0].0.as_str(), &logged[0].2),
+        ("a2ui-3", &Value::Null)
+    );
+    assert!(
+        c.draw(drawing("d", 0, &create("s"), LiveEnd::Open))
+            .is_empty()
+    );
+    assert!(
+        c.log_surfaces(status(4, AgentStatus::Completed, None))
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_drawing_that_no_surface_replaced_is_taken_away() {
+    let gone = json!([{"version": "1.0", "deleteSurface": {"surfaceId": "s"}}]);
+    let given_up = json!({"abandoned": true});
+    // The agent gave it up.
+    let (mut c, have) = drawing_s();
+    let shown = c.draw(drawing("d", have, "", LiveEnd::Abandoned));
+    assert_eq!(shown, [("d".to_owned(), gone.clone(), given_up.clone())]);
+    // Its text ended and the invocation closed with no surface in the log.
+    let (mut c, have) = drawing_s();
+    assert!(c.draw(drawing("d", have, "", LiveEnd::Last)).is_empty());
+    let shown = c.log_surfaces(status(3, AgentStatus::Completed, None));
+    assert_eq!(shown, [("d".to_owned(), gone.clone(), given_up.clone())]);
+    // A line that is not a message of this surface.
+    for bad in [
+        "not json\n".to_owned(),
+        update("other", json!([{"id": "root"}])),
+        create("s"),
+        "{\"version\":\"1.0\",\"deleteSurface\":{\"surfaceId\":\"s\"}}\n".to_owned(),
+    ] {
+        let (mut c, have) = drawing_s();
+        let shown = c.draw(drawing("d", have, &bad, LiveEnd::Open));
+        assert_eq!(
+            shown,
+            [("d".to_owned(), gone.clone(), given_up.clone())],
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn a_drawing_never_touches_a_surface_the_log_holds() {
+    let mut c = Conn::working();
+    c.log(drawn(3, "s"));
+    let text = create("s") + &update("s", json!([{"id": "root"}]));
+    assert!(c.draw(drawing("d", 0, &text, LiveEnd::Open)).is_empty());
+    assert!(
+        c.draw(drawing("d", text.len(), "", LiveEnd::Abandoned))
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_drawing_joined_in_the_middle_waits_for_its_start_and_two_may_be_open() {
+    let mut c = Conn::working();
+    let of = |surface: &str| create(surface) + &update(surface, json!([{"id": "root"}]));
+    assert!(
+        c.draw(drawing("d", 5, &of("s")[5..], LiveEnd::Open))
+            .is_empty()
+    );
+    assert_eq!(c.draw(drawing("d", 0, &of("s"), LiveEnd::Last)).len(), 1);
+    assert_eq!(c.draw(drawing("e", 0, &of("t"), LiveEnd::Last)).len(), 1);
+    // Each surface of the log replaces its own drawing; the other goes with the invocation.
+    c.log(drawn(3, "s"));
+    let left = c.log_surfaces(status(4, AgentStatus::Completed, None));
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].0, "e");
+}
+
+#[test]
+fn a_drawing_stops_growing_at_the_size_a_surface_may_have() {
+    let (mut c, have) = drawing_s();
+    let big = update("s", json!([{"id": "b", "text": "x".repeat(70 * 1024)}]));
+    assert!(c.draw(drawing("d", have, &big, LiveEnd::Open)).is_empty());
+    let shown = c.draw(drawing(
+        "d",
+        have + big.len(),
+        &update("s", json!([{"id": "c"}])),
+        LiveEnd::Open,
+    ));
+    assert_eq!(
+        shown[0].1[1]["updateComponents"]["components"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
 }

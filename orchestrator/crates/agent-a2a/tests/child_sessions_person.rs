@@ -59,6 +59,7 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 

@@ -33,7 +33,7 @@ use orch_ports::{
     AgentTransport, AttachmentLinks, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring,
     SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
 };
-use orch_thread_token::{ThreadToolsGrant, ThreadToolsIssuer};
+use orch_thread_token::{ModelRelayIssuer, ThreadToolsGrant, ThreadToolsIssuer};
 use serde_json::{Value, json};
 
 use crate::a2ui::{
@@ -50,6 +50,7 @@ use crate::files::{Fetcher, FileFetch};
 use crate::identity::{identity_from_card, identity_metadata};
 use crate::locale::{locale_from_card, locale_metadata};
 use crate::mentions::mentions_metadata;
+use crate::model_relay::relay_metadata;
 use crate::network_tier::{network_metadata, network_tier_from_card};
 use crate::parts::message_parts;
 use crate::pick::{pick_from_card, pick_metadata};
@@ -82,6 +83,9 @@ pub struct A2aConfig {
     /// card lists the extension carries `{url, token, expiresAt}` for the request's thread; without
     /// it (the default) no agent is given a grant. `Debug` shows no key.
     pub thread_tools: Option<Arc<ThreadToolsIssuer>>,
+    /// What mints the tokens of the model relay (`model-relay/v1`, ADR 0063). `None` (the default):
+    /// no message activates the extension.
+    pub model_relay: Option<Arc<ModelRelayIssuer>>,
     /// What signs the assertion of who the person is (`identity/v1`, ADR 0064): the Ed25519 keys, the
     /// key of the pseudonym, the issuer URL and the lifetime. With it, a message of a thread to an
     /// agent whose live card lists the extension carries `{assertion, expiresAt}`; without it (the
@@ -127,6 +131,7 @@ impl Default for A2aConfig {
             call_timeout: Duration::from_secs(75),
             use_system_proxy: true,
             thread_tools: None,
+            model_relay: None,
             identity: None,
             asks: false,
             approvals: false,
@@ -908,6 +913,7 @@ struct Riders<'a> {
     uploads: Option<&'a Value>,
     /// The card lists `questions/v1`: the message says that an option's `code` is read here.
     questions: bool,
+    relay: Option<&'a Value>,
 }
 
 /// The extensions this message uses, by URI: release channels when a release is selected, A2UI
@@ -970,6 +976,9 @@ fn extensions_of(
     // a message lists it with what the agent may report; a steer has no such list
     if riders.questions && !reporting.iter().any(|uri| uri == QUESTIONS_EXTENSION) {
         uris.push(QUESTIONS_EXTENSION.to_owned());
+    }
+    if riders.relay.is_some() {
+        uris.push(orch_core::MODEL_RELAY_EXTENSION.to_owned());
     }
     uris.extend(reporting.iter().cloned());
     uris
@@ -1052,6 +1061,11 @@ fn user_message(
             THREAD_TOOLS_EXTENSION.to_owned(),
             thread_tools_metadata(grant, attached, person),
         );
+    }
+    // The models the agent may call through the orchestrator and the token that opens them: only in
+    // the message, as the thread tools' (`crate::model_relay`).
+    if let Some(relay) = riders.relay {
+        metadata.insert(orch_core::MODEL_RELAY_EXTENSION.to_owned(), relay.clone());
     }
     // Who the person is, signed, only to an agent whose live card lists `identity/v1`
     // (`crate::identity`): a pseudonym, never the e-mail.
@@ -1221,7 +1235,15 @@ impl AgentClient for A2aAgentClient {
         let locale = locale_metadata(&req, &locale_from_card(&card));
         // A pick is never dropped (ADR 0086): a card that does not offer it is refused here, before
         // anything is sent.
-        let pick = pick_metadata(&req, &pick_from_card(&card))?;
+        // An agent that takes its models from the relay is told the pick there, with the token of this
+        // message, and is not sent when no token can be made (`crate::model_relay`).
+        let relay = relay_metadata(
+            self.cfg.model_relay.as_deref(),
+            &req,
+            &known,
+            jiff::Timestamp::now(),
+        )?;
+        let pick = pick_metadata(&req, &pick_from_card(&card), relay.is_some())?;
         let uploads = uploads_metadata(&req, &known, thread_tools.is_some());
         // a steer asks for no reporting of its own (the task keeps reporting on the stream that
         // started it), but the contract wants `child-sessions/v1` on every request about a child
@@ -1256,6 +1278,7 @@ impl AgentClient for A2aAgentClient {
             effort: pick.effort.as_ref(),
             uploads: uploads.as_ref(),
             questions: known.contains(&KnownExtension::Questions),
+            relay: relay.as_ref(),
         };
         let mut message = user_message(&req, ui.as_ref(), catalog, riders, &reporting);
         let mut activate = extensions_of(&req, ui.as_ref(), catalog, riders, &reporting);

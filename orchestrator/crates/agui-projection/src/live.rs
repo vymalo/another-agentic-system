@@ -43,6 +43,13 @@
 //!    up is said under `<id>~final`. A reasoning lane never touches the text lane: the two are open at
 //!    once when the log's reasoning has not yet arrived and the words have begun.
 //!
+//! 5. **Drawings** ([`LiveKind::Surface`]) are a third lane: an interface the agent is still writing.
+//!    Every piece that completes a line says the surface as it stands, whole, as an `a2ui-surface`
+//!    `ACTIVITY_SNAPSHOT` with `vymalo.live` metadata, under the stream's id. The log's `ui_surface` with
+//!    the same surface id **replaces** it (the reader draws a surface by its id), and the overlay
+//!    forgets the drawing. One that is given up, or that no surface of the log replaced when its
+//!    invocation or the run closes, is taken away with a `deleteSurface`. Several may be open.
+//!
 //! Hand the overlay live text only once the log has been folded up to what it held when the
 //! connection opened: a piece that arrives during the replay of old events would be attributed
 //! to whatever invocation that replay has open.
@@ -50,16 +57,19 @@
 use std::collections::VecDeque;
 
 use orch_agui_proto::{
-    self as agui, Metadata, ReasoningEndEvent, ReasoningMessageContentEvent,
+    self as agui, ActivitySnapshotEvent, Metadata, ReasoningEndEvent, ReasoningMessageContentEvent,
     ReasoningMessageEndEvent, ReasoningMessageStartEvent, ReasoningStartEvent, SubagentRunId,
     TextMessageContentEvent, TextMessageEndEvent, TextMessageRole, TextMessageStartEvent,
 };
 use orch_core::{LiveEnd, LiveKind, LiveText, MessagePurpose};
 use serde_json::{Value, json};
 
+use crate::drawing::{Drawing, Drawn, gone};
 use crate::frame::Frame;
 use crate::projector::Projector;
-use crate::vocab::{LIVE_KEY, PURPOSE_KEY, STOPPED_KEY, actor_metadata};
+use crate::vocab::{
+    A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, LIVE_KEY, PURPOSE_KEY, STOPPED_KEY, actor_metadata,
+};
 
 /// The most text one live message holds, in bytes. A stream that goes on past it stops growing on
 /// the screen (the pieces that would not fit are ignored, and so is anything after them until the
@@ -70,6 +80,36 @@ pub const MAX_LIVE_MESSAGE_BYTES: usize = 256 * 1024;
 const HELD_MAX: usize = 32;
 /// How many closed message ids are remembered, to ignore the pieces that arrive late.
 const CLOSED_MEMORY: usize = 64;
+/// How many drawings are open at once: one more takes the oldest away.
+const DRAWINGS_MAX: usize = 8;
+
+/// An interface that is being written, and what it is attributed to.
+#[derive(Debug, Clone)]
+struct OpenDrawing {
+    /// The id of the stream, which is the `messageId` of its snapshots.
+    id: String,
+    sub: SubagentRunId,
+    /// The metadata of its snapshots: who draws, and that it is live.
+    metadata: Metadata,
+    drawing: Drawing,
+    /// Whether anything of it is on the screen.
+    shown: bool,
+}
+
+impl OpenDrawing {
+    fn snapshot(&self, operations: Vec<Value>, live: Value) -> Frame {
+        let mut content = Metadata::new();
+        content.insert(A2UI_OPERATIONS_KEY.to_owned(), Value::Array(operations));
+        let mut snapshot =
+            ActivitySnapshotEvent::new(self.id.as_str(), ACTIVITY_A2UI_SURFACE, content);
+        snapshot.replace = Some(true);
+        snapshot.subagent_run_id = Some(self.sub.clone());
+        let mut metadata = self.metadata.clone();
+        metadata.insert(LIVE_KEY.to_owned(), live);
+        snapshot.base.metadata = Some(metadata);
+        plain(snapshot)
+    }
+}
 
 /// The live message that is open on the wire.
 #[derive(Debug, Clone)]
@@ -113,6 +153,8 @@ pub struct LiveOverlay {
     open: Option<OpenLive>,
     /// The live reasoning that is open on the wire (ADR 0044).
     reasoning: Option<OpenLive>,
+    /// The interfaces that are being written, oldest first.
+    drawings: Vec<OpenDrawing>,
     closed: VecDeque<(String, Closed)>,
     held: Vec<LiveText>,
 }
@@ -171,6 +213,11 @@ impl LiveOverlay {
         let mut reasoning_rewrite: Option<ReasoningRewrite> = None;
         for mut frame in frames {
             match &mut frame.event {
+                agui::Event::ActivitySnapshot(activity)
+                    if activity.activity_type == ACTIVITY_A2UI_SURFACE =>
+                {
+                    self.replaced(activity);
+                }
                 agui::Event::ReasoningStart(start) => {
                     let id = start.message_id.as_str().to_owned();
                     if self.reasoning.as_ref().is_some_and(|o| o.id == id) {
@@ -320,6 +367,7 @@ impl LiveOverlay {
                     _ => {}
                 },
                 agui::Event::SubagentFinished(done) => {
+                    self.take_away(&mut out, |d| d.sub == done.subagent_run_id);
                     if self
                         .open
                         .as_ref()
@@ -336,6 +384,7 @@ impl LiveOverlay {
                     }
                 }
                 agui::Event::SubagentError(failed) => {
+                    self.take_away(&mut out, |d| d.sub == failed.subagent_run_id);
                     if self
                         .open
                         .as_ref()
@@ -354,6 +403,7 @@ impl LiveOverlay {
                 agui::Event::RunFinished(_) | agui::Event::RunError(_) => {
                     self.abandon(&mut out);
                     self.abandon_reasoning(&mut out);
+                    self.take_away(&mut out, |_| true);
                     self.held.clear();
                 }
                 _ => {}
@@ -379,9 +429,10 @@ impl LiveOverlay {
     fn accept(&mut self, projector: &Projector, text: &LiveText, out: &mut Vec<Frame>) {
         let chunk = &text.chunk;
         let id = chunk.message_id.as_str();
-        if chunk.kind == LiveKind::Reasoning {
-            self.accept_reasoning(projector, text, out);
-            return;
+        match chunk.kind {
+            LiveKind::Reply => {}
+            LiveKind::Reasoning => return self.accept_reasoning(projector, text, out),
+            LiveKind::Surface => return self.accept_drawing(projector, text, out),
         }
         if id.is_empty() || projector.has_message(id) || self.is_closed(id) {
             return;
@@ -528,6 +579,97 @@ impl LiveOverlay {
         }
         if chunk.end == LiveEnd::Abandoned {
             self.abandon_reasoning(out);
+        }
+    }
+
+    /// Folds one piece of an interface in, and says the surface as it stands when it changed.
+    fn accept_drawing(&mut self, projector: &Projector, text: &LiveText, out: &mut Vec<Frame>) {
+        let chunk = &text.chunk;
+        let id = chunk.message_id.as_str();
+        if id.is_empty() || self.is_closed(id) || !projector.run_open() {
+            return;
+        }
+        let Some((sub, name, actor)) = projector.open_invocation() else {
+            self.hold(text.clone());
+            return;
+        };
+        if name != text.agent.as_str() {
+            return;
+        }
+        if chunk.end == LiveEnd::Abandoned {
+            self.take_away(out, |d| d.id == id);
+            self.remember(id, Closed::Abandoned);
+            return;
+        }
+        let at = match self.drawings.iter().position(|d| d.id == id) {
+            Some(at) => at,
+            None if chunk.offset == 0 && !chunk.text.is_empty() => {
+                if self.drawings.len() == DRAWINGS_MAX {
+                    let oldest = self.drawings[0].id.clone();
+                    self.take_away(out, |d| d.id == oldest);
+                }
+                self.drawings.push(OpenDrawing {
+                    id: id.to_owned(),
+                    sub: sub.clone(),
+                    metadata: actor_metadata(actor),
+                    drawing: Drawing::default(),
+                    shown: false,
+                });
+                self.drawings.len() - 1
+            }
+            // From the middle: it waits for the text to be said again from its start.
+            None => return,
+        };
+        let open = &mut self.drawings[at];
+        let drawn = open.drawing.add(chunk);
+        // A surface that the log holds is the log's, whatever a stream says.
+        let taken = open
+            .drawing
+            .surface_id()
+            .is_some_and(|surface| projector.has_surface(surface));
+        if taken {
+            self.drawings.remove(at);
+            self.remember(id, Closed::Merged);
+        } else if drawn == Drawn::Refused {
+            self.take_away(out, |d| d.id == id);
+        } else if drawn == Drawn::Changed {
+            open.shown = true;
+            out.push(open.snapshot(open.drawing.operations(), json!({})));
+        }
+    }
+
+    /// The log says a surface: what was drawn of it early is over, and stays on the screen until the
+    /// frame that is written next replaces it.
+    fn replaced(&mut self, activity: &ActivitySnapshotEvent) {
+        let operations = activity.content.get(A2UI_OPERATIONS_KEY);
+        let named = |surface: &str| {
+            operations
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|op| orch_core::inspect(op).ok())
+                .any(|op| op.surface_id == surface)
+        };
+        let (over, open) = std::mem::take(&mut self.drawings)
+            .into_iter()
+            .partition(|d| d.drawing.surface_id().is_some_and(named));
+        self.drawings = open;
+        for drawing in over as Vec<OpenDrawing> {
+            self.remember(&drawing.id, Closed::Merged);
+        }
+    }
+
+    /// Takes the drawings `which` names off the screen.
+    fn take_away(&mut self, out: &mut Vec<Frame>, which: impl Fn(&OpenDrawing) -> bool) {
+        let (over, open): (Vec<_>, Vec<_>) = std::mem::take(&mut self.drawings)
+            .into_iter()
+            .partition(which);
+        self.drawings = open;
+        for drawing in over {
+            if let (true, Some(surface)) = (drawing.shown, drawing.drawing.surface_id()) {
+                out.push(drawing.snapshot(gone(surface), json!({"abandoned": true})));
+            }
+            self.remember(&drawing.id, Closed::Abandoned);
         }
     }
 

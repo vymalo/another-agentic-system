@@ -276,9 +276,9 @@ fn encode_live(live: &LiveText) -> Result<Vec<String>, WakeupError> {
         m: live.chunk.message_id.clone(),
         o: offset,
         x: (live.chunk.kind == LiveKind::Reply).then(|| text.to_string()),
-        y: (live.chunk.kind == LiveKind::Reasoning).then(|| text.to_string()),
+        y: (live.chunk.kind != LiveKind::Reply).then(|| text.to_string()),
         e: end.code(),
-        k: (live.chunk.kind == LiveKind::Reasoning).then(|| LiveKind::Reasoning.code()),
+        k: (live.chunk.kind != LiveKind::Reply).then(|| live.chunk.kind.code()),
     };
     let to_json = |w: &LiveWire| {
         // Plain strings and numbers: this cannot fail.
@@ -331,10 +331,10 @@ fn decode_live(payload: &str) -> Option<LiveText> {
         None => LiveKind::Reply,
         Some(code) => LiveKind::from_code(code)?,
     };
-    // A reply says its text in `x`, reasoning in `y`; a payload that says it in the other is not ours.
+    // A reply says its text in `x`, any other kind in `y`; a payload that says it in the other is not ours.
     let text = match kind {
         LiveKind::Reply => wire.x.filter(|_| wire.y.is_none())?,
-        LiveKind::Reasoning => wire.y.filter(|_| wire.x.is_none())?,
+        LiveKind::Reasoning | LiveKind::Surface => wire.y.filter(|_| wire.x.is_none())?,
     };
     Some(LiveText {
         thread: wire.t,
@@ -570,6 +570,22 @@ mod tests {
             decode_live(
                 r#"{"t":"70008000-0000-0000-0000-000000000042","a":"c","m":"S","o":0,"x":"x","e":"o","k":"r"}"#
             ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_drawing_says_its_kind_and_a_replica_that_predates_it_drops_it() {
+        let mut live = piece(3, "{}\n", LiveEnd::Open);
+        live.chunk.kind = LiveKind::Surface;
+        let payloads = encode_live(&live).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&payloads[0]).unwrap();
+        assert_eq!((&value["k"], value.get("x")), (&"s".into(), None));
+        assert_eq!(value["y"], "{}\n");
+        assert_eq!(decode_live(&payloads[0]), Some(live));
+        // An unknown code is what such a replica reads.
+        assert_eq!(
+            decode_live(&payloads[0].replace("\"k\":\"s\"", "\"k\":\"z\"")),
             None
         );
     }

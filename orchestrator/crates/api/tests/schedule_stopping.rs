@@ -71,6 +71,7 @@ async fn start() -> Api {
                 .into(),
                 agents: AgentScope::All,
                 max_tier: None,
+                models: None,
             },
         )]),
         None,

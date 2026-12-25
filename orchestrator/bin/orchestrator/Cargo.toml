@@ -13,7 +13,7 @@ name = "orchestrator"
 path = "src/main.rs"
 
 [features]
-default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-webhook", "surface-webhook-github-apps", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge", "push-webpush"]
+default = ["surface-agui", "surface-mcp", "surface-thread-tools", "tool-relay", "surface-model-relay", "surface-webhook", "surface-webhook-github-apps", "registry-platform", "provisioner-platform", "artifacts-fs", "artifacts-s3", "secrets-pg", "secrets-openbao", "auth-header", "auth-jwt", "auth-edge", "push-webpush"]
 # The AG-UI interaction route (POST /agui/agents/{agentId}), the default user-facing protocol.
 surface-agui = ["dep:orch-surface-agui"]
 # The MCP server (`/mcp`, ADR 0019). Compiled in by default like the AG-UI surface, so the image
@@ -35,6 +35,10 @@ surface-thread-tools = ["dep:orch-surface-thread-tools", "dep:orch-thread-token"
 # nothing. Without the feature a configuration that lists servers still loads (a person can attach them)
 # and the process says at startup that no agent can use them.
 tool-relay = ["surface-thread-tools", "dep:orch-tools-mcp", "dep:orch-signed-request"]
+# The model relay (ADR 0063, `model-relay/v1`): one OpenAI-compatible chat endpoint per thread, for an agent
+# that takes its model from the orchestrator. On by default like the surfaces, and mounted only when the
+# configuration has a `modelRelay` section. Without the feature a file with the section is refused.
+surface-model-relay = ["surface-thread-tools", "dep:orch-surface-model-relay"]
 # The webhook routes (ADR 0017): signed CI results, machine routes outside the identity layer.
 # On by default, but a route is mounted only when ORCH_SURFACES names it and its secrets are set.
 surface-webhook = ["dep:orch-surface-webhook"]
@@ -116,6 +120,7 @@ orch-workers.workspace = true
 orch-api.workspace = true
 orch-surface-agui = { workspace = true, optional = true }
 orch-surface-mcp = { workspace = true, optional = true }
+orch-surface-model-relay = { workspace = true, optional = true }
 orch-surface-thread-tools = { workspace = true, optional = true }
 orch-thread-token = { workspace = true, optional = true }
 orch-tools-mcp = { workspace = true, optional = true }

@@ -365,6 +365,7 @@ async fn a_tier_above_what_the_role_allows_is_422_and_one_up_to_it_goes() {
         ]),
         agents: AgentScope::All,
         max_network_tier: Some(NetworkTier::AllowList),
+        models: None,
     };
     let policy = Policy::new(
         [(Role::new("careful"), capped)].into(),
