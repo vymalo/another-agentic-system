@@ -1,7 +1,8 @@
 //! The MCP server surface (ADR 0019): the tools `list_agents`, `start_job`, `get_job`,
 //! `wait_for_job`, `answer` and `cancel_job` over MCP streamable HTTP, at `/mcp`, so that Claude Code, opencode or any MCP
 //! client can give the orchestrator a job and follow it; and `search_threads`, `list_threads` and `get_thread`, so
-//! that it can find and read the person's own threads.
+//! that it can find and read the person's own threads; and `memory_scopes` and `memory_search`, so that it can read
+//! what the person's API key lets it read of their memory.
 //!
 //! # Where it sits
 //!
@@ -14,7 +15,7 @@
 //!
 //! The route is [outside the identity layer](orch_api::SurfaceRoutes::machine): an MCP client has
 //! no oauth2-proxy cookie. The surface guards it itself with **static bearer tokens**
-//! ([`TokenTable`]): no `Authorization: Bearer <token>`, or a token nobody has, is `401` with
+//! ([`TokenTable`]) and the **API keys** people make for themselves (`ak_…`, ADR 0083): no `Authorization: Bearer <token>`, or a token nobody has, is `401` with
 //! `WWW-Authenticate: Bearer` before any tool runs, and nothing is written. The token maps to a
 //! user, which owns the jobs the caller starts and sees, exactly the scope an edge identity has.
 //! `X-Auth-Request-Email` is never read.
@@ -38,6 +39,8 @@
 //! search_threads {q, limit?, cursor?, archived?, branches?} -> {query, results, next?}
 //! list_threads {limit?, before?, archived?, branches?}      -> {threads, next?}
 //! get_thread {thread_id, before?, limit?} -> {thread, messages: [{seq, role, at, text}], before?, newer}
+//! memory_scopes {}        -> {scopes: ["person" | "agent/<id>"]}
+//! memory_search {q?, scope?, limit?, offset?} -> {entries: [{id, kind, text, learned_by, at}], next?}
 //! list_agents {}          -> {agents: [{id, name, description}], unavailable_sources?: [name]}
 //! ```
 //!
@@ -82,8 +85,8 @@ pub use orch_api::is_host_authority;
 pub use slots::{Busy, WaitPermit, WaitSlots};
 pub use threads::{ThreadMessage, ThreadPage};
 pub use tools::{
-    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, GetThreadArgs, ListThreadsArgs, NoArgs,
-    SearchThreadsArgs, StartJobArgs, ToolName, WaitForJobArgs,
+    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, GetThreadArgs, ListThreadsArgs,
+    MemorySearchArgs, NoArgs, SearchThreadsArgs, StartJobArgs, ToolName, WaitForJobArgs,
 };
 
 /// The path the server is mounted at.
@@ -319,6 +322,10 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: McpConfig) -> SurfaceRoutes {
         // the CLI clients do not), and a listed origin is let through.
         .with_allowed_origins(allowed_origins)
         .enforce_origin_validation();
+    let guard = auth::Guard {
+        tokens: Arc::new(tokens),
+        app: Arc::clone(&app),
+    };
     let service = StreamableHttpService::new(
         move || {
             Ok(server::McpServer::new(
@@ -330,7 +337,7 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: McpConfig) -> SurfaceRoutes {
         http,
     );
     let router = Router::new().nest_service(MCP_PATH, service);
-    let guard = from_fn_with_state(Arc::new(tokens), auth::require_bearer);
+    let guard = from_fn_with_state(guard, auth::require_bearer::<P>);
     SurfaceRoutes::new().machine(router, guard)
 }
 

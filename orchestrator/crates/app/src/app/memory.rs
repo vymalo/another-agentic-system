@@ -12,7 +12,8 @@
 //! | [`set_my_memory_grant`](App::set_my_memory_grant) | sets what one agent may read and write | replaces that agent's grant |
 //!
 //! No permission is asked: a note and a grant are the person's own data (ADR 0039, as `/api/me/prompts`),
-//! and the owner is **always** the caller's key, never anything the request says.
+//! and the owner is **always** the caller's key, never anything the request says. An API key is refused every call
+//! here (403): it reads only the places its scopes name, through [`App::search_memory`].
 //!
 //! # Note text is data
 //!
@@ -324,6 +325,12 @@ impl<P: Ports> App<P> {
         self.cfg.memory.is_some()
     }
 
+    /// Every note of `owner`, newest first.
+    pub(super) async fn notes_of(&self, owner: &UserId) -> Result<Vec<Note>, AppError> {
+        let store = self.memory_store()?;
+        store.list_notes(owner).await.map_err(store_error)
+    }
+
     /// The caller's own notes, newest first, `limit` of them from `offset`. `limit` is clamped to
     /// `1..=`[`MAX_MEMORY_PAGE`] (default [`DEFAULT_MEMORY_PAGE`]).
     ///
@@ -335,8 +342,9 @@ impl<P: Ports> App<P> {
         limit: Option<usize>,
         offset: usize,
     ) -> Result<MemoryPage, AppError> {
-        let store = self.memory_store()?;
-        let notes = store.list_notes(who.user()).await.map_err(store_error)?;
+        self.memory_store()?;
+        self.person_for_memory(who)?;
+        let notes = self.notes_of(who.user()).await?;
         let total = notes.len();
         let limit = limit
             .unwrap_or(DEFAULT_MEMORY_PAGE)
@@ -361,6 +369,7 @@ impl<P: Ports> App<P> {
         text: &str,
     ) -> Result<Note, AppError> {
         let store = self.memory_store()?;
+        self.person_for_memory(who)?;
         let text = note_text(text)?;
         for _ in 0..ID_ATTEMPTS {
             let id = note_id(self.ports().ids().new_id());
@@ -390,6 +399,7 @@ impl<P: Ports> App<P> {
         text: &str,
     ) -> Result<Note, AppError> {
         let store = self.memory_store()?;
+        self.person_for_memory(who)?;
         let text = note_text(text)?;
         if !plausible(id) {
             return Err(AppError::NotFound);
@@ -408,6 +418,7 @@ impl<P: Ports> App<P> {
     /// [`AppError::Memory`] for a deployment with no memory or a store that fails.
     pub async fn delete_my_memory(&self, who: &impl Requester, id: &str) -> Result<(), AppError> {
         let store = self.memory_store()?;
+        self.person_for_memory(who)?;
         if !plausible(id) {
             return Ok(());
         }
@@ -427,6 +438,7 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
     ) -> Result<MemorySettings, AppError> {
         let store = self.memory_store()?;
+        self.person_for_memory(who)?;
         store.memory_settings(who.user()).await.map_err(store_error)
     }
 
@@ -443,6 +455,7 @@ impl<P: Ports> App<P> {
         write: bool,
     ) -> Result<MemorySettings, AppError> {
         let store = self.memory_store()?;
+        self.person_for_memory(who)?;
         let agent = agent_name(agent)?;
         store
             .set_memory_grant(who.user(), agent, Grant { read, write })

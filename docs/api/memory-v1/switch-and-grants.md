@@ -27,7 +27,7 @@ A thread that exists keeps its switch when a grant changes. When the settings ca
 
 ## Where memory is never on
 
-An API key never turns the switch on (403). A key that writes threads could otherwise ask an agent for the notes.
+An API key never changes the switch (403). A key that writes threads could otherwise ask an agent for the notes.
 
 Three kinds of thread have no memory, whatever their switch says: a temporary one, a helper's, and one that a repository event started. Turning it on there answers 422; turning it off always works.
 

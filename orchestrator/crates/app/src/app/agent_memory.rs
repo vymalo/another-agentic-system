@@ -21,7 +21,7 @@
 //! # A new thread starts with the switch on
 //!
 //! When the person let its agent read or write their notes (amended 2026-12-25). A thread that exists keeps its switch.
-//! A thread an API key makes starts with it off, and a key does not turn it on.
+//! A thread an API key makes starts with it off, and a key does not change it.
 //! A person whose settings cannot be read gets a thread with the switch off: it never fails a new thread.
 //!
 //! # The log
@@ -40,7 +40,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::memory::{ID_ATTEMPTS, note_id, plausible, store_error};
 use super::{App, ApplyOutcome};
-use crate::{AppError, MemoryRefusal, Permission, Requester};
+use crate::{AppError, MemoryRefusal, Requester};
 
 /// What one agent may do with the notes of a thread's owner, in that thread, as of the moment it was read.
 #[derive(Debug, Clone)]
@@ -144,12 +144,12 @@ impl<P: Ports> App<P> {
     /// the thread. The same value changes nothing. It is read by the agent's next call.
     ///
     /// Turning it **off** always works. Turning it on is refused for a temporary thread, a helper's thread and a
-    /// thread a delivery started: no agent of theirs may use the person's notes, whatever the switch says. It is
-    /// refused to an API key too: a key that could ask an agent for the notes would read them without a scope for it.
+    /// thread a delivery started: no agent of theirs may use the person's notes, whatever the switch says. An
+    /// API key changes neither: one that could ask an agent for the notes would read them without a scope for it.
     ///
     /// # Errors
     /// [`MemoryRefusal::Disabled`] for a deployment with no memory, [`AppError::NotFound`] for a thread that is not
-    /// the person's, [`AppError::Forbidden`] without `thread.write`, [`AppError::Unprocessable`] for a thread that
+    /// the person's, [`AppError::Forbidden`] without `thread.write` and for an API key, [`AppError::Unprocessable`] for a thread that
     /// cannot have it.
     pub async fn set_thread_memory(
         &self,
@@ -158,13 +158,8 @@ impl<P: Ports> App<P> {
         on: bool,
     ) -> Result<ThreadRecord, AppError> {
         self.memory_store()?;
+        self.person_for_memory(who)?;
         let access = self.access(who);
-        if on && who.key_id().is_some() {
-            return Err(AppError::Forbidden {
-                permission: Permission::ThreadWrite,
-                detail: "an API key does not turn memory on; the person does, signed in".to_owned(),
-            });
-        }
         let record = self.writable_thread(&access, id).await?;
         if record.owner != *who.user() {
             return Err(AppError::NotFound);
@@ -344,7 +339,7 @@ impl<P: Ports> App<P> {
     /// their notes. Off for a thread an API key makes, as [`set_thread_memory`](Self::set_thread_memory) says. Off, and
     /// logged, when the settings cannot be read: a new thread never waits for them.
     pub(super) async fn starts_with_memory(&self, who: &impl Requester, agent: &AgentId) -> bool {
-        if who.key_id().is_some() {
+        if self.person_for_memory(who).is_err() {
             return false;
         }
         let Ok(store) = self.memory_store() else {

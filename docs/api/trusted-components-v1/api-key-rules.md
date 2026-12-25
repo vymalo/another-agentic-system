@@ -2,7 +2,7 @@
 
 | Rule | Value |
 |---|---|
-| Scopes | Permission names the person holds now, 1 to 32. Never `apikey.create` (a key does not make keys), `account.delete` or `tools.user.add`. Anything else is 422 `scope_not_grantable` |
+| Scopes | Permission names the person holds now, or [parts of their memory](../api-keys.md#memory), 1 to 32. Never `apikey.create` (a key does not make keys), `account.delete` or `tools.user.add`. Anything else is 422 `scope_not_grantable` |
 | Expiry | Required: `expiresInDays` 1 to 90, 30 when absent. The agent's hint may name up to 3650, and the client shows at most 90 |
 | Count | At most 10 keys still good per person. The eleventh is 409 `too_many_api_keys`. Expired keys are removed first |
 | Name | 1 to 80 characters, no control character |

@@ -2,7 +2,7 @@
 
 | Key | Type, default | Replaces |
 |---|---|---|
-| `mcp.tokensFile` | path; required when `mcp` is mounted. Entries are `{user, tokenEnv, role?}` ([the users](mcp-tokens.md)); `role` is one of `auth.roles` (the built-in `user` and `admin` without them); without one the token has the default role | `MCP_TOKENS_FILE` |
+| `mcp.tokensFile` | path; none: only people's own [API keys](../../api-keys.md) get in at `/mcp`. Entries are `{user, tokenEnv, role?}` ([the users](mcp-tokens.md)); `role` is one of `auth.roles` (the built-in `user` and `admin` without them); without one the token has the default role | `MCP_TOKENS_FILE` |
 | `mcp.allowedHosts` | list of `host[:port]`; required when `mcp` is mounted | `MCP_ALLOWED_HOSTS` |
 | `mcp.allowedOrigins` | list of origins, `[]` | `MCP_ALLOWED_ORIGINS` |
 | `mcp.waitMaxSecs` | 1 to 86400, `3600` | `MCP_WAIT_MAX_SECS` |

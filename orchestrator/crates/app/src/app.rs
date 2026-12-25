@@ -78,6 +78,7 @@ mod identity;
 mod limits;
 mod links;
 mod memory;
+mod memory_scopes;
 mod model_keys;
 mod model_relay;
 pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
@@ -112,6 +113,9 @@ pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLi
 pub use memory::{
     DEFAULT_MEMORY_PAGE, MAX_MEMORY_AGENT_BYTES, MAX_MEMORY_AGENTS, MAX_MEMORY_PAGE, MemoryPage,
     MemoryRefusal, PersonMemorySettings, PersonMemoryStore,
+};
+pub use memory_scopes::{
+    DEFAULT_MEMORY_SEARCH, MEMORY_SCOPE_PREFIX, MemoryMatches, MemoryScope, MemorySearch,
 };
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};

@@ -824,8 +824,7 @@ async fn an_api_key_never_turns_memory_on() {
         .await
         .unwrap_err();
     assert_eq!(refused.class(), ErrorClass::Forbidden);
-    // the person does, and a key may still turn it off
+    // the person does, and a key does not turn it off either
     app.set_thread_memory(&ana, thread.id, true).await.unwrap();
-    let off = app.set_thread_memory(&key, thread.id, false).await.unwrap();
-    assert!(!off.job.memory);
+    assert!(app.set_thread_memory(&key, thread.id, false).await.is_err());
 }

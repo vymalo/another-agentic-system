@@ -11,11 +11,13 @@ GET /api/threads HTTP/1.1
 Authorization: Bearer ak_<43 characters>
 ```
 
+`/mcp` takes a key the same way.
+
 A key is a bearer credential beside the OAuth token. A key needs no DPoP proof; a `DPoP` header sent with one is ignored, and the scheme `DPoP` never carries a key.
 
 ## What a key may do
 
-A key acts as the person who made it. It has the roles the person chose at creation ([the roles of a key](api-keys/roles.md)), cut to the key's scopes. Each scope is the name of a permission.
+A key acts as the person who made it. It has the roles the person chose at creation ([the roles of a key](api-keys/roles.md)), cut to the key's scopes. Each scope is the name of a permission, or a part of the person's [memory](#memory).
 
 - A key holds a permission only if its scopes name it **and** one of its roles grants it.
 - A key never holds `apikey.create`, `account.delete` or `tools.user.add`, even if a scope names one.
@@ -24,6 +26,16 @@ A key acts as the person who made it. It has the roles the person chose at creat
 - A key ends at its own `expires_at`. A stream opened with a key ends no later.
 - A change to the person's roles does not reach a `snapshot` key: revoke it. A `follow` key follows the change.
 - A key is not a signing client and attests no statement, because it carries no token subject.
+
+## Memory
+
+A scope may also name what the key reads of its maker's [memory](memory-v1.md), where the deployment has memory on:
+
+- `memory.read:person`: every note of the person.
+- `memory.read:agent/<id>`: the notes that agent wrote for them.
+
+It needs no permission of the maker, because the notes are their own. A key reads them only with `memory_search` at `/mcp`
+([the tools](../../orchestrator/crates/surface-mcp/docs/memory.md)). Every other call about memory answers 403 to a key.
 
 ## More
 
