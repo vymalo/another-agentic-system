@@ -30,6 +30,7 @@ pub(in super::super) fn tidy(args: &[String]) -> Result<()> {
         ["user-tools-relay"] => super::user_tools_relay::tidy(&env),
         ["notify", stamp] => super::notify::tidy(&env, stamp),
         ["share", dir] => super::share::tidy(&env, std::path::Path::new(dir)),
+        ["signup", dir] => super::signup::tidy(std::path::Path::new(dir)),
         ["provisioner"] => super::provisioner::tidy(&env),
         _ => bail!("nothing to tidy up after {args:?}"),
     }

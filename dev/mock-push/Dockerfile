@@ -7,7 +7,7 @@
 FROM node:26-alpine3.23@sha256:b8c56f4bf34a261b6f580d6b0bc56cee3bd0271208a8457935d47d5778b411cc
 RUN apk add --no-cache openssl
 WORKDIR /app
-COPY server.mjs init-tls.sh ./
+COPY server.mjs first-run-hook.mjs init-tls.sh ./
 ENV NODE_ENV=production TLS_PORT=8443 HEALTH_PORT=8080
 EXPOSE 8443 8080
 # The image's `node` user, numeric so that a runtime can check it.
