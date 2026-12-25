@@ -1960,8 +1960,9 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString $msgs.url)) -}}
 {{- fail "orchestrator.toolServers.messages.url must be an http(s) URL with a host and no user name, password, query or fragment" -}}
 {{- end -}}
-{{- if not $msgs.signing.audience -}}
-{{- fail "orchestrator.toolServers.messages.signing.audience is required: the name the server calls itself" -}}
+{{- $audience := $msgs.signing.audience -}}
+{{- if or (not (kindIs "string" $audience)) (not $audience) (gt (len (toString $audience)) 256) (regexMatch "[[:cntrl:]]" (toString $audience)) -}}
+{{- fail "orchestrator.toolServers.messages.signing.audience is required, a text of 1 to 256 bytes of one line: the name the server calls itself" -}}
 {{- end -}}
 {{- if not $msgs.signing.keyProperty -}}
 {{- fail "orchestrator.toolServers.messages.signing.keyProperty is required: the AWS property of the Ed25519 key that signs its requests" -}}

@@ -323,7 +323,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             .servers
             .iter()
             .any(|s| s.personal() && (!s.info.per_agent || !bindings.by_server.is_empty()));
-        let alone = asked && self.owners_alone(record).await.unwrap_or(false);
+        let alone = asked && self.owners_alone(record, agent).await.unwrap_or(false);
         self.servers
             .iter()
             .filter(|s| (alone || !s.personal()) && s.info.allows(agent))
@@ -346,8 +346,8 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
 
     /// Whether nobody but its owner has written in the thread, so that a [personal](Server::personal) server may be
     /// served there; `None`, logged, when the store cannot say.
-    async fn owners_alone(&self, record: &ThreadRecord) -> Option<bool> {
-        match self.app.is_the_owners_alone(record).await {
+    async fn owners_alone(&self, record: &ThreadRecord, agent: &AgentId) -> Option<bool> {
+        match self.app.is_the_owners_alone(record, agent).await {
             Ok(alone) => Some(alone),
             Err(error) => {
                 tracing::warn!(thread = %record.id, %error, "who wrote in the thread could not be read; the person's own servers are left out");
@@ -855,7 +855,7 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
         match self.live_thread(ctx, offered).await {
             Live::Ours(record) => {
                 if server.personal() {
-                    match self.owners_alone(&record).await {
+                    match self.owners_alone(&record, &ctx.claims.agent).await {
                         Some(true) => {}
                         Some(false) => return None,
                         None => return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE))),

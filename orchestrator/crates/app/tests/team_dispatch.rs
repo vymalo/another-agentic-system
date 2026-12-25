@@ -522,6 +522,8 @@ mod own_model {
             "plan it\n@coder build the parser",
         )
         .await;
+        let made = app.get_thread(&alice(), id).await.unwrap();
+        assert!(made.job.outside_words, "bob's Kombi writes in it");
         wait_state(&app, &alice(), id, ThreadState::Blocked).await;
         app.decide_handoff(&alice(), id, 1, HandoffDecision::Approve)
             .await

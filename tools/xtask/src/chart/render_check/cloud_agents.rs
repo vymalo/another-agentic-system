@@ -197,6 +197,11 @@ fn messages(plan: &mut Plan, chart: &Chart) {
             "orchestrator.toolServers.messages.signing.audience=",
         ),
         (
+            "orchestrator.toolServers.messages.signing.audience is required",
+            "a message server whose name is a number",
+            "orchestrator.toolServers.messages.signing.audience=8332",
+        ),
+        (
             "orchestrator.toolServers.messages.signing.keyProperty is required",
             "a message server with no key",
             "orchestrator.toolServers.messages.signing.keyProperty=",

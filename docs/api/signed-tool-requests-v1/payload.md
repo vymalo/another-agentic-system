@@ -7,7 +7,7 @@ The request binding: a UTF-8 JSON object with exactly these five members, writte
 | Member | Type | Value |
 |---|---|---|
 | `method` | string | `POST`, `GET` or `DELETE` (upper case) |
-| `path` | string | The path of the request target as sent: the path of `toolServers[].url`, starting with `/`, percent-encoding as sent, no query or fragment (empty is `/`). At most 512 bytes |
+| `path` | string | The path of the request target as sent: the path of `toolServers[].url`, with a `/` and [the agent's own segment](../config/tools/tool-servers-signed-per-agent.md) after it under `signing.perAgent`, starting with `/`, percent-encoding as sent, no query or fragment (empty is `/`). At most 512 bytes |
 | `body_sha256` | string | SHA-256 of the exact body bytes, 64 lower-case hex characters ([the digest](body-digest.md)) |
 | `thread` | string | The thread's id: a lower-case hyphenated UUID, 36 characters |
 | `owner` | string | The thread's owner: the identity the orchestrator holds (`ToolCtx.owner`, the trimmed, lower-cased e-mail it authenticated), 1 to 320 bytes, compared byte for byte |

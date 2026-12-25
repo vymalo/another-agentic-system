@@ -14,7 +14,7 @@ Every request of the orchestrator to such a server carries all of these, once ea
 | `x-edge-agent` | the id of the agent that calls, read from its token |
 
 - **Whole or not sent.** With no person, no agent, an e-mail address or a `svc:` name, nothing goes out, and the call fails.
-- **Never where somebody else has written.** That is a [GitHub run](../hook-threads-v1.md), a thread a GitHub review was written in, or a thread somebody shared. Forks and helper threads of these count too. It is for good: the words stay in the agent's context. The server's tools are then not on the endpoint.
+- **Never where somebody else has written.** That is a [GitHub run](../hook-threads-v1.md), a thread a GitHub review was written in, or an imported conversation. It is also a thread in which another agent of the team, or one that was asked, is a Kombi somebody else made. Forks and helper threads of these count too. It is for good: the words stay in the agent's context. The server's tools are then not on the endpoint.
 - **Never to a server a person added.**
 
 ## What the server must check
