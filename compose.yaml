@@ -257,7 +257,14 @@ x-orchestrator-env: &orchestrator-env
 # to the pools its settings document), #1060 (a person's own model name), #1063 (the `usage/v1` card entry says where commands run) and #1066 (the
 # workspace image 1.100.0-6fde59f). *Verified 2026-12-24* against the anonymous ghcr API: `sha-139455d` answers 200 with the digest below, an index with
 # one `linux/amd64` manifest (14 layers, 3.32 GB), the digest the push job of adam-rs's `coder` run 51546341457 printed for that revision. The files under dev/coder/ are re-vendored from that commit (dev/coder/UPSTREAM).
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-139455d@sha256:27849c34878734436b21826a68f5004240d28c33b0463140f8118d458821ae43
+# `ea19e84` is adam-rs v0.45.0 (the release commit). Since v0.43.2 (`139455d`) it brings adam-rs #1092 (a person's numbers in `start.config`, and the
+# answer to `close.delete`), #1093 (the artifacts `files_changed` and `sources`), #1094 (`show` holds blocks inside tabs, folds and stacks), #1095 (the
+# `code` of a question's option), #1096 (a helper its parent waits for asks the person), #1081, #1087 and #1088 (a held tool call is data, the setting
+# that names which tools wait, and a refusal after 24 hours), #1077 (the macOS sandbox), #1078 (a cheaper sleep poll), #1080 (the CPU guard's stop as a
+# code) and #1082 (a folder's own words for the summary). *Verified 2026-12-25* against the anonymous ghcr API: `sha-ea19e84` answers 200 with the digest
+# below, an index with one `linux/amd64` manifest (14 layers, 3.32 GB), the digest the push job of adam-rs's `coder` run 51838482918 printed for that
+# revision. *Unverified*: the image itself was not pulled. The files under dev/coder/ are re-vendored from that commit (dev/coder/UPSTREAM).
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-ea19e84@sha256:07443cb59b4cefb6a76bd391a8142d9665e5d08a606e31ff702210262b2aa23e
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.
