@@ -5,7 +5,7 @@
 use anyhow::Context as _;
 use orch_leaf::Signing;
 use orch_model_openai::{OpenAiChat, OpenAiConfig};
-use orch_ports::{ChatModel, ChatRequest, ModelError, NoModel};
+use orch_ports::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
 
 use crate::config::{EndpointSettings, ModelsSettings};
 
@@ -20,10 +20,14 @@ pub enum ConfiguredModel {
 }
 
 impl ConfiguredModel {
-    /// The model `settings` name: one client per endpoint, or none when no task is on. Every call is signed with the
+    /// The model `settings` name: one client per endpoint, or none when no task is on
+    /// and no endpoint takes voice notes. Every call is signed with the
     /// leaf of `signing` (ADR 0126); with none, a task is asked of nobody and says so at start.
     pub fn build(settings: &ModelsSettings, signing: Option<Signing>) -> anyhow::Result<Self> {
-        if settings.tasks.is_empty() {
+        // the voice note task is not among `tasks`, and needs a model as they do
+        let voice = &settings.transcription;
+        let voice = voice.enabled && settings.endpoints.contains_key(&voice.endpoint);
+        if settings.tasks.is_empty() && !voice {
             return Ok(ConfiguredModel::Off(NoModel));
         }
         let endpoints = settings.endpoints.iter().map(|(name, endpoint)| {
@@ -68,5 +72,65 @@ impl ChatModel for ConfiguredModel {
             ConfiguredModel::Off(off) => off.complete(request).await,
             ConfiguredModel::OpenAi(chat) => chat.complete(request).await,
         }
+    }
+
+    async fn answer(&self, request: &ChatRequest) -> Result<ChatAnswer, ModelError> {
+        match self {
+            ConfiguredModel::Off(off) => off.answer(request).await,
+            ConfiguredModel::OpenAi(chat) => chat.answer(request).await,
+        }
+    }
+
+    async fn transcribe(&self, request: &TranscribeRequest) -> Result<String, ModelError> {
+        match self {
+            ConfiguredModel::Off(off) => off.transcribe(request).await,
+            ConfiguredModel::OpenAi(chat) => chat.transcribe(request).await,
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)] // a test fails by it
+mod tests {
+    use super::*;
+
+    /// A method with a default that is not forwarded answers `NotConfigured` for every endpoint, and no
+    /// recording is ever put into words. This one gets as far as the endpoint, which has nothing to sign with.
+    #[tokio::test]
+    async fn a_recording_reaches_the_configured_endpoint() {
+        let endpoint = OpenAiConfig::new("http://127.0.0.1:9/v1".to_owned());
+        let chat = OpenAiChat::new([("gateway".to_owned(), endpoint)], None).unwrap();
+        let request = TranscribeRequest {
+            endpoint: "gateway".to_owned(),
+            model: "speech".to_owned(),
+            wav: Vec::new(),
+            signed_prompt: None,
+            timeout: None,
+        };
+        let refused = ConfiguredModel::OpenAi(chat).transcribe(&request).await;
+        assert!(
+            !matches!(refused, Err(ModelError::NotConfigured)),
+            "{refused:?}"
+        );
+        let off = ConfiguredModel::Off(NoModel).transcribe(&request).await;
+        assert!(matches!(off, Err(ModelError::NotConfigured)), "{off:?}");
+    }
+
+    #[test]
+    fn an_endpoint_for_voice_notes_is_a_model_with_no_other_task() {
+        let mut settings = ModelsSettings::default();
+        let built = |s: &ModelsSettings| ConfiguredModel::build(s, None).unwrap();
+        assert!(matches!(built(&settings), ConfiguredModel::Off(_)));
+        let endpoint = EndpointSettings {
+            base_url: "http://127.0.0.1:9/v1".to_owned(),
+            base_url_ref: None,
+            timeout: std::time::Duration::from_secs(1),
+            reasoning_effort: None,
+        };
+        let name = settings.transcription.endpoint.clone();
+        settings.endpoints.insert(name, endpoint);
+        assert!(matches!(built(&settings), ConfiguredModel::OpenAi(_)));
+        settings.transcription.enabled = false;
+        assert!(matches!(built(&settings), ConfiguredModel::Off(_)));
     }
 }
