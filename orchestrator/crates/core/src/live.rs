@@ -56,15 +56,20 @@ pub enum LiveKind {
     /// The agent's model thinking before it answers (ADR 0044, `kind: "reasoning"` of
     /// `text-stream/v1`): the log states it whole as an `agent_reasoning`.
     Reasoning,
+    /// An interface the agent draws while it is still writing it (`kind: "a2ui"` of `text-stream/v1`):
+    /// the text is lines, each one A2UI message as JSON. The log states the whole surface as a
+    /// `ui_surface` with the same surface id.
+    Surface,
 }
 
 impl LiveKind {
     /// The one-letter code an implementation of the port may use on the wire: `t` for a reply (text),
-    /// `r` for reasoning.
+    /// `r` for reasoning, `s` for a surface.
     pub const fn code(self) -> char {
         match self {
             LiveKind::Reply => 't',
             LiveKind::Reasoning => 'r',
+            LiveKind::Surface => 's',
         }
     }
 
@@ -73,6 +78,7 @@ impl LiveKind {
         match code {
             't' => Some(LiveKind::Reply),
             'r' => Some(LiveKind::Reasoning),
+            's' => Some(LiveKind::Surface),
             _ => None,
         }
     }
@@ -117,7 +123,7 @@ mod tests {
 
     #[test]
     fn every_kind_round_trips_through_its_code() {
-        for kind in [LiveKind::Reply, LiveKind::Reasoning] {
+        for kind in [LiveKind::Reply, LiveKind::Reasoning, LiveKind::Surface] {
             assert_eq!(LiveKind::from_code(kind.code()), Some(kind));
         }
         assert_eq!(LiveKind::from_code('x'), None);
