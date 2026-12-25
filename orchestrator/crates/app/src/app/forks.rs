@@ -272,6 +272,8 @@ impl<P: Ports> App<P> {
         self.check_thread_limit(&access, user).await?;
         // the fork's own agent (the forker's, a parent's recorded route is its owner's): recorded
         // with the fork, which has a binding of its own and no context at either agent yet
+        self.check_own_agent_proof(&access, who, &target.agent_id)
+            .await?;
         let mut route = self.own_agent_id(user, &target.agent_id);
         if has_message
             && route.is_some()
@@ -289,8 +291,8 @@ impl<P: Ports> App<P> {
         {
             route = Some(own);
         }
-        let sandbox = self
-            .check_sandbox(&access, user, &target.agent_id, route.as_ref())
+        let started = self
+            .check_sandbox(&access, who, &target.agent_id, route.as_ref())
             .await?;
         // the wait may have taken seconds: the fork's message is stamped when it is written
         let now = if has_message {
@@ -325,7 +327,7 @@ impl<P: Ports> App<P> {
                 cmds.extend(detach);
             }
             next.job.route = route;
-            next.job.sandbox_caps = sandbox;
+            started.keep_on(&mut next.job);
             // the request that made the fork is the one that created the thread
             next.job.thread_edge_client = who.edge_client().cloned();
             (next, cmds)

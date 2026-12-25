@@ -4,4 +4,6 @@
 
 **`SignupInvites`.** The invitations of the sign-up gate. A row holds the SHA-256 digest of a token, the address, issuer and expiry, and when and by whom it was redeemed or revoked. `redeem` is one atomic step that admits only the person whose key is the invitation's address, once. `revoke` ends the admission and keeps the row. `MemorySignupInvites`, `signup_conformance!`; `PgSignupInvites` implements it. The embedded SQLite store has no sign-up gate.
 
+**`SignupProofs`.** The people the operator's hook allowed a first run (`signup.mode: verify`). Only an allow is kept; `record` is idempotent. `MemorySignupProofs`, `signup_proofs_conformance!`; `PgSignupProofs` implements it.
+
 **`PersonBlocks`.** The kill-switch blocks. A row has the person stopped, who blocked them, when and why, and once lifted, who lifted it, when and why. A person has at most one standing block; `block` is one atomic step; `lift` keeps the row. See [pause](../schedules-pause.md). `MemoryPersonBlocks`, `blocks_conformance!`; `PgPersonBlocks` and `SqliteStore` implement it.

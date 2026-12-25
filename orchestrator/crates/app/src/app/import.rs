@@ -75,9 +75,11 @@ impl<P: Ports> App<P> {
                 .unwrap_or_else(|| "Imported conversation".to_owned()),
         };
         let gate = self.resolve_gate(&target.agent_id, None)?;
+        self.check_own_agent_proof(&access, who, &target.agent_id)
+            .await?;
         let route = self.ensure_own_agent(user, &target.agent_id).await?;
-        let sandbox = self
-            .check_sandbox(&access, user, &target.agent_id, route.as_ref())
+        let started = self
+            .check_sandbox(&access, who, &target.agent_id, route.as_ref())
             .await?;
         let id = ThreadId(self.ports.ids().new_id());
         let now = self.ports.clock().now();
@@ -92,7 +94,7 @@ impl<P: Ports> App<P> {
         };
         let (mut next, cmds) = import_commit(user, data, gate);
         next.job.route = route;
-        next.job.sandbox_caps = sandbox;
+        started.keep_on(&mut next.job);
         let job = (next.job != orch_core::Job::default()).then_some(next.job);
         let commit = self.build_commit(&target, next.state, job, cmds, None, None, now);
         let new = NewThreadRecord {

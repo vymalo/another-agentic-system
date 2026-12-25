@@ -80,6 +80,7 @@ mod memory;
 mod model_keys;
 mod notify;
 mod person_roles;
+mod proof;
 mod safety_stops;
 mod settings;
 mod signup;
@@ -113,6 +114,8 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub(crate) use proof::refuses_started_agent;
+pub use proof::{ProofSettings, ProofStore};
 pub use safety_stops::SafetyStopStats;
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
 pub use signup::{
@@ -298,6 +301,10 @@ pub struct AppConfig {
     /// long one lasts. `None` (the default) gates nothing, reads no store and changes no answer; the
     /// procedures of the gate then answer 404 `signup_disabled`.
     pub signup: Option<SignupSettings>,
+    /// The proof before a first run (issue #295: `signup.mode: verify` of the configuration): where the proven
+    /// people are kept and the operator's hook. `None` (the default): nobody needs one. It is never set together
+    /// with [`signup`](Self::signup): the file has one mode.
+    pub proof: Option<ProofSettings>,
     /// The kill switch (issue #295: `killSwitch` of the configuration): where the blocks are kept. `None`
     /// (the default) stops nobody, reads no store and changes no answer; the procedures of the switch then
     /// answer 404 `kill_switch_disabled`.
@@ -442,6 +449,7 @@ impl Default for AppConfig {
             api_keys: None,
             person_roles: None,
             signup: None,
+            proof: None,
             kill_switch: None,
             memory: None,
             limits: None,

@@ -4,15 +4,16 @@ Part of [the kill switch](../kill-switch.md).
 
 | Procedure | Who | Does |
 |---|---|---|
-| `blockPerson` | `admin` | Stops one person. Body: `person` (the key, normally the e-mail) and `reason`. 204. |
-| `unblockPerson` | `admin` | Lifts the standing block. Body: `person` and `reason`. 204. |
-| `listBlocks` | `admin` | The newest 500 blocks, standing and lifted. |
+| `blockPerson` | `person.block` or `admin` | Stops one person. Body: `person` (the key, normally the e-mail) and `reason`. 204. |
+| `unblockPerson` | `person.block` or `admin` | Lifts the standing block. Body: `person` and `reason`. 204. |
+| `listBlocks` | `person.block` or `admin` | The newest 500 blocks, standing and lifted. |
 
 [Safety stops](../safety-stops.md) list the runs an agent's host stopped, a reason to look at a person.
 
 The key is in the body, never the path. `reason` is 1 to 500 characters. The procedures are in [`blocks.cstack`](../../../orchestrator/schema/chat/blocks.cstack) and [the reference](../reference.md).
 
-- **An operator is never stopped.** A person whose roles hold `admin` passes the check, so operators cannot lock each other out. To stop one, take the role away at the identity provider.
+- **A permission of its own.** `person.block` gives a role the switch and nothing else of `admin`. Someone who holds it and not `admin` can be blocked, and then can't use the switch: 403 `person_blocked`.
+- **An `admin` is never stopped.** A person whose roles hold `admin` passes the check, so they cannot lock each other out. Keep at least one `admin`. To stop one, take the role away at the identity provider.
 - **No self-block.** An operator who names their own key gets 400.
 
 ## The record

@@ -557,6 +557,48 @@ fn account_link_is_held_by_no_built_in_role() {
     assert!(!Permission::AccountLink.is_over_agents());
 }
 
+/// Issue #295: `person.block` is in no built-in role, and gives nothing of what `admin` gives.
+#[test]
+fn person_block_is_a_permission_of_its_own() {
+    let policy = Policy::new(
+        BTreeMap::from([(
+            Role::new("moderator"),
+            RoleGrant {
+                permissions: BTreeSet::from([Permission::PersonBlock]),
+                agents: AgentScope::All,
+                max_tier: None,
+            },
+        )]),
+        None,
+    )
+    .unwrap();
+    let who = Principal {
+        roles: [Role::new("moderator")].into(),
+        ..Principal::of(UserId::new("m@example.test"))
+    };
+    let access = policy.access(&who);
+    assert!(
+        access
+            .check(Permission::PersonBlock, &Resource::Anything)
+            .is_ok()
+    );
+    for other in Permission::ALL {
+        assert_eq!(
+            access.has(other),
+            other == Permission::PersonBlock,
+            "{other}"
+        );
+    }
+    assert!(!access.meets_audience(&AgentAudience::AdminsOnly));
+    for grant in built_in_roles().values() {
+        assert!(!grant.permissions.contains(&Permission::PersonBlock));
+    }
+    assert_eq!(
+        Permission::parse("person.block"),
+        Some(Permission::PersonBlock)
+    );
+}
+
 /// ADR 0098: `account.delete` is granted to no built-in role, `admin` does not imply it, and a role that
 /// lists it holds it, with no scope and no agents.
 #[test]

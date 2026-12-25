@@ -9,7 +9,8 @@ use std::time::Duration;
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
     PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgPersonRoles,
-    PgProfileAssignments, PgRateLimiter, PgSignupInvites, PgStore, PgUserToolServers, PgWakeup,
+    PgProfileAssignments, PgRateLimiter, PgSignupInvites, PgSignupProofs, PgStore,
+    PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -132,6 +133,15 @@ async fn make_signup_invites() -> Option<PgSignupInvites> {
 }
 
 orch_ports::signup_conformance!(make_signup_invites);
+
+/// The people the operator's hook allowed: the table is created by the store's migrations, the adapter shares
+/// the store's pool.
+async fn make_signup_proofs() -> Option<PgSignupProofs> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgSignupProofs::from_pool(store.pool().clone()))
+}
+
+orch_ports::signup_proofs_conformance!(make_signup_proofs);
 
 /// The blocks of the kill switch: the table is created by the store's migrations, the adapter shares the
 /// store's pool.

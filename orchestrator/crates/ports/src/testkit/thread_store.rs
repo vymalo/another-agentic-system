@@ -3658,6 +3658,9 @@ fn busy_job() -> Job {
             cpu_millis: None,
             memory_bytes: Some(1),
         }),
+        unproven: Some(orch_core::Unproven {
+            subject: Some("idp|42".to_owned()),
+        }),
         token_cap: Some(orch_core::TokenCap {
             max: 1_000,
             code: "over_limit".to_owned(),
