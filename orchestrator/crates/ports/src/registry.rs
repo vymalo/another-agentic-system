@@ -99,6 +99,22 @@ impl AudienceRoles {
 }
 
 impl AgentAudience {
+    /// Whether this is the audience of a person's own cloud agent that leaves `person` out: they did not make
+    /// it, and are not a member of it (now). It needs nobody's roles, so the dispatcher can ask it. `false` for
+    /// every other audience, which is read against the roles of a request.
+    pub fn shuts_out(&self, person: &UserId) -> bool {
+        match self {
+            AgentAudience::Owner(owner) => AgentOwner::of(person) != *owner,
+            AgentAudience::Shared { owner, members } => {
+                AgentOwner::of(person) != *owner && !members.contains(person)
+            }
+            AgentAudience::Static
+            | AgentAudience::AdminsOnly
+            | AgentAudience::Everyone
+            | AgentAudience::Roles(_) => false,
+        }
+    }
+
     /// The audience a registry item's `audience` array says, read as the contract's *Shape* and
     /// *Malformed* say (`another-agentic-platform`, `docs/extensions/agent-registry-v1.md`):
     ///

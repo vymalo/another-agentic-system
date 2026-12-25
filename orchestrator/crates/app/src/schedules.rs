@@ -1050,6 +1050,13 @@ impl<P: Ports> App<P> {
                     }
                     Gate::Hold(_) | Gate::Skip => continue,
                 };
+                // a cloud agent the person may no longer use (their invitation is revoked) would run the prompt
+                // for ever: the schedule stops, and the reaper deletes the agent's copy
+                if entry.audience.shuts_out(&who.user) {
+                    self.stop_schedule_for(schedule, StoppedReason::PermissionLost, now)
+                        .await;
+                    continue;
+                }
                 if let Ok(due) = firing.due.parse::<Timestamp>() {
                     // a firing whose due time fell inside a block is never recorded (an agent without
                     // `pause` fired it anyway; one with it paused after the block began)

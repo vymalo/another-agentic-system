@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use orch_core::{CloudAgentId, CloudAgentRole, UserId, report};
+use orch_core::{AgentId, CloudAgentId, CloudAgentRole, UserId, report};
 use orch_ports::{
     AgentAudience, AgentListing, AgentRegistry, Clock, CloudAgentInvitation,
     CloudAgentInvitationId, IdGen, Ports, Principal, RegistryEntry,
@@ -18,6 +18,7 @@ use secrecy::{ExposeSecret, SecretString};
 
 use super::App;
 use super::signup::digest_of;
+use crate::Permission;
 use crate::cloud_agent_sharing::{CloudAgentAccess, KombiSharing};
 use crate::cloud_agents::{CloudAgentMemberView, CloudAgentRefusal};
 use crate::error::AppError;
@@ -73,6 +74,7 @@ impl<P: Ports> App<P> {
     /// `createCloudAgentInvitation`: an invitation to the caller's agent `id`, with its code, shown once.
     ///
     /// # Errors
+    /// [`AppError::Forbidden`] for an API key;
     /// [`CloudAgentRefusal::NotFound`], [`CloudAgentRefusal::Invalid`] (`label`),
     /// [`CloudAgentRefusal::NotShareable`] for a coder, [`CloudAgentRefusal::InvitationLimit`], [`CloudAgentRefusal::Off`], and the store's failures.
     pub async fn create_cloud_agent_invitation(
@@ -81,7 +83,7 @@ impl<P: Ports> App<P> {
         id: &str,
         label: &str,
     ) -> Result<IssuedCloudAgentInvitation, AppError> {
-        let sharing = self.kombi_sharing()?;
+        let sharing = self.sharing_by_a_person(who)?;
         let code = make_code(self.ports().ids());
         let invitation = sharing
             .invite(
@@ -99,6 +101,7 @@ impl<P: Ports> App<P> {
     /// `listCloudAgentInvitations`: the invitations to the caller's agent `id`, oldest first.
     ///
     /// # Errors
+    /// [`AppError::Forbidden`] for an API key;
     /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's, a member's included;
     /// [`CloudAgentRefusal::Off`]; the store's failures.
     pub async fn list_cloud_agent_invitations(
@@ -106,13 +109,16 @@ impl<P: Ports> App<P> {
         who: &Principal,
         id: &str,
     ) -> Result<Vec<CloudAgentInvitation>, AppError> {
-        self.kombi_sharing()?.invitations(&who.user, id).await
+        self.sharing_by_a_person(who)?
+            .invitations(&who.user, id)
+            .await
     }
 
     /// `revokeCloudAgentInvitation`: ends an invitation to the caller's agent `id`. The person who accepted
     /// it is out at their next call.
     ///
     /// # Errors
+    /// [`AppError::Forbidden`] for an API key;
     /// [`CloudAgentRefusal::InvitationNotFound`], [`CloudAgentRefusal::Off`], and the store's failures.
     pub async fn revoke_cloud_agent_invitation(
         &self,
@@ -120,7 +126,7 @@ impl<P: Ports> App<P> {
         id: &str,
         invitation: &str,
     ) -> Result<(), AppError> {
-        self.kombi_sharing()?
+        self.sharing_by_a_person(who)?
             .revoke(&who.user, id, invitation)
             .await
     }
@@ -128,6 +134,7 @@ impl<P: Ports> App<P> {
     /// `acceptCloudAgentInvitation`: makes the caller a member by `code`.
     ///
     /// # Errors
+    /// [`AppError::Forbidden`] for an API key;
     /// [`CloudAgentRefusal::InvitationNotFound`], one answer for every code that opens nothing for the
     /// caller; [`CloudAgentRefusal::Off`]; the store's failures.
     pub async fn accept_cloud_agent_invitation(
@@ -135,7 +142,7 @@ impl<P: Ports> App<P> {
         who: &Principal,
         code: &str,
     ) -> Result<CloudAgentMemberView, AppError> {
-        let sharing = self.kombi_sharing()?;
+        let sharing = self.sharing_by_a_person(who)?;
         if code.len() != CODE_CHARS || !code.starts_with(CODE_PREFIX) {
             return Err(CloudAgentRefusal::InvitationNotFound.into());
         }
@@ -153,6 +160,42 @@ impl<P: Ports> App<P> {
         who: &Principal,
     ) -> Result<Vec<CloudAgentMemberView>, AppError> {
         self.kombi_sharing()?.shared_with(&who.user).await
+    }
+
+    /// Who may share or accept: a person, never an API key. A membership outlives the key that made it, so a
+    /// leaked key would let its holder in for good.
+    fn sharing_by_a_person(&self, who: &Principal) -> Result<&KombiSharing, AppError> {
+        let sharing = self.kombi_sharing()?;
+        if self.access(who).is_api_key() {
+            return Err(AppError::Forbidden {
+                permission: Permission::AgentInvoke,
+                detail: "an API key does not share a cloud agent or accept an invitation"
+                    .to_owned(),
+            });
+        }
+        Ok(sharing)
+    }
+
+    /// `person` may still use the agent `agent`, asked just before something is sent to it: a member whose
+    /// invitation is revoked may have a message, a turn of a team or an ask that waits. Reads the registry only
+    /// for the id of a cloud agent.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::NotFound`] when they may not; what [`App::resolve_agent`] fails with.
+    pub(crate) async fn check_still_invited(
+        &self,
+        person: &UserId,
+        agent: &AgentId,
+    ) -> Result<(), AppError> {
+        if CloudAgentId::parse(self.canonical_agent(agent).as_str()).is_err() {
+            return Ok(());
+        }
+        match self.resolve_agent(agent).await? {
+            Some(entry) if entry.audience.shuts_out(person) => {
+                Err(CloudAgentRefusal::NotFound.into())
+            }
+            Some(_) | None => Ok(()),
+        }
     }
 
     /// `entry` with the members of a cloud agent let in, as the rows say now. An entry of any other agent is
