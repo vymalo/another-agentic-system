@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.57.0](https://github.com/vymalo/another-agentic-system/compare/v0.56.0...v0.57.0) (2026-12-25)
+
+
+### Features
+
+* **chart:** erase an account, and let one service ask for it ([#1312](https://github.com/vymalo/another-agentic-system/issues/1312)) ([e76faf8](https://github.com/vymalo/another-agentic-system/commit/e76faf8b2f22d04526dc21b39db8c3de63d04877))
+* **chart:** turn on the kill switch, and let one service block for staff ([#1321](https://github.com/vymalo/another-agentic-system/issues/1321)) ([299ec9d](https://github.com/vymalo/another-agentic-system/commit/299ec9da3ec99b97ae9d29f2983055b9f50daa7a))
+* **chart:** turn on the sign-up gate and its hook ([#1322](https://github.com/vymalo/another-agentic-system/issues/1322)) ([d7b3cba](https://github.com/vymalo/another-agentic-system/commit/d7b3cba81d52575365cffd70c9f6c9da38a62b1b))
+* **orchestrator:** a service with a token of its own may list the answer reports ([#1324](https://github.com/vymalo/another-agentic-system/issues/1324)) ([61fb027](https://github.com/vymalo/another-agentic-system/commit/61fb02791f78d00f637d98ae1f94c6d16a24d884))
+* **orchestrator:** one address per cloud agent on a server that takes signed requests ([#1338](https://github.com/vymalo/another-agentic-system/issues/1338)) ([f4eb88f](https://github.com/vymalo/another-agentic-system/commit/f4eb88f0f2805115b269af5758701c4ad3c5baeb))
+* **orchestrator:** the report reader opens one answer report with its text ([#1326](https://github.com/vymalo/another-agentic-system/issues/1326)) ([f668b20](https://github.com/vymalo/another-agentic-system/commit/f668b20c16a84b3d11eb94477af9aadcf934329c))
+* **questions:** show the code of an option to the clients that read it ([#1337](https://github.com/vymalo/another-agentic-system/issues/1337)) ([8a7d0bf](https://github.com/vymalo/another-agentic-system/commit/8a7d0bffc1e9d75a6949c72154fd4e742d310d45))
+* **threads:** let a person pick the network level of a message ([#1335](https://github.com/vymalo/another-agentic-system/issues/1335)) ([7ce816f](https://github.com/vymalo/another-agentic-system/commit/7ce816fc71475f62ed347570b9d092bbb8cab340))
+* **threads:** say which threads changed since a cursor ([#1331](https://github.com/vymalo/another-agentic-system/issues/1331)) ([5885c2a](https://github.com/vymalo/another-agentic-system/commit/5885c2a6e98a4b706505c445c177c1fb5d18b0fa))
+* **tools:** send the person's stamp to a tool server, at one address per Kombi ([#1334](https://github.com/vymalo/another-agentic-system/issues/1334)) ([08167c4](https://github.com/vymalo/another-agentic-system/commit/08167c481faca531fecdfb4d886a515ba01cad29))
+
+
+### Bug Fixes
+
+* **cloud-agents:** send nothing to a shared cloud agent for a person who was removed ([#1333](https://github.com/vymalo/another-agentic-system/issues/1333)) ([e4590c0](https://github.com/vymalo/another-agentic-system/commit/e4590c0d87331f94bf581c6cf9e5af330cccde64))
+* **orchestrator:** ask the configured speech model for a voice note ([#1339](https://github.com/vymalo/another-agentic-system/issues/1339)) ([4af9490](https://github.com/vymalo/another-agentic-system/commit/4af9490c41a0eeabfd577fb0f426971d6e9235bb))
+* **thread-tools:** give the comment tools names a model can be shown ([#1325](https://github.com/vymalo/another-agentic-system/issues/1325)) ([c8b74d7](https://github.com/vymalo/another-agentic-system/commit/c8b74d753c0fd7940f1bbb35267b6be10484f8f4))
+
+
+### Documentation
+
+* **api:** adam sends changed files, sources and an option's code ([#1332](https://github.com/vymalo/another-agentic-system/issues/1332)) ([4d9e1a5](https://github.com/vymalo/another-agentic-system/commit/4d9e1a5543ece8fa70d1d3bed6c0bb5ea548e391))
+* **api:** the web's child session cards ran against the real agent ([#1330](https://github.com/vymalo/another-agentic-system/issues/1330)) ([cb62e71](https://github.com/vymalo/another-agentic-system/commit/cb62e7112fed65a2c903f6e32341bfda701103bc))
+* **roadmap:** a cloud agent's tool approvals are built, and off ([#1327](https://github.com/vymalo/another-agentic-system/issues/1327)) ([8496ff3](https://github.com/vymalo/another-agentic-system/commit/8496ff355dcce938f981c9b533c74550a5dd0180))
+
+
+### Tests
+
+* **chart:** the config check covers the service that erases accounts ([#1320](https://github.com/vymalo/another-agentic-system/issues/1320)) ([f1e190c](https://github.com/vymalo/another-agentic-system/commit/f1e190c50a099d6cd9fa8db6086800c26b686a94))
+* **e2e:** a person starts, steers and stops a real child session ([#1329](https://github.com/vymalo/another-agentic-system/issues/1329)) ([c1387ae](https://github.com/vymalo/another-agentic-system/commit/c1387aee8814c98d1697b83500ce791176ff3de7))
+* prove the sign-up gate end to end, with a stand-in for the hook ([#1323](https://github.com/vymalo/another-agentic-system/issues/1323)) ([e54d709](https://github.com/vymalo/another-agentic-system/commit/e54d709673af2769503ec1ed9e786f54b1b70fe9))
+
+
+### Build System
+
+* **deps:** move adam-rs to v0.45.0 ([#1336](https://github.com/vymalo/another-agentic-system/issues/1336)) ([216de0f](https://github.com/vymalo/another-agentic-system/commit/216de0faccded3633c4c285715b325c9e3ad1c74))
+
+
+### Chores
+
+* **deploy:** bump web to sha-5885c2a ([ebbd2e3](https://github.com/vymalo/another-agentic-system/commit/ebbd2e3526f6e181a95e094824792f1c5652d443))
+* **xtask:** keep the check of the macOS release as a shell script ([#1328](https://github.com/vymalo/another-agentic-system/issues/1328)) ([0d9a5f1](https://github.com/vymalo/another-agentic-system/commit/0d9a5f191429e5f2f8d6fe9b69cac1b9aa143fb7))
+
 ## [0.56.0](https://github.com/vymalo/another-agentic-system/compare/v0.55.1...v0.56.0) (2026-12-25)
 
 
