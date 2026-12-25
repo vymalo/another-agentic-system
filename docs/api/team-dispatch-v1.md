@@ -14,4 +14,5 @@ The thread is addressed to the preset's lead, whatever agent the request named. 
 - [Which rows run a turn](team-dispatch-v1/rows.md)
 - [A member's turn and its tools](team-dispatch-v1/member-turn.md)
 - [Settling the thread](team-dispatch-v1/settling.md)
+- [A stop of the whole team](team-dispatch-v1/stop.md)
 - Setting: `teams.approvalExpiry` is the seconds a hand-off waits for the person, 60 to 86400, default 1800 (chart value `orchestrator.teams.approvalExpiry`, null: not written).

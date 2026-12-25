@@ -227,6 +227,8 @@ struct State {
     failing: HashMap<AgentId, Option<String>>,
     /// Agents whose every task a safety check stops ([`ScriptedAgent::stop_tasks_for_safety`]).
     safety_stopped: HashSet<AgentId>,
+    /// Agents that play one script, whatever they are told ([`ScriptedAgent::play`]).
+    playing: HashMap<AgentId, String>,
     /// What the `files` script sends, in order ([`ScriptedAgent::set_files`]).
     files: Vec<AgentUpdate>,
     /// Whether a message that continues a task begins its stream with the task as it stands.
@@ -825,6 +827,27 @@ impl ScriptedAgent {
     pub fn stop_tasks_for_safety(&self, agent: &str) {
         self.shared.state.with(|state| {
             state.safety_stopped.insert(AgentId::new(agent));
+        });
+    }
+
+    /// The live text `task` has sent so far, its pieces joined.
+    pub fn live_text(&self, task: &str) -> String {
+        self.shared.state.with(|state| {
+            state.tasks.get(task).map_or_else(String::new, |rec| {
+                rec.log
+                    .iter()
+                    .filter_map(|e| e.live.as_ref())
+                    .map(|chunk| chunk.text.as_str())
+                    .collect()
+            })
+        })
+    }
+
+    /// Every task the agent `agent` is sent from here on plays `script`, whatever the text (a team
+    /// member is told more than what the person wrote, so its text names no script).
+    pub fn play(&self, agent: &str, script: &str) {
+        self.shared.state.with(|state| {
+            state.playing.insert(AgentId::new(agent), script.to_owned());
         });
     }
 
@@ -2482,6 +2505,12 @@ impl AgentClient for ScriptedAgent {
             .with(|state| state.safety_stopped.contains(&req.endpoint.id))
         {
             "safety-stop".to_owned()
+        } else if let Some(script) = self
+            .shared
+            .state
+            .with(|state| state.playing.get(&req.endpoint.id).cloned())
+        {
+            script
         } else {
             text
         };
