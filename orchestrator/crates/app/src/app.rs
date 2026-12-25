@@ -78,6 +78,8 @@ mod limits;
 mod links;
 mod memory;
 mod model_keys;
+mod model_relay;
+pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
 mod notify;
 mod person_roles;
 mod proof;
@@ -325,6 +327,10 @@ pub struct AppConfig {
     /// reads them: a feature that is off stays off. `None` (the default) erases only from the features
     /// that are on.
     pub erase_stores: Option<EraseStores>,
+    /// The model relay (`model-relay/v1`, ADR 0063: `modelRelay` of the configuration): the models it
+    /// offers, to which agents, and what a thread may spend. `None` (the default) offers none, and
+    /// every message and every pick is as it was.
+    pub model_relay: Option<crate::ModelRelaySettings>,
     /// A person's own cloud agents (ADR 0131: `cloudAgents` of the configuration): the service that
     /// makes, lists and deletes them. `None` (the default) offers none; the three procedures then
     /// answer `cloud_agents_off`.
@@ -455,6 +461,7 @@ impl Default for AppConfig {
             limits: None,
             account_erase: None,
             erase_stores: None,
+            model_relay: None,
             cloud_agents: None,
             cloud_agent_audit: None,
             model_keys: None,

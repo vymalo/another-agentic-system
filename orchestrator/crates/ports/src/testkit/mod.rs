@@ -36,6 +36,7 @@ pub mod entitlement;
 pub mod key_prover;
 pub mod memory_notes;
 pub mod meters;
+pub mod model_forwarder;
 pub mod model_keys;
 pub mod notifications;
 pub mod pending_authorizations;
@@ -321,6 +322,34 @@ macro_rules! chat_model_conformance {
                 match $make().await {
                     Some(fixture) => $crate::testkit::chat_model::$case(fixture).await,
                     None => eprintln!("skipped: no model available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ModelForwarder` conformance case. `$make` is an
+/// `async fn() -> Option<F>` returning a fresh, isolated
+/// [`ForwarderFixture`](model_forwarder::ForwarderFixture) (`None` skips the suite). Each case gives
+/// up after 10 s. The calling crate needs `tokio` (with `macros` and `rt`) as a dev-dependency.
+#[macro_export]
+macro_rules! model_forwarder_conformance {
+    ($make:path) => {
+        $crate::model_forwarder_conformance!(@cases $make;
+            the_body_arrives_as_it_was_given the_answer_comes_back_byte_for_byte
+            a_chunk_is_passed_on_before_the_next_exists dropping_the_answer_hangs_up
+            a_refusal_is_an_answer_with_its_status an_endpoint_that_is_down_is_transient
+            a_redirect_is_never_followed a_call_with_no_whole_signed_prompt_is_not_sent
+            an_unknown_endpoint_is_not_configured no_error_shows_the_signed_prompt
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                match $make().await {
+                    Some(fixture) => $crate::testkit::model_forwarder::$case(fixture).await,
+                    None => eprintln!("skipped: no model server available"),
                 }
             }
         )*

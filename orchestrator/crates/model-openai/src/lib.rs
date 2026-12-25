@@ -42,6 +42,10 @@ use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use serde::{Deserialize, Serialize};
 
+mod relay;
+
+pub use relay::OpenAiForwarder;
+
 /// The longest `Retry-After` honoured: an endpoint cannot park a request for longer.
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(3600);
 /// Most bytes of an answer that are read: a title is a few words.
@@ -190,14 +194,20 @@ impl OpenAiChat {
     }
 }
 
+/// The base URL of the endpoint `name` without a trailing slash, once it is an `http(s)` one.
+fn base_of<'a>(name: &str, base_url: &'a str) -> Result<&'a str, BuildError> {
+    let base = base_url.trim().trim_end_matches('/');
+    if !(base.starts_with("http://") || base.starts_with("https://")) || base.len() < 9 {
+        return Err(BuildError::BadBaseUrl {
+            endpoint: name.to_owned(),
+        });
+    }
+    Ok(base)
+}
+
 impl Endpoint {
     fn new(name: &str, cfg: &OpenAiConfig) -> Result<Self, BuildError> {
-        let base = cfg.base_url.trim().trim_end_matches('/');
-        if !(base.starts_with("http://") || base.starts_with("https://")) || base.len() < 9 {
-            return Err(BuildError::BadBaseUrl {
-                endpoint: name.to_owned(),
-            });
-        }
+        let base = base_of(name, &cfg.base_url)?;
         // Err means a provider is already installed, which is what we want.
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let builder = reqwest::Client::builder()

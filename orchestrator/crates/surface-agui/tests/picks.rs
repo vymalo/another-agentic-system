@@ -102,6 +102,7 @@ async fn a_run_with_a_model_and_an_effort_sends_them_and_records_them() {
         [Some(ModelPick {
             model: Some(orch_core::ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(orch_core::ReasoningEffort::High),
+            limit: None,
         })],
     );
 }
@@ -136,10 +137,12 @@ async fn one_axis_alone_is_sent_alone_and_a_run_with_none_is_the_run_it_always_w
             Some(ModelPick {
                 model: Some(orch_core::ModelId::parse("fast").unwrap()),
                 reasoning_effort: None,
+                limit: None,
             }),
             Some(ModelPick {
                 model: None,
                 reasoning_effort: Some(orch_core::ReasoningEffort::Low),
+                limit: None,
             }),
             None,
             None,

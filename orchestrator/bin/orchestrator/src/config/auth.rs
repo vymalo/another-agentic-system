@@ -179,6 +179,12 @@ pub(super) fn policy_of(auth: &orch_config::Auth) -> Policy {
                             .agents
                             .as_ref()
                             .map_or(AgentScope::All, AgentScope::from_patterns),
+                        // the file's rules have refused an id that is no model's
+                        models: role.models.as_ref().map(|ids| {
+                            ids.iter()
+                                .filter_map(|id| orch_core::ModelId::parse(id).ok())
+                                .collect()
+                        }),
                     };
                     (orch_ports::Role::new(name.as_str()), grant)
                 })

@@ -651,22 +651,9 @@ impl<P: Ports> App<P> {
         {
             return Ok(false);
         }
-        let now = self.ports.clock().now();
-        let usage = Meter::<P::Store>::usage(
-            &TokensMeter,
-            self.ports.store(),
-            &record.owner,
-            Some(LimitWindow::Month),
-            now,
-        )
-        .await?;
-        let Some(usage) = usage else {
+        let Some(usage) = self.spent_of(&record.owner, cap.max).await? else {
             return Ok(false);
         };
-        // spent: the person may not use another token (a message is refused at `used + 1 > max`)
-        if usage.used < cap.max {
-            return Ok(false);
-        }
         let facts = StopFacts {
             limit: limit_name(LimitResource::Tokens, Some(LimitWindow::Month)).to_owned(),
             in_use: usage.used,
@@ -679,6 +666,35 @@ impl<P: Ports> App<P> {
             .apply(thread, Input::LimitStopped(facts), Some(key), None, lease)
             .await?;
         Ok(matches!(outcome, ApplyOutcome::Applied { ref events, .. } if !events.is_empty()))
+    }
+
+    /// Whether the person of `record` has used the tokens its job may use, whatever state the job is in.
+    pub(crate) async fn cap_is_spent(
+        &self,
+        record: &orch_core::ThreadRecord,
+    ) -> Result<bool, AppError> {
+        match &record.job.token_cap {
+            Some(cap) => Ok(self.spent_of(&record.owner, cap.max).await?.is_some()),
+            None => Ok(false),
+        }
+    }
+
+    /// What `owner` used of their tokens this month, when that is `max` or more: they may not use
+    /// another (a message is refused at `used + 1 > max`).
+    async fn spent_of(
+        &self,
+        owner: &UserId,
+        max: u64,
+    ) -> Result<Option<orch_ports::Usage>, AppError> {
+        let usage = Meter::<P::Store>::usage(
+            &TokensMeter,
+            self.ports.store(),
+            owner,
+            Some(LimitWindow::Month),
+            self.ports.clock().now(),
+        )
+        .await?;
+        Ok(usage.filter(|usage| usage.used >= max))
     }
 
     /// The admission the commit of a job of `user` is held to: their `runsAtOnce` rule. `None` when no rule holds,

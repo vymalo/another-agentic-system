@@ -18,6 +18,7 @@ mod logging;
 mod migrate;
 mod model;
 mod model_keys;
+mod model_relay;
 mod owners;
 /// The per-test schema helper of the Postgres store's own tests, shared instead of copied.
 #[cfg(test)]

@@ -1677,6 +1677,7 @@ async fn sent_and_forgotten(
             signed_prompt: None,
             identity: None,
             person: None,
+            model_relay: None,
         },
     )
     .await

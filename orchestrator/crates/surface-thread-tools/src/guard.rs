@@ -10,10 +10,10 @@
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use orch_api::Problem;
+use orch_api::{Problem, bearer_token};
 use orch_app::App;
 use orch_core::{Caller, ThreadId, UserId, report};
 use orch_ports::{Clock, Ports};
@@ -46,24 +46,6 @@ impl<P: Ports> Clone for GuardState<P> {
             keys: self.keys.clone(),
         }
     }
-}
-
-/// The token of an `Authorization: Bearer <token>` header. The scheme is case-insensitive
-/// (RFC 9110); anything else, a missing header, a header that is not text and **more than one
-/// `Authorization` header** are `None`: with two, a proxy and this server could read different
-/// ones, so none is trusted.
-fn bearer(headers: &HeaderMap) -> Option<&str> {
-    let mut all = headers.get_all(header::AUTHORIZATION).iter();
-    let value = all.next()?;
-    if all.next().is_some() {
-        return None;
-    }
-    let (scheme, token) = value.to_str().ok()?.split_once(' ')?;
-    if !scheme.eq_ignore_ascii_case("bearer") {
-        return None;
-    }
-    let token = token.trim();
-    (!token.is_empty()).then_some(token)
 }
 
 /// The thread of `/thread-tools/<thread>/mcp`.
@@ -124,7 +106,7 @@ pub(crate) async fn require_grant<P: Ports>(
     mut request: Request,
     next: Next,
 ) -> Response {
-    let Some(token) = bearer(request.headers()) else {
+    let Some(token) = bearer_token(request.headers()) else {
         tracing::debug!("a thread-tools request without a bearer token");
         return no_credentials();
     };
@@ -194,30 +176,6 @@ fn refuse(why: Refusal) -> Response {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_bearer_scheme_is_case_insensitive_and_nothing_else_counts() {
-        let with = |value: &str| {
-            let mut h = HeaderMap::new();
-            h.insert(header::AUTHORIZATION, HeaderValue::from_str(value).unwrap());
-            h
-        };
-        assert_eq!(bearer(&with("Bearer abc")), Some("abc"));
-        assert_eq!(bearer(&with("bearer abc")), Some("abc"));
-        assert_eq!(bearer(&with("BEARER  abc ")), Some("abc"));
-        assert_eq!(bearer(&with("Basic abc")), None);
-        assert_eq!(bearer(&with("Bearer")), None);
-        assert_eq!(bearer(&with("Bearer ")), None);
-        assert_eq!(bearer(&with("abc")), None);
-        assert_eq!(bearer(&HeaderMap::new()), None);
-        // Two headers: none is trusted, even when both say the same.
-        let mut two = with("Bearer abc");
-        two.append(
-            header::AUTHORIZATION,
-            HeaderValue::from_static("Bearer abc"),
-        );
-        assert_eq!(bearer(&two), None);
-    }
 
     #[test]
     fn the_thread_is_the_middle_of_the_path() {

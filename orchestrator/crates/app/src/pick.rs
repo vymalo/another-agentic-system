@@ -14,7 +14,7 @@ use orch_core::{AgentId, ModelId, ModelPick, ReasoningEffort, UserId, is_own_mod
 use orch_ports::Ports;
 use serde_json::Value;
 
-use crate::{App, AppError};
+use crate::{Access, App, AppError};
 
 /// The key of a run's `forwardedProps` that carries the message's model alias (`model-pick/v1`).
 pub const THREAD_MODEL_KEY: &str = "vymalo.model";
@@ -84,6 +84,7 @@ pub fn parse(
     Ok(ModelPick {
         model,
         reasoning_effort,
+        limit: None,
     }
     .into_option())
 }
@@ -99,6 +100,8 @@ impl<P: Ports> App<P> {
     /// was. Otherwise the live card of `agent` is read now (never cached, ADR 0008) and every axis
     /// the pick names must be offered; the thread's default is checked here too, so a card that has
     /// since dropped it refuses the message that resolves to it and never falls back silently.
+    /// An agent that takes its models from the relay (`model-relay/v1`) offers the relay's, cut to
+    /// what the person's roles allow, and not its own.
     ///
     /// # Errors
     /// [`AppError::PickNotOffered`] (**422**) when the card does not offer it, or lists the
@@ -107,26 +110,34 @@ impl<P: Ports> App<P> {
     /// [`AppError::RegistryUnavailable`] when the registry cannot say where the agent is.
     pub(crate) async fn resolve_pick(
         &self,
+        access: &Access<'_>,
         person: &UserId,
         agent: &AgentId,
         named: Option<ModelPick>,
         thread_default: &ModelPick,
     ) -> Result<Option<ModelPick>, AppError> {
-        let Some(pick) = named.unwrap_or_default().over(thread_default).into_option() else {
-            return Ok(None);
-        };
+        let mut pick = named.unwrap_or_default().over(thread_default);
         let id = self.canonical_agent(agent);
-        let listings = match self.resolve_agent(&id).await? {
-            None => orch_core::PickListings::default(),
-            Some(entry) => match self.card_pick_listings(&entry.endpoint).await {
-                Ok(listings) => listings,
+        // What the roles leave of the relay's models goes with the message, named or not: the grant of
+        // the send is cut to it (`model-relay/v1`, ADR 0063).
+        self.limit_models(access, &id, &mut pick);
+        if pick.model.is_none() && pick.reasoning_effort.is_none() {
+            return Ok(pick.into_option());
+        }
+        let checked = match self.resolve_agent(&id).await? {
+            None => orch_core::PickListings::default().check(&pick),
+            Some(entry) => match self.read_card_in_time(&entry.endpoint).await {
+                Ok(card) => match self.relay_offer_of(&id, pick.allowed(), &card) {
+                    Some(offer) => card.pick.check_relayed(&offer, &pick),
+                    None => card.pick.check(&pick),
+                },
                 Err(error) => {
                     tracing::warn!(agent = %id, error = %orch_core::report(&error), "the agent card could not be read to check the model pick");
                     return Err(AppError::CardUnavailable { agent: id });
                 }
             },
         };
-        listings.check(&pick).map_err(AppError::PickNotOffered)?;
+        checked.map_err(AppError::PickNotOffered)?;
         // A card may list any chat model id, and an own name is one: the card never says whose key it is. A pick of
         // an own name passes for the person whose ready key lists it, and for no one else. Every caller is the
         // person's own thread: a person writes to no other account's thread (`for_writing` scopes `thread.write` to the

@@ -16,4 +16,4 @@ The orchestrator signs each call in process with its own leaf, on the compact si
 
 - Built: `orch-model-openai` writes a thread's title, description and suggestions (ADR 0035). It sends the person's signed prompt of the latest message in `Prompt-User-Signature` and `Prompt-Binding`, with no key and no bearer.
 - A thread with no stored envelope makes no call. A `403` `prompt_expired` is skipped silently.
-- Not built: an endpoint per thread for the agents' own model calls (ADR 0063). Verified 2026-12-09 against `model-openai/src/lib.rs` and `bin/orchestrator/src/model.rs`.
+- An endpoint per thread for an agent's own model calls (ADR 0063), off by default: [`orch-surface-model-relay`](../../../orchestrator/crates/surface-model-relay/README.md).

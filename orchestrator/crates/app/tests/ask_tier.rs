@@ -50,6 +50,7 @@ fn grant(agents: &[&str], cap: Option<AccessTier>) -> RoleGrant {
         ]),
         agents: AgentScope::from_patterns(agents.iter().copied()),
         max_tier: cap,
+        models: None,
     }
 }
 
@@ -59,6 +60,7 @@ fn reader() -> RoleGrant {
         permissions: BTreeSet::from([Permission::AgentRead, Permission::ThreadRead]),
         agents: AgentScope::All,
         max_tier: None,
+        models: None,
     }
 }
 

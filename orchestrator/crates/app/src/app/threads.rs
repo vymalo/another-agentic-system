@@ -128,6 +128,7 @@ impl<P: Ports> App<P> {
         // thread has no default of its own yet
         let pick = self
             .resolve_pick(
+                &access,
                 user,
                 &req.target.agent_id,
                 inbound.pick,
@@ -746,6 +747,7 @@ impl<P: Ports> App<P> {
         }
         // Only what is set is checked: clearing needs no card.
         self.resolve_pick(
+            &self.access(who),
             who.user(),
             &thread.target.agent_id,
             Some(pick.clone()),

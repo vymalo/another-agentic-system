@@ -11,6 +11,7 @@
 use crate::model_key::own_model_provider;
 use std::fmt;
 
+use crate::model_relay::RelayOffer;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -31,7 +32,7 @@ pub struct PickError(&'static str);
 
 /// A neutral alias the agent defines for a model (`fast`, `deep`): 1 to [`MAX_MODEL_ID_LEN`]
 /// characters of `a-z0-9._-`. Never a provider model id, and it carries no price.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct ModelId(String);
 
@@ -145,6 +146,23 @@ pub struct ModelPick {
     /// The reasoning level, when one was picked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<ReasoningEffort>,
+    /// What the person's roles leave them of the relay's models (`model-relay/v1`), when one limits
+    /// them (`auth.roles.<role>.models`): a ceiling the message is kept to, never a choice. Written by
+    /// the application alone; a client cannot name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<Box<ModelLimit>>,
+}
+
+/// The models of the relay a person's roles leave a message (`None`: no role limits them).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelLimit {
+    /// Through the agent the message is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed: Option<Vec<ModelId>>,
+    /// Through an agent that is asked while the message is worked on, whichever it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<Vec<ModelId>>,
 }
 
 impl ModelPick {
@@ -153,6 +171,7 @@ impl ModelPick {
         Ok(ModelPick {
             model: Some(ModelId::parse(id)?),
             reasoning_effort: None,
+            limit: None,
         })
     }
 
@@ -161,12 +180,33 @@ impl ModelPick {
         ModelPick {
             model: None,
             reasoning_effort: Some(level),
+            limit: None,
         }
+    }
+
+    /// The models the person's roles leave it through the agent it is for; `None`: all of them.
+    pub fn allowed(&self) -> Option<&[ModelId]> {
+        self.limit.as_ref()?.allowed.as_deref()
+    }
+
+    /// The same through an agent that is asked.
+    pub fn allowed_asked(&self) -> Option<&[ModelId]> {
+        self.limit.as_ref()?.asked.as_deref()
     }
 
     /// Whether it names nothing.
     pub fn is_empty(&self) -> bool {
-        self.model.is_none() && self.reasoning_effort.is_none()
+        self.model.is_none() && self.reasoning_effort.is_none() && self.limit.is_none()
+    }
+
+    /// What a person named of the pick, without the ceiling their roles put on it: what an agent is
+    /// sent. `None` when they named nothing.
+    pub fn named(self) -> Option<ModelPick> {
+        ModelPick {
+            limit: None,
+            ..self
+        }
+        .into_option()
     }
 
     /// `Some(self)` unless it names nothing: how a pick is carried, so an empty one is never kept.
@@ -182,6 +222,7 @@ impl ModelPick {
         ModelPick {
             model: self.model.or_else(|| thread_default.model.clone()),
             reasoning_effort: self.reasoning_effort.or(thread_default.reasoning_effort),
+            limit: self.limit,
         }
     }
 
@@ -204,6 +245,8 @@ impl ModelPick {
                 .reasoning_effort
                 .or_else(|| earlier.and_then(|p| p.reasoning_effort))
                 .filter(|_| !own),
+            // what the roles allow is decided anew for each message that is written
+            limit: said.limit.clone(),
         })
     }
 }
@@ -483,6 +526,32 @@ impl PickRefusal {
 }
 
 impl PickListings {
+    /// Checks `pick` for an agent that takes its models from the relay (`model-relay/v1`, ADR 0063):
+    /// the model must be one of `offer`, whatever model choices the card has of its own, and the
+    /// effort is checked as [`check`](Self::check) does. A person's own model (`own.*`) is not one
+    /// of the relay's, so it is refused and never replaced by another.
+    ///
+    /// # Errors
+    /// [`PickRefusal`] naming the first axis that is not offered.
+    pub fn check_relayed(&self, offer: &RelayOffer, pick: &ModelPick) -> Result<(), PickRefusal> {
+        if let Some(model) = pick.model.as_ref().filter(|m| !offer.offers(m)) {
+            return Err(PickRefusal::ModelNotOffered {
+                picked: model.to_string(),
+                offered: offer.models().iter().map(|m| m.id.to_string()).collect(),
+            });
+        }
+        self.through_relay(offer).check(pick)
+    }
+
+    /// These listings with the relay's models in place of the card's own.
+    #[must_use]
+    pub fn through_relay(&self, offer: &RelayOffer) -> PickListings {
+        PickListings {
+            model: offer.listing(),
+            effort: self.effort.clone(),
+        }
+    }
+
     /// Checks `pick` against the card: every axis it names must be listed and offered. Fails
     /// **closed**: a card that lists neither well formed refuses any pick on that axis.
     ///
@@ -640,6 +709,7 @@ mod tests {
         let thread = ModelPick {
             model: Some(ModelId::parse("fast").unwrap()),
             reasoning_effort: Some(ReasoningEffort::Low),
+            limit: None,
         };
         let message = ModelPick::model("deep").unwrap();
         let resolved = message.over(&thread);
@@ -653,6 +723,7 @@ mod tests {
         let ok = ModelPick {
             model: Some(ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::High),
+            limit: None,
         };
         assert_eq!(listings().check(&ok), Ok(()));
         let refusal = listings()
@@ -673,6 +744,7 @@ mod tests {
         let level = |model: &str| ModelPick {
             model: Some(ModelId::parse(model).unwrap()),
             reasoning_effort: Some(ReasoningEffort::Medium),
+            limit: None,
         };
         // `efforts: []`: the model takes none, the agent's own levels do not stand for it
         let refusal = card.check(&level("none")).unwrap_err();
@@ -843,6 +915,7 @@ mod tests {
         let pick = |model: &str, level| ModelPick {
             model: Some(ModelId::parse(model).unwrap()),
             reasoning_effort: Some(level),
+            limit: None,
         };
         // `max` is the picked model's level, though not the agent's own (`medium`).
         assert_eq!(listings.check(&pick("deep", ReasoningEffort::Max)), Ok(()));
@@ -893,6 +966,7 @@ mod tests {
         ModelPick {
             model: model.map(|m| ModelId::parse(m).unwrap()),
             reasoning_effort: Some(level),
+            limit: None,
         }
     }
 
@@ -950,6 +1024,7 @@ mod tests {
         let pick = ModelPick {
             model: Some(ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::Disabled),
+            limit: None,
         };
         assert_eq!(
             serde_json::to_value(&pick).unwrap(),

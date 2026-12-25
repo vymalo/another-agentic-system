@@ -1,0 +1,7 @@
+# The model relay on (`orchestrator.modelRelay`, model-relay.md): two models of the chart's one endpoint.
+orchestrator:
+  modelRelay:
+    models:
+      - { id: fast, label: Fast, endpoint: default, upstream: vendor/fast-1 }
+      - { id: deep, endpoint: default, upstream: vendor/deep-9, contextWindow: 131072 }
+    threadTokenBudget: 2000000

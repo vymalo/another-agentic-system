@@ -34,6 +34,7 @@ fn policy() -> Policy {
                 ]),
                 agents: AgentScope::All,
                 max_tier: None,
+                models: None,
             },
         )]),
         Some(Role::new("member")),

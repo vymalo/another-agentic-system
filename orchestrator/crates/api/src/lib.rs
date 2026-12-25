@@ -32,6 +32,7 @@ mod artifacts;
 mod attachments;
 mod auth;
 mod authorize_limit;
+mod bearer;
 mod blocks;
 pub mod catalog;
 mod checkpoints;
@@ -100,6 +101,7 @@ pub use artifacts::{
 };
 pub use auth::IDENTITY_HEADER;
 pub use authorize_limit::{AuthorizeLimiter, AuthorizeLimits, MAX_PEOPLE};
+pub use bearer::bearer_token;
 pub use blocks::switch_block_for_service;
 pub use catalog::{ApiSpec, Catalog, CatalogError, CatalogSpec, LinkSpec};
 pub use export::{
@@ -107,7 +109,7 @@ pub use export::{
     VERSION as EXPORT_VERSION,
 };
 pub use extract::{ApiJson, ApiQuery};
-pub use host::is_host_authority;
+pub use host::{host_allowed, is_host_authority};
 pub use limiter::{
     FAILURE_EXTRA, Limited, LinkKey, PublicAccess, PublicLimitStore, PublicLimits, Refusal,
     StreamPermit,

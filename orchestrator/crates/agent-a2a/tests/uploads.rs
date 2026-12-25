@@ -99,6 +99,7 @@ fn request(fake: &FakeAgent, message_id: &str, thread_tools: Option<ToolsGrant>)
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 

@@ -265,6 +265,7 @@ fn capped(cap: Option<AccessTier>) -> RoleGrant {
         ]),
         agents: AgentScope::All,
         max_tier: cap,
+        models: None,
     }
 }
 
@@ -1039,6 +1040,7 @@ async fn the_cap_of_a_person_is_that_of_the_roles_that_let_them_use_the_agent() 
         permissions: BTreeSet::from([Permission::AgentRead, Permission::ThreadRead]),
         agents: AgentScope::All,
         max_tier: None,
+        models: None,
     };
     let app = under(
         &w,
