@@ -40,6 +40,7 @@ stateDiagram-v2
 - It is no answer: it has no `purpose`, or `working` when the turn had announced its answer.
 - The words are the reply's beginning. After a lost piece nothing more is kept, and a reply joined midway is not kept.
 - A reply the agent gave up is kept only until its next one begins.
-- Not kept: reasoning, a run that a safety check stopped, and the turn of a team member.
+- Not kept: reasoning, and a run that a safety check stopped.
+- A team member's words are kept the same way, before its `turn_finished` ([a stop of a team](../team-dispatch-v1/stop.md)).
 
 On the wire: [frames of agent messages](../agui/outbound/frames-agent-messages.md). In code: `app/src/dispatcher/kept.rs`, `log_stopped_words` and `leave_the_end_to_its_reader` in `app/src/dispatcher.rs`, `AgentUpdate::Stopped` in `core/src/transition.rs`.

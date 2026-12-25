@@ -2678,7 +2678,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             ..
         }) = &env.update
         {
-            self.log_stopped_words(ctx, env).await?;
+            self.log_stopped_words(ctx, &env.task_id, env.revision.as_ref())
+                .await?;
         }
         match &env.update {
             Some(update) => {
@@ -2752,13 +2753,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     }
 
     /// Logs what a cancelled task had said of a reply it never stated, marked as stopped, ahead of
-    /// the `canceled` status in `env` (nothing is said in a thread after its end).
-    async fn log_stopped_words(&self, ctx: &Ctx, env: &AgentEnvelope) -> Done {
+    /// the end the caller writes (nothing is said in a thread after its end). `scope` keeps the
+    /// words of one task apart from another's: its id, or the row's of a team member's turn.
+    async fn log_stopped_words(&self, ctx: &Ctx, scope: &str, revision: Option<&String>) -> Done {
         for reply in ctx.kept.unsaid() {
-            let key = format!("stopped:{}:{}", env.task_id, reply.id);
+            let key = format!("stopped:{scope}:{}", reply.id);
             let input = Input::Agent {
                 agent: ctx.agent.clone(),
-                revision: env.revision.clone().or_else(|| ctx.revision.clone()),
+                revision: revision.cloned().or_else(|| ctx.revision.clone()),
                 update: AgentUpdate::Stopped {
                     message_id: reply.id.clone(),
                     text: reply.text,
@@ -2908,6 +2910,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         }
         if state.is_terminal() {
             return self.finish(&row, OutboxFinal::Delivered).await;
+        }
+        // The tasks of a team are its members', each on a binding of its own (ADR 0074).
+        if self.app.is_team_thread(row.thread_id).await? {
+            return self.cancel_team(&row, &ctx.agent, job).await;
         }
 
         // The binding keeps the last task for `referenceTaskIds` after it ended: a stop typed

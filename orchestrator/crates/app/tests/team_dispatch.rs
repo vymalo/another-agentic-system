@@ -11,9 +11,9 @@ use orch_app::{Creation, Inbound, NewThread};
 use orch_core::{
     AgentId, AgentTarget, CheckpointDecision, CheckpointRules, DEFAULT_MAX_HANDOFFS,
     DEFAULT_PUSH_TOKENS, EventBody, EventKind, HandoffApproval, HandoffDecision, MemberHistory,
-    TeamMemberInput, TeamPresetId, TeamPresetInput, ThreadId, ThreadState,
+    TeamMemberInput, TeamPresetId, TeamPresetInput, ThreadId, ThreadState, TurnOutcome,
 };
-use orch_ports::memory::Call;
+use orch_ports::memory::{Call, STREAM_PIECES};
 use orch_ports::{TeamBindingStore, ThreadStore};
 use support::*;
 
@@ -545,4 +545,165 @@ mod own_model {
         );
         run.shutdown().await;
     }
+}
+
+/// Waits until `task` was read up to the pause of the `stream-gate` script.
+async fn writing(w: &World, task: &str) {
+    eventually("the member is writing", || async {
+        (w.agent.live_text(task) == STREAM_PIECES[..3].concat()).then_some(())
+    })
+    .await;
+    // the last piece is on its way to the reader
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+}
+
+/// The outcomes of the turns that ended, in order.
+fn outcomes(log: &[orch_core::Event]) -> Vec<TurnOutcome> {
+    log.iter()
+        .filter_map(|e| match &e.body {
+            EventBody::TurnFinished(d) => Some(d.outcome),
+            _ => None,
+        })
+        .collect()
+}
+
+fn stopped_words(log: &[orch_core::Event]) -> Vec<String> {
+    log.iter()
+        .filter_map(|e| match &e.body {
+            EventBody::AgentMessage(m) if m.stopped => Some(m.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_members_task_and_keeps_the_words_it_was_writing() {
+    let w = World::new();
+    let app = w.app();
+    // the stop may be taken by another process than the one that reads the member's stream
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let other = spawn_dispatcher(&app, fast(), "d2");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    w.agent.play("plain", "stream-gate");
+    let id = start(&app, preset.preset().id().clone(), "go").await;
+    writing(&w, "task-1").await;
+
+    app.cancel(&alice(), id).await.unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Cancelled).await;
+    quiet(&w, id).await;
+
+    let ev = events(&app, &alice(), id).await;
+    assert_eq!(
+        shape(&ev),
+        [
+            "user_message",
+            "team_formed",
+            "turn_started",
+            "thread_state:working",
+            "agent_message",
+            "turn_finished",
+            "thread_state:cancelled"
+        ]
+    );
+    assert_eq!(stopped_words(&ev), [STREAM_PIECES[..3].concat()]);
+    assert_eq!(outcomes(&ev), [TurnOutcome::Stopped]);
+    let cancels = w
+        .agent
+        .calls()
+        .into_iter()
+        .filter(|c| matches!(c, Call::Cancel { .. }))
+        .count();
+    assert_eq!(cancels, 1);
+
+    // the next message is the lead's next turn, as on any stopped thread
+    w.agent.play("plain", "echo done");
+    app.post_message(&alice(), id, "go on".into(), None)
+        .await
+        .unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    run.shutdown().await;
+    other.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_stop_of_a_fan_out_stops_every_member_and_runs_no_fan_in() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let mut preset = duo(HandoffApproval::Auto);
+    preset.members.push(member("tester", "coder"));
+    let preset = app.create_team_preset(&alice(), preset).await.unwrap();
+    w.agent.play("coder", "stream-gate");
+    let id = start(
+        &app,
+        preset.preset().id().clone(),
+        "split it\n@coder @tester do your part",
+    )
+    .await;
+    writing(&w, "task-2").await;
+    writing(&w, "task-3").await;
+
+    app.cancel(&alice(), id).await.unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Cancelled).await;
+    quiet(&w, id).await;
+
+    let ev = events(&app, &alice(), id).await;
+    let words = STREAM_PIECES[..3].concat();
+    assert_eq!(stopped_words(&ev), [words.clone(), words]);
+    assert_eq!(w.agent.sends().len(), 3, "nobody was asked to go on");
+    let ended = outcomes(&ev);
+    assert_eq!(ended[0], TurnOutcome::Completed);
+    assert!(ended[1..].iter().all(|o| *o == TurnOutcome::Stopped));
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_stop_while_a_hand_off_waits_ends_the_thread() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    let id = start(&app, preset.preset().id().clone(), "plan it\n@coder build").await;
+    wait_state(&app, &alice(), id, ThreadState::Blocked).await;
+    app.cancel(&alice(), id).await.unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Cancelled).await;
+    assert_eq!(w.agent.sends().len(), 1);
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn stop_and_send_starts_the_leads_next_turn_and_the_new_job_is_not_stopped() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let other = spawn_dispatcher(&app, fast(), "d2");
+    let preset = app
+        .create_team_preset(&alice(), duo(HandoffApproval::Ask))
+        .await
+        .unwrap();
+    w.agent.play("plain", "stream-gate");
+    let id = start(&app, preset.preset().id().clone(), "go").await;
+    writing(&w, "task-1").await;
+
+    w.agent.play("plain", "echo done");
+    app.stop_and_send(&alice(), id, "do X instead".into(), None)
+        .await
+        .unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    quiet(&w, id).await;
+    let ev = events(&app, &alice(), id).await;
+    assert_eq!(stopped_words(&ev), [STREAM_PIECES[..3].concat()]);
+    assert_eq!(
+        outcomes(&ev),
+        [TurnOutcome::Stopped, TurnOutcome::Completed]
+    );
+    assert_eq!(w.agent.sends().len(), 2);
+    run.shutdown().await;
+    other.shutdown().await;
 }
