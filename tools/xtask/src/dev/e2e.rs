@@ -9,6 +9,7 @@ mod agent_schedules;
 mod agents;
 mod all;
 mod artifact;
+mod block;
 mod browser;
 mod browser_auth;
 mod by_hand;
@@ -134,6 +135,8 @@ pub enum Scenario {
     Account,
     /// Who may do what: the roles of the sign-in
     Rbac,
+    /// The kill switch: a blocked person's job stops, and they start nothing until the lift
+    Block,
     /// The coder asks a set of questions, and takes their answers
     Questions,
     /// The token usage of an agent's model calls
@@ -637,6 +640,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::PromptEnvelope => prompt_envelope::run(env, &root(), &mut Sheet::new()),
         Scenario::Account => account::run(env, &mut Sheet::new()),
         Scenario::Rbac => rbac::run(env, &mut Sheet::new()),
+        Scenario::Block => block::run(env, &mut Sheet::new()),
         Scenario::Questions => questions::run(env, &mut Sheet::new()),
         Scenario::Usage => usage::run(env, &mut Sheet::new()),
         Scenario::Team => team::run(env, &mut Sheet::new()),
