@@ -1954,9 +1954,28 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if hasKey $docs $key -}}{{- fail (printf "orchestrator.toolServers.documents.%s: the server takes the person's stamp and belongs to the cloud agents that name it, remove it" $key) -}}{{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* The server of a person's messages elsewhere (`signing.perAgent`): the orchestrator's rules for it, and its key. */ -}}
+{{- $msgs := .Values.orchestrator.toolServers.messages -}}
+{{- if $msgs.enabled -}}
+{{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString $msgs.url)) -}}
+{{- fail "orchestrator.toolServers.messages.url must be an http(s) URL with a host and no user name, password, query or fragment" -}}
+{{- end -}}
+{{- if not $msgs.signing.audience -}}
+{{- fail "orchestrator.toolServers.messages.signing.audience is required: the name the server calls itself" -}}
+{{- end -}}
+{{- if not $msgs.signing.keyProperty -}}
+{{- fail "orchestrator.toolServers.messages.signing.keyProperty is required: the AWS property of the Ed25519 key that signs its requests" -}}
+{{- end -}}
+{{- if not (has "messages" (toStrings (default list (default dict .Values.orchestrator.cloudAgents).toolServers))) -}}
+{{- fail "orchestrator.toolServers.messages needs orchestrator.cloudAgents.toolServers to list `messages`: only a cloud agent has an address there" -}}
+{{- end -}}
+{{- range $key := list "agents" "defaultFor" "bearer" -}}
+{{- if hasKey $msgs $key -}}{{- fail (printf "orchestrator.toolServers.messages.%s: the server takes signed requests and belongs to the cloud agents that name it, remove it" $key) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* What the orchestrator image refuses at startup (exit 78, a full outage with `Recreate`) fails the render instead:
        the rules of `toolServers` in docs/api/config.md, orch-config's rules.rs and types.rs `ToolServer`. */ -}}
-{{- range $id := list "websearch" "context7" "documents" -}}
+{{- range $id := list "websearch" "context7" "documents" "messages" -}}
 {{- $t := get $.Values.orchestrator.toolServers $id -}}
 {{- if $t.enabled -}}
 {{- $at := printf "orchestrator.toolServers.%s" $id -}}
@@ -2043,7 +2062,7 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail "orchestrator.toolServers.context7.url must be an https URL with a host and no user name, password, query or fragment: the key goes in the bearer header, never in the URL" -}}
 {{- end -}}
 {{- end -}}
-{{- if or .Values.orchestrator.toolServers.websearch.enabled .Values.orchestrator.toolServers.context7.enabled .Values.orchestrator.toolServers.documents.enabled -}}
+{{- if or .Values.orchestrator.toolServers.websearch.enabled .Values.orchestrator.toolServers.context7.enabled .Values.orchestrator.toolServers.documents.enabled .Values.orchestrator.toolServers.messages.enabled -}}
 {{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
 {{- fail "orchestrator.toolServers needs the thread-tools surface in orchestrator.surfaces: the relay is one of its providers (ADR 0024)" -}}
 {{- end -}}

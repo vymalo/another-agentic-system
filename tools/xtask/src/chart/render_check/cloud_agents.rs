@@ -6,6 +6,7 @@ use super::{grep, spec};
 
 pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
     documents(plan, chart);
+    messages(plan, chart);
     let file = |path: &str| chart.file(path);
     let prov_values = file("tests/provisioner.values.yaml");
     let ca_values = file("tests/cloud-agents.values.yaml");
@@ -121,4 +122,86 @@ fn documents(plan: &mut Plan, chart: &Chart) {
         "a document server with no address",
         on(&["--set", "orchestrator.toolServers.documents.url="]),
     );
+}
+
+/// The server of a person's messages elsewhere, which takes signed requests at an address of each cloud agent.
+fn messages(plan: &mut Plan, chart: &Chart) {
+    let files = [
+        "tests/bff-only.values.yaml",
+        "tests/edge-stamp.values.yaml",
+        "tests/provisioner.values.yaml",
+        "tests/cloud-agents.values.yaml",
+        "tests/messages.values.yaml",
+    ]
+    .map(|path| chart.file(path));
+    let on = |more: &[&str]| {
+        let values = files.iter().flat_map(|file| ["-f", file.as_str()]);
+        spec(&values.chain(more.iter().copied()).collect::<Vec<_>>())
+    };
+    plan.check(
+        "the message server off by default: no key of it is read or mounted",
+        spec(&[]),
+        |out| lacks(out, "perAgent|messages-signing-key|messages_signing_key"),
+    );
+    plan.require(on(&[]));
+    plan.check(
+        "the message server on: signed, an address per agent, and no stamp, bearer, agent or default beside it",
+        on(&[]),
+        |out| {
+            let cfg = &config_of(out, "config.yaml");
+            Ok(all_in(
+                cfg,
+                &[
+                    "^    id: messages$",
+                    "^    url: http://messages.bridge.svc:8332/mcp/telegram$",
+                    "^      audience: messages-bridge$",
+                    "^        file: /run/secrets/orchestrator/messages-signing-key$",
+                    "^      perAgent: true$",
+                ],
+            )? && lacks(cfg, "^    (bearer|personStamp|agents|defaultFor):")?)
+        },
+    );
+    plan.check(
+        "the message server on: its key is one property of the AWS secret, mounted as a file",
+        on(&[]),
+        |out| {
+            all_in(
+                out,
+                &[
+                    "secretKey: messages-signing-key$",
+                    "property: messages_signing_key$",
+                    "path: messages-signing-key$",
+                ],
+            )
+        },
+    );
+    for (says, name, set) in [
+        (
+            "needs orchestrator.cloudAgents.toolServers to list `messages`",
+            "a message server no cloud agent may name",
+            "orchestrator.cloudAgents.toolServers=null",
+        ),
+        (
+            "orchestrator.toolServers.messages.defaultFor",
+            "a message server attached to threads",
+            "orchestrator.toolServers.messages.defaultFor={chat}",
+        ),
+        (
+            "orchestrator.toolServers.messages.url must be",
+            "a message server with no address",
+            "orchestrator.toolServers.messages.url=",
+        ),
+        (
+            "orchestrator.toolServers.messages.signing.audience is required",
+            "a message server with no name to sign for",
+            "orchestrator.toolServers.messages.signing.audience=",
+        ),
+        (
+            "orchestrator.toolServers.messages.signing.keyProperty is required",
+            "a message server with no key",
+            "orchestrator.toolServers.messages.signing.keyProperty=",
+        ),
+    ] {
+        plan.refused_saying(says, name, on(&["--set", set]));
+    }
 }

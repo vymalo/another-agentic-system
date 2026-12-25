@@ -2162,7 +2162,7 @@ fn tool_servers_of(servers: &[orch_config::ToolServer]) -> Vec<ToolServerInfo> {
                 .flatten()
                 .map(AgentId::new)
                 .collect(),
-            per_agent: server.person_stamp,
+            per_agent: server.per_agent(),
             timeout: Duration::from_secs(server.timeout_secs),
         })
         .collect()

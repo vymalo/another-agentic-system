@@ -406,6 +406,17 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{- if hasKey $docs "timeoutSecs" }}{{- $_ := set $s "timeoutSecs" (int $docs.timeoutSecs) -}}{{- end -}}
 {{- $list = append $list $s -}}
 {{- end -}}
+{{- $msgs := .Values.orchestrator.toolServers.messages -}}
+{{- if $msgs.enabled -}}
+{{- $signing := dict "key" (dict "file" "/run/secrets/orchestrator/messages-signing-key") "audience" $msgs.signing.audience "perAgent" true -}}
+{{- $s := dict "id" "messages" "name" $msgs.name "url" $msgs.url "signing" $signing -}}
+{{- with $msgs.description }}{{- $_ := set $s "description" . -}}{{- end -}}
+{{- with $msgs.icon }}{{- $_ := set $s "icon" . -}}{{- end -}}
+{{- with $msgs.tools }}{{- $_ := set $s "tools" . -}}{{- end -}}
+{{- with $msgs.protocol }}{{- $_ := set $s "protocol" (toString .) -}}{{- end -}}
+{{- if hasKey $msgs "timeoutSecs" }}{{- $_ := set $s "timeoutSecs" (int $msgs.timeoutSecs) -}}{{- end -}}
+{{- $list = append $list $s -}}
+{{- end -}}
 {{- if $list -}}{{- toYaml $list -}}{{- end -}}
 {{- end -}}
 

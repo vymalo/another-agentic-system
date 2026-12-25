@@ -1,0 +1,11 @@
+# A server of a person's messages that takes signed requests, one address per cloud agent (`signing.perAgent`), for
+# `cargo xtask chart render-check`: on top of bff-only, edge-stamp, provisioner and cloud-agents.
+orchestrator:
+  cloudAgents:
+    toolServers: [messages]
+  toolServers:
+    messages:
+      enabled: true
+      url: http://messages.bridge.svc:8332/mcp/telegram
+      signing:
+        audience: messages-bridge

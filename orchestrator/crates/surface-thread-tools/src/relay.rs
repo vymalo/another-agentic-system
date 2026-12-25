@@ -34,6 +34,10 @@
 //! form says what to read there, read again at each request, and that value is the last segment of the
 //! address.
 //!
+//! A server with one address per agent that takes **signed requests** (`toolServers[].signing.perAgent`) is told the
+//! person and not the agent, so it cannot see that somebody else chose the address. It is served only in the threads
+//! of the agent's own creator, under the same rule about whose words are in them.
+//!
 //! What the upstream answers is untrusted text: it goes to the agent's model and to the step as
 //! text, and is never interpreted here. The agent gets the whole result (the client cuts it at
 //! 256 KiB, and a note says so); the step keeps what ADR 0030 allows.
@@ -54,16 +58,15 @@ pub use limits::{MAX_IN_FLIGHT, MAX_PER_OWNER, PERMIT_WAIT};
 pub use own::{NEEDS_SIGN_IN, USER_SERVER_TIMEOUT};
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
 use futures::future::join_all;
-use orch_app::{App, AppError, ToolServerInfo};
+use orch_app::{App, AppError, ToolBindings, ToolServerInfo};
 use orch_core::{
     Actor, AgentId, Caller, MAX_STEP_ID_BYTES, StepKind, StepOutput, StepReport, StepState,
-    ThreadId, ThreadRecord, ask_step_id,
+    ThreadId, ThreadRecord, UserId, ask_step_id,
 };
 use orch_ports::{
     IdGen, MAX_RESULT_BYTES, MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, Ports,
@@ -168,6 +171,18 @@ struct Reached<'a> {
 }
 
 impl Server {
+    /// Whether the server is served only where nobody but the thread's owner has written.
+    fn personal(&self) -> bool {
+        self.endpoint.person_stamp || self.info.per_agent
+    }
+
+    /// Whether the server may be served in a thread of `owner` at an address `creator` wrote. A server that is told
+    /// which agent calls judges that itself; any other never learns whose address it is, so only the creator's own
+    /// threads reach it.
+    fn trusts(&self, creator: Option<&UserId>, owner: &UserId) -> bool {
+        !self.info.per_agent || self.endpoint.person_stamp || creator == Some(owner)
+    }
+
     /// The endpoint as a request made for `ctx`'s thread reaches the server; `binding` is what the calling agent reads on
     /// a server with one address per agent. A server that takes **signed requests** or the person's stamp is told
     /// for whom: the thread, and the thread's owner (the person the tool runs for, whoever asked the agent, and whichever
@@ -299,22 +314,23 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         let bindings = if self.servers.iter().any(|s| s.info.per_agent) {
             self.app.tool_bindings(agent).await.unwrap_or_else(|error| {
                 tracing::warn!(thread = %ctx.claims.thread, %error, "what the agent reads on its own servers could not be read; they are left out");
-                BTreeMap::new()
+                ToolBindings::default()
             })
         } else {
-            BTreeMap::new()
+            ToolBindings::default()
         };
         let asked = self
             .servers
             .iter()
-            .any(|s| s.endpoint.person_stamp && (!s.info.per_agent || !bindings.is_empty()));
-        let stamped = asked && self.may_stamp(record).await.unwrap_or(false);
+            .any(|s| s.personal() && (!s.info.per_agent || !bindings.by_server.is_empty()));
+        let alone = asked && self.owners_alone(record).await.unwrap_or(false);
         self.servers
             .iter()
-            .filter(|s| (stamped || !s.endpoint.person_stamp) && s.info.allows(agent))
+            .filter(|s| (alone || !s.personal()) && s.info.allows(agent))
+            .filter(|s| s.trusts(bindings.creator.as_ref(), &ctx.owner))
             .filter_map(|server| {
                 let binding = if server.info.per_agent {
-                    Some(bindings.get(&server.info.id)?.as_str())
+                    Some(bindings.by_server.get(&server.info.id)?.as_str())
                 } else if record.job.tools.contains(&server.info.id) {
                     None
                 } else {
@@ -328,12 +344,13 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             .collect()
     }
 
-    /// Whether the person's stamp may leave from the thread; `None`, logged, when the store cannot say.
-    async fn may_stamp(&self, record: &ThreadRecord) -> Option<bool> {
+    /// Whether nobody but its owner has written in the thread, so that a [personal](Server::personal) server may be
+    /// served there; `None`, logged, when the store cannot say.
+    async fn owners_alone(&self, record: &ThreadRecord) -> Option<bool> {
         match self.app.is_the_owners_alone(record).await {
             Ok(alone) => Some(alone),
             Err(error) => {
-                tracing::warn!(thread = %record.id, %error, "who wrote in the thread could not be read; no person's stamp is sent");
+                tracing::warn!(thread = %record.id, %error, "who wrote in the thread could not be read; the person's own servers are left out");
                 None
             }
         }
@@ -818,7 +835,12 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
         let binding = if server.info.per_agent {
             match self.app.tool_bindings(&ctx.claims.agent).await {
                 // nobody said what this agent reads there: the name is not on its endpoint
-                Ok(mut bindings) => Some(bindings.remove(server_id)?),
+                Ok(mut bindings) => {
+                    if !server.trusts(bindings.creator.as_ref(), &ctx.owner) {
+                        return None;
+                    }
+                    Some(bindings.by_server.remove(server_id)?)
+                }
                 Err(error) => {
                     tracing::warn!(thread = %ctx.claims.thread, %error, "what the agent reads on its own server could not be read");
                     return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE)));
@@ -832,8 +854,8 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
         };
         match self.live_thread(ctx, offered).await {
             Live::Ours(record) => {
-                if server.endpoint.person_stamp {
-                    match self.may_stamp(&record).await {
+                if server.personal() {
+                    match self.owners_alone(&record).await {
                         Some(true) => {}
                         Some(false) => return None,
                         None => return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE))),

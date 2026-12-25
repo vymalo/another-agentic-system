@@ -863,6 +863,26 @@ orchestrator:
       tools: []
       timeoutSecs: 60
       protocol: "2026-07-28"
+    # A server of a person's messages elsewhere that verifies signed requests (`signing.perAgent`;
+    # docs/api/config/tools/tool-servers-signed-per-agent.md). Each cloud agent reads its own address under `url`, in its creator's
+    # own threads alone. It needs `cloudAgents.toolServers: [messages]`.
+    messages:
+      enabled: false
+      name: Messages
+      description: Read the messages this Kombi was given, and draft answers.
+      # E.g. http://messages.<namespace>.svc:8332/mcp/telegram. No user name, password, query or fragment.
+      url: ""
+      icon: ""
+      # The server's own tool names the relay may expose. EMPTY: all of them.
+      tools: []
+      timeoutSecs: 60
+      protocol: "2026-07-28"
+      signing:
+        # The name the server calls itself, compared as it is.
+        audience: ""
+        # The AWS property of the Ed25519 private key (PKCS#8 PEM; `openssl genpkey -algorithm ed25519`), used for this server alone.
+        # Add it to the AWS secret first: a property it lacks stops the whole Secret syncing.
+        keyProperty: messages_signing_key
   resources:
     requests:
       cpu: 100m

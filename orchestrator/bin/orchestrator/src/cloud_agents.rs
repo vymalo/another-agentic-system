@@ -75,7 +75,7 @@ impl CloudAgentsSettings {
                 .config
                 .tool_servers
                 .iter()
-                .filter(|server| server.person_stamp && section.tool_servers.contains(&server.id))
+                .filter(|server| server.per_agent() && section.tool_servers.contains(&server.id))
                 .map(|server| server.id.clone())
                 .collect(),
             skills: {

@@ -4685,6 +4685,21 @@ pub struct ToolServerSigning {
     #[serde(default = "default_tool_signing_ttl_secs")]
     #[schemars(range(min = 1, max = 60))]
     pub ttl_secs: u64,
+    /// Give each cloud agent an address of its own on the server (default false): `url` with one more path
+    /// segment, which the agent's own form holds (`toolBindings`). The signature names the person and not the
+    /// agent, so the server cannot tell who chose the address: its tools are served **only in the chats of the
+    /// agent's own creator**, and never in a thread somebody else has written in. Such a server is not attached
+    /// to a thread, so it is listed in `cloudAgents.toolServers` and has neither `agents` nor `defaultFor`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub per_agent: bool,
+}
+
+impl ToolServer {
+    /// Whether each cloud agent has an address of its own on the server.
+    #[must_use]
+    pub fn per_agent(&self) -> bool {
+        self.person_stamp || self.signing.as_ref().is_some_and(|s| s.per_agent)
+    }
 }
 
 fn default_tool_signing_ttl_secs() -> u64 {

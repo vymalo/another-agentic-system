@@ -26,7 +26,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 19] = [
+const SECRETS: [(&str, &str); 20] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -65,6 +65,10 @@ const SECRETS: [(&str, &str); 19] = [
     ),
     (
         "orchestrator/person-signing-k1",
+        "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
+    ),
+    (
+        "orchestrator/messages-signing-key",
         "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
     ),
     (
@@ -114,7 +118,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 11] = [
+const CASES: [Case; 12] = [
     Case {
         name: "default",
         values: &[],
@@ -182,6 +186,17 @@ const CASES: [Case; 11] = [
         name: "signup on, mode verify with its hook",
         values: &["signup.values.yaml"],
         sets: &["orchestrator.signup.hook.timeoutMs=5000"],
+    },
+    Case {
+        name: "a signed server with an address per cloud agent",
+        values: &[
+            "bff-only.values.yaml",
+            "edge-stamp.values.yaml",
+            "provisioner.values.yaml",
+            "cloud-agents.values.yaml",
+            "messages.values.yaml",
+        ],
+        sets: &[],
     },
 ];
 
@@ -310,6 +325,11 @@ fn write_configmap(dir: &Path, config: &str, agents: &str) -> Result<std::path::
 fn localize(config: &str, secrets: &Path) -> String {
     let mut out = config.to_string();
     for (rel, _) in SECRETS {
+        // The tool servers are written by `toYaml`: a reference is a block, `file: <path>` on a line of its own.
+        out = out.replace(
+            &format!("file: /run/secrets/{rel}\n"),
+            &format!("file: {}\n", secrets.join(rel).display()),
+        );
         out = out.replace(
             &format!("{{ file: /run/secrets/{rel} }}"),
             &format!("{{ file: {} }}", secrets.join(rel).display()),
@@ -341,6 +361,10 @@ fn foreign_file_refs(config: &str, tmp: &str) -> Vec<String> {
                 found.push(candidate.to_string());
             }
             rest = &tail[close + 1..];
+        }
+        let block = line.trim();
+        if block.starts_with("file: /run/secrets/") && !block.contains(tmp) {
+            found.push(block.to_string());
         }
     }
     found
@@ -425,6 +449,17 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.path().join("agents.yaml")).unwrap(),
             "agents: []\n"
+        );
+    }
+
+    #[test]
+    fn a_reference_written_as_a_block_is_moved_or_reported() {
+        let config = "key:\n  file: /run/secrets/orchestrator/messages-signing-key\nbearer:\n  file: /run/secrets/orchestrator/new-key\n";
+        let got = localize(config, Path::new("/t/s"));
+        assert!(got.contains("  file: /t/s/orchestrator/messages-signing-key\n"));
+        assert_eq!(
+            foreign_file_refs(&got, "/t"),
+            ["file: /run/secrets/orchestrator/new-key"]
         );
     }
 
