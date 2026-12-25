@@ -50,7 +50,7 @@ use orch_ports::{
 
 use super::ask::Answer;
 use super::{Ctx, DispatchError, Dispatcher, Done, env_state, files};
-use crate::app::{Settle, sandbox_rejection};
+use crate::app::{Settle, refuses_started_agent, sandbox_rejection};
 use crate::{AppError, ApplyOutcome, UsageDrop};
 
 /// How many times the end of a turn is written again when the thread keeps moving under it.
@@ -259,13 +259,16 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => return Err(e.into()),
         };
-        // the job's sandbox caps hold the agents it starts (sys#1077); a task already sent is only followed
-        if row.task_id.is_none()
-            && let Some(caps) = self.app.job_sandbox_caps(&thread.job)
-        {
-            match self.app.check_sandbox_of(&caps, &endpoint).await {
+        // the job's sandbox caps (sys#1077) and the proof before a first run (issue #295) hold the agents it
+        // starts; a task already sent is only followed
+        if row.task_id.is_none() {
+            match self
+                .app
+                .check_started_agent(&thread, &agent, &endpoint)
+                .await
+            {
                 Ok(()) => {}
-                Err(e @ AppError::LimitReached { .. }) => {
+                Err(e) if refuses_started_agent(&e) => {
                     return self.fail_turn(&row, &member, e.to_string()).await;
                 }
                 Err(e) if row.counted_attempts() < self.cfg.max_attempts => {

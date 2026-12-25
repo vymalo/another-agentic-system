@@ -1224,6 +1224,35 @@ mod own_names {
             .collect()
     }
 
+    /// A message that waits to be sent goes out with its own pick. A later message's model is not its: an unsigned one
+    /// would be refused on an own model, and would run on a model nobody chose for it on a platform one.
+    #[tokio::test]
+    async fn a_queued_message_without_a_pick_does_not_take_a_later_messages_model() {
+        for later in [own("own.openai.gpt-5"), own("deep")] {
+            let w = unlisting();
+            let (app, _) = with_keys(&w).await;
+            let thread = ThreadId(uuid::Uuid::now_v7());
+            app.create_thread_as(&alice(), thread, new_thread("hi"), Inbound::default())
+                .await
+                .unwrap();
+            app.submit(
+                &alice(),
+                thread,
+                said("and this", Some(later.clone())),
+                None,
+            )
+            .await
+            .unwrap();
+            let run = spawn_dispatcher(&app, fast(), "d1");
+            eventually("the first message was sent", || async {
+                (!tasks_sent(&w).is_empty()).then_some(())
+            })
+            .await;
+            run.shutdown().await;
+            assert_eq!(tasks_sent(&w)[0], None, "later: {later:?}");
+        }
+    }
+
     fn said(text: &str, pick: Option<ModelPick>) -> Input {
         Input::UserMessage {
             parts: Vec::new(),

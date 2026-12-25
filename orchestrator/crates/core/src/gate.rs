@@ -570,6 +570,11 @@ pub struct Job {
     /// [`token_cap`](Self::token_cap) does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sandbox_caps: Option<crate::SandboxCaps>,
+    /// Set while the person has not proved who they are (`signup.mode: verify`, issue #295): the agents this job
+    /// starts later are checked against it. Read when the message was accepted. Belongs to the conversation, as
+    /// [`sandbox_caps`](Self::sandbox_caps) does. A ledger stored before the field existed has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unproven: Option<crate::Unproven>,
     /// Whether a limit stopped this job mid-run: the stop is asked once, however many safe points follow.
     /// Belongs to the job: [`Job::next`] forgets it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -649,6 +654,7 @@ impl Default for Job {
             deferred_until: None,
             token_cap: None,
             sandbox_caps: None,
+            unproven: None,
             limit_stopped: false,
             rests_idle: false,
         }
@@ -726,6 +732,7 @@ impl Job {
             thread_edge_client: self.thread_edge_client.clone(),
             token_cap: self.token_cap.clone(),
             sandbox_caps: self.sandbox_caps,
+            unproven: self.unproven.clone(),
             ..Job::default()
         }
     }

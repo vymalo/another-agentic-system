@@ -16,7 +16,7 @@
 //! | 5 | the person's files of the account, prompts and their shares, memory notes and grants, team presets, devices and settings | rows keyed by the person |
 //! | 6 | the counts of the usage ledger: owner replaced by a pseudonym, `keep_until` set | the only thing kept (decision 4) |
 //!
-//! Memory notes and grants, sign-up invitations, limit profiles and seen roles go whether or not their section
+//! Memory notes and grants, sign-up invitations, proofs before a first run, limit profiles and seen roles go whether or not their section
 //! is on now ([`EraseStores`]). Kill-switch blocks go only with the switch on. They stay with it off, as does
 //! what needs a service that is not configured, own model keys that were once held among it: see
 //! `account-erase.md`.
@@ -46,8 +46,8 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
     Clock, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore, PersonRoles, Ports,
-    Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, StoreError,
-    ThreadListing, ThreadStore, Topic, UsageLedger,
+    Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, SignupProofs,
+    StoreError, ThreadListing, ThreadStore, Topic, UsageLedger,
 };
 use orch_user_tools::OwnServers;
 use sha2::Sha256;
@@ -56,7 +56,9 @@ use super::App;
 use super::limits::ProfileStore;
 use super::memory::PersonMemoryStore;
 use super::person_roles::PersonRolesStore;
+use super::proof::ProofStore;
 use super::signup::SignupStore;
+use crate::cloud_agent_sharing::KombiSharing;
 use crate::cloud_agents::CloudAgentRefusal;
 use crate::model_keys::ModelKeyTraces;
 use crate::{AppError, Permission, Requester};
@@ -87,29 +89,36 @@ pub struct AccountEraseSettings {
 pub struct EraseStores {
     pub(super) memory: Arc<dyn PersonMemoryStore>,
     pub(super) signup: Arc<dyn SignupStore>,
+    pub(super) proofs: Arc<dyn ProofStore>,
     pub(super) profiles: Arc<dyn ProfileStore>,
     pub(super) person_roles: Arc<dyn PersonRolesStore>,
     pub(super) model_keys: ModelKeyTraces,
+    pub(super) sharing: KombiSharing,
 }
 
 impl EraseStores {
     /// The stores of memory notes and grants, sign-up invitations, limit profiles, seen roles and own model keys
-    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off). API keys
+    /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off), and the person's memberships of
+    /// other people's cloud agents. API keys
     /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
     /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
     pub fn new(
         memory: impl MemoryNoteStore,
         signup: impl SignupInvites,
+        proofs: impl SignupProofs,
         profiles: impl ProfileAssignments,
         person_roles: impl PersonRoles,
         model_keys: impl ModelKeyStore,
+        sharing: KombiSharing,
     ) -> Self {
         EraseStores {
             memory: Arc::new(memory),
             signup: Arc::new(signup),
+            proofs: Arc::new(proofs),
             profiles: Arc::new(profiles),
             person_roles: Arc::new(person_roles),
             model_keys: ModelKeyTraces::new(model_keys),
+            sharing,
         }
     }
 }
@@ -438,11 +447,13 @@ impl<P: Ports> App<P> {
         let memory = self.erase_memory_of(user).await?;
         let presets = self.erase_team_presets_of(user).await?;
         let devices = self.erase_devices_of(user).await?;
-        // the keys, the sign-up invitations, the kill-switch blocks, the records of safety stops and the limit-profile assignment that name the person: both are rows the person's own account
+        // the keys, the sign-up invitations, the memberships of other people's cloud agents, the kill-switch blocks, the records of safety stops and the limit-profile assignment that name the person: both are rows the person's own account
         // owns, and the count is the one the "nothing to erase" check reads
         let keys = model_keys
             + self.erase_api_keys_of(user).await?
             + self.erase_signup_of(user).await?
+            + self.erase_proof_of(user).await?
+            + self.erase_kombi_memberships_of(user).await?
             + self.erase_blocks_of(user).await?
             + self.erase_answer_reports_of(user).await?
             + self.erase_safety_stops_of(user).await?

@@ -121,6 +121,9 @@ pub struct Config {
     /// What a step records.
     #[serde(default)]
     pub steps: Steps,
+    /// Tool calls agents hold for the person's yes (ADR 0135). Absent: off.
+    #[serde(default)]
+    pub approvals: Approvals,
     /// Asked agents: how deep, how many and how long an agent may ask the agents the person
     /// mentioned (ADR 0026, the thread tool `ask_agent`).
     #[serde(default)]
@@ -1580,6 +1583,18 @@ impl Default for Chat {
     fn default() -> Self {
         Chat { parts: true }
     }
+}
+
+/// Tool calls an agent holds for the person's yes (`approvals/v1`, ADR 0135).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Approvals {
+    /// Whether an A2A agent that lists `approvals/v1` may hold a tool call and ask in data (default
+    /// `false`: such an agent asks in words). Set it to `true` only when every client people use
+    /// draws the ask with its buttons: while a call is held, a message is refused with
+    /// `409 approval_pending`, so a client without them can only stop the run.
+    #[serde(default)]
+    pub enabled: bool,
 }
 
 /// What a step records.
@@ -3160,31 +3175,33 @@ fn default_signup_invite_days() -> u32 {
     DEFAULT_SIGNUP_INVITE_DAYS
 }
 
-/// How the sign-up gate lets people in (`signup.mode`). One value today; the field is a closed enum so
-/// that another way in (a waitlist, a check by the operator's own system) is a new variant that fails to
-/// compile where it is not handled, and a new ADR.
+/// How the sign-up gate lets people in (`signup.mode`). The field is a closed enum so that another way in (a
+/// waitlist) is a new variant that fails to compile where it is not handled, and a new ADR.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SignupMode {
     /// A person is admitted by redeeming an invitation an operator issued for their address.
     #[default]
     InviteOnly,
+    /// Sign-up is open. The operator's hook (`signup.hook`, required) is asked once, before a person's first run
+    /// on an agent of their own or on one that does not declare that it runs no commands.
+    Verify,
 }
 
 /// The sign-up gate (issue #295). The section as a whole is off until it is written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Signup {
-    /// How people are let in. Default `invite_only`, the only value.
+    /// How people are let in: `invite_only` (the default) or `verify`.
     #[serde(default)]
     pub mode: SignupMode,
-    /// How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14).
+    /// How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14). Unused with `mode: verify`.
     #[serde(default = "default_signup_invite_days")]
     #[schemars(range(min = 1, max = 90), default = "default_signup_invite_days")]
     pub invite_days: u32,
     /// The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate
     /// changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and
-    /// admits them only when it says `allow`.
+    /// admits them only when it says `allow`. With `mode: verify` it is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook: Option<SignupHook>,
 }
@@ -4346,6 +4363,11 @@ pub enum AuthPermission {
     /// the file lists it: `admin` does not imply it**. Listing and revoking one's own keys are not gated by it.
     #[serde(rename = "apikey.create")]
     ApiKeyCreate,
+    /// Use the kill switch (issue #295): block a person, lift a block and list the blocks. It takes no scope and
+    /// **no role holds it unless the file lists it**. It gives nothing else of what `admin` gives; `admin` may
+    /// use the switch without it. Only has an effect with `killSwitch`.
+    #[serde(rename = "person.block")]
+    PersonBlock,
 }
 
 impl AuthPermission {
@@ -4365,6 +4387,7 @@ impl AuthPermission {
             AuthPermission::AccountLink => "account.link",
             AuthPermission::AccountDelete => "account.delete",
             AuthPermission::ApiKeyCreate => "apikey.create",
+            AuthPermission::PersonBlock => "person.block",
         }
     }
 }

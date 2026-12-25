@@ -58,7 +58,7 @@ impl PgCloudAgents {
     }
 }
 
-fn db_err(err: SqlError) -> CloudAgentStoreError {
+pub(crate) fn db_err(err: SqlError) -> CloudAgentStoreError {
     let failure = DbFailure::of(&err);
     match failure.code() {
         Some(_) => CloudAgentStoreError::internal(failure),

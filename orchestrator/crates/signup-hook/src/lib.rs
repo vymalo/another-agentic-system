@@ -17,7 +17,14 @@
 //! | `Signup-Hook-Signature` | `v1=` and the lowercase hexadecimal HMAC-SHA256 of `v1\n<timestamp>\n<nonce>\n` and the body, keyed with the shared secret |
 //!
 //! The body is `{"version":1,"event":"signup","email":"<address>","subject":"<sub>"}`; `subject` is left out
-//! when the credential has none. Never a token, a name, a role or a thread. The hook answers 200 and
+//! when the credential has none. Never a token, a name, a role or a thread.
+//!
+//! With `signup.mode: verify` the question is asked before a person's first run on an agent that needs a proof
+//! ([`FirstRunHook`]), and the body is
+//! `{"version":2,"event":"first_run","person":"<key>","subject":"<sub>","email":"<address>"}`: `person` is
+//! always there, `subject` and `email` are left out when they are not known.
+//!
+//! Both are answered alike. The hook answers 200 and
 //! `{"decision":"allow"}` or `{"decision":"deny","reason":"<code>"}`; `reason` is 1 to 64 characters of
 //! `a-z`, `0-9`, `_`, `-`, `.` and is optional.
 //!
@@ -47,7 +54,7 @@ pub const TIMESTAMP_HEADER: &str = "Signup-Hook-Timestamp";
 pub const NONCE_HEADER: &str = "Signup-Hook-Nonce";
 /// The header that carries the signature.
 pub const SIGNATURE_HEADER: &str = "Signup-Hook-Signature";
-/// The version of the signature and of the body, `v1`.
+/// The version of the signature, `v1`, whatever the version of the body.
 pub const VERSION: &str = "v1";
 /// The most bytes of an answer that are read. A longer one is a failure.
 pub const MAX_ANSWER_BYTES: usize = 4096;
@@ -81,14 +88,36 @@ impl fmt::Debug for Person {
     }
 }
 
-/// The body of the request, `version` 1.
+/// What the hook is told of a person before their first run on an agent that needs a proof
+/// (`signup.mode: verify`), and nothing else. `Debug` shows none of it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct FirstRun {
+    /// The key the orchestrator knows the person by: their address or the provider's subject, as
+    /// `auth.jwt.userClaim` says, trimmed and lower-cased. Always there.
+    pub person: String,
+    /// The identity provider's subject (`sub`), as the credential spells it; `None` when it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// The person's e-mail address; `None` when the credential carries none, or when the question is asked
+    /// while a job runs, with no credential at hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+}
+
+impl fmt::Debug for FirstRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FirstRun").finish_non_exhaustive()
+    }
+}
+
+/// The body of a request: `version` 1 holds a [`Person`], `version` 2 a [`FirstRun`].
 #[cfg(feature = "http")]
 #[derive(Serialize)]
-struct Body<'a> {
+struct Body<'a, T> {
     version: u32,
     event: &'static str,
     #[serde(flatten)]
-    person: &'a Person,
+    who: &'a T,
 }
 
 /// What the hook decided.
@@ -141,6 +170,16 @@ pub trait SignupHook: Send + Sync + 'static {
     /// # Errors
     /// [`HookError`] for anything but a well-formed answer; the caller must refuse the sign-up.
     fn check<'a>(&'a self, person: &'a Person) -> Boxed<'a, Result<Verdict, HookError>>;
+}
+
+/// Asks the operator whether a person may start their first run on an agent that needs a proof
+/// (`signup.mode: verify`). Object safe, as [`SignupHook`] is; [`HttpHook`] is both.
+pub trait FirstRunHook: Send + Sync + 'static {
+    /// The hook's verdict on `who`.
+    ///
+    /// # Errors
+    /// [`HookError`] for anything but a well-formed answer; the caller must refuse the run.
+    fn check_first_run<'a>(&'a self, who: &'a FirstRun) -> Boxed<'a, Result<Verdict, HookError>>;
 }
 
 /// Why [`HookSettings`] were refused. None holds the URL or the secret.
@@ -365,12 +404,28 @@ impl HttpHook {
         Ok(HttpHook { client, settings })
     }
 
-    /// The request for `person` at `now` (whole seconds since the Unix epoch) with `nonce`.
+    /// The `version` 1 request for `person` at `now` (whole seconds since the Unix epoch) with `nonce`.
     pub fn sign_request(&self, person: &Person, now: i64, nonce: &str) -> SignedRequest {
+        self.sign_body(1, "signup", person, now, nonce)
+    }
+
+    /// The `version` 2 request for `who` at `now` (whole seconds since the Unix epoch) with `nonce`.
+    pub fn sign_first_run(&self, who: &FirstRun, now: i64, nonce: &str) -> SignedRequest {
+        self.sign_body(2, "first_run", who, now, nonce)
+    }
+
+    fn sign_body<T: Serialize>(
+        &self,
+        version: u32,
+        event: &'static str,
+        who: &T,
+        now: i64,
+        nonce: &str,
+    ) -> SignedRequest {
         let body = serde_json::to_vec(&Body {
-            version: 1,
-            event: "signup",
-            person,
+            version,
+            event,
+            who,
         })
         .unwrap_or_default();
         let timestamp = now.to_string();
@@ -383,9 +438,20 @@ impl HttpHook {
         }
     }
 
-    async fn ask(&self, person: &Person) -> Result<Verdict, HookError> {
+    /// Sends the request `make` builds, bounded as a whole, so that a stalled body read cannot outlive the
+    /// timeout.
+    async fn ask(
+        &self,
+        make: impl FnOnce(i64, &str) -> SignedRequest + Send,
+    ) -> Result<Verdict, HookError> {
         let nonce = new_nonce().ok_or(HookError::Unreachable)?;
-        let request = self.sign_request(person, jiff::Timestamp::now().as_second(), &nonce);
+        let request = make(jiff::Timestamp::now().as_second(), &nonce);
+        tokio::time::timeout(self.settings.timeout, self.send(request))
+            .await
+            .unwrap_or(Err(HookError::Timeout))
+    }
+
+    async fn send(&self, request: SignedRequest) -> Result<Verdict, HookError> {
         let mut response = self
             .client
             .post(self.settings.url.clone())
@@ -424,12 +490,13 @@ fn failure(error: reqwest::Error) -> HookError {
 #[cfg(feature = "http")]
 impl SignupHook for HttpHook {
     fn check<'a>(&'a self, person: &'a Person) -> Boxed<'a, Result<Verdict, HookError>> {
-        Box::pin(async move {
-            // One more bound around the exchange, so that a stalled body read cannot outlive the timeout.
-            match tokio::time::timeout(self.settings.timeout, self.ask(person)).await {
-                Ok(result) => result,
-                Err(_) => Err(HookError::Timeout),
-            }
-        })
+        Box::pin(self.ask(move |now, nonce| self.sign_request(person, now, nonce)))
+    }
+}
+
+#[cfg(feature = "http")]
+impl FirstRunHook for HttpHook {
+    fn check_first_run<'a>(&'a self, who: &'a FirstRun) -> Boxed<'a, Result<Verdict, HookError>> {
+        Box::pin(self.ask(move |now, nonce| self.sign_first_run(who, now, nonce)))
     }
 }

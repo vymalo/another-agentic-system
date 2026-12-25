@@ -1399,6 +1399,7 @@ fn clear_after_stop(job: &mut Job) {
 fn apply_terms(job: &mut Job, cmds: &mut Vec<Command>, terms: &RunTerms) {
     job.token_cap = terms.token_cap.clone();
     job.sandbox_caps = terms.sandbox;
+    job.unproven = terms.unproven.clone();
     if let Some(deferral) = &terms.defer
         && cmds.iter().any(|c| matches!(c, Command::Delegate { .. }))
     {

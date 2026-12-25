@@ -27,6 +27,7 @@ pub mod authenticator;
 pub mod bearer;
 pub mod blocks;
 pub mod chat_model;
+pub mod cloud_agent_sharing;
 pub mod cloud_agent_store;
 pub mod cloud_agents;
 pub mod comments;
@@ -50,6 +51,7 @@ pub mod run_leases;
 pub mod schedules;
 pub mod secret_store;
 pub mod signup;
+pub mod signup_proofs;
 pub mod team_bindings;
 pub mod teams;
 pub mod thread_search;
@@ -1243,6 +1245,33 @@ macro_rules! signup_conformance {
     };
 }
 
+/// Generates one `#[tokio::test]` per `SignupProofs` conformance case (issue #295). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses people of
+/// its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
+/// `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! signup_proofs_conformance {
+    ($make:path) => {
+        $crate::signup_proofs_conformance!(@cases $make;
+            a_record_proves_its_person_only
+            concurrent_records_of_one_person_all_succeed
+            erase_person_forgets_that_person_only
+            a_printed_store_of_proofs_names_nobody
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::signup_proofs::$case(store).await,
+                    None => eprintln!("skipped: no store of proofs available"),
+                }
+            }
+        )*
+    };
+}
+
 /// Generates one `#[tokio::test]` per `PersonBlocks` conformance case (issue #295). `$make` is an
 /// `async fn() -> Option<S>` returning a fresh store (`None` skips the suite). Each case uses people of
 /// its own and gives up after 60 s. The calling crate needs `tokio` (with `macros` and
@@ -1832,6 +1861,28 @@ macro_rules! cloud_agent_store_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agent_store::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `CloudAgentSharing` conformance case. `$make` is a `fn() -> S` that
+/// returns a fresh, empty store of cloud agents and their invitations.
+#[macro_export]
+macro_rules! cloud_agent_sharing_conformance {
+    ($make:path) => {
+        $crate::cloud_agent_sharing_conformance!(@cases $make;
+            an_accepted_invitation_makes_a_member an_invitation_is_good_for_one_person
+            what_cannot_be_accepted_is_one_answer a_member_does_not_spend_another_invitation
+            a_revoked_member_is_out only_the_creator_invites_and_lists
+            an_agent_has_so_many_invitations a_deleted_agent_has_no_members
+            an_erase_ends_the_memberships_of_one_person);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::cloud_agent_sharing::$case($make()).await;
             }
         )*
     };

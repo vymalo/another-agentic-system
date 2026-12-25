@@ -53,6 +53,8 @@ use orch_ports::{
 };
 use tokio::time::MissedTickBehavior;
 
+use crate::app::refuses_started_agent;
+
 use super::{DispatchError, Dispatcher, Done, env_state};
 
 /// The name of the artifact that carries the verifier's answer.
@@ -185,20 +187,23 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 )
                 .await;
         };
-        // the job's sandbox caps hold the agents it starts (sys#1077); a task already sent is only followed
-        if row.task_id.is_none()
-            && let Some(caps) = self.app.job_sandbox_caps(&thread.job)
-        {
-            match self.app.check_sandbox_of(&caps, &endpoint).await {
+        // the job's sandbox caps (sys#1077) and the proof before a first run (issue #295) hold the agents it
+        // starts; a task already sent is only followed
+        if row.task_id.is_none() {
+            match self
+                .app
+                .check_started_agent(&thread, &verifier, &endpoint)
+                .await
+            {
                 Ok(()) => {}
-                Err(e @ crate::AppError::LimitReached { .. }) => {
+                Err(e) if refuses_started_agent(&e) => {
                     let reason = format!("the verifier agent was not asked: {e}");
                     return self
                         .verifier_down(
                             &row,
                             (attempt, verification),
                             reason,
-                            "sandbox limit".to_owned(),
+                            "sandbox limit or no proof".to_owned(),
                         )
                         .await;
                 }
@@ -207,7 +212,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     return self.retry(&row, after, report(&e)).await;
                 }
                 Err(e) => {
-                    let reason = "the verifier's card could not be read".to_owned();
+                    let reason = "the verifier could not be checked".to_owned();
                     return self
                         .verifier_down(&row, (attempt, verification), reason, report(&e))
                         .await;

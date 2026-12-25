@@ -2892,7 +2892,7 @@ async fn migration_0013_upgrades_a_database_that_holds_an_outbox() {
     );
     assert!(
         store
-            .requeue_as_delegate(&new.lease().unwrap(), jiff::Timestamp::now())
+            .requeue_as_delegate(&new.lease().unwrap(), None, jiff::Timestamp::now())
             .await
             .unwrap()
     );

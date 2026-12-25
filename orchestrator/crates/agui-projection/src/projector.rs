@@ -58,9 +58,9 @@ use orch_core::{
     ModelUsageTotalData, Preview, QuestionsSet, Recognised, ReworkData, RunLimitAction,
     RunLimitedData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
     SurfaceOp, TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
-    ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolApprovalAsked,
-    ToolsData, TrustedRequestData, TurnFinishedData, UiActionData, UiCatalogLedger, UiSurfaceData,
-    UiVersion, UserId, UserMessageData, recognise_artifact, serialized_len, text_set,
+    ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolsData,
+    TrustedRequestData, TurnFinishedData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion,
+    UserId, UserMessageData, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -76,10 +76,10 @@ use crate::vocab::{
     ACTIVITY_TEAM, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
     CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
     CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SAFETY_STOP,
-    CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_USAGE,
-    CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY,
-    actor_metadata, message_metadata, problem_metadata, questions_metadata, response_schema,
-    status_content, user_message_metadata,
+    CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
+    CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
+    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata,
+    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -997,13 +997,15 @@ impl Projector {
             // blocks the thread as it always did, so an `error` before it still explains the
             // `thread_state` that follows.
             EventBody::ToolApprovalAsked(d) => {
-                self.on_tool_approval_asked(event, d, &mut out);
+                self.say_approval(event, CUSTOM_APPROVAL, serde_json::to_value(d), &mut out);
                 self.pending_error = pending_error;
             }
-            // The answer says no frame yet, but it ends the wait.
-            EventBody::ToolApprovalAnswered(_) => {
+            // The answer ends the wait and says so, for the devices that did not press.
+            EventBody::ToolApprovalAnswered(d) => {
                 self.pending_error = pending_error;
                 self.on_tool_approval_answered();
+                let data = serde_json::to_value(d);
+                self.say_approval(event, CUSTOM_APPROVAL_ANSWERED, data, &mut out);
             }
             // A hand-off and a checkpoint are each a card and an interrupt (ADR 0074,
             // `vymalo.handoff`, `vymalo.checkpoint`). The members of the team are one card
@@ -2689,19 +2691,21 @@ impl Projector {
     /// `vymalo.approval` with the event's data and its time, in the run the ask belongs to. An ask
     /// that arrives when no run is open opens one of its own and closes it, like any late event.
     /// Nothing is held back for the status: unlike a question set, an approval is not the
-    /// interrupt's.
-    fn on_tool_approval_asked(
+    /// interrupt's. The decision (`vymalo.approvalAnswered`) is said the same way; it comes after a
+    /// pause, so it opens the run that continues the task.
+    fn say_approval(
         &mut self,
         ev: &Event,
-        d: &ToolApprovalAsked,
+        name: &str,
+        data: serde_json::Result<Value>,
         out: &mut Vec<agui::Event>,
     ) {
         let opened = self.ensure_run(ev, out);
-        let mut value = serde_json::to_value(d).unwrap_or(Value::Null);
+        let mut value = data.unwrap_or(Value::Null);
         if let Value::Object(map) = &mut value {
             map.insert(AT_KEY.to_owned(), at_of(ev));
         }
-        let mut custom = CustomEvent::new(CUSTOM_APPROVAL, value);
+        let mut custom = CustomEvent::new(name, value);
         custom.base.metadata = Some(actor_metadata(&ev.actor));
         out.push(custom.into());
         if opened {

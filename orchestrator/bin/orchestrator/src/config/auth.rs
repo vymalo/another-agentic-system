@@ -147,6 +147,7 @@ pub(super) fn policy_of(auth: &orch_config::Auth) -> Policy {
         orch_config::AuthPermission::ThreadDelete => Permission::ThreadDelete,
         orch_config::AuthPermission::ArtifactRead => Permission::ArtifactRead,
         orch_config::AuthPermission::Admin => Permission::Admin,
+        orch_config::AuthPermission::PersonBlock => Permission::PersonBlock,
         orch_config::AuthPermission::ToolsUserAdd => Permission::ToolsUserAdd,
         orch_config::AuthPermission::PromptsShare => Permission::PromptsShare,
         orch_config::AuthPermission::AccountLink => Permission::AccountLink,

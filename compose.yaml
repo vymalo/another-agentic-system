@@ -249,10 +249,12 @@ x-orchestrator-env: &orchestrator-env
 # (`Say`), turn chaining only while the gateway echoes `previous_response_id`, `current_time` in every agent's tools, and `adam_workspace`'s GitHub types and `github` feature moved to
 # `adam-code-host-github`. Two vendored coder files changed (a sentence each). *Verified 2026-12-10* against the anonymous ghcr API: `sha-618a832` answers 200 and its `linux/amd64` image config says
 # `org.opencontainers.image.revision=618a832f6b2eae4b65f5dbe4340a6962260a206a`.
-# `01f72a4` is adam-rs v0.40.0 (the release commit; it holds the group-kill ESRCH fix, adam-rs 09fe38c6). Its coder image is built and its `linux/amd64`
-# image config says `org.opencontainers.image.revision=01f72a4ef62ec87471778fb2d02dffb6c7d8289e`. *Verified 2026-12-19* against the anonymous ghcr API:
-# `sha-01f72a4` answers 200 with the digest below. The files under dev/coder/ are re-vendored from that commit (dev/coder/UPSTREAM).
-x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-01f72a4@sha256:121c8b808ecc216cdb4684059e68122b46bde8a796a8456c2fac9e1f8b0f15b3
+# `139455d` is adam-rs v0.43.2 (the release commit). Since v0.40.0 (`01f72a4`) it brings adam-rs #1074 (the coder accepts a GitHub lease answer
+# that holds `renewal`), #1040 (the coder's explorer stays open across messages, like its reviewer), #1053 (`adam-agent` holds its model and tool calls
+# to the pools its settings document), #1060 (a person's own model name), #1063 (the `usage/v1` card entry says where commands run) and #1066 (the
+# workspace image 1.100.0-6fde59f). *Verified 2026-12-24* against the anonymous ghcr API: `sha-139455d` answers 200 with the digest below, an index with
+# one `linux/amd64` manifest (14 layers, 3.32 GB), the digest the push job of adam-rs's `coder` run 51546341457 printed for that revision. The files under dev/coder/ are re-vendored from that commit (dev/coder/UPSTREAM).
+x-adam-image: &adam-image ghcr.io/vymalo/another-adam-rs/coder:sha-139455d@sha256:27849c34878734436b21826a68f5004240d28c33b0463140f8118d458821ae43
 
 # What every agent that is a folder shares (`chat`, `researcher`, and the one you add: dev/README.md, "Add a fourth
 # agent by writing a folder"). YAML merge keys are shallow: a service that needs more `depends_on` repeats the list.

@@ -502,6 +502,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 limit_stopped: true,
                 rests_idle: true,
                 sandbox_caps: None,
+                unproven: None,
                 token_cap: Some(orch_core::TokenCap {
                     max: 100,
                     code: "over_limit".into(),

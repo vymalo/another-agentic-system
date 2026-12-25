@@ -9,6 +9,6 @@
 - Literals need `data: Vec::new(), files: Vec::new(), identity: None`.
 - `orch-agent-a2a` carries them to a card that lists the type (and `file-refs/v1` for a file); `orch-agent-adam` refuses them.
 
-**Approvals (ADR 0135).** `SendContent::Approval { call_id, decision }` and `OutboxPayload::Approval` carry the decision by the call's id, never as words. An adapter that cannot send it typed answers `Unsupported`.
+**Approvals (ADR 0135).** `SendContent::Approval { call_id, decision }` and `OutboxPayload::Approval` carry the decision by the call's id, never as words. An adapter that cannot send it typed answers `Unsupported`; the A2A one does so unless `approvals.enabled` is set and the live card lists the extension.
 
 Files a person attaches: [`PersonFiles`](person-files.md).

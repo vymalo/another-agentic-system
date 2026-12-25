@@ -61,6 +61,18 @@
       },
       "type": "object"
     },
+    "Approvals": {
+      "additionalProperties": false,
+      "description": "Tool calls an agent holds for the person's yes (`approvals/v1`, ADR 0135).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "description": "Whether an A2A agent that lists `approvals/v1` may hold a tool call and ask in data (default `false`: such an agent asks in words). Set it to `true` only when every client people use draws the ask with its buttons: while a call is held, a message is refused with `409 approval_pending`, so a client without them can only stop the run.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "ArtifactDownloads": {
       "description": "How the download routes send a file of an S3 store (`artifacts.s3.downloads`).",
       "enum": [
@@ -425,7 +437,8 @@
         "prompts.share",
         "account.link",
         "account.delete",
-        "apikey.create"
+        "apikey.create",
+        "person.block"
       ],
       "type": "string"
     },
@@ -2856,11 +2869,11 @@
       "properties": {
         "hook": {
           "$ref": "#/$defs/SignupHook",
-          "description": "The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and admits them only when it says `allow`."
+          "description": "The operator's verification hook (issue #295). Absent: no hook is called, and nothing about the gate changes. Written: when a person redeems an invitation, the orchestrator asks the hook first and admits them only when it says `allow`. With `mode: verify` it is required."
         },
         "inviteDays": {
           "default": 14,
-          "description": "How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14).",
+          "description": "How many days an invitation can be redeemed after it is issued, 1 to 90 (default 14). Unused with `mode: verify`.",
           "format": "uint32",
           "maximum": 90,
           "minimum": 1,
@@ -2869,7 +2882,7 @@
         "mode": {
           "$ref": "#/$defs/SignupMode",
           "default": "invite_only",
-          "description": "How people are let in. Default `invite_only`, the only value."
+          "description": "How people are let in: `invite_only` (the default) or `verify`."
         }
       },
       "type": "object"
@@ -2902,9 +2915,10 @@
       "type": "object"
     },
     "SignupMode": {
-      "description": "How the sign-up gate lets people in (`signup.mode`). One value today; the field is a closed enum so that another way in (a waitlist, a check by the operator's own system) is a new variant that fails to compile where it is not handled, and a new ADR.",
+      "description": "How the sign-up gate lets people in (`signup.mode`). The field is a closed enum so that another way in (a waitlist) is a new variant that fails to compile where it is not handled, and a new ADR.",
       "enum": [
-        "invite_only"
+        "invite_only",
+        "verify"
       ],
       "type": "string"
     },
@@ -3806,6 +3820,13 @@
       "$ref": "#/$defs/Agents",
       "default": {},
       "description": "The agents: a file, in-process agents, the platform's registry."
+    },
+    "approvals": {
+      "$ref": "#/$defs/Approvals",
+      "default": {
+        "enabled": false
+      },
+      "description": "Tool calls agents hold for the person's yes (ADR 0135). Absent: off."
     },
     "artifacts": {
       "$ref": "#/$defs/Artifacts",

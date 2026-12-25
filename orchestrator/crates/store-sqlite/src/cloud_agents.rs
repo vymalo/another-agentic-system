@@ -22,7 +22,7 @@ use crate::codec::{from_db, to_db};
 use crate::error::{store_err, unique_on};
 use crate::store::write;
 
-fn port_err(err: StoreError) -> CloudAgentStoreError {
+pub(crate) fn port_err(err: StoreError) -> CloudAgentStoreError {
     match err {
         StoreError::Unavailable { .. } => CloudAgentStoreError::unavailable(err),
         _ => CloudAgentStoreError::internal(err),

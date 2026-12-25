@@ -171,9 +171,12 @@ pub const SESSION_KEY: &str = "vymalo.session";
 /// ADR 0135): the value is the `tool_approval_asked` event's data (`{callId, tool, question,
 /// arguments?, argumentsCut}`) plus `at`. One event for one ask, said inside a run, in the agent's
 /// invocation. Every text of it is the agent's (untrusted text), and `argumentsCut: true` says the
-/// arguments are not what runs: a client then disables Allow or says so. The answer is not
-/// projected yet.
+/// arguments are not what runs: a client then disables Allow or says so.
 pub const CUSTOM_APPROVAL: &str = "vymalo.approval";
+/// `CUSTOM` name of the decision on such a call (`vymalo.approvalAnswered`, ADR 0135): the value is
+/// the `tool_approval_answered` event's data (`{callId, decision, by}`) plus `at`. It is what takes
+/// the card away on a device that did not press.
+pub const CUSTOM_APPROVAL_ANSWERED: &str = "vymalo.approvalAnswered";
 /// `CUSTOM` name of the tokens of one model call (`vymalo.usage`, ADR 0056): the value is the
 /// `model_usage` event's data (`{job, agent, task, call, path, provider?, model, inputTokens,
 /// outputTokens, totalTokens, reasoningTokens?, cachedInputTokens?, cacheWriteInputTokens?,

@@ -50,7 +50,7 @@ For agents. This page continues [the scenarios](scenarios.md), which says how th
   - A repository GitHub answers 404 for is refused, and the git server's log shows no request of the coder. One the person may only read is cloned and not pushed.
   - A 401 leads to one new lease. With the mock stopped the coder refuses, and never uses its own credential.
   - Deleting a thread leaves the link. No planted token is in an answer, a frame, an export, a model request, a log or a dump of the two databases.
-  - It needs docker: it reads the git server's log and stops the mock. Not proven: GitHub.com, the web's `/links` page, and lease renewal, which `dev/orchestrator.yaml` turns off because the pinned coder refuses an answer that offers it.
+  - It needs docker: it reads the git server's log and stops the mock. Not proven: GitHub.com, the web's `/links` page, and lease renewal: the orchestrator offers it, and the coder doesn't use it.
 - `cargo xtask dev e2e kagent` — needs a kind cluster and the override above, `KAGENT_VERSION=0.10` or `1.x`. The orchestrator talks to a kagent agent over plain A2A 1.0. The agent is listed. A first message that names no contextId is answered, and the thread's binding adopts kagent's context (ADR 0055: kagent refuses one it did not assign). A second message continues it, and the run starts and finishes. A call with no bearer and a made-up contextId are recorded as findings. 1.x adds a paused task shown as `blocked`. CI is `kagent-e2e.yml`: the light 0.10 job runs on every pull request that touches the A2A client, the dispatcher or the stores. The 1.x job runs weekly.
 
 ## Runners and helpers

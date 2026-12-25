@@ -13,4 +13,6 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 
 Handlers pass no tier stamp yet, so a deployment with `cloudAgents.limit` gives everybody the `unknown` limit.
 
+**Sharing** (amendment 13): `src/cloud_agent_sharing.rs`. `getCloudAgentAccess`, `listSharedCloudAgents`, `acceptCloudAgentInvitation`, `listCloudAgentInvitations`, `createCloudAgentInvitation`, `revokeCloudAgentInvitation`. 404 `cloud_agent_invitation_not_found`, 409 `cloud_agent_invitation_limit`. No code and no label is logged. [Contract](../../../../docs/api/shared-cloud-agents-v1.md).
+
 Memory and answer reports: [memory and reports](memory-reports.md).

@@ -12,13 +12,21 @@ Part of [the sign-up hook](../signup-hook.md).
 
 The signed text is `v1`, a newline, the timestamp, a newline, the nonce, a newline and the body bytes exactly as sent.
 
-The body is all the hook is told:
+The body is all the hook is told. With `mode: invite_only`:
 
 ```json
 {"version":1,"event":"signup","email":"ada@example.com","subject":"3b1d7e52"}
 ```
 
 `subject` is the identity provider's `sub`, left out when the credential has none. No token, name, role or thread is sent.
+
+With `mode: verify` the body is version 2:
+
+```json
+{"version":2,"event":"first_run","person":"3b1d7e52","subject":"3b1d7e52","email":"ada@example.com"}
+```
+
+`person` is the key the orchestrator knows the person by, lower-cased, and is always there. `subject` and `email` are left out when they are not known, so don't rely on the address. The signature scheme is the same `v1`.
 
 ## What your hook must do
 

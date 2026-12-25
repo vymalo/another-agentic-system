@@ -128,7 +128,9 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0088_model_keys.sql",
         "0089_model_key_locks_holder.sql",
         "0090_thread_purges_owner.sql",
+        "0091_signup_proofs.sql",
         "0092_safety_stops.sql",
+        "0093_cloud_agent_invitations.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2958,7 +2960,12 @@ impl ThreadStore for PgStore {
         Ok(done)
     }
 
-    async fn requeue_as_delegate(&self, lease: &Lease, now: Timestamp) -> Result<bool, StoreError> {
+    async fn requeue_as_delegate(
+        &self,
+        lease: &Lease,
+        job_pick: Option<orch_core::ModelPick>,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
         let mut tx = self.pool.begin().await.map_err(store_err)?;
         let held = query(
             "SELECT payload FROM outbox \
@@ -2978,7 +2985,7 @@ impl ThreadStore for PgStore {
         let payload: serde_json::Value = held.try_get("payload").map_err(store_err)?;
         let payload: OutboxPayload = serde_json::from_value(payload)
             .map_err(|e| StoreError::corrupt_with("outbox payload", e))?;
-        let Some(delegate) = payload.steer_as_delegate() else {
+        let Some(delegate) = payload.steer_as_delegate(job_pick.as_ref()) else {
             rollback(tx).await;
             return Ok(false);
         };
@@ -3642,7 +3649,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 91);
+        assert_eq!(migrator.migrations().len(), 93);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

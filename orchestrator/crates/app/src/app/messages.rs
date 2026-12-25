@@ -10,6 +10,7 @@ use orch_ports::{
     Ports, StoreError, TIMER_SOURCE, ThreadStore, Topic,
 };
 
+use super::limits::StartedTerms;
 use super::{
     App, ApplyOutcome, MAX_INBOX_KEY_CHARS, MAX_REPORT_BYTES, MAX_SOURCE_CHARS, Received,
     check_catalog, describe_watch_key, validate_text,
@@ -462,7 +463,7 @@ impl<P: Ports> App<P> {
                 (a, b) => a.or(b),
             };
         }
-        let mut sandbox = thread.job.sandbox_caps;
+        let mut started = StartedTerms::of(&thread.job);
         // The person's own agent, made or resumed and ready, before what starts its work is written
         // (ANR-806): a message, a Stop & send and an action on a card. A repeat of a request whose
         // key is recorded writes nothing and so asks nothing: it gets the answer it had.
@@ -474,12 +475,15 @@ impl<P: Ports> App<P> {
                 | Input::Approval { .. }
         ) && !self.is_replay_of_key(id, key.as_deref()).await?
         {
+            self.check_own_agent_proof(&access, who, &thread.target.agent_id)
+                .await?;
             self.ensure_route(who.user(), &thread).await?;
-            // the agent's sandbox against the person's caps (sys#1077), before anything is written
-            sandbox = self
+            // the agent's sandbox against the person's caps (sys#1077), and the proof before a first run (issue
+            // #295), before anything is written
+            started = self
                 .check_sandbox(
                     &access,
-                    who.user(),
+                    who,
                     &thread.target.agent_id,
                     thread.job.route.as_ref(),
                 )
@@ -498,15 +502,16 @@ impl<P: Ports> App<P> {
             // turn of a window, and the token allowance the dispatcher keeps the job to
             let message = matches!(input, Input::UserMessage { .. } | Input::StopAndSend { .. });
             let terms = if message {
-                let had = thread.job.sandbox_caps.is_some();
-                self.run_terms(&access, who.user(), deferral, sandbox, had)
+                let had = StartedTerms::of(&thread.job) != StartedTerms::default();
+                self.run_terms(&access, who.user(), deferral, started, had)
                     .await?
             } else {
-                // a click or an approval keeps the job's terms, and takes the caps that hold now
-                (sandbox != thread.job.sandbox_caps).then(|| RunTerms {
+                // a click or an approval keeps the job's terms, and takes what holds the agents it starts now
+                (started != StartedTerms::of(&thread.job)).then(|| RunTerms {
                     defer: None,
                     token_cap: thread.job.token_cap.clone(),
-                    sandbox,
+                    sandbox: started.sandbox,
+                    unproven: started.unproven,
                 })
             };
             if let Some(terms) = terms {

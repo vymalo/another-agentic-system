@@ -70,6 +70,7 @@ mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;
 mod blocks;
+mod cloud_agent_sharing;
 mod cloud_agents;
 mod devices;
 mod identity;
@@ -79,6 +80,7 @@ mod memory;
 mod model_keys;
 mod notify;
 mod person_roles;
+mod proof;
 mod safety_stops;
 mod settings;
 mod signup;
@@ -94,6 +96,7 @@ pub use api_keys::{
     MAX_ACTIVE_API_KEYS, MAX_API_KEY_DAYS, is_api_key_bearer,
 };
 pub use blocks::{BlockRefusal, BlockStore, KillSwitchSettings};
+pub use cloud_agent_sharing::IssuedCloudAgentInvitation;
 pub use devices::{
     AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
@@ -111,6 +114,8 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub(crate) use proof::refuses_started_agent;
+pub use proof::{ProofSettings, ProofStore};
 pub use safety_stops::SafetyStopStats;
 pub use settings::{SUPPORTED_LANGUAGES, TEST_PUSH_TTL};
 pub use signup::{
@@ -296,6 +301,10 @@ pub struct AppConfig {
     /// long one lasts. `None` (the default) gates nothing, reads no store and changes no answer; the
     /// procedures of the gate then answer 404 `signup_disabled`.
     pub signup: Option<SignupSettings>,
+    /// The proof before a first run (issue #295: `signup.mode: verify` of the configuration): where the proven
+    /// people are kept and the operator's hook. `None` (the default): nobody needs one. It is never set together
+    /// with [`signup`](Self::signup): the file has one mode.
+    pub proof: Option<ProofSettings>,
     /// The kill switch (issue #295: `killSwitch` of the configuration): where the blocks are kept. `None`
     /// (the default) stops nobody, reads no store and changes no answer; the procedures of the switch then
     /// answer 404 `kill_switch_disabled`.
@@ -331,6 +340,10 @@ pub struct AppConfig {
     /// (a worker) builds no `cloud_agents` service, and still must know that a run is on an own model. `None`: the
     /// `cloud_agents` service answers where there is one.
     pub kombi_models: Option<crate::KombiModels>,
+    /// Who may use a person's cloud agent beside its creator (ADR 0131, amendment 13), read from the rows alone:
+    /// every process that answers for a person holds it, a worker included. `None` (the default) lets in the
+    /// creator alone, and the procedures of the invitations answer `cloud_agents_off`.
+    pub kombi_sharing: Option<crate::KombiSharing>,
     /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
@@ -436,6 +449,7 @@ impl Default for AppConfig {
             api_keys: None,
             person_roles: None,
             signup: None,
+            proof: None,
             kill_switch: None,
             memory: None,
             limits: None,
@@ -445,6 +459,7 @@ impl Default for AppConfig {
             cloud_agent_audit: None,
             model_keys: None,
             kombi_models: None,
+            kombi_sharing: None,
             skill_marketplace: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
