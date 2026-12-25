@@ -1,0 +1,14 @@
+# Layered over examples/netcup.values.yaml and internal.values.yaml by `cargo xtask chart render-check`: the kill switch, and the one service
+# through which staff block a person, with its token's AWS property and its pods admitted to the internal port. Placeholders only.
+auth:
+  userClaim: sub
+orchestrator:
+  killSwitch:
+    enabled: true
+  internal:
+    blocker:
+      enabled: true
+      tokenProperty: internal_blocker_token
+      namespace: staff
+      matchLabels:
+        app.kubernetes.io/name: staff-service

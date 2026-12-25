@@ -283,7 +283,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
 }
 
 /// Whether the rule of the internal port (8081), and no other rule of the policy, names `label`.
-fn internal_rule_has(policy: &str, label: &str) -> bool {
+pub(super) fn internal_rule_has(policy: &str, label: &str) -> bool {
     let mut rules = policy.split("\n    - from:").skip(1).peekable();
     rules.peek().is_some() && rules.all(|rule| rule.contains(label) == rule.contains("port: 8081"))
 }

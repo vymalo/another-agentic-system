@@ -520,6 +520,15 @@ orchestrator:
       tokenProperty: ""
       namespace: ""
       matchLabels: {}
+    # The one service through which staff block a person and lift the block, on this port and never through the edge
+    # (`server.internal.blocker`; kill-switch.md). OFF by default. Needs `killSwitch.enabled` (below), `auth.userClaim: sub` and an image that
+    # knows the key: an older one refuses it (exit 78). The token is a property of the AWS secret, at least 32 bytes and not another caller's.
+    # An empty selector is refused.
+    blocker:
+      enabled: false
+      tokenProperty: ""
+      namespace: ""
+      matchLabels: {}
   # `ui.showDescriptions`.
   showDescriptions: true
   # `ui.languages`: the interface languages the web offers (ADR 0085, card ANR-957), each a language tag an interface
@@ -739,6 +748,10 @@ orchestrator:
       pseudonymKeyProperty: ""
       keepDays: null
       identityNote: ""
+  # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
+  # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
+  killSwitch:
+    enabled: false
   # Who a person is for the agents (`person` of the configuration, ADR 0064; docs/api/config/people/person.md). OFF by default: no `person` key
   # and no property asked of the AWS secret. Every key is an AWS property, mounted as a file and read as `{ file }`, never a value here.
   # `issuer` empty: the thread-tools URL. `signing.keys` is 1 to 8 `{ id, property }` (an Ed25519 PKCS#8 PEM each); `signing.current` is one `id`.

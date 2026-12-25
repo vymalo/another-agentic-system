@@ -705,6 +705,9 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- else if or $bao.address $bao.tokenProperty $bao.caSecret -}}
 {{- fail "orchestrator.secrets.openbao.* is set and orchestrator.secrets.store is postgres: set the store to openbao, or clear them (they would be ignored)" -}}
 {{- end -}}
+{{- if not (kindIs "bool" .Values.orchestrator.killSwitch.enabled) -}}
+{{- fail (printf "orchestrator.killSwitch.enabled must be true or false, got %v" .Values.orchestrator.killSwitch.enabled) -}}
+{{- end -}}
 {{- /* The internal listener of the run routes (ADR 0084 decision 5, card ANR-378): a port a deployment can prepare, and a
 policy that never admits the whole namespace by accident. */ -}}
 {{- if not (kindIs "bool" .Values.orchestrator.internal.enabled) -}}
@@ -789,6 +792,36 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- if not $er.matchLabels -}}
 {{- fail "orchestrator.internal.eraser.matchLabels is required when a service may erase an account: an empty selector admits every pod of the namespace" -}}
 {{- end -}}
+{{- $seen = append $seen $er.tokenProperty -}}
+{{- end -}}
+{{- /* The one service through which staff block a person (`server.internal.blocker`): the orchestrator refuses it without `killSwitch` or with
+       people keyed by anything but `sub`. */ -}}
+{{- $bl := .Values.orchestrator.internal.blocker -}}
+{{- if not (kindIs "bool" $bl.enabled) -}}
+{{- fail (printf "orchestrator.internal.blocker.enabled must be true or false, got %v" $bl.enabled) -}}
+{{- end -}}
+{{- if $bl.enabled -}}
+{{- if not .Values.orchestrator.killSwitch.enabled -}}
+{{- fail "orchestrator.internal.blocker.enabled needs orchestrator.killSwitch.enabled: without the switch a block stops nobody" -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail (printf "orchestrator.internal.blocker.enabled needs auth.userClaim: sub, got %q: the service names a person by the identity provider's sub, never by an e-mail address" (toString .Values.auth.userClaim)) -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $bl.tokenProperty) $bl.tokenProperty) -}}
+{{- fail "orchestrator.internal.blocker.tokenProperty is required when a service may block a person: the AWS property of its token" -}}
+{{- end -}}
+{{- if has $bl.tokenProperty $seen -}}
+{{- fail "orchestrator.internal.blocker.tokenProperty names a token another caller of the internal listener already has: each caller has its own" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$" (toString $bl.namespace)) -}}
+{{- fail "orchestrator.internal.blocker.namespace is required when a service may block a person, and is a namespace name" -}}
+{{- end -}}
+{{- if not (kindIs "map" $bl.matchLabels) -}}
+{{- fail "orchestrator.internal.blocker.matchLabels must be a map of labels" -}}
+{{- end -}}
+{{- if not $bl.matchLabels -}}
+{{- fail "orchestrator.internal.blocker.matchLabels is required when a service may block a person: an empty selector admits every pod of the namespace" -}}
+{{- end -}}
 {{- end -}}
 {{- if .Values.orchestrator.internal.injector.enabled -}}
 {{- if ne (toString .Values.auth.userClaim) "sub" -}}
@@ -810,6 +843,8 @@ policy that never admits the whole namespace by accident. */ -}}
 {{- fail "orchestrator.internal.meter.enabled needs orchestrator.internal.enabled" -}}
 {{- else if .Values.orchestrator.internal.eraser.enabled -}}
 {{- fail "orchestrator.internal.eraser.enabled needs orchestrator.internal.enabled" -}}
+{{- else if .Values.orchestrator.internal.blocker.enabled -}}
+{{- fail "orchestrator.internal.blocker.enabled needs orchestrator.internal.enabled" -}}
 {{- end -}}
 {{- /* The deployment's own values: no defaults, so a forgotten one is an error. */ -}}
 {{- if not .Values.host -}}
