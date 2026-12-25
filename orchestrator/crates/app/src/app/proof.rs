@@ -236,7 +236,8 @@ impl<P: Ports> App<P> {
         endpoint: &AgentEndpoint,
     ) -> Result<(), AppError> {
         if let Some(caps) = self.job_sandbox_caps(&thread.job) {
-            self.check_sandbox_of(&caps, endpoint).await?;
+            self.check_sandbox_of(&caps, &thread.owner, endpoint)
+                .await?;
         }
         let (Some(settings), Some(unproven)) = (&self.cfg.proof, &thread.job.unproven) else {
             return Ok(());

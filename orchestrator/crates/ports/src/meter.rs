@@ -6,7 +6,7 @@
 //! | [`RunsMeter`] | [`LimitResource::RunsAtOnce`] | nothing: the store counts inside the commit | [`Enforcement::Admit`] |
 //! | [`MessagesMeter`] | [`LimitResource::Messages`] | the `user_message` events of the person's threads in the window | [`Enforcement::Read`] |
 //! | [`TokensMeter`] | [`LimitResource::Tokens`] | the usage ledger of the UTC month (ADR 0065) | [`Enforcement::Read`] |
-//!
+//! | [`SandboxTimeMeter`] | [`LimitResource::SandboxTime`] | the seconds of sandbox commands in the usage ledger, of the UTC day or month | [`Enforcement::Read`] |
 //! | [`ThreadsMeter`] | [`LimitResource::Threads`] | the count of the person's threads | [`Enforcement::Read`] |
 //! | [`FileStorageMeter`] | [`LimitResource::FileStorage`] | the bytes of the person's files, from the person-files port | [`Enforcement::Read`] |
 //!
@@ -23,7 +23,7 @@
 use std::future::Future;
 
 use jiff::{SignedDuration, Timestamp, civil, tz::TimeZone};
-use orch_core::{UsageMonth, UserId};
+use orch_core::{UsageBy, UsageDay, UsageGroupKey, UsageMonth, UserId};
 
 use crate::{AccountSegment, LimitResource, LimitWindow, PersonFiles, StoreError, ThreadStore};
 
@@ -167,6 +167,65 @@ impl<S: ThreadStore> Meter<S> for TokensMeter {
     }
 }
 
+/// The meter of [`LimitResource::SandboxTime`]: the whole seconds the commands of the person's sandboxes ran in the
+/// UTC day or month, from the usage ledger. An agent reports them when its task ends or pauses, so a task that still
+/// runs is not in the reading yet. A sandbox that measures nothing adds nothing.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SandboxTimeMeter;
+
+/// More groups than a month has days.
+const DAYS: u32 = 32;
+
+impl<S: ThreadStore> Meter<S> for SandboxTimeMeter {
+    fn resource(&self) -> LimitResource {
+        LimitResource::SandboxTime
+    }
+
+    fn enforcement(&self) -> Enforcement {
+        Enforcement::Read
+    }
+
+    async fn usage(
+        &self,
+        store: &S,
+        person: &UserId,
+        window: Option<LimitWindow>,
+        now: Timestamp,
+    ) -> Result<Option<Usage>, StoreError> {
+        let month = UsageMonth::of(now);
+        let (milliseconds, frees_at) = match window {
+            Some(LimitWindow::Month) => {
+                let totals = crate::UsageLedger::month(store, person, month).await?;
+                let sum = totals
+                    .sandbox
+                    .iter()
+                    .fold(0_u64, |sum, shape| sum.saturating_add(shape.milliseconds));
+                (sum, month_end(month, now))
+            }
+            Some(LimitWindow::Day) => {
+                let today = UsageGroupKey::Day(UsageDay::of(now));
+                let days =
+                    crate::UsageLedger::breakdown(store, person, month, UsageBy::Day, DAYS).await?;
+                let sum = days
+                    .groups
+                    .iter()
+                    .find(|group| group.key == today)
+                    .map_or(0, |group| group.sandbox_milliseconds);
+                (sum, day_end(now))
+            }
+            _ => {
+                return Err(StoreError::corrupt(
+                    "the sandbox time meter counts in the UTC day or month".to_owned(),
+                ));
+            }
+        };
+        Ok(Some(Usage {
+            used: milliseconds / 1000,
+            frees_at,
+        }))
+    }
+}
+
 /// The meter of [`LimitResource::Threads`]: how many threads the person owns, from the store
 /// ([`ThreadStore::count_threads`]). A stock with no window: it falls when a thread is erased, so `frees_at` is `now`.
 #[derive(Debug, Clone, Copy, Default)]
@@ -250,6 +309,15 @@ fn month_end(month: UsageMonth, now: Timestamp) -> Timestamp {
         .map_or(now, |zoned| zoned.timestamp())
 }
 
+/// The first instant of the next UTC day; `now` should the calendar fail.
+fn day_end(now: Timestamp) -> Timestamp {
+    now.to_zoned(TimeZone::UTC)
+        .date()
+        .tomorrow()
+        .and_then(|day| day.to_zoned(TimeZone::UTC))
+        .map_or(now, |zoned| zoned.timestamp())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -323,6 +391,17 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[test]
+    fn the_day_ends_at_the_next_midnight() {
+        for (now, end) in [
+            ("2026-12-13T10:00:00Z", "2026-12-14T00:00:00Z"),
+            ("2026-12-31T23:59:59Z", "2027-01-01T00:00:00Z"),
+            ("2026-12-13T00:00:00Z", "2026-12-14T00:00:00Z"),
+        ] {
+            assert_eq!(day_end(now.parse().unwrap()).to_string(), end);
+        }
     }
 
     #[test]

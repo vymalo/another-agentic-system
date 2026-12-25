@@ -29,8 +29,10 @@
 //! | [`unassign_profile`](App::unassign_profile) | `admin` | 404 `limits_disabled` |
 //! | [`list_profile_assignments`](App::list_profile_assignments) | `admin` | 404 `limits_disabled` |
 //!
-//! Sandbox rules (sys#1077) are not metered: `check_sandbox_of` holds the live card of the agent that will run
-//! (or the operator's statement) to them, and the job keeps the caps for the agents it starts later.
+//! Sandbox size rules (sys#1077) are not metered: `check_sandbox_of` holds the live card of the agent that will run
+//! (or the operator's statement) to them, and the job keeps the caps for the agents it starts later. `sandboxTime`
+//! (sys#295) is kept there too, and read from the usage ledger ([`SandboxTimeMeter`](orch_ports::SandboxTimeMeter)):
+//! once the time is spent, an agent that may run commands is refused, and one that declares no sandbox is not.
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
@@ -45,7 +47,8 @@ use orch_core::{
 use orch_ports::{
     AgentEndpoint, Assignment, Clock as _, FileStorageMeter, LimitResource, LimitRule, LimitTable,
     LimitWindow, MAX_PROFILE_NAME_CHARS, MessagesMeter, Meter, NewAssignment, OnExceed, Ports,
-    ProfileAssignments, ProfileError, RunsMeter, Subject, ThreadsMeter, TokensMeter, Usage,
+    ProfileAssignments, ProfileError, RunsMeter, SandboxTimeMeter, Subject, ThreadsMeter,
+    TokensMeter, Usage,
 };
 
 use super::blocks::normalise_person;
@@ -151,7 +154,8 @@ pub(super) struct RunsLimit {
 const STOCK_RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// The name of a limit in the problem body (`over_limit`, `limit`): `runs_at_once`, `messages_per_minute`,
-/// `messages_per_hour`, `messages_per_day`, `tokens_per_month`, `threads`, `file_storage_bytes`.
+/// `messages_per_hour`, `messages_per_day`, `tokens_per_month`, `threads`, `file_storage_bytes`, `sandbox_cpu_millis`,
+/// `sandbox_memory_bytes`, `sandbox_seconds_per_day`, `sandbox_seconds_per_month`.
 pub(super) fn limit_name(resource: LimitResource, window: Option<LimitWindow>) -> &'static str {
     match (resource, window) {
         (LimitResource::RunsAtOnce, _) => "runs_at_once",
@@ -162,6 +166,8 @@ pub(super) fn limit_name(resource: LimitResource, window: Option<LimitWindow>) -
         (LimitResource::Threads, _) => "threads",
         (LimitResource::SandboxCpu, _) => "sandbox_cpu_millis",
         (LimitResource::SandboxMemory, _) => "sandbox_memory_bytes",
+        (LimitResource::SandboxTime, Some(LimitWindow::Day)) => "sandbox_seconds_per_day",
+        (LimitResource::SandboxTime, _) => "sandbox_seconds_per_month",
         (LimitResource::FileStorage, _) => "file_storage_bytes",
     }
 }
@@ -173,6 +179,13 @@ pub(super) fn retry_of(wait: Duration) -> Duration {
     } else {
         wait
     }
+}
+
+/// The `Retry-After` of a use that falls at `frees_at`: whole seconds, rounded up, at least one.
+fn retry_until(frees_at: Timestamp, now: Timestamp) -> Duration {
+    let millis = frees_at.duration_since(now).as_millis().max(0);
+    let seconds = u64::try_from(millis).unwrap_or(u64::MAX).div_ceil(1000);
+    Duration::from_secs(seconds.max(1))
 }
 
 fn clamp32(n: u64) -> u32 {
@@ -272,6 +285,9 @@ impl<P: Ports> App<P> {
             LimitResource::Threads => {
                 Meter::<P::Store>::usage(&ThreadsMeter, store, user, rule.window, now).await?
             }
+            LimitResource::SandboxTime => {
+                Meter::<P::Store>::usage(&SandboxTimeMeter, store, user, rule.window, now).await?
+            }
             LimitResource::FileStorage => {
                 Meter::<P::Files>::usage(
                     &FileStorageMeter,
@@ -341,20 +357,12 @@ impl<P: Ports> App<P> {
                         retry_after: STOCK_RETRY_AFTER,
                     }
                 }
-                _ => {
-                    // The oldest counted unit leaves the window in whole seconds, rounded up, at least one.
-                    let millis = usage.frees_at.duration_since(now).as_millis().max(0);
-                    let seconds = u64::try_from(millis)
-                        .unwrap_or(u64::MAX)
-                        .div_ceil(1000)
-                        .max(1);
-                    AppError::LimitReached {
-                        limit: limit_name(rule.resource, rule.window),
-                        in_use: Some(usage.used),
-                        max: rule.max,
-                        retry_after: Duration::from_secs(seconds),
-                    }
-                }
+                _ => AppError::LimitReached {
+                    limit: limit_name(rule.resource, rule.window),
+                    in_use: Some(usage.used),
+                    max: rule.max,
+                    retry_after: retry_until(usage.frees_at, now),
+                },
             });
         }
         Ok(deferral)
@@ -474,16 +482,18 @@ impl<P: Ports> App<P> {
             return Ok(None);
         }
         let rules = Box::pin(self.limit_rules(access, user)).await?;
-        let max = |resource| {
+        let max = |resource, window| {
             rules
                 .iter()
-                .filter(|r| r.resource == resource)
+                .filter(|r| r.resource == resource && r.window == window)
                 .map(|r| r.max)
                 .min()
         };
         let caps = SandboxCaps {
-            cpu_millis: max(LimitResource::SandboxCpu),
-            memory_bytes: max(LimitResource::SandboxMemory),
+            cpu_millis: max(LimitResource::SandboxCpu, None),
+            memory_bytes: max(LimitResource::SandboxMemory, None),
+            seconds_per_day: max(LimitResource::SandboxTime, Some(LimitWindow::Day)),
+            seconds_per_month: max(LimitResource::SandboxTime, Some(LimitWindow::Month)),
         };
         Ok((!caps.is_empty()).then_some(caps))
     }
@@ -518,11 +528,20 @@ impl<P: Ports> App<P> {
     /// Refuses an agent whose sandbox does not fit `caps` (sys#1077): 429 `over_limit` with the cap that does not
     /// hold, and 503 `limits_unavailable` when its card cannot be read. The card is read now. What it declares wins
     /// over what the operator states of a configured agent.
+    ///
+    /// A cap on the time (sys#295) refuses once `person` spent it, unless the agent declares that it has no
+    /// sandbox: one that says nothing may run commands. With no cap on the size, no card is read before the time is
+    /// spent.
     pub(crate) async fn check_sandbox_of(
         &self,
         caps: &SandboxCaps,
+        person: &UserId,
         endpoint: &AgentEndpoint,
     ) -> Result<(), AppError> {
+        let spent = Box::pin(self.sandbox_time_spent(caps, person)).await?;
+        if spent.is_none() && !caps.caps_size() {
+            return Ok(());
+        }
         let declared = self
             .declared_sandbox(endpoint)
             .await
@@ -533,7 +552,40 @@ impl<P: Ports> App<P> {
                 in_use: over.size,
                 max,
                 retry_after: STOCK_RETRY_AFTER,
-            })
+            })?;
+        match spent {
+            Some(refusal) if declared != Some(SandboxDeclaration::None) => Err(refusal),
+            _ => Ok(()),
+        }
+    }
+
+    /// The refusal of a sandbox to `person`, who used the sandbox time of `caps`: the day's before the month's.
+    /// `None` when they have time left, or no cap is on the time.
+    async fn sandbox_time_spent(
+        &self,
+        caps: &SandboxCaps,
+        person: &UserId,
+    ) -> Result<Option<AppError>, AppError> {
+        let now = self.ports.clock().now();
+        for (window, max) in [
+            (LimitWindow::Day, caps.seconds_per_day),
+            (LimitWindow::Month, caps.seconds_per_month),
+        ] {
+            let Some(max) = max else { continue };
+            let store = self.ports.store();
+            let usage =
+                Meter::<P::Store>::usage(&SandboxTimeMeter, store, person, Some(window), now)
+                    .await?;
+            if let Some(usage) = usage.filter(|u| u.used >= max) {
+                return Ok(Some(AppError::LimitReached {
+                    limit: limit_name(LimitResource::SandboxTime, Some(window)),
+                    in_use: Some(usage.used),
+                    max,
+                    retry_after: retry_until(usage.frees_at, now),
+                }));
+            }
+        }
+        Ok(None)
     }
 
     /// The check before a person's work is accepted for the agent `target` (on `route` when the thread has one):
@@ -559,7 +611,7 @@ impl<P: Ports> App<P> {
             .await?
             .ok_or(AppError::Limits(LimitsRefusal::Unavailable))?;
         if let Some(caps) = &started.sandbox {
-            self.check_sandbox_of(caps, &endpoint).await?;
+            self.check_sandbox_of(caps, user, &endpoint).await?;
         }
         if let Some(unproven) = &started.unproven
             && self

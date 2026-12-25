@@ -3657,6 +3657,8 @@ fn busy_job() -> Job {
         sandbox_caps: Some(orch_core::SandboxCaps {
             cpu_millis: None,
             memory_bytes: Some(1),
+            seconds_per_day: Some(2),
+            seconds_per_month: None,
         }),
         unproven: Some(orch_core::Unproven {
             subject: Some("idp|42".to_owned()),

@@ -241,8 +241,8 @@ impl<P: Ports> App<P> {
         }
     }
 
-    /// Who may use the switch: a person whose roles hold `person.block` or `admin`, and who is not blocked.
-    async fn may_switch(&self, who: &impl Requester) -> Result<(), AppError> {
+    /// Who may use the switch, and read the runs a safety check stopped: a person whose roles hold `person.block` or `admin`, and who is not blocked.
+    pub(super) async fn may_switch(&self, who: &impl Requester) -> Result<(), AppError> {
         let access = self.access(who);
         if !access.has(Permission::PersonBlock) && !access.has(Permission::Admin) {
             return Err(AppError::missing_permission(Permission::PersonBlock));

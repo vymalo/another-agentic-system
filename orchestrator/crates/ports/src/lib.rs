@@ -214,8 +214,8 @@ pub use links::{
 };
 pub use lookup::{HostLookup, LOOKUP_TIMEOUT, LookupFailure, LookupFuture, judge_lookup};
 pub use meter::{
-    Enforcement, FileStorageMeter, MessagesMeter, Meter, RunsMeter, ThreadsMeter, TokensMeter,
-    Usage,
+    Enforcement, FileStorageMeter, MessagesMeter, Meter, RunsMeter, SandboxTimeMeter, ThreadsMeter,
+    TokensMeter, Usage,
 };
 pub use model::{ChatAnswer, ChatModel, ChatRequest, ModelError, NoModel, TranscribeRequest};
 pub use model_keys::{

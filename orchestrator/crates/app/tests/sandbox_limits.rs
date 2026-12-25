@@ -21,7 +21,9 @@ use orch_core::{
     TransitionError, UserId,
 };
 use orch_ports::memory::{Call, MemoryProfileAssignments};
-use orch_ports::{Applies, LimitResource, LimitRule, LimitTable, OnExceed, ThreadStore as _};
+use orch_ports::{
+    Applies, LimitResource, LimitRule, LimitTable, LimitWindow, OnExceed, ThreadStore as _,
+};
 use support::*;
 use uuid::Uuid;
 
@@ -143,8 +145,8 @@ async fn a_fitting_agent_is_accepted_and_the_job_keeps_the_cap() {
         assert_eq!(
             thread.job.sandbox_caps,
             Some(SandboxCaps {
-                cpu_millis: None,
-                memory_bytes: Some(GIB)
+                memory_bytes: Some(GIB),
+                ..SandboxCaps::default()
             })
         );
     }
@@ -628,4 +630,148 @@ async fn a_helper_the_agent_starts_keeps_its_parents_caps() {
         ),
         "{refusal:?}"
     );
+}
+
+fn time(window: LimitWindow, max: u64) -> LimitRule {
+    LimitRule {
+        window: Some(window),
+        ..rule(LimitResource::SandboxTime, max, Applies::Default)
+    }
+}
+
+/// Runs a task of `alice` whose commands take 81.234 s, to its end.
+async fn use_81_seconds(app: &Arc<TestApp>) -> ThreadId {
+    let id = start(app, &alice(), "usage now", Vec::new()).await.unwrap();
+    let run = spawn_dispatcher(app, fast(), "d1");
+    wait_state(app, &alice(), id, ThreadState::Done).await;
+    run.shutdown().await;
+    id
+}
+
+fn time_spent(error: &AppError, name: &str, max_wait_days: u64) {
+    assert!(
+        matches!(
+            error,
+            AppError::LimitReached { limit, in_use: Some(81), max: 81, retry_after }
+                if *limit == name
+                    && (1..=max_wait_days * 86_400).contains(&retry_after.as_secs())
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn sandbox_time_that_is_spent_refuses_a_new_thread_and_a_message_and_writes_nothing() {
+    for (window, name, days) in [
+        (LimitWindow::Day, "sandbox_seconds_per_day", 1),
+        (LimitWindow::Month, "sandbox_seconds_per_month", 31),
+    ] {
+        let w = World::new();
+        let app = app(&w, vec![time(window, 81)], &[]);
+        let id = use_81_seconds(&app).await;
+        let (sent, logged) = (
+            w.agent.sends().len(),
+            events(&app, &alice(), id).await.len(),
+        );
+        // an agent that declares nothing may run commands, as may one with a sandbox of any size
+        for declared in [
+            None,
+            Some(kubernetes(Some(GIB))),
+            Some(SandboxDeclaration::Local),
+        ] {
+            w.agent.set_sandbox("plain", declared);
+            let error = start(&app, &alice(), "hello", Vec::new())
+                .await
+                .unwrap_err();
+            time_spent(&error, name, days);
+        }
+        let error = app
+            .post_message(&alice(), id, "again".to_owned(), None)
+            .await
+            .unwrap_err();
+        time_spent(&error, name, days);
+        assert_eq!(w.store.count_threads(&alice()).await.unwrap(), 1);
+        assert_eq!(events(&app, &alice(), id).await.len(), logged);
+        assert_eq!(w.agent.sends().len(), sent);
+        // another person has their own time
+        start(&app, &bob(), "hello", Vec::new()).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn an_agent_with_no_sandbox_answers_when_the_time_is_spent() {
+    let w = World::new();
+    let app = app(&w, vec![time(LimitWindow::Month, 81)], &[]);
+    use_81_seconds(&app).await;
+    w.agent.set_sandbox("plain", Some(SandboxDeclaration::None));
+    start(&app, &alice(), "hello", Vec::new()).await.unwrap();
+}
+
+#[tokio::test]
+async fn with_time_left_no_card_is_read_and_the_job_keeps_the_cap() {
+    let w = World::new();
+    let app = app(
+        &w,
+        vec![time(LimitWindow::Day, 82), time(LimitWindow::Month, 500)],
+        &[],
+    );
+    use_81_seconds(&app).await;
+    w.agent.set_card_down("plain", true);
+    let id = start(&app, &alice(), "hello", Vec::new()).await.unwrap();
+    let thread = app.get_thread(&alice(), id).await.unwrap();
+    assert_eq!(
+        thread.job.sandbox_caps,
+        Some(SandboxCaps {
+            seconds_per_day: Some(82),
+            seconds_per_month: Some(500),
+            ..SandboxCaps::default()
+        })
+    );
+}
+
+#[tokio::test]
+async fn an_asked_agent_is_not_sent_anything_when_the_time_is_spent() {
+    let w = World::new();
+    let app = app(&w, vec![time(LimitWindow::Month, 81)], &[]);
+    use_81_seconds(&app).await;
+    w.agent.set_sandbox("plain", Some(SandboxDeclaration::None));
+    let mention = Mention {
+        tier_cap: None,
+        agent_id: AgentId::new("coder"),
+        label: "@coder".to_owned(),
+        start: 4,
+        end: 10,
+        card_url: None,
+    };
+    let id = start(&app, &alice(), "ask @coder to help", vec![mention])
+        .await
+        .unwrap();
+    skip_delegates(&w, id).await;
+    from_plain(&app, id, status(AgentTaskState::Working)).await;
+    let ask = Input::Ask {
+        actor: Actor::agent(&AgentId::new("plain"), None),
+        caller: Caller::Main,
+        agent: AgentId::new("coder"),
+        text: "echo help".to_owned(),
+        call_key: Some("k1".to_owned()),
+        parent_step: None,
+        limits: AskLimits::default(),
+    };
+    app.apply(id, ask, None, None, None).await.unwrap();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let done = eventually("the ask is finished", || async {
+        events(&app, &alice(), id)
+            .await
+            .into_iter()
+            .find_map(|e| match e.body {
+                EventBody::AskFinished(d) => Some(d),
+                _ => None,
+            })
+    })
+    .await;
+    run.shutdown().await;
+    assert_eq!(done.state, AskOutcome::Failed);
+    let why = done.error.unwrap();
+    assert!(why.contains("sandbox_seconds_per_month"), "{why}");
+    assert_eq!(sent_to(&w, "coder"), 0);
 }

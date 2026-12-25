@@ -53,11 +53,12 @@ impl Drop for Api {
     }
 }
 
-/// `olga` is an operator (`admin`); `ana` is a plain user.
+/// `olga` is an operator (`admin`), `sam` holds `person.block` only, `ana` is a plain user.
 async fn start() -> Api {
     let auth = MemoryAuth::new();
     auth.allow("olga", principal("olga@example.com", &["operator"]));
     auth.allow("ana", principal("ana@example.com", &["user"]));
+    auth.allow("sam", principal("sam@example.com", &["support"]));
     let policy = Policy::new(
         BTreeMap::from([
             (Role::new("user"), RoleGrant::user()),
@@ -67,6 +68,13 @@ async fn start() -> Api {
                     permissions: [Permission::Admin, Permission::ThreadRead]
                         .into_iter()
                         .collect(),
+                    ..RoleGrant::none()
+                },
+            ),
+            (
+                Role::new("support"),
+                RoleGrant {
+                    permissions: [Permission::PersonBlock].into_iter().collect(),
                     ..RoleGrant::none()
                 },
             ),
@@ -184,6 +192,16 @@ async fn an_operator_reads_who_which_thread_and_when_newest_first() {
             "stoppedAt": "2026-12-24T11:00:00Z",
         })
     );
+}
+
+#[tokio::test]
+async fn who_may_block_a_person_reads_them_without_admin() {
+    let api = start().await;
+    let kept = stop(1, "2026-12-24T10:00:00Z");
+    assert!(api.store.record_safety_stop(&kept).await.unwrap());
+    let resp = api.call("sam", "GET", PATH, None).await;
+    assert_eq!(resp.status, 200, "{}", resp.text);
+    assert_eq!(resp.body["stops"][0]["check"], "cpu_guard");
 }
 
 #[tokio::test]

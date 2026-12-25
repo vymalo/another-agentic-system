@@ -10,4 +10,4 @@ Part of [Limits](../limits.md).
 | 404 | `limits_disabled` | No `limits` section. |
 | 404 | none | `unassignProfile` for a person with no profile. |
 | 400 | none | `assignProfile` with a bad key or an undefined profile. |
-| 503 | `limits_unavailable` | The store of assignments cannot be reached, or, under a [sandbox rule](sandbox.md), the agent's card cannot be read. |
+| 503 | `limits_unavailable` | The store of assignments cannot be reached, or, under a [size](sandbox.md) or a spent [time](sandbox-time.md) rule, the agent's card cannot be read. |
