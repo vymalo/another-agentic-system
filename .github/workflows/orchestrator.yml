@@ -554,6 +554,8 @@ jobs:
       - name: Postgres 16 and PgBouncer
         # Postgres is run by hand and not as a service: its max_connections is raised (one pool per test database, and
         # the listeners and migrations connect directly). Both containers are on the host network, as the tests expect.
+        # Its shared memory is raised too: Docker gives 64 MB, a step of a migration can ask for 32 MB, and many tests
+        # migrate a database at the same time ("could not resize shared memory segment", SQLSTATE 53100).
         working-directory: .
         run: |
           # wait_for <what> <container> <attempts> <command...>: the command answers, or the job fails HERE, naming the
@@ -581,7 +583,7 @@ jobs:
             docker logs "$container" || true
             return 1
           }
-          docker run -d --name postgres --network host -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=orch_test \
+          docker run -d --name postgres --network host --shm-size 1g -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=orch_test \
             postgres:19.0 -c max_connections=300 -c fsync=off
           # pg_isready is the PostgreSQL protocol's own readiness answer, and it is what PgBouncer's image itself probes:
           # a TCP connect is not (a listener accepts before the server is ready), and a query through the pooler is more
