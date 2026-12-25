@@ -23,6 +23,7 @@ function Tile({
   onChange,
   label,
   note,
+  code,
   mark,
 }: {
   type: "radio" | "checkbox";
@@ -31,9 +32,11 @@ function Tile({
   onChange: () => void;
   label: string;
   note?: string | undefined;
+  code?: string | undefined;
   mark?: string | undefined;
 }): ReactNode {
   const id = useId();
+  const describedBy = [note ? `${id}-d` : "", code ? `${id}-c` : ""].filter(Boolean).join(" ");
   return (
     <li data-slot="question-option" className={TILE}>
       <input
@@ -42,7 +45,7 @@ function Tile({
         name={name}
         checked={checked}
         onChange={onChange}
-        aria-describedby={note ? `${id}-d` : undefined}
+        aria-describedby={describedBy || undefined}
         className={CONTROL}
       />
       <span className="flex min-w-0 flex-col gap-0.5">
@@ -61,6 +64,16 @@ function Tile({
           <span id={`${id}-d`} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {note}
           </span>
+        ) : null}
+        {code ? (
+          // it wraps and never scrolls: the whole tile stays the click target
+          <code
+            id={`${id}-c`}
+            data-slot="question-option-code"
+            className="mt-1 block rounded-md bg-muted px-2 py-1.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {code}
+          </code>
         ) : null}
       </span>
     </li>
@@ -117,6 +130,7 @@ export function ChoiceField({
             onChange={() => toggle(o.id)}
             label={o.label}
             note={o.description}
+            code={o.code}
             mark={o.recommended ? "Recommended" : undefined}
           />
         ))}

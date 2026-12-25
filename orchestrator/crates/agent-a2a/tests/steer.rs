@@ -132,6 +132,34 @@ async fn an_activated_steer_is_read_by_the_running_task_which_answers_with_itsel
     fake.release_gate();
 }
 
+#[tokio::test]
+async fn a_steer_says_that_the_code_of_an_option_is_read_too() {
+    // the agent goes by the latest message: a steer with no word would take the earlier one away
+    let fake = agent(&[STEER_EXTENSION, orch_core::QUESTIONS_EXTENSION]).await;
+    let ep = fake.endpoint("steerable", None);
+    let c = client();
+    let (_stream, task) = running(&c, &ep).await;
+
+    let mut answer = c
+        .send_stream(steer(&ep, &task, "ask me first", "m-steer"))
+        .await
+        .unwrap();
+    next(&mut answer).await;
+
+    let calls = fake.calls();
+    let call = calls.iter().find(|c| c.kind == CallKind::Steer).unwrap();
+    assert_eq!(
+        call.questions,
+        Some(serde_json::json!({"optionCode": true}))
+    );
+    assert!(
+        call.activates(orch_core::QUESTIONS_EXTENSION),
+        "{:?}",
+        call.extensions_header
+    );
+    fake.release_gate();
+}
+
 /// One mentioned agent, as the dispatcher resolves it from the registry (`@coder` at 5..11).
 fn coder() -> orch_ports::MentionInfo {
     orch_ports::MentionInfo {

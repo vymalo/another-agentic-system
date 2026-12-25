@@ -7,6 +7,13 @@
 /** The key of an interrupt's metadata that holds the set (`orch-agui-projection`, `QUESTIONS_KEY`). */
 export const QUESTIONS_KEY = "vymalo.questions";
 
+/**
+ * The key of the set as the agent asked it, with the `code` of its options (`QUESTIONS_WITH_CODE_KEY`): there only when an
+ * option has one. The set of `QUESTIONS_KEY` then holds the code in the question's description, for a client that does not
+ * read `code`; this page does.
+ */
+export const QUESTIONS_WITH_CODE_KEY = "vymalo.questionsWithCode";
+
 /** The limits the page reads a set by (section 4). */
 export const MAX_QUESTIONS = 8;
 export const MAX_OPTIONS = 20;
@@ -17,6 +24,8 @@ export type Option = {
   label: string;
   description?: string;
   recommended?: boolean;
+  /** The lines the option stands for, plain text. */
+  code?: string;
 };
 
 type Base = { id: string; prompt: string; description?: string; required: boolean };
@@ -56,11 +65,13 @@ function readOptions(v: unknown): Option[] | undefined {
     const label = str(o.label);
     if (!id || !label) return undefined;
     const description = str(o.description);
+    const code = str(o.code);
     options.push({
       id,
       label,
       ...(description ? { description } : {}),
       ...(o.recommended === true ? { recommended: true } : {}),
+      ...(code ? { code } : {}),
     });
   }
   return new Set(options.map((o) => o.id)).size === options.length ? options : undefined;
@@ -136,7 +147,11 @@ function readQuestion(v: unknown): Question | undefined {
 
 /** The set an interrupt's metadata carries, or undefined when there is none or it is not of this contract. */
 export function readSet(metadata: unknown): QuestionSet | undefined {
-  const set = isRecord(metadata) ? metadata[QUESTIONS_KEY] : undefined;
+  if (!isRecord(metadata)) return undefined;
+  return readOne(metadata[QUESTIONS_WITH_CODE_KEY]) ?? readOne(metadata[QUESTIONS_KEY]);
+}
+
+function readOne(set: unknown): QuestionSet | undefined {
   if (!isRecord(set) || set.v !== 1) return undefined;
   const askId = str(set.askId);
   if (!askId || !Array.isArray(set.questions)) return undefined;

@@ -100,6 +100,26 @@ test("a question that needs an answer holds the person, in words, and Back keeps
   await expect(stepper(page).getByRole("radio", { name: /Ilomba Lodge/ })).toBeChecked();
 });
 
+test("an option shows the code it stands for, and a click on the code chooses it", async ({
+  page,
+}) => {
+  await startThread(page, "questions-code make the download survive");
+  await expect(prompt(page)).toHaveText("Which fix?");
+  // the code is in its option, not in the question's words, which are for a client that cannot draw it
+  await expect(stepper(page)).toContainText("Both stop the crash.");
+  await expect(stepper(page)).not.toContainText("```");
+  const code = stepper(page).locator('[data-slot="question-option-code"]');
+  await expect(code).toHaveCount(2);
+  await expect(stepper(page).getByRole("radio", { name: /Retry three times/ })).toBeChecked();
+  // the option's label covers its tile, so the click lands on the label
+  await code.getByText("render(fetch(url)?)").click({ force: true });
+  await expect(stepper(page).getByRole("radio", { name: "Fail at once" })).toBeChecked();
+  await expectNoHorizontalScroll(page);
+  expect(await axeViolations(page)).toEqual([]);
+  await stepper(page).getByRole("button", { name: "Submit answer" }).click();
+  await expect(badge(page)).toHaveText("Done");
+});
+
 test("the keyboard alone answers a step: Tab to the options, Space to choose, Enter to go on", async ({
   page,
 }) => {

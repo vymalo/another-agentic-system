@@ -10,6 +10,10 @@
 //! (http://127.0.0.1:${CODER_PORT:-8090}, only to read its card), `TIMEOUT` (120, the seconds to
 //! wait for a run to end), `RPC_TIMEOUT`.
 //!
+//! Last, the agent `team-lead` (the script `[mock:option-code]` of dev/wiremock/model) asks a question whose
+//! options have a `code`: the interrupt carries the set as it was asked for a client that reads `code`,
+//! and one with the code in the question's `description` for a client that does not.
+//!
 //! It EMPTIES the request journal of `mock-openai` first.
 
 use std::process::Command;
@@ -34,6 +38,7 @@ struct Stack {
     coder: String,
     timeout: u64,
     thread: String,
+    agent: &'static str,
 }
 
 /// One run of the coder, read to its end.
@@ -53,7 +58,7 @@ impl Stack {
     fn post(&self, input: &str) -> Result<(String, Reply)> {
         let reply = self.rpc.frames(
             "runAgent",
-            &[Arg::Text("agentId", "adam"), Arg::Json("body", input)],
+            &[Arg::Text("agentId", self.agent), Arg::Json("body", input)],
             Some(self.timeout),
         )?;
         Ok((frames_code(&reply), reply))
@@ -65,7 +70,8 @@ impl Stack {
         let (code, reply) = self.post(input)?;
         if code != "200" {
             sheet.bad(&format!(
-                "{label}: runAgent adam answered HTTP {code}: {} {}",
+                "{label}: runAgent {} answered HTTP {code}: {} {}",
+                self.agent,
                 head(&reply.error, 300),
                 head(&reply.body, 400)
             ));
@@ -80,7 +86,7 @@ impl Stack {
         let state = wait_stopped(&self.rpc, &self.thread, Duration::from_secs(2), deadline)?;
         let events = self.rpc.log_of(&self.thread)?;
         let shown = if said.is_empty() { "<nothing>" } else { &said };
-        sheet.say(format!("{label}: the coder said: {shown}"));
+        sheet.say(format!("{label}: the agent said: {shown}"));
         Ok(Some(Run {
             outcome,
             state,
@@ -207,6 +213,7 @@ fn body(env: &Env, sheet: &mut Sheet) -> Result<()> {
         coder: env.url("CODER_URL", &coder),
         timeout: env.seconds("TIMEOUT", 120)?,
         thread: uuid()?,
+        agent: "adam",
     };
     sheet.say(format!("thread {}", stack.thread));
     stack.card(sheet)?;
@@ -229,8 +236,51 @@ fn body(env: &Env, sheet: &mut Sheet) -> Result<()> {
         "the coder's model answered every request without an error",
         &format!("the coder's model answered {errors} requests with an error"),
     );
+    option_code(stack, sheet)?;
     sheet.say("");
     Ok(())
+}
+
+/// An option's `code` reaches the clients that read it and the ones that do not, in one interrupt.
+fn option_code(stack: Stack, sheet: &mut Sheet) -> Result<()> {
+    let stack = Stack {
+        thread: uuid()?,
+        agent: "team-lead",
+        ..stack
+    };
+    sheet.say("");
+    sheet.say(format!(
+        "run 4: [mock:option-code], the agent team-lead, thread {}",
+        stack.thread
+    ));
+    let input = stack.input_message("[mock:option-code] make the download survive")?;
+    let Some(run) = stack.stream(sheet, &input, "run 4")? else {
+        return Ok(());
+    };
+    let (_, interrupt) = jq(
+        &[
+            "-sc",
+            r#"[.[] | select(.type == "RUN_FINISHED")] | last | .outcome.interrupts[0] // {}"#,
+        ],
+        &events_of(&run.frames)?,
+    )?;
+    let mut holds = |what: &str, filter: &str| -> Result<()> {
+        let (ok, _) = jq(&["-e", filter], &interrupt)?;
+        sheet.check(
+            ok,
+            &format!("run 4: {what}"),
+            &format!("run 4: not so: {what}: {}", head(&interrupt, 900)),
+        );
+        Ok(())
+    };
+    holds(
+        "vymalo.questionsWithCode is the set as it was asked, with the code of both options",
+        r#".metadata["vymalo.questionsWithCode"].questions[0] | .description == "Both stop the crash." and (.options | map(.code)) == ["retry(3, || fetch(url))", "fetch(url)?;"]"#,
+    )?;
+    holds(
+        "vymalo.questions has no code, and shows both in the question's description",
+        r#".metadata["vymalo.questions"].questions[0] | (.options | all(has("code") | not)) and (.description | startswith("Both stop the crash.") and contains("retry(3, || fetch(url))") and contains("fetch(url)?;"))"#,
+    )
 }
 
 /// The interrupt to answer.

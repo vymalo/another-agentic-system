@@ -2088,6 +2088,31 @@ export const LONG_FAILURE = [
   "Found 3 errors in 2 files.",
 ].join("\n");
 
+/** The question set of the `questions-code` script: one question whose options have a `code`. */
+export const FIX_SET = {
+  v: 1,
+  askId: "ask-fix",
+  title: "Before I change it",
+  questions: [
+    {
+      id: "fix",
+      kind: "single",
+      prompt: "Which fix?",
+      description: "Both stop the crash.",
+      options: [
+        {
+          id: "retry",
+          label: "Retry three times",
+          description: "Slower, no change for the person",
+          code: "let page = retry(3, || fetch(url))?;\nrender(page)",
+          recommended: true,
+        },
+        { id: "fail", label: "Fail at once", code: "render(fetch(url)?)" },
+      ],
+    },
+  ],
+};
+
 /** The question set of the `questions` script: one question of every kind (docs/api/questions-v1.md, section 3). */
 export const OFFSITE_SET = {
   v: 1,
@@ -2156,6 +2181,7 @@ export const OFFSITE_SET = {
  * - `ask`: asks "Which branch?" and blocks; the follow-up resumes to done.
  * - `questions`: asks a question set of `questions/v1` with one question of every kind (`OFFSITE_SET`) and blocks; the answer
  *   `{askId, answers}` resumes it to done, as `answered: venue=… day=…` (`answerWords`), and Not now as `answered: skipped`.
+ * - `questions-code`: asks one question whose options have a `code` (`FIX_SET`) and blocks; the answer resumes it to done.
  * - `ui`: sends an A2UI surface (a title and a button) with the question "Pick one" and blocks; the
  *   owner's action on the surface (`forwardedProps.a2uiAction`) resumes to done, as `ui-action <name>`.
  * - `choices`: sends a surface of the web's own catalog with a Choices of three questions (a database
@@ -3240,6 +3266,7 @@ export function scriptFor(text: string): {
         ],
       };
     case "questions":
+    case "questions-code":
       return {
         start: [
           working,
@@ -3247,8 +3274,9 @@ export function scriptFor(text: string): {
             kind: "agent_status",
             data: {
               status: "input_required",
-              detail: "Before I book the offsite",
-              questions: OFFSITE_SET,
+              ...(word === "questions"
+                ? { detail: "Before I book the offsite", questions: OFFSITE_SET }
+                : { detail: "Before I change it", questions: FIX_SET }),
             },
           },
           { kind: "thread_state", data: { state: "blocked" }, setState: "blocked", system: true },

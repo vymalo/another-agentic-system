@@ -1,6 +1,6 @@
 # Extensions: questions and schedules
 
-**Questions.** The client activates `questions/v1` on a send and a resubscribe when the card read for that call lists it, and not otherwise. An agent that does not list it pauses with words.
+**Questions.** The client activates `questions/v1` on a send and a resubscribe when the card read for that call lists it, and not otherwise. An agent that does not list it pauses with words. To an agent that lists it, every message, answer and steer says `{"optionCode": true}` in the metadata: this build reads the `code` of an option. The projection then gives each client the form it knows.
 
 **Schedules** (`schedules/v1`). `A2aAgentClient` implements `AgentClient::schedule_call` and `scheduled_firings`.
 

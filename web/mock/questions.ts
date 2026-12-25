@@ -12,11 +12,18 @@ import type { components } from "./schema-types";
 
 type Event = components["schemas"]["Event"];
 
-export type Option = { id: string; label: string; description?: string; recommended?: boolean };
+export type Option = {
+  id: string;
+  label: string;
+  description?: string;
+  recommended?: boolean;
+  code?: string;
+};
 export type Question = {
   id: string;
   kind: string;
   prompt: string;
+  description?: string;
   required?: boolean;
   options?: Option[];
   min?: string | number;
@@ -42,6 +49,29 @@ type Entry = {
 };
 export type Answers = { askId?: unknown; skipped?: unknown; answers?: Entry[] };
 export type Refusal = { code: string; question?: string; detail: string };
+
+/**
+ * The metadata an interrupt carries its set in. A set with a `code` on an option is there twice: with the code in the
+ * question's description, for every client, and as it was asked, for one that reads `code`. The orchestrator's
+ * `without_code` in outline (it also keeps the description within its limit).
+ */
+export function setMetadata(set: QuestionSet): Record<string, QuestionSet> {
+  const coded = (q: Question) => (q.options ?? []).filter((o) => o.code !== undefined);
+  if (!set.questions.some((q) => coded(q).length > 0)) return { "vymalo.questions": set };
+  const questions = set.questions.map((q) => {
+    if (coded(q).length === 0) return q;
+    const blocks = coded(q).map((o) => `${o.label}:\n\n\`\`\`\n${o.code}\n\`\`\``);
+    return {
+      ...q,
+      description: [q.description, ...blocks].filter(Boolean).join("\n\n"),
+      options: q.options?.map(({ code: _, ...option }) => option),
+    };
+  });
+  return {
+    "vymalo.questions": { ...set, questions } as QuestionSet,
+    "vymalo.questionsWithCode": set,
+  };
+}
 
 /**
  * The question set a wait without one gets (questions/v1): one multiline `text` question.

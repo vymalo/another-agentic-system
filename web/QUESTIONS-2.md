@@ -16,6 +16,7 @@ Part of [Questions in the chat](QUESTIONS.md).
 - **Not built.** The helper on an option (`explore`, **Dig deeper**), which the orchestrator drops for now. The person's note
   on an answer.
 
-The mock's `questions` script asks a set with one question of every kind (`OFFSITE_SET` in `mock/scripts.ts`).
+The mock's `questions` script asks a set with one question of every kind (`OFFSITE_SET` in `mock/scripts.ts`), and
+`questions-code` one question whose options have a `code` (`FIX_SET`).
 `POST /__mock/refuse-next-answer?thread=&code=&question=&detail=` makes the next answer a 422. `e2e/questions.spec.ts` uses
 both.
