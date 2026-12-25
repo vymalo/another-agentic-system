@@ -48,6 +48,7 @@ mod scene;
 mod schedules;
 mod search;
 mod share;
+mod signup;
 mod split;
 mod steer;
 mod sub;
@@ -137,6 +138,8 @@ pub enum Scenario {
     Rbac,
     /// The kill switch: a blocked person's job stops, and they start nothing until the lift
     Block,
+    /// The proof before a first run: the operator's hook allows, denies or fails (restarts the orchestrator)
+    Signup,
     /// The coder asks a set of questions, and takes their answers
     Questions,
     /// The token usage of an agent's model calls
@@ -641,6 +644,7 @@ fn exit_code(scenario: Scenario, env: &Env) -> Result<i32> {
         Scenario::Account => account::run(env, &mut Sheet::new()),
         Scenario::Rbac => rbac::run(env, &mut Sheet::new()),
         Scenario::Block => block::run(env, &mut Sheet::new()),
+        Scenario::Signup => signup::run(env, &mut Sheet::new()),
         Scenario::Questions => questions::run(env, &mut Sheet::new()),
         Scenario::Usage => usage::run(env, &mut Sheet::new()),
         Scenario::Team => team::run(env, &mut Sheet::new()),

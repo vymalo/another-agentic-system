@@ -114,6 +114,12 @@
         "user"
       ]
     },
+    "newcomer@example.com": {
+      "name": "Newcomer",
+      "roles": [
+        "eraser"
+      ]
+    },
     "eraser@example.com": {
       "name": "Eraser",
       "roles": [

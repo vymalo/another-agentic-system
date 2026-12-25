@@ -17,6 +17,7 @@
 //                                            its authentication secret (16 octets) and, to check `k` of every push to this name, the VAPID public key
 //   GET    /__admin/deliveries[?name=<name>] every request that reached /push/, oldest first
 //   DELETE /__admin/deliveries               forgets them (and the subscriptions)
+//   /hooks/first-run, /__admin/first-run     the operator's sign-up hook (first-run-hook.mjs; cargo xtask dev e2e signup)
 //   GET    /healthz                          200 (also on the plain-HTTP port, which serves nothing else)
 //
 // Dev only. No dependencies: node's own modules. It listens on TLS_PORT (8443, HTTPS, the certificate and key named by TLS_CERT_FILE and
@@ -25,6 +26,7 @@ import { createServer as createHttp } from 'node:http';
 import { createServer as createHttps } from 'node:https';
 import { readFileSync } from 'node:fs';
 import { createECDH, createDecipheriv, createPublicKey, hkdfSync, verify } from 'node:crypto';
+import { answerHook, createHook } from './first-run-hook.mjs';
 
 const MAX_DELIVERIES = 1000;
 const MAX_BODY = 8192;
@@ -32,9 +34,9 @@ const URGENCIES = new Set(['very-low', 'low', 'normal', 'high']);
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const unb64u = (text) => Buffer.from(text, 'base64url');
 
-/** The state of one mock: the registered devices and the recorded deliveries. */
-export function createState() {
-  return { subscriptions: new Map(), deliveries: [] };
+/** The state of one mock: the registered devices, the recorded deliveries, and the sign-up hook with the secret it shares with the orchestrator. */
+export function createState(hookSecret = '') {
+  return { subscriptions: new Map(), deliveries: [], hook: createHook(hookSecret) };
 }
 
 /** `Authorization: vapid t=<jwt>, k=<key>` as the parts of it, or an error word. */
@@ -159,6 +161,11 @@ export function handler(state, origin) {
     const path = url.pathname;
     try {
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, 'ok');
+      if (path.startsWith('/hooks/') || path.startsWith('/__admin/first-run')) {
+        const body = await readBody(req, MAX_BODY);
+        const answer = answerHook(state.hook, { method: req.method, path, query: url.searchParams, headers: req.headers, body });
+        return answer ? send(res, answer.status, answer.body) : send(res, 404, { error: 'not found' });
+      }
       const sub = /^\/__admin\/subscriptions\/([A-Za-z0-9_-]{1,64})$/.exec(path);
       if (sub && req.method === 'PUT') {
         const spec = JSON.parse((await readBody(req, MAX_BODY)).toString());
@@ -224,7 +231,7 @@ export function handler(state, origin) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const state = createState();
+  const state = createState(process.env.SIGNUP_HOOK_SECRET);
   const tlsPort = Number(process.env.TLS_PORT ?? 8443);
   const healthPort = Number(process.env.HEALTH_PORT ?? 8080);
   const origin = (req) => `https://${req.headers.host}`;

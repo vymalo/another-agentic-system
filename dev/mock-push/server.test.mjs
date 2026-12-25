@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createECDH, createCipheriv, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
+import { createECDH, createCipheriv, createHmac, generateKeyPairSync, hkdfSync, randomBytes, sign } from 'node:crypto';
 import { createState, handler, openBody } from './server.mjs';
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
@@ -48,8 +48,10 @@ function encrypt(ua, plaintext) {
   return Buffer.concat([header, senderPublic, sealed]);
 }
 
+const HOOK_SECRET = 'a-test-secret-of-the-hook-0123456789';
+
 async function withMock(run) {
-  const state = createState();
+  const state = createState(HOOK_SECRET);
   const server = createServer(handler(state, () => ORIGIN));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -158,3 +160,52 @@ test('the example of RFC 8291 (section 5 and appendix A, its keys are published 
   assert.equal(opened.plaintext, 'When I grow up, I want to be a watermelon');
   assert.deepEqual(opened.reasons, []);
 });
+
+// The operator's sign-up hook (first-run-hook.mjs), asked the way the orchestrator asks it (docs/api/signup-hook/request.md).
+const ADA = { version: 2, event: 'first_run', person: 'ada@example.com', subject: 'mock-1', email: 'ada@example.com' };
+
+function ask(base, body, { secret = HOOK_SECRET, at = Math.floor(Date.now() / 1000), nonce = randomBytes(16).toString('hex') } = {}) {
+  const text = JSON.stringify(body);
+  const signature = createHmac('sha256', secret).update(`v1\n${at}\n${nonce}\n${text}`).digest('hex');
+  const headers = { 'signup-hook-timestamp': `${at}`, 'signup-hook-nonce': nonce, 'signup-hook-signature': `v1=${signature}` };
+  return fetch(`${base}/hooks/first-run`, { method: 'POST', body: text, headers });
+}
+
+const setAnswer = (base, person, answer) =>
+  fetch(`${base}/__admin/first-run/answers/${encodeURIComponent(person)}`, { method: 'PUT', body: JSON.stringify({ answer }) });
+
+test('the hook answers what the script set for the person, and denies anybody else', () =>
+  withMock(async (base) => {
+    assert.deepEqual(await (await ask(base, ADA)).json(), { decision: 'deny', reason: 'no_proof' });
+    assert.equal((await setAnswer(base, ADA.person, 'allow')).status, 200);
+    assert.deepEqual(await (await ask(base, ADA)).json(), { decision: 'allow' });
+    await setAnswer(base, ADA.person, 'broken');
+    assert.equal((await ask(base, ADA)).status, 500);
+    assert.equal((await setAnswer(base, ADA.person, 'maybe')).status, 400);
+    await ask(base, { ...ADA, person: 'bob@example.com' });
+    const asked = await (await fetch(`${base}/__admin/first-run?person=${encodeURIComponent(ADA.person)}`)).json();
+    assert.deepEqual(asked.map((q) => [q.ok, q.answer]), [[true, 'deny'], [true, 'allow'], [true, 'broken']]);
+    assert.deepEqual(asked[0].body, ADA);
+    await fetch(`${base}/__admin/first-run`, { method: 'DELETE' });
+    assert.deepEqual(await (await fetch(`${base}/__admin/first-run`)).json(), []);
+    assert.equal((await (await ask(base, ADA)).json()).decision, 'deny');
+  }));
+
+test('the hook refuses a question that is not signed, is old, is said twice or says too much', () =>
+  withMock(async (base) => {
+    await setAnswer(base, ADA.person, 'allow');
+    const reasons = async (answer) => {
+      const got = await answer;
+      assert.equal(got.status, 401);
+      return (await got.json()).reasons.join('; ');
+    };
+    assert.match(await reasons(ask(base, ADA, { secret: 'another' })), /signature/);
+    assert.match(await reasons(ask(base, ADA, { at: Math.floor(Date.now() / 1000) - 301 })), /timestamp/);
+    assert.match(await reasons(ask(base, ADA, { nonce: 'XYZ' })), /32 lowercase hex/);
+    const nonce = randomBytes(16).toString('hex');
+    assert.equal((await ask(base, ADA, { nonce })).status, 200);
+    assert.match(await reasons(ask(base, ADA, { nonce })), /seen before/);
+    assert.match(await reasons(ask(base, { ...ADA, version: 1 })), /version 2/);
+    assert.match(await reasons(ask(base, { ...ADA, person: undefined })), /names no person/);
+    assert.match(await reasons(ask(base, { ...ADA, token: 'x' })), /token/);
+  }));

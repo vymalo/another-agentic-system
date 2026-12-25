@@ -265,7 +265,7 @@ fn body(
 }
 
 /// The file of the CA of the mock push service.
-fn the_ca(env: &Env, docker: &Docker, dir: &TempDir) -> Result<String> {
+pub(super) fn the_ca(env: &Env, docker: &Docker, dir: &TempDir) -> Result<String> {
     if let Some(ca) = env.get("MOCK_PUSH_CA") {
         return Ok(ca);
     }

@@ -15,11 +15,12 @@
 //!   that pushed it. `usage-ledger`: the ledger is durable, and the scenario counts exactly its own
 //!   two tasks (its child round, which counts a difference, has run by then). `sub`: it moves every
 //!   owner of the database. The summary says how to start again.
-//! - `folder` and `share` restart a service, so they need `docker compose` on this machine.
+//! - `folder`, `share` and `signup` restart a service, so they need `docker compose` on this machine.
 //!
 //! `folder` runs last: it restarts the coder, and puts it back when it ends. It does so without
 //! `dev/compose.github-app.yaml`, so run it on the default stack. `share` restarts the orchestrator
-//! twice, once with `sharing.mode: public`. A stack it was killed on is put back with
+//! twice, once with `sharing.mode: public`, and `signup` twice, once with `signup.mode: verify`. A
+//! stack one of them was killed on is put back with
 //! `docker compose --profile app up -d --no-build --no-deps orchestrator`. `person` needs docker
 //! too: it reads the git server's log, and stops and starts the mock GitHub.
 //!
@@ -89,6 +90,7 @@ const ALL: &[Scenario] = &[
     Scenario::Registry,
     Scenario::Rbac,
     Scenario::Block,
+    Scenario::Signup,
     Scenario::UserTools,
     Scenario::UserToolsRelay,
     Scenario::Notify,
@@ -141,6 +143,7 @@ fn needs(scenario: Scenario) -> &'static [&'static str] {
         Scenario::Fork | Scenario::Rail | Scenario::PromptEnvelope | Scenario::Notify => {
             &["mock-coder"]
         }
+        Scenario::Signup => &["mock-researcher", "mock-coder"],
         Scenario::Search => &["mock-coder", "chat"],
         Scenario::AgentSchedules => &["mock-schedules"],
         Scenario::Delete | Scenario::Artifact => &["coder-share", "chat"],

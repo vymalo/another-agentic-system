@@ -145,6 +145,9 @@ x-orchestrator-env: &orchestrator-env
   PUSH_ADDRESS_KEY: dev-push-address-key-0123456789abcdef0123456789abcdef # local development only
   PUSH_VAPID_KEY: AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA # local development only: the test key of the crate's tests, never a real one
   SSL_CERT_FILE: /etc/orchestrator/push-tls/ca.pem
+  # The key the questions to the operator's sign-up hook are signed with (docs/api/signup-hook.md); `mock-push` plays the hook and holds the same one.
+  # dev/orchestrator.yaml has no `signup` section, so nobody is asked: `cargo xtask dev e2e signup` restarts the orchestrator on a copy that has one.
+  SIGNUP_HOOK_SECRET: &signup-hook-secret dev-signup-hook-secret-0123456789abcdef0123456789abcdef # local development only
   # No ORCH_SURFACES and no AUTH_DEV_USER: the surfaces are in the file, and the identity is the token oauth2-proxy forwards (or a
   # script's own), validated against the keys of `mock-oidc` (`auth.mode: jwt` of dev/orchestrator.yaml). The legacy chat API surface was removed on 2026-09-30: naming `chat-api` stops the orchestrator at startup
   # (see orchestrator/bin/orchestrator/README.md).
@@ -876,6 +879,8 @@ services:
     depends_on:
       mock-push-init:
         condition: service_completed_successfully
+    environment:
+      SIGNUP_HOOK_SECRET: *signup-hook-secret # of the sign-up hook it plays (dev/mock-push/first-run-hook.mjs)
     volumes:
       - mock-push-tls:/tls:ro
     ports:
