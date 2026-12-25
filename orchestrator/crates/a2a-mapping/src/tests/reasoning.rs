@@ -189,3 +189,23 @@ fn a_snapshot_never_holds_a_reasoning_chunk() {
             .all(|e| e.update.is_none() || !matches!(e.update, Some(AgentUpdate::Artifact { .. })))
     );
 }
+
+#[test]
+fn a_drawing_chunk_is_a_live_piece_of_its_own_kind_and_logs_nothing() {
+    let mut mapper = StreamMapper::default();
+    let mut event = thought("d", 0, "{}\n", true);
+    let StreamResponse::ArtifactUpdate(update) = &mut event else {
+        panic!("an artifact update");
+    };
+    let entry = update
+        .artifact
+        .metadata
+        .as_mut()
+        .and_then(|m| m.values_mut().next())
+        .expect("the entry");
+    entry["kind"] = serde_json::json!("a2ui");
+    let only = only(mapper.map(event));
+    assert_eq!(live_of(&only).kind, orch_core::LiveKind::Surface);
+    assert_eq!(live_of(&only).end, LiveEnd::Last);
+    assert_eq!(only.update, None);
+}

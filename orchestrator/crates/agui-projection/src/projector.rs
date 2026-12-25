@@ -845,6 +845,12 @@ impl Projector {
         self.texts.contains_key(id) || self.message_ids.contains(id)
     }
 
+    /// Whether the thread has a surface with this id: a live drawing never touches one that the log
+    /// already holds.
+    pub fn has_surface(&self, id: &str) -> bool {
+        self.surfaces.contains_key(id)
+    }
+
     /// Whether the log has already said the reasoning with this id: live reasoning for it is late.
     pub fn has_reasoning(&self, id: &str) -> bool {
         self.reasoning_ids.contains(id)
