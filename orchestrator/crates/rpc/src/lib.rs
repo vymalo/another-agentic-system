@@ -1,7 +1,7 @@
 //! The chat API as CrateStack RPC (ADR 0125).
 //!
 //! The orchestrator serves the chat API **only** as procedures: `/rpc/...` for
-//! [`chat.cstack`](../../../schema/chat.cstack), served as four modules, behind the identity layer, and `/public/rpc/...`
+//! [`chat.cstack`](../../../schema/chat.cstack), served as five modules, behind the identity layer, and `/public/rpc/...`
 //! for [`public.cstack`](../../../schema/public.cstack), behind the public routes' rate limit and
 //! with no identity. The handlers of `orch-api` and `orch-surface-agui` are still the
 //! implementation: each procedure builds the request that handler serves, sends it in process to
@@ -50,6 +50,7 @@ pub use registry::agents_table::{AGENTS, AgentsProcedures};
 pub use registry::collab_table::{COLLAB, CollabProcedures};
 pub use registry::conversation_table::{CONVERSATION, ConversationProcedures};
 pub use registry::identity_table::{IDENTITY, IdentityProcedures};
+pub use registry::projects_table::{PROJECTS, ProjectsProcedures};
 pub use registry::public_table::{PUBLIC, PublicProcedures};
 pub use registry::{CHAT, Module};
 pub use route::{Route, Verb};
@@ -134,6 +135,19 @@ pub mod identity {
     pub use cratestack_schema::*;
 }
 
+/// The `projects` module of the signed-in schema: shared projects, their people, chats, agents and pledge.
+pub mod projects {
+    #![allow(missing_docs, clippy::all)]
+
+    cratestack::include_server_schema!(
+        "../../schema/modules/projects.cstack",
+        db = None,
+        contracts = "../../schema/chat.contracts.lock"
+    );
+
+    pub use cratestack_schema::*;
+}
+
 /// The operations with no sign-in: every procedure of `schema/public.cstack`.
 pub mod public {
     #![allow(missing_docs, clippy::all)]
@@ -180,7 +194,7 @@ async fn no_store(mut response: Response) -> Response {
 
 /// The router of `schema/chat.cstack`, mounted at `/rpc/...` (nested wherever the caller wants).
 ///
-/// `chat.cstack` is served as four modules (`schema/modules/`, [`Module`]), each its own CrateStack schema with its own
+/// `chat.cstack` is served as five modules (`schema/modules/`, [`Module`]), each its own CrateStack schema with its own
 /// dispatcher, behind one front router that hands a call to the module that holds its op (`front.rs`). The wire is the
 /// one `chat.cstack` states: the same paths, codecs and errors.
 ///
@@ -211,6 +225,7 @@ pub fn chat_router(internal: Router) -> Router {
         module!(collab, CollabProcedures),
         module!(agents, AgentsProcedures),
         module!(identity, IdentityProcedures),
+        module!(projects, ProjectsProcedures),
     )
     .layer(axum::middleware::map_response(no_store))
     .layer(axum::middleware::from_fn(small_calls))

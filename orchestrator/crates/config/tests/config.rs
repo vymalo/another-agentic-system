@@ -1524,7 +1524,6 @@ auth: { devUser: nobody }
         "gate.maxAttempts: is above gate.maxAttemptsCap",
         "mcp.allowedHosts[0]: not a host name or address, with or without a port (no scheme, path, wildcard or credentials): write orch.example.com or orch.example.com:8443",
         "mcp.allowedOrigins[0]: not an origin: write https://host or https://host:port, with no path",
-        "mcp.tokensFile: required when server.surfaces mounts mcp",
         "models.endpoints.Second_One: an endpoint name is a slug: a to z, 0 to 9 and -, 1 to 32 characters",
         "models.endpoints.default.baseUrl: expected an http:// or https:// URL, like https://api.example.com/v1",
         "server.listen: not a socket address like 0.0.0.0:8080",
@@ -1606,7 +1605,7 @@ webhooks:
     assert!(
         errors
             .iter()
-            .any(|l| l.starts_with("mcp.tokensFile: required")),
+            .any(|l| l.starts_with("mcp.allowedHosts: required")),
         "{errors:?}"
     );
 }

@@ -27,6 +27,10 @@ const TOPICS = [
   ["notifications", "Notification settings", null, [["chat/devices.cstack", ["getNotificationSettings", "putNotificationSettings", "getNotification", "getThreadNotifications", "putThreadNotifications"]]]],
   ["cloud-agents", "Cloud agents", null, [["chat/cloud_agents.cstack", ["listMyCloudAgents", "getCloudAgentOffer", "createCloudAgent", "updateCloudAgent", "deleteCloudAgent", "listSkillMarketplace", "getSkillMarketplaceItem"]]]],
   ["shared-agents", "Shared agents", "A person's cloud agent, and the people its creator invites: [the contract](../shared-cloud-agents-v1.md).", [["chat/cloud_agents.cstack", ["getCloudAgentAccess", "listSharedCloudAgents", "acceptCloudAgentInvitation", "listCloudAgentInvitations", "createCloudAgentInvitation", "revokeCloudAgentInvitation"]]]],
+  ["shared-projects", "Shared projects", "Not built: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md).", [["chat/projects.cstack", ["listProjects", "createProject", "getProject", "updateProject", "deleteProject", "getProjectAccess", "listProjectAgents", "addProjectAgent", "removeProjectAgent"]]]],
+  ["shared-projects-people", "People of a project", "Who is in a project, and how they join: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["listProjectPeople", "setProjectRole", "removeProjectPerson", "listProjectInvitations", "createProjectInvitation", "revokeProjectInvitation", "previewProjectInvitation", "acceptProjectInvitation"]]]],
+  ["shared-projects-pledge", "Pledge and hand-over", "Who a project counts for: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["getProjectPledge", "putProjectPledge", "getProjectUsage", "offerProject", "withdrawProjectOffer", "answerProjectOffer"]]]],
+  ["shared-projects-chats", "Chats of a project", "Its chats, and the line that finds them: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["listProjectThreads", "createProjectThread", "copyThreadToProject", "openProjectLine", "listProjectProposals", "closeProjectProposal"]]]],
   ["model-keys", "Model keys", null, ["chat/model_keys.cstack"]],
   ["schedules", "Schedules", null, ["chat/schedules.cstack"]],
   ["teams", "Teams", null, ["chat/teams.cstack"]],
@@ -96,6 +100,35 @@ const WHAT = {
   listCloudAgentInvitations: "Lists the invitations to the person's own cloud agent, never who accepted.",
   createCloudAgentInvitation: "Makes an invitation to the person's own cloud agent; its code is shown once.",
   revokeCloudAgentInvitation: "Ends an invitation, and the membership of who accepted it.",
+  listProjects: "Lists the shared projects the person is in.",
+  createProject: "Makes a project; the person is its owner.",
+  getProject: "Reads a project as the person sees it.",
+  updateProject: "Changes a project's name, text or chat memory.",
+  deleteProject: "Deletes a project and all it holds.",
+  getProjectAccess: "Says what the person is to a project or a chat of it.",
+  listProjectPeople: "Lists the people of a project, never an e-mail.",
+  setProjectRole: "Makes a person a manager or a member.",
+  removeProjectPerson: "Removes a person, or leaves the project.",
+  listProjectInvitations: "Lists the invitations, never who accepted.",
+  createProjectInvitation: "Makes an invitation; its code is shown once.",
+  revokeProjectInvitation: "Ends an open invitation.",
+  previewProjectInvitation: "Reads what an invitation is to, and joins nothing.",
+  acceptProjectInvitation: "Joins the project of a code.",
+  getProjectPledge: "Reads the owner's signed pledge.",
+  putProjectPledge: "Keeps a new pledge of the owner's.",
+  getProjectUsage: "Reads a month's amounts: each person's for the owner, the person's own for others.",
+  offerProject: "Offers the project to one of its people.",
+  withdrawProjectOffer: "Takes the offer back.",
+  answerProjectOffer: "Accepts or declines the project.",
+  listProjectThreads: "Lists the chats the person can read.",
+  createProjectThread: "Makes an empty chat.",
+  copyThreadToProject: "Copies a thread of the person's own into the project.",
+  openProjectLine: "Opens the person's private line, which finds chats.",
+  listProjectProposals: "Lists where the line suggested to send words.",
+  closeProjectProposal: "Says where the words were sent, or that they were not.",
+  listProjectAgents: "Lists the agents and teams of a project.",
+  addProjectAgent: "Adds an agent or a team of the person's own.",
+  removeProjectAgent: "Removes an agent or a team.",
   listMyModelKeyProviders: "Lists each provider with the person's key line. Never the key.",
   setMyModelKey: "Sets or replaces the person's key. Write only.",
   deleteMyModelKey: "Deletes the person's key of a provider.",
@@ -196,6 +229,7 @@ const GROUPS = {
   "chat/model_keys.cstack": ["Model keys", "A person's own model key for their Kombis and their own chats, at their own cost. Off unless the deployment sets `ownKeys` ([the configuration page](config/platform/own-keys.md)): every call answers `model_keys_off` without it. The key is write only: it is in the request that sets it and in no answer."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/comments.cstack": ["Comments and pins", "Notes on a thread's messages, and the messages it keeps pinned."],
+  "chat/projects.cstack": ["Shared projects", "Chats, agents and documents several people use. Not built: every procedure answers 404 `projects_off`."],
   "chat/teams.cstack": ["Teams", "A person's saved teams, and the answers to a team's hand-off and checkpoint."],
   "chat/prompts.cstack": ["Prompts", "A person's prompt library."],
   "chat/threads.cstack": ["Threads", "Threads, what a person does to them, and search."],
@@ -294,7 +328,7 @@ title: "Chat API reference: how a call works"
 - **Arguments.** A path value is an argument of the same name, a query value an optional one, a body the argument \`body\`. A header the call reads is an optional argument (\`promptUserSignature\`, \`lastEventId\`). \`?\` marks an optional one.
 - **Results.** The result is the answer's body. No body answers \`NoContent\`, which is \`{}\`. A list is an array.
 - **Kinds.** A *query* reads and a *mutation* changes state. A *stream* answers \`AguiFrame\` items ([ADR 0118](../../architecture/09-architecture-decisions.md)) until it ends.
-- **Batch.** \`chat.cstack\` is served as four modules (conversation, collab, agents, identity). A \`POST /rpc/batch\` holds the operations of one module. A batch of two is refused with 400 \`BAD_REQUEST\`, and no frame runs.
+- **Batch.** \`chat.cstack\` is served as five modules (conversation, collab, agents, identity, projects). A \`POST /rpc/batch\` holds the operations of one module. A batch of two is refused with 400 \`BAD_REQUEST\`, and no frame runs.
 - **Times** are RFC 3339 text. The [\`orch-rpc\` README](../../../orchestrator/crates/rpc/README.md) maps a refusal to its status.
 
 Files and the routes that are not calls are on [their page](files-and-plain-routes.md).
@@ -314,7 +348,8 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 );
 
 
-const list = TOPICS.map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+// The pages of a big topic are linked from its first page: the index has no room for them.
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-")).map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---
@@ -323,7 +358,7 @@ title: Chat API reference
 
 ${NOTE}
 
-The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and [\`public.cstack\`](../../orchestrator/schema/public.cstack) hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
+The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and \`public.cstack\` hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
 
 ${list}
 `;

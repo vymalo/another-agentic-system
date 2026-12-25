@@ -123,8 +123,7 @@ pub struct Args {
     pub role: Option<String>,
 
     /// Interaction surfaces to mount, comma separated (default agui, as far as the build has
-    /// it). Known: agui, mcp (the MCP server at /mcp; it needs MCP_TOKENS_FILE and
-    /// MCP_ALLOWED_HOSTS), thread-tools (the per-thread MCP endpoint at
+    /// it). Known: agui, mcp (the MCP server at /mcp; it needs MCP_ALLOWED_HOSTS), thread-tools (the per-thread MCP endpoint at
     /// /thread-tools/{threadId}/mcp; it needs THREAD_TOOLS_SECRET and THREAD_TOOLS_URL, which every
     /// role should get), webhook-generic (POST /webhooks/ci; needs WEBHOOK_GENERIC_SECRETS),
     /// webhook-github (POST /webhooks/github; needs WEBHOOK_GITHUB_SECRETS). The webhooks are
@@ -152,7 +151,7 @@ pub struct Args {
     /// one being verified). Needed when the gate requires `verifier`.
     #[arg(long, env = "ORCH_VERIFIER", value_name = "AGENT")]
     pub verifier: Option<String>,
-    /// YAML list of `{user, tokenEnv}` for the surface `mcp` (required when it is mounted): the
+    /// YAML list of `{user, tokenEnv}` for the surface `mcp` (without it, only people's own API keys get in): the
     /// e-mail that owns the jobs of a token, and the environment variable that holds the bearer
     /// token. A variable that is unset stops the service. Read by the roles that serve HTTP.
     #[arg(long, env = "MCP_TOKENS_FILE", value_name = "PATH")]
