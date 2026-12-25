@@ -72,6 +72,7 @@ fn user_message(text: &str) -> Input {
         mentions: vec![],
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -92,6 +93,7 @@ fn stop_and_send(text: &str) -> Input {
         mentions: vec![],
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -110,6 +112,7 @@ fn start(request: &str) -> Input {
         keep_open: true,
         tier: Some(AccessTier::Edits),
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         signed_prompt: None,
     }
 }
@@ -188,10 +191,12 @@ fn a_closed_session_takes_nothing_from_the_person() {
             run_id: None,
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
         },
         catalog: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     for input in [user_message("hi"), stop_and_send("hi"), action] {
         for state in [Queued, Working, Blocked, Done, Failed, Cancelled] {
@@ -244,6 +249,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
                     mentions: vec![mention.clone()],
                     tier: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -263,6 +269,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
                     mentions: vec![mention.clone()],
                     tier: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -291,6 +298,7 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
         mentions: vec![mention],
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -474,6 +482,7 @@ fn a_start_is_asked_in_the_parents_log_without_the_text_and_ordered() {
                 keep_open: true,
                 tier: Some(AccessTier::Edits),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 signed_prompt: None,
             }
         );
@@ -540,6 +549,7 @@ fn a_start_with_a_bad_description_or_request_is_refused_and_writes_nothing() {
         keep_open: false,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         signed_prompt: None,
     };
     let long = "d".repeat(81);
@@ -884,6 +894,7 @@ fn a_start_says_whether_the_session_is_kept_open_to_the_log_and_to_the_order() {
             keep_open,
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             signed_prompt: None,
         };
         let (_, cmds) = transition(&Snapshot::new(Done), &input).unwrap();
@@ -1066,6 +1077,7 @@ fn a_child_started_by_a_person_holds_their_message_before_round_one() {
         round(1, "t1", AgentTaskState::Working),
     );
     let prompt = PersonPrompt {
+        network_tier: None,
         user: person(),
         text: "List every place that writes the ledger".into(),
         message_id: Some("start-r1".into()),
@@ -1105,6 +1117,7 @@ fn a_child_started_by_a_person_holds_their_message_before_round_one() {
 fn a_prompt_with_no_round_to_follow_still_holds_the_message() {
     let r = report("s9", SessionState::Idle, true, None);
     let prompt = PersonPrompt {
+        network_tier: None,
         user: person(),
         text: "hello".into(),
         message_id: None,
@@ -1126,6 +1139,7 @@ fn the_four_events_have_their_kinds_and_data_and_read_back() {
     let table = [
         (
             EventBody::ChildSessionStartAsked(ChildSessionStartAskedData {
+                network_tier: None,
                 request: "r1".into(),
                 agent: "planner".into(),
                 description: "Plan".into(),
@@ -1187,6 +1201,7 @@ fn the_four_events_have_their_kinds_and_data_and_read_back() {
 #[test]
 fn the_start_asked_has_no_place_for_the_text() {
     let v = serde_json::to_value(ChildSessionStartAskedData {
+        network_tier: None,
         request: "r".into(),
         agent: "a".into(),
         description: "d".into(),

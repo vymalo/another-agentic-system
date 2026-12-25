@@ -43,6 +43,7 @@ fn status(seq: i64, status: AgentStatus, detail: Option<&str>) -> Event {
         seq,
         agent(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: detail.map(str::to_owned),
             tier: None,
@@ -242,6 +243,7 @@ fn sent(seq: i64, text: &str, message_id: &str, run_id: &str) -> Event {
             parts: Vec::new(),
             client_kind: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: text.to_owned(),
             message_id: Some(message_id.to_owned()),
             run_id: Some(run_id.to_owned()),

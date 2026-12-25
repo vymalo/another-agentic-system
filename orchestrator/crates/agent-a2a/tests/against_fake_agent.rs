@@ -51,6 +51,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -464,6 +465,7 @@ async fn an_action_is_never_given_a_conversation_and_an_empty_one_changes_nothin
         action: orch_core::UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".to_owned(),
             name: "go".to_owned(),
             source_component_id: "btn".to_owned(),
@@ -518,6 +520,7 @@ async fn failed_task_carries_its_message() {
     assert_eq!(
         last.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Failed,
             detail: Some("scripted failure".into()),
             tier: None,
@@ -534,6 +537,7 @@ async fn ask_blocks_and_the_follow_up_continues_the_same_task() {
     assert_eq!(
         first.last().unwrap().update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::InputRequired,
             detail: Some("Which branch?".into()),
             tier: None,

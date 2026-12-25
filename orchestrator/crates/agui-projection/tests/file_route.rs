@@ -62,6 +62,7 @@ fn log() -> Vec<Event> {
             2,
             Actor::agent(&AgentId::new("plain"), None),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: None,
                 tier: None,

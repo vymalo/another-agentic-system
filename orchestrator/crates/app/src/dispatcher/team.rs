@@ -421,6 +421,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the slice of interrupts and tiers (T6).
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt,
@@ -568,6 +569,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             AgentUpdate::TierRejected => {
                 self.app.tier_echo_dropped(t.thread);
+                return Ok(());
+            }
+            AgentUpdate::NetworkTierRejected => {
+                self.app.network_echo_dropped(t.thread);
                 return Ok(());
             }
             // kept for the operators; the member's turn ends by its status, as any cancelled one

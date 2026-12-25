@@ -227,6 +227,7 @@ impl World {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -382,6 +383,7 @@ async fn reasoning_and_the_answer_reach_the_envelopes_of_a_remote_agent_and_the_
     assert_eq!(
         end.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: Some("Paris.".to_owned()),
             tier: None,

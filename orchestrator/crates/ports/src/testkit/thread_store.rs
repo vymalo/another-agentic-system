@@ -100,6 +100,7 @@ fn delegate(n: u128) -> NewOutbox {
             // the application sets one of the two; the store keeps whatever it is given, so a row
             // with both pins that each comes back
             tier_cap: Some(orch_core::AccessTier::Edits),
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -120,6 +121,7 @@ fn steer_row(n: u128) -> NewOutbox {
             mentions: Vec::new(),
             tier: Some(orch_core::AccessTier::Bypass),
             tier_cap: Some(orch_core::AccessTier::Auto),
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -313,6 +315,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             // ADR 0061: the tier it was sent under comes back as written
             tier: Some(orch_core::AccessTier::Edits),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             source: None,
@@ -333,6 +336,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             tier: None,
             // ADR 0061: the cap that applied when no tier could be pinned comes back too
             tier_cap: Some(orch_core::AccessTier::Plan),
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             source: None,
@@ -344,6 +348,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
         at: t0(),
         actor: Actor::agent(&AgentId::new("coder"), Some("rev-1".into())),
         body: EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::AuthRequired,
             detail: Some("github".into()),
             tier: None,
@@ -352,6 +357,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
     };
     let auth_bare = NewEvent {
         body: EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::AuthRequired,
             detail: None,
             tier: None,
@@ -460,6 +466,7 @@ pub async fn event_data_roundtrip<S: ThreadStore>(store: S) {
             ui_catalog: Some(UiDelivery::Ref(catalog_data(2, "chat").reference())),
             tier: Some(orch_core::AccessTier::Auto),
             tier_cap: Some(orch_core::AccessTier::Edits),
+            network: orch_core::NetworkPin::default(),
         },
     };
     let rows = vec![delegate(1), action_row.clone()];
@@ -561,6 +568,7 @@ fn ui_action() -> orch_core::UiActionData {
     orch_core::UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: "s1".into(),
         name: "go".into(),
         source_component_id: "btn".into(),
@@ -3045,6 +3053,7 @@ pub async fn steer_rows_claim_beside_an_inflight_delegate<S: ThreadStore>(store:
             mentions: Vec::new(),
             tier: Some(orch_core::AccessTier::Bypass),
             tier_cap: Some(orch_core::AccessTier::Auto),
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -3134,6 +3143,7 @@ fn session_start_row(n: u128) -> NewOutbox {
             keep_open: true,
             tier: Some(orch_core::AccessTier::Edits),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             // a store keeps the envelope byte for byte (ADR 0087)
             signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..c2ln-_x")),
         },
@@ -3288,6 +3298,7 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
             mentions: Vec::new(),
             tier: Some(orch_core::AccessTier::Bypass),
             tier_cap: Some(orch_core::AccessTier::Auto),
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -3626,6 +3637,7 @@ fn busy_job() -> Job {
     gate.ci.required = ["build".to_owned()].into();
     gate.verifier = Some(AgentId::new("reviewer"));
     let mut job = Job {
+        after_stop_network: orch_core::NetworkPin::default(),
         // whose words are in the conversation decides what may be read for the person: it survives a restart
         outside_words: true,
         // ADR 0087: the latest message's prompt is the job's, saved with it
@@ -3766,6 +3778,7 @@ fn busy_job() -> Job {
         after_stop_tier_cap: Some(orch_core::AccessTier::Edits),
         tier: Some(orch_core::AccessTier::Auto),
         tier_cap: Some(orch_core::AccessTier::Bypass),
+        network: orch_core::NetworkPin::default(),
         // ADR 0072: what a parent and a child thread note, and the round a job follows. The three
         // child_session_* event kinds are accepted by the Postgres store only from migration 0027
         // (S2b); nothing writes them before S2d, so a store of an earlier migration is not asked
@@ -4716,6 +4729,7 @@ pub async fn outbox_rows_keep_their_parts<S: ThreadStore>(store: S) {
             parts,
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -4733,6 +4747,7 @@ pub async fn outbox_rows_keep_their_parts<S: ThreadStore>(store: S) {
             parts,
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -4810,6 +4825,7 @@ pub async fn delegate_rows_keep_their_mentions<S: ThreadStore>(store: S) {
         payload: OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -4879,6 +4895,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
         payload: OutboxPayload::Steer {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -4937,6 +4954,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
         OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -4982,6 +5000,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
         OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: Some(job_pick),
             signed_prompt: None,
@@ -5014,6 +5033,7 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
         payload: OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -5057,6 +5077,7 @@ pub async fn ui_catalog_roundtrip<S: ThreadStore>(store: S) {
         OutboxPayload::Delegate {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -9740,6 +9761,7 @@ pub async fn the_session_events_ledgers_and_observe_rows_round_trip<S: ThreadSto
         }),
         // a person's half (S3, migration 0028)
         EventBody::ChildSessionStartAsked(orch_core::ChildSessionStartAskedData {
+            network_tier: None,
             request: "r1".to_owned(),
             agent: "helper".to_owned(),
             description: "look into it".to_owned(),

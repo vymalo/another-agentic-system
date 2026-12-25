@@ -115,6 +115,7 @@ async fn verifying_signed(
                 parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt,
@@ -156,6 +157,7 @@ async fn verifying_signed(
             purpose: None,
         },
         AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: None,
             tier: None,
@@ -427,6 +429,7 @@ async fn the_verifier_is_not_told_the_conversation_a_fork_of_the_authors_thread_
             parent.id,
             orch_app::ForkRequest {
                 at: orch_app::ForkAt::Replace {
+                    network_tier: None,
                     seq: second,
                     text: "mind the style, please".into(),
                     message_id: None,
@@ -460,6 +463,7 @@ async fn the_verifier_is_not_told_the_conversation_a_fork_of_the_authors_thread_
             ),
         },
         AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: None,
             tier: None,
@@ -935,6 +939,7 @@ async fn a_request_that_reached_the_verifier_before_the_crash_is_found_not_resen
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -1053,6 +1058,7 @@ async fn sent_and_forgotten(w: &World, _t: &ThreadRecord, row: &OutboxItem) {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -1207,6 +1213,7 @@ async fn the_verifier_is_asked_under_no_tier_whatever_the_authors_message_named(
             ),
         },
         AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: None,
             tier: Some(orch_core::AccessTier::Edits),

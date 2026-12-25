@@ -27,6 +27,7 @@ fn message(text: &str, id: &str) -> Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -46,6 +47,7 @@ fn stop_and_send(text: &str) -> Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -83,6 +85,7 @@ fn status(state: AgentTaskState) -> Input {
         agent: agent(),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: Some("Write notes.md?".into()),
             tier: None,
@@ -97,6 +100,7 @@ fn answer(call: &str, decision: ToolApprovalDecision) -> Input {
         decision,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     }
 }
 

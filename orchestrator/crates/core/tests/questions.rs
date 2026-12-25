@@ -27,6 +27,7 @@ fn message(text: &str, id: &str, parts: Vec<MessagePart>) -> Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -68,6 +69,7 @@ fn status(state: AgentTaskState) -> Input {
         agent: agent(),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: Some("Before I book".into()),
             tier: None,

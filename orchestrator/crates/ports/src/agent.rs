@@ -220,6 +220,8 @@ pub struct AgentCardInfo {
     /// agent honours and the one it works under by default. Read live like the rest of the card
     /// (ADR 0008).
     pub access_tier: TierListing,
+    /// What the card says about `network-tier/v1` (ADR 0062), as for `access_tier`.
+    pub network_tier: orch_core::NetworkListing,
     /// What the card says about `commands/v1` (ADR 0079): not listed, listed with `params` that
     /// cannot be read, or listed well formed with the prompt templates the agent serves, sorted by
     /// name. The orchestrator never sends a command and never expands one: the web draws its `/`
@@ -637,6 +639,10 @@ pub struct SendRequest {
     /// retryable error and sends nothing, so that the sender decides again from the new card rather
     /// than the agent running the message at its own default. `None` for every other message.
     pub tier_cap: Option<orch_core::AccessTier>,
+    /// The network tier the message is sent under, or the cap of the person's role when the card the
+    /// sender read listed none (ADR 0062, `network-tier/v1`): the same rules as `tier` and
+    /// `tier_cap`. Never set on an ask or a verification, which are sent no network tier.
+    pub network: orch_core::NetworkPin,
     /// The interface locale the person's screen named for the message (ADR 0085, `locale/v1`),
     /// already checked when the message was written. The adapter activates the extension and puts
     /// the tag in the message's metadata only when the live card it reads for this very call lists
@@ -695,6 +701,7 @@ impl fmt::Debug for SendRequest {
             .field("mentions", &self.mentions)
             .field("tier", &self.tier)
             .field("tier_cap", &self.tier_cap)
+            .field("network", &self.network)
             .field("locale", &self.locale)
             .field("pick", &self.pick)
             .field("signed_prompt", &self.signed_prompt)
@@ -1163,6 +1170,7 @@ mod tests {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: Some(orch_core::SignedPrompt {
@@ -1216,6 +1224,7 @@ mod tests {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

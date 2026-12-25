@@ -53,6 +53,7 @@ fn working(seq: i64) -> Event {
         seq,
         Actor::agent(&AgentId::new("plain"), None),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::Working,
             detail: None,
             tier: None,

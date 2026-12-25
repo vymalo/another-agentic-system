@@ -285,6 +285,7 @@ async fn an_asked_agent_that_does_not_fit_the_jobs_caps_is_not_sent_anything() {
             agent: AgentId::new("plain"),
             revision: None,
             update: orch_core::AgentUpdate::Status {
+                network_tier: None,
                 state: orch_core::AgentTaskState::Working,
                 detail: None,
                 tier: None,
@@ -356,6 +357,7 @@ async fn from_plain(app: &TestApp, id: ThreadId, update: AgentUpdate) {
 
 fn status(state: AgentTaskState) -> AgentUpdate {
     AgentUpdate::Status {
+        network_tier: None,
         state,
         detail: None,
         tier: None,
@@ -524,6 +526,7 @@ async fn a_helper_session_that_does_not_fit_is_refused_writes_and_sends_nothing(
             &alice(),
             id,
             StartChildSession {
+                network_tier: None,
                 request: "req-1".into(),
                 agent: "planner".into(),
                 description: Some("Find the writers".into()),

@@ -49,6 +49,7 @@ fn working(seq: i64) -> Event {
         seq,
         plain(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::Working,
             detail: None,
             tier: None,
@@ -61,6 +62,7 @@ fn asks(seq: i64) -> Event {
         seq,
         plain(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::InputRequired,
             detail: Some("Pick one".to_owned()),
             tier: None,
@@ -95,6 +97,7 @@ fn action(seq: i64, run_id: Option<&str>) -> Event {
         EventBody::UiAction(UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s0".into(),
             name: "go".into(),
             source_component_id: "btn".into(),

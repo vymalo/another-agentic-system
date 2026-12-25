@@ -80,6 +80,7 @@ fn message(text: &str, pick: Option<ModelPick>) -> Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick,
         signed_prompt: None,
@@ -326,6 +327,7 @@ async fn an_edit_and_a_forks_first_message_carry_the_pick_and_check_it() {
     // an edit that names none continues the replaced message's
     let edit = ForkRequest {
         at: ForkAt::Replace {
+            network_tier: None,
             seq: user_seq,
             text: "write it again".into(),
             message_id: None,
@@ -345,6 +347,7 @@ async fn an_edit_and_a_forks_first_message_carry_the_pick_and_check_it() {
         at: ForkAt::AfterTurn {
             seq: events.last().unwrap().seq,
             first: Some(FirstMessage {
+                network_tier: None,
                 text: "next".into(),
                 message_id: None,
                 run_id: None,
@@ -777,6 +780,7 @@ mod own_names {
             .seq;
         let edit = || ForkRequest {
             at: ForkAt::Replace {
+                network_tier: None,
                 seq,
                 text: "again".into(),
                 message_id: None,
@@ -792,6 +796,7 @@ mod own_names {
             at: ForkAt::AfterTurn {
                 seq: events.last().unwrap().seq,
                 first: Some(FirstMessage {
+                    network_tier: None,
                     text: "next".into(),
                     message_id: None,
                     run_id: None,
@@ -979,6 +984,7 @@ mod own_names {
                 action: UiActionData {
                     tier: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     surface_id: "s1".into(),
                     name: "go".into(),
                     source_component_id: "go".into(),
@@ -989,6 +995,7 @@ mod own_names {
                 catalog: None,
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
             },
             None,
         )
@@ -1265,6 +1272,7 @@ mod own_names {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick,
             signed_prompt: None,

@@ -14,7 +14,8 @@ use orch_agui_proto::{
 };
 use orch_core::{
     ACCESS_TIER_EXTENSION, AccessTier, AgentId, CHILD_SESSIONS_EXTENSION, COMMANDS_EXTENSION,
-    ChildSessionsOffer, CommandsOffer, KnownExtension, Releases, TierOffer, UiVersion,
+    ChildSessionsOffer, CommandsOffer, KnownExtension, NETWORK_TIER_EXTENSION, NetworkOffer,
+    NetworkTier, Releases, TierOffer, UiVersion,
 };
 
 use crate::vocab::RELEASE_CHANNELS_URI;
@@ -62,6 +63,10 @@ pub struct CardFacts {
     /// on it. It goes in the document beside the card's offer, so that a screen draws a chip that
     /// offers what the message will be given.
     pub max_tier: Option<AccessTier>,
+    /// Present only when the card lists `network-tier/v1` with well-formed `params` (ADR 0062).
+    pub network_tier: Option<NetworkOffer>,
+    /// The highest network tier the person asking may use of this agent, as for `max_tier`.
+    pub max_network_tier: Option<NetworkTier>,
     /// Present only when the card lists `commands/v1` with well-formed `params` (ADR 0079): the
     /// prompt templates the agent serves, sorted by name. The web draws its `/` menu from it; the
     /// orchestrator never sends a command.
@@ -93,7 +98,8 @@ pub struct CardFacts {
 ///   does not list `ui-catalog/v2` is sent no catalog), and `[ACCESS_TIER_EXTENSION]` with
 ///   `{tiers, default}` when the card lists `access-tier/v1` with well-formed params (ADR 0061: the
 ///   web draws its tier chip from it, and a card that lists it badly does not have the key), plus
-///   `maxTier`, the highest tier the person asking may use of this agent, when their roles cap it,
+///   `maxTier`, the highest tier the person asking may use of this agent, when their roles cap it
+///   (`[NETWORK_TIER_EXTENSION]` is the same for `network-tier/v1`, with `maxNetworkTier`, ADR 0062),
 ///   `[COMMANDS_EXTENSION]` with `{commands}` when the card lists `commands/v1` with well-formed
 ///   params (ADR 0079: the web draws its `/` menu from it), and
 ///   `[CHILD_SESSIONS_EXTENSION]` with `{agents, maxOpen}` when the card lists `child-sessions/v1`
@@ -124,6 +130,16 @@ pub fn agent_capabilities(id: &AgentId, name: &str, card: Option<&CardFacts>) ->
             entry.insert("maxTier".to_owned(), serde_json::json!(cap.as_str()));
         }
         custom.insert(ACCESS_TIER_EXTENSION.to_owned(), value);
+    }
+    if let Some(offer) = card.and_then(|c| c.network_tier.as_ref())
+        && let Ok(mut value) = serde_json::to_value(offer)
+    {
+        if let (Some(cap), Some(entry)) =
+            (card.and_then(|c| c.max_network_tier), value.as_object_mut())
+        {
+            entry.insert("maxNetworkTier".to_owned(), serde_json::json!(cap.as_str()));
+        }
+        custom.insert(NETWORK_TIER_EXTENSION.to_owned(), value);
     }
     if let Some(offer) = card.and_then(|c| c.commands.as_ref())
         && let Ok(value) = serde_json::to_value(offer)

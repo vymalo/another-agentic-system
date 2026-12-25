@@ -24,6 +24,7 @@ fn message(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -203,6 +204,7 @@ fn status(task: AgentTaskState, detail: Option<&str>) -> Input {
         agent: agent(),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state: task,
             detail: detail.map(Into::into),
             tier: None,
@@ -545,6 +547,7 @@ fn the_prompt_is_the_conversation_in_a_fence_and_an_instruction_that_says_it_is_
         at(
             2,
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: Some("Reading the repository".into()),
                 tier: None,
@@ -554,6 +557,7 @@ fn the_prompt_is_the_conversation_in_a_fence_and_an_instruction_that_says_it_is_
         at(
             4,
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Completed,
                 detail: Some("Fixed it".into()),
                 tier: None,

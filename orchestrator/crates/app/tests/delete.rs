@@ -175,6 +175,7 @@ fn principal(email: &str, roles: &[&str]) -> Principal {
 
 fn role(permissions: &[Permission]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
@@ -192,6 +193,7 @@ fn after(seq: i64) -> ForkRequest {
 fn replace(seq: i64, text: &str) -> ForkRequest {
     ForkRequest {
         at: ForkAt::Replace {
+            network_tier: None,
             seq,
             text: text.to_owned(),
             message_id: Some("m-edit".to_owned()),

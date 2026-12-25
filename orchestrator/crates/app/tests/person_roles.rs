@@ -22,6 +22,7 @@ use support::World;
 
 fn grant(extra: &[Permission]) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,

@@ -334,6 +334,7 @@ impl<P: Ports> App<P> {
                 agent: lead.agent.clone(),
                 revision: None,
                 update: AgentUpdate::Status {
+                    network_tier: None,
                     state: how.state(),
                     detail: how.note().map(str::to_owned),
                     tier: None,

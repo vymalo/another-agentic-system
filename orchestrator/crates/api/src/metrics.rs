@@ -295,8 +295,11 @@ pub(crate) fn render_tier(stats: &TierStats) -> String {
     format!(
         "# HELP access_tier_echoes_dropped_total Access tier echoes (access-tier/v1) that were not one of the four tiers.\n\
          # TYPE access_tier_echoes_dropped_total counter\n\
-         access_tier_echoes_dropped_total {}\n",
-        stats.echoes_dropped
+         access_tier_echoes_dropped_total {}\n\
+         # HELP network_tier_echoes_dropped_total Network tier echoes (network-tier/v1) that were not one of the three tiers.\n\
+         # TYPE network_tier_echoes_dropped_total counter\n\
+         network_tier_echoes_dropped_total {}\n",
+        stats.echoes_dropped, stats.network_echoes_dropped
     )
 }
 
@@ -743,10 +746,16 @@ shared_reads_total{visibility=\"public\"} 9
     #[test]
     fn the_tier_counter_says_how_many_echoes_were_dropped() {
         assert_eq!(
-            render_tier(&TierStats { echoes_dropped: 3 }),
+            render_tier(&TierStats {
+                echoes_dropped: 3,
+                network_echoes_dropped: 2
+            }),
             "# HELP access_tier_echoes_dropped_total Access tier echoes (access-tier/v1) that were not one of the four tiers.\n\
              # TYPE access_tier_echoes_dropped_total counter\n\
-             access_tier_echoes_dropped_total 3\n"
+             access_tier_echoes_dropped_total 3\n\
+             # HELP network_tier_echoes_dropped_total Network tier echoes (network-tier/v1) that were not one of the three tiers.\n\
+             # TYPE network_tier_echoes_dropped_total counter\n\
+             network_tier_echoes_dropped_total 2\n"
         );
     }
 

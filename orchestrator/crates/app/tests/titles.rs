@@ -460,6 +460,7 @@ async fn a_reply_the_model_answered_before_it_ended_does_not_ask_twice() {
     app.apply(
         t.id,
         agent(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: Some(words.into()),
             tier: None,

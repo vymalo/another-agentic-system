@@ -4,6 +4,7 @@
 |---|---|---|
 | A user message's `TEXT_MESSAGE_START` | `metadata["vymalo.mentions"]` | The mentioned agents (ADR 0026), as stored: `[{agentId, label, start, end, cardUrl?}]`, UTF-16 offsets ([mentions](../props/mentions.md)) |
 | same | `metadata["vymalo.tier"]` | The access tier picked (ADR 0061): `plan`, `edits`, `auto` or `bypass` ([tier](../props/tier.md)) |
+| same | `metadata["vymalo.networkTier"]` | The network tier picked (ADR 0062): `offline`, `allow-list` or `open` ([network tier](../props/network-tier.md)) |
 | same | `metadata["vymalo.origin"]` | The surface the message came in through: `schedule` (a person's schedule fired it; the web labels it "Scheduled") or `mcp`. |
 | same | `metadata["vymalo.kind"]` | `"background"`, for a message nobody typed in the thread. Absent for a message a person typed: no key reads as `user` ([message kinds](../../message-kinds-v1.md)) |
 | same | `metadata["vymalo.source"]` | `"notification"`, `"actor"` or `"task_result"`: where a `background` message came from. Present for a `background` message only |

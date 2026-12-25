@@ -41,7 +41,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use orch_core::{AccessTier, AgentId, CloudAgentId, UserId, Visibility};
+use orch_core::{AccessTier, AgentId, CloudAgentId, NetworkTier, UserId, Visibility};
 use orch_ports::{AgentAudience, AgentOwner, Principal, Role};
 
 /// What a role may be granted. The names follow the platform's vocabulary
@@ -285,6 +285,9 @@ pub struct RoleGrant {
     /// The highest access tier the role may pick for a message (`auth.roles.<role>.maxTier`, ADR
     /// 0061): a ceiling, not a permission. `None`: no cap.
     pub max_tier: Option<AccessTier>,
+    /// The highest network tier the role may pick for a message (`auth.roles.<role>.maxNetworkTier`,
+    /// ADR 0062): a ceiling, not a permission. `None`: no cap.
+    pub max_network_tier: Option<NetworkTier>,
     /// The agents `agent.read` and `agent.invoke` are about.
     pub agents: AgentScope,
 }
@@ -295,6 +298,7 @@ impl RoleGrant {
         RoleGrant {
             permissions: BTreeSet::new(),
             max_tier: None,
+            max_network_tier: None,
             agents: AgentScope::Only(BTreeSet::new()),
         }
     }
@@ -313,6 +317,7 @@ impl RoleGrant {
                 Permission::ArtifactRead,
             ]),
             max_tier: None,
+            max_network_tier: None,
             agents: AgentScope::All,
         }
     }
@@ -721,19 +726,50 @@ impl<'p> Access<'p> {
         Self::highest(
             self.roles
                 .iter()
-                .filter(|(_, grant)| {
-                    self.holds(grant, Permission::AgentInvoke) && grant.agents.admits(agent)
-                })
+                .filter(|(_, grant)| self.starts(grant, agent))
                 .map(|(_, grant)| grant.max_tier),
         )
     }
 
+    /// The highest network tier the person may pick for a message to **any** agent (ADR 0062), by the
+    /// rule of [`Access::max_tier`]: a hint for the screen.
+    pub fn max_network_tier(&self) -> Option<NetworkTier> {
+        Self::highest(
+            self.roles
+                .iter()
+                .filter(|(_, grant)| self.holds(grant, Permission::AgentInvoke))
+                .map(|(_, grant)| grant.max_network_tier),
+        )
+    }
+
+    /// The highest network tier the person may pick for a message to `agent` (ADR 0062), by the rule
+    /// of [`Access::max_tier_for`].
+    pub fn max_network_tier_for(&self, agent: &AgentId) -> Option<NetworkTier> {
+        Self::highest(
+            self.roles
+                .iter()
+                .filter(|(_, grant)| self.starts(grant, agent))
+                .map(|(_, grant)| grant.max_network_tier),
+        )
+    }
+
+    /// Whether `grant` is one that lets the person start `agent`. No role's `agents` names a cloud
+    /// agent (its audience keeps it, [`Access::check_scope`]), so every role that may start an agent
+    /// counts for one: a cap holds there too.
+    fn starts(&self, grant: &RoleGrant, agent: &AgentId) -> bool {
+        self.holds(grant, Permission::AgentInvoke)
+            && (grant.agents.admits(agent) || CloudAgentId::parse(agent.as_str()).is_ok())
+    }
+
     /// The highest of some caps, `None` (no cap) when one of them is none, or when there are none.
-    fn highest(caps: impl Iterator<Item = Option<AccessTier>>) -> Option<AccessTier> {
-        let mut highest: Option<AccessTier> = None;
+    fn highest<T: Ord>(caps: impl Iterator<Item = Option<T>>) -> Option<T> {
+        let mut highest: Option<T> = None;
         for cap in caps {
             let cap = cap?;
-            highest = Some(highest.map_or(cap, |h| h.max(cap)));
+            highest = Some(match highest {
+                Some(h) => h.max(cap),
+                None => cap,
+            });
         }
         highest
     }

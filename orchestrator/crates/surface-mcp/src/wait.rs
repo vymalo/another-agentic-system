@@ -446,6 +446,7 @@ mod tests {
             ),
             (
                 EventBody::AgentStatus(AgentStatusData {
+                    network_tier: None,
                     status: AgentStatus::InputRequired,
                     detail: Some("Which branch?".to_owned()),
                     tier: None,
@@ -454,6 +455,7 @@ mod tests {
             ),
             (
                 EventBody::AgentStatus(AgentStatusData {
+                    network_tier: None,
                     status: AgentStatus::Working,
                     detail: None,
                     tier: None,

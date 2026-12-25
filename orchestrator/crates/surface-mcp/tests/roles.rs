@@ -17,6 +17,7 @@ use support::*;
 /// no default role, so a token without a known role is refused.
 fn policy() -> Policy {
     let chat = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,
@@ -166,6 +167,7 @@ async fn a_user_cannot_read_a_job_of_another_token_whatever_its_role() {
 #[tokio::test]
 async fn start_job_under_a_capped_role_runs_at_the_cap_not_at_the_agents_default() {
     let capped = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,

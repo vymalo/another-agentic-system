@@ -241,6 +241,7 @@ async fn a_role_and_a_tool_server_that_name_an_alias_are_about_the_agent() {
     let mut web = ToolServerInfo::new("web", "Web");
     web.agents = Some(vec![AgentId::new("coder")]);
     let grant = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::AgentInvoke]),
         agents: AgentScope::from_patterns(["coder"]),
         max_tier: None,

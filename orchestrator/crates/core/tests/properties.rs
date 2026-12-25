@@ -25,6 +25,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -46,6 +47,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
             agent: AgentId::new("a"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state,
                 detail,
                 tier: None,
@@ -89,10 +91,12 @@ fn arb_input() -> impl Strategy<Value = Input> {
         }),
         "[a-z]{1,8}".prop_map(|name| Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: UserId::new("u@x.io"),
             action: UiActionData {
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 surface_id: "s".into(),
                 name,
                 source_component_id: "b".into(),
@@ -112,6 +116,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         "[a-z]{1,8}".prop_map(|text| Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text,
             sent: false,
             mentions: Vec::new(),
@@ -182,6 +187,7 @@ fn complete() -> Input {
         agent: AgentId::new("a"),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: None,
             tier: None,
@@ -362,6 +368,7 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
         4 => ("[a-z]{1,8}", carried.clone()).prop_map(|(text, catalog)| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -377,8 +384,9 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
         }),
         2 => carried.prop_map(|catalog| Input::UiAction {
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             user: UserId::new("u@x.io"),
-            action: UiActionData { tier: None, tier_cap: None,
+            action: UiActionData { network: orch_core::NetworkPin::default(), tier: None, tier_cap: None,
                 surface_id: "s".into(),
                 name: "go".into(),
                 source_component_id: "b".into(),
@@ -392,6 +400,7 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
         2 => "[a-z]{1,8}".prop_map(|text| Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -405,7 +414,7 @@ fn arb_catalog_input() -> impl Strategy<Value = Input> {
         3 => arb_task_state().prop_map(|state| Input::Agent {
             agent: AgentId::new("a"),
             revision: None,
-            update: AgentUpdate::Status { state, detail: None, tier: None, },
+            update: AgentUpdate::Status { network_tier: None, state, detail: None, tier: None, },
         }),
         1 => Just(Input::Cancel { user: UserId::new("u@x.io") }),
     ]
@@ -491,11 +500,12 @@ fn arb_step_input() -> impl Strategy<Value = Input> {
         2 => arb_task_state().prop_map(|state| Input::Agent {
             agent: AgentId::new("a"),
             revision: None,
-            update: AgentUpdate::Status { state, detail: None, tier: None, },
+            update: AgentUpdate::Status { network_tier: None, state, detail: None, tier: None, },
         }),
         1 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -630,12 +640,13 @@ fn arb_turn_input() -> impl Strategy<Value = Input> {
             Input::Agent {
                 agent: AgentId::new("a"),
                 revision: None,
-                update: AgentUpdate::Status { state, detail, tier: None, },
+                update: AgentUpdate::Status { network_tier: None, state, detail, tier: None, },
             }
         }),
         2 => "[a-z]{1,8}".prop_map(|text| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -739,6 +750,7 @@ fn arb_mentions_input() -> impl Strategy<Value = Input> {
         4 => arb_mentioning_message().prop_map(|(text, mentions)| Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -750,6 +762,7 @@ fn arb_mentions_input() -> impl Strategy<Value = Input> {
         3 => arb_mentioning_message().prop_map(|(text, mentions)| Input::StopAndSend {
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -762,6 +775,7 @@ fn arb_mentions_input() -> impl Strategy<Value = Input> {
             .prop_map(|((text, mentions), sent)| Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -774,7 +788,7 @@ fn arb_mentions_input() -> impl Strategy<Value = Input> {
             }),
         3 => arb_task_state().prop_map(|state| Input::Agent {
             agent: AgentId::new("a"), revision: None,
-            update: AgentUpdate::Status { state, detail: None, tier: None, },
+            update: AgentUpdate::Status { network_tier: None, state, detail: None, tier: None, },
         }),
         1 => Just(Input::Cancel { user: UserId::new("u@x.io") }),
         1 => (any::<bool>(), "[a-z]{1,5}").prop_map(|(retryable, reason)| Input::CancelRejected {

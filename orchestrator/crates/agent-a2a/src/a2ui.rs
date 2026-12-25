@@ -373,6 +373,7 @@ mod tests {
         let action = UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "go".into(),
             source_component_id: "btn".into(),

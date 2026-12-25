@@ -156,6 +156,7 @@ async fn a_message_the_person_sends_into_the_thread_carries_its_own_locale() {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: Some(tag("fur-IT")),
             pick: None,
             signed_prompt: None,

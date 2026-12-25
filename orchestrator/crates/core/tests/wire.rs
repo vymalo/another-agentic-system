@@ -25,6 +25,7 @@ fn event(body: EventBody, actor: Actor) -> Event {
 fn event_json_is_exactly_the_contract_shape() {
     let e = event(
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::InputRequired,
             detail: None,
             tier: None,
@@ -64,6 +65,7 @@ fn every_kind_roundtrips_and_never_emits_null() {
             ..AgentMessageData::plain("m2", "t")
         }),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::Canceled,
             detail: Some("d".into()),
             tier: None,
@@ -88,6 +90,7 @@ fn every_kind_roundtrips_and_never_emits_null() {
         EventBody::UiAction(UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s".into(),
             name: "go".into(),
             source_component_id: "b".into(),
@@ -820,6 +823,7 @@ fn user_message_ids_are_optional_camel_case_and_absent_when_none() {
             parts: Vec::new(),
             client_kind: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: "hi".into(),
             message_id: Some("msg-1".into()),
             run_id: Some("run-1".into()),
@@ -1063,6 +1067,7 @@ fn a_message_that_mentions_agents_stores_them_as_sent_and_an_old_one_mentions_no
 fn auth_required_is_its_own_status_spelling() {
     let e = event(
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::AuthRequired,
             detail: Some("github".into()),
             tier: None,
@@ -1099,6 +1104,7 @@ fn ui_events_use_the_contract_spelling() {
         EventBody::UiAction(UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "submit".into(),
             source_component_id: "btn".into(),

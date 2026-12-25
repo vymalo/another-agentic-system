@@ -73,6 +73,7 @@ async fn a_catalog_from_before_the_cutover_is_never_served() {
                 parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,

@@ -415,6 +415,8 @@ pub struct Replacement {
     /// The cap of the person's role on the fork's agent when `tier` is `None` because its card
     /// offered no tier (see [`Input::UserMessage`](crate::Input::UserMessage)).
     pub tier_cap: Option<AccessTier>,
+    /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+    pub network: crate::NetworkPin,
     /// The interface locale the message names (ADR 0085), as for its tier: the language the
     /// person's screen reads in, a hint.
     pub locale: Option<LocaleHint>,
@@ -452,6 +454,7 @@ impl Replacement {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: crate::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt,
@@ -497,6 +500,7 @@ pub fn fork_commit(
             mentions: replacement.mentions,
             tier: replacement.tier,
             tier_cap: replacement.tier_cap,
+            network: replacement.network,
             locale: replacement.locale,
             pick: replacement.pick,
             signed_prompt: replacement.signed_prompt,

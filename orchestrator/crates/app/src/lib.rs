@@ -16,6 +16,7 @@ mod inbox;
 pub mod locale;
 pub mod mentions;
 mod model_keys;
+pub mod network;
 pub mod parts;
 pub mod pick;
 mod prompts;
@@ -126,6 +127,7 @@ pub use model_keys::{
     DEFAULT_OFFERS_PER_HOUR, KombiModels, ModelKeyRefusal, ModelKeyService, ModelKeySettings,
     ModelKeyStateView, ModelKeyView,
 };
+pub use network::THREAD_NETWORK_KEY;
 pub use orch_authz::{
     Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,
     Scope, built_in_roles,

@@ -69,6 +69,7 @@ fn request(fake: &FakeAgent, pick: Option<ModelPick>) -> SendRequest {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick,
         signed_prompt: None,

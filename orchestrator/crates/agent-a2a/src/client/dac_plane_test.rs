@@ -57,6 +57,7 @@ async fn dac_plane_native_delegation() -> Result<(), Box<dyn std::error::Error>>
         mentions: vec![],
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,

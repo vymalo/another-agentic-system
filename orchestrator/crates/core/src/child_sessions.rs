@@ -739,6 +739,9 @@ pub struct ChildSessionStartAskedData {
     /// The access tier the first round was asked under, when one applied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<AccessTier>,
+    /// The network tier the first round was asked under (ADR 0062), when one applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_tier: Option<crate::NetworkTier>,
 }
 
 /// `data` of a `child_session_start_ended`, in the parent's log.
@@ -798,6 +801,8 @@ pub struct PersonPrompt {
     pub message_id: Option<String>,
     /// The access tier the first round was asked under.
     pub tier: Option<AccessTier>,
+    /// The network tier the first round was asked under (ADR 0062).
+    pub network_tier: Option<crate::NetworkTier>,
 }
 
 /// Why a report about a session was refused ([`TransitionError::ChildSessionRefused`]).
@@ -961,6 +966,10 @@ pub fn start_child_for(
                     mentions: Vec::new(),
                     tier: p.tier,
                     tier_cap: None,
+                    network: crate::NetworkPin {
+                        tier: p.network_tier,
+                        cap: None,
+                    },
                     // a person's start of a child session names no interface locale: its request
                     // has no member for one (ADR 0085)
                     locale: None,
@@ -1147,6 +1156,8 @@ pub(crate) struct Start<'a> {
     pub keep_open: bool,
     pub tier: Option<AccessTier>,
     pub tier_cap: Option<AccessTier>,
+    /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+    pub network: crate::NetworkPin,
     pub signed_prompt: Option<&'a SignedPrompt>,
 }
 
@@ -1190,6 +1201,7 @@ pub(crate) fn start_session(
                 description: start.description.to_owned(),
                 keep_open: start.keep_open,
                 tier: start.tier,
+                network_tier: start.network.tier,
             }),
         ),
         Command::StartSession {
@@ -1200,6 +1212,7 @@ pub(crate) fn start_session(
             keep_open: start.keep_open,
             tier: start.tier,
             tier_cap: start.tier_cap,
+            network: start.network,
             signed_prompt: start.signed_prompt.cloned(),
         },
     ])

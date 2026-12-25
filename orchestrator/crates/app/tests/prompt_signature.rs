@@ -165,6 +165,7 @@ fn signed_stop(text: &str, envelope: &str) -> Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: Some(signed(envelope)),
@@ -387,6 +388,7 @@ async fn a_helper_starts_signed_prompt_rides_the_row_and_the_send_with_its_claim
         &alice(),
         parent.id,
         StartChildSession {
+            network_tier: None,
             request: "req-claims".to_owned(),
             agent: "planner".to_owned(),
             description: Some("Find the writers".to_owned()),

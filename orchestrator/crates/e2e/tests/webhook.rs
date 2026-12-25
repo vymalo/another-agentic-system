@@ -217,6 +217,7 @@ fn pushed(commit: &str) -> Input {
 
 fn completed() -> Input {
     from_agent(AgentUpdate::Status {
+        network_tier: None,
         state: AgentTaskState::Completed,
         detail: None,
         tier: None,

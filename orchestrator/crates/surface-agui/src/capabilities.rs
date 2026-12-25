@@ -46,6 +46,8 @@ pub(crate) async fn capabilities<P: Ports>(
         child_sessions: card.child_sessions,
         // the cap of this person on this agent (ADR 0061), over the roles that let them invoke it
         max_tier: state.app.access(&principal).max_tier_for(&agent.id),
+        network_tier: card.network_tier.offer().cloned(),
+        max_network_tier: state.app.access(&principal).max_network_tier_for(&agent.id),
     });
     let document = agent_capabilities(&agent.id, &agent.name, facts.as_ref());
     Ok((

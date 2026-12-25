@@ -248,6 +248,10 @@ pub const PARTS_KEY: &str = "vymalo.parts";
 /// field existed.
 pub const TIER_KEY: &str = "vymalo.tier";
 
+/// Metadata key of the network tier a message was sent under (ADR 0062, `network-tier/v1`), as
+/// [`TIER_KEY`].
+pub const NETWORK_TIER_KEY: &str = "vymalo.networkTier";
+
 /// Metadata key of the surface a user message came in through (`Origin`, ADR 0019): `"mcp"` or
 /// `"schedule"` (the person's schedule fired it, issue #414), on the `TEXT_MESSAGE_START` of a user
 /// message whose origin is not the chat. Absent for the chat (`agui`, the default) and in every log
@@ -337,6 +341,9 @@ pub(crate) fn user_message_metadata(
     }
     if let Some(tier) = message.tier {
         metadata.insert(TIER_KEY.to_owned(), Value::from(tier.as_str()));
+    }
+    if let Some(tier) = message.network.tier {
+        metadata.insert(NETWORK_TIER_KEY.to_owned(), Value::from(tier.as_str()));
     }
     if !message.origin.is_default() {
         metadata.insert(ORIGIN_KEY.to_owned(), Value::from(message.origin.as_str()));

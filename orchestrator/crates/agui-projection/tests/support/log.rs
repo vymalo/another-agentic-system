@@ -494,6 +494,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
                     parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -514,6 +515,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
                 Input::StopAndSend {
                     edge: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -535,6 +537,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
                     parts: Vec::new(),
                     edge: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     locale: None,
                     pick: None,
                     signed_prompt: None,
@@ -552,6 +555,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
             }
             Action::Cancel => Input::Cancel { user: user.clone() },
             Action::Status(task, detail) => agent_input(AgentUpdate::Status {
+                network_tier: None,
                 state: *task,
                 detail: detail.clone(),
                 tier: None,
@@ -882,10 +886,12 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
                 users += 1;
                 Input::UiAction {
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                     user: user.clone(),
                     action: UiActionData {
                         tier: None,
                         tier_cap: None,
+                        network: orch_core::NetworkPin::default(),
                         surface_id: "s0".to_owned(),
                         name: "go".to_owned(),
                         source_component_id: "btn".to_owned(),

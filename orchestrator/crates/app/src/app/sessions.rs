@@ -31,6 +31,8 @@ pub struct StartChildSession {
     pub keep_open: bool,
     /// The access tier of round 1, as for a message.
     pub tier: Option<AccessTier>,
+    /// The network tier the first round is asked under (ADR 0062), as for `tier`.
+    pub network_tier: Option<orch_core::NetworkTier>,
     /// The person's prompt signature of `text` (ADR 0087), as it arrived. Its presence is the
     /// surface's check; it goes to round 1's request and into no event.
     pub signed_prompt: Option<orch_core::SignedPrompt>,
@@ -150,6 +152,9 @@ impl<P: Ports> App<P> {
         let pin = self
             .resolve_tier(&access, &thread.target.agent_id, start.tier, None)
             .await?;
+        let network = self
+            .resolve_network(&access, &thread.target.agent_id, start.network_tier, None)
+            .await?;
         // a session is started in the context the agent assigned the thread
         let has_context = self
             .ports
@@ -197,6 +202,7 @@ impl<P: Ports> App<P> {
             keep_open: start.keep_open,
             tier: pin.tier,
             tier_cap: pin.cap,
+            network,
             signed_prompt: start.signed_prompt,
         };
         match self.apply(parent, input, Some(key), None, None).await? {

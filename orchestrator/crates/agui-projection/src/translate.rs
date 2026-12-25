@@ -684,6 +684,7 @@ pub fn translate_with_warnings(
         return finish(
             vec![Input::UiAction {
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 user,
                 action,
                 catalog: None,
@@ -701,6 +702,7 @@ pub fn translate_with_warnings(
             parts: answer_parts,
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             // the surface fills it at intake, where the request as it arrived is in hand
@@ -722,6 +724,7 @@ pub fn translate_with_warnings(
             vec![Input::StopAndSend {
                 edge: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 // the surface fills it at intake, where the request as it arrived is in hand
@@ -742,6 +745,7 @@ pub fn translate_with_warnings(
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             // the surface fills it at intake, where the request as it arrived is in hand
@@ -909,6 +913,7 @@ fn user_action(input: &RunAgentInput) -> Result<Option<UiActionData>, InputError
     let action = UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: text("surfaceId")?,
         name: text("name")?,
         source_component_id: text("sourceComponentId")?,

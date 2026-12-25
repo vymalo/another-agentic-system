@@ -34,6 +34,7 @@ mod memory;
 mod mention;
 mod mission;
 mod model_key;
+mod network_tier;
 mod notify;
 mod parts;
 mod pick;
@@ -186,6 +187,10 @@ pub use model_key::{
     MAX_OWN_MODELS_PER_PROVIDER, MAX_PROVIDER_BYTES, MAX_PROVIDER_MODEL_BYTES, MIN_KEY_BYTES,
     ModelKeyState, OWN_MODEL_PREFIX, OwnModel, ProviderError, ProviderId, check_daily_cap,
     check_key_shape, free_tokens, is_own_model, own_model_provider, platform_part, platform_tokens,
+};
+pub use network_tier::{
+    NETWORK_TIER_EXTENSION, NetworkCapRefusal, NetworkListing, NetworkOffer, NetworkPin,
+    NetworkTier,
 };
 pub use notify::{
     Notify, NotifyClass, NotifyIntent, NotifyKind, NotifyTtl, ThreadRole,

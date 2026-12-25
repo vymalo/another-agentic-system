@@ -40,6 +40,10 @@ import { MentionsProvider } from "@/features/mentions/components/mentioned-text"
 import { MentionsWarning } from "@/features/mentions/components/mentions-warning";
 import { useBoxMentions } from "@/features/mentions/hooks/use-mentions";
 import { MentionsStore } from "@/features/mentions/lib/store";
+import { NetworkTiersProvider } from "@/features/network/components/network-badge";
+import { NetworkChip, NetworkNotice } from "@/features/network/components/network-chip";
+import { useNetworkTier } from "@/features/network/hooks/use-network-tier";
+import type { NetworkTier } from "@/features/network/lib/network-tier";
 import { PushPrompt } from "@/features/notifications/components/push-prompt";
 import { ThreadPanel } from "@/features/panel/components/thread-panel";
 import { PanelProvider } from "@/features/panel/hooks/use-panel";
@@ -200,6 +204,8 @@ function Chat({ threadId }: { threadId: string | null }) {
   const capabilities = useAgentCapabilities(toolsAgentId);
   // The access tier (ADR 0061): a chip while the card lists the extension, up to what the roles allow
   const tier = useTier({ threadId, capabilities });
+  // The network tier (ADR 0062): a chip of its own, by the same rules
+  const network = useNetworkTier({ threadId, capabilities });
   // The model and the reasoning effort (ADR 0086): a chip per axis the live card lists, from the
   // agent list's `pick` (read from the card on every read, never cached)
   const pick = usePick({
@@ -208,6 +214,7 @@ function Chat({ threadId }: { threadId: string | null }) {
   // The agent's own commands (ADR 0079): the same card, read for the "/" menu of the box
   const commands = useCommands(capabilities);
   const [sentTiers] = useState(() => new SentTiers());
+  const [sentNetworkTiers] = useState(() => new SentTiers<NetworkTier>());
 
   // A send goes to the thread's own agent; only a new thread takes the picker's choice. The access
   // tier and the pick go with the message of either, once the person has picked one.
@@ -220,12 +227,14 @@ function Chat({ threadId }: { threadId: string | null }) {
             ...(newTemporary ? { temporary: true } : {}),
             ...(newTeam ? { team: newTeam } : {}),
             tier: tier.send,
+            networkTier: network.send,
             ...pick.send,
           }
         : {
             agentId: meta.thread?.target.agentId ?? null,
             release: null,
             tier: tier.send,
+            networkTier: network.send,
             ...pick.send,
           },
     [
@@ -236,6 +245,7 @@ function Chat({ threadId }: { threadId: string | null }) {
       newTemporary,
       meta.thread?.target.agentId,
       tier.send,
+      network.send,
       pick.send,
     ],
   );
@@ -258,6 +268,16 @@ function Chat({ threadId }: { threadId: string | null }) {
     [retryAgents, reread],
   );
   const onSending = useCallback(() => setSendError(null), []);
+  // the picks of a new chat are the new thread's once the send that made it is accepted
+  const { created: keepTier } = tier;
+  const { created: keepNetwork } = network;
+  const onCreated = useCallback(
+    (id: string) => {
+      keepTier(id);
+      keepNetwork(id);
+    },
+    [keepTier, keepNetwork],
+  );
   const chat = useChatRuntime({
     threadId,
     target,
@@ -268,7 +288,8 @@ function Chat({ threadId }: { threadId: string | null }) {
     onSending,
     mentions: mentionsStore,
     tiers: sentTiers,
-    onCreated: tier.created,
+    networkTiers: sentNetworkTiers,
+    onCreated,
   });
   const { snapshot, agent, runtime, loaded, revealed } = chat;
   // the older turns of a thread opened at its end (ADR 0059); none for a new chat
@@ -429,6 +450,7 @@ function Chat({ threadId }: { threadId: string | null }) {
               </>
             ) : null}
             <TierChip view={tier} capabilities={capabilities} agentName={toolsAgentName} />
+            <NetworkChip view={network} capabilities={capabilities} agentName={toolsAgentName} />
             <PickChips view={pick} refresh={retryAgents} agentName={toolsAgentName} />
           </>
         }
@@ -454,6 +476,7 @@ function Chat({ threadId }: { threadId: string | null }) {
               </InlineStatus>
             ) : null}
             <TierNotice view={tier} agentName={toolsAgentName} />
+            <NetworkNotice view={network} agentName={toolsAgentName} />
             {threadId === null && newTemporary ? <TemporaryNotice /> : null}
             {attached.error ? (
               <InlineStatus tone="error" role="alert">
@@ -501,6 +524,7 @@ function Chat({ threadId }: { threadId: string | null }) {
               : THREAD_NOT_KNOWN
         }
         tier={tier.send}
+        networkTier={network.send}
       >
         <BranchesProvider threadId={threadId} refreshKey={state ?? ""}>
           {children}
@@ -572,128 +596,132 @@ function Chat({ threadId }: { threadId: string | null }) {
         <AgentNamesProvider agents={listed.agents}>
           <MentionsProvider store={mentionsStore} agents={listed.agents}>
             <TiersProvider store={sentTiers}>
-              <SurfaceHostProvider
-                agent={agent}
-                readOnly={readOnly}
-                state={state}
-                composerRef={composerRef}
-                onRejected={onSendFailed}
-              >
-                <QuoteProvider composerRef={composerRef} readOnly={readOnly !== null}>
-                  <DataUIs />
-                  <LiveRuns agent={agent} runtime={runtime} />
-                  <HistorySeed agent={agent} runtime={runtime} />
-                  <ThreadViewProvider value={view}>
-                    <EarlierProvider value={earlier}>
-                      <SessionsProvider
-                        threadId={threadId}
-                        thread={thread}
-                        rows={threads.threads}
-                        capabilities={capabilities}
-                        tier={tier.send}
-                        readOnly={readOnly !== null}
-                        refreshRows={threads.refresh}
-                      >
-                        {inFork(
-                          <Panels>
-                            <div className="flex h-dvh overflow-hidden">
-                              <ThreadSidebar
-                                threads={threads}
-                                open={sidebarOpen}
-                                onCollapse={collapseSidebar}
-                                collapseRef={collapseRef}
-                              />
-                              <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-                                {threadId === null ? (
-                                  <>
-                                    <header className="flex h-14 shrink-0 items-center gap-1 px-2 md:px-4">
-                                      {leading}
-                                      <AgentMenu
-                                        mode="new"
-                                        agents={agents}
-                                        value={effective}
-                                        onChange={setSelection}
-                                      />
-                                    </header>
-                                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-                                      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-7 px-4 pt-4 pb-[12vh] md:px-6">
-                                        <NewChatGreeting agents={agents} selection={effective} />
-                                        {readOnly ? null : <AgentsProblem agents={agents} />}
-                                        <RegistryNotice agents={agents} />
-                                        {composer}
-                                        {readOnly ? null : <Suggestions inputRef={composerRef} />}
+              <NetworkTiersProvider store={sentNetworkTiers}>
+                <SurfaceHostProvider
+                  agent={agent}
+                  readOnly={readOnly}
+                  state={state}
+                  composerRef={composerRef}
+                  onRejected={onSendFailed}
+                >
+                  <QuoteProvider composerRef={composerRef} readOnly={readOnly !== null}>
+                    <DataUIs />
+                    <LiveRuns agent={agent} runtime={runtime} />
+                    <HistorySeed agent={agent} runtime={runtime} />
+                    <ThreadViewProvider value={view}>
+                      <EarlierProvider value={earlier}>
+                        <SessionsProvider
+                          threadId={threadId}
+                          thread={thread}
+                          rows={threads.threads}
+                          capabilities={capabilities}
+                          tier={tier.send}
+                          networkTier={network.send}
+                          readOnly={readOnly !== null}
+                          refreshRows={threads.refresh}
+                        >
+                          {inFork(
+                            <Panels>
+                              <div className="flex h-dvh overflow-hidden">
+                                <ThreadSidebar
+                                  threads={threads}
+                                  open={sidebarOpen}
+                                  onCollapse={collapseSidebar}
+                                  collapseRef={collapseRef}
+                                />
+                                <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+                                  {threadId === null ? (
+                                    <>
+                                      <header className="flex h-14 shrink-0 items-center gap-1 px-2 md:px-4">
+                                        {leading}
+                                        <AgentMenu
+                                          mode="new"
+                                          agents={agents}
+                                          value={effective}
+                                          onChange={setSelection}
+                                        />
+                                      </header>
+                                      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                                        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-7 px-4 pt-4 pb-[12vh] md:px-6">
+                                          <NewChatGreeting agents={agents} selection={effective} />
+                                          {readOnly ? null : <AgentsProblem agents={agents} />}
+                                          <RegistryNotice agents={agents} />
+                                          {composer}
+                                          {readOnly ? null : <Suggestions inputRef={composerRef} />}
+                                        </div>
                                       </div>
-                                    </div>
-                                  </>
-                                ) : meta.notFound || snapshot.notFound ? (
-                                  <>
-                                    <header className="flex h-14 shrink-0 items-center gap-2 px-2 md:px-4">
-                                      {leading}
-                                    </header>
-                                    <div className="mx-auto w-full max-w-3xl px-4 pt-8 md:px-6">
-                                      <InlineStatus role="status">
-                                        Thread not found. <Link href="/">Start a new thread</Link>.
-                                      </InlineStatus>
-                                    </div>
-                                  </>
-                                ) : (
-                                  <>
-                                    <ThreadHeader
-                                      thread={thread}
-                                      agents={agents}
-                                      state={state}
-                                      waiting={snapshot.waiting}
-                                      connection={snapshot.connection}
-                                      leading={leading}
-                                      onRenamed={meta.apply}
-                                    />
-                                    {/* asked only while a thread waits for the person (ADR 0077), never on load */}
-                                    <PushPrompt waiting={snapshot.waiting && !readOnly} />
-                                    <ChildBanner
-                                      thread={thread}
-                                      threadId={threadId}
-                                      rows={threads.threads}
-                                    />
-                                    {meta.error ? (
-                                      <div className="mx-auto w-full max-w-3xl px-4 md:px-6">
-                                        <InlineStatus
-                                          tone="error"
-                                          role="alert"
-                                          action={{
-                                            label: "Retry",
-                                            icon: RotateCcwIcon,
-                                            onClick: meta.reload,
-                                          }}
-                                        >
-                                          Could not load the thread: {meta.error}
+                                    </>
+                                  ) : meta.notFound || snapshot.notFound ? (
+                                    <>
+                                      <header className="flex h-14 shrink-0 items-center gap-2 px-2 md:px-4">
+                                        {leading}
+                                      </header>
+                                      <div className="mx-auto w-full max-w-3xl px-4 pt-8 md:px-6">
+                                        <InlineStatus role="status">
+                                          Thread not found. <Link href="/">Start a new thread</Link>
+                                          .
                                         </InlineStatus>
                                       </div>
-                                    ) : null}
-                                    <DeliveryProvider agent={toolsAgentName} steers={steers}>
-                                      <LiveDraftsProvider agent={agent}>
-                                        <Thread
-                                          loading={!revealed}
-                                          pinned={pinned}
-                                          empty={loaded && snapshot.lastSeq === 0}
-                                        >
-                                          {composer}
-                                        </Thread>
-                                      </LiveDraftsProvider>
-                                    </DeliveryProvider>
-                                  </>
-                                )}
-                              </main>
-                              {threadId !== null && !(meta.notFound || snapshot.notFound) ? (
-                                <ThreadPanel />
-                              ) : null}
-                            </div>
-                          </Panels>,
-                        )}
-                      </SessionsProvider>
-                    </EarlierProvider>
-                  </ThreadViewProvider>
-                </QuoteProvider>
-              </SurfaceHostProvider>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ThreadHeader
+                                        thread={thread}
+                                        agents={agents}
+                                        state={state}
+                                        waiting={snapshot.waiting}
+                                        connection={snapshot.connection}
+                                        leading={leading}
+                                        onRenamed={meta.apply}
+                                      />
+                                      {/* asked only while a thread waits for the person (ADR 0077), never on load */}
+                                      <PushPrompt waiting={snapshot.waiting && !readOnly} />
+                                      <ChildBanner
+                                        thread={thread}
+                                        threadId={threadId}
+                                        rows={threads.threads}
+                                      />
+                                      {meta.error ? (
+                                        <div className="mx-auto w-full max-w-3xl px-4 md:px-6">
+                                          <InlineStatus
+                                            tone="error"
+                                            role="alert"
+                                            action={{
+                                              label: "Retry",
+                                              icon: RotateCcwIcon,
+                                              onClick: meta.reload,
+                                            }}
+                                          >
+                                            Could not load the thread: {meta.error}
+                                          </InlineStatus>
+                                        </div>
+                                      ) : null}
+                                      <DeliveryProvider agent={toolsAgentName} steers={steers}>
+                                        <LiveDraftsProvider agent={agent}>
+                                          <Thread
+                                            loading={!revealed}
+                                            pinned={pinned}
+                                            empty={loaded && snapshot.lastSeq === 0}
+                                          >
+                                            {composer}
+                                          </Thread>
+                                        </LiveDraftsProvider>
+                                      </DeliveryProvider>
+                                    </>
+                                  )}
+                                </main>
+                                {threadId !== null && !(meta.notFound || snapshot.notFound) ? (
+                                  <ThreadPanel />
+                                ) : null}
+                              </div>
+                            </Panels>,
+                          )}
+                        </SessionsProvider>
+                      </EarlierProvider>
+                    </ThreadViewProvider>
+                  </QuoteProvider>
+                </SurfaceHostProvider>
+              </NetworkTiersProvider>
             </TiersProvider>
           </MentionsProvider>
         </AgentNamesProvider>

@@ -300,10 +300,15 @@ impl EngineAgentClient {
         ) {
             return Err(AgentError::Unsupported(why.to_owned()));
         }
-        // The card lists no access tier and no release, and neither is ever dropped.
+        // The card lists no access tier, no network tier and no release, and none is ever dropped.
         if let Some(tier) = req.tier {
             return Err(AgentError::Unsupported(format!(
                 "the agent does not take the access tier '{tier}'"
+            )));
+        }
+        if let Some(tier) = req.network.tier {
+            return Err(AgentError::Unsupported(format!(
+                "the agent does not take the network tier '{tier}'"
             )));
         }
         if req.release.is_some() {
@@ -646,6 +651,7 @@ impl AgentClient for EngineAgentClient {
             extensions,
             input_modes: inner.input_modes.clone(),
             access_tier: TierListing::Absent,
+            network_tier: orch_core::NetworkListing::Absent,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: LocaleListing::Absent,
             pick: PickListings {

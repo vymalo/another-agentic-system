@@ -62,6 +62,7 @@
 //! | `file-url-redirect` | as `file-url`, the `url` is this agent's `/redirect`, which answers 302 to `/files/chart.png`: a redirect is never followed |
 //! | `recall` | `working`, artifact `recalled: <the first line of the conversation the message was told>` (or `recalled: nothing`), `completed`: what the first task of a **fork** carries (ADR 0029) |
 //! | `tiered` | the agent's side of `access-tier/v1` (ADR 0061, `docs/api/access-tier-v1.md`): `working`, then the artifact `tiered: <tier>` (the tier the message named, or `tiered: none`), `completed`. When the request **activated** the extension (the URI in the `A2A-Extensions` header and in the message's `extensions`) and the message's metadata names a `tier` the card's `tiers` hold, the task starts with a `Task` frame that is `working` and every event of the task echoes `{tier}` in its metadata under the URI; a `tier` that is missing, is not one of the four or is not in the card's `tiers` fails the task (`refused: …`) with no echo. A message that did not activate it names no tier, whatever its metadata says. The card lists the extension when [`FakeAgentOptions::access_tier`] holds its `params`, as plain JSON so that a test can list them badly, and [`FakeAgent::set_access_tier`] changes them while the agent runs |
+//! | `networked` | the same for `network-tier/v1` (ADR 0062, `docs/api/network-tier-v1.md`): the artifact is `networked: <tier>`, and the card lists the extension when [`FakeAgentOptions::network_tier`] holds its `params`, which [`FakeAgent::set_network_tier`] changes while the agent runs |
 //! | `child-sessions <helper> [keep] [gate] [hold] [close]` | the agent's side of `child-sessions/v1` (ADR 0072, `docs/api/child-sessions-v1.md`): `working`, then its model starts the session `S = <task>-s1` of the helper in the parent's context `C`, whose context is `K = <C>/s/<S>` and whose round 1 is the task `R1 = S` (by the agent; `keep` keeps it open, else it closes when the round ends; `close` has the model close it while its round is open, so the round object says `closing: true` until the round ends). **Only when the request activated the extension** (the URI in the `A2A-Extensions` header and in the message's `extensions`; or always with [`FakeAgentOptions::child_sessions_leak`], an agent that breaks the contract) the session is started in the first place, the stream starts with a `Task` frame whose metadata lists the sessions of `C`, and every `GetTask` of a task of `C` (activated too) carries the same listing; with [`FakeAgentOptions::child_session_events`] the `opened`, `reported` and `closed` events ride on `working` updates with no message. The parent then reports a sub-agent step `Helper`, a call under it (`tool:helper`: model `fake-model`, 10 tokens in, 5 out) and the task's totals including them, ends the round (so the session is `idle` or `closed`), says "parent: done" and completes. `gate` leaves the round working until [`FakeAgent::release_gate`] (the parent completes without it, as an agent whose helper runs in the background does; its `reported` and `closed` events are lost); `hold` makes the parent wait for the round to end, and then for another 250 ms, before it completes (an agent still writing its answer: time for a poll to see the session idle). The round task `R1` is served by `SubscribeToTask` and `GetTask` **only to a request that activated the extension** (`InvalidParams` otherwise): a `Task` frame (working) carrying the round's object `{session, parentContextId, agent, description, keepOpen, round, by, state, closing}`, a step `helper:work`, the message "`<helper>: done`" and the status `completed` once the round ends; its `GetTask` holds the totals (`fake-model`, 10 in, 5 out) when it has ended |
 //! | `child-sessions-send <session>` | in a later task of the same parent context: the model sends the session another message: round 2, `R2 = <session>-r2`, by the agent, which ends at once (an `idle` session stays open, a closed one, or one that was never started because the request did not activate the extension, fails the task "no such open session"); the stream lists the sessions and, with events, says `round` and `reported`, then "parent: sent" and completes |
 //! | `child-sessions-bad` | `working`, then, when the request activated the extension, a `Task` frame whose `sessions` object is malformed (an empty session id), which every `GetTask` of the context says too, then `completed("Done.")`: the adapter rejects it (`ChildSessionsRejected`); nothing counts it until the application acts on the news (S2d) |
@@ -394,6 +395,8 @@ pub struct FakeAgentOptions {
     /// JSON so that a test can list them badly; `None` (the default): the card does not list the
     /// extension.
     pub access_tier: Option<Value>,
+    /// The `params` of the card's `network-tier/v1` entry (ADR 0062), as `access_tier` holds the other's.
+    pub network_tier: Option<Value>,
     /// Further extensions the card lists, each `(uri, params)` with the params as plain JSON so that
     /// a test can list them badly: how a test makes an agent list `model-pick/v1` and `reasoning/v1`
     /// (ADR 0086), which this fake plays no script for. Empty (the default): none.
@@ -449,6 +452,7 @@ impl Default for FakeAgentOptions {
             verifier: None,
             strict_contexts: false,
             access_tier: None,
+            network_tier: None,
             card_extensions: Vec::new(),
             child_sessions: None,
             child_session_events: false,
@@ -543,6 +547,8 @@ pub struct Call {
     /// when it carried one (ADR 0061). Recorded as received, so a test can assert what an agent is
     /// told, and that an agent whose card does not list the extension is told nothing.
     pub access_tier: Option<Value>,
+    /// The same of `network-tier/v1`: the network tier the person picked (ADR 0062).
+    pub network_tier: Option<Value>,
     /// The whole `metadata` of the message, as received: how a test reads the members of an extension
     /// this fake has no field for (`model-pick/v1`, `reasoning/v1`, ADR 0086). `None` when the
     /// message carried none.
@@ -630,6 +636,15 @@ impl Call {
                 .any(|e| e == orch_core::ACCESS_TIER_EXTENSION)
     }
 
+    /// The request activated `network-tier/v1`, in the header **and** in the message.
+    pub fn activates_network_tier(&self) -> bool {
+        self.activates(orch_core::NETWORK_TIER_EXTENSION)
+            && self
+                .message_extensions
+                .iter()
+                .any(|e| e == orch_core::NETWORK_TIER_EXTENSION)
+    }
+
     /// The request activated the release-channels extension.
     pub fn activates_release_channels(&self) -> bool {
         self.extensions_header
@@ -675,6 +690,8 @@ struct Shared {
     strict_contexts: bool,
     /// The `params` of the card's `access-tier/v1` entry right now.
     access_tier: Cell<Option<Value>>,
+    /// The `params` of the card's `network-tier/v1` entry right now.
+    network_tier: Cell<Option<Value>>,
     /// Further extensions the card lists ([`FakeAgentOptions::card_extensions`]).
     card_extensions: Vec<(String, Value)>,
     /// The `params` of the card's `child-sessions/v1` entry right now.
@@ -1013,6 +1030,7 @@ impl FakeAgent {
             contexts: Cell::new(HashSet::new()),
             strict_contexts: opts.strict_contexts,
             access_tier: Cell::new(opts.access_tier.clone()),
+            network_tier: Cell::new(opts.network_tier.clone()),
             card_extensions: opts.card_extensions.clone(),
             child_sessions: Cell::new(opts.child_sessions.clone()),
             child_session_events: opts.child_session_events,
@@ -1135,6 +1153,12 @@ impl FakeAgent {
         self.shared.access_tier.with(|state| *state = params);
     }
 
+    /// Changes the `params` of the card's `network-tier/v1` entry (`None` removes the entry), from
+    /// the next card request on.
+    pub fn set_network_tier(&self, params: Option<Value>) {
+        self.shared.network_tier.with(|state| *state = params);
+    }
+
     /// Changes the `params` of the card's `child-sessions/v1` entry (`None` removes the entry),
     /// from the next card request on.
     pub fn set_child_sessions(&self, params: Option<Value>) {
@@ -1228,13 +1252,22 @@ impl a2a_server::agent_card::AgentCardProducer for LiveCard {
                 required: Some(false),
             }
         }));
-        self.shared.access_tier.with(|state| {
-            if let Some(params) = state.clone() {
+        for (cell, uri, what) in [
+            (
+                &self.shared.access_tier,
+                orch_core::ACCESS_TIER_EXTENSION,
+                "Works under the access tier the person picks for each message.",
+            ),
+            (
+                &self.shared.network_tier,
+                orch_core::NETWORK_TIER_EXTENSION,
+                "Keeps what it runs to the network tier the person picks for each message.",
+            ),
+        ] {
+            if let Some(params) = cell.with(|state| state.clone()) {
                 extensions.push(AgentExtension {
-                    uri: orch_core::ACCESS_TIER_EXTENSION.to_owned(),
-                    description: Some(
-                        "Works under the access tier the person picks for each message.".to_owned(),
-                    ),
+                    uri: uri.to_owned(),
+                    description: Some(what.to_owned()),
                     required: Some(false),
                     params: match params {
                         Value::Object(map) => Some(map.into_iter().collect()),
@@ -1242,7 +1275,7 @@ impl a2a_server::agent_card::AgentCardProducer for LiveCard {
                     },
                 });
             }
-        });
+        }
         for (uri, params) in &self.shared.card_extensions {
             extensions.push(AgentExtension {
                 uri: uri.clone(),
@@ -1404,7 +1437,8 @@ impl Front {
                 thread_tools: thread_tools_of(Some(message)),
                 mentions: mentions_of(Some(message)),
                 questions: questions_of(Some(message)),
-                access_tier: access_tier_of(Some(message)),
+                access_tier: tier_of(Some(message), orch_core::ACCESS_TIER_EXTENSION),
+                network_tier: tier_of(Some(message), orch_core::NETWORK_TIER_EXTENSION),
                 message_metadata: metadata_of(Some(message)),
                 uploads: uploads_of(Some(message)),
                 child_sessions: child_sessions_of(Some(message)),
@@ -2412,13 +2446,10 @@ fn parts_of(message: Option<&Message>) -> Vec<Value> {
         .collect()
 }
 
-/// `metadata[access-tier/v1]` of the message (ADR 0061): the tier the person picked.
-fn access_tier_of(message: Option<&Message>) -> Option<Value> {
-    message?
-        .metadata
-        .as_ref()?
-        .get(orch_core::ACCESS_TIER_EXTENSION)
-        .cloned()
+/// `metadata[<uri>]` of the message, for `access-tier/v1` (ADR 0061) and `network-tier/v1`
+/// (ADR 0062): the tier the person picked.
+fn tier_of(message: Option<&Message>, uri: &str) -> Option<Value> {
+    message?.metadata.as_ref()?.get(uri).cloned()
 }
 
 /// `metadata[child-sessions/v1]` of the message (ADR 0072): a person's `start` or `close`.
@@ -2557,7 +2588,8 @@ impl Shared {
                 thread_tools: thread_tools_of(ctx.message.as_ref()),
                 mentions: mentions_of(ctx.message.as_ref()),
                 questions: questions_of(ctx.message.as_ref()),
-                access_tier: access_tier_of(ctx.message.as_ref()),
+                access_tier: tier_of(ctx.message.as_ref(), orch_core::ACCESS_TIER_EXTENSION),
+                network_tier: tier_of(ctx.message.as_ref(), orch_core::NETWORK_TIER_EXTENSION),
                 message_metadata: metadata_of(ctx.message.as_ref()),
                 uploads: uploads_of(ctx.message.as_ref()),
                 child_sessions: child_sessions_of(ctx.message.as_ref()),
@@ -2964,17 +2996,19 @@ async fn script(
             )
             .await?;
         }
-        "tiered" => {
-            // The agent's side of `access-tier/v1`: what it works under is what its events echo.
+        word @ ("tiered" | "networked") => {
+            // The agent's side of `access-tier/v1` and of `network-tier/v1`: what it works under is
+            // what its events echo.
+            let uri = tier_axis(word).unwrap_or(orch_core::ACCESS_TIER_EXTENSION);
             let said = ctx
                 .metadata
                 .as_ref()
-                .and_then(|m| m.get(orch_core::ACCESS_TIER_EXTENSION))
+                .and_then(|m| m.get(uri))
                 .and_then(|entry| entry.get("tier"))
                 .and_then(Value::as_str)
                 .unwrap_or("none")
                 .to_owned();
-            let (a, done) = finish(shared.next_artifact_id(), format!("tiered: {said}"));
+            let (a, done) = finish(shared.next_artifact_id(), format!("{word}: {said}"));
             emit(&tx, a).await?;
             emit(&tx, done).await?;
         }
@@ -3908,21 +3942,31 @@ async fn script(
     Some(())
 }
 
-/// What the `tiered` script does with the tier of a message (`access-tier/v1`, ADR 0061).
+/// The extension the first word of a script plays: `tiered` the access tier, `networked` the network
+/// tier; none for any other word.
+fn tier_axis(word: &str) -> Option<&'static str> {
+    match word {
+        "tiered" => Some(orch_core::ACCESS_TIER_EXTENSION),
+        "networked" => Some(orch_core::NETWORK_TIER_EXTENSION),
+        _ => None,
+    }
+}
+
+/// What the `tiered` and `networked` scripts do with the tier of a message (`access-tier/v1`,
+/// ADR 0061; `network-tier/v1`, ADR 0062).
 enum TierSay {
     /// The message did not activate the extension or names no tier: no echo, no tier.
     Unnamed,
-    /// The tier it works under, echoed on every event.
-    Echo(String),
+    /// The tier it works under, echoed on every event under the extension's URI.
+    Echo(&'static str, String),
     /// The message activated the extension and its tier cannot be honoured: the task fails.
     Refuse(String),
 }
 
-/// The agent's side of `access-tier/v1`: a tier is read only from a message that **activated** the
+/// The agent's side of `uri` (`access-tier/v1` or `network-tier/v1`): a tier is read only from a message that **activated** the
 /// extension (header and `message.extensions`); one the card's `tiers` do not hold, or that is not
-/// one of the four, or is missing, is refused.
-fn tier_say(shared: &Shared, ctx: &ExecutorContext) -> TierSay {
-    let uri = orch_core::ACCESS_TIER_EXTENSION;
+/// one of its words, or is missing, is refused.
+fn tier_say(shared: &Shared, ctx: &ExecutorContext, uri: &'static str) -> TierSay {
     let header = ctx
         .service_params
         .get("a2a-extensions")
@@ -3937,20 +3981,30 @@ fn tier_say(shared: &Shared, ctx: &ExecutorContext) -> TierSay {
     if !(in_header && in_message) {
         return TierSay::Unnamed;
     }
-    let named = access_tier_of(ctx.message.as_ref())
+    let named = tier_of(ctx.message.as_ref(), uri)
         .and_then(|entry| entry.get("tier").and_then(Value::as_str).map(str::to_owned));
     let Some(tier) = named else {
         return TierSay::Refuse("refused: the message names no tier".to_owned());
     };
-    let honours = shared.access_tier.with(|state| {
-        state
-            .as_ref()
-            .and_then(orch_core::TierOffer::from_params)
-            .zip(orch_core::AccessTier::parse(&tier))
-            .is_some_and(|(offer, tier)| offer.honours(tier))
-    });
+    let honours = if uri == orch_core::NETWORK_TIER_EXTENSION {
+        shared.network_tier.with(|state| {
+            state
+                .as_ref()
+                .and_then(orch_core::NetworkOffer::from_params)
+                .zip(orch_core::NetworkTier::parse(&tier))
+                .is_some_and(|(offer, tier)| offer.honours(tier))
+        })
+    } else {
+        shared.access_tier.with(|state| {
+            state
+                .as_ref()
+                .and_then(orch_core::TierOffer::from_params)
+                .zip(orch_core::AccessTier::parse(&tier))
+                .is_some_and(|(offer, tier)| offer.honours(tier))
+        })
+    };
     if honours {
-        TierSay::Echo(tier)
+        TierSay::Echo(uri, tier)
     } else {
         TierSay::Refuse(format!(
             "refused: the tier '{tier}' is not one this agent takes"
@@ -4010,11 +4064,10 @@ impl AgentExecutor for Executor {
                     .as_ref()
                     .and_then(|m| m.extensions.as_ref())
                     .is_some_and(|e| e.iter().any(|e| e == orch_core::CHILD_SESSIONS_EXTENSION)));
-        // the agent's side of `access-tier/v1`, for the `tiered` word
-        let tier_say = if text.split_whitespace().next() == Some("tiered") {
-            tier_say(&shared, &ctx)
-        } else {
-            TierSay::Unnamed
+        // the agent's side of the two tiers, for the `tiered` and `networked` words
+        let tier_say = match text.split_whitespace().next().and_then(tier_axis) {
+            Some(uri) => tier_say(&shared, &ctx, uri),
+            None => TierSay::Unnamed,
         };
         let (tx, rx) = mpsc::channel(16);
         tokio::spawn(async move {
@@ -4028,11 +4081,10 @@ impl AgentExecutor for Executor {
             let mut metadata: Metadata = (!meta.is_empty())
                 .then(|| HashMap::from([(EXTENSION_URI.to_owned(), Value::Object(meta))]));
             // every event of the task says the tier it works under (`access-tier/v1`)
-            if let TierSay::Echo(tier) = &tier_say {
-                metadata.get_or_insert_with(HashMap::new).insert(
-                    orch_core::ACCESS_TIER_EXTENSION.to_owned(),
-                    json!({ "tier": tier }),
-                );
+            if let TierSay::Echo(uri, tier) = &tier_say {
+                metadata
+                    .get_or_insert_with(HashMap::new)
+                    .insert((*uri).to_owned(), json!({ "tier": tier }));
             }
             let task = TaskCtx {
                 task_id: task_id.clone(),
@@ -4046,7 +4098,7 @@ impl AgentExecutor for Executor {
                     Ok(_) if matches!(tier_say, TierSay::Refuse(_)) => {
                         let why = match &tier_say {
                             TierSay::Refuse(why) => why.as_str(),
-                            TierSay::Unnamed | TierSay::Echo(_) => "refused",
+                            TierSay::Unnamed | TierSay::Echo(..) => "refused",
                         };
                         emit(&tx, task.status(TaskState::Failed, Some(why))).await
                     }
@@ -4068,7 +4120,7 @@ impl AgentExecutor for Executor {
                             emit(&tx, StreamResponse::Task(snapshot)).await?;
                         }
                         // the first `Task` of the stream says the tier too (`access-tier/v1`)
-                        if starts && matches!(tier_say, TierSay::Echo(_)) {
+                        if starts && matches!(tier_say, TierSay::Echo(..)) {
                             let snapshot = Task {
                                 id: task_id.clone(),
                                 context_id: context_id.clone(),

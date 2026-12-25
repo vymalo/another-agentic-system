@@ -68,7 +68,7 @@ fn a_report_beside_a_message_keeps_the_status_it_came_on() {
     assert!(matches!(envs[0].update, Some(AgentUpdate::Usage(_))));
     assert!(matches!(
         &envs[1].update,
-        Some(AgentUpdate::Status { state: AgentTaskState::Working, detail: Some(d), tier: None, }) if d == "Reading the code"
+        Some(AgentUpdate::Status { state: AgentTaskState::Working, detail: Some(d), tier: None, network_tier: None }) if d == "Reading the code"
     ));
 }
 

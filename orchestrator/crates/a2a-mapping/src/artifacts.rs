@@ -10,7 +10,7 @@ use crate::parts::{split_ui, ui_envelopes};
 use crate::sessions::sessions_news;
 use crate::status::status_envelopes;
 use crate::text_stream::text_stream_entry;
-use crate::tier::{Echo, TierNews, echo_of, revision_of, tier_rejected_envelope};
+use crate::tier::{Echoes, TierNews, revision_of, tier_rejected_envelope};
 use crate::usage::usage_totals;
 
 pub(super) fn artifact_update(
@@ -200,20 +200,17 @@ pub(super) struct Merged<'a> {
 /// that stated its answer says it on the status, so the rule is the stream's, without the said
 /// message.
 pub(super) fn task_envelopes(task: &Task) -> Vec<AgentEnvelope> {
-    match echo_of(&task.metadata) {
-        Echo::Tier(tier) => task_envelopes_echoing(task, Some(TierNews::first(tier)), false),
-        Echo::Invalid => task_envelopes_echoing(task, None, true),
-        Echo::None => task_envelopes_echoing(task, None, false),
-    }
+    let echoes = Echoes::of(&task.metadata);
+    task_envelopes_echoing(task, TierNews::first(&echoes), &echoes)
 }
 
-/// [`task_envelopes`], with what the task says of its access tier decided by the caller: a stream
-/// reports a tier once, a poll every time. `tier` goes on the status, and an `invalid` echo is said
-/// first, as a rejected one.
+/// [`task_envelopes`], with what the task says of its tiers decided by the caller: a stream
+/// reports a tier once, a poll every time. `tier` goes on the status, and a refused echo is said
+/// first.
 pub(super) fn task_envelopes_echoing(
     task: &Task,
     tier: Option<TierNews>,
-    invalid: bool,
+    echoes: &Echoes,
 ) -> Vec<AgentEnvelope> {
     let revision = revision_of(&task.metadata);
     let mut order: Vec<&str> = Vec::new();
@@ -275,13 +272,9 @@ pub(super) fn task_envelopes_echoing(
         (None, sessions)
     };
     out.extend(first);
-    if invalid {
-        out.push(tier_rejected_envelope(
-            &task.id,
-            &task.context_id,
-            revision.clone(),
-        ));
-    }
+    out.extend(echoes.refused().map(|refused| {
+        tier_rejected_envelope(&task.id, &task.context_id, revision.clone(), refused)
+    }));
     for id in order {
         let Some(m) = merged.get(id) else { continue };
         if is_answer(m) {

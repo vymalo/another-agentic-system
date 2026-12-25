@@ -238,6 +238,7 @@ async fn the_stamp_stops_once_a_github_delivery_has_written_in_the_persons_own_t
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,

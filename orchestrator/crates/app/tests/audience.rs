@@ -560,6 +560,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -580,6 +581,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -592,6 +594,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         action: UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".to_owned(),
             name: "go".to_owned(),
             source_component_id: "go".to_owned(),
@@ -602,6 +605,7 @@ async fn a_thread_whose_agent_the_person_may_no_longer_use_is_read_only_not_hidd
         catalog: None,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     refused(app.submit(&holder, t.id, input, None).await.unwrap_err());
     assert_eq!(
@@ -823,6 +827,7 @@ async fn a_mention_in_a_message_to_an_existing_thread_is_judged_the_same_way() {
         mentions,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -927,6 +932,7 @@ async fn find_agent_asks_the_audience_and_not_the_roles() {
             (
                 Role::new("chatter"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::AgentInvoke, Permission::ThreadWrite]),
                     agents: AgentScope::from_patterns(["open"]),
                     max_tier: None,
@@ -1587,6 +1593,7 @@ async fn a_mentioned_cloud_agent_is_not_asked_after_the_invitation_is_revoked() 
             state: AgentTaskState::Working,
             detail: None,
             tier: None,
+            network_tier: None,
         },
     };
     s.app.apply(id, working, None, None, None).await.unwrap();

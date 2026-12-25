@@ -483,6 +483,10 @@ pub struct Job {
     /// decided for the newest message that held (see [`Job::tier_cap`]). Cleared with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_stop_tier_cap: Option<AccessTier>,
+    /// The network tier the next job starts with, or the cap to keep (ADR 0062), as for
+    /// [`Job::after_stop_tier`]. Cleared with it.
+    #[serde(default, skip_serializing_if = "crate::NetworkPin::is_empty")]
+    pub after_stop_network: crate::NetworkPin,
     /// The interface locale of the newest message that named one among those [`Job::after_stop`]
     /// holds (ADR 0085): the next job's first delegation is sent with it. A message that names none
     /// leaves it, as a tier does. Cleared with the text. A ledger stored before the field existed
@@ -511,6 +515,9 @@ pub struct Job {
     /// existed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tier_cap: Option<AccessTier>,
+    /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+    #[serde(default, skip_serializing_if = "crate::NetworkPin::is_empty")]
+    pub network: crate::NetworkPin,
     /// The model and reasoning effort of the newest message of this job that named one (ADR 0086), as resolved with the
     /// thread's default. What the orchestrator sends on the person's behalf is sent with it, so that a rework does not
     /// run on another model. An own model (`own.`) is paid with the person's key and only their message carries the
@@ -645,10 +652,12 @@ impl Default for Job {
             after_stop_mentions: Vec::new(),
             after_stop_tier: None,
             after_stop_tier_cap: None,
+            after_stop_network: crate::NetworkPin::default(),
             after_stop_locale: None,
             after_stop_pick: None,
             tier: None,
             tier_cap: None,
+            network: crate::NetworkPin::default(),
             pick: None,
             asks: Vec::new(),
             usage: UsageLedger::default(),

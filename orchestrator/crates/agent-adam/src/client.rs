@@ -185,6 +185,7 @@ impl AgentClient for LocalAgentClient {
             extensions: std::collections::BTreeSet::new(),
             input_modes: Vec::new(),
             access_tier: orch_core::TierListing::Absent,
+            network_tier: orch_core::NetworkListing::Absent,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: orch_core::LocaleListing::Absent,
             pick: orch_core::PickListings::default(),
@@ -221,6 +222,12 @@ impl AgentClient for LocalAgentClient {
         if let Some(tier) = req.tier {
             return Err(AgentError::Unsupported(format!(
                 "the agent no longer takes the access tier '{tier}'"
+            )));
+        }
+        // nor a network tier (ADR 0062): it would run with whatever network this process has
+        if let Some(tier) = req.network.tier {
+            return Err(AgentError::Unsupported(format!(
+                "the agent no longer takes the network tier '{tier}'"
             )));
         }
         if let Some(pick) = req.pick.as_ref() {

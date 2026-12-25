@@ -273,6 +273,7 @@ fn an_entry_that_does_not_validate_is_read_as_a_plain_status() {
         assert_eq!(
             env.update,
             Some(AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Working,
                 detail: Some("npm test".into()),
                 tier: None,

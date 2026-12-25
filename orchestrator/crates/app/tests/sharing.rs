@@ -513,6 +513,7 @@ async fn sharing_is_the_owners_and_needs_thread_share_and_nobody_is_an_exception
         BTreeMap::from([(
             Role::new("user"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: RoleGrant::user()
                     .permissions
                     .into_iter()
@@ -561,6 +562,7 @@ async fn the_owner_can_always_take_a_link_down() {
         BTreeMap::from([(
             Role::new("user"),
             RoleGrant {
+                max_network_tier: None,
                 permissions: BTreeSet::from([Permission::ThreadRead, Permission::AgentRead]),
                 agents: AgentScope::All,
                 max_tier: None,
@@ -784,6 +786,7 @@ async fn who_may_read_through_a_link() {
             (
                 Role::new("reader"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::ThreadRead]),
                     agents: AgentScope::All,
                     max_tier: None,
@@ -792,6 +795,7 @@ async fn who_may_read_through_a_link() {
             (
                 Role::new("agents-only"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions: BTreeSet::from([Permission::AgentRead]),
                     agents: AgentScope::All,
                     max_tier: None,

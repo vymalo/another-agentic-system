@@ -559,6 +559,7 @@ async fn a_stop_typed_during_an_earlier_job_does_not_stop_the_next() {
             agent: AgentId::new("plain"),
             revision: None,
             update: orch_core::AgentUpdate::Status {
+                network_tier: None,
                 state: orch_core::AgentTaskState::Completed,
                 detail: None,
                 tier: None,
@@ -1064,6 +1065,7 @@ async fn a_redelivery_that_dies_at_its_commit_is_redone_once_and_the_message_is_
             agent: AgentId::new("plain"),
             revision: None,
             update: orch_core::AgentUpdate::Status {
+                network_tier: None,
                 state: orch_core::AgentTaskState::Completed,
                 detail: None,
                 tier: None,

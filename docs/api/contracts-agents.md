@@ -22,7 +22,7 @@ sidebarTitle: "Contracts: agents"
 | [agent-mode-v1](agent-mode-v1.md) | An agent's mode (`build`, `plan`) | 🚧 planned |
 | [model-pick-v1](model-pick-v1.md) | A model alias picked per thread or message | ✅ built |
 | [access-tier-v1](access-tier-v1.md) | What an agent may do on its own | 🧪 experimental |
-| [network-tier-v1](network-tier-v1.md) | How much network the agent may reach | 🚧 planned |
+| [network-tier-v1](network-tier-v1.md) | How much network the agent may reach | 🧪 experimental |
 | [person-v1](person-v1.md) | Who the person is, as an agent is told | ⚠️ partial |
 | [locale-v1](locale-v1.md) | The interface's language, as a hint | ✅ built |
 | [usage-v1](usage-v1.md) | Tokens per model call and task | ✅ built |

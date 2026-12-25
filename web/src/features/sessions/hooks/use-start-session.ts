@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { NetworkTier } from "@/features/network/lib/network-tier";
 import type { Tier } from "@/features/tier/lib/tier";
 import { api } from "@/lib/api/client";
 import { type Refused, refusedBy, unreached } from "./refused";
@@ -22,7 +23,12 @@ export type StartResult = { ok: true } | Refused;
 export function useStartSession(threadId: string) {
   const [busy, setBusy] = useState(false);
   const start = useCallback(
-    async (request: string, draft: StartDraft, tier: Tier | undefined): Promise<StartResult> => {
+    async (
+      request: string,
+      draft: StartDraft,
+      tier: Tier | undefined,
+      networkTier: NetworkTier | undefined,
+    ): Promise<StartResult> => {
       setBusy(true);
       try {
         const { error, response } = await api.startChildSession({
@@ -34,6 +40,7 @@ export function useStartSession(threadId: string) {
             text: draft.text,
             keepOpen: draft.keepOpen,
             ...(tier ? { tier } : {}),
+            ...(networkTier ? { networkTier } : {}),
           },
         });
         // accepted is a 200 like every success of a procedure (it was a 202)

@@ -2391,6 +2391,45 @@ fn a_role_may_cap_the_access_tier_and_the_cap_is_what_print_config_shows() {
     }
 }
 
+/// ADR 0062: the cap on the network tier, by the rules of the cap on the access tier.
+#[test]
+fn a_role_may_cap_the_network_tier_and_a_wrong_cap_is_refused_at_its_key() {
+    use orch_config::AuthNetworkTier;
+    let role = |permission: &str, cap: &str| {
+        format!(
+            "{MINIMAL}auth: {{ roles: {{ r: {{ permissions: [{permission}], maxNetworkTier: {cap} }} }} }}\n"
+        )
+    };
+    for (word, cap) in [
+        ("offline", AuthNetworkTier::Offline),
+        ("allow-list", AuthNetworkTier::AllowList),
+        ("open", AuthNetworkTier::Open),
+    ] {
+        let valid = load(&role("agent.invoke", word), &minimal_env()).unwrap();
+        assert_eq!(
+            valid.config.auth.roles.as_ref().unwrap()["r"].max_network_tier,
+            Some(cap)
+        );
+        let json = serde_json::to_value(valid.config.effective()).unwrap();
+        assert_eq!(json["auth"]["roles"]["r"]["maxNetworkTier"], word);
+    }
+    for bad in ["Open", "allowlist", "plan", "3", "null", "''"] {
+        let errors = lines(load(&role("agent.invoke", bad), &minimal_env()));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.starts_with("auth.roles.r.maxNetworkTier: ")),
+            "{bad}: {errors:?}"
+        );
+    }
+    let errors = lines(load(&role("thread.read", "open"), &minimal_env()));
+    assert!(
+        errors.iter().any(|l| l
+            .starts_with("auth.roles.r.maxNetworkTier: only with a role that holds agent.invoke")),
+        "{errors:?}"
+    );
+}
+
 #[test]
 fn a_cap_that_is_not_one_of_the_four_tiers_is_refused_at_its_key() {
     for bad in [

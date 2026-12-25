@@ -481,6 +481,7 @@ fn agent_status(seq: i64, status: AgentStatus) -> Event {
         seq,
         Actor::agent(&AgentId::new("plain"), None),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: None,
             tier: None,

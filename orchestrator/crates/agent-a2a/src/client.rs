@@ -50,6 +50,7 @@ use crate::files::{Fetcher, FileFetch};
 use crate::identity::{identity_from_card, identity_metadata};
 use crate::locale::{locale_from_card, locale_metadata};
 use crate::mentions::mentions_metadata;
+use crate::network_tier::{network_metadata, network_tier_from_card};
 use crate::parts::message_parts;
 use crate::pick::{pick_from_card, pick_metadata};
 use crate::prompt_statement;
@@ -892,7 +893,7 @@ fn reporting_extensions(
 }
 
 /// What rides on a message besides its text, each only when the card read for this very call allows
-/// it (ADR 0008): the thread-tools grant, the mentions, the access tier, the interface locale and
+/// it (ADR 0008): the thread-tools grant, the mentions, the access tier, the network tier, the interface locale and
 /// the upload limits.
 #[derive(Clone, Copy, Default)]
 struct Riders<'a> {
@@ -900,6 +901,7 @@ struct Riders<'a> {
     identity: Option<&'a Value>,
     mentions: Option<&'a Value>,
     tier: Option<&'a Value>,
+    network: Option<&'a Value>,
     locale: Option<&'a Value>,
     model: Option<&'a Value>,
     effort: Option<&'a Value>,
@@ -949,6 +951,9 @@ fn extensions_of(
     }
     if riders.tier.is_some() {
         uris.push(ACCESS_TIER_EXTENSION.to_owned());
+    }
+    if riders.network.is_some() {
+        uris.push(orch_core::NETWORK_TIER_EXTENSION.to_owned());
     }
     if riders.locale.is_some() {
         uris.push(LOCALE_EXTENSION.to_owned());
@@ -1063,6 +1068,13 @@ fn user_message(
     if let Some(tier) = riders.tier {
         metadata.insert(ACCESS_TIER_EXTENSION.to_owned(), tier.clone());
     }
+    // How much network it may use, by the same rule (`crate::network_tier`).
+    if let Some(network) = riders.network {
+        metadata.insert(
+            orch_core::NETWORK_TIER_EXTENSION.to_owned(),
+            network.clone(),
+        );
+    }
     // The language of the person's screen, only when the live card lists the extension
     // (`crate::locale`): a hint, so a card that does not list it is sent the plain message.
     if let Some(locale) = riders.locale {
@@ -1112,6 +1124,7 @@ impl AgentClient for A2aAgentClient {
             extensions: extensions_from_card(&card),
             input_modes: card.default_input_modes.clone(),
             access_tier: access_tier_from_card(&card),
+            network_tier: network_tier_from_card(&card),
             commands: commands_from_card(&card),
             child_sessions: child_sessions_from_card(&card),
             trusted_components: trusted_components_from_card(&card),
@@ -1201,6 +1214,7 @@ impl AgentClient for A2aAgentClient {
         let listing = access_tier_from_card(&card);
         check_plain_under_cap(&req, &listing)?;
         let tier = tier_metadata(&req, listing.offer())?;
+        let network = network_metadata(&req, &network_tier_from_card(&card))?;
         // The limits of a large file, when the extension is activated for this message (ADR 0058).
         // The language of the person's screen, only to an agent that lists the extension
         // (ADR 0085): a hint, so a card without it is sent the plain message, never nothing.
@@ -1236,6 +1250,7 @@ impl AgentClient for A2aAgentClient {
             identity: identity.as_ref(),
             mentions: mentions.as_ref(),
             tier: tier.as_ref(),
+            network: network.as_ref(),
             locale: locale.as_ref(),
             model: pick.model.as_ref(),
             effort: pick.effort.as_ref(),
@@ -1568,6 +1583,7 @@ mod tests {
         env(
             "status",
             Some(AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: None,
                 tier: None,

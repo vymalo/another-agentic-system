@@ -110,6 +110,7 @@ fn plain_says(update: AgentUpdate) -> Input {
 
 fn status(state: AgentTaskState) -> AgentUpdate {
     AgentUpdate::Status {
+        network_tier: None,
         state,
         detail: None,
         tier: None,
@@ -864,6 +865,7 @@ async fn an_ask_carries_what_the_person_said_in_the_whole_thread_and_nothing_of_
             mentions: mentions(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -1669,6 +1671,7 @@ async fn sent_and_forgotten(
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -2298,6 +2301,7 @@ mod own_model {
                     release: None,
                     tier: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                 },
                 "action" => OutboxPayload::Action {
                     action: UiActionData {
@@ -2309,12 +2313,14 @@ mod own_model {
                         run_id: None,
                         tier: None,
                         tier_cap: None,
+                        network: orch_core::NetworkPin::default(),
                     },
                     at: SystemClock.now(),
                     release: None,
                     ui_catalog: None,
                     tier: None,
                     tier_cap: None,
+                    network: orch_core::NetworkPin::default(),
                 },
                 _ => OutboxPayload::SessionClose { cancel: false },
             };

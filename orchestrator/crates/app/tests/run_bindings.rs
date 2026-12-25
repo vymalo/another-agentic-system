@@ -180,6 +180,7 @@ fn message(text: &str, pick: Option<ModelPick>) -> orch_core::Input {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick,
         signed_prompt: None,

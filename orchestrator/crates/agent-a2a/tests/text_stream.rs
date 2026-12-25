@@ -54,6 +54,7 @@ fn request(ep: &AgentEndpoint, text: &str) -> SendRequest {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -145,6 +146,7 @@ async fn an_agent_that_lists_the_extension_is_asked_and_its_reply_arrives_as_pie
     assert_eq!(
         last.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Completed,
             detail: Some(stream_text()),
             tier: None,
@@ -340,6 +342,7 @@ async fn words_before_a_tool_call_are_a_message_of_their_own() {
     assert_eq!(
         working.update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,

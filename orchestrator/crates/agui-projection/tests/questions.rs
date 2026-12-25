@@ -60,6 +60,7 @@ fn paused(with_set: bool) -> Vec<Event> {
         seq,
         agent(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::InputRequired,
             detail: Some("Which venue?".into()),
             tier: None,

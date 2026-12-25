@@ -85,6 +85,7 @@ fn um(text: &str, message_id: Option<&str>, run_id: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -640,6 +641,7 @@ fn stop(text: &str, message_id: &str, run_id: &str) -> Input {
     Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -939,10 +941,12 @@ fn expected_action() -> Input {
     context.insert("choice".into(), json!("a"));
     Input::UiAction {
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         user: alice(),
         action: UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "go".into(),
             source_component_id: "btn".into(),
@@ -1283,6 +1287,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
                 parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "go".into(),
                 message_id: Some("client-1".into()),
                 run_id: Some("run-a".into()),
@@ -1300,6 +1305,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
             2,
             agent,
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::InputRequired,
                 detail: Some("Which branch?".into()),
                 tier: None,
@@ -1350,6 +1356,7 @@ fn an_answer_is_idempotent_across_the_log_the_projection_and_the_view() {
             parts: Vec::new(),
             client_kind: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             text: text.clone(),
             message_id: message_id.clone(),
             run_id: run_id.clone(),
@@ -1459,6 +1466,7 @@ fn the_reasoning_a_thread_said_is_a_message_it_holds_and_one_it_never_said_is_re
             at: at(2),
             actor: Actor::agent(&AgentId::new("plain"), None),
             body: EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: None,
                 tier: None,
@@ -1481,6 +1489,7 @@ fn the_reasoning_a_thread_said_is_a_message_it_holds_and_one_it_never_said_is_re
             at: at(4),
             actor: Actor::agent(&AgentId::new("plain"), None),
             body: EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Completed,
                 detail: Some("Hi.".to_owned()),
                 tier: None,

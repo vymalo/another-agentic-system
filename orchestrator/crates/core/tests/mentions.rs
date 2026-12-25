@@ -36,6 +36,7 @@ fn said_with(text: &str, mentions: Vec<Mention>) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -55,6 +56,7 @@ fn stop_with(text: &str, mentions: Vec<Mention>) -> Input {
     Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -75,6 +77,7 @@ fn agent_status(state: AgentTaskState) -> Input {
         agent: agent("coder"),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier: None,
@@ -378,6 +381,7 @@ fn a_redelivery_carries_the_mentions_into_the_job_it_lands_in() {
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "@coder".into(),
                 sent: false,
                 mentions: carried.clone(),
@@ -441,6 +445,7 @@ fn a_redelivery_that_was_sent_delegates_nothing_and_still_opens_the_set() {
             &Input::Redeliver {
                 parts: Vec::new(),
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: "@coder".into(),
                 sent: true,
                 mentions: carried.clone(),

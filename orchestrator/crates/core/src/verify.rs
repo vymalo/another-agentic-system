@@ -373,6 +373,7 @@ pub(crate) fn conclude(
                 mentions: Vec::new(),
                 tier: job.tier,
                 tier_cap: job.tier_cap,
+                network: job.network,
                 locale: None,
                 pick: job.pick.clone(),
                 // the core's own words, not the person's: no envelope goes with them

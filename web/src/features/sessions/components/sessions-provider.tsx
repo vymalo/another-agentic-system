@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { AgentCapabilities } from "@/features/agents/hooks/use-agent-capabilities";
 import { useThreadView } from "@/features/chat/components/thread-view";
+import type { NetworkTier } from "@/features/network/lib/network-tier";
 import type { Tier } from "@/features/tier/lib/tier";
 import type { ApiThread } from "@/lib/api/types";
 import { type ChildSessions, useChildSessions } from "../hooks/use-child-sessions";
@@ -65,6 +66,8 @@ type Props = {
   capabilities: AgentCapabilities;
   /** The tier chip's current pick: a start is sent with it. */
   tier: Tier | undefined;
+  /** The network chip's current pick (ADR 0062), likewise. */
+  networkTier: NetworkTier | undefined;
   /** The roles or the owner say the thread is read-only. */
   readOnly: boolean;
   /** Read the list again (a close was accepted). */
@@ -87,6 +90,7 @@ function Active({
   rows,
   capabilities,
   tier,
+  networkTier,
   readOnly,
   refreshRows,
   children,
@@ -211,6 +215,7 @@ function Active({
         parent={threadId}
         offer={offer}
         tier={tier}
+        networkTier={networkTier}
         initial={retrying?.draft}
         onOpened={capabilities.refresh}
         onCardChanged={capabilities.refresh}

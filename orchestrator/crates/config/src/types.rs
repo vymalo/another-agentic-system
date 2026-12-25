@@ -4310,6 +4310,27 @@ pub struct AuthRole {
     /// with a role that holds `agent.invoke`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_tier: Option<AuthTier>,
+    /// The highest network tier a person with this role may pick for a message (ADR 0062,
+    /// `network-tier/v1`): `offline`, `allow-list` or `open`, in that order of how much network the
+    /// agent may use. The rules are those of `maxTier`: a ceiling, not a permission; absent (the
+    /// default), no cap; only with a role that holds `agent.invoke`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_network_tier: Option<AuthNetworkTier>,
+}
+
+/// A network tier, as `auth.roles.<role>.maxNetworkTier` writes it (ADR 0062). The names are the
+/// extension's (`docs/api/network-tier-v1.md`); the application maps them to its own closed enum.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum AuthNetworkTier {
+    /// Only the agent's own channels.
+    Offline,
+    /// The hosts of the agent's deployment's list too.
+    AllowList,
+    /// The public internet as the agent's deployment allows it.
+    Open,
 }
 
 /// An access tier, as `auth.roles.<role>.maxTier` writes it (ADR 0061). The names are the

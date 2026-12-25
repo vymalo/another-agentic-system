@@ -947,6 +947,8 @@ pub(crate) struct StartSessionBody {
     keep_open: bool,
     /// As `forwardedProps["vymalo.tier"]`: one of the four words, or `null`.
     tier: Option<serde_json::Value>,
+    /// As `forwardedProps["vymalo.networkTier"]`: one of the three words, or `null`.
+    network_tier: Option<serde_json::Value>,
 }
 
 /// The answer to `startChildSession`: the request's id, which the parent's
@@ -970,6 +972,12 @@ pub(crate) async fn start_child_session<P: Ports>(
     let tier = match &body.tier {
         Some(value) => {
             orch_app::tier::parse(value).map_err(|e| Problem::bad_request(e.to_string()))?
+        }
+        None => None,
+    };
+    let network_tier = match &body.network_tier {
+        Some(value) => {
+            orch_app::network::parse(value).map_err(|e| Problem::bad_request(e.to_string()))?
         }
         None => None,
     };
@@ -1013,6 +1021,7 @@ pub(crate) async fn start_child_session<P: Ports>(
                 text: body.text,
                 keep_open: body.keep_open,
                 tier,
+                network_tier,
                 signed_prompt,
             },
         )
@@ -1131,6 +1140,9 @@ struct ForkBody {
     /// The access tier of the fork's message or of the edit (ADR 0061): one of the four words, or
     /// `null`; read as `forwardedProps["vymalo.tier"]` is.
     tier: Option<serde_json::Value>,
+    /// The network tier of the fork's message or of the edit (ADR 0062), or `null`; read as
+    /// `forwardedProps["vymalo.networkTier"]` is.
+    network_tier: Option<serde_json::Value>,
     /// The interface locale of the fork's message or of the edit (ADR 0085): a BCP 47 tag, or
     /// `null`; read as `forwardedProps["vymalo.locale"]` is.
     locale: Option<serde_json::Value>,
@@ -1148,6 +1160,7 @@ struct ForkBody {
 fn fork_props(body: &ForkBody) -> Option<serde_json::Value> {
     let members: serde_json::Map<String, serde_json::Value> = [
         ("vymalo.tier", &body.tier),
+        ("vymalo.networkTier", &body.network_tier),
         ("vymalo.locale", &body.locale),
         ("vymalo.model", &body.model),
         ("vymalo.reasoningEffort", &body.reasoning_effort),
@@ -1180,6 +1193,12 @@ impl ForkBody {
             }
             None => None,
         };
+        let network_tier = match &self.network_tier {
+            Some(value) => {
+                orch_app::network::parse(value).map_err(|e| Problem::bad_request(e.to_string()))?
+            }
+            None => None,
+        };
         let locale = match &self.locale {
             Some(value) => {
                 orch_app::locale::parse(value).map_err(|e| Problem::bad_request(e.to_string()))?
@@ -1198,6 +1217,9 @@ impl ForkBody {
                 // a tier is the tier of a message, and is never dropped without a word
                 if tier.is_some() && self.text.is_none() {
                     return Err(Problem::bad_request("`tier` goes with `text`"));
+                }
+                if network_tier.is_some() && self.text.is_none() {
+                    return Err(Problem::bad_request("`networkTier` goes with `text`"));
                 }
                 // a locale is a message's too
                 if locale.is_some() && self.text.is_none() {
@@ -1219,6 +1241,7 @@ impl ForkBody {
                         ui_catalog: None,
                         mentions: Vec::new(),
                         tier,
+                        network_tier,
                         locale,
                         pick,
                         signed_prompt,
@@ -1232,6 +1255,7 @@ impl ForkBody {
                     .ok_or_else(|| Problem::bad_request("`replace` needs the new `text`"))?,
                 message_id: self.message_id,
                 tier,
+                network_tier,
                 locale,
                 pick,
                 signed_prompt,
@@ -1264,7 +1288,7 @@ impl ForkBody {
 /// `target.agentId` as sent (the thread's own agent when there is none), `msg` the body's
 /// `messageId` (a signed fork needs one), `content` the body's `text` as one JSON string, and
 /// `forwardedProps` the members of the body that AG-UI reads there (`vymalo.tier`,
-/// `vymalo.locale`, `vymalo.model`, `vymalo.reasoningEffort`) that the body gives, or none.
+/// `vymalo.networkTier`, `vymalo.locale`, `vymalo.model`, `vymalo.reasoningEffort`) that the body gives, or none.
 ///
 /// The body is read as an object first, so that an array or a member this API does not know is
 /// refused, not skipped.
@@ -1413,6 +1437,9 @@ pub(crate) struct Me {
     /// for the screen, never a check.
     #[serde(skip_serializing_if = "Option::is_none")]
     max_tier: Option<&'static str>,
+    /// The highest network tier the person may pick (ADR 0062), as for `max_tier`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_network_tier: Option<&'static str>,
 }
 
 /// Contract `Permission`.
@@ -1458,6 +1485,9 @@ pub(crate) async fn me<P: Ports>(
         },
         sharing: state.app.sharing_mode_for(&principal).as_str(),
         max_tier: access.max_tier().map(orch_core::AccessTier::as_str),
+        max_network_tier: access
+            .max_network_tier()
+            .map(orch_core::NetworkTier::as_str),
     };
     let mut response = Json(me).into_response();
     // Who a person is and what they may do changes with their token: never kept.

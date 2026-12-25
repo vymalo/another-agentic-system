@@ -53,6 +53,7 @@ fn text(ep: &AgentEndpoint, text: &str, task_id: Option<String>) -> SendRequest 
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -67,6 +68,7 @@ fn go(surface: &str) -> UiActionData {
     UiActionData {
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         surface_id: surface.into(),
         name: "go".into(),
         source_component_id: "go".into(),
@@ -100,6 +102,7 @@ fn kinds(envs: &[AgentEnvelope]) -> Vec<String> {
             Some(AgentUpdate::Usage(_)) => "usage".to_owned(),
             Some(AgentUpdate::UsageRejected(why)) => format!("usage-rejected:{}", why.as_str()),
             Some(AgentUpdate::TierRejected) => "tier-rejected".to_owned(),
+            Some(AgentUpdate::NetworkTierRejected) => "network-tier-rejected".to_owned(),
             Some(AgentUpdate::ModelBusy { .. }) => "model-busy".to_owned(),
             Some(AgentUpdate::SafetyStopped { .. }) => "safety-stopped".to_owned(),
             Some(AgentUpdate::ChildSessions(_)) => "sessions".to_owned(),
@@ -337,6 +340,7 @@ async fn a_surface_in_the_question_comes_before_the_status_and_the_detail_is_onl
     assert_eq!(
         envs[2].update,
         Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::InputRequired,
             detail: Some("Which one?".into()),
             tier: None,
@@ -445,6 +449,7 @@ async fn an_action_goes_back_as_a_data_part_of_the_same_task() {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -555,6 +560,7 @@ async fn an_action_is_a_v1_0_message_whatever_the_card_says() {
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,

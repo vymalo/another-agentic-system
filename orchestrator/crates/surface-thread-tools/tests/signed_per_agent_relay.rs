@@ -261,6 +261,7 @@ async fn it_stops_once_a_github_delivery_has_written_in_the_creators_own_thread(
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,

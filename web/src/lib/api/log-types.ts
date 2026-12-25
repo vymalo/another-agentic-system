@@ -75,6 +75,8 @@ export type EventData = {
   };
   tier?: "plan" | "edits" | "auto" | "bypass";
   tierCap?: "plan" | "edits" | "auto" | "bypass";
+  networkTier?: "offline" | "allow-list" | "open";
+  networkTierCap?: "offline" | "allow-list" | "open";
   runId?: string;
   final?: boolean;
   truncated?: boolean;

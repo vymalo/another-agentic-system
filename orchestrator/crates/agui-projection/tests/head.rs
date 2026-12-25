@@ -94,6 +94,7 @@ fn status(seq: i64, status: AgentStatus) -> Event {
         seq,
         plain(),
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status,
             detail: None,
             tier: None,

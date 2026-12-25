@@ -411,6 +411,7 @@ async fn a_role_that_cannot_invoke_an_agent_does_not_lift_the_cap_the_screen_is_
         ..RoleGrant::user()
     };
     let reader = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::AgentRead, Permission::ThreadRead]),
         agents: AgentScope::All,
         max_tier: None,
@@ -437,6 +438,77 @@ async fn a_role_that_cannot_invoke_an_agent_does_not_lift_the_cap_the_screen_is_
         Some("plan"),
         "a role that cannot invoke has no say: {me}"
     );
+}
+
+/// ADR 0062: the network tier, by the same rules: `GET /api/me` says the cap, a fork's body names the
+/// tier of its message, and one above the cap is refused.
+#[tokio::test]
+async fn me_says_the_cap_on_the_network_tier_and_an_edit_names_one_within_it() {
+    let capped = RoleGrant {
+        max_network_tier: Some(orch_core::NetworkTier::AllowList),
+        ..RoleGrant::user()
+    };
+    let policy = Policy::new(
+        [(Role::new("careful"), capped)].into(),
+        Some(Role::new("careful")),
+    )
+    .unwrap();
+    let h = Harness::with_policy(policy).await;
+    h.auth.allow("carol", principal("carol@example.com", &[]));
+    let me = h.get("/api/me", "carol").await.json();
+    h.contract.component("Me", &me);
+    assert_eq!(me["maxNetworkTier"], "allow-list");
+    assert!(me.get("maxTier").is_none(), "{me}");
+    h.app.ports().agents.set_network_tier(
+        "plain",
+        orch_core::NetworkListing::Offered(
+            orch_core::NetworkOffer::from_params(
+                &json!({"tiers": ["offline", "allow-list", "open"], "default": "open"}),
+            )
+            .unwrap(),
+        ),
+    );
+    let id = h.thread("carol@example.com", "echo go").await;
+    h.finish(id).await;
+    let path = format!("/api/threads/{id}/fork");
+    let edit = |network: serde_json::Value| json!({"replace": 1, "text": "echo again", "messageId": "m-9", "networkTier": network});
+    for (word, status, says) in [
+        ("open", 422, "is above what your role allows"),
+        ("all", 400, "offline, allow-list, open"),
+    ] {
+        let refused = h
+            .send(
+                reqwest::Method::POST,
+                &path,
+                Some("carol"),
+                Some(&edit(json!(word)).to_string()),
+            )
+            .await;
+        assert_eq!(refused.status, status, "{word}: {}", refused.json());
+        let detail = refused.json()["detail"].as_str().unwrap_or("").to_owned();
+        assert!(detail.contains(says), "{word}: {detail}");
+    }
+    let made = h
+        .send(
+            reqwest::Method::POST,
+            &path,
+            Some("carol"),
+            Some(&edit(json!("offline")).to_string()),
+        )
+        .await;
+    assert_eq!(made.status, 200, "{}", made.json());
+    let fork = made.json()["id"].as_str().unwrap().parse().unwrap();
+    let events = h
+        .app
+        .list_events(&orch_core::UserId::new("carol@example.com"), fork, 0, 100)
+        .await
+        .unwrap();
+    let last = events
+        .iter()
+        .map(|e| serde_json::to_value(e).unwrap())
+        .rfind(|e| e["kind"] == "user_message")
+        .unwrap();
+    assert_eq!(last["data"]["networkTier"], "offline");
 }
 
 /// ADR 0061: a fork's first message and an edit name a tier in the body, as a run does in
@@ -539,6 +611,7 @@ async fn a_fork_body_names_the_tier_of_its_message_and_a_capped_role_that_names_
 async fn me_lists_the_agents_of_a_role_and_answers_a_person_who_may_do_nothing() {
     // `chat` may use one agent and read no thread at all; `nobody` grants nothing; no default.
     let chat = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::AgentRead, Permission::AgentInvoke]),
         agents: AgentScope::from_patterns(["plain"]),
         max_tier: None,
@@ -974,11 +1047,13 @@ async fn arranging_the_list_needs_thread_read_and_not_thread_write() {
     // nobody else sees them, so a person who may only read their threads may arrange them, and one
     // who may not read them may not.
     let reader = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::ThreadRead]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
     };
     let writer = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::ThreadWrite, Permission::AgentInvoke]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
@@ -1040,11 +1115,13 @@ async fn deleting_needs_thread_delete_and_not_thread_write_and_no_role_reaches_a
     // lists its permissions without `thread.delete` cannot, whatever the id; and nobody, an
     // administrator included, deletes another person's thread.
     let reader = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::ThreadRead, Permission::ThreadDelete]),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
     };
     let keeper = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::ThreadRead,
             Permission::ThreadWrite,

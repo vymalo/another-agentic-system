@@ -89,6 +89,7 @@ fn kagents_unnamed_text_artifact_is_the_answer_said_once_before_the_completion()
                 state: AgentTaskState::Working,
                 detail: Some(d),
                 tier: None,
+                network_tier: None,
             }) => Some(d.as_str()),
             _ => None,
         })

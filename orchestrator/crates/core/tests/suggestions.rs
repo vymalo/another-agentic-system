@@ -44,6 +44,7 @@ fn completed_with(seq: i64, text: &str) -> Event {
     at(
         seq,
         EventBody::AgentStatus(AgentStatusData {
+            network_tier: None,
             status: AgentStatus::Completed,
             detail: Some(text.into()),
             tier: None,
@@ -233,6 +234,7 @@ fn a_child_threads_round_asks_no_suggestions() {
             agent: AgentId::new("planner"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Completed,
                 detail: None,
                 tier: None,

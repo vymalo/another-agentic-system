@@ -332,11 +332,9 @@ pub(super) fn status_envelope(
                 // a status that says the tier is not the one before it that did not: a change of
                 // tier is news, and a replay of it is the same news
                 None => match tier {
-                    Some(news) => IdemKey::Turn(format!(
-                        "{task_id}:status:{}:tier:{}",
-                        slug(state),
-                        news.key()
-                    )),
+                    Some(news) => {
+                        IdemKey::Turn(format!("{task_id}:status:{}:{}", slug(state), news.key()))
+                    }
                     None => IdemKey::Turn(format!("{task_id}:status:{}", slug(state))),
                 },
             };
@@ -345,7 +343,8 @@ pub(super) fn status_envelope(
                 Some(AgentUpdate::Status {
                     state,
                     detail,
-                    tier: tier.map(|news| news.tier),
+                    tier: tier.and_then(|news| news.tier),
+                    network_tier: tier.and_then(|news| news.network),
                 }),
             )
         }

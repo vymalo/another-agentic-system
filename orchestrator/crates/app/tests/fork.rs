@@ -50,6 +50,7 @@ fn after(seq: i64) -> ForkRequest {
 fn replace(seq: i64, text: &str) -> ForkRequest {
     ForkRequest {
         at: ForkAt::Replace {
+            network_tier: None,
             seq,
             text: text.to_owned(),
             message_id: Some("m-edit".to_owned()),
@@ -852,6 +853,7 @@ async fn an_edit_is_told_what_came_before_the_message_it_replaces() {
 
 fn first(text: &str) -> FirstMessage {
     FirstMessage {
+        network_tier: None,
         text: text.to_owned(),
         message_id: Some("m-first".to_owned()),
         run_id: Some("run-1".to_owned()),

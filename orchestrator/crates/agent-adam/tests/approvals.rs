@@ -159,6 +159,7 @@ impl World {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -260,6 +261,7 @@ fn blocked_thread(asked: &Asked) -> Snapshot {
             mentions: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -334,6 +336,7 @@ async fn a_held_call_is_asked_as_data_and_allow_runs_it_once() {
             decision: ToolApprovalDecision::Allow,
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
         },
     )
     .unwrap();
@@ -476,6 +479,7 @@ async fn the_loser_of_two_presses_is_told_who_answered_and_the_call_ran_once() {
         decision,
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
     };
     let (after, _) = transition(&blocked, &press(ToolApprovalDecision::Allow)).unwrap();
     assert_eq!(

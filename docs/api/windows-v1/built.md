@@ -12,5 +12,5 @@ Where the code differs from the contract:
 - **Every failure is a tool error** (`isError: true`, text `<code>: <reason>`). Arguments that do not parse are `invalid`. `unavailable` is a call over 30 seconds.
 - **The fake adapter never closes a window by itself.**
 - **`label` is read and dropped** (at most 200 bytes).
-- **The message's tier is not read.** The access and network tiers are not in the thread token, and the orchestrator enforces neither (ADR 0061; ADR 0062 is unbuilt). A call is gated by the caller (`main`), the URL guard, the per-thread cap and the action bound.
+- **The message's tier is not read.** The access and network tiers are not in the thread token, and the orchestrator enforces neither (ADR 0061, ADR 0062). A call is gated by the caller (`main`), the URL guard, the per-thread cap and the action bound.
 - **No step is recorded** for a window call (ADR 0092 decision 2 asks for one).

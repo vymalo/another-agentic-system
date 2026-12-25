@@ -40,6 +40,7 @@ fn world() -> World {
 
 fn start(request: &str, text: &str, keep_open: bool) -> StartChildSession {
     StartChildSession {
+        network_tier: None,
         request: request.into(),
         agent: "planner".into(),
         description: Some("Find the writers".into()),
@@ -629,6 +630,7 @@ async fn a_helper_thread_takes_no_mentions() {
                 }],
                 tier: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -1229,6 +1231,7 @@ fn grant_without_invoke(cap: Option<orch_core::AccessTier>, invoke: bool) -> orc
             std::collections::BTreeMap::from([(
                 orch_ports::Role::new("careful"),
                 RoleGrant {
+                    max_network_tier: None,
                     permissions,
                     agents: AgentScope::All,
                     max_tier: cap,

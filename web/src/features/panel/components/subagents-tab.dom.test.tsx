@@ -59,6 +59,7 @@ function mount(
         rows={rows}
         capabilities={caps(entry)}
         tier={undefined}
+        networkTier={undefined}
         readOnly={false}
         refreshRows={() => {}}
       >

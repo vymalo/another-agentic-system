@@ -76,6 +76,7 @@ fn turn(i: i64) -> Vec<NewEvent> {
                 parts: Vec::new(),
                 client_kind: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 text: format!("turn {i}"),
                 message_id: Some(format!("m-{i}")),
                 run_id: Some(format!("r-{i}")),
@@ -92,6 +93,7 @@ fn turn(i: i64) -> Vec<NewEvent> {
         event(
             agent.clone(),
             EventBody::AgentStatus(AgentStatusData {
+                network_tier: None,
                 status: AgentStatus::Working,
                 detail: None,
                 tier: None,

@@ -65,6 +65,7 @@ fn the_conversation_keeps_its_builds_into_the_next_job_and_records_the_job_it_wa
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

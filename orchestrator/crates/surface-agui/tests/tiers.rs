@@ -351,6 +351,7 @@ async fn a_card_that_cannot_be_read_is_503_with_a_retry_and_nothing_is_written()
 #[tokio::test]
 async fn a_tier_above_what_the_role_allows_is_422_and_one_up_to_it_goes() {
     let capped = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,

@@ -25,6 +25,12 @@ import {
 } from "@/features/chat/lib/usage";
 import { interfaceTag, localeProps } from "@/features/locale/lib/locale";
 import { parseMentions } from "@/features/mentions/lib/mentions";
+import {
+  NETWORK_KEY,
+  NETWORK_PROP,
+  type NetworkTier,
+  parseNetworkTier,
+} from "@/features/network/lib/network-tier";
 import { type Effort, pickProps } from "@/features/pick/lib/pick";
 import {
   ACTIVITY_SESSION,
@@ -182,6 +188,8 @@ export type ExternalUserMessage = {
   mentions?: ApiMention[];
   /** `metadata["vymalo.tier"]`: the access tier the message was sent under, as the log kept it (ADR 0061). */
   tier?: Tier;
+  /** `metadata["vymalo.networkTier"]`: the network tier the message was sent under, as the log kept it (ADR 0062). */
+  networkTier?: NetworkTier;
   /** `metadata["vymalo.origin"]`: a schedule of the person's fired the message (issue #414). */
   origin?: MessageOrigin;
 };
@@ -387,6 +395,8 @@ export type Target = {
    * its own default and the orchestrator is told nothing.
    */
   tier?: Tier | undefined;
+  /** The network tier they picked (ADR 0062), sent as `forwardedProps["vymalo.networkTier"]` the same way. */
+  networkTier?: NetworkTier | undefined;
   /**
    * The model and the reasoning effort the person picked for the messages of the thread (ADR 0086,
    * `model-pick/v1` and `reasoning/v1`): sent as `forwardedProps["vymalo.model"]` and
@@ -399,6 +409,8 @@ export type Target = {
 
 /** What `ThreadAgent` needs of the tiers of the messages it sends (`features/tier`'s `SentTiers`). */
 export type TiersSink = Pick<SentTiers, "remember" | "forget">;
+/** The same, of the network tiers (ADR 0062). */
+export type NetworkTiersSink = Pick<SentTiers<NetworkTier>, "remember" | "forget">;
 
 /** What `ThreadAgent` needs of the composer's mentions (`features/mentions`' `MentionsStore`). */
 export type MentionsSource = {
@@ -434,6 +446,8 @@ export type ThreadAgentOptions = {
    * refused: the bubble says the tier of a message this page sent, which the stream does not echo back.
    */
   tiers?: TiersSink;
+  /** The same, of the network tier of each message (ADR 0062). */
+  networkTiers?: NetworkTiersSink;
   /** A send begins (the composer clears its last error). */
   onSending?: () => void;
   /** A run was accepted (the server answered `RUN_STARTED`). */
@@ -1043,6 +1057,10 @@ export class ThreadAgent extends AbstractAgent {
       const mentions = parseMentions(isRecord(e.metadata) ? e.metadata[MENTIONS_KEY] : undefined);
       // the access tier it was sent under (ADR 0061)
       const tier = parseTier(isRecord(e.metadata) ? e.metadata[TIER_KEY] : undefined);
+      // the network tier it was sent under (ADR 0062)
+      const networkTier = parseNetworkTier(
+        isRecord(e.metadata) ? e.metadata[NETWORK_KEY] : undefined,
+      );
       // one of the person's schedules fired it (issue #414)
       const origin = parseOrigin(isRecord(e.metadata) ? e.metadata[ORIGIN_KEY] : undefined);
       const at = parseWhen(isRecord(e.metadata) ? e.metadata[WHEN_KEY] : undefined);
@@ -1056,6 +1074,7 @@ export class ThreadAgent extends AbstractAgent {
         ...(delivery ? { delivery } : {}),
         ...(mentions.length > 0 ? { mentions } : {}),
         ...(tier ? { tier } : {}),
+        ...(networkTier ? { networkTier } : {}),
         ...(origin ? { origin } : {}),
       });
     } else if (e.type === EventType.TEXT_MESSAGE_CONTENT) {
@@ -1746,7 +1765,8 @@ export class ThreadAgent extends AbstractAgent {
     send: SendMode | undefined,
     signal: AbortSignal,
   ): Promise<BaseEvent> {
-    const { agentId, release, tools, team, temporary, tier, model, effort } = this.options.target();
+    const { agentId, release, tools, team, temporary, tier, networkTier, model, effort } =
+      this.options.target();
     if (!agentId) throw new SendError("Choose an agent first.", undefined, !!action);
     const resume = input.resume?.length ? input.resume : undefined;
     // The orchestrator owns the history: it wants the one new user message, or the `resume`
@@ -1776,6 +1796,9 @@ export class ThreadAgent extends AbstractAgent {
     // has no message to carry them
     const sentTier = message && tier ? tier : undefined;
     if (message && sentTier) this.options.tiers?.remember(message.id, sentTier);
+    // the network tier they picked (ADR 0062) rides the same way
+    const sentNetwork = message && networkTier ? networkTier : undefined;
+    if (message && sentNetwork) this.options.networkTiers?.remember(message.id, sentNetwork);
     const sentPick = message ? pickProps({ model, effort }) : {};
     // the language of the page the person reads (ADR 0085, locale/v1) rides with the message too,
     // read when the run goes out: an action, a cancel or an answer to an interrupt carries none
@@ -1784,6 +1807,7 @@ export class ThreadAgent extends AbstractAgent {
       if (message) {
         this.options.mentions?.refused(message.id);
         this.options.tiers?.forget(message.id);
+        this.options.networkTiers?.forget(message.id);
       }
     };
     try {
@@ -1816,6 +1840,8 @@ export class ThreadAgent extends AbstractAgent {
               ...(mentions.length > 0 ? { [MENTIONS_PROP]: mentions } : {}),
               // how much the agent may do on its own for this message (ADR 0061); no member when the person picked none
               ...(sentTier ? { [TIER_PROP]: sentTier } : {}),
+              // how much network what it runs may reach for this message (ADR 0062); no member when the person picked none
+              ...(sentNetwork ? { [NETWORK_PROP]: sentNetwork } : {}),
               // the model and the effort of this message (ADR 0086); no member for an axis left alone
               ...sentPick,
               // the language of the page this message was written on (ADR 0085); no member when the page names no tag

@@ -156,6 +156,7 @@ type ThreadTools {
   servers String[]
 }
 
+/// `networkTier` is one of offline, allow-list, open. It stays text because a name holds a hyphen.
 type ForkRequest {
   after Int?
   replace Int?
@@ -164,6 +165,7 @@ type ForkRequest {
   target AgentTarget?
   id String?
   tier AccessTier?
+  networkTier String?
   locale String?
   model String?
   reasoningEffort ReasoningEffort?
@@ -177,6 +179,7 @@ type ChildSessionCloseAccepted {
   state CloseState
 }
 
+/// `networkTier` is as in `ForkRequest`.
 type ChildSessionStart {
   id String
   agent String
@@ -184,6 +187,7 @@ type ChildSessionStart {
   text String
   keepOpen Boolean?
   tier AccessTier?
+  networkTier String?
 }
 
 type ChildSessionStartAccepted {

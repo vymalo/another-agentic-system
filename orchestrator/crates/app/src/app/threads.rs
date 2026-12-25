@@ -120,6 +120,9 @@ impl<P: Ports> App<P> {
         let tier = self
             .resolve_tier(&access, &req.target.agent_id, inbound.tier, None)
             .await?;
+        let network = self
+            .resolve_network(&access, &req.target.agent_id, inbound.network_tier, None)
+            .await?;
         // the model and reasoning effort it names, checked against the live card (ADR 0086); a new
         // thread has no default of its own yet
         let pick = self
@@ -196,6 +199,7 @@ impl<P: Ports> App<P> {
                 mentions: inbound.mentions,
                 tier: tier.tier,
                 tier_cap: tier.cap,
+                network,
                 locale: inbound.locale,
                 pick,
                 signed_prompt: inbound.signed_prompt,

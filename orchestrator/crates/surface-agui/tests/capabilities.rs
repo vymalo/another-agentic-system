@@ -221,6 +221,7 @@ async fn the_document_says_what_the_person_asking_may_use_of_this_agent() {
         ),
     ] {
         let grant = RoleGrant {
+            max_network_tier: None,
             permissions: BTreeSet::from([
                 Permission::AgentRead,
                 Permission::AgentInvoke,

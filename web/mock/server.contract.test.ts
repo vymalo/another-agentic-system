@@ -4573,6 +4573,120 @@ describe("the stand-in for the edge's own routes (web/README.md, Signing in agai
   });
 });
 
+describe("the network tier (ADR 0062, docs/api/network-tier-v1.md), as the mock does it", () => {
+  const NETWORK_URI = "https://agents.vymalo.com/a2a/extensions/network-tier/v1";
+  const ALL = { tiers: ["offline", "allow-list", "open"], default: "open" };
+  type Exported = { events: { kind: string; data: { networkTier?: string } }[] };
+  let sessions = 0;
+  async function session() {
+    const name = `network-${++sessions}`;
+    const headers = { Cookie: `mock-registry=${name}` };
+    const lists = async (params: unknown) =>
+      expect(
+        (await post(`/__mock/network-tiers?session=${name}`, { agent: "adam", params })).status,
+      ).toBe(204);
+    const capsAt = async (cap: string) =>
+      expect((await post(`/__mock/config?maxNetworkTier=${cap}&session=${name}`)).status).toBe(204);
+    const run = (threadId: string, networkTier?: unknown) =>
+      fetch(`${base}/agui/agents/adam`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...headers },
+        body: JSON.stringify({
+          state: {},
+          tools: [],
+          context: [],
+          forwardedProps: networkTier === undefined ? {} : { "vymalo.networkTier": networkTier },
+          threadId,
+          runId: "run-1",
+          messages: [{ id: "m-1", role: "user", content: "echo tier" }],
+        }),
+      });
+    /** The problem of a refused run: nothing was written. */
+    const refused = async (networkTier: unknown, status: number) => {
+      const threadId = newId();
+      const res = await run(threadId, networkTier);
+      expect(res.status).toBe(refusalStatus("/agui/agents/{agentId}", "post", status));
+      const problem = (await expectDocumented("/agui/agents/{agentId}", "post", res)) as {
+        detail?: string;
+      };
+      expect((await fetch(`${base}/api/threads/${threadId}`, { headers })).status).toBe(404);
+      return problem.detail;
+    };
+    const logged = async (threadId: string) =>
+      (
+        (await (
+          await fetch(`${base}/api/threads/${threadId}/export`, { headers })
+        ).json()) as Exported
+      ).events
+        .filter((e) => e.kind === "user_message")
+        .map((e) => e.data.networkTier);
+    const custom = async () => {
+      const res = await fetch(`${base}/agui/agents/adam/capabilities`, { headers });
+      return ((await res.json()) as { custom?: Record<string, unknown> }).custom?.[NETWORK_URI];
+    };
+    return { headers, lists, capsAt, run, refused, logged, custom };
+  }
+
+  it("the capabilities carry the tiers, the default and the person's cap, only for a well-formed card", async () => {
+    const s = await session();
+    expect(await s.custom()).toBeUndefined();
+    await s.lists({ tiers: ["open", "offline"], default: "open" });
+    expect(await s.custom()).toEqual({ tiers: ["offline", "open"], default: "open" });
+    await s.capsAt("allow-list");
+    expect(await s.custom()).toEqual({
+      tiers: ["offline", "open"],
+      default: "open",
+      maxNetworkTier: "allow-list",
+    });
+    await s.lists({ tiers: ["Open"], default: "Open" });
+    expect(await s.custom()).toBeUndefined();
+  });
+
+  it("a tier the card enforces is logged on the message and on its TEXT_MESSAGE_START", async () => {
+    const s = await session();
+    await s.lists(ALL);
+    const threadId = newId();
+    const all = await frames(await s.run(threadId, "offline"));
+    expect(all.length).toBeGreaterThan(0);
+    expect(await s.logged(threadId)).toEqual(["offline"]);
+    const replay = await frames(await connect(base, threadId, { mode: "run", headers: s.headers }));
+    const start = replay.find(
+      (f) => f.event.type === "TEXT_MESSAGE_START" && f.event.role === "user",
+    );
+    expect(start?.event.metadata).toMatchObject({ "vymalo.networkTier": "offline" });
+  });
+
+  it("refuses what it cannot keep, and writes nothing", async () => {
+    const s = await session();
+    expect(await s.refused("offline", 422)).toBe(
+      "this agent does not take the network tier 'offline'",
+    );
+    await s.lists(ALL);
+    expect(await s.refused("Open", 400)).toBe(
+      "vymalo.networkTier must be one of offline, allow-list, open",
+    );
+    await s.capsAt("offline");
+    expect(await s.refused("open", 422)).toBe(
+      "the network tier 'open' is above what your role allows",
+    );
+    await s.lists("unreadable");
+    await s.refused("offline", 503);
+    await s.lists({ tiers: ["open"], default: "open" });
+    expect(await s.refused(undefined, 422)).toBe(
+      "this agent has no network tier at or below 'offline', the most your role allows",
+    );
+  });
+
+  it("a capped person who names none runs at the highest the agent offers within the cap", async () => {
+    const s = await session();
+    await s.lists(ALL);
+    await s.capsAt("allow-list");
+    const threadId = newId();
+    await frames(await s.run(threadId));
+    expect(await s.logged(threadId)).toEqual(["allow-list"]);
+  });
+});
+
 describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock does it", () => {
   type Problem = { title: string; status: number; detail?: string; code?: string };
   type Me = components["schemas"]["Me"];
@@ -4981,7 +5095,7 @@ describe("the access tier (ADR 0061, docs/api/access-tier-v1.md), as the mock do
         body: JSON.stringify({ after: 1, tier: "plan" }),
       }),
       400,
-      "`text`, `messageId` and `tier` go with `replace`",
+      "`text`, `messageId`, `tier` and `networkTier` go with `replace`",
     );
     await s.lists("adam", { tiers: ["plan"], default: "plan" });
     await refused(await edit({ tier: "auto" }), 422, "this agent does not take the tier 'auto'");

@@ -7,6 +7,7 @@ import { useUiConfig } from "@/features/chat/hooks/use-ui-config";
 import { dropFailedSend } from "@/features/chat/lib/agui/failed-send";
 import {
   type MentionsSource,
+  type NetworkTiersSink,
   type SendError,
   type Target,
   ThreadAgent,
@@ -42,6 +43,8 @@ type Args = {
   mentions?: MentionsSource;
   /** Told the access tier each message goes out under, for the bubble's badge (ADR 0061). */
   tiers?: TiersSink;
+  /** Told the network tier each message goes out under, for its badge (ADR 0062). */
+  networkTiers?: NetworkTiersSink;
   /** The first send of the new-thread page was accepted: the thread it created. */
   onCreated?: (threadId: string) => void;
   /** The thread is read through a share link (ADR 0040): read-only, by the reader's own routes. Stable. */
@@ -96,6 +99,7 @@ export function useChatRuntime({
   onSending,
   mentions,
   tiers,
+  networkTiers,
   onCreated,
   source,
 }: Args): ChatRuntime {
@@ -127,6 +131,7 @@ export function useChatRuntime({
         deviceId: storedDeviceId,
         ...(mentions ? { mentions } : {}),
         ...(tiers ? { tiers } : {}),
+        ...(networkTiers ? { networkTiers } : {}),
         ...(source ? { source } : {}),
         onSending: () => onSendingRef.current(),
         // The first send of the new-thread page creates the thread: go to it.
@@ -137,7 +142,7 @@ export function useChatRuntime({
           }
         },
       }),
-    [threadId, router, mentions, tiers, source],
+    [threadId, router, mentions, tiers, networkTiers, source],
   );
 
   const snapshot = useSyncExternalStore(agent.onChange, agent.getSnapshot, agent.getSnapshot);

@@ -128,6 +128,7 @@ fn status(state: AgentTaskState) -> Input {
         agent: agent("coder"),
         revision: None,
         update: AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: None,
             tier: None,
@@ -877,6 +878,7 @@ fn stop_and_send_ends_the_asks_of_the_job_it_replaces_and_the_next_job_has_none(
     let stop = Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -915,6 +917,7 @@ fn a_new_job_starts_a_ledger_of_its_own_and_an_old_deadline_is_stale_in_it() {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -959,6 +962,7 @@ fn what_an_earlier_jobs_ask_reports_is_not_the_later_jobs_ask() {
             parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -1574,6 +1578,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
             Input::UserMessage { parts: Vec::new(),
                 edge: None,
                 tier_cap: None,
+                network: orch_core::NetworkPin::default(),
                 locale: None,
                 pick: None,
                 signed_prompt: None,
@@ -1591,6 +1596,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         1 => agent_name().prop_map(|n| Input::StopAndSend {
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -1617,6 +1623,7 @@ fn arb_input() -> impl Strategy<Value = Input> {
         1 => Just(Input::Redeliver {
             parts: Vec::new(),
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,
@@ -1662,6 +1669,7 @@ proptest! {
         let first = Input::UserMessage { parts: Vec::new(),
             edge: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
             signed_prompt: None,

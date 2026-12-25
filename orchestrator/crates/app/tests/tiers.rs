@@ -78,6 +78,7 @@ fn message(text: &str, tier: Option<AccessTier>) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -98,6 +99,7 @@ fn stop(text: &str, tier: Option<AccessTier>) -> Input {
     Input::StopAndSend {
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -254,6 +256,7 @@ async fn a_card_that_cannot_be_read_is_a_503_and_nothing_is_written() {
 
 fn capped(cap: Option<AccessTier>) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,
@@ -554,6 +557,7 @@ fn mcp_message(text: &str) -> Input {
         parts: Vec::new(),
         edge: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
@@ -1031,6 +1035,7 @@ async fn the_cap_of_a_person_is_that_of_the_roles_that_let_them_use_the_agent() 
         ..capped(cap)
     };
     let read_only = RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::AgentRead, Permission::ThreadRead]),
         agents: AgentScope::All,
         max_tier: None,
@@ -1090,6 +1095,7 @@ async fn finished(app: &Arc<TestApp>, tier: Option<AccessTier>) -> (ThreadId, i6
 fn edit(seq: i64, tier: Option<AccessTier>) -> ForkRequest {
     ForkRequest {
         at: ForkAt::Replace {
+            network_tier: None,
             seq,
             text: "echo instead".to_owned(),
             message_id: Some("m-edit".to_owned()),
@@ -1108,6 +1114,7 @@ fn first_message_after(seq: i64, tier: Option<AccessTier>) -> ForkRequest {
         at: ForkAt::AfterTurn {
             seq,
             first: Some(FirstMessage {
+                network_tier: None,
                 text: "echo next".to_owned(),
                 message_id: None,
                 run_id: None,
@@ -1310,10 +1317,12 @@ fn ui_action() -> Input {
     context.insert("choice".into(), json!("a"));
     Input::UiAction {
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         user: alice(),
         action: UiActionData {
             tier: None,
             tier_cap: None,
+            network: orch_core::NetworkPin::default(),
             surface_id: "s1".into(),
             name: "go".into(),
             source_component_id: "go".into(),

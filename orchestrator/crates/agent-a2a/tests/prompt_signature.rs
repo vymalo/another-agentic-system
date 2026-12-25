@@ -43,6 +43,7 @@ fn request(fake: &FakeAgent, signed_prompt: Option<SignedPrompt>) -> SendRequest
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt,

@@ -475,6 +475,9 @@ pub struct UserMessageData {
     /// for a person with no cap, and in every log written before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier_cap: Option<AccessTier>,
+    /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
+    #[serde(flatten)]
+    pub network: crate::NetworkPin,
     /// The interface locale this message was sent with (ADR 0085, `locale/v1`): the BCP 47 tag of
     /// the language the person was reading, as the client named it. It is recorded because **the
     /// log is the state**: a hint that changes the agent's words must be replayable, so a
@@ -549,6 +552,7 @@ impl UserMessageData {
             parts: Vec::new(),
             tier: None,
             tier_cap: None,
+            network: crate::NetworkPin::default(),
             locale: None,
             pick: None,
             client_kind: None,
@@ -653,6 +657,13 @@ pub struct AgentStatusData {
     /// Omitted when the agent did not echo one, in every log written before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tier: Option<AccessTier>,
+    /// The network tier the agent says it works under (ADR 0062, `network-tier/v1`), as for `tier`.
+    #[serde(
+        rename = "networkTier",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub network_tier: Option<crate::NetworkTier>,
 }
 
 /// `data` of an `artifact`.

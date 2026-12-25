@@ -10,6 +10,7 @@
 //! | `FAKE_PLAIN_ADDR` | `127.0.0.1:4022` | the `plain` agent, no extension |
 //! | `FAKE_CONTROL_ADDR` | `127.0.0.1:4020` | control endpoints, below |
 //! | `FAKE_AGENT_TIERS` | none | comma-separated access tiers (`plan`, `edits`, `auto`, `bypass`) the `coder` agent honours: its card then lists `access-tier/v1` (ADR 0061) with them and `FAKE_AGENT_TIER_DEFAULT` (default `auto`); the `plain` agent never lists it. The script `tiered` echoes the tier a message names |
+//! | `FAKE_AGENT_NETWORK_TIERS` | none | the same for `network-tier/v1` (ADR 0062): comma-separated network tiers (`offline`, `allow-list`, `open`) and `FAKE_AGENT_NETWORK_TIER_DEFAULT` (default `open`). The script `networked` echoes the tier a message names |
 //! | `FAKE_AGENT_EXTENSIONS` | none | comma-separated extensions both agents list in their cards: `ui-catalog` (also lists A2UI v1.0 with `acceptsInlineCatalogs: true`, so the catalog arrives inline), `thread-tools`, `steps`, `mentions`, `steer`, `usage`, `uploads` |
 //! | `FAKE_AGENT_CHILD_AGENTS` | none | comma-separated helper names: the `coder` agent's card then lists `child-sessions/v1` (ADR 0072) with them (described `The <name> helper.`) and `maxOpen` 16; the scripts `child-sessions`, `child-sessions-send` and `child-sessions-bad` serve sessions (see `orch_testsupport::fake`) |
 //! | `FAKE_AGENT_CHILD_EVENTS` | off | `1` or `true`: the `coder` agent says the events of its sessions (`opened`, `round`, `reported`, `closed`) on its stream, as an agent that has them does; off, the sessions are in the parent task's `sessions` object only |
@@ -75,22 +76,24 @@ fn call_json(c: &Call) -> Value {
         "threadTools": c.thread_tools,
         "accessTier": c.access_tier,
         "activatesAccessTier": c.activates_access_tier(),
+        "networkTier": c.network_tier,
+        "activatesNetworkTier": c.activates_network_tier(),
         "uploads": c.uploads,
         "activatesUploads": c.activates(orch_core::UPLOADS_EXTENSION),
         "activatesChildSessions": c.activates_child_sessions(),
     })
 }
 
-/// `FAKE_AGENT_TIERS` and `FAKE_AGENT_TIER_DEFAULT`: the `params` of the `coder` card's
-/// `access-tier/v1` entry, or none when the tiers are not given.
-fn access_tier() -> Option<Value> {
-    let tiers = std::env::var("FAKE_AGENT_TIERS").ok()?;
+/// The `params` of a tier extension of the `coder` card (`access-tier/v1`, `network-tier/v1`): the
+/// tiers the variable `listed` holds and the default of `preset`, or none when no tiers are given.
+fn tiers(listed: &str, preset: &str, otherwise: &str) -> Option<Value> {
+    let tiers = std::env::var(listed).ok()?;
     let tiers: Vec<&str> = tiers
         .split(',')
         .map(str::trim)
         .filter(|tier| !tier.is_empty())
         .collect();
-    let default = std::env::var("FAKE_AGENT_TIER_DEFAULT").unwrap_or_else(|_| "auto".to_owned());
+    let default = std::env::var(preset).unwrap_or_else(|_| otherwise.to_owned());
     Some(json!({"tiers": tiers, "default": default}))
 }
 
@@ -195,7 +198,12 @@ async fn main() {
         FakeAgentOptions {
             releases: Some(FakeReleases::sample()),
             bind: Some(addr("FAKE_CODER_ADDR", "127.0.0.1:4021")),
-            access_tier: access_tier(),
+            access_tier: tiers("FAKE_AGENT_TIERS", "FAKE_AGENT_TIER_DEFAULT", "auto"),
+            network_tier: tiers(
+                "FAKE_AGENT_NETWORK_TIERS",
+                "FAKE_AGENT_NETWORK_TIER_DEFAULT",
+                "open",
+            ),
             child_sessions: child_sessions(),
             child_session_events: child_events(),
             schedules: schedules(),

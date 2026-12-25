@@ -41,6 +41,7 @@ fn offer(tiers: &[&str], default: &str) -> TierOffer {
 
 fn grant(agents: &[&str], cap: Option<AccessTier>) -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([
             Permission::AgentRead,
             Permission::AgentInvoke,
@@ -54,6 +55,7 @@ fn grant(agents: &[&str], cap: Option<AccessTier>) -> RoleGrant {
 
 fn reader() -> RoleGrant {
     RoleGrant {
+        max_network_tier: None,
         permissions: BTreeSet::from([Permission::AgentRead, Permission::ThreadRead]),
         agents: AgentScope::All,
         max_tier: None,
@@ -156,6 +158,7 @@ async fn working_thread(
             agent: AgentId::new("plain"),
             revision: None,
             update: AgentUpdate::Status {
+                network_tier: None,
                 state: AgentTaskState::Working,
                 detail: None,
                 tier: None,

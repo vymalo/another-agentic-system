@@ -92,6 +92,7 @@ function tree(s: Setup) {
         rows={s.rows ?? []}
         capabilities={s.capabilities ?? caps()}
         tier={undefined}
+        networkTier={undefined}
         readOnly={s.readOnly ?? false}
         refreshRows={s.refreshRows ?? (() => {})}
       >
@@ -146,6 +147,7 @@ describe("when the tab is there", () => {
         rows={[]}
         capabilities={caps()}
         tier={undefined}
+        networkTier={undefined}
         readOnly={false}
         refreshRows={() => {}}
       >

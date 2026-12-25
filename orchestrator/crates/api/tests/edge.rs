@@ -782,6 +782,7 @@ async fn the_export_says_which_builds_made_it() {
             agent: AgentId::new("helper"),
             revision: None,
             update: orch_core::AgentUpdate::Status {
+                network_tier: None,
                 state: orch_core::AgentTaskState::Working,
                 detail: None,
                 tier: None,

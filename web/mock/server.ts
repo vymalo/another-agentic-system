@@ -113,6 +113,16 @@ import {
   readQuery,
 } from "./my-usage";
 import {
+  type CardNetworkTiers,
+  NETWORK_PROP,
+  NETWORK_TIER_URI,
+  NETWORK_TIERS,
+  type NetworkTier,
+  readOffer as readNetworkOffer,
+  readNetworkProp,
+  resolveNetworkTier,
+} from "./network-tier";
+import {
   configurePlatform,
   handlePlatform,
   newPlatformState,
@@ -567,6 +577,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
      * message is sent. An agent with no entry lists nothing, so the web draws no chip for it.
      */
     tiers: Map<string, CardTiers>;
+    /** The cap on the network tier (`POST /__mock/config?maxNetworkTier=`, ADR 0062), as `maxTier` is. */
+    maxNetworkTier?: NetworkTier | null;
+    /** What each agent's card says under `network-tier/v1` (`POST /__mock/network-tiers`), as `tiers` is. */
+    networkTiers: Map<string, CardNetworkTiers>;
     /**
      * What each agent's card says under `commands/v1` (ADR 0079), by agent id, as a test sets it
      * (`POST /__mock/commands`): the raw params of the extension. An agent with no entry lists no
@@ -643,6 +657,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         },
         me: "user",
         tiers: new Map(),
+        networkTiers: new Map(),
         commands: new Map(),
         sessions: newSessionsConfig(),
         toolServers: [...TOOL_SERVERS],
@@ -687,6 +702,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       ...me,
       ...(state.user ? { user: state.user, email: state.user } : {}),
       ...(cap ? { maxTier: cap } : {}),
+      ...(state.maxNetworkTier ? { maxNetworkTier: state.maxNetworkTier } : {}),
       sharing: holds(me, "thread.share") ? state.sharing : "disabled",
     };
   };
@@ -1552,6 +1568,11 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if ("detail" in sent) return void problem(res, 400, "Bad Request", sent.detail);
       return tierOf(req, res, meOf(req), agentId, sent.tier, undefined);
     },
+    network: (req, res, agentId, named) => {
+      const sent = readNetworkProp(named);
+      if ("detail" in sent) return void problem(res, 400, "Bad Request", sent.detail);
+      return networkOf(req, res, meOf(req), agentId, sent.tier, undefined);
+    },
   });
 
   // ---- routes --------------------------------------------------------------------------
@@ -1936,6 +1957,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       const stale = url.searchParams.get("stale");
       const minClient = url.searchParams.get("minClient");
       const maxTier = url.searchParams.get("maxTier");
+      const maxNetwork = url.searchParams.get("maxNetworkTier");
       // the subagents (ADR 0072, mock/sessions.ts): `sessions=off` takes the offer off the card, `sessions=unreadable` makes the card unreadable (a 503), `sessions=blocked` the person's agent blocked (a start is a 500 `agent_blocked`),
       // `sessions=on` puts the default back; `sessionStarts=open|refuse|hold` is how a person's starts end; `sessionsNoted=<n>` the most a thread notes
       const offer = url.searchParams.get("sessions");
@@ -1958,6 +1980,18 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       }
       if (maxTier !== null && maxTier !== "none" && !TIERS.some((t) => t === maxTier)) {
         return problem(res, 400, "Bad Request", `maxTier is one of ${TIERS.join(", ")}, none`);
+      }
+      if (
+        maxNetwork !== null &&
+        maxNetwork !== "none" &&
+        !NETWORK_TIERS.some((t) => t === maxNetwork)
+      ) {
+        return problem(
+          res,
+          400,
+          "Bad Request",
+          `maxNetworkTier is one of ${NETWORK_TIERS.join(", ")}, none`,
+        );
       }
       const named = url.searchParams.get("user")?.trim().toLowerCase();
       if (named !== undefined && !/^[^\s@]+@[^\s@]+$/.test(named)) {
@@ -2006,6 +2040,9 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (starts !== null) state.sessions.starts = starts as SessionsConfig["starts"];
       if (noted !== null) state.sessions.noted = Number(noted);
       if (maxTier !== null) state.maxTier = TIERS.find((t) => t === maxTier) ?? null;
+      if (maxNetwork !== null) {
+        state.maxNetworkTier = NETWORK_TIERS.find((t) => t === maxNetwork) ?? null;
+      }
       if (signedIn !== null) state.signedIn = signedIn !== "false";
       if (stale !== null) state.stale = stale === "true";
       if (shown !== null) state.showDescriptions = shown !== "false";
@@ -2219,6 +2256,17 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         return problem(res, 400, "Bad Request", "the body is { agent, params }");
       }
       const tiers = registryOf(session).tiers;
+      if (body.params === null) tiers.delete(body.agent);
+      else tiers.set(body.agent, body.params);
+      return void res.writeHead(204).end();
+    }
+    // What the card of an agent lists under `network-tier/v1` (ADR 0062), as `/__mock/tiers` does it.
+    if (path === "/__mock/network-tiers" && method === "POST") {
+      const body = await readJson(req);
+      if (!isRecord(body) || typeof body.agent !== "string" || !("params" in body)) {
+        return problem(res, 400, "Bad Request", "the body is { agent, params }");
+      }
+      const tiers = registryOf(session).networkTiers;
       if (body.params === null) tiers.delete(body.agent);
       else tiers.set(body.agent, body.params);
       return void res.writeHead(204).end();
@@ -3867,13 +3915,25 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       return problem(res, 400, "Bad Request", "the body is not JSON");
     }
     if (!isRecord(body)) return problem(res, 400, "Bad Request", "the body must be an object");
-    const members = ["after", "replace", "text", "messageId", "target", "id", "tier"];
+    const members = [
+      "after",
+      "replace",
+      "text",
+      "messageId",
+      "target",
+      "id",
+      "tier",
+      "networkTier",
+    ];
     const extra = Object.keys(body).find((k) => !members.includes(k));
     if (extra !== undefined) return problem(res, 400, "Bad Request", `unknown member \`${extra}\``);
     const { after, replace, text, messageId, target, id } = body;
     // the access tier of the edit's message (ADR 0061), read as `forwardedProps["vymalo.tier"]` is
     const sentTier = readTierProp(body.tier);
     if ("detail" in sentTier) return problem(res, 400, "Bad Request", sentTier.detail);
+    // and its network tier (ADR 0062), read as `forwardedProps["vymalo.networkTier"]` is
+    const sentNetwork = readNetworkProp(body.networkTier);
+    if ("detail" in sentNetwork) return problem(res, 400, "Bad Request", sentNetwork.detail);
     if ((after === undefined) === (replace === undefined)) {
       return problem(res, 400, "Bad Request", "exactly one of `after` and `replace`");
     }
@@ -3883,9 +3943,17 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
     if (
       after !== undefined &&
-      (text !== undefined || messageId !== undefined || sentTier.tier !== undefined)
+      (text !== undefined ||
+        messageId !== undefined ||
+        sentTier.tier !== undefined ||
+        sentNetwork.tier !== undefined)
     ) {
-      return problem(res, 400, "Bad Request", "`text`, `messageId` and `tier` go with `replace`");
+      return problem(
+        res,
+        400,
+        "Bad Request",
+        "`text`, `messageId`, `tier` and `networkTier` go with `replace`",
+      );
     }
     if (replace !== undefined) {
       if (typeof text !== "string" || text === "") {
@@ -3977,6 +4045,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     // the edit's tier: the one it names, else the replaced message's, lowered to the cap and the card;
     // decided before anything is made
     let editTier: Tier | undefined;
+    let editNetwork: NetworkTier | undefined;
     if (replace !== undefined) {
       const replacedTier = TIERS.find((t) => t === log[point - 1]?.data.tier);
       const resolved = tierOf(
@@ -3989,6 +4058,17 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       );
       if (!resolved) return;
       editTier = resolved.tier;
+      const replacedNetwork = NETWORK_TIERS.find((t) => t === log[point - 1]?.data.networkTier);
+      const network = networkOf(
+        req,
+        res,
+        meOf(req),
+        to.agentId,
+        sentNetwork.tier,
+        sentNetwork.tier === undefined ? replacedNetwork : undefined,
+      );
+      if (!network) return;
+      editNetwork = network.tier;
     }
 
     const kind = after !== undefined ? "fork" : "edit";
@@ -4035,6 +4115,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         text,
         messageId: typeof messageId === "string" ? messageId : `m-${randomUUID()}`,
         ...(editTier ? { tier: editTier } : {}),
+        ...(editNetwork ? { networkTier: editNetwork } : {}),
       });
       const link = links.get(forkId);
       if (link) link.replacing = message.seq;
@@ -4150,6 +4231,39 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     return { tier: resolved.tier };
   }
 
+  /** The network tier a message is written and sent under (ADR 0062), decided as `tierOf` decides the other. */
+  function networkOf(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    me: Me,
+    agentId: string,
+    named: NetworkTier | undefined,
+    inherited: NetworkTier | undefined,
+  ): { tier: NetworkTier | undefined } | undefined {
+    const resolved = resolveNetworkTier({
+      agentId,
+      // a word of the contract: the schema has it as text (a name holds a hyphen)
+      cap: NETWORK_TIERS.find((t) => t === me.maxNetworkTier),
+      card: registryOf(sessionOf(req)).networkTiers.get(agentId),
+      named,
+      inherited,
+    });
+    if ("status" in resolved) {
+      if (resolved.status === 503) res.setHeader("Retry-After", "5");
+      const title = resolved.status === 503 ? "Service Unavailable" : "Unprocessable";
+      problem(res, resolved.status, title, resolved.detail);
+      return undefined;
+    }
+    return { tier: resolved.tier };
+  }
+
+  /** The network tier of the newest message of a person in the thread: the one its job is under. */
+  function jobNetwork(threadId: string): NetworkTier | undefined {
+    const last = [...(events.get(threadId) ?? [])].reverse().find((e) => e.kind === "user_message");
+    const word = last?.data.networkTier;
+    return NETWORK_TIERS.find((t) => t === word);
+  }
+
   /** The tier of the newest message of a person in the thread: the tier its job is under. */
   function jobTier(threadId: string): Tier | undefined {
     const last = [...(events.get(threadId) ?? [])].reverse().find((e) => e.kind === "user_message");
@@ -4187,6 +4301,12 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     // with the person's cap on this agent beside them (the mock has one role: the same for every agent)
     const card = readOffer(registryOf(sessionOf(req)).tiers.get(agent.id));
     const offered = card && { ...card, ...(me.maxTier ? { maxTier: me.maxTier } : {}) };
+    // the card's network tiers (ADR 0062), by the same rules
+    const networks = readNetworkOffer(registryOf(sessionOf(req)).networkTiers.get(agent.id));
+    const offeredNetworks = networks && {
+      ...networks,
+      ...(me.maxNetworkTier ? { maxNetworkTier: me.maxNetworkTier } : {}),
+    };
     // the card's commands, only when well formed (a card that lists the extension badly does not list it)
     const commands = readCommands(registryOf(sessionOf(req)).commands.get(agent.id));
     // the helpers the agent runs as sessions, only when well formed (ADR 0072)
@@ -4211,12 +4331,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       STEER_AGENTS.has(agent.id) ||
       MENTIONS_AGENTS.has(agent.id) ||
       offered ||
+      offeredNetworks ||
       helpers ||
       commands
         ? {
             custom: {
               ...(agent.releases ? { [RELEASE_CHANNELS_URI]: agent.releases } : {}),
               ...(offered ? { [TIER_URI]: offered } : {}),
+              ...(offeredNetworks ? { [NETWORK_TIER_URI]: offeredNetworks } : {}),
               ...(commands ? { [COMMANDS_URI]: { commands } } : {}),
               ...(helpers ? { [CHILD_SESSIONS_URI]: helpers } : {}),
               ...(THREAD_TOOLS_AGENTS.has(agent.id) ? { [THREAD_TOOLS_URI]: {} } : {}),
@@ -4789,7 +4911,13 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       isRecord(body.forwardedProps) ? body.forwardedProps[TIER_PROP] : undefined,
     );
     if ("detail" in sentTier) return problem(res, 400, "Invalid request", sentTier.detail);
+    // `forwardedProps["vymalo.networkTier"]` (ADR 0062, docs/api/network-tier-v1.md), by the same rules
+    const sentNetwork = readNetworkProp(
+      isRecord(body.forwardedProps) ? body.forwardedProps[NETWORK_PROP] : undefined,
+    );
+    if ("detail" in sentNetwork) return problem(res, 400, "Invalid request", sentNetwork.detail);
     let tier: Tier | undefined;
+    let networkTier: NetworkTier | undefined;
     const answering = resume.some((r) => r.status === "resolved");
     if (carrier !== undefined || answering) {
       // an answer to a blocked job continues the job's tier; any other message is its own
@@ -4805,6 +4933,19 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       );
       if (!resolved) return;
       tier = resolved.tier;
+      const namedNetwork = carrier !== undefined ? sentNetwork.tier : undefined;
+      const network = networkOf(
+        req,
+        res,
+        me,
+        thread?.target.agentId ?? agent.id,
+        namedNetwork,
+        thread?.state === "blocked" && namedNetwork === undefined
+          ? jobNetwork(thread.id)
+          : undefined,
+      );
+      if (!network) return;
+      networkTier = network.tier;
     }
 
     if (!thread && isRecord(body.forwardedProps) && "a2uiAction" in body.forwardedProps) {
@@ -4882,6 +5023,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           runId,
           ...(mentions.length > 0 ? { mentions } : {}),
           ...(tier ? { tier } : {}),
+          ...(networkTier ? { networkTier } : {}),
         },
       );
       if (team) {
@@ -4955,6 +5097,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           runId,
           ...(mentions.length > 0 ? { mentions } : {}),
           ...(tier ? { tier } : {}),
+          ...(networkTier ? { networkTier } : {}),
         },
       );
       const job = nextJob(thread.id);
@@ -5007,6 +5150,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         catalog,
         mentions,
         tier,
+        networkTier,
       );
     }
     const answer = resume.find((r) => r.status === "resolved");
@@ -5051,7 +5195,13 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       thread.id,
       "user_message",
       { type: "user", name: me.user },
-      { text, ...(messageId ? { messageId } : {}), runId, ...(tier ? { tier } : {}) },
+      {
+        text,
+        ...(messageId ? { messageId } : {}),
+        runId,
+        ...(tier ? { tier } : {}),
+        ...(networkTier ? { networkTier } : {}),
+      },
     );
     setState(thread, "queued");
     const resumeScript = runs.get(thread.id)?.resume;
@@ -5082,6 +5232,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     catalog: CatalogSent | undefined,
     mentions: MentionRef[],
     tier: Tier | undefined,
+    networkTier: NetworkTier | undefined,
   ) {
     const from = lastSeq(thread.id);
     recordCatalog(thread.id, catalog);
@@ -5097,6 +5248,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         ...(verifying ? {} : { delivery: how }),
         ...(mentions.length > 0 ? { mentions } : {}),
         ...(tier ? { tier } : {}),
+        ...(networkTier ? { networkTier } : {}),
       },
     );
     if (verifying) {

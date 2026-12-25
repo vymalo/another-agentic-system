@@ -174,6 +174,7 @@ pub(crate) fn status(info: &RunInfo) -> AgentEnvelope {
     env.task_state = Some(state);
     if state != AgentTaskState::Submitted {
         env.update = Some(AgentUpdate::Status {
+            network_tier: None,
             state,
             detail: words_of(info),
             tier: None,
@@ -487,6 +488,7 @@ impl Follow {
         );
         env.task_state = Some(AgentTaskState::Working);
         env.update = Some(AgentUpdate::Status {
+            network_tier: None,
             state: AgentTaskState::Working,
             detail: None,
             tier: None,

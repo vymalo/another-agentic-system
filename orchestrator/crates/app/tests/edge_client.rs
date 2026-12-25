@@ -185,6 +185,7 @@ async fn a_request_that_did_not_come_through_the_edge_has_no_client_whatever_the
         mentions: Vec::new(),
         tier: None,
         tier_cap: None,
+        network: orch_core::NetworkPin::default(),
         locale: None,
         pick: None,
         signed_prompt: None,
