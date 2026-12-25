@@ -263,6 +263,11 @@ impl<P: Ports> App<P> {
                     after,
                     timer,
                 }),
+                Command::ScheduleBefore { at, timer } => timers.push(NewTimer {
+                    id: InboxId(self.ports.ids().new_id()),
+                    after: ahead_of(at, self.ports.clock().now()),
+                    timer,
+                }),
                 // Stored with the `thread_titled` event that says so, in this commit.
                 Command::SetTitle(new) => title = Some(new),
                 // Stored with the `thread_shared` or `thread_unshared` event that says so, in this
@@ -747,5 +752,28 @@ impl<P: Ports> App<P> {
             .complete_inbox(lease, InboxFinal::Applied, self.ports.clock().now())
             .await?;
         Ok(if done { outcome } else { ApplyOutcome::Fenced })
+    }
+}
+
+/// How long to wait at `now` to act before `at`: up to 30 seconds ahead of it, less for a short
+/// wait, and not at all when it has passed.
+fn ahead_of(at: jiff::Timestamp, now: jiff::Timestamp) -> jiff::SignedDuration {
+    let left = at.duration_since(now).max(jiff::SignedDuration::ZERO);
+    left - (left / 10).min(jiff::SignedDuration::from_secs(30))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ahead_of;
+    use jiff::{SignedDuration, Timestamp};
+
+    #[test]
+    fn a_timer_is_ahead_of_its_time_by_a_tenth_and_at_most_thirty_seconds() {
+        let now: Timestamp = "2027-01-01T00:00:00Z".parse().unwrap_or_default();
+        let secs = |left: i64| ahead_of(now + SignedDuration::from_secs(left), now).as_secs();
+        assert_eq!(secs(86_400), 86_370);
+        assert_eq!(secs(100), 90);
+        assert_eq!(secs(0), 0);
+        assert_eq!(secs(-60), 0, "a time that has passed is due now");
     }
 }

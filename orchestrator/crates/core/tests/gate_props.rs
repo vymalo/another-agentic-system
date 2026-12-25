@@ -189,6 +189,7 @@ fn appended(cmds: &[Command]) -> impl Iterator<Item = &EventBody> {
         | Command::RequestCancel { .. }
         | Command::Watch { .. }
         | Command::Schedule { .. }
+        | Command::ScheduleBefore { .. }
         | Command::SetTitle(_)
         | Command::SetSharing { .. }
         | Command::ClearSharing

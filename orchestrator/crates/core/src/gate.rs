@@ -1019,6 +1019,15 @@ pub enum Timer {
         /// The proposal it was armed for.
         proposal: u32,
     },
+    /// Nobody answered a tool call the agent holds, and the agent is about to stop waiting
+    /// (`approvals/v1`, ADR 0135): the call is refused. It names the job and the ask it was armed
+    /// for, so one that fires after the answer, or after a later ask, is stale.
+    ApprovalExpiry {
+        /// The job it was armed in.
+        job: u32,
+        /// The ask it was armed for ([`ApprovalLedger::asks`](crate::ApprovalLedger::asks)).
+        ask: u32,
+    },
 }
 
 /// The A2A context a verification runs in: `<thread>-verify-<attempt>-<verification>`. It is the

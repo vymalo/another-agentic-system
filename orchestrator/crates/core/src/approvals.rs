@@ -75,6 +75,10 @@ pub struct ToolApprovalAsked {
     /// not have to find it in the log. Absent when the agent names none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+    /// When the agent refuses the call by itself if nobody has answered. Absent when it waits as
+    /// long as it takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<jiff::Timestamp>,
 }
 
 // The arguments are JSON read from text, and a JSON number cannot be NaN, so equality is
@@ -100,6 +104,7 @@ impl ToolApprovalAsked {
             arguments,
             arguments_cut,
             run: None,
+            expires_at: None,
         };
         asked.check()?;
         Ok(asked)
@@ -113,6 +118,13 @@ impl ToolApprovalAsked {
         self.run = Some(run.into());
         self.check()?;
         Ok(self)
+    }
+
+    /// The same ask, with the time the agent stops waiting.
+    #[must_use]
+    pub fn with_expiry(mut self, at: jiff::Timestamp) -> Self {
+        self.expires_at = Some(at);
+        self
     }
 
     /// Reads an ask an adapter was sent (the JSON of the event's `data`) and checks it. One that
@@ -166,7 +178,7 @@ pub enum ToolApprovalDecision {
     },
 }
 
-/// Who gave the decision. Two spellings, so that the log never says a person pressed what a
+/// Who gave the decision. Each has its own spelling, so that the log never says a person pressed what a
 /// permission mode answered for them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -175,6 +187,8 @@ pub enum ToolApprovalBy {
     Person,
     /// The permission mode that answered for the person (its name, as the engine spells it).
     Mode(String),
+    /// Nobody: the time to answer ran out, and the call was refused. Never an allow.
+    Expiry,
 }
 
 /// `tool_approval_answered`: the decision on a held call.
@@ -256,6 +270,13 @@ pub struct ApprovalLedger {
     /// The call answered last in this job, and who answered it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answered: Option<AnsweredCall>,
+    /// How many calls this job has held: what the timer of one is told apart from the next's by.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub asks: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// A call that was answered, and by whom.
@@ -271,7 +292,7 @@ pub struct AnsweredCall {
 impl ApprovalLedger {
     /// Whether the ledger says nothing (it is then left out of the stored job).
     pub fn is_empty(&self) -> bool {
-        self.open.is_none() && self.answered.is_none()
+        self.open.is_none() && self.answered.is_none() && self.asks == 0
     }
 
     /// Forgets the call that waits (the answer is kept: it is what a late press is told).

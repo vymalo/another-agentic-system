@@ -7,7 +7,8 @@
 mod support;
 
 use orch_app::{
-    AppConfig, AppError, ApplyOutcome, PublicView, ShareKeys, SharingMode, SharingSettings,
+    AppConfig, AppError, ApplyOutcome, InboxConfig, InboxWorker, PublicView, ShareKeys,
+    SharingMode, SharingSettings,
 };
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, Classify as _, ErrorClass, EventBody, EventKind, Input,
@@ -389,4 +390,70 @@ async fn a_stop_closes_the_call() {
         .await
         .unwrap_err();
     assert_eq!(blocked_code(&err), "approval_not_waiting");
+}
+
+/// Runs the inbox until the thread has its answer, as the timer gives it.
+async fn expire(app: &std::sync::Arc<TestApp>, id: ThreadId) {
+    let worker = InboxWorker::new(std::sync::Arc::clone(app), InboxConfig::default(), "w1");
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while answers_of(&events(app, &alice(), id).await).is_empty() {
+            worker.tick().await;
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the timer answers");
+}
+
+/// A thread whose agent waits for `call-1` for two seconds more, the dispatcher stopped.
+async fn waiting_briefly(app: &std::sync::Arc<TestApp>) -> ThreadId {
+    let until = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(2);
+    let run = spawn_dispatcher(app, fast(), "d1");
+    let t = create(app, &alice(), "plain", &format!("approve-until {until}")).await;
+    wait_state(app, &alice(), t.id, ThreadState::Blocked).await;
+    run.shutdown().await;
+    t.id
+}
+
+/// Nobody answers: just before the agent stops waiting the call is refused, the agent is told by
+/// the call's id, and the run goes on.
+#[tokio::test]
+async fn a_call_nobody_answers_is_refused_in_time_and_the_run_goes_on() {
+    let w = World::new();
+    let app = w.app();
+    let id = waiting_briefly(&app).await;
+    expire(&app, id).await;
+    let log = events(&app, &alice(), id).await;
+    assert_eq!(answers_of(&log)[0].by, ToolApprovalBy::Expiry);
+
+    let run = spawn_dispatcher(&app, fast(), "d2");
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    run.shutdown().await;
+    let sends = w.agent.sends();
+    let Call::Send(last) = sends.last().unwrap() else {
+        unreachable!()
+    };
+    assert!(
+        last.text.starts_with("approval call-1 refuse"),
+        "{}",
+        last.text
+    );
+}
+
+/// The answer came after the agent's own limit: it refuses the answer, and the thread reads what
+/// the task did meanwhile instead of failing.
+#[tokio::test]
+async fn an_answer_the_agent_waits_for_no_more_follows_its_task() {
+    let w = World::new();
+    let app = w.app();
+    let id = waiting_briefly(&app).await;
+    w.agent.release_gate();
+    expire(&app, id).await;
+    w.agent.fail_next_sends(1, || {
+        orch_ports::AgentError::Rejected("the task does not wait for an answer to this call".into())
+    });
+    let run = spawn_dispatcher(&app, fast(), "d2");
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    run.shutdown().await;
+    assert_eq!(answers_of(&events(&app, &alice(), id).await).len(), 1);
 }

@@ -1101,6 +1101,11 @@ impl Shared {
     /// that lists the extension says it: before the status that pauses the task, under the key
     /// `a2a:<task>:approval:<call>`. The `approve` script sends it.
     fn push_approval(&self, task: &str, call_id: &str) {
+        self.push_approval_until(task, call_id, None);
+    }
+
+    /// The same ask, saying when the agent stops waiting (`approve-until <time>`).
+    fn push_approval_until(&self, task: &str, call_id: &str, until: Option<jiff::Timestamp>) {
         let Ok(asked) = orch_core::ToolApprovalAsked::new(
             call_id,
             "write_file",
@@ -1111,6 +1116,10 @@ impl Shared {
         .and_then(|asked| asked.with_run(task)) else {
             // the bounds are fixed words: a script that breaks them sends no ask
             return;
+        };
+        let asked = match until {
+            Some(at) => asked.with_expiry(at),
+            None => asked,
         };
         self.push(
             task,
@@ -1331,6 +1340,19 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
         "approve" if !resumed => {
             shared.push_approval(&task, "call-1");
             shared.push_status(&task, InputRequired, Some("Write notes.md?"));
+        }
+        // the same with the time the agent stops waiting (`approve-until <time>`); when the gate opens
+        // it has stopped, and finishes without the call
+        "approve-until" if !resumed => {
+            let until = text
+                .split_whitespace()
+                .nth(1)
+                .and_then(|at| at.parse().ok());
+            shared.push_approval_until(&task, "call-1", until);
+            shared.push_status(&task, InputRequired, Some("Write notes.md?"));
+            shared.gate.notified().await;
+            shared.push_artifact(&task, "answer", "went on without the call".to_owned());
+            shared.push_status(&task, Completed, None);
         }
         "approval" => {
             shared.push_artifact(&task, "answer", format!("answered: {text}"));
