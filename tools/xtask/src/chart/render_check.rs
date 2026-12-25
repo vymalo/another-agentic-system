@@ -40,6 +40,7 @@ mod external_edge;
 mod files_host;
 mod github_link;
 mod injector;
+mod kill_switch;
 mod leaf;
 mod migrate;
 mod mobile_links;
@@ -156,6 +157,8 @@ pub enum Section {
     Person,
     /// Erasing an account, and the one service that may ask for it (ADR 0098)
     AccountErase,
+    /// The kill switch, and the one service through which staff block a person
+    KillSwitch,
     /// The Platform API under /v1
     PlatformApi,
     /// The configuration the orchestrator binary accepts (needs `ORCH_BIN`; skipped without it)
@@ -670,6 +673,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::GithubLink => github_link::plan(plan, chart),
         Section::Person => person::plan(plan, chart),
         Section::AccountErase => account_erase::plan(plan, chart),
+        Section::KillSwitch => kill_switch::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),
         Section::BinaryCheck => binary_check::plan(plan, chart),
     }
@@ -888,7 +892,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person account-erase platform-api binary-check"
+             external-edge github-link person account-erase kill-switch platform-api binary-check"
         );
     }
 

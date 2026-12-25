@@ -304,6 +304,10 @@ spec:
               - key: internal-eraser-token
                 path: internal-eraser-token
               {{- end }}
+              {{- if .Values.orchestrator.internal.blocker.enabled }}
+              - key: internal-blocker-token
+                path: internal-blocker-token
+              {{- end }}
               {{- if .Values.orchestrator.internal.meter.enabled }}
               - key: internal-meter-token
                 path: internal-meter-token
