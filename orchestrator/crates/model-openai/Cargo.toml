@@ -9,6 +9,7 @@ description = "ChatModel over an OpenAI-compatible Responses endpoint (POST {bas
 readme = "README.md"
 
 [dependencies]
+futures.workspace = true
 orch-core.workspace = true
 orch-leaf.workspace = true
 orch-ports.workspace = true
@@ -19,6 +20,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+bytes.workspace = true
 orch-cell.workspace = true
 orch-leaf = { workspace = true, features = ["testkit"] }
 jiff.workspace = true

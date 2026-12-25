@@ -14,9 +14,9 @@ use std::time::Duration;
 use futures::StreamExt;
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{
-    AccessTier, AgentId, AgentTaskState, AgentUpdate, Classify, Event, EventKind, ForkHistory,
-    Input, Mention, SessionNews, ThreadId, ThreadState, ToolsGrant, TransitionError, UsageUpdate,
-    UserId, fork_history, is_own_model, report,
+    AccessTier, AgentId, AgentTaskState, AgentUpdate, Caller, Classify, Event, EventKind,
+    ForkHistory, Input, Mention, ModelPick, SessionNews, ThreadId, ThreadState, ToolsGrant,
+    TransitionError, UsageUpdate, UserId, fork_history, is_own_model, report,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, BindingUpdate, ClaimOrder,
@@ -1651,6 +1651,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(identity) => identity,
             Err(e) => return self.send_failed(&row, e).await,
         };
+        // The relay's models the agent may call for this message (`model-relay/v1`, ADR 0063), used
+        // only if the card the adapter reads lists the extension.
+        // An action and an approval name no pick and continue the job: the job's holds.
+        let relay_pick = match row.payload {
+            OutboxPayload::Action { .. } | OutboxPayload::Approval { .. } => job_pick.as_ref(),
+            _ => pick.as_ref(),
+        };
+        let model_relay =
+            self.app
+                .relay_grant(row.thread_id, job, &ctx.agent, Caller::Main, 0, relay_pick);
+        let pick = pick.and_then(ModelPick::named);
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -1691,6 +1702,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt: signed_prompt.clone(),
             identity,
             person: Some(ctx.stamp.clone()),
+            model_relay,
         };
         // A message that starts a task of its own while the thread has meanwhile ended is adopted
         // (open question 33): `consume` tells the core, from the first event.
@@ -2155,6 +2167,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
+        // The relay's models the agent may call for this message (`model-relay/v1`, ADR 0063), used
+        // only if the card the adapter reads lists the extension.
+        let model_relay = self.app.relay_grant(
+            row.thread_id,
+            job,
+            &ctx.agent,
+            Caller::Main,
+            0,
+            pick.as_ref(),
+        );
+        let pick = pick.and_then(ModelPick::named);
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             // the row's id is the message's: a row retried after a lost lease is the same message,
@@ -2189,6 +2212,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt,
             identity,
             person: Some(ctx.stamp.clone()),
+            model_relay,
         };
         let answer = tokio::time::timeout(STEER_ANSWER_TIMEOUT, async {
             let mut stream = self.app.ports().agents().send_stream(req).await?;

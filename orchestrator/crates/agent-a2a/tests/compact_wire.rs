@@ -243,6 +243,7 @@ fn request(ep: &AgentEndpoint, person: Option<PersonStamp>) -> SendRequest {
         ),
         identity: None,
         person,
+        model_relay: None,
     }
 }
 

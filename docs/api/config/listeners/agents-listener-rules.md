@@ -1,6 +1,6 @@
 # The agents' listener: rules and TLS
 
-- **Required** with `auth.mode` `edge` or `jwt_or_edge` while `thread-tools` is mounted (exit 78 naming `server.agentListener`). Refused without that surface.
+- **Required** with `auth.mode` `edge` or `jwt_or_edge` while `thread-tools` is mounted or `modelRelay` is set (exit 78 naming `server.agentListener`). Refused with neither.
 - **TLS.** Give the listener a certificate and its key, and the agents an `https` URL whose issuer they trust:
 
 ```yaml [orchestrator.yaml]

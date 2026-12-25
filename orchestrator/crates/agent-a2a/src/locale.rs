@@ -120,6 +120,7 @@ mod tests {
             signed_prompt: None,
             identity: None,
             person: None,
+            model_relay: None,
         }
     }
 

@@ -215,6 +215,8 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
             {
                 pick.model = orch_core::ModelId::parse(OWN).ok();
             }
+            // what the person's roles allow them is not the reader's
+            message.pick = message.pick.take().and_then(orch_core::ModelPick::named);
             EventBody::UserMessage(message)
         }
         // What is said: kept. An imported conversation (`thread-import/v1`) is words the owner brought.

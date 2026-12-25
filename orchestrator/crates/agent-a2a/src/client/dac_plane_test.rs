@@ -63,6 +63,7 @@ async fn dac_plane_native_delegation() -> Result<(), Box<dyn std::error::Error>>
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     };
     let mut task = None;
     for _ in 0..2 {

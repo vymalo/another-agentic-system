@@ -65,6 +65,7 @@ fn request(fake: &FakeAgent, text: &str, tier: Option<NetworkTier>) -> SendReque
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 

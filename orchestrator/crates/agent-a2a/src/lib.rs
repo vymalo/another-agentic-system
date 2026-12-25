@@ -113,6 +113,7 @@ mod files;
 mod identity;
 mod locale;
 mod mentions;
+mod model_relay;
 mod network_tier;
 mod parts;
 mod pick;
@@ -137,6 +138,7 @@ pub use extensions::{
 pub use files::FileFetch;
 pub use identity::{IdentityListing, identity_from_card};
 pub use locale::locale_from_card;
+pub use model_relay::model_relay_metadata;
 pub use parts::FILE_REF_MEDIA_TYPE;
 pub use pick::pick_from_card;
 pub use releases::{RELEASE_CHANNELS_URI, releases_from_card};

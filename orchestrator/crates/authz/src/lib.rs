@@ -41,7 +41,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use orch_core::{AccessTier, AgentId, CloudAgentId, NetworkTier, UserId, Visibility};
+use orch_core::{AccessTier, AgentId, CloudAgentId, ModelId, NetworkTier, UserId, Visibility};
 use orch_ports::{AgentAudience, AgentOwner, Principal, Role};
 
 /// What a role may be granted. The names follow the platform's vocabulary
@@ -288,6 +288,10 @@ pub struct RoleGrant {
     /// The highest network tier the role may pick for a message (`auth.roles.<role>.maxNetworkTier`,
     /// ADR 0062): a ceiling, not a permission. `None`: no cap.
     pub max_network_tier: Option<NetworkTier>,
+    /// The models of the model relay the role may use or pick (`auth.roles.<role>.models`, ADR
+    /// 0063): a ceiling, not a permission. `None`: every model of the relay. Models an agent has of
+    /// its own are not in it.
+    pub models: Option<BTreeSet<ModelId>>,
     /// The agents `agent.read` and `agent.invoke` are about.
     pub agents: AgentScope,
 }
@@ -300,6 +304,7 @@ impl RoleGrant {
             max_tier: None,
             max_network_tier: None,
             agents: AgentScope::Only(BTreeSet::new()),
+            models: None,
         }
     }
 
@@ -319,6 +324,7 @@ impl RoleGrant {
             max_tier: None,
             max_network_tier: None,
             agents: AgentScope::All,
+            models: None,
         }
     }
 
@@ -751,6 +757,60 @@ impl<'p> Access<'p> {
                 .filter(|(_, grant)| self.starts(grant, agent))
                 .map(|(_, grant)| grant.max_network_tier),
         )
+    }
+
+    /// The models of the model relay the person may use through `agent` (ADR 0063): over the roles
+    /// that hold `agent.invoke` **on that agent**, every model one of them allows, and `None` (all
+    /// of them) when any of them limits nothing. No model for an agent the person may not start.
+    pub fn models_for(&self, agent: &AgentId) -> Option<BTreeSet<ModelId>> {
+        Self::models_of(
+            self.roles
+                .iter()
+                .map(|(_, g)| *g)
+                .filter(|g| self.starts(g, agent)),
+        )
+    }
+
+    /// The models of the model relay the person may use through an agent that is **asked**, whichever
+    /// it is: what [`models_for`](Self::models_for) leaves for every agent they may start. An ask is
+    /// made while no person is there to be checked, so the narrowest answer goes with their message.
+    pub fn models_asked(&self) -> Option<BTreeSet<ModelId>> {
+        let grants: Vec<&RoleGrant> = self
+            .roles
+            .iter()
+            .map(|(_, grant)| *grant)
+            .filter(|grant| self.holds(grant, Permission::AgentInvoke))
+            .collect();
+        let named = grants.iter().flat_map(|grant| match &grant.agents {
+            AgentScope::All => Vec::new(),
+            AgentScope::Only(ids) => ids.iter().collect(),
+        });
+        // an agent no role names: only the roles over every agent let the person start it
+        let unnamed = || {
+            grants
+                .iter()
+                .copied()
+                .filter(|g| g.agents == AgentScope::All)
+        };
+        let mut left = (unnamed().next().is_some() || grants.is_empty())
+            .then(|| Self::models_of(unnamed()))
+            .flatten();
+        for models in named.filter_map(|agent| self.models_for(agent)) {
+            left = Some(match left {
+                Some(left) => &left & &models,
+                None => models,
+            });
+        }
+        left
+    }
+
+    /// Every model one of `grants` allows, `None` when one of them limits nothing.
+    fn models_of<'g>(grants: impl Iterator<Item = &'g RoleGrant>) -> Option<BTreeSet<ModelId>> {
+        let mut allowed = BTreeSet::new();
+        for grant in grants {
+            allowed.extend(grant.models.as_ref()?.iter().cloned());
+        }
+        Some(allowed)
     }
 
     /// Whether `grant` is one that lets the person start `agent`. No role's `agents` names a cloud

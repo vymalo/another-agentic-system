@@ -262,6 +262,7 @@ fn capped(cap: Option<NetworkTier>) -> RoleGrant {
         ]),
         agents: AgentScope::All,
         max_network_tier: cap,
+        models: None,
     }
 }
 

@@ -10,3 +10,5 @@
 - Draft: `pause` and `resume` go only to a card whose `schedules/v1` entry has `params.pause == true` (`pause_from_card`). Any other card gets `PauseNotOffered` and nothing is sent.
 
 **Sandbox size** (`params.sandbox` of `usage/v1`, sys#1077). `sandbox_from_card` reads it into `AgentCardInfo::sandbox`. Anything unreadable is `None`.
+
+**The model relay** (`model-relay/v1`). A send activates it when the card lists it and the request carries a `RelayGrant`. The message then holds the address, a token minted for this send, and the models. A pick is checked against those models, not against the card. No event, outbox row or log line holds the token.

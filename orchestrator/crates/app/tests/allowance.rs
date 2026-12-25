@@ -36,6 +36,7 @@ fn grant() -> RoleGrant {
         ]),
         agents: AgentScope::All,
         max_tier: None,
+        models: None,
     }
 }
 

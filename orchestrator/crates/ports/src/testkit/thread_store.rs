@@ -8915,6 +8915,7 @@ pub async fn a_threads_default_pick_is_its_owners_and_goes_with_the_thread<S: Th
     let pick = ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
+        limit: None,
     };
     store
         .set_thread_pick(&alice(), thread_id(1), pick.clone())

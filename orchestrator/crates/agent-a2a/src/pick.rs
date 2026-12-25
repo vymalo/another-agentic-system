@@ -58,7 +58,9 @@ pub(crate) struct PickMetadata {
     pub(crate) effort: Option<Value>,
 }
 
-/// The pick of `req` as message metadata, checked against the card read for this very call.
+/// The pick of `req` as message metadata, checked against the card read for this very call. With
+/// `relayed`, the message carries the model relay: the pick is of the relay's models and is told
+/// there, so there is no `model-pick/v1` member.
 ///
 /// # Errors
 /// [`AgentError::Unsupported`] when the message names a model or an effort the card does not offer
@@ -67,17 +69,22 @@ pub(crate) struct PickMetadata {
 pub(crate) fn pick_metadata(
     req: &SendRequest,
     listings: &PickListings,
+    relayed: bool,
 ) -> Result<PickMetadata, AgentError> {
     let Some(pick) = req.pick.as_ref() else {
         return Ok(PickMetadata::default());
     };
-    listings
-        .check(pick)
-        .map_err(|refusal| AgentError::Unsupported(refusal.to_string()))?;
+    let relay = req.model_relay.as_ref().filter(|_| relayed);
+    match relay {
+        Some(relay) => listings.check_relayed(&relay.offer, pick),
+        None => listings.check(pick),
+    }
+    .map_err(|refusal| AgentError::Unsupported(refusal.to_string()))?;
     Ok(PickMetadata {
         model: pick
             .model
             .as_ref()
+            .filter(|_| relay.is_none())
             .map(|id| json!({ "model": id.as_str() })),
         effort: pick
             .reasoning_effort
@@ -168,6 +175,7 @@ mod tests {
             signed_prompt: None,
             identity: None,
             person: None,
+            model_relay: None,
         }
     }
 
@@ -224,12 +232,12 @@ mod tests {
     fn a_message_that_names_no_pick_carries_no_member_whatever_the_card_says() {
         let listings = pick_from_card(&full_card());
         assert_eq!(
-            pick_metadata(&request(None), &listings).unwrap(),
+            pick_metadata(&request(None), &listings, false).unwrap(),
             PickMetadata::default()
         );
         // an empty pick is the same as none
         assert_eq!(
-            pick_metadata(&request(None), &PickListings::default()).unwrap(),
+            pick_metadata(&request(None), &PickListings::default(), false).unwrap(),
             PickMetadata::default()
         );
     }
@@ -240,9 +248,10 @@ mod tests {
         let both = ModelPick {
             model: Some(orch_core::ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::High),
+            limit: None,
         };
         assert_eq!(
-            pick_metadata(&request(Some(both)), &listings).unwrap(),
+            pick_metadata(&request(Some(both)), &listings, false).unwrap(),
             PickMetadata {
                 model: Some(json!({"model": "deep"})),
                 effort: Some(json!({"effort": "high"})),
@@ -251,7 +260,7 @@ mod tests {
         // an effort alone activates the reasoning extension and not the model's
         let effort = ModelPick::effort(ReasoningEffort::Low);
         assert_eq!(
-            pick_metadata(&request(Some(effort)), &listings).unwrap(),
+            pick_metadata(&request(Some(effort)), &listings, false).unwrap(),
             PickMetadata {
                 model: None,
                 effort: Some(json!({"effort": "low"})),
@@ -266,7 +275,7 @@ mod tests {
             ModelPick::model("huge").unwrap(),
             ModelPick::effort(ReasoningEffort::Max),
         ] {
-            let error = pick_metadata(&request(Some(pick)), &listings).unwrap_err();
+            let error = pick_metadata(&request(Some(pick)), &listings, false).unwrap_err();
             assert!(matches!(error, AgentError::Unsupported(_)), "{error:?}");
             assert_eq!(error.class(), ErrorClass::Unsupported, "never retried");
         }
@@ -274,6 +283,7 @@ mod tests {
         let error = pick_metadata(
             &request(Some(ModelPick::model("fast").unwrap())),
             &PickListings::default(),
+            false,
         )
         .unwrap_err();
         assert!(matches!(error, AgentError::Unsupported(_)));

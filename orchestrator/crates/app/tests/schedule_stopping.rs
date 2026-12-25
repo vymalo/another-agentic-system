@@ -32,6 +32,7 @@ fn policy_with(all: &[Permission]) -> Policy {
                 permissions: all,
                 agents: AgentScope::All,
                 max_tier: None,
+                models: None,
             },
         )]),
         None,

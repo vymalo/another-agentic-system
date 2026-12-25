@@ -34,6 +34,7 @@ fn grant(extra: &[Permission]) -> RoleGrant {
         .collect(),
         agents: AgentScope::All,
         max_tier: None,
+        models: None,
     }
 }
 

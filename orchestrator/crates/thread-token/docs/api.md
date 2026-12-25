@@ -8,3 +8,5 @@
 | `verify(&keys, token, now) -> Result<Claims, TokenError>` | in the contract's order: at most `MAX_TOKEN_BYTES` (2048), three strict base64url segments; header exactly `{alg: HS256, typ: JWT, kid}` (`none` and others refused), `kid` current or previous; the signature in constant time; every claim present, well formed, no other; `iss`, `aud`; `exp` later than now minus `SKEW_SECS` (30), `iat` not later than now plus 30. `TokenError` names the first failure; the endpoint answers all with one `401` |
 
 The issuer: [issuer](issuer.md).
+
+**The model relay** (`relay.rs`, [`model-relay/v1`](../../../../docs/api/model-relay-v1/token.md)). `mint_relay` and `verify_relay` write and read a second kind of token with the same keys. Its audience is `model-relay`, so neither endpoint takes the other's token.
