@@ -9,6 +9,7 @@ Part of [A2A extension: questions (v1)](../questions-v1.md).
 | `title`; `prompt` (plain text) | 80; 200 characters |
 | `intro`, a question's `description` | 2 KiB each, Markdown |
 | Option `label`; option `description` | 120; 300 characters |
+| Option `code` | 2 KiB, plain text |
 | Attachments | 4 an option, 16 a set |
 | `explore` | 1 an option, 3 a set; `brief` 2 KiB |
 | Other, a `text` answer, an answer entry's `description` (the person's note) | 2,000 characters |
