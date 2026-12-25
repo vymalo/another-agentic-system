@@ -752,6 +752,19 @@ orchestrator:
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:
     enabled: false
+  # The sign-up gate (`signup` of the configuration, docs/api/signup.md; signup.md). OFF by default: no `signup` key and no property asked of the
+  # AWS secret. `mode`: `verify` (sign-up stays open, the hook is asked before a person's first run on an agent that runs commands) or
+  # `invite_only` (refused with `auth.userClaim: sub` and with the edge: an invitation is for an e-mail address). `inviteDays` (1 to 90) and
+  # `hook.timeoutMs` (100 to 10000) null: the orchestrator's 14 and 3000, not written. `hook.url` is an https URL; `verify` needs it, `invite_only`
+  # may have it. `hook.secretProperty` is the AWS property of the signing secret, at least 32 bytes: add it to the AWS secret first.
+  signup:
+    enabled: false
+    mode: verify
+    inviteDays: null
+    hook:
+      url: ""
+      secretProperty: ""
+      timeoutMs: null
   # Who a person is for the agents (`person` of the configuration, ADR 0064; docs/api/config/people/person.md). OFF by default: no `person` key
   # and no property asked of the AWS secret. Every key is an AWS property, mounted as a file and read as `{ file }`, never a value here.
   # `issuer` empty: the thread-tools URL. `signing.keys` is 1 to 8 `{ id, property }` (an Ed25519 PKCS#8 PEM each); `signing.current` is one `id`.

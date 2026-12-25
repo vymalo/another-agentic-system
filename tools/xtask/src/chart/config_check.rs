@@ -26,7 +26,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 17] = [
+const SECRETS: [(&str, &str); 18] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -92,6 +92,10 @@ const SECRETS: [(&str, &str); 17] = [
         "check-internal-blocker-token-0123456789abcdef\n",
     ),
     (
+        "orchestrator/signup-hook-secret",
+        "check-signup-hook-secret-0123456789abcdef\n",
+    ),
+    (
         "lease-redis-ca/ca.pem",
         "-----BEGIN CERTIFICATE-----\nY2hlY2stZHVtbXktY2E=\n-----END CERTIFICATE-----\n",
     ),
@@ -106,7 +110,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 9] = [
+const CASES: [Case; 10] = [
     Case {
         name: "default",
         values: &[],
@@ -164,6 +168,11 @@ const CASES: [Case; 9] = [
         name: "killSwitch on, and a service that blocks for staff",
         values: &["internal.values.yaml", "blocker.values.yaml"],
         sets: &[],
+    },
+    Case {
+        name: "signup on, mode verify with its hook",
+        values: &["signup.values.yaml"],
+        sets: &["orchestrator.signup.hook.timeoutMs=5000"],
     },
 ];
 
