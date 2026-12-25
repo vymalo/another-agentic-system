@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use orch_core::{AgentId, ThreadId, UserId};
 use orch_ports::{
-    STAMP_HEADERS, ToolCall, ToolSecret, ToolServerClient, ToolServerEndpoint, ToolServerError,
-    ToolSigning,
+    EgressPolicy, STAMP_HEADERS, ToolCall, ToolSecret, ToolServerClient, ToolServerEndpoint,
+    ToolServerError, ToolSigning,
 };
 use orch_testsupport::{FakeToolServer, FakeToolServerOptions};
 use orch_tools_mcp::McpToolClient;
@@ -125,4 +125,24 @@ async fn a_stamp_that_cannot_be_whole_is_not_sent() {
         assert!(!words.contains("ann"), "{what}: {words}");
     }
     assert!(server.seen().is_empty(), "nothing was sent");
+}
+
+#[tokio::test]
+async fn a_server_a_person_named_is_never_told_who_they_are() {
+    let server = FakeToolServer::spawn(FakeToolServerOptions::default()).await;
+    let loopback = EgressPolicy::new()
+        .allowing_http()
+        .with_allow("127.0.0.1".parse().unwrap());
+    let client = McpToolClient::guarded(loopback).unwrap();
+    // the client reaches the server: it is the stamp it refuses
+    let mut endpoint = for_ann(&server);
+    endpoint.person_stamp = false;
+    client.list_tools(&endpoint).await.unwrap();
+    let before = server.seen().len();
+    let error = client.list_tools(&for_ann(&server)).await.unwrap_err();
+    assert!(
+        matches!(error, ToolServerError::Misconfigured(_)),
+        "{error:?}"
+    );
+    assert_eq!(server.seen().len(), before);
 }

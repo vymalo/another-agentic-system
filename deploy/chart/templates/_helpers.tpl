@@ -396,6 +396,16 @@ reference to what the orchestrator's ExternalSecret mounts, never a value.
 {{- if hasKey $c7 "timeoutSecs" }}{{- $_ := set $s "timeoutSecs" (int $c7.timeoutSecs) -}}{{- end -}}
 {{- $list = append $list $s -}}
 {{- end -}}
+{{- $docs := .Values.orchestrator.toolServers.documents -}}
+{{- if $docs.enabled -}}
+{{- $s := dict "id" "documents" "name" $docs.name "url" $docs.url "personStamp" true -}}
+{{- with $docs.description }}{{- $_ := set $s "description" . -}}{{- end -}}
+{{- with $docs.icon }}{{- $_ := set $s "icon" . -}}{{- end -}}
+{{- with $docs.tools }}{{- $_ := set $s "tools" . -}}{{- end -}}
+{{- with $docs.protocol }}{{- $_ := set $s "protocol" (toString .) -}}{{- end -}}
+{{- if hasKey $docs "timeoutSecs" }}{{- $_ := set $s "timeoutSecs" (int $docs.timeoutSecs) -}}{{- end -}}
+{{- $list = append $list $s -}}
+{{- end -}}
 {{- if $list -}}{{- toYaml $list -}}{{- end -}}
 {{- end -}}
 

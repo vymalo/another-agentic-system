@@ -1,0 +1,9 @@
+# A server of people's documents that takes the person's stamp (ADR 0138), for `cargo xtask chart render-check`: on top of
+# bff-only, edge-stamp, provisioner and cloud-agents, each of which it needs.
+orchestrator:
+  cloudAgents:
+    toolServers: [documents]
+  toolServers:
+    documents:
+      enabled: true
+      url: http://knowledge.documents.svc:8310/mcp

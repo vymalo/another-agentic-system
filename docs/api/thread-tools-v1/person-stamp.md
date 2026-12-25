@@ -14,7 +14,7 @@ Every request of the orchestrator to such a server carries all of these, once ea
 | `x-edge-agent` | the id of the agent that calls, read from its token |
 
 - **Whole or not sent.** With no person, no agent, an e-mail address or a `svc:` name, nothing goes out, and the call fails.
-- **Never in a [GitHub run](../hook-threads-v1.md).** A stranger's comment can start one, and its answer may be public. The server's tools are not on that thread's endpoint.
+- **Never where somebody else has written.** That is a [GitHub run](../hook-threads-v1.md), a thread a GitHub review was written in, or a thread somebody shared. Forks and helper threads of these count too. It is for good: the words stay in the agent's context. The server's tools are then not on the endpoint.
 - **Never to a server a person added.**
 
 ## What the server must check
@@ -24,4 +24,4 @@ Every request of the orchestrator to such a server carries all of these, once ea
 
 ## One address per Kombi
 
-With `perAgent`, a form's `toolBindings` holds the last segment: 1 to 64 of `A-Z a-z 0-9 _ -`. The offer marks such a server with `perAgent: true`. Only the owner reads or changes it. An edit that leaves it out keeps it. A Kombi with none has none of the server's tools. Nobody attaches the server to a thread: the Kombi has it in every thread.
+A form's `toolBindings` holds the last segment: 1 to 64 of `A-Z a-z 0-9 _ -`. The offer marks such a server with `perAgent: true`. Only the owner reads or changes it. An edit that leaves it out keeps it. A Kombi with none has none of the server's tools. Nobody attaches the server to a thread: the Kombi has it in every thread.

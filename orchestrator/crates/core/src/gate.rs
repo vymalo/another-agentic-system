@@ -377,6 +377,12 @@ pub struct Job {
     /// before the field existed has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
+    /// Whether somebody other than the person has written in the conversation: a delivery of a GitHub App (a review
+    /// that woke the person's own thread too), or the thread this one was forked or opened from had one. Never
+    /// unset: the words stay in the agent's context. The person's stamp is not sent from such a thread. Belongs to the
+    /// conversation, not to a job: a new job keeps it ([`Job::next`]). A ledger stored before the field existed says no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside_words: bool,
     /// The builds of the agents this thread's jobs worked with, as their live cards said when the
     /// orchestrator was about to give them work (ADR 0053): one entry per agent and per change of
     /// what its card says, in the order seen, at most [`MAX_BUILDS`](crate::MAX_BUILDS). Belongs
@@ -607,6 +613,7 @@ impl Default for Job {
     fn default() -> Self {
         Job {
             number: 1,
+            outside_words: false,
             gate: GatePolicy::default(),
             attempt: 1,
             verification: 0,
@@ -724,6 +731,7 @@ impl Job {
             description: self.description,
             suggestions: self.suggestions,
             tools: self.tools.clone(),
+            outside_words: self.outside_words,
             builds: self.builds.clone(),
             sessions: self.sessions.clone(),
             session_starts: self.session_starts.clone(),

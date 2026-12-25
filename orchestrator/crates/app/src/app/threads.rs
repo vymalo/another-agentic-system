@@ -230,6 +230,7 @@ impl<P: Ports> App<P> {
                 body: EventBody::TeamFormed(formed),
             }));
         }
+        next.job.outside_words = hook.is_some();
         // the route is recorded with the thread: where every message of it is sent from now on
         next.job.route = route;
         // The servers are attached in the commit that holds the first message, after it, so that

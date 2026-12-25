@@ -110,7 +110,7 @@ impl<P: Ports> App<P> {
     }
 
     /// What the agent `agent` reads on each tool server that has one address per agent
-    /// (`toolServers[].perAgent`), by the server's id. Empty for an agent that is no cloud agent of the
+    /// (`toolServers[].personStamp`), by the server's id. Empty for an agent that is no cloud agent of the
     /// deployment's, and with no `cloudAgents` section.
     ///
     /// # Errors

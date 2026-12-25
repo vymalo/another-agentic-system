@@ -1301,62 +1301,54 @@ impl Checker<'_> {
         }
     }
 
-    /// `toolServers[].personStamp` and `perAgent`: the stamp is the one identity a request carries, it is of a person the
-    /// edge knows, and a server with one address per agent belongs to the cloud agents and to nobody's thread.
+    /// `toolServers[].personStamp`: the stamp is the one identity a request carries, it is of a person the edge
+    /// knows, and such a server belongs to the cloud agents that name it and to nobody's thread.
     fn stamped_tool_servers(&mut self, cfg: &Config) {
         for (i, server) in cfg.tool_servers.iter().enumerate() {
-            let at = format!("toolServers[{i}]");
-            if server.person_stamp {
-                let here = format!("{at}.personStamp");
-                if server.bearer.is_some() || server.signing.is_some() {
-                    self.invalid(
-                        &here,
-                        "a server that takes the person's stamp takes no bearer and no signing beside it",
-                    );
-                }
-                if !matches!(cfg.auth.mode, AuthMode::Edge | AuthMode::JwtOrEdge) {
-                    self.invalid(
-                        &here,
-                        "needs auth.mode edge or jwt_or_edge: the stamp names a person as the edge does",
-                    );
-                }
-                if server.headers.keys().any(|name| {
-                    let name = name.to_ascii_lowercase();
-                    name == "x-account-id"
-                        || ["x-edge-", "x-auth-", "x-user-"]
-                            .iter()
-                            .any(|prefix| name.starts_with(prefix))
-                }) {
-                    self.invalid(
-                        format!("{at}.headers"),
-                        "x-account-id, x-edge-*, x-auth-* and x-user-* say who is calling: personStamp sets them",
-                    );
-                }
+            if !server.person_stamp {
+                continue;
             }
-            if server.per_agent {
-                let here = format!("{at}.perAgent");
-                if !server.person_stamp {
-                    self.invalid(
-                        &here,
-                        "needs personStamp: without the person, the address alone would open what it names",
-                    );
-                }
-                if server.agents.is_some() || server.default_for.is_some() {
-                    self.invalid(
-                        &here,
-                        "takes no agents and no defaultFor: the cloud agents that name the server have it",
-                    );
-                }
-                if !cfg
-                    .cloud_agents
-                    .as_ref()
-                    .is_some_and(|section| section.tool_servers.contains(&server.id))
-                {
-                    self.invalid(
-                        &here,
-                        "the server is not in cloudAgents.toolServers, so no agent could name it",
-                    );
-                }
+            let at = format!("toolServers[{i}]");
+            let here = format!("{at}.personStamp");
+            if server.bearer.is_some() || server.signing.is_some() {
+                self.invalid(
+                    &here,
+                    "a server that takes the person's stamp takes no bearer and no signing beside it",
+                );
+            }
+            if !matches!(cfg.auth.mode, AuthMode::Edge | AuthMode::JwtOrEdge) {
+                self.invalid(
+                    &here,
+                    "needs auth.mode edge or jwt_or_edge: the stamp names a person as the edge does",
+                );
+            }
+            if server.headers.keys().any(|name| {
+                let name = name.to_ascii_lowercase();
+                name == "x-account-id"
+                    || ["x-edge-", "x-auth-", "x-user-"]
+                        .iter()
+                        .any(|prefix| name.starts_with(prefix))
+            }) {
+                self.invalid(
+                    format!("{at}.headers"),
+                    "x-account-id, x-edge-*, x-auth-* and x-user-* say who is calling: personStamp sets them",
+                );
+            }
+            if server.agents.is_some() || server.default_for.is_some() {
+                self.invalid(
+                    &here,
+                    "takes no agents and no defaultFor: the cloud agents that name the server have it",
+                );
+            }
+            if !cfg
+                .cloud_agents
+                .as_ref()
+                .is_some_and(|section| section.tool_servers.contains(&server.id))
+            {
+                self.invalid(
+                    &here,
+                    "the server is not in cloudAgents.toolServers, so no agent could name it",
+                );
             }
         }
     }

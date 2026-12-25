@@ -602,7 +602,7 @@ impl<P: Ports> App<P> {
                 snapshot = after;
                 cmds.extend(detach);
             }
-            let (next, more) = match transition(&snapshot, &input) {
+            let (mut next, more) = match transition(&snapshot, &input) {
                 Ok(decided) => decided,
                 Err(refused) => {
                     // The same request twice at once: the first committed while this one was on
@@ -617,6 +617,10 @@ impl<P: Ports> App<P> {
                 }
             };
             cmds.extend(more);
+            // a GitHub delivery's words are not the owner's, and stay in the conversation
+            next.job.outside_words |= key
+                .as_deref()
+                .is_some_and(|k| k.starts_with(orch_core::GITHUB_APP_KEY_PREFIX));
             let now = self.ports.clock().now();
             let job = (next.job != record.job).then_some(next.job);
             let next = next.state;

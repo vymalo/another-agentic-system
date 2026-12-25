@@ -63,6 +63,7 @@ struct Shared {
     modern_only: bool,
     signed: Option<Signed>,
     seen: Cell<Vec<SeenRequest>>,
+    refused: Cell<Vec<axum::http::HeaderMap>>,
 }
 
 /// A server that takes signed requests: what it checks, and what it saw.
@@ -234,6 +235,7 @@ impl FakeToolServer {
             modern_only: options.modern_only,
             signed,
             seen: Cell::new(Vec::new()),
+            refused: Cell::new(Vec::new()),
         });
         let stop = CancellationToken::new();
         let handler = {
@@ -295,6 +297,11 @@ impl FakeToolServer {
         self.shared.seen.with(|state| state.clone())
     }
 
+    /// The headers of every request refused for its credentials, oldest first.
+    pub fn refused(&self) -> Vec<axum::http::HeaderMap> {
+        self.shared.refused.with(|state| state.clone())
+    }
+
     /// Every request a server that takes signed requests received, refused ones included, oldest first, with the verdict
     /// of the contract's checks on it. Empty for a server that does not.
     pub fn signed_requests(&self) -> Vec<SignedRequest> {
@@ -334,6 +341,9 @@ async fn require_credentials(
     if bearer_ok && headers_ok {
         return next.run(request).await;
     }
+    shared
+        .refused
+        .with(|state| state.push(request.headers().clone()));
     let mut refused = (StatusCode::UNAUTHORIZED, "credentials refused").into_response();
     if shared.www_authenticate {
         refused.headers_mut().insert(

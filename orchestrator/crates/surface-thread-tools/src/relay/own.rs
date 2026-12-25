@@ -398,7 +398,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             })
             .await
         {
-            Live::Ours => {}
+            Live::Ours(_) => {}
             Live::NotOurs => return None,
             Live::Answer(result) => return Some(Ok(result)),
         }

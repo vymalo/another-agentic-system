@@ -40,7 +40,7 @@ pub struct ToolServerInfo {
     /// empty: none. [`EVERY_AGENT`] among them: every agent, those a registry adds later too. Only
     /// those [`allows`](Self::allows) admits count.
     pub default_for: Vec<AgentId>,
-    /// Whether the server has one address per agent (`toolServers[].perAgent`). It then belongs to the cloud
+    /// Whether the server has one address per agent (`toolServers[].personStamp`). It then belongs to the cloud
     /// agent whose form names it and says what to read there: that agent has its tools in every thread, no
     /// other agent has them, and nobody attaches it to a thread.
     pub per_agent: bool,

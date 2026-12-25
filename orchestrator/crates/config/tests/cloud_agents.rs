@@ -343,7 +343,6 @@ const DOCUMENTS: &str = "  - id: documents
     name: Documents
     url: http://documents.internal:8310/mcp
     personStamp: true
-    perAgent: true
 ";
 
 fn with_documents(auth: &str, documents: &str) -> String {
@@ -357,9 +356,9 @@ fn a_server_may_take_the_persons_stamp_at_an_address_of_each_agent() {
     let [web, documents] = &valid.config.tool_servers[..] else {
         panic!("two servers");
     };
-    assert!(documents.person_stamp && documents.per_agent);
+    assert!(documents.person_stamp);
     // off for a server that says nothing, and then not printed
-    assert!(!web.person_stamp && !web.per_agent);
+    assert!(!web.person_stamp);
     let shown = serde_norway::to_string(&valid.config.effective()).unwrap();
     assert_eq!(shown.matches("personStamp").count(), 1, "{shown}");
 }
@@ -367,7 +366,6 @@ fn a_server_may_take_the_persons_stamp_at_an_address_of_each_agent() {
 #[test]
 fn a_stamp_stands_alone_and_a_server_of_the_agents_is_theirs_alone() {
     let more = |line: &str| format!("{DOCUMENTS}    {line}\n");
-    let without = |line: &str| DOCUMENTS.replace(&format!("    {line}\n"), "");
     let cases = [
         (
             "a bearer",
@@ -398,24 +396,24 @@ fn a_stamp_stands_alone_and_a_server_of_the_agents_is_theirs_alone() {
             "personStamp sets them",
         ),
         (
-            "no stamp",
+            "a signature",
             EDGE,
-            without("personStamp: true"),
-            "perAgent",
-            "needs personStamp",
+            more("signing: { key: { env: PLATFORM_CLIENT_SECRET }, audience: documents }"),
+            "personStamp",
+            "no signing",
         ),
         (
             "agents",
             EDGE,
             more("agents: [chat]"),
-            "perAgent",
+            "personStamp",
             "takes no agents",
         ),
         (
             "a default",
             EDGE,
             more("defaultFor: ['*']"),
-            "perAgent",
+            "personStamp",
             "takes no agents",
         ),
     ];
@@ -434,7 +432,10 @@ fn a_stamp_stands_alone_and_a_server_of_the_agents_is_theirs_alone() {
         &env(),
     ));
     assert!(
-        errors.iter().any(|l| l.contains("toolServers[1].perAgent") && l.contains("cloudAgents.toolServers")),
+        errors
+            .iter()
+            .any(|l| l.contains("toolServers[1].personStamp")
+                && l.contains("cloudAgents.toolServers")),
         "{errors:?}"
     );
 }

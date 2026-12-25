@@ -4640,16 +4640,13 @@ pub struct ToolServer {
     /// `x-edge-verified`, `x-edge-sub`, `x-account-id`, `x-edge-kind: orchestrator` and `x-edge-agent`,
     /// for the thread's owner and the agent that calls. For a server on the deployment's own network that
     /// reads the edge's stamp: **whoever reaches such a server can write one**, so its network policy must
-    /// admit the edge and the orchestrator alone. Never sent in a thread a webhook started. Refused together with `bearer` and
-    /// `signing`, and unless `auth.mode` is `edge` or `jwt_or_edge`.
+    /// admit the edge and the orchestrator alone. Such a server has one address per cloud agent: `url` with
+    /// one more path segment, which the agent's own form holds (`toolBindings`). It is not attached to a
+    /// thread, so it is listed in `cloudAgents.toolServers` and has neither `agents` nor `defaultFor`. Never
+    /// sent in a thread somebody else has written in (a GitHub delivery, say). Refused together with
+    /// `bearer` and `signing`, and unless `auth.mode` is `edge` or `jwt_or_edge`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub person_stamp: bool,
-    /// The server has one address per cloud agent (default false): `url` with one more path segment, which
-    /// the agent's own form holds (`toolBindings`). It is not attached to a thread; it belongs to the cloud agents that
-    /// name it, so it is listed in `cloudAgents.toolServers`, needs `personStamp`, and has neither
-    /// `agents` nor `defaultFor`.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub per_agent: bool,
 }
 
 fn default_tool_server_timeout_secs() -> u64 {

@@ -28,9 +28,9 @@
 //! # The person's stamp, and a server with one address per agent
 //!
 //! A server that takes the person's stamp (`toolServers[].personStamp`) is told whose call it is, the thread's
-//! owner, and which agent makes it. It is **not served in a thread a webhook started**: a stranger's comment
-//! drives that one, and its answer may be public. A server with one address per agent
-//! (`toolServers[].perAgent`) is not attached to a thread: it is on the endpoint of the cloud agent whose
+//! owner, and which agent makes it. It is **not served in a thread somebody else has written in**
+//! ([`App::is_the_owners_alone`]): a GitHub comment or review may steer the agent there, and its answer may be
+//! public. Such a server has one address per agent and is not attached to a thread: it is on the endpoint of the cloud agent whose
 //! form says what to read there, read again at each request, and that value is the last segment of the
 //! address.
 //!
@@ -168,12 +168,6 @@ struct Reached<'a> {
 }
 
 impl Server {
-    /// Whether the server may be called in the thread `record` at all. The person's stamp opens what the
-    /// person may read, so it is sent only where the person speaks.
-    fn serves(&self, record: &ThreadRecord) -> bool {
-        !self.endpoint.person_stamp || record.hook.is_none()
-    }
-
     /// The endpoint as a request made for `ctx`'s thread reaches the server; `binding` is what the calling agent reads on
     /// a server with one address per agent. A server that takes **signed requests** or the person's stamp is told
     /// for whom: the thread, and the thread's owner (the person the tool runs for, whoever asked the agent, and whichever
@@ -302,11 +296,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
     /// Per-agent servers are left out, and logged, when the agent's own setting cannot be read.
     async fn served<'a>(&'a self, record: &ThreadRecord, ctx: &ToolCtx) -> Vec<Reached<'a>> {
         let agent = &ctx.claims.agent;
-        let bindings = if self
-            .servers
-            .iter()
-            .any(|s| s.info.per_agent && s.serves(record))
-        {
+        let bindings = if self.servers.iter().any(|s| s.info.per_agent) {
             self.app.tool_bindings(agent).await.unwrap_or_else(|error| {
                 tracing::warn!(thread = %ctx.claims.thread, %error, "what the agent reads on its own servers could not be read; they are left out");
                 BTreeMap::new()
@@ -314,9 +304,14 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         } else {
             BTreeMap::new()
         };
+        let asked = self
+            .servers
+            .iter()
+            .any(|s| s.endpoint.person_stamp && (!s.info.per_agent || !bindings.is_empty()));
+        let stamped = asked && self.may_stamp(record).await.unwrap_or(false);
         self.servers
             .iter()
-            .filter(|s| s.serves(record) && s.info.allows(agent))
+            .filter(|s| (stamped || !s.endpoint.person_stamp) && s.info.allows(agent))
             .filter_map(|server| {
                 let binding = if server.info.per_agent {
                     Some(bindings.get(&server.info.id)?.as_str())
@@ -331,6 +326,17 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
                 })
             })
             .collect()
+    }
+
+    /// Whether the person's stamp may leave from the thread; `None`, logged, when the store cannot say.
+    async fn may_stamp(&self, record: &ThreadRecord) -> Option<bool> {
+        match self.app.is_the_owners_alone(record).await {
+            Ok(alone) => Some(alone),
+            Err(error) => {
+                tracing::warn!(thread = %record.id, %error, "who wrote in the thread could not be read; no person's stamp is sent");
+                None
+            }
+        }
     }
 
     /// The step's actor: the agent whose call it is, with the revision that serves the task. An
@@ -822,11 +828,18 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
             None
         };
         let offered = |record: &ThreadRecord| {
-            server.serves(record)
-                && (server.info.per_agent || record.job.tools.iter().any(|id| id == server_id))
+            server.info.per_agent || record.job.tools.iter().any(|id| id == server_id)
         };
         match self.live_thread(ctx, offered).await {
-            Live::Ours => {}
+            Live::Ours(record) => {
+                if server.endpoint.person_stamp {
+                    match self.may_stamp(&record).await {
+                        Some(true) => {}
+                        Some(false) => return None,
+                        None => return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE))),
+                    }
+                }
+            }
             Live::NotOurs => return None,
             Live::Answer(result) => return Some(Ok(result)),
         }
@@ -837,8 +850,8 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
 
 /// What the thread of a call says about it.
 enum Live {
-    /// The call may be made: the thread is there, the server is attached, the task is running.
-    Ours,
+    /// The call may be made: the thread is there, the server is on it, the task is running.
+    Ours(Box<ThreadRecord>),
     /// The server is not on the thread (any more): the name is not on the endpoint.
     NotOurs,
     /// The call is not made, and the agent is told this.
@@ -876,7 +889,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         {
             return Live::Answer(error_result(TASK_OVER));
         }
-        Live::Ours
+        Live::Ours(Box::new(record))
     }
 }
 

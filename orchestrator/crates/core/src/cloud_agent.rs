@@ -240,7 +240,7 @@ pub struct CloudAgentForm {
     /// that holds the default writes no key, so a row of a person who never set it reads as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<CloudAgentRole>,
-    /// What it reads on each tool server that has one address per agent (`toolServers[].perAgent`), by the
+    /// What it reads on each tool server that has one address per agent (`toolServers[].personStamp`), by the
     /// server's id: the last segment of the address the orchestrator calls for this agent. Not a secret and
     /// not a right: the server decides, at every call, whether the person may read it for this agent. Absent
     /// on an edit: what the agent has is kept.
