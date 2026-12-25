@@ -399,18 +399,19 @@ async fn the_counter_counts_by_home_and_kind_and_nothing_else() {
 }
 
 /// What the service through which support staff list the reports is answered, behind the door that lets it in.
-async fn as_service(api: &Api, query: &str) -> (u16, bool, String) {
+async fn as_service(api: &Api, rest: &str) -> (u16, bool, String) {
     use tower::ServiceExt as _;
     let door =
         orch_credential_broker::SharedTokens::new("orchestrator", []).with_report_reader("rdr");
-    let app = Arc::clone(&api.app);
+    let (app, opens) = (Arc::clone(&api.app), Arc::clone(&api.app));
     let router = orch_credential_broker::report_router(
         Arc::new(door),
         move |page: orch_credential_broker::ReportPageAsk| {
             orch_api::list_answer_reports_for_service(Arc::clone(&app), page.after, page.limit)
         },
+        move |id| orch_api::open_answer_report_for_service(Arc::clone(&opens), id),
     );
-    let request = axum::http::Request::get(format!("/internal/answer-reports{query}"))
+    let request = axum::http::Request::get(format!("/internal/answer-reports{rest}"))
         .header("authorization", "Bearer rdr")
         .body(axum::body::Body::empty())
         .unwrap();
@@ -462,4 +463,37 @@ async fn a_service_lists_everybodys_reports_in_pages_and_reads_nothing_a_person_
     }
     homes.sort();
     assert_eq!(homes, ["cloud", "device"]);
+}
+
+#[tokio::test]
+async fn a_service_opens_one_report_with_what_the_person_sent_and_not_who_sent_it() {
+    let api = start().await;
+    let thread = api.thread("ana@example.com").await;
+    let mut body = cloud(thread);
+    body["note"] = json!("zqnote");
+    body["questionText"] = json!("zqquestion");
+    body["answerText"] = json!("zqanswer");
+    assert!(matches!(api.report("ana", &body).await.status, 200 | 201));
+    let (_, _, list) = as_service(&api, "").await;
+    let list: Value = serde_json::from_str(&list).unwrap();
+    let id = list["reports"][0]["id"].as_str().unwrap();
+
+    let (status, no_store, text) = as_service(&api, &format!("/{id}")).await;
+    assert_eq!((status, no_store), (200, true), "{text}");
+    let report: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(report["id"], id);
+    assert_eq!(report["questionText"], "zqquestion");
+    assert_eq!(report["answerText"], "zqanswer");
+    assert_eq!(report["note"], "zqnote");
+    assert_eq!(report["createdAt"], list["reports"][0]["createdAt"]);
+    for secret in ["ana", "example.com", &thread.0.to_string()] {
+        assert!(!text.contains(secret), "{secret}: {text}");
+    }
+
+    let nobodys = "/00000000-0000-0000-0000-000000000099";
+    let (status, no_store, text) = as_service(&api, nobodys).await;
+    assert_eq!(
+        (status, no_store, text.as_str()),
+        (404, true, r#"{"code":"report_not_found"}"#)
+    );
 }

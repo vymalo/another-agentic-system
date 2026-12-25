@@ -477,17 +477,22 @@ async fn without_a_blocker_token_nobody_is_the_blocker() {
 }
 
 const REPORTS: &str = "/internal/answer-reports";
+const REPORT: &str = "/internal/answer-reports/00000000-0000-0000-0000-000000000007";
 
 type Pages = Arc<orch_cell::Cell<Vec<ReportPageAsk>>>;
 
-/// The list of reports behind the door, with a list that only records which page it was asked for.
+/// The reports behind the door, with a list that only records which page it was asked for, and an `open` that answers the id.
 fn report_app() -> (Router, Pages) {
     let asked: Pages = Arc::new(orch_cell::Cell::new(Vec::new()));
     let seen = Arc::clone(&asked);
-    let app = report_router(Arc::new(tokens()), move |page| {
-        seen.with(|asked| asked.push(page));
-        std::future::ready(StatusCode::OK.into_response())
-    });
+    let app = report_router(
+        Arc::new(tokens()),
+        move |page| {
+            seen.with(|asked| asked.push(page));
+            std::future::ready(StatusCode::OK.into_response())
+        },
+        |id| std::future::ready(id.to_string().into_response()),
+    );
     (app, asked)
 }
 
@@ -504,8 +509,14 @@ async fn only_the_report_reader_may_list_the_reports() {
         (Some("not-a-token"), StatusCode::UNAUTHORIZED),
         (None, StatusCode::UNAUTHORIZED),
     ] {
-        let (status, ..) = call(&app, request("GET", REPORTS, token, None)).await;
-        assert_eq!(status, expected, "{token:?}");
+        for path in [REPORTS, REPORT] {
+            let (status, _, body) = call(&app, request("GET", path, token, None)).await;
+            assert_eq!(status, expected, "{token:?}");
+            assert!(
+                !body.contains("report"),
+                "another caller learns nothing: {body}"
+            );
+        }
     }
     assert!(asked.with(|a| a.is_empty()));
     let (status, ..) = call(&app, request("GET", REPORTS, Some(REPORT_READER), None)).await;
@@ -572,13 +583,31 @@ async fn a_page_is_read_from_the_query_and_a_wrong_one_is_refused() {
     assert_eq!(asked.with(|a| a.len()), good.len());
 }
 
+#[tokio::test]
+async fn a_report_is_opened_by_its_id_and_a_wrong_one_is_no_report() {
+    let (app, _) = report_app();
+    let (status, _, body) = call(&app, request("GET", REPORT, Some(REPORT_READER), None)).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::OK, &REPORT[REPORTS.len() + 1..])
+    );
+    let path = format!("{REPORTS}/seven");
+    let (status, _, body) = call(&app, request("GET", &path, Some(REPORT_READER), None)).await;
+    assert_eq!(
+        (status, body.as_str()),
+        (StatusCode::NOT_FOUND, r#"{"code":"report_not_found"}"#)
+    );
+}
+
 /// A deployment that names no report reader has none: the token is nobody's.
 #[tokio::test]
 async fn without_a_report_reader_token_nobody_is_the_report_reader() {
     let door = SharedTokens::new(ORCHESTRATOR, []);
-    let app = report_router(Arc::new(door), |_| {
-        std::future::ready(StatusCode::OK.into_response())
-    });
+    let app = report_router(
+        Arc::new(door),
+        |_| std::future::ready(StatusCode::OK.into_response()),
+        |_| std::future::ready(StatusCode::OK.into_response()),
+    );
     let (status, ..) = call(&app, request("GET", REPORTS, Some(REPORT_READER), None)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

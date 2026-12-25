@@ -133,8 +133,8 @@ impl SharedTokens {
         self
     }
 
-    /// The same scheme with the report reader's token: the caller that may list the reports on an answer, and
-    /// may do nothing else.
+    /// The same scheme with the report reader's token: the caller that may list the reports on an answer
+    /// and open one, and may do nothing else.
     #[must_use]
     pub fn with_report_reader(mut self, reader: &str) -> Self {
         self.report_reader = Some(digest(reader));

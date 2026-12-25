@@ -189,6 +189,24 @@ impl<P: Ports> App<P> {
             .await?)
     }
 
+    /// One report with its text, whoever made it. **It asks for no permission**: only the internal listener's
+    /// report reader reaches it, and that service records who on its staff reads.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] for an id nobody reported and for a report past its 90 days;
+    /// [`AppError::Store`] when the store fails.
+    pub async fn answer_report_for_service(
+        &self,
+        id: uuid::Uuid,
+    ) -> Result<AnswerReport, AppError> {
+        let now = self.ports().clock().now();
+        self.ports()
+            .store()
+            .answer_report(now, id)
+            .await?
+            .ok_or(AppError::NotFound)
+    }
+
     /// The reports this process kept, by home and kind (`answer_reports_total{home,kind}`).
     pub fn answer_report_stats(&self) -> AnswerReportStats {
         let mut made = [(ReportHome::Cloud, ReportKind::Wrong, 0); 8];

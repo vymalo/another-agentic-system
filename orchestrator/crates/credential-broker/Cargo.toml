@@ -28,6 +28,7 @@ getrandom.workspace = true
 tracing.workspace = true
 zeroize.workspace = true
 axum.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 orch-ports = { workspace = true, features = ["testkit"] }

@@ -1,6 +1,6 @@
-# Listing the answer reports in the chart
+# Reading the answer reports in the chart
 
-`orchestrator.internal.reportReader` names the one service that may call [the list of answer reports](../../docs/api/answer-reports/service.md). It is on the internal port, which no edge serves. Off by default.
+`orchestrator.internal.reportReader` names the one service that may [list the answer reports and open one](../../docs/api/answer-reports/service.md). It is on the internal port, which no edge serves. Off by default.
 
 | Value | Renders |
 |---|---|
