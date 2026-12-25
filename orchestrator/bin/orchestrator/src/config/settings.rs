@@ -16,7 +16,7 @@ use secrecy::SecretString;
 #[derive(Clone)]
 pub struct McpSettings {
     /// `MCP_TOKENS_FILE`, resolved: each `tokenEnv` already read, with the roles of the entry
-    /// (its `role`, or none). A user may have several tokens.
+    /// (its `role`, or none). A user may have several tokens. Empty: only people's own API keys get in.
     pub tokens: Vec<(UserId, BTreeSet<orch_ports::Role>, SecretString)>,
     /// `MCP_ALLOWED_HOSTS`: the `Host` values the server accepts.
     pub allowed_hosts: Vec<String>,

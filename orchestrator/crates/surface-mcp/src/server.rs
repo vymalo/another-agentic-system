@@ -13,7 +13,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_api::{ApiError, SearchQuery, SearchRefusal, ThreadsQuery};
-use orch_app::{App, AppError, Creation, Inbound, NewThread, PromptRefusal, RenderPrompt};
+use orch_app::{
+    App, AppError, Creation, Inbound, MAX_MEMORY_PAGE, MemoryScope, MemorySearch, NewThread,
+    PromptRefusal, RenderPrompt,
+};
 use orch_core::prompt::PromptId;
 use orch_core::{AgentId, AgentTarget, Classify, ErrorClass, Input, Origin, ThreadId, report};
 use orch_ports::{Clock, IdGen, Ports, Principal, PromptScope, PromptSummary};
@@ -35,8 +38,8 @@ use crate::id::{MAX_CLIENT_REQUEST_ID_BYTES, job_id_for};
 use crate::job::{JobSummary, summarise};
 use crate::threads::{max_turns, read_page};
 use crate::tools::{
-    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, GetThreadArgs, ListThreadsArgs, NoArgs,
-    SearchThreadsArgs, StartJobArgs, ToolName, WaitForJobArgs,
+    AnswerArgs, CancelJobArgs, GateArgs, GetJobArgs, GetThreadArgs, ListThreadsArgs,
+    MemorySearchArgs, NoArgs, SearchThreadsArgs, StartJobArgs, ToolName, WaitForJobArgs,
 };
 use crate::wait::{ProgressSink, WaitEnd, WaitRequest, effective_timeout, wait_for_job};
 
@@ -48,10 +51,14 @@ const INSTRUCTIONS: &str = "Start a job with start_job and look at it with get_j
     are the caller's own; a job_id that is not yours is reported as unknown. The person's prompt \
     library is served as prompts: prompts/list, then prompts/get with its arguments for the text \
     filled in (nothing is sent). To find an earlier chat use search_threads or list_threads, and \
-    read it with get_thread.";
+    read it with get_thread. With an API key that has a memory scope, memory_search finds what the \
+    person's agents remember.";
 
 /// The threads of a `list_threads` page when the caller does not say.
 const DEFAULT_THREADS: i64 = 50;
+
+/// The most characters of the `q` of `memory_search`, as `search_threads` takes.
+const MAX_MEMORY_QUERY_CHARS: usize = 200;
 
 /// The server for one request.
 pub(crate) struct McpServer<P: Ports> {
@@ -532,6 +539,14 @@ impl<P: Ports> McpServer<P> {
         }
     }
 
+    /// How long the caller's credential is still good: a wait made with an API key ends no later than the key.
+    fn good_for(&self, who: &Principal) -> Duration {
+        who.expires_at.map_or(Duration::MAX, |at| {
+            Duration::try_from(at.duration_since(self.app.ports().clock().now()))
+                .unwrap_or_default()
+        })
+    }
+
     async fn wait_for_job(
         &self,
         who: &Principal,
@@ -553,7 +568,7 @@ impl<P: Ports> McpServer<P> {
         let request = WaitRequest {
             after_seq: args.after_seq,
             timeout: effective_timeout(
-                Duration::from_secs(args.timeout_secs),
+                Duration::from_secs(args.timeout_secs).min(self.good_for(who)),
                 self.settings.wait_max,
                 self.settings.heartbeat,
                 token.is_some(),
@@ -815,6 +830,78 @@ impl<P: Ports> McpServer<P> {
         }
     }
 
+    fn memory_scopes(&self, who: &Principal) -> Result<CallToolResult, ErrorData> {
+        let scopes: Vec<String> = self
+            .app
+            .memory_scopes(who)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        success(&json!({ "scopes": scopes }))
+    }
+
+    /// What the caller's API key may read of its maker's memory. Nothing here logs the query or an entry.
+    async fn memory_search(
+        &self,
+        who: &Principal,
+        args: MemorySearchArgs,
+    ) -> Result<CallToolResult, ErrorData> {
+        let q = args.q.as_deref().unwrap_or_default();
+        if q.chars().count() > MAX_MEMORY_QUERY_CHARS {
+            return Ok(refused(format!(
+                "q is at most {MAX_MEMORY_QUERY_CHARS} characters"
+            )));
+        }
+        let limit = match args.limit.map(usize::try_from) {
+            None => None,
+            Some(Ok(limit)) if (1..=MAX_MEMORY_PAGE).contains(&limit) => Some(limit),
+            Some(_) => {
+                return Ok(refused(format!(
+                    "limit must be between 1 and {MAX_MEMORY_PAGE}"
+                )));
+            }
+        };
+        let Ok(offset) = usize::try_from(args.offset.unwrap_or(0)) else {
+            return Ok(refused("offset must not be negative"));
+        };
+        let scope = match args.scope.as_deref().map(MemoryScope::parse) {
+            None => None,
+            Some(Some(scope)) => Some(scope),
+            Some(None) => return Ok(refused("scope is one of those memory_scopes gives")),
+        };
+        let search = MemorySearch {
+            q,
+            scope: scope.as_ref(),
+            limit,
+            offset,
+        };
+        let found = match self.app.search_memory(who, search).await {
+            Ok(found) => found,
+            Err(e @ AppError::Memory(_)) if e.class() == ErrorClass::NotFound => {
+                return Ok(refused(e.to_string()));
+            }
+            Err(e) => return failure(&e),
+        };
+        let entries: Vec<Value> = found
+            .notes
+            .iter()
+            .map(|note| {
+                json!({
+                    "id": note.id,
+                    "kind": "note",
+                    "text": note.text,
+                    "learned_by": note.written_by,
+                    "at": note.saved_at,
+                })
+            })
+            .collect();
+        let mut result = json!({ "entries": entries });
+        if let Some(next) = found.next {
+            result["next"] = json!(next);
+        }
+        success(&result)
+    }
+
     /// Every prompt the person sees: their own and the ones shared with their roles, across the
     /// store's pages. The viewer is built from the principal by `App`, so nothing here decides who
     /// sees what.
@@ -1047,6 +1134,20 @@ impl<P: Ports> ServerHandler for McpServer<P> {
             ToolName::GetThread => {
                 let args = parse_args(request.arguments)?;
                 within(limit, tool, self.get_thread(&user, args)).await
+            }
+            ToolName::MemoryScopes => {
+                parse_args::<NoArgs>(request.arguments)?;
+                self.memory_scopes(&user)
+            }
+            ToolName::MemorySearch => {
+                // fixed words: the parser's own may quote what was typed
+                let args = parse_args(request.arguments).map_err(|_| {
+                    ErrorData::invalid_params(
+                        "invalid arguments: optionally q, scope, limit, offset",
+                        None,
+                    )
+                })?;
+                within(limit, tool, self.memory_search(&user, args)).await
             }
         };
         result.map(CallToolResponse::from)
