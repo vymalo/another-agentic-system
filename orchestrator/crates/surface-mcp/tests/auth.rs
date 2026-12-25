@@ -196,7 +196,9 @@ async fn a_known_token_reaches_the_tools_over_a_stateless_server() {
             "cancel_job",
             "search_threads",
             "list_threads",
-            "get_thread"
+            "get_thread",
+            "memory_scopes",
+            "memory_search"
         ]
     );
     // No session: the server never hands out an id, and a GET (the standalone stream of

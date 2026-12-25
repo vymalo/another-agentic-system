@@ -20,7 +20,8 @@
 //! - **Scopes are permissions, capped by the maker's own** (ADR 0083, decision 4): each scope must be a
 //!   permission the person holds *now*, and never `apikey.create` (a key does not make keys), `tools.user.add` or
 //!   `account.delete` (a key does not erase an account). A request with no scope is refused: a key holds
-//!   what it is given and never everything.
+//!   what it is given and never everything. Beside permissions a scope may name a place of the maker's own
+//!   memory ([`MemoryScope`]), where the deployment has memory on.
 //! - **Expiry is required and bounded**: 1 to [`MAX_API_KEY_DAYS`] days, [`DEFAULT_API_KEY_DAYS`] when the
 //!   request names none.
 //! - **At most [`MAX_ACTIVE_API_KEYS`] keys that are still good** per person.
@@ -67,6 +68,7 @@ use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 
 use super::App;
+use super::memory_scopes::MemoryScope;
 use crate::{AppError, Permission, Requester};
 
 /// What this process counts of API keys: `api_keys_created_total{roles_mode}`, `api_keys_revoked_total` and
@@ -497,8 +499,11 @@ impl<P: Ports> App<P> {
         // the cap: only what the person holds now, and never what a key may not hold
         let access = self.access(who);
         for scope in &scopes {
-            let grantable = Permission::parse(scope)
-                .is_some_and(|permission| !never_for_a_key(permission) && access.has(permission));
+            // a place of the person's own memory needs no permission: it is their own data (ADR 0091)
+            let grantable = (self.memory_on() && MemoryScope::of_key_scope(scope).is_some())
+                || Permission::parse(scope).is_some_and(|permission| {
+                    !never_for_a_key(permission) && access.has(permission)
+                });
             if !grantable {
                 return Err(AppError::ApiKey(ApiKeyRefusal::ScopeNotGrantable));
             }

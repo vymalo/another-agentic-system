@@ -788,7 +788,7 @@ impl Role {
 
 /// An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI
 /// routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs
-/// `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint
+/// `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint
 /// (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST
 /// /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`:
 /// `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`). `webhook-github-apps`: `POST
@@ -799,7 +799,7 @@ impl Role {
 pub enum Surface {
     /// The AG-UI routes the web speaks (ADR 0012).
     Agui,
-    /// The MCP server at `/mcp` (ADR 0019). Needs `mcp.tokensFile` and `mcp.allowedHosts`.
+    /// The MCP server at `/mcp` (ADR 0019). Needs `mcp.allowedHosts`.
     Mcp,
     /// The per-thread MCP endpoint (`thread-tools/v1`). Needs `threadTools.url` and `secret`.
     ThreadTools,
@@ -3933,7 +3933,7 @@ impl Default for SharingRateLimit {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Mcp {
     /// The tokens file: a YAML list of `{user, tokenEnv}`, relative to this file's directory.
-    /// Required when `mcp` is mounted by a role that serves routes. Replaces `MCP_TOKENS_FILE`.
+    /// Without one, only the API keys people make for themselves get in. Replaces `MCP_TOKENS_FILE`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(length(min = 1))]
     pub tokens_file: Option<String>,

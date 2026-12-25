@@ -65,6 +65,10 @@ pub struct Options {
     pub allowed_origins: Vec<&'static str>,
     /// The roles and what they grant; the built-in `user` and `admin` by default.
     pub policy: Option<Policy>,
+    /// Whether people keep notes (ADR 0091).
+    pub memory: bool,
+    /// Where people's API keys are kept; none by default.
+    pub api_keys: Option<orch_app::ApiKeySettings>,
 }
 
 pub struct Harness {
@@ -181,6 +185,10 @@ impl Harness {
                     stream_poll: Duration::from_millis(100),
                     gate: options.gate,
                     policy: options.policy.unwrap_or_default(),
+                    memory: options
+                        .memory
+                        .then(|| orch_app::PersonMemorySettings::new(store.clone())),
+                    api_keys: options.api_keys,
                     ..AppConfig::default()
                 },
             )

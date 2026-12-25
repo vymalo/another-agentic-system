@@ -6,12 +6,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use orch_api::Problem;
+use orch_app::{ApiKeyAuthError, App, is_api_key_bearer};
 use orch_core::UserId;
-use orch_ports::{Principal, Role};
+use orch_ports::{Ports, Principal, Role};
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -145,6 +146,14 @@ impl TokenTable {
         Ok(TokenTable { entries })
     }
 
+    /// No configured token: only the API keys people make for themselves get in.
+    #[must_use]
+    pub fn keys_only() -> Self {
+        TokenTable {
+            entries: Vec::new(),
+        }
+    }
+
     /// The principal the token belongs to, or `None` for a token nobody has.
     pub fn authenticate(&self, presented: &str) -> Option<&Principal> {
         let presented = digest_of(presented);
@@ -163,7 +172,7 @@ impl TokenTable {
         self.entries.len()
     }
 
-    /// Never true: a table has at least one token.
+    /// Whether only API keys get in ([`TokenTable::keys_only`]).
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -200,18 +209,57 @@ fn unauthorized() -> Response {
 /// The guard of the MCP route: a request without a known bearer token is 401 with
 /// `WWW-Authenticate: Bearer` before anything else looks at it; a known one carries
 /// [`McpUser`] into the tools.
-pub(crate) async fn require_bearer(
-    State(tokens): State<Arc<TokenTable>>,
+///
+/// A bearer that starts with `ak_` and is no configured token is a person's own API key (ADR 0083): it acts as its
+/// maker, cut to its scopes. A bad key is the same 401; a store that cannot be asked is 503.
+pub(crate) async fn require_bearer<P: Ports>(
+    State(guard): State<Guard<P>>,
     mut request: Request,
     next: Next,
 ) -> Response {
-    let principal = bearer(request.headers()).and_then(|token| tokens.authenticate(token));
-    let Some(principal) = principal else {
+    let Some(token) = bearer(request.headers()) else {
         return unauthorized();
     };
+    let principal = match guard.tokens.authenticate(token) {
+        Some(principal) => principal.clone(),
+        None if is_api_key_bearer(token) => match guard.app.authenticate_api_key(token).await {
+            Ok(principal) => principal,
+            Err(ApiKeyAuthError::Unavailable) => return unavailable(),
+            Err(_) => return unauthorized(),
+        },
+        None => return unauthorized(),
+    };
     // Whatever a client sent, the only identity is the token's.
-    request.extensions_mut().insert(McpUser(principal.clone()));
+    request.extensions_mut().insert(McpUser(principal));
     next.run(request).await
+}
+
+/// What the guard asks: the configured tokens first, then the keys people made.
+pub(crate) struct Guard<P: Ports> {
+    pub(crate) tokens: Arc<TokenTable>,
+    pub(crate) app: Arc<App<P>>,
+}
+
+impl<P: Ports> Clone for Guard<P> {
+    fn clone(&self) -> Self {
+        Guard {
+            tokens: Arc::clone(&self.tokens),
+            app: Arc::clone(&self.app),
+        }
+    }
+}
+
+/// The response when the store of keys cannot be asked: never a refusal of the key, and never a pass.
+fn unavailable() -> Response {
+    let mut response = Problem::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "API keys cannot be checked now",
+    )
+    .into_response();
+    response
+        .headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+    response
 }
 
 #[cfg(test)]
