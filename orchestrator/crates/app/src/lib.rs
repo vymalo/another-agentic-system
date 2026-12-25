@@ -64,6 +64,7 @@ pub use app::{
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
     address_digest,
 };
+pub use app::{AgentMemory, NoteAnswer, NoteCall, NoteFailure};
 pub use app::{
     AnswerReportRequest, AnswerReportStats, CommentPage, NewComment, PinChange, SafetyStopStats,
     TeamRosterView,

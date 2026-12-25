@@ -377,6 +377,11 @@ pub struct Job {
     /// before the field existed has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
+    /// The thread's memory switch (ADR 0091): whether the thread's main agent may use the notes of the person, when
+    /// the person's grant allows it too. Off by default, and belongs to the conversation, not to a job: a new job keeps
+    /// it ([`Job::next`]). A ledger stored before the field existed says off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub memory: bool,
     /// Whether somebody other than the person has written in the conversation: a delivery of a GitHub App (a review
     /// that woke the person's own thread too), or the thread this one was forked or opened from had one. Never
     /// unset: the words stay in the agent's context. The person's stamp is not sent from such a thread. Belongs to the
@@ -638,6 +643,7 @@ impl Default for Job {
             description: DescriptionLedger::default(),
             suggestions: SuggestionsLedger::default(),
             tools: Vec::new(),
+            memory: false,
             builds: Vec::new(),
             signed_prompt: None,
             after_stop: None,
@@ -740,6 +746,7 @@ impl Job {
             description: self.description,
             suggestions: self.suggestions,
             tools: self.tools.clone(),
+            memory: self.memory,
             outside_words: self.outside_words,
             builds: self.builds.clone(),
             sessions: self.sessions.clone(),

@@ -1093,11 +1093,15 @@ fn insert_thread_in(
     let has_outbox = !first.outbox.is_empty();
     if let Some(origin) = fork {
         // The parent's events as they are: the same seq, time, actor and data. Events up to the
-        // cut never change.
+        // cut never change. The words of a person's notes, which a step that called a memory tool holds,
+        // are left out: they never travel with a thread (ADR 0091, `AgentStepData::without_note_words`).
         let copied = exec(
             tx,
             "INSERT INTO events (thread_id, seq, at, kind, actor, data) \
-                 SELECT ?1, seq, at, kind, actor, data FROM events \
+                 SELECT ?1, seq, at, kind, actor, \
+                        CASE WHEN kind = 'agent_step' AND json_extract(data, '$.icon') = 'memory' \
+                             THEN json_remove(data, '$.input', '$.output', '$.detail') ELSE data END \
+                 FROM events \
                  WHERE thread_id = ?2 AND seq <= ?3",
             &[&thread, &origin.parent.0.to_string(), &origin.cut],
         )?;

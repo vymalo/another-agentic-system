@@ -1298,6 +1298,16 @@ export const ROUTES: readonly Route[] = [
     body: true,
   },
   {
+    schema: "chat",
+    name: "putThreadMemory",
+    stream: false,
+    verb: "PUT",
+    path: "/api/threads/{threadId}/memory",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
     schema: "public",
     name: "getPublicAuth",
     stream: false,

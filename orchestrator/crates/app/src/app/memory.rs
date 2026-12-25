@@ -1,4 +1,4 @@
-//! A person's memory, slice M1: the person's own notes and which agents may read and write them
+//! A person's memory, slice M1 (what an agent does with it is `agent_memory`): the person's own notes and which agents may read and write them
 //! (ADR 0091, `docs/api/memory-v1.md`). **Off unless the `memory` section is written**: without it no
 //! store is read and every procedure answers 404 `memory_disabled`.
 //!
@@ -32,8 +32,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use orch_core::{
-    Classify, ErrorClass, ForgetInput, Grant, MAX_NOTES, MemorySettings, Note, SaveInput,
-    Timestamp, UserId,
+    Classify, ErrorClass, ForgetInput, Grant, MAX_NOTES, MemorySettings, Note, ReadInput,
+    ReadResult, SaveInput, ThreadId, Timestamp, UserId,
 };
 use orch_ports::{
     Clock as _, IdGen as _, MemoryErased, MemoryNoteStore, MemoryNoteStoreError, Ports,
@@ -59,7 +59,7 @@ pub const DEFAULT_MEMORY_PAGE: usize = 50;
 pub const MAX_MEMORY_PAGE: usize = 100;
 
 /// How many times a note is saved again under a fresh id when the id it was given is held.
-const ID_ATTEMPTS: usize = 4;
+pub(super) const ID_ATTEMPTS: usize = 4;
 
 /// The store of notes, object safe, so that the application does not carry the adapter's type. Every
 /// [`MemoryNoteStore`] is one.
@@ -70,9 +70,16 @@ pub trait PersonMemoryStore: Send + Sync + 'static {
         owner: &'a UserId,
         text: &'a SaveInput,
         written_by: &'a str,
+        conversation: Option<ThreadId>,
         id: &'a str,
         at: Timestamp,
     ) -> Boxed<'a, Result<Note, MemoryNoteStoreError>>;
+    /// See [`MemoryNoteStore::read_notes`].
+    fn read_notes<'a>(
+        &'a self,
+        owner: &'a UserId,
+        input: &'a ReadInput,
+    ) -> Boxed<'a, Result<ReadResult, MemoryNoteStoreError>>;
     /// See [`MemoryNoteStore::edit_note`].
     fn edit_note<'a>(
         &'a self,
@@ -116,12 +123,26 @@ impl<S: MemoryNoteStore> PersonMemoryStore for S {
         owner: &'a UserId,
         text: &'a SaveInput,
         written_by: &'a str,
+        conversation: Option<ThreadId>,
         id: &'a str,
         at: Timestamp,
     ) -> Boxed<'a, Result<Note, MemoryNoteStoreError>> {
         Box::pin(MemoryNoteStore::save_note(
-            self, owner, text, written_by, id, at,
+            self,
+            owner,
+            text,
+            written_by,
+            conversation,
+            id,
+            at,
         ))
+    }
+    fn read_notes<'a>(
+        &'a self,
+        owner: &'a UserId,
+        input: &'a ReadInput,
+    ) -> Boxed<'a, Result<ReadResult, MemoryNoteStoreError>> {
+        Box::pin(MemoryNoteStore::read_notes(self, owner, input))
     }
     fn edit_note<'a>(
         &'a self,
@@ -227,7 +248,7 @@ impl Classify for MemoryRefusal {
     }
 }
 
-fn store_error(error: MemoryNoteStoreError) -> AppError {
+pub(super) fn store_error(error: MemoryNoteStoreError) -> AppError {
     match error {
         // the id is made here and random; a collision that survived the retries is a fault, not the person's
         MemoryNoteStoreError::TooMany { .. } => AppError::Memory(MemoryRefusal::TooMany),
@@ -268,14 +289,14 @@ fn note_text(raw: &str) -> Result<SaveInput, AppError> {
 
 /// The id of a note: `m-` and the last twelve hexadecimal digits of a new UUID (the random end of a UUIDv7,
 /// never the time that starts it).
-fn note_id(unique: uuid::Uuid) -> String {
+pub(super) fn note_id(unique: uuid::Uuid) -> String {
     let simple = unique.simple().to_string();
     format!("m-{}", &simple[simple.len() - 12..])
 }
 
 /// Whether `id` can be an id of ours: 1 to 64 bytes, no NUL. Any other names no note, and is answered as an
 /// id that never existed, without asking the store (which could not bind a NUL).
-fn plausible(id: &str) -> bool {
+pub(super) fn plausible(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && !id.contains('\0')
 }
 
@@ -290,7 +311,7 @@ fn agent_name(raw: &str) -> Result<&str, AppError> {
 }
 
 impl<P: Ports> App<P> {
-    fn memory_store(&self) -> Result<&Arc<dyn PersonMemoryStore>, AppError> {
+    pub(super) fn memory_store(&self) -> Result<&Arc<dyn PersonMemoryStore>, AppError> {
         self.cfg
             .memory
             .as_ref()
@@ -344,7 +365,10 @@ impl<P: Ports> App<P> {
         for _ in 0..ID_ATTEMPTS {
             let id = note_id(self.ports().ids().new_id());
             let at = self.ports().clock().now();
-            match store.save_note(who.user(), &text, "person", &id, at).await {
+            match store
+                .save_note(who.user(), &text, "person", None, &id, at)
+                .await
+            {
                 Ok(note) => return Ok(note),
                 Err(MemoryNoteStoreError::Exists) => {}
                 Err(e) => return Err(store_error(e)),

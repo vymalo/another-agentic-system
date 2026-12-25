@@ -10,7 +10,7 @@ Part of [A person's memory (v1)](../memory-v1.md).
 |---|---|
 | [`tools.json`](../examples/memory/tools.json) | The switch and grants: on, the save is stored at once; off, `memory_off`; no grant, `no_grant`; a child caller, `not_main_caller`; the bounds. |
 | [`isolation.json`](../examples/memory/isolation.json) | Person B never reads, forgets or counts person A's notes; an unknown id answers `forgotten: false`. |
-| [`settings.json`](../examples/memory/settings.json) | Every grant defaults to `false`; a settings round trip; a change is the `memory_switched` event. |
+| [`settings.json`](../examples/memory/settings.json) | Every grant defaults to `false`; a settings round trip. |
 
 ## What this is not
 
@@ -18,4 +18,4 @@ Part of [A person's memory (v1)](../memory-v1.md).
 - **Not shared.** A note is one person's: no team memory, nothing across people.
 - **Not a thread artifact.** It does not travel with a thread, fork or export, and is erased with the account.
 - **Not context.** Nothing is prepended to a message; an agent must call `memory_read`.
-- **Not approval-gated.** A person who does not want an agent to write does not enable it. Three things protect them: the switch, the visible step of every call, and their own page (M2 gives the web page).
+- **Not approval-gated.** A person who does not want an agent to write does not enable it. Three things protect them: the switch, the visible step of every call, and their own page.

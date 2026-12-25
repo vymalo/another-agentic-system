@@ -82,6 +82,7 @@ const WHAT = {
   deleteMyMemory: "Deletes one of the person's notes; a note that is gone is a success.",
   getMyMemorySettings: "Reads which agents may read and write the person's memory.",
   putMyMemorySettings: "Sets what one agent may read and write of the person's memory.",
+  putThreadMemory: "Turns the memory switch of one of the person's threads on or off.",
   assignProfile: "An operator gives a person a named profile of the limits.",
   unassignProfile: "An operator takes the profile of a person away.",
   listProfileAssignments: "An operator lists the profiles and who has one.",

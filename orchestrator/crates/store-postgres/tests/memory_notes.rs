@@ -118,6 +118,7 @@ async fn migration_0044_applies_to_a_database_at_the_previous_number() {
             &a,
             &SaveInput("after the upgrade".to_owned()),
             "person",
+            None,
             "m-up",
             at(),
         )
@@ -211,6 +212,7 @@ async fn the_owner_is_on_every_row() {
                 who,
                 &SaveInput("mine".to_owned()),
                 "person",
+                None,
                 "m-shared-id",
                 at(),
             )
@@ -254,7 +256,14 @@ async fn a_text_with_a_nul_is_refused_and_writes_nothing() {
     let store = store().await;
     let a = owner();
     let refused = store
-        .save_note(&a, &SaveInput("a\0b".to_owned()), "person", "m-nul", at())
+        .save_note(
+            &a,
+            &SaveInput("a\0b".to_owned()),
+            "person",
+            None,
+            "m-nul",
+            at(),
+        )
         .await;
     assert!(
         matches!(refused, Err(MemoryNoteStoreError::Internal { .. })),

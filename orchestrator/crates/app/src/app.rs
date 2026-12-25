@@ -69,6 +69,7 @@ pub use approvals::PendingApproval;
 mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;
+mod agent_memory;
 mod blocks;
 mod cloud_agent_sharing;
 mod cloud_agents;
@@ -91,6 +92,7 @@ pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,
     MAX_KEEP_DAYS, MIN_PSEUDONYM_KEY_BYTES,
 };
+pub use agent_memory::{AgentMemory, NoteAnswer, NoteCall, NoteFailure};
 pub use answer_reports::{AnswerReportRequest, AnswerReportStats};
 pub use api_keys::{
     API_KEY_LEN, API_KEY_PREFIX, ApiKeyAuthError, ApiKeyRefusal, ApiKeyRequest, ApiKeySettings,

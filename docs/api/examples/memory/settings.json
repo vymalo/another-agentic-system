@@ -1,6 +1,6 @@
 {
   "name": "The person's memory settings",
-  "about": "docs/api/memory-v1.md, 'The switch, and the grants': the grants are off by default, a change is the additive event `memory_switched`, and the settings round-trip through GET/PUT /api/me/memory-settings. Memory is off until the person turns it on, one switch per agent (ADR 0091, the owner's answer to ANR-Q59, 2026-11-24).",
+  "about": "docs/api/memory-v1.md, 'The switch, and the grants': the grants are off by default, a change is a row of the person's and no event of any thread (`memory_switched` is the thread's own switch), and the settings round-trip through GET/PUT /api/me/memory-settings. Memory is off until the person turns it on, one switch per agent (ADR 0091, the owner's answer to ANR-Q59, 2026-11-24).",
   "cases": [
     {
       "name": "a person who never touched memory has no grants",
@@ -16,7 +16,6 @@
       },
       "expect": {
         "status": 200,
-        "events": ["memory_switched"],
         "body": {
           "default": { "read": false, "write": false },
           "agents": { "coder": { "read": true, "write": true } }
@@ -45,7 +44,6 @@
       },
       "expect": {
         "status": 200,
-        "events": ["memory_switched"],
         "agents": { "coder": { "read": false, "write": false } },
         "pendingNotes": 0,
         "note": "with no approval step there is nothing to expire or discard when a grant goes away (ADR 0091 decision 2)"
@@ -63,7 +61,7 @@
         "path": "/api/me/memory-settings",
         "body": { "agent": "coder", "read": "yes" }
       },
-      "expect": { "status": 400, "code": "invalid", "events": [], "agents": {} }
+      "expect": { "status": 400, "code": "invalid", "agents": {} }
     }
   ]
 }

@@ -128,6 +128,12 @@ pub const ACTIVITY_HANDOFF: &str = "vymalo.handoff";
 /// changed it (a person, or an agent the thread runs).
 pub const ACTIVITY_COMMENT: &str = "vymalo.comment";
 
+/// Activity type of a note about the person that the thread's agent saved or forgot (`vymalo.memory`, ADR 0091,
+/// `docs/api/memory-v1.md`). Its id is `memory-<noteId>` and it `replace`s: the latest word on that note. The content
+/// is `{noteId, change, at}`; `change` is `saved` or `forgotten`. **It carries no words**: a client reads the person's
+/// notes (`listMyMemories`), so a note deleted for good is not kept in the log. The actor of the frame is the agent.
+pub const ACTIVITY_MEMORY: &str = "vymalo.memory";
+
 /// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
 /// member names only and never the note.

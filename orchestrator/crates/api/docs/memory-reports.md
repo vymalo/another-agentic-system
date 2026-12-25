@@ -4,7 +4,7 @@ Procedures; handlers unmounted; every answer `no-store`; bodies read without ser
 
 ## Memory (ADR 0091): `src/memory.rs`, `tests/memory.rs`
 
-`listMyMemories`, `createMyMemory`, `editMyMemory`, `deleteMyMemory`, `getMyMemorySettings`, `putMyMemorySettings`. No permission: the owner is the caller. Codes: `memory_disabled` 404, `invalid` and `too_long` 400, `too_many` and `too_many_agents` 409, `memory_unavailable` 503. [Page](../../../../docs/api/memory-v1.md).
+`listMyMemories`, `createMyMemory`, `editMyMemory`, `deleteMyMemory`, `getMyMemorySettings`, `putMyMemorySettings`: no permission, the owner is the caller. `putThreadMemory` (`PUT /api/threads/{id}/memory`): 200 `{on}`, with `thread.write` over the caller's own thread; 422 for a thread that never has memory. Codes: `memory_disabled` 404, `invalid` and `too_long` 400, `too_many` and `too_many_agents` 409, `memory_unavailable` 503. [Page](../../../../docs/api/memory-v1.md).
 
 ## Answer reports: `src/answer_reports.rs`
 

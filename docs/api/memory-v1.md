@@ -4,7 +4,7 @@ A person's memory is short notes about them, such as *"I deploy with Helm"*. The
 
 Memory is **tools, not context**: no note goes into a prompt. An agent reaches one through three tools of [`thread-tools/v1`](thread-tools-v1.md), each call a step of the thread.
 
-**Status:** accepted. Built: the store, the erase with the account, slice M1 (the person's own notes and settings, off unless written). Not built: slice M2 (the tools, `memory_switched`, the thread switch, the web page). Until M2 the grants change nothing.
+**Status:** accepted. Built: the store, the erase with the account, slice M1 (the person's own notes and settings) and slice M2 (the three tools, the thread's switch). All of it is off unless the deployment writes the `memory` section. Not built: the web page.
 
 ## Constants
 
@@ -19,5 +19,5 @@ Memory is **tools, not context**: no note goes into a prompt. An agent reaches o
 
 - [The switch and the grants](memory-v1/switch-and-grants.md).
 - [The three tools](memory-v1/tools.md) and [their errors and logs](memory-v1/errors.md).
-- [The routes](memory-v1/routes.md) and [what M1 does](memory-v1/m1.md).
+- [The routes](memory-v1/routes.md) and [what they do](memory-v1/m1.md).
 - [Vectors and limits](memory-v1/vectors-and-limits.md).

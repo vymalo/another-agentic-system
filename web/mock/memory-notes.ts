@@ -230,3 +230,19 @@ export function putMyMemorySettings(shelf: MemoryShelf, body: unknown): Reply {
   shelf.grants[agent] = { read, write };
   return { status: 200, body: settings(shelf) };
 }
+
+/** What a person says about a thread's memory (`putThreadMemory`): the switch wanted, or the answer that refuses the request. */
+export function wantedThreadMemory(shelf: MemoryShelf, body: unknown): boolean | Reply {
+  if (!shelf.config.enabled) return OFF;
+  if (!isRecord(body)) return bad("the body must be a JSON object");
+  if (Object.keys(body).some((k) => k !== "on"))
+    return bad("the body has a member this request does not take");
+  if (typeof body.on !== "boolean") return bad("`on` is required and is true or false");
+  return body.on;
+}
+
+/** Whether a new thread with `agent` starts with the switch on: the person let that agent read or write their notes. */
+export function startsWithMemory(shelf: MemoryShelf, agent: string): boolean {
+  const grant = shelf.grants[agent];
+  return shelf.config.enabled && !shelf.config.down && !!grant && (grant.read || grant.write);
+}

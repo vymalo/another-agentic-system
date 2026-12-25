@@ -566,6 +566,10 @@ pub fn router_with_surfaces<P: Ports>(
             put(routes::put_thread_tools::<P>),
         )
         .route(
+            "/api/threads/{thread_id}/memory",
+            put(memory::put_thread::<P>),
+        )
+        .route(
             "/api/threads/{thread_id}/cancel",
             post(routes::cancel_thread::<P>),
         )

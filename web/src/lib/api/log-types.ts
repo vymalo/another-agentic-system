@@ -37,6 +37,7 @@ export type EventKind =
   | "run_limited"
   | "tools_attached"
   | "tools_detached"
+  | "memory_switched"
   | "ask_started"
   | "thread_shared"
   | "thread_unshared"
@@ -87,6 +88,8 @@ export type EventData = {
   status?: string;
   detail?: string;
   servers?: string[];
+  /** `memory_switched`: whether the thread's agent may use the person's notes (ADR 0091). */
+  on?: boolean;
   name?: string;
   mimeType?: string;
   uri?: string;

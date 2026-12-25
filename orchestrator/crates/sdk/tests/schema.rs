@@ -46,6 +46,7 @@ const CHAT: [&str; 126] = [
     "deleteMyMemory",
     "getMyMemorySettings",
     "putMyMemorySettings",
+    "putThreadMemory",
     "assignProfile",
     "unassignProfile",
     "listProfileAssignments",

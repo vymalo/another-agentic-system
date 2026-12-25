@@ -34,6 +34,7 @@ fn hold(m: &mut Memory, who: &str, n: usize) {
         m.save(
             text,
             "person",
+            None,
             format!("m-{who}-{i}"),
             format!("2026-11-24T09:{i:02}:00Z"),
         )
@@ -47,6 +48,7 @@ fn texts(m: &mut Memory, who: &str, texts: &[Value]) {
         m.save(
             text,
             "person",
+            None,
             format!("m-{who}-{}", i + 1),
             format!("2026-11-24T09:{:02}:00Z", i + 1),
         )
@@ -102,6 +104,7 @@ fn run_call(
             m.save(
                 t,
                 agent,
+                None,
                 format!("m-new-{n}"),
                 "2026-11-24T10:00:00Z".into(),
             )
@@ -258,12 +261,11 @@ fn settings_vectors() {
         let mut s = MemorySettings::default();
         let call = &case["call"];
         let e = &case["expect"];
-        let mut events: Vec<&str> = vec![];
         let mut status = 200;
         if call["method"] == "PUT" {
-            match s.apply(&call["body"]) {
-                Ok(_) => events.push("memory_switched"),
-                Err(_) => status = 400,
+            // a grant is a row of the person's: no thread's log says it
+            if s.apply(&call["body"]).is_err() {
+                status = 400;
             }
         }
         assert_eq!(
@@ -271,10 +273,6 @@ fn settings_vectors() {
             e["status"].as_u64().unwrap(),
             "{name}: status"
         );
-        if let Some(ev) = e["events"].as_array() {
-            let want: Vec<&str> = ev.iter().map(|x| x.as_str().unwrap()).collect();
-            assert_eq!(events, want, "{name}: events");
-        }
         let wire = |g: Grant| serde_json::json!({ "read": g.read, "write": g.write });
         let agents: Value = s
             .agents

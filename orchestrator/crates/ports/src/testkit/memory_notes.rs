@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use orch_core::{
     ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES, MAX_READ_NOTES,
-    MemorySettings, Note, ReadInput, SaveInput, Timestamp, UserId,
+    MemorySettings, Note, ReadInput, SaveInput, ThreadId, Timestamp, UserId,
 };
 use uuid::Uuid;
 
@@ -67,7 +67,7 @@ fn query(words: &str) -> ReadInput {
 
 async fn save<S: MemoryNoteStore>(store: &S, owner: &UserId, words: &str) -> Note {
     store
-        .save_note(owner, &text(words), "person", &fresh_id(), at(0))
+        .save_note(owner, &text(words), "person", None, &fresh_id(), at(0))
         .await
         .expect("save")
 }
@@ -100,7 +100,7 @@ pub async fn a_note_round_trips_every_field<S: MemoryNoteStore>(store: S) {
         ];
         for (id, words, writer, when) in &cases {
             let saved = store
-                .save_note(&a, &text(words), writer, id, *when)
+                .save_note(&a, &text(words), writer, None, id, *when)
                 .await
                 .expect("save");
             let expected = Note {
@@ -108,6 +108,7 @@ pub async fn a_note_round_trips_every_field<S: MemoryNoteStore>(store: S) {
                 text: words.clone(),
                 saved_at: when.to_string(),
                 written_by: (*writer).to_owned(),
+                conversation: None,
             };
             assert_eq!(saved, expected, "the answer of the save");
             let listed = store.list_notes(&a).await.expect("list");
@@ -118,6 +119,22 @@ pub async fn a_note_round_trips_every_field<S: MemoryNoteStore>(store: S) {
         let read = store.read_notes(&a, &everything()).await.expect("read");
         assert_eq!(read.total, 2);
         assert!(!read.truncated);
+        // a note says the conversation it was saved in, after an edit too
+        let conversation = Some(ThreadId(Uuid::now_v7()));
+        let id = fresh_id();
+        let saved = store
+            .save_note(&a, &text("in a chat"), "coder", conversation, &id, at(11))
+            .await
+            .expect("save");
+        assert_eq!(saved.conversation, conversation);
+        store
+            .edit_note(&a, &ForgetInput(id.clone()), &text("edited"))
+            .await
+            .expect("edit");
+        let listed = store.list_notes(&a).await.expect("list");
+        let kept = listed.iter().find(|n| n.id == id).expect("the note");
+        assert_eq!(kept.conversation, conversation);
+        assert_eq!(kept.text, "edited");
     })
     .await;
 }
@@ -203,7 +220,14 @@ pub async fn another_person_never_reads_edits_or_deletes_a_note<S: MemoryNoteSto
         let b = owner();
         let held = fresh_id();
         let kept = store
-            .save_note(&a, &text("a-secret-of-person-a"), "coder", &held, at(1))
+            .save_note(
+                &a,
+                &text("a-secret-of-person-a"),
+                "coder",
+                None,
+                &held,
+                at(1),
+            )
             .await
             .expect("save");
         let another = save(&store, &a, "the second note of person a").await;
@@ -233,7 +257,7 @@ pub async fn another_person_never_reads_edits_or_deletes_a_note<S: MemoryNoteSto
 
         // writes: b saves under a's id; it is b's own note, and a's is unchanged
         let mine = store
-            .save_note(&b, &text("what b wrote"), "person", &held, at(2))
+            .save_note(&b, &text("what b wrote"), "person", None, &held, at(2))
             .await
             .expect("b may use an id a holds");
         assert_eq!(mine.text, "what b wrote");
@@ -276,11 +300,18 @@ pub async fn an_edit_replaces_the_words_and_keeps_the_rest<S: MemoryNoteStore>(s
     within(async {
         let a = owner();
         let first = store
-            .save_note(&a, &text("I deploy with Helm"), "coder", &fresh_id(), at(1))
+            .save_note(
+                &a,
+                &text("I deploy with Helm"),
+                "coder",
+                None,
+                &fresh_id(),
+                at(1),
+            )
             .await
             .expect("save");
         let second = store
-            .save_note(&a, &text("I use pnpm"), "person", &fresh_id(), at(2))
+            .save_note(&a, &text("I use pnpm"), "person", None, &fresh_id(), at(2))
             .await
             .expect("save");
         let before = ids(&store, &a).await;
@@ -301,6 +332,7 @@ pub async fn an_edit_replaces_the_words_and_keeps_the_rest<S: MemoryNoteStore>(s
                 text: "I deploy with Kustomize\nnow".to_owned(),
                 saved_at: first.saved_at.clone(),
                 written_by: "person".to_owned(),
+                conversation: None,
             },
             "the answer of the edit"
         );
@@ -358,7 +390,14 @@ pub async fn another_person_never_edits_a_note<S: MemoryNoteStore>(store: S) {
         let b = owner();
         let held = fresh_id();
         let kept = store
-            .save_note(&a, &text("a-secret-of-person-a"), "coder", &held, at(1))
+            .save_note(
+                &a,
+                &text("a-secret-of-person-a"),
+                "coder",
+                None,
+                &held,
+                at(1),
+            )
             .await
             .expect("save");
 
@@ -381,7 +420,7 @@ pub async fn another_person_never_edits_a_note<S: MemoryNoteStore>(store: S) {
 
         // both hold the id: each edit is the editor's own
         let mine = store
-            .save_note(&b, &text("what b wrote"), "person", &held, at(2))
+            .save_note(&b, &text("what b wrote"), "person", None, &held, at(2))
             .await
             .expect("b may use an id a holds");
         let edited = store
@@ -416,7 +455,14 @@ pub async fn deleting_an_account_erases_its_memory_and_nobody_elses<S: MemoryNot
         let shared = fresh_id();
 
         let a_own = store
-            .save_note(&a, &text("a's own note"), "person", &fresh_id(), at(1))
+            .save_note(
+                &a,
+                &text("a's own note"),
+                "person",
+                None,
+                &fresh_id(),
+                at(1),
+            )
             .await
             .expect("save");
         store
@@ -424,6 +470,7 @@ pub async fn deleting_an_account_erases_its_memory_and_nobody_elses<S: MemoryNot
                 &a,
                 &text("a's note under a shared id"),
                 "coder",
+                None,
                 &shared,
                 at(2),
             )
@@ -457,6 +504,7 @@ pub async fn deleting_an_account_erases_its_memory_and_nobody_elses<S: MemoryNot
                 &b,
                 &text("b's note under the shared id"),
                 "person",
+                None,
                 &shared,
                 at(3),
             )
@@ -725,11 +773,11 @@ pub async fn an_id_the_person_holds_is_exists<S: MemoryNoteStore>(store: S) {
     within(async {
         let a = owner();
         let first = store
-            .save_note(&a, &text("the first"), "person", "m-same", at(1))
+            .save_note(&a, &text("the first"), "person", None, "m-same", at(1))
             .await
             .expect("save");
         let again = store
-            .save_note(&a, &text("the second"), "coder", "m-same", at(2))
+            .save_note(&a, &text("the second"), "coder", None, "m-same", at(2))
             .await;
         assert!(
             matches!(again, Err(MemoryNoteStoreError::Exists)),
@@ -754,7 +802,14 @@ pub async fn at_most_two_hundred_per_person<S: MemoryNoteStore>(store: S) {
             }
         }
         let over = store
-            .save_note(&a, &text("one too many"), "person", &fresh_id(), at(0))
+            .save_note(
+                &a,
+                &text("one too many"),
+                "person",
+                None,
+                &fresh_id(),
+                at(0),
+            )
             .await;
         match over {
             Err(MemoryNoteStoreError::TooMany { limit }) => assert_eq!(limit, MAX_NOTES),
@@ -777,7 +832,7 @@ pub async fn at_most_two_hundred_per_person<S: MemoryNoteStore>(store: S) {
         save(&store, &a, "room again").await;
         assert!(matches!(
             store
-                .save_note(&a, &text("full again"), "person", &fresh_id(), at(0))
+                .save_note(&a, &text("full again"), "person", None, &fresh_id(), at(0))
                 .await,
             Err(MemoryNoteStoreError::TooMany { .. })
         ));
@@ -803,6 +858,7 @@ pub async fn concurrent_saves_never_pass_the_limit<S: MemoryNoteStore>(store: S)
                         &a,
                         &text(&format!("race {n}")),
                         "person",
+                        None,
                         &fresh_id(),
                         at(0),
                     )
@@ -896,7 +952,7 @@ pub async fn concurrent_saves_of_one_id_have_one_winner<S: MemoryNoteStore>(stor
             let (store, a, id) = (Arc::clone(&store), a.clone(), id.clone());
             writers.push(tokio::spawn(async move {
                 store
-                    .save_note(&a, &text(&format!("same {n}")), "person", &id, at(0))
+                    .save_note(&a, &text(&format!("same {n}")), "person", None, &id, at(0))
                     .await
             }));
         }

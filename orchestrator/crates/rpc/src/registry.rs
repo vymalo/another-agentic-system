@@ -368,6 +368,7 @@ pub mod identity_table {
         unary delete_my_memory = "deleteMyMemory" Delete "/api/me/memories/{memoryId}" query [] headers [] body false;
         unary get_my_memory_settings = "getMyMemorySettings" Get "/api/me/memory-settings" query [] headers [] body false;
         unary put_my_memory_settings = "putMyMemorySettings" Put "/api/me/memory-settings" query [] headers [] body true;
+        unary put_thread_memory = "putThreadMemory" Put "/api/threads/{threadId}/memory" query [] headers [] body true;
     }
 }
 

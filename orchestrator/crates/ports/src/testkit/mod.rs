@@ -137,6 +137,7 @@ macro_rules! thread_store_conformance {
             a_commit_can_finish_the_claimed_row_with_what_it_writes
             fork_copies_the_parents_log_up_to_the_cut
             a_fork_commits_its_own_events_and_outbox_after_the_copy a_fork_at_zero_copies_nothing
+            a_fork_copies_no_words_of_the_persons_notes
             a_refused_fork_writes_nothing list_hides_edits_unless_asked fork_family_follows_edits
             a_shared_thread_is_found_by_its_nonce a_revoked_share_is_not_found
             a_reshared_thread_is_found_by_its_new_nonce_only a_fork_of_a_shared_thread_is_private

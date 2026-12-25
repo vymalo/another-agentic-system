@@ -1,4 +1,4 @@
-//! `MemoryNoteStore` over Postgres: a person's memory notes and grants (ADR 0091, migration `0044`).
+//! `MemoryNoteStore` over Postgres: a person's memory notes and grants (ADR 0091, migrations `0044` and `0096`).
 //!
 //! The tables are `user_memories` and `user_memory_settings`, **beside the log**: no event records
 //! a note, deleting a thread erases nothing of it, and there is no foreign key to `threads`.
@@ -36,12 +36,13 @@ use crate::codec::{to_db, ts};
 use crate::error::{DbFailure, SqlError, is_unique_violation};
 use crate::sql::{Tx, query, query_as, query_scalar};
 use crate::store::PgStore;
-use orch_core::{ErrorClass, Timestamp, UserId};
+use orch_core::{ErrorClass, ThreadId, Timestamp, UserId};
 use orch_core::{
     ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES, MemorySettings, Note,
     ReadInput, ReadResult, SaveInput,
 };
 use orch_ports::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError};
+use uuid::Uuid;
 
 /// How long a write waits for a lock, the owner's first and then the row's, before it gives up as
 /// [`MemoryNoteStoreError::Unavailable`]: two seconds (the reasoning of the prompts' store).
@@ -56,7 +57,7 @@ pub const MEMORY_OWNER_LOCK_CLASS: i32 = 0x6d65_6d6f;
 const PRIMARY_KEY: &str = "user_memories_pk";
 
 /// A note as a read returns it, and how many notes matched before the limit cut them.
-type NoteRow = (String, String, jiff::Timestamp, String, i64);
+type NoteRow = (String, String, jiff::Timestamp, String, Option<Uuid>, i64);
 
 impl PgStore {
     /// Begins a write: `READ COMMITTED`, with the wait for a lock bounded by [`LOCK_TIMEOUT`].
@@ -86,6 +87,7 @@ impl MemoryNoteStore for PgStore {
         owner: &UserId,
         text: &SaveInput,
         written_by: &str,
+        conversation: Option<ThreadId>,
         id: &str,
         at: Timestamp,
     ) -> Result<Note, MemoryNoteStoreError> {
@@ -131,14 +133,15 @@ impl MemoryNoteStore for PgStore {
         }
         let written = ts(at);
         let inserted = query(
-            "INSERT INTO user_memories (owner, id, body, written_by, saved_at) \
-             VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO user_memories (owner, id, body, written_by, saved_at, conversation) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
         )
         .bind(owner.as_str())
         .bind(id)
         .bind(text.0.as_str())
         .bind(written_by)
         .bind(to_db(written))
+        .bind(conversation.map(|thread| thread.0))
         .execute(&mut *tx)
         .await;
         match inserted {
@@ -156,6 +159,7 @@ impl MemoryNoteStore for PgStore {
             text: text.0.clone(),
             saved_at: written.to_string(),
             written_by: written_by.to_owned(),
+            conversation,
         })
     }
 
@@ -167,7 +171,7 @@ impl MemoryNoteStore for PgStore {
         // a read returns at least one and at most `MAX_READ_NOTES`, whatever the caller asked for
         let limit = input.limit.clamp(1, MAX_READ_NOTES);
         let rows: Vec<NoteRow> = query_as(
-            "SELECT id, body, saved_at, written_by, count(*) OVER () \
+            "SELECT id, body, saved_at, written_by, conversation, count(*) OVER () \
              FROM user_memories \
              WHERE owner = $1 \
                AND ($2::text IS NULL OR position(lower($2::text) IN lower(body)) > 0) \
@@ -181,7 +185,7 @@ impl MemoryNoteStore for PgStore {
         .map_err(db_err)?;
         let total = rows
             .first()
-            .map_or(Ok(0), |row| usize::try_from(row.4))
+            .map_or(Ok(0), |row| usize::try_from(row.5))
             .map_err(|_| MemoryNoteStoreError::Corrupt("a count of notes".to_owned()))?;
         let notes: Vec<Note> = rows.into_iter().map(note).collect();
         Ok(ReadResult {
@@ -207,7 +211,7 @@ impl MemoryNoteStore for PgStore {
         let row: Option<NoteRow> = query_as(
             "UPDATE user_memories SET body = $3, written_by = 'person' \
              WHERE owner = $1 AND id = $2 \
-             RETURNING id, body, saved_at, written_by, 0::bigint",
+             RETURNING id, body, saved_at, written_by, conversation, 0::bigint",
         )
         .bind(owner.as_str())
         .bind(id.0.as_str())
@@ -220,7 +224,7 @@ impl MemoryNoteStore for PgStore {
 
     async fn list_notes(&self, owner: &UserId) -> Result<Vec<Note>, MemoryNoteStoreError> {
         let rows: Vec<NoteRow> = query_as(
-            "SELECT id, body, saved_at, written_by, 0::bigint \
+            "SELECT id, body, saved_at, written_by, conversation, 0::bigint \
              FROM user_memories WHERE owner = $1 \
              ORDER BY ord DESC LIMIT $2",
         )
@@ -366,12 +370,13 @@ impl MemoryNoteStore for PgStore {
 }
 
 fn note(row: NoteRow) -> Note {
-    let (id, text, saved_at, written_by, _) = row;
+    let (id, text, saved_at, written_by, conversation, _) = row;
     Note {
         id,
         text,
         saved_at: saved_at.to_string(),
         written_by,
+        conversation: conversation.map(ThreadId),
     }
 }
 

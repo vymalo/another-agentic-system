@@ -326,6 +326,9 @@ impl<P: Ports> App<P> {
             | Input::RoundSent { .. }
             // a comment is the comment procedures', which write the rows first
             | Input::CommentChanged { .. }
+            // the memory switch is checked by `set_thread_memory`, and a note is an agent's tool call
+            | Input::SetMemory { .. }
+            | Input::MemoryNoted { .. }
             // an agent's firing is told by the schedule worker, from the agent's own task
             | Input::ScheduleFired { .. }
             | Input::TimerFired(_) => {

@@ -4,9 +4,9 @@ use std::collections::BTreeMap;
 
 use futures::StreamExt;
 use orch_core::{
-    AgentTarget, BranchPoint, Event, ForkKind, ForkPoint, ForkSource, Input, Job, MAX_FORK_FAMILY,
-    ModelPick, Replacement, ThreadForkedData, ThreadId, ThreadRecord, UserId, branch_points,
-    copied, family_root, file_refs, fork_commit, fork_cut, fork_message, is_fork_at,
+    Actor, AgentTarget, BranchPoint, Event, ForkKind, ForkPoint, ForkSource, Input, Job,
+    MAX_FORK_FAMILY, ModelPick, Replacement, ThreadForkedData, ThreadId, ThreadRecord, UserId,
+    branch_points, copied, family_root, file_refs, fork_commit, fork_cut, fork_message, is_fork_at,
     rail_parent_of_fork, transition,
 };
 use orch_ports::{
@@ -14,6 +14,7 @@ use orch_ports::{
     ThreadStore, Topic,
 };
 
+use super::agent_memory::switch_memory;
 use super::{
     App, BranchView, Branches, FirstMessage, ForkAt, ForkRequest, Forked, SiblingView,
     check_catalog, is_fork_of, replaced_locale, replaced_network, replaced_pick, replaced_tier,
@@ -352,6 +353,12 @@ impl<P: Ports> App<P> {
             next.job.outside_words = parent.owner != *user
                 || !self.is_the_owners_alone(&parent, &target.agent_id).await?;
             started.keep_on(&mut next.job);
+            // The copy says the switch as it was at the cut; the fork starts with the one it is due
+            // (ADR 0091), in its own log.
+            let on = self
+                .fork_has_memory(user, &parent, &target.agent_id, next.job.outside_words)
+                .await;
+            next = switch_memory(next, &mut cmds, Actor::system(), on)?;
             // the request that made the fork is the one that created the thread
             next.job.thread_edge_client = who.edge_client().cloned();
             (next, cmds)

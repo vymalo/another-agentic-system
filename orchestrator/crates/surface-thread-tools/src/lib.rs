@@ -38,7 +38,7 @@
 //! [`ThreadToolsConfig::with_provider`]), computed per request. `tools/call` offers the name to
 //! the built-ins, then to the providers in order; a name nobody owns is the JSON-RPC error
 //! `-32602`. Later slices add providers (the tools of attached MCP servers, `ask_agent`, the window
-//! tools of [`WindowTools`], `secret_collect` of [`SecretCollect`]); they do not change the
+//! tools of [`WindowTools`], `secret_collect` of [`SecretCollect`], a person's notes of [`MemoryTools`]); they do not change the
 //! token or the route.
 
 mod ask;
@@ -46,6 +46,7 @@ mod comments;
 mod guard;
 mod jwks;
 mod lease;
+mod memory;
 mod provider;
 mod read;
 mod relay;
@@ -86,6 +87,7 @@ pub use lease::{
     LeaseConfigError, MAX_BODY_BYTES as LEASE_MAX_BODY_BYTES, MEDIA_TYPE as LEASE_MEDIA_TYPE,
     RENEW_ROUTE, lease_path, renew_path,
 };
+pub use memory::MemoryTools;
 pub use provider::{ProgressSink, ThreadToolProvider, ToolCtx};
 pub use read::{NOTICE as READ_THREAD_NOTICE, ReadTools, TOOL_NAME as READ_THREAD_TOOL_NAME};
 pub use relay::{

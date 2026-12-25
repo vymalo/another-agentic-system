@@ -265,6 +265,8 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::TeamSummary
                 | EventKind::RunLimited
                 | EventKind::CommentChanged
+                | EventKind::MemorySwitched
+                | EventKind::MemoryNoted
                 | EventKind::ThreadForked
                 | EventKind::ThreadImported => Err(ForkError::NotAMessage),
             }
@@ -291,6 +293,8 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
 ///   job to end asks (ADR 0035, amended 2026-11-28).
 /// * `tools`: the servers the copied events leave attached ([`attached_by`]): the copy says they
 ///   were attached, so the fork has them. (The application drops those its agent may not use.)
+/// * `memory`: the switch the copied events leave ([`switched_by`](crate::switched_by)), for the
+///   same reason. (The application then sets the one the fork starts with, ADR 0091.)
 /// * the UI catalog ledger is **empty**: a fork is a new A2A context and its agent has been sent
 ///   no catalog, so the first message that carries one sends it in full.
 pub fn forked_snapshot(
@@ -332,6 +336,7 @@ pub fn forked_snapshot(
             description: description.inherited(),
             suggestions: SuggestionsLedger::default().inherited(),
             tools: attached_by(copied),
+            memory: crate::memory::switched_by(copied),
             ..Job::default()
         },
     }
@@ -748,6 +753,8 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             | EventBody::TeamSummary(_)
             | EventBody::RunLimited(_)
             | EventBody::CommentChanged(_)
+            | EventBody::MemorySwitched(_)
+            | EventBody::MemoryNoted(_)
             | EventBody::ThreadForked(_) => {}
         }
     }
