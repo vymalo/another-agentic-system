@@ -59,7 +59,7 @@ use serde_json::{Value, json};
 
 use crate::frame::Frame;
 use crate::projector::Projector;
-use crate::vocab::{LIVE_KEY, PURPOSE_KEY, actor_metadata};
+use crate::vocab::{LIVE_KEY, PURPOSE_KEY, STOPPED_KEY, actor_metadata};
 
 /// The most text one live message holds, in bytes. A stream that goes on past it stops growing on
 /// the screen (the pieces that would not fit are ignored, and so is anything after them until the
@@ -100,6 +100,8 @@ enum Rewrite {
         id: String,
         sent: String,
         working: bool,
+        /// The log marked it stopped: its `END` says so too.
+        stopped: bool,
     },
     /// The final message for an id that was given up on the wire: said again under another id.
     Rename { from: String, to: String },
@@ -257,10 +259,16 @@ impl LiveOverlay {
                                 .and_then(|m| m.get(PURPOSE_KEY))
                                 .and_then(Value::as_str)
                                 == Some(MessagePurpose::Working.as_str());
+                            let stopped = start
+                                .base
+                                .metadata
+                                .as_ref()
+                                .is_some_and(|m| m.contains_key(STOPPED_KEY));
                             rewrite = Some(Rewrite::Merge {
                                 id,
                                 sent: open.sent,
                                 working,
+                                stopped,
                             });
                         }
                         // The live message is already open on the wire: this START is dropped.
@@ -289,10 +297,18 @@ impl LiveOverlay {
                     _ => {}
                 },
                 agui::Event::TextMessageEnd(end) => match &rewrite {
-                    Some(Rewrite::Merge { id, working, .. }) if end.message_id.as_str() == id => {
+                    Some(Rewrite::Merge {
+                        id,
+                        working,
+                        stopped,
+                        ..
+                    }) if end.message_id.as_str() == id => {
                         let mut live = json!({"final": true});
                         if *working {
                             live["purpose"] = json!(MessagePurpose::Working.as_str());
+                        }
+                        if *stopped {
+                            live["stopped"] = json!(true);
                         }
                         end.base.metadata = Some(live_metadata(live));
                         rewrite = None;

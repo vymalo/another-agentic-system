@@ -629,6 +629,10 @@ pub struct AgentMessageData {
     /// How an answer was announced, when it was not by the turn's last status ([`AnswerVia`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<AnswerVia>,
+    /// The agent was stopped while it wrote this: the words are the reply's beginning, not all of
+    /// it. Absent when `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped: bool,
 }
 
 impl AgentMessageData {
@@ -640,6 +644,7 @@ impl AgentMessageData {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }
     }
 }

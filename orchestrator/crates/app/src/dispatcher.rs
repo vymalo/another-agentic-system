@@ -21,8 +21,8 @@ use orch_core::{
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, BindingUpdate, ClaimOrder,
     Clock, IdemKey, Lease, NoRunBindings, OutboxFinal, OutboxItem, OutboxKind, OutboxPayload,
-    Ports, RunBinding, RunBindingError, RunBindings, RunId, SendContent, SendRequest, StoreError,
-    TaskHandle, TaskSnapshot, ThreadStore, Topic, Wakeup,
+    OutboxStatus, Ports, RunBinding, RunBindingError, RunBindings, RunId, SendContent, SendRequest,
+    StoreError, TaskHandle, TaskSnapshot, ThreadStore, Topic, Wakeup,
 };
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -37,6 +37,7 @@ use crate::{
 mod ask;
 mod description;
 mod files;
+mod kept;
 mod live;
 mod notify;
 mod parts;
@@ -273,6 +274,8 @@ struct Ctx {
     revision: Option<String>,
     /// What the delegation has kept of the agent's files so far (ADR 0032).
     files: files::Budget,
+    /// The words of the replies the agent has not stated yet, for a stop.
+    kept: kept::KeptWords,
     /// The model and reasoning effort the message picked (ADR 0086), read at the bind to resolve
     /// the endpoint the live card maps it to (ADR 0084, the status note of 2026-11-24).
     pick: Option<orch_core::ModelPick>,
@@ -281,6 +284,14 @@ struct Ctx {
     /// names the parent's task, or another conversation's, as a round).
     expected_context: Option<String>,
 }
+
+/// How long a stop waits for the claim that reads the task's stream to write the end, with the words
+/// of the reply it was relaying. The status comes by that stream at once, so the wait is the time of
+/// two commits; it is spent whole only when the reader is stuck.
+const STOPPED_WORDS_WAIT: Duration = Duration::from_secs(1);
+
+/// How often the stop looks whether the end was written.
+const STOPPED_WORDS_POLL: Duration = Duration::from_millis(25);
 
 /// What a request tells the adapter of the cap it holds: the cap only when the message goes out
 /// with **no tier** because the card listed none ([`App::tier_for_send`]), so that the adapter,
@@ -296,6 +307,7 @@ fn env_state(env: &AgentEnvelope) -> Option<AgentTaskState> {
         Some(
             AgentUpdate::Artifact { .. }
             | AgentUpdate::Message { .. }
+            | AgentUpdate::Stopped { .. }
             | AgentUpdate::Reasoning { .. }
             | AgentUpdate::Ui { .. }
             | AgentUpdate::UiRejected { .. }
@@ -1192,6 +1204,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             endpoint,
             revision: binding.revision.clone(),
             files: files::Budget::default(),
+            kept: kept::KeptWords::default(),
             // the row is the message whose pick names the run's model alias, and only a delegation
             // sends a task (a steer goes into one already bound)
             pick: match &row.payload {
@@ -2444,6 +2457,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                         marked = true;
                     }
                     if let Some(chunk) = env.live {
+                        ctx.kept.chunk(&chunk);
                         relay.chunk(chunk).await;
                         continue;
                     }
@@ -2503,7 +2517,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     }
 
     async fn apply_envelope(&self, ctx: &Ctx, env: &AgentEnvelope) -> Done {
-        Box::pin(self.apply_envelope_body(ctx, env)).await
+        Box::pin(self.apply_envelope_body(ctx, env)).await?;
+        if let Some(AgentUpdate::Message { message_id, .. }) = &env.update {
+            ctx.kept.persisted(message_id);
+        }
+        Ok(())
     }
 
     /// The body of [`Self::apply_envelope`], boxed by it (see [`Self::process`]).
@@ -2539,6 +2557,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             self.app
                 .record_safety_stop(ctx.thread, &ctx.agent, &env.task_id, *check)
                 .await?;
+            // the words a check stopped are not kept
+            ctx.kept.withhold();
         }
         // What an agent says of its sessions (`child-sessions/v1`, ADR 0072) is the application's:
         // a thread for each session and the parent's events. A report the adapter refused is
@@ -2629,6 +2649,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         {
             return Ok(());
         }
+        if let Some(AgentUpdate::Status {
+            state: AgentTaskState::Canceled,
+            ..
+        }) = &env.update
+        {
+            self.log_stopped_words(ctx, env).await?;
+        }
         match &env.update {
             Some(update) => {
                 // A file is put in the artifact store before anything is committed (ADR 0032): the
@@ -2700,6 +2727,37 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         }
     }
 
+    /// Logs what a cancelled task had said of a reply it never stated, marked as stopped, ahead of
+    /// the `canceled` status in `env` (nothing is said in a thread after its end).
+    async fn log_stopped_words(&self, ctx: &Ctx, env: &AgentEnvelope) -> Done {
+        for reply in ctx.kept.unsaid() {
+            let key = format!("stopped:{}:{}", env.task_id, reply.id);
+            let input = Input::Agent {
+                agent: ctx.agent.clone(),
+                revision: env.revision.clone().or_else(|| ctx.revision.clone()),
+                update: AgentUpdate::Stopped {
+                    message_id: reply.id.clone(),
+                    text: reply.text,
+                },
+            };
+            match self
+                .app
+                .apply(ctx.thread, input, Some(key), None, Some(&ctx.lease))
+                .await
+            {
+                Ok(ApplyOutcome::Fenced) => return Err(DispatchError::Fenced),
+                Ok(ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate) => {
+                    ctx.kept.persisted(&reply.id);
+                }
+                Err(AppError::Transition(TransitionError::InvalidInState { state, input })) => {
+                    tracing::debug!(?state, input, "dropped the words of a stopped reply");
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(())
+    }
+
     /// Applies a polled snapshot; if it lacks a status envelope for its own state, one is
     /// synthesised so the thread never misses the end of the turn.
     async fn apply_snapshot(&self, ctx: &Ctx, snap: &TaskSnapshot) -> Done {
@@ -2759,6 +2817,41 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         };
         let delay = self.cfg.cancel_retry_delay.as_millis().max(1);
         u32::try_from(bound.as_millis().div_ceil(delay)).unwrap_or(u32::MAX)
+    }
+
+    /// Gives the claim that reads the task's stream (here or in another process) the time to end the
+    /// task itself, because only it holds the words of a reply that is not stated yet. Returns when
+    /// the end is recorded, when nothing reads the task, or after [`STOPPED_WORDS_WAIT`]: then the
+    /// stop writes the end, as it does for a reader that died.
+    async fn leave_the_end_to_its_reader(&self, row: &OutboxItem, task_id: &str) -> Done {
+        let deadline = tokio::time::Instant::now() + STOPPED_WORDS_WAIT;
+        loop {
+            let now = self.now();
+            let read = self
+                .store()
+                .list_open_outbox(row.thread_id)
+                .await?
+                .iter()
+                .any(|r| {
+                    r.id != row.id
+                        && r.task_id.is_none()
+                        && r.sent_at.is_some()
+                        && r.status == OutboxStatus::Inflight
+                        && r.lease_until.is_some_and(|until| until > now)
+                });
+            let ended = self
+                .store()
+                .get_binding(row.thread_id)
+                .await?
+                .is_none_or(|b| {
+                    b.task_id.as_deref() != Some(task_id)
+                        || b.task_state.is_some_and(AgentTaskState::is_terminal)
+                });
+            if !read || ended || tokio::time::Instant::now() >= deadline {
+                return Ok(());
+            }
+            tokio::time::sleep(STOPPED_WORDS_POLL).await;
+        }
     }
 
     async fn cancel(&self, row: OutboxItem) -> Done {
@@ -2831,6 +2924,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             };
             return match self.app.ports().agents().cancel(&handle).await {
                 Ok(snap) => {
+                    if snap.state == AgentTaskState::Canceled {
+                        self.leave_the_end_to_its_reader(&row, &snap.task_id)
+                            .await?;
+                    }
                     self.apply_snapshot(&ctx, &snap).await?;
                     self.finish(&row, OutboxFinal::Delivered).await
                 }

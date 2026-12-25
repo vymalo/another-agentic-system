@@ -7047,6 +7047,7 @@ fn agent_event(text: &str) -> NewEvent {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
         idempotency_key: None,
     }

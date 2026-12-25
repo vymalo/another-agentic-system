@@ -215,6 +215,7 @@ fn state_of(env: &AgentEnvelope) -> Option<AgentTaskState> {
         Some(
             AgentUpdate::Artifact { .. }
             | AgentUpdate::Message { .. }
+            | AgentUpdate::Stopped { .. }
             | AgentUpdate::Reasoning { .. }
             | AgentUpdate::Ui { .. }
             | AgentUpdate::UiRejected { .. }

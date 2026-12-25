@@ -3726,10 +3726,36 @@ fn agent_input(
                         is_final: *is_final,
                         purpose,
                         via: None,
+                        stopped: false,
                     }),
                 )],
             ))
         }
+        // A reply that was cut by a stop: the person read it, so the log has it, marked. It is no
+        // answer and no summary of the work.
+        AgentUpdate::Stopped { message_id, text } => match state {
+            ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => {
+                let Some(purpose) = job.answer.message(None, true, text) else {
+                    return Ok((state, vec![]));
+                };
+                Ok((
+                    state,
+                    vec![append(
+                        actor,
+                        EventBody::AgentMessage(AgentMessageData {
+                            purpose,
+                            stopped: true,
+                            ..AgentMessageData::plain(message_id.clone(), text.clone())
+                        }),
+                    )],
+                ))
+            }
+            ThreadState::Verifying
+            | ThreadState::Idle
+            | ThreadState::Done
+            | ThreadState::Failed
+            | ThreadState::Cancelled => Ok((state, vec![])),
+        },
         AgentUpdate::Status {
             state: task,
             detail,

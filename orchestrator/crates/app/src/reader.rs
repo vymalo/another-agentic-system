@@ -520,6 +520,7 @@ mod tests {
                     is_final: true,
                     purpose: None,
                     via: None,
+                    stopped: false,
                 }),
             ),
             ev(3, coder(), EventBody::AgentStep(step())),

@@ -58,6 +58,7 @@ fn every_kind_roundtrips_and_never_emits_null() {
             is_final: false,
             purpose: None,
             via: None,
+            stopped: false,
         }),
         EventBody::AgentMessage(AgentMessageData {
             purpose: Some(MessagePurpose::Answer),
@@ -353,6 +354,7 @@ fn agent_message_uses_final_and_message_id() {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
         Actor::system(),
     );
@@ -360,6 +362,26 @@ fn agent_message_uses_final_and_message_id() {
         serde_json::to_value(&e).unwrap()["data"],
         json!({"text": "t", "messageId": "m1", "final": true})
     );
+}
+
+#[test]
+fn a_stopped_message_says_so_and_a_log_without_the_mark_is_a_whole_one() {
+    let e = event(
+        EventBody::AgentMessage(AgentMessageData {
+            stopped: true,
+            ..AgentMessageData::plain("m1", "t")
+        }),
+        Actor::system(),
+    );
+    let written = serde_json::to_value(&e).unwrap();
+    assert_eq!(
+        written["data"],
+        json!({"text": "t", "messageId": "m1", "final": true, "stopped": true})
+    );
+    assert_eq!(serde_json::from_value::<Event>(written).unwrap(), e);
+    let old: AgentMessageData =
+        serde_json::from_value(json!({"text": "t", "messageId": "m1", "final": true})).unwrap();
+    assert!(!old.stopped);
 }
 
 #[test]
