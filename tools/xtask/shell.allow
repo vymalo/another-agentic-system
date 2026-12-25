@@ -23,5 +23,5 @@ dev/smee/entrypoint.sh
 # Run inside the web image's `screens` target, where there is no cargo.
 web/scripts/screens-compare.sh
 web/scripts/screens-select.sh
-# Follow-up groups: not yet ported (see the pull request that introduced this file).
+# Runs in the desktop release job that holds the Apple signing secrets: it only checks the finished bundle.
 apps/tauri/scripts/verify-macos-release.sh
