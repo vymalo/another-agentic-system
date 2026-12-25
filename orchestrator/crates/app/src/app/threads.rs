@@ -13,6 +13,7 @@ use orch_ports::{
 use tokio::time::Instant;
 
 use super::limits::StartedTerms;
+use super::tools::is_somebody_elses;
 use super::{
     ADMISSION_POLL, App, ApplyOutcome, Creation, Inbound, MAX_TITLE_CHARS, NewThread,
     check_catalog, default_title, validate_text,
@@ -127,6 +128,7 @@ impl<P: Ports> App<P> {
         // thread has no default of its own yet
         let pick = self
             .resolve_pick(
+                &access,
                 user,
                 &req.target.agent_id,
                 inbound.pick,
@@ -228,13 +230,19 @@ impl<P: Ports> App<P> {
         let (mut next, mut cmds) = start_thread(gate, &first)?;
         // The team exists in the commit of its first message, so the dispatcher, which reads the
         // log when it takes the message, never sees a team's message as a thread of one agent.
+        let anothers = team.as_ref().is_some_and(|formed| {
+            formed
+                .members
+                .iter()
+                .any(|member| is_somebody_elses(&member.agent, user))
+        });
         if let Some(formed) = team {
             cmds.push(Command::Append(EventDraft {
                 actor: Actor::system(),
                 body: EventBody::TeamFormed(formed),
             }));
         }
-        next.job.outside_words = hook.is_some();
+        next.job.outside_words = hook.is_some() || anothers;
         // the route is recorded with the thread: where every message of it is sent from now on
         next.job.route = route;
         // The servers are attached in the commit that holds the first message, after it, so that
@@ -739,6 +747,7 @@ impl<P: Ports> App<P> {
         }
         // Only what is set is checked: clearing needs no card.
         self.resolve_pick(
+            &self.access(who),
             who.user(),
             &thread.target.agent_id,
             Some(pick.clone()),

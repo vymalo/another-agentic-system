@@ -62,6 +62,7 @@ fn message(seq: i64, id: &str, text: &str) -> Event {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     )
 }
@@ -712,6 +713,54 @@ fn a_live_stream_the_log_leaves_unmarked_ends_as_it_always_did() {
             "TEXT_MESSAGE_END S live{\"final\":true}  id:3"
         ]
     );
+}
+
+/// The words of a reply the agent was stopped in.
+fn stopped(seq: i64, id: &str, text: &str) -> Event {
+    ev(
+        seq,
+        agent(),
+        EventBody::AgentMessage(AgentMessageData {
+            stopped: true,
+            ..AgentMessageData::plain(id, text)
+        }),
+    )
+}
+
+#[test]
+fn a_live_reply_that_was_stopped_keeps_its_words_and_its_end_says_so() {
+    let mut c = Conn::working();
+    c.live(open("S", 0, "Fib"));
+    assert_eq!(
+        c.log(stopped(3, "S", "Fibona")),
+        [
+            "TEXT_MESSAGE_CONTENT S \"ona\" live{\"final\":true,\"offset\":3}",
+            "TEXT_MESSAGE_END S live{\"final\":true,\"stopped\":true}  id:3"
+        ]
+    );
+    assert_eq!(c.checker.reading("S"), Some("Fibona"));
+}
+
+#[test]
+fn a_stopped_reply_read_from_the_log_is_marked_on_its_start() {
+    let mut c = Conn::working();
+    c.log(stopped(3, "S", "Fibona"));
+    c.log(message(4, "T", "whole"));
+    let marks: Vec<_> = c
+        .written
+        .iter()
+        .filter_map(|f| match &f.event {
+            Wire::TextMessageStart(start) if ["S", "T"].contains(&start.message_id.as_str()) => {
+                let meta = start.base.metadata.as_ref()?;
+                Some((
+                    start.message_id.as_str(),
+                    meta.get("vymalo.stopped").cloned(),
+                ))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(marks, [("S", Some(true.into())), ("T", None)]);
 }
 
 #[test]

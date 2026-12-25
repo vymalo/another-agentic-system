@@ -93,7 +93,8 @@ async fn stop_and_send_cancels_the_running_task_and_the_next_task_names_it() {
     let thread = app.get_thread(&alice(), t.id).await.unwrap();
     assert_eq!(thread.job.number, 2);
     assert_eq!(thread.job.after_stop, None);
-    assert!(w.store.list_open_outbox(t.id).await.unwrap().is_empty());
+    // the stop's own row ends a moment after the task it stopped
+    quiet(&w, t.id).await;
     run.shutdown().await;
 }
 
@@ -148,7 +149,8 @@ async fn a_message_sent_before_the_stop_is_superseded_and_never_runs_ahead_of_th
             ),
         ]
     );
-    assert!(w.store.list_open_outbox(t.id).await.unwrap().is_empty());
+    // the stop's own row ends a moment after the task it stopped
+    quiet(&w, t.id).await;
     run.shutdown().await;
 }
 

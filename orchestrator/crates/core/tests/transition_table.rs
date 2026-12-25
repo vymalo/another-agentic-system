@@ -1146,6 +1146,7 @@ fn row14_message_keeps_state() {
                 is_final: true,
                 purpose: None,
                 via: None,
+                stopped: false,
             })]
         );
     }
@@ -1176,6 +1177,7 @@ fn row14_message_copies_what_its_words_are_for_to_the_event() {
                     purpose: Some(purpose),
                     // reserved: nothing in the core says how an answer was announced yet
                     via: None,
+                    stopped: false,
                 })]
             );
         }

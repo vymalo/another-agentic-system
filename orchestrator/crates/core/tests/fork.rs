@@ -47,6 +47,7 @@ fn agent(seq: i64, text: &str) -> Event {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     )
 }
@@ -987,6 +988,7 @@ fn the_words_of_a_status_are_said_once_and_a_partial_never() {
                 is_final: false,
                 purpose: None,
                 via: None,
+                stopped: false,
             }),
         ),
         // the answer, then the status that ends the turn with the same words
@@ -1156,6 +1158,7 @@ fn the_preamble_says_which_agent_said_the_turns_when_the_recipient_is_another() 
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     ));
     let mixed = fork_history(&log).addressed_to(&AgentId::new("adam"), &[]);
@@ -1220,6 +1223,7 @@ fn an_agent_name_cannot_break_the_first_line_of_an_entry() {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     )];
     let history = fork_history(&log);
@@ -1238,6 +1242,7 @@ fn an_agent_name_cannot_break_the_first_line_of_an_entry() {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     )];
     assert_eq!(fork_history(&log).entries[0].name, "agent");

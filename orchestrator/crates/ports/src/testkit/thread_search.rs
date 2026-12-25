@@ -81,6 +81,7 @@ fn reply(id: &str, text: &str, is_final: bool, purpose: Option<MessagePurpose>) 
             is_final,
             purpose,
             via: None,
+            stopped: false,
         }),
         idempotency_key: None,
     }

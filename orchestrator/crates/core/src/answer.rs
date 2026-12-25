@@ -153,6 +153,7 @@ impl AnswerLedger {
                 is_final: true,
                 purpose: Some(MessagePurpose::Working),
                 via: None,
+                stopped: false,
             }),
         ))
     }
@@ -225,6 +226,7 @@ pub(crate) fn announce(
             is_final: true,
             purpose: Some(MessagePurpose::Answer),
             via: Some(AnswerVia::TurnOutput),
+            stopped: false,
         }),
     )])
 }

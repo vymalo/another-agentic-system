@@ -32,6 +32,7 @@ fn policy() -> Policy {
         permissions: permissions.iter().copied().collect::<BTreeSet<_>>(),
         agents: AgentScope::from_patterns(["*"]),
         max_tier: None,
+        models: None,
     };
     Policy::new(
         [

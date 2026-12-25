@@ -267,6 +267,7 @@ fn log_with_sharing() -> Vec<Event> {
                 is_final: true,
                 purpose: None,
                 via: None,
+                stopped: false,
             }),
         ),
         ev(

@@ -8,4 +8,6 @@ It never stores one. The worker that holds the agent's stream publishes each pie
 
 A stream whose first chunk was not at offset 0 (a resubscribe after a drop) is relayed but not refreshed: the beginning is not held. The whole text is in the log either way. An abandoned stream ends visibly on the screen and logs nothing.
 
+A **stopped** task never states its reply. So the worker keeps the words of a reply in memory, up to 256 KiB, until the agent states them. When the task ends as `canceled`, it logs them first, marked: [the words of a stopped reply](stopped.md).
+
 In AG-UI the pieces are `TEXT_MESSAGE_*` frames with `metadata["vymalo.live"]`, never resume points, merged by message id with the log's final message ([live text](../agui/words/live-text.md#live-text)).

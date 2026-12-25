@@ -945,6 +945,7 @@ async fn a_request_that_reached_the_verifier_before_the_crash_is_found_not_resen
             signed_prompt: None,
             identity: None,
             person: None,
+            model_relay: None,
         },
     )
     .await
@@ -1064,6 +1065,7 @@ async fn sent_and_forgotten(w: &World, _t: &ThreadRecord, row: &OutboxItem) {
             signed_prompt: None,
             identity: None,
             person: None,
+            model_relay: None,
         },
     )
     .await

@@ -470,6 +470,13 @@
           "$ref": "#/$defs/AuthTier",
           "description": "The highest access tier a person with this role may pick for a message (ADR 0061, `access-tier/v1`): `plan`, `edits`, `auto` or `bypass`, in that order of how much the agent does alone. A ceiling, not a permission; a message that names none is sent under the highest tier of the agent that is not above the lower of its default and the cap. Absent (the default): no cap. For an agent, a person with several roles has the highest cap of the roles that let them invoke it, and one of those roles without a cap leaves them none. Only with a role that holds `agent.invoke`."
         },
+        "models": {
+          "description": "The models of `modelRelay` a person with this role may use, by id (default: all). An agent that takes its model from the relay is offered these alone for the person's messages. A person with several roles has the models of every role that lets them invoke the agent. An id that `modelRelay.models` does not list is refused. Only with a role that holds `agent.invoke`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "permissions": {
           "description": "The permissions the role holds. Empty: the role is known and grants nothing.",
           "items": {
@@ -1754,6 +1761,134 @@
           "type": "integer"
         }
       },
+      "type": "object"
+    },
+    "ModelRelay": {
+      "additionalProperties": false,
+      "description": "The model relay (`model-relay/v1`, ADR 0063). Its tokens live as long as `threadTools.tokenTtlSecs` says and are accepted under the hosts of `threadTools.allowedHosts`.",
+      "properties": {
+        "agents": {
+          "default": [
+            "*"
+          ],
+          "description": "The agents that are given the relay when their card lists it: agent ids, or `\"*\"` for every agent (default `[\"*\"]`).",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "connectTimeoutSecs": {
+          "default": 10,
+          "description": "Seconds to connect to the endpoint, 1 to 3600 (default 10).",
+          "format": "uint64",
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "default": {
+          "description": "The id a call that names no model takes (default: the first of `models`).",
+          "type": "string"
+        },
+        "firstByteTimeoutSecs": {
+          "default": 120,
+          "description": "Seconds until the first byte of an answer, and for the whole of one that is not a stream, 1 to 3600 (default 120).",
+          "format": "uint64",
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "idleSecs": {
+          "default": 60,
+          "description": "Seconds between two chunks of a stream, 1 to 3600 (default 60).",
+          "format": "uint64",
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxCallSecs": {
+          "default": 900,
+          "description": "Seconds a whole call may take, 1 to 3600 (default 900).",
+          "format": "uint64",
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxConcurrentPerThread": {
+          "default": 8,
+          "description": "How many calls one thread may have open at once on one replica, 1 to 64 (default 8).",
+          "format": "uint",
+          "maximum": 64,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "maxRequestBytes": {
+          "default": 8388608,
+          "description": "The largest call an agent may send, in bytes, 1024 to 67108864 (default 8388608).",
+          "format": "uint",
+          "maximum": 67108864,
+          "minimum": 1024,
+          "type": "integer"
+        },
+        "models": {
+          "description": "The models an agent may call and a person may pick, 1 to 16, no id twice.",
+          "items": {
+            "$ref": "#/$defs/ModelRelayModel"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array"
+        },
+        "threadTokenBudget": {
+          "description": "Most tokens all callers of one thread may spend through the relay, for the thread's life (default: no bound but the person's own `limits`). A call that starts under it may end over it.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "models"
+      ],
+      "type": "object"
+    },
+    "ModelRelayModel": {
+      "additionalProperties": false,
+      "description": "One model of the relay. The agent and the person see `id` and `label`, never the endpoint or the name the model has there.",
+      "properties": {
+        "contextWindow": {
+          "description": "Its context window in tokens, told to the agent.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "endpoint": {
+          "description": "The endpoint that serves it, a name of `models.endpoints`.",
+          "type": "string"
+        },
+        "id": {
+          "description": "Our name of it, what a call sends: 1 to 64 characters of `a-z0-9._-`, and not one that begins with `own.`, which names a person's own model.",
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[a-z0-9._-]+$",
+          "type": "string"
+        },
+        "label": {
+          "description": "The name a person reads, 1 to 64 characters (default: the id).",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "upstream": {
+          "description": "The name it has there.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "endpoint",
+        "upstream"
+      ],
       "type": "object"
     },
     "Models": {
@@ -3982,6 +4117,10 @@
     "memory": {
       "$ref": "#/$defs/PersonMemory",
       "description": "A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which agents may read and write them. **Off unless the section is written**: absent, no store is read, no note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may write notes, and every agent still has no grant until the person gives one."
+    },
+    "modelRelay": {
+      "$ref": "#/$defs/ModelRelay",
+      "description": "The model relay (ADR 0063, `docs/api/model-relay-v1.md`): one OpenAI-compatible chat endpoint per thread, for an agent whose card lists `model-relay/v1` and that takes its model from the orchestrator. **Off unless the section is written**: absent, no route is mounted and no agent is given one. It needs `threadTools`, whose key signs its tokens and whose `url` is its address, and `leaf.source`, which signs every call to the model gateway."
     },
     "models": {
       "$ref": "#/$defs/Models",

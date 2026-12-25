@@ -1954,7 +1954,7 @@ export class Projector {
     role: "user" | "assistant",
     sub?: string,
     /** What an agent's words are for, when the log says (ADR 0031): members of the START's metadata. */
-    purpose?: { purpose?: string; via?: string },
+    purpose?: { purpose?: string; via?: string; stopped?: boolean },
     /** How a user message reached an agent that was working, when the log says (ADR 0036). */
     delivery?: string,
     /** The agents a user message mentions (ADR 0026): `vymalo.mentions` of the START's metadata. */
@@ -1984,6 +1984,7 @@ export class Projector {
           ...(role === "user" ? { "vymalo.at": e.at } : {}),
           ...(purpose?.purpose ? { "vymalo.purpose": purpose.purpose } : {}),
           ...(purpose?.via ? { "vymalo.via": purpose.via } : {}),
+          ...(purpose?.stopped ? { "vymalo.stopped": true } : {}),
           ...(delivery ? { "vymalo.delivery": delivery } : {}),
           ...(mentions?.length ? { "vymalo.mentions": mentions } : {}),
           ...(tier ? { "vymalo.tier": tier } : {}),
@@ -2284,6 +2285,7 @@ export class Projector {
             ? { purpose: e.data.purpose }
             : {}),
           ...(e.data.via === "turn_output" ? { via: e.data.via } : {}),
+          ...(e.data.stopped === true ? { stopped: true } : {}),
         };
         if (this.openText && text.startsWith(this.openText.said) && this.openText.id === id) {
           const suffix = text.slice(this.openText.said.length);

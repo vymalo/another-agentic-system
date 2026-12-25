@@ -99,7 +99,7 @@ fn the_section_needs_the_thread_tools_and_an_address_of_its_own() {
         (
             "version: 1\nserver:\n  agentListener: {}\ndatabase:\n  url: { env: DATABASE_URL }\nagents:\n  file: agents.yaml\n"
                 .to_owned(),
-            "server.agentListener: only with the thread-tools surface in server.surfaces: it serves nothing else, so it would silently do nothing",
+            "server.agentListener: only with the thread-tools surface in server.surfaces, or modelRelay: it serves nothing else, so it would silently do nothing",
         ),
         (
             text("  agentListener: { listen: 'not an address' }", ""),

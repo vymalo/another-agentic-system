@@ -20,6 +20,7 @@ fn deep_high() -> ModelPick {
     ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
+        limit: None,
     }
 }
 
@@ -253,10 +254,12 @@ async fn the_message_beats_the_thread_which_beats_the_agents_own_default() {
             Some(ModelPick {
                 model: Some(ModelId::parse("fast").unwrap()),
                 reasoning_effort: Some(ReasoningEffort::Low),
+                limit: None,
             }),
             Some(ModelPick {
                 model: Some(ModelId::parse("deep").unwrap()),
                 reasoning_effort: Some(ReasoningEffort::Low),
+                limit: None,
             }),
         ]
     );

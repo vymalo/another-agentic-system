@@ -15,5 +15,6 @@ Agents, the gate, the leaf, steps, asks, models, tasks, `ui`, `catalog`, thread 
 - [Every key: ui](agents/ui.md)
 - [Every key: catalog](agents/catalog.md)
 - [Every key: threadTools, mcp, webhooks](agents/tool-access.md)
+- [Every key: modelRelay](agents/model-relay.md)
 - [Every key: mcp and webhooks](agents/mcp-and-webhooks.md)
 - [The users of the MCP tokens file](agents/mcp-tokens.md)

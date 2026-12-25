@@ -143,6 +143,9 @@ pub struct SendCall {
     pub tier: Option<orch_core::AccessTier>,
     /// The network tier the request carried (ADR 0062), as for `tier`.
     pub network_tier: Option<orch_core::NetworkTier>,
+    /// The relay's models the request was given (ADR 0063): what an adapter would mint a token of
+    /// `model-relay/v1` from, when the card lists it.
+    pub model_relay: Option<Box<orch_core::RelayGrant>>,
     /// The interface locale the request carried (ADR 0085): what an adapter would activate
     /// `locale/v1` with, when the card lists it.
     pub locale: Option<orch_core::LocaleHint>,
@@ -350,7 +353,9 @@ struct Shared {
 ///   between them, the last one `Last`; `text-stream/v1`, ADR 0027), then the whole text stated
 ///   under the stream's id ([`stream_id`]) as an agent message, then `completed` with it as its
 ///   words; `stream-gate` stops after three pieces until [`ScriptedAgent::release_gate`];
-///   `stream-abandon` gives up after two pieces and `failed("the model failed")`s;
+///   `stream-abandon` gives up after two pieces and `failed("the model failed")`s; `stream-drop` is
+///   `stream-gate` on a connection that is lost after `working` and three pieces;
+///   `stream-safety` has a safety check stop the run after two pieces (as `safety-stop`);
 /// - `files`: `working`, then the updates given to [`ScriptedAgent::set_files`] (files an adapter
 ///   reports, ADR 0032: `AgentUpdate::File`, or links), each under its own key, `completed`;
 /// - `sessions <helper> [keep] [gate]`: the agent's side of `child-sessions/v1` (ADR 0072): `working`,
@@ -1595,7 +1600,21 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
                 .await;
             shared.state_reply(&task, &id);
         }
-        "stream-gate" => {
+        "stream-safety" => {
+            let id = stream_id(&task);
+            shared.stream_pieces(&task, &id, 0..2).await;
+            shared.push(
+                &task,
+                None,
+                None,
+                IdemKey::Task(format!("a2a:{task}:safety-stop:cpu_guard")),
+                Some(AgentUpdate::SafetyStopped {
+                    check: orch_core::SafetyCheck::CpuGuard,
+                }),
+            );
+            shared.push_status(&task, AgentTaskState::Canceled, Some("cpu_guard"));
+        }
+        "stream-gate" | "stream-drop" => {
             let id = stream_id(&task);
             shared.stream_pieces(&task, &id, 0..3).await;
             shared.gate.notified().await;
@@ -2230,6 +2249,7 @@ impl AgentClient for ScriptedAgent {
                 mentions: req.mentions.clone().into_boxed_slice(),
                 tier: req.tier,
                 network_tier: req.network.tier,
+                model_relay: req.model_relay.clone().map(Box::new),
                 locale: req.locale.clone(),
                 pick: req.pick.clone(),
                 signed_prompt: req.signed_prompt.clone(),
@@ -2281,12 +2301,17 @@ impl AgentClient for ScriptedAgent {
             // a pick is never dropped either (ADR 0086): nothing is sent to a card that does not
             // offer it
             if let Some(pick) = &req.pick {
-                let listings = st
-                    .cards
-                    .get(&req.endpoint.id)
-                    .map(|card| card.pick.clone())
-                    .unwrap_or_default();
-                if let Err(refusal) = listings.check(pick) {
+                let card = st.cards.get(&req.endpoint.id);
+                let listings = card.map(|card| card.pick.clone()).unwrap_or_default();
+                // an agent that takes its models from the relay is checked against what it is given
+                let relay = req.model_relay.as_ref().filter(|_| {
+                    card.is_some_and(|card| card.offers(KnownExtension::ModelRelay))
+                });
+                let checked = match relay {
+                    Some(relay) => listings.check_relayed(&relay.offer, pick),
+                    None => listings.check(pick),
+                };
+                if let Err(refusal) = checked {
                     return Err(AgentError::Unsupported(refusal.to_string()));
                 }
             }
@@ -2498,7 +2523,11 @@ impl AgentClient for ScriptedAgent {
                 tokio::spawn(drive(Arc::clone(&self.shared), task.clone(), text, resumed));
             }
         }
-        let limit = (script == "drop").then_some(2);
+        let limit = match script.as_str() {
+            "drop" => Some(2),
+            "stream-drop" => Some(4),
+            _ => None,
+        };
         let live = self.shared.follow(task, from, limit);
         Ok(match stale {
             Some(snapshot) => futures::stream::once(async move { Ok(snapshot) })

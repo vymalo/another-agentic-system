@@ -364,6 +364,7 @@ async fn play_corpus(h: &Harness) {
                             _ => None,
                         },
                         via: None,
+                        stopped: false,
                     }),
                     _ => {
                         skipped = true; // an event nothing searches: only ever the last

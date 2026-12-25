@@ -756,6 +756,11 @@ orchestrator:
       pseudonymKeyProperty: ""
       keepDays: null
       identityNote: ""
+  # The model relay (`modelRelay` of the configuration, docs/api/model-relay-v1.md, ADR 0063; model-relay.md): one model address per chat, on
+  # the orchestrator. OFF by default: empty, no `modelRelay` key. The map is written as it is, with the keys of
+  # docs/api/model-relay-v1/configuration.md; the one endpoint of this chart is `default` (`tasks.baseUrl`). It needs `leaf.enabled` and the
+  # surface `thread-tools`, and an image that knows the key: an older one refuses it (exit 78).
+  modelRelay: {}
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:

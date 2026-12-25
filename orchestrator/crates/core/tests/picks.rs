@@ -21,6 +21,7 @@ fn deep() -> ModelPick {
     ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
+        limit: None,
     }
 }
 

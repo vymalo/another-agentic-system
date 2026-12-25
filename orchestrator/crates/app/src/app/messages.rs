@@ -286,6 +286,8 @@ impl<P: Ports> App<P> {
             // an asked agent's tokens are read from its own stream by the dispatcher (ADR 0056)
             | Input::AskUsage { .. }
             | Input::UtilityUsage { .. }
+            | Input::RelayUsage(_)
+            | Input::RelayBudgetSpent { .. }
             | Input::Titled { .. }
             | Input::TitleDeclined { .. }
             | Input::TeamIdle { .. }
@@ -427,7 +429,13 @@ impl<P: Ports> App<P> {
             let unnamed = named.is_none();
             let by_nobody = from_github || *origin == Origin::Schedule;
             *pick = match self
-                .resolve_pick(who.user(), &thread.target.agent_id, named, &default)
+                .resolve_pick(
+                    &access,
+                    who.user(),
+                    &thread.target.agent_id,
+                    named,
+                    &default,
+                )
                 .await
             {
                 // Nothing signs it either way: the message is written with the thread's default, and the thread
@@ -440,7 +448,9 @@ impl<P: Ports> App<P> {
                             .as_ref()
                             .is_some_and(|m| orch_core::is_own_model(m.as_str())) =>
                 {
-                    Some(default.clone())
+                    let mut kept = default.clone();
+                    self.limit_models(&access, &thread.target.agent_id, &mut kept);
+                    Some(kept)
                 }
                 resolved => resolved?,
             };

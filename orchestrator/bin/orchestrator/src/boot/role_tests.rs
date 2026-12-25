@@ -77,6 +77,7 @@ fn config_of(file: &str, role: &str, database_url: &str) -> Config {
         ("DATABASE_URL", database_url.to_owned()),
         ("PSEUDONYM_KEY", "k".repeat(32)),
         ("HOOK_SECRET", "h".repeat(40)),
+        ("THREAD_TOOLS_SECRET", "0123456789abcdef".repeat(4)),
     ]);
     let file = format!("{file}server: {{ role: {role}, listen: '127.0.0.1:0' }}\n");
     let args = Args::try_parse_from(["orchestrator", "--config", "/etc/orch/config.yaml"]).unwrap();
@@ -116,6 +117,8 @@ fn app_config(role: &str) -> AppConfig {
 fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
     let present = |app: AppConfig| {
         let AppConfig {
+            // a worker tells the agents of it: `the_model_relay_is_the_files_in_every_role`
+            model_relay: _,
             // read by what a worker runs: a schedule that fires, a job that goes on
             kill_switch,
             signup,
@@ -186,6 +189,52 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
     );
     assert_eq!(worker, control_plane, "a worker misses a setting");
     assert!(!worker_memory, "memory is read by routes only");
+}
+
+/// `modelRelay`: off without the section, and with it the same offer, agents and budget in every role.
+#[cfg(feature = "surface-model-relay")]
+#[test]
+fn the_model_relay_is_the_files_in_every_role() {
+    const RELAY: &str = "\
+threadTools:
+  url: http://orchestrator.example.test:8082
+  secret: { env: THREAD_TOOLS_SECRET }
+leaf: { source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }
+models:
+  endpoints:
+    gateway: { baseUrl: 'http://gateway.example.test/v1' }
+modelRelay:
+  models:
+    - { id: fast, label: Fast, endpoint: gateway, upstream: vendor/fast-1, contextWindow: 131072 }
+    - { id: deep, endpoint: gateway, upstream: vendor/deep-9 }
+  default: deep
+  agents: [plain]
+  threadTokenBudget: 5000
+";
+    let url = "postgres://nobody@127.0.0.1:1/nothing";
+    for role in ["control-plane", "worker"] {
+        let app = |extra: &str| {
+            let store = PgStore::from_pool(PgPool::new(url.parse().unwrap(), 1).unwrap());
+            app_config_of(
+                &config(role, url, extra),
+                &store,
+                None,
+                None,
+                #[cfg(feature = "push-webpush")]
+                None,
+            )
+            .unwrap()
+            .model_relay
+        };
+        assert!(app("").is_none(), "{role}");
+        let relay = app(RELAY).expect(role);
+        let ids: Vec<&str> = relay.offer.models().iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["fast", "deep"], "{role}");
+        assert_eq!(relay.offer.default().as_str(), "deep");
+        assert_eq!(relay.thread_tokens, Some(5000));
+        assert!(relay.agents.admits(&AgentId::new("plain")));
+        assert!(!relay.agents.admits(&AgentId::new("other")));
+    }
 }
 
 /// `signup.mode: verify`: a worker starts agents for a job, so it asks the hook too; there is no invitation.

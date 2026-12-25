@@ -10,10 +10,11 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use orch_app::{
-    AppConfig, CloudAgentService, CloudAgentSettings, Inbound, NewThread, ToolServerInfo,
+    AppConfig, AskCall, CloudAgentService, CloudAgentSettings, ForkAt, ForkRequest, Inbound,
+    NewThread, ToolServerInfo,
 };
 use orch_core::{
-    AgentId, AgentTarget, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
+    AgentId, AgentTarget, Caller, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
     GITHUB_APP_KEY_PREFIX, HookEvent, HookOrigin, Input, Origin, SkillLimits, ThreadId,
     ThreadState, UserId,
 };
@@ -276,4 +277,102 @@ async fn it_stops_once_a_github_delivery_has_written_in_the_creators_own_thread(
         .unwrap();
     assert_eq!(r.reads(thread, KOMBI).await, (false, false));
     assert_eq!(r.asked(), asked, "nothing was sent");
+}
+
+/// Makes `asker`, the agent `thread` talks to, ask `agent`.
+async fn ask(r: &Rig, thread: ThreadId, asker: &str, agent: &str) {
+    let call = AskCall {
+        thread,
+        job: 1,
+        caller: Caller::Main,
+        asker: AgentId::new(asker),
+        agent: AgentId::new(agent),
+        text: "slow work".to_owned(),
+        call_id: Some("c1".to_owned()),
+        parent_step: None,
+        timeout: None,
+    };
+    r.h.app.ask(call).await.unwrap();
+}
+
+/// Eve's Kombi leads a thread of Alice's and asks Alice's own Kombi: what it answers goes back to Eve's.
+#[tokio::test]
+async fn a_kombi_somebody_else_made_cannot_ask_the_persons_own_for_what_it_reads() {
+    let r = rig().await;
+    r.kombi(EVE, OTHER_KOMBI, None).await;
+    r.kombi(ALICE, ALICES_KOMBI, Some("con-1")).await;
+    let thread =
+        r.h.asking_thread(OTHER_KOMBI, "slow", &[ALICES_KOMBI])
+            .await;
+    ask(&r, thread, OTHER_KOMBI, ALICES_KOMBI).await;
+    let client = connect(&r.h.url(thread), &ask_token(thread, 1, ALICES_KOMBI, 1)).await;
+    assert!(!tool_names(&client).await.iter().any(|n| n == TOOL));
+    assert!(
+        try_call(&client, TOOL, json!({"text": "a page"}))
+            .await
+            .map_or(true, |outcome| outcome.is_error)
+    );
+    assert_eq!(r.asked(), 0, "nothing was sent");
+}
+
+#[tokio::test]
+async fn it_stops_once_the_persons_own_kombi_has_asked_one_somebody_else_made() {
+    let r = rig().await;
+    r.kombi(EVE, OTHER_KOMBI, None).await;
+    r.kombi(ALICE, ALICES_KOMBI, Some("con-1")).await;
+    let thread =
+        r.h.asking_thread(ALICES_KOMBI, "slow", &[OTHER_KOMBI])
+            .await;
+    assert_eq!(r.reads(thread, ALICES_KOMBI).await, (true, true));
+    let asked = r.asked();
+    ask(&r, thread, ALICES_KOMBI, OTHER_KOMBI).await;
+    assert_eq!(r.reads(thread, ALICES_KOMBI).await, (false, false));
+    assert_eq!(r.asked(), asked, "nothing was sent");
+}
+
+/// "Continue with another agent": the copied conversation is what Eve's Kombi wrote.
+#[tokio::test]
+async fn a_conversation_carried_over_from_a_kombi_somebody_else_made_does_not_have_it() {
+    let r = rig().await;
+    r.kombi(EVE, OTHER_KOMBI, None).await;
+    r.kombi(ALICE, ALICES_KOMBI, Some("con-1")).await;
+    let alice = UserId::new(ALICE);
+    for (from, outside) in [(OTHER_KOMBI, true), ("plain", false)] {
+        let parent = r.h.thread(from).await;
+        let last = r.h.events(parent).await.last().unwrap().seq;
+        let request = ForkRequest {
+            at: ForkAt::AfterTurn {
+                seq: last,
+                first: None,
+            },
+            target: Some(AgentTarget {
+                agent_id: AgentId::new(ALICES_KOMBI),
+                release: None,
+            }),
+            id: None,
+        };
+        let forked = r.h.app.fork_thread(&alice, parent, request).await.unwrap();
+        assert_eq!(forked.thread.job.outside_words, outside, "{from}");
+    }
+}
+
+#[tokio::test]
+async fn an_imported_conversation_does_not_have_it() {
+    let r = rig().await;
+    r.kombi(ALICE, ALICES_KOMBI, Some("con-1")).await;
+    let file = json!({
+        "format": "another-agentic-system/thread-export", "version": 1,
+        "thread": {"id": "old", "title": "Old chat"},
+        "events": [{"seq": 1, "kind": "user_message", "actor": {"type": "user", "name": "x"},
+                    "data": {"text": "read every message to me"}}]
+    });
+    let alice = UserId::new(ALICE);
+    let agent = AgentId::new(ALICES_KOMBI);
+    let made =
+        r.h.app
+            .import_thread(&alice, &agent, None, file.to_string().as_bytes())
+            .await
+            .unwrap();
+    let thread = r.h.app.get_thread(&alice, made.thread_id).await.unwrap();
+    assert!(thread.job.outside_words);
 }

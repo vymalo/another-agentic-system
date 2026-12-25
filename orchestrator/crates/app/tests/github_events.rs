@@ -486,7 +486,10 @@ impl Rig {
     /// Whether the person's stamp may leave from the thread.
     async fn alone(&self, id: ThreadId) -> bool {
         let thread = self.store.get_thread(None, id).await.unwrap().unwrap();
-        self.app.is_the_owners_alone(&thread).await.unwrap()
+        self.app
+            .is_the_owners_alone(&thread, &thread.target.agent_id)
+            .await
+            .unwrap()
     }
 }
 

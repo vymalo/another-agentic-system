@@ -217,6 +217,10 @@ pub const PURPOSE_KEY: &str = "vymalo.purpose";
 /// Metadata key of how an answer was announced (ADR 0031): `"turn_output"`, on the same `START`,
 /// beside `vymalo.purpose` `"answer"`. Reserved: nothing writes it yet.
 pub const VIA_KEY: &str = "vymalo.via";
+/// Metadata key of a reply the agent was stopped in: `true` on the `TEXT_MESSAGE_START` of an
+/// `agent_message` marked `stopped` (and `stopped: true` in [`LIVE_KEY`] on the `END` that completes
+/// a live message). Absent otherwise.
+pub const STOPPED_KEY: &str = "vymalo.stopped";
 
 /// The `forwardedProps` key that says how a message sent while a run is open is delivered (ADR
 /// 0036): `"steer"` or `"interrupt"`. Without it such a run is refused (409).

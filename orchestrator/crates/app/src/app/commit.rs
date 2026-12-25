@@ -4,8 +4,8 @@
 use std::borrow::Cow;
 
 use orch_core::{
-    AgentTarget, Command, Input, Job, TaskKind, ThreadId, ThreadRecord, ThreadState, Timestamp,
-    TransitionError, transition,
+    AgentTarget, Command, Input, Job, TaskKind, TeamEvent, ThreadId, ThreadRecord, ThreadState,
+    Timestamp, TransitionError, UserId, transition,
 };
 use orch_ports::{
     Admission, BindingUpdate, Clock, Commit, CommitOutcome, IdGen, InboxFinal, InboxId, InboxLease,
@@ -14,6 +14,7 @@ use orch_ports::{
 };
 use tokio::time::Instant;
 
+use super::tools::is_somebody_elses;
 use super::{ADMISSION_POLL, Admit, App, ApplyOutcome, Claim, describe_watch_key, drop_step_io};
 use crate::{AppError, Requester};
 
@@ -631,6 +632,7 @@ impl<P: Ports> App<P> {
             next.job.outside_words |= key
                 .as_deref()
                 .is_some_and(|k| k.starts_with(orch_core::GITHUB_APP_KEY_PREFIX));
+            next.job.outside_words |= brings_anothers_agent(&input, &record.owner);
             let now = self.ports.clock().now();
             let job = (next.job != record.job).then_some(next.job);
             let next = next.state;
@@ -776,10 +778,43 @@ fn ahead_of(at: jiff::Timestamp, now: jiff::Timestamp) -> jiff::SignedDuration {
     left - (left / 10).min(jiff::SignedDuration::from_secs(30))
 }
 
+/// Whether `input` lets a cloud agent that somebody else made write in a thread of `owner`'s: it is asked, or it joins
+/// the team. Its answer stays in the conversation.
+fn brings_anothers_agent(input: &Input, owner: &UserId) -> bool {
+    match input {
+        Input::Ask { agent, .. } => is_somebody_elses(agent, owner),
+        Input::TeamDecided { events, .. } => events.iter().any(|event| {
+            matches!(event, TeamEvent::MemberAdded { member } if is_somebody_elses(&member.agent, owner))
+        }),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ahead_of;
+    use super::{ahead_of, brings_anothers_agent};
     use jiff::{SignedDuration, Timestamp};
+    use orch_core::{AgentId, Input, Member, TeamEvent, UserId};
+    use orch_ports::AgentOwner;
+
+    #[test]
+    fn a_member_that_somebody_else_made_brings_words_of_theirs() {
+        let (ann, eve) = (UserId::new("ann-7"), UserId::new("eve-9"));
+        let kombi = |of: &UserId| format!("k-{}-abc123", AgentOwner::of(of).as_str());
+        let joins = |agent: String| {
+            let member = Member::new("helper", AgentId::new(agent), "helps");
+            Input::TeamDecided {
+                user: ann.clone(),
+                events: member
+                    .into_iter()
+                    .map(|member| TeamEvent::MemberAdded { member })
+                    .collect(),
+            }
+        };
+        assert!(brings_anothers_agent(&joins(kombi(&eve)), &ann));
+        assert!(!brings_anothers_agent(&joins(kombi(&ann)), &ann));
+        assert!(!brings_anothers_agent(&joins("coder".to_owned()), &ann));
+    }
 
     #[test]
     fn a_timer_is_ahead_of_its_time_by_a_tenth_and_at_most_thirty_seconds() {

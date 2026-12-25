@@ -108,6 +108,7 @@ fn request(fake: &FakeAgent, message_id: &str, identity: Option<IdentityGrant>) 
         signed_prompt: None,
         identity,
         person: None,
+        model_relay: None,
     }
 }
 

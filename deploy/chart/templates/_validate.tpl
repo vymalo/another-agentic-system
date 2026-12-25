@@ -708,6 +708,25 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (kindIs "bool" .Values.orchestrator.killSwitch.enabled) -}}
 {{- fail (printf "orchestrator.killSwitch.enabled must be true or false, got %v" .Values.orchestrator.killSwitch.enabled) -}}
 {{- end -}}
+{{- /* The model relay (ADR 0063): what the orchestrator would refuse at boot. */ -}}
+{{- $relay := .Values.orchestrator.modelRelay -}}
+{{- if not (kindIs "map" $relay) -}}
+{{- fail (printf "orchestrator.modelRelay must be a map with models, got %s" (kindOf $relay)) -}}
+{{- end -}}
+{{- if $relay -}}
+{{- if not $relay.models -}}
+{{- fail "orchestrator.modelRelay.models must name at least one model" -}}
+{{- end -}}
+{{- if not (include "agentic.leaf" .) -}}
+{{- fail "orchestrator.modelRelay needs orchestrator.leaf.enabled: true: each call it forwards is signed" -}}
+{{- end -}}
+{{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
+{{- fail "orchestrator.modelRelay needs the thread-tools surface: its address and its key are those of the thread tools" -}}
+{{- end -}}
+{{- if not .Values.orchestrator.tasks.baseUrl -}}
+{{- fail "orchestrator.modelRelay needs orchestrator.tasks.baseUrl: it is the model endpoint, named default" -}}
+{{- end -}}
+{{- end -}}
 {{- /* The internal listener of the run routes (ADR 0084 decision 5, card ANR-378): a port a deployment can prepare, and a
 policy that never admits the whole namespace by accident. */ -}}
 {{- if not (kindIs "bool" .Values.orchestrator.internal.enabled) -}}
@@ -1960,8 +1979,9 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString $msgs.url)) -}}
 {{- fail "orchestrator.toolServers.messages.url must be an http(s) URL with a host and no user name, password, query or fragment" -}}
 {{- end -}}
-{{- if not $msgs.signing.audience -}}
-{{- fail "orchestrator.toolServers.messages.signing.audience is required: the name the server calls itself" -}}
+{{- $audience := $msgs.signing.audience -}}
+{{- if or (not (kindIs "string" $audience)) (not $audience) (gt (len (toString $audience)) 256) (regexMatch "[[:cntrl:]]" (toString $audience)) -}}
+{{- fail "orchestrator.toolServers.messages.signing.audience is required, a text of 1 to 256 bytes of one line: the name the server calls itself" -}}
 {{- end -}}
 {{- if not $msgs.signing.keyProperty -}}
 {{- fail "orchestrator.toolServers.messages.signing.keyProperty is required: the AWS property of the Ed25519 key that signs its requests" -}}

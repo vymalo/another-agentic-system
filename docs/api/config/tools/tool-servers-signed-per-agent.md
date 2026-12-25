@@ -24,6 +24,17 @@ In the Helm chart: `orchestrator.toolServers.messages`, off by default.
 
 Only the person who created the cloud agent, and only in a thread of theirs that nobody else has written in. Everywhere else the tools are not on the endpoint, and the server gets no request.
 
+Somebody else has written in a thread when:
+
+- a GitHub run started it, or a GitHub comment or review was delivered to it;
+- it was imported from a file;
+- a cloud agent somebody else made was asked in it, is on its team, or leads it and asks this one;
+- it is a fork or a helper thread of such a thread.
+
+**Not counted:** what a tool reads, such as a web page, a message on this server or the report of a check. Text from outside can still steer the agent, so give the server no tool that acts without the person's yes. A GitHub review delivered before release 0.57 isn't counted either.
+
+A person who shares such a thread shows the agent's answers to those who open the link.
+
 The signature names the person and not the agent. A creator could write somebody else's address in their agent. That person's signature would then go with it, and the server could not tell. So the orchestrator refuses it. [The person's stamp](../../thread-tools-v1/person-stamp.md) names the agent, so a server that reads it can serve other people too.
 
 **Refused** at start:

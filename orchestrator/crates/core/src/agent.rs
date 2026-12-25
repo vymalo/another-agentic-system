@@ -200,6 +200,16 @@ pub enum AgentUpdate {
         /// the status they were stated on. `None` for a plain A2A `Message`.
         purpose: Option<MessagePurpose>,
     },
+    /// The beginning of a reply the agent was still writing (`text-stream/v1`) when its task was
+    /// cancelled: it never states the whole text, so the dispatcher that read the pieces hands the
+    /// words over right before the `canceled` status. The core logs them as an `agent_message` marked
+    /// [`stopped`](crate::AgentMessageData::stopped). No adapter sends it.
+    Stopped {
+        /// The stream's id: the id of the live message the screen showed.
+        message_id: String,
+        /// The words so far.
+        text: String,
+    },
     /// What the agent's model thought before one of its turns (ADR 0044, a `text-stream/v1`
     /// stream marked `kind: "reasoning"`), whole: the adapter collected the chunks. The core logs it
     /// as an `agent_reasoning`, bounded again ([`bound_reasoning`](crate::bound_reasoning)). It is not

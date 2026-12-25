@@ -59,6 +59,7 @@ fn text(ep: &AgentEndpoint, text: &str, task_id: Option<String>) -> SendRequest 
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     }
 }
 
@@ -104,6 +105,7 @@ fn kinds(envs: &[AgentEnvelope]) -> Vec<String> {
             Some(AgentUpdate::TierRejected) => "tier-rejected".to_owned(),
             Some(AgentUpdate::NetworkTierRejected) => "network-tier-rejected".to_owned(),
             Some(AgentUpdate::ModelBusy { .. }) => "model-busy".to_owned(),
+            Some(AgentUpdate::Stopped { .. }) => "stopped".to_owned(),
             Some(AgentUpdate::SafetyStopped { .. }) => "safety-stopped".to_owned(),
             Some(AgentUpdate::ChildSessions(_)) => "sessions".to_owned(),
             Some(AgentUpdate::ChildSessionsRejected(_)) => "sessions-rejected".to_owned(),
@@ -455,6 +457,7 @@ async fn an_action_goes_back_as_a_data_part_of_the_same_task() {
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     };
     let second = drain(c.send_stream(request).await.unwrap()).await;
     assert_eq!(
@@ -566,6 +569,7 @@ async fn an_action_is_a_v1_0_message_whatever_the_card_says() {
         signed_prompt: None,
         identity: None,
         person: None,
+        model_relay: None,
     };
     drain(c.send_stream(request).await.unwrap()).await;
     let call = &fake.executions()[1];

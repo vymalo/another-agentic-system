@@ -37,8 +37,10 @@ use crate::child_sessions::ObservedRound;
 use crate::edge_client::ClientKind;
 use crate::event::{Actor, EventBody};
 use crate::gate::Job;
+use crate::model_relay::{RELAY_ESTIMATE_PROVIDER, RELAY_TASK_PREFIX, RelayCall, relay_task};
 use crate::step::MAX_STEP_ID_BYTES;
 use crate::thread::ThreadState;
+use crate::thread_tools::Caller;
 use crate::transition::{Command, append};
 use crate::usage_record::UsageKind;
 
@@ -728,6 +730,15 @@ pub(crate) fn record_usage(
             return (state, Vec::new());
         }
     }
+    // the tasks of the relay's calls are the orchestrator's to write (`model-relay/v1`): a total an
+    // agent claims under one would replace the count the thread's budget is held to
+    let task = match update {
+        UsageUpdate::Call(call) => &call.task,
+        UsageUpdate::Total(totals) => &totals.task,
+    };
+    if task.starts_with(RELAY_TASK_PREFIX) {
+        return (state, Vec::new());
+    }
     let ask_path = || ask.map(|n| vec![ask_step_id(n)]);
     // a round this thread only follows is in its parent's totals (ADR 0072)
     let counted = job
@@ -832,6 +843,65 @@ pub(crate) fn record_small_job(
         kind: Some(kind),
     });
     (state, vec![append(actor, body)])
+}
+
+/// The `model_usage` of one call the relay forwarded (`Input::RelayUsage`, ADR 0063). The caller has
+/// applied it under the call's own id, so it is written once.
+///
+/// It is written in every state, and for a job that is over: the model server was paid. Only a call
+/// of the current job counts towards the job's [`MAX_USAGE_CALLS_PER_JOB`]; the relay refuses the
+/// calls past it before they are made, so none is dropped here.
+pub(crate) fn record_relay_call(
+    state: ThreadState,
+    job: &mut Job,
+    call: &RelayCall,
+) -> (ThreadState, Vec<Command>) {
+    let entry = UsageCall {
+        task: relay_task(call.job, call.caller),
+        call: call.call.clone(),
+        step: None,
+        provider: call.estimated.then(|| RELAY_ESTIMATE_PROVIDER.to_owned()),
+        model: call.model.to_string(),
+        tokens: call.tokens,
+        // a window that cannot be written is left out: the count is what must not be lost
+        context_window: call.context_window.filter(|n| (1..1 << 53).contains(n)),
+        billing_id: None,
+        response_id: None,
+        tools_bytes: None,
+        tools_tokens: None,
+    };
+    if entry.check().is_err() {
+        return (state, Vec::new());
+    }
+    let current = call.job == job.number;
+    if current {
+        job.usage.calls = job.usage.calls.saturating_add(1);
+    }
+    let body = EventBody::ModelUsage(Box::new(ModelUsageData {
+        job: call.job,
+        agent: call.agent.to_string(),
+        task: entry.task,
+        call: entry.call,
+        path: match call.caller {
+            Caller::Main => Vec::new(),
+            Caller::Ask(n) => vec![ask_step_id(n)],
+        },
+        provider: entry.provider,
+        model: entry.model,
+        tokens: entry.tokens,
+        context_window: entry.context_window,
+        billing_id: None,
+        response_id: None,
+        tools_bytes: None,
+        tools_tokens: None,
+        counted: true,
+        client_kind: job
+            .edge_client
+            .as_ref()
+            .filter(|_| current)
+            .and_then(|c| c.kind),
+    }));
+    (state, vec![append(Actor::agent(&call.agent, None), body)])
 }
 
 /// A label or an id: 1 to `max` bytes, not blank, with no control character.

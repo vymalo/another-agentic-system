@@ -70,6 +70,7 @@ fn rig_with(rules: Vec<LimitRule>, model_keys: Option<orch_app::ModelKeyService>
         ]),
         agents: AgentScope::All,
         max_tier: None,
+        models: None,
     };
     let limits = (!rules.is_empty()).then(|| {
         LimitsSettings::new(

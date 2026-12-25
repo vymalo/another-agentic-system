@@ -654,6 +654,12 @@ pub struct SendRequest {
     pub locale: Option<orch_core::LocaleHint>,
     /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
     pub pick: Option<orch_core::ModelPick>,
+    /// What the agent is given of the model relay (`model-relay/v1`, ADR 0063): the models it may
+    /// call through the orchestrator, and as whom. The adapter mints the token when it sends, only
+    /// when the live card lists the extension, and then a pick is of these models. `None` when the
+    /// deployment has no relay for the agent, and for the messages that never carry one (the
+    /// verifier's, a team member's, a child session's).
+    pub model_relay: Option<orch_core::RelayGrant>,
     /// The person's signed prompt for the message (ADR 0087; the owner's decision of 2026-12-03):
     /// the `COSE_Sign1` their app sent, checked at intake and passed on **byte for byte** — never
     /// decoded, re-encoded or verified here — with the binding (the CBOR preimage of the envelope's
@@ -1181,6 +1187,7 @@ mod tests {
             }),
             identity: None,
             person: None,
+            model_relay: None,
         };
         let text = format!("{request:?}");
         for value in [envelope, "binding-as-sent"] {
@@ -1230,6 +1237,7 @@ mod tests {
             signed_prompt: None,
             identity: None,
             person: None,
+            model_relay: None,
         };
         let text = format!("{request:?}");
         assert!(!text.contains("holiday-photo"), "{text}");

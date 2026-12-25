@@ -53,8 +53,13 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+mod relay;
 mod upload;
 
+pub use relay::{
+    MAX_RELAY_TOKEN_BYTES, ModelRelayIssuer, RELAY_AUDIENCE, RelayClaims, RelayToken, mint_relay,
+    verify_relay,
+};
 pub use upload::{
     MAX_UPLOAD_ID_BYTES, UPLOAD_ID_DOMAIN, UploadClaims, UploadIdError, mint_upload_id,
     verify_upload_id,
@@ -309,12 +314,18 @@ pub fn mint(keys: &ThreadToolsKeys, claims: &Claims) -> Result<SecretString, Min
     if !claims.is_well_formed() {
         return Err(MintError::Claims);
     }
+    seal(keys, &claims.to_wire())
+}
+
+/// Signs `claims` with the current key: the header, the claims and the signature, as every token of
+/// this crate is written.
+fn seal(keys: &ThreadToolsKeys, claims: &impl Serialize) -> Result<SecretString, MintError> {
     let header = encode_json(&Header {
         alg: "HS256".to_owned(),
         typ: "JWT".to_owned(),
         kid: keys.current.kid.clone(),
     })?;
-    let payload = encode_json(&claims.to_wire())?;
+    let payload = encode_json(claims)?;
     let signing_input = format!("{header}.{payload}");
     let mut mac = keys.current.mac()?;
     mac.update(signing_input.as_bytes());
@@ -352,8 +363,8 @@ pub enum TokenError {
     /// `iss` is not [`ISSUER`].
     #[error("the token issuer is not this orchestrator")]
     Issuer,
-    /// `aud` is not [`AUDIENCE`].
-    #[error("the token audience is not the thread tools")]
+    /// `aud` is not the endpoint's: [`AUDIENCE`], or [`RELAY_AUDIENCE`] for the model relay.
+    #[error("the token audience is another endpoint")]
     Audience,
     /// `exp` is more than [`SKEW_SECS`] seconds in the past.
     #[error("the token has expired")]
@@ -388,7 +399,53 @@ fn decode(segment: &str) -> Result<Vec<u8>, TokenError> {
 ///
 /// The [`TokenError`] of the first check that fails.
 pub fn verify(keys: &ThreadToolsKeys, token: &str, now: Timestamp) -> Result<Claims, TokenError> {
-    if token.len() > MAX_TOKEN_BYTES {
+    let payload_bytes = open(keys, token, MAX_TOKEN_BYTES)?;
+    let wire: Wire = serde_json::from_slice(&payload_bytes).map_err(|_| TokenError::Claims)?;
+    let claims = Claims {
+        thread: wire.sub,
+        job: wire.job,
+        agent: AgentId::new(wire.agt),
+        caller: wire.caller,
+        depth: wire.depth,
+        message_id: wire.jti,
+        issued_at: Timestamp::from_second(wire.iat).map_err(|_| TokenError::Claims)?,
+        expires_at: Timestamp::from_second(wire.exp).map_err(|_| TokenError::Claims)?,
+    };
+    if !claims.is_well_formed() {
+        return Err(TokenError::Claims);
+    }
+    check_origin(&wire.iss, &wire.aud, AUDIENCE)?;
+    check_life(wire.iat, wire.exp, now)?;
+    Ok(claims)
+}
+
+/// The issuer is this orchestrator and the audience is the endpoint that asks.
+fn check_origin(iss: &str, aud: &str, audience: &str) -> Result<(), TokenError> {
+    if iss != ISSUER {
+        return Err(TokenError::Issuer);
+    }
+    if aud != audience {
+        return Err(TokenError::Audience);
+    }
+    Ok(())
+}
+
+/// The token is alive at `now`, with [`SKEW_SECS`] forgiven at both ends.
+fn check_life(iat: i64, exp: i64, now: Timestamp) -> Result<(), TokenError> {
+    let now = now.as_second();
+    if exp.saturating_add(SKEW_SECS) <= now {
+        return Err(TokenError::Expired);
+    }
+    if iat > now.saturating_add(SKEW_SECS) {
+        return Err(TokenError::NotYetValid);
+    }
+    Ok(())
+}
+
+/// The bytes of the claims of a token of at most `max` bytes whose header and signature hold: the
+/// checks 1 to 3 of [`verify`], shared by every token of this crate.
+fn open(keys: &ThreadToolsKeys, token: &str, max: usize) -> Result<Vec<u8>, TokenError> {
+    if token.len() > max {
         return Err(TokenError::TooLong);
     }
     let mut segments = token.split('.');
@@ -415,35 +472,7 @@ pub fn verify(keys: &ThreadToolsKeys, token: &str, now: Timestamp) -> Result<Cla
     mac.update(signing_input.as_bytes());
     mac.verify_slice(&signature_bytes)
         .map_err(|_| TokenError::Signature)?;
-
-    let wire: Wire = serde_json::from_slice(&payload_bytes).map_err(|_| TokenError::Claims)?;
-    let claims = Claims {
-        thread: wire.sub,
-        job: wire.job,
-        agent: AgentId::new(wire.agt),
-        caller: wire.caller,
-        depth: wire.depth,
-        message_id: wire.jti,
-        issued_at: Timestamp::from_second(wire.iat).map_err(|_| TokenError::Claims)?,
-        expires_at: Timestamp::from_second(wire.exp).map_err(|_| TokenError::Claims)?,
-    };
-    if !claims.is_well_formed() {
-        return Err(TokenError::Claims);
-    }
-    if wire.iss != ISSUER {
-        return Err(TokenError::Issuer);
-    }
-    if wire.aud != AUDIENCE {
-        return Err(TokenError::Audience);
-    }
-    let now = now.as_second();
-    if wire.exp.saturating_add(SKEW_SECS) <= now {
-        return Err(TokenError::Expired);
-    }
-    if wire.iat > now.saturating_add(SKEW_SECS) {
-        return Err(TokenError::NotYetValid);
-    }
-    Ok(claims)
+    Ok(payload_bytes)
 }
 
 // ---- the issuer ---------------------------------------------------------------------------

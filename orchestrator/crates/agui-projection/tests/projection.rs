@@ -106,6 +106,7 @@ fn say(seq: i64, id: &str, text: &str, is_final: bool) -> Event {
             is_final,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     )
 }

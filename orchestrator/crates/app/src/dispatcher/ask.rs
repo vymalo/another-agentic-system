@@ -90,8 +90,8 @@ use std::time::Duration;
 use futures::StreamExt;
 use orch_core::{
     AccessTier, AgentId, AgentTaskState, AgentUpdate, AskArtifact, AskOutcome, AskResult, Caller,
-    Classify, Input, MAX_ASK_ANSWER_BYTES, MessagePurpose, ThreadId, ThreadRecord, ToolsGrant,
-    TransitionError, UsageUpdate, ask_context, report,
+    Classify, Input, MAX_ASK_ANSWER_BYTES, MessagePurpose, RelayGrant, ThreadId, ThreadRecord,
+    ToolsGrant, TransitionError, UsageUpdate, ask_context, report,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream, IdemKey, OutboxFinal,
@@ -142,6 +142,15 @@ fn row_context(thread: ThreadId, agent: &AgentId, payload: &OutboxPayload) -> Op
         ),
         _ => None,
     }
+}
+
+/// What the message of an ask gives the asked agent, each turned into a token of its own by the
+/// adapter when the live card lists its extension.
+struct Given {
+    /// The thread's tools (`thread-tools/v1`).
+    grant: ToolsGrant,
+    /// The relay's models (`model-relay/v1`), when the deployment has them for the agent.
+    relay: Option<RelayGrant>,
 }
 
 /// One ask, as the row that sends it describes it.
@@ -250,6 +259,7 @@ impl Answer {
             Some(
                 AgentUpdate::Status { .. }
                 | AgentUpdate::Message { .. }
+                | AgentUpdate::Stopped { .. }
                 | AgentUpdate::Reasoning { .. }
                 | AgentUpdate::FileKept { .. }
                 | AgentUpdate::FileRefused { .. }
@@ -577,7 +587,17 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // told in `send_ask`, read from the thread's log beside the forms catalog
             person: None,
         };
-        self.send_ask(&a, text, continue_task, reference_task_ids, grant)
+        // the relay's models the person's roles leave (`model-relay/v1`, ADR 0063); never their pick
+        let relay = self.app.relay_grant(
+            a.thread,
+            job,
+            &a.agent,
+            Caller::Ask(ask),
+            depth,
+            thread.job.pick.as_ref(),
+        );
+        let given = Given { grant, relay };
+        self.send_ask(&a, text, continue_task, reference_task_ids, given)
             .await
     }
 
@@ -675,8 +695,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         text: String,
         continue_task: Option<String>,
         reference_task_ids: Vec<String>,
-        grant: ToolsGrant,
+        given: Given,
     ) -> Done {
+        let Given { grant, relay } = given;
         let mut answer = Answer::default();
         if a.row.sent_at.is_some() {
             let Some(task_id) = a.row.task_id.clone() else {
@@ -790,6 +811,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt,
             identity,
             person: stamp,
+            model_relay: relay,
         };
         self.app
             .record_agent_build(a.row.thread_id, &a.endpoint)

@@ -239,7 +239,13 @@ impl<P: Ports> App<P> {
                     .take()
                     .or_else(|| replaced_seq.and_then(|seq| replaced_pick(&events, seq)));
                 replacement.pick = self
-                    .resolve_pick(user, &target.agent_id, named, &ModelPick::default())
+                    .resolve_pick(
+                        &access,
+                        user,
+                        &target.agent_id,
+                        named,
+                        &ModelPick::default(),
+                    )
                     .await?;
                 Some(replacement)
             }
@@ -343,8 +349,8 @@ impl<P: Ports> App<P> {
             }
             next.job.route = route;
             // the copied conversation holds them, wherever it was cut; so does one somebody else shared
-            next.job.outside_words =
-                parent.owner != *user || !self.is_the_owners_alone(&parent).await?;
+            next.job.outside_words = parent.owner != *user
+                || !self.is_the_owners_alone(&parent, &target.agent_id).await?;
             started.keep_on(&mut next.job);
             // the request that made the fork is the one that created the thread
             next.job.thread_edge_client = who.edge_client().cloned();

@@ -266,6 +266,7 @@ fn a_description_never_changes_the_transcript_and_is_a_resume_point_only_when_no
                 is_final: false,
                 purpose: None,
                 via: None,
+                stopped: false,
             }),
         ),
         described(5, "y"),

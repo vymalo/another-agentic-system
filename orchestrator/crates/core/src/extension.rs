@@ -100,11 +100,13 @@ pub enum KnownExtension {
     Questions,
     /// `approvals/v1` ([`APPROVALS_EXTENSION`]).
     Approvals,
+    /// `model-relay/v1` ([`MODEL_RELAY_EXTENSION`](crate::MODEL_RELAY_EXTENSION)).
+    ModelRelay,
 }
 
 impl KnownExtension {
     /// Every extension, in the order of the declaration.
-    pub const ALL: [KnownExtension; 12] = [
+    pub const ALL: [KnownExtension; 13] = [
         KnownExtension::ThreadTools,
         KnownExtension::UiCatalog,
         KnownExtension::Steps,
@@ -117,6 +119,7 @@ impl KnownExtension {
         KnownExtension::FileRefs,
         KnownExtension::Questions,
         KnownExtension::Approvals,
+        KnownExtension::ModelRelay,
     ];
 
     /// The extension's URI, as a card lists it and as a message activates it.
@@ -134,6 +137,7 @@ impl KnownExtension {
             KnownExtension::FileRefs => FILE_REFS_EXTENSION,
             KnownExtension::Questions => QUESTIONS_EXTENSION,
             KnownExtension::Approvals => APPROVALS_EXTENSION,
+            KnownExtension::ModelRelay => crate::MODEL_RELAY_EXTENSION,
         }
     }
 

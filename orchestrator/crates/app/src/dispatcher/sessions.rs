@@ -215,6 +215,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt,
             identity: None,
             person: Some(crate::app::person_stamp_of(&parent)),
+            model_relay: None,
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
             Ok(Ok(answer)) => answer,
@@ -339,6 +340,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt: None,
             identity: None,
             person: Some(crate::app::person_stamp_of(&thread)),
+            model_relay: None,
         };
         let answer = match tokio::time::timeout(ANSWER_TIMEOUT, self.read_answer(req)).await {
             Ok(Ok(answer)) => answer,

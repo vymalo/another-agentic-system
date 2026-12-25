@@ -334,6 +334,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             endpoint,
             revision: binding.revision.clone(),
             files: files::Budget::default(),
+            kept: super::kept::KeptWords::default(),
             pick: None,
             expected_context: None,
         }
@@ -427,6 +428,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt,
             identity,
             person: Some(t.ctx.stamp.clone()),
+            model_relay: None,
         };
         self.app.record_agent_build(t.thread, &t.ctx.endpoint).await;
         match self.app.ports().agents().send_stream(req).await {
@@ -590,6 +592,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | AgentUpdate::UiRejected { .. }
             // a member's wait on a busy model is not the thread's: the member's turn goes on
             | AgentUpdate::ModelBusy { .. }
+            | AgentUpdate::Stopped { .. }
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)
             | AgentUpdate::TrustedRequest(_)

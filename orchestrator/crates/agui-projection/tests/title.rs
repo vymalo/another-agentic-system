@@ -241,6 +241,7 @@ fn a_rename_is_a_resume_point_only_when_no_message_is_open() {
                 is_final: false,
                 purpose: None,
                 via: None,
+                stopped: false,
             }),
         ),
         rename(4, "Mine"),
