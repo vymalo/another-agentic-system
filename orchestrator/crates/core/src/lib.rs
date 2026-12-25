@@ -212,7 +212,7 @@ pub use questions::{
     AnswerCode, AnswerError as QuestionAnswerError, AnswerOutcome, FileLookup,
     QUESTIONS_ANSWER_MEDIA_TYPE, QUESTIONS_SET_MEDIA_TYPE, QuestionAnswers, QuestionsAnsweredData,
     QuestionsAskedData, QuestionsRefused, QuestionsSet, TEXT_QUESTION_ID, answer_text, is_text_set,
-    text_set, validate_answers_with,
+    text_set, validate_answers_with, without_code,
 };
 pub use rank::{MAX_RANK_LEN, RankError, between, is_valid_rank, spread};
 pub use reasoning::{AgentReasoningData, MAX_REASONING_BYTES, bound_reasoning};

@@ -206,6 +206,34 @@ async fn the_answer_to_a_set_goes_to_a_card_that_lists_questions_v1_whatever_its
 }
 
 #[tokio::test]
+async fn an_agent_that_may_ask_a_set_is_told_that_the_code_of_an_option_is_read() {
+    let fake = agent(&[QUESTIONS_EXTENSION], &["text/plain"]).await;
+    let ep = fake.endpoint("coder", None);
+
+    // on a message, and on the answer to a set: the agent goes by the latest message it got
+    let mut with_answer = request(&ep, "y");
+    with_answer.data = vec![answer()];
+    for req in [request(&ep, "x"), with_answer] {
+        drain(client().send_stream(req).await.unwrap()).await;
+        let call = fake.executions().pop().unwrap();
+        assert_eq!(call.questions, Some(json!({"optionCode": true})));
+        let listed = |uris: &[String]| uris.iter().filter(|u| *u == QUESTIONS_EXTENSION).count();
+        assert_eq!(listed(&call.message_extensions), 1, "said once");
+    }
+}
+
+#[tokio::test]
+async fn an_agent_whose_card_does_not_list_questions_v1_is_told_nothing_of_it() {
+    let fake = agent(&[], &["text/plain"]).await;
+    let req = request(&fake.endpoint("coder", None), "x");
+
+    drain(client().send_stream(req).await.unwrap()).await;
+
+    let call = fake.executions().pop().unwrap();
+    assert_eq!(call.questions, None);
+}
+
+#[tokio::test]
 async fn the_answer_to_a_set_is_refused_to_a_card_without_questions_v1() {
     let fake = agent(&[], &["text/plain"]).await;
     let mut req = request(&fake.endpoint("coder", None), "x");

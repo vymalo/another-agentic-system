@@ -443,6 +443,10 @@ pub(crate) fn problem_metadata(title: &str, detail: &str) -> Metadata {
 /// The key of the interrupt's metadata that holds the question set (`questions/v1`, ADR 0129).
 pub const QUESTIONS_KEY: &str = "vymalo.questions";
 
+/// The key of the interrupt's metadata that holds the set as the agent asked it, with the `code` of
+/// its options: only when an option has one, for a client that reads `code`.
+pub const QUESTIONS_WITH_CODE_KEY: &str = "vymalo.questionsWithCode";
+
 /// The schema of an interrupt's answer: generated from the set by `adam-questions`, so that a
 /// client that validates against it and the orchestrator's checks agree (section 8 of the contract).
 pub(crate) fn response_schema(set: &QuestionsSet) -> Metadata {
@@ -453,11 +457,22 @@ pub(crate) fn response_schema(set: &QuestionsSet) -> Metadata {
 }
 
 /// `{"vymalo.questions": <the set>}`: what the interrupt carries for a client to draw.
+///
+/// Every client reads that key, and one that does not know an option's `code` refuses a set that
+/// has it. So that set holds each code in its question's `description`
+/// ([`orch_core::without_code`]), and the set as it was asked is beside it under
+/// [`QUESTIONS_WITH_CODE_KEY`]. The choice is each client's own: two that read one thread may differ.
 pub(crate) fn questions_metadata(set: &QuestionsSet) -> Metadata {
+    let value = |set: &QuestionsSet| serde_json::to_value(set).unwrap_or(Value::Null);
     let mut metadata = Metadata::new();
-    metadata.insert(
-        QUESTIONS_KEY.to_owned(),
-        serde_json::to_value(set).unwrap_or(Value::Null),
-    );
+    match orch_core::without_code(set) {
+        Some(plain) => {
+            metadata.insert(QUESTIONS_KEY.to_owned(), value(&plain));
+            metadata.insert(QUESTIONS_WITH_CODE_KEY.to_owned(), value(set));
+        }
+        None => {
+            metadata.insert(QUESTIONS_KEY.to_owned(), value(set));
+        }
+    }
     metadata
 }

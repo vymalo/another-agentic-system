@@ -7,7 +7,7 @@
  */
 
 import { previewOf } from "./files";
-import { type QuestionSet, responseSchema, textAsk } from "./questions";
+import { type QuestionSet, responseSchema, setMetadata, textAsk } from "./questions";
 import type { components } from "./schema-types";
 import { UsageFold } from "./usage";
 
@@ -2086,7 +2086,7 @@ export class Projector {
               id: i.id,
               reason: i.reason,
               ...(i.message !== undefined ? { message: i.message } : {}),
-              metadata: { "vymalo.questions": set },
+              metadata: setMetadata(set),
               subagentRunId: i.sub,
               responseSchema: responseSchema(set),
             },

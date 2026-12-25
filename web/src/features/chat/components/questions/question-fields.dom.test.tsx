@@ -57,6 +57,25 @@ describe("the field of a single or multiple question", () => {
     expect(draft().choices).toEqual(["o2"]);
   });
 
+  it("shows the code of an option in its tile, and says it with the option", () => {
+    const code = "retry(3, || fetch(url))";
+    const [first, ...rest] = options(2);
+    const question: Extract<Question, { kind: "single" }> = {
+      ...base,
+      kind: "single",
+      options: [{ id: "o0", label: "Option 0", ...first, code }, ...rest],
+    };
+    render(<Held question={question} field={(p) => <ChoiceField {...p} />} />);
+    const said = screen.getByText(code);
+    expect(said.tagName).toBe("CODE");
+    expect(screen.getByRole("radio", { name: /Option 0/ }).getAttribute("aria-describedby")).toBe(
+      said.id,
+    );
+    expect(
+      screen.getByRole("radio", { name: /Option 1/ }).getAttribute("aria-describedby"),
+    ).toBeNull();
+  });
+
   it("offers Other beside the options, and choosing it leaves the options of a single question", () => {
     const question: Extract<Question, { kind: "single" }> = {
       ...base,

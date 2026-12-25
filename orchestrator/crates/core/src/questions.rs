@@ -12,7 +12,8 @@
 //!   checked with the crate and **fails closed**: a set that breaks a rule is refused as a whole;
 //! * the set of one `text` question that stands for an `input_required` with no set
 //!   ([`text_set`]), so that a client has one renderer;
-//! * the words that go to the agent beside the data part ([`answer_text`]).
+//! * the words that go to the agent beside the data part ([`answer_text`]);
+//! * the set for a client that does not read an option's `code` ([`without_code`]).
 //!
 //! A file's media type and the thread's files are I/O: the application checks the answer with
 //! [`adam_questions::validate_answers_with`] before anything is written.
@@ -216,6 +217,50 @@ pub fn is_text_set(set: &QuestionSet) -> bool {
     ) && set.title.is_none()
 }
 
+/// `set` for a client that does not read an option's `code`: each code is moved into its question's
+/// `description` (Markdown), under the label of its option, so that the person still sees it before
+/// the options. Such a client refuses a set with a member it does not know. `None` when no option
+/// has a code: the set is then the same for every client.
+///
+/// A description has a limit of its own. A code that no longer fits is replaced by words that say
+/// so, and by nothing when the words do not fit either: the set keeps the rules of the contract.
+pub fn without_code(set: &QuestionSet) -> Option<QuestionSet> {
+    let mut set = set.clone();
+    let mut moved = false;
+    for question in &mut set.questions {
+        let (Spec::Single { options } | Spec::Multiple { options, .. }) = &mut question.spec else {
+            continue;
+        };
+        for option in options {
+            let Some(code) = option.code.take() else {
+                continue;
+            };
+            moved = true;
+            let words = question.description.get_or_insert_default();
+            let gap = if words.is_empty() { "" } else { "\n\n" };
+            let block = format!("{gap}{}", code_block(&option.label, &code));
+            let note = format!("{gap}{}: the code is too long to show here.", option.label);
+            if let Some(fits) = [block, note]
+                .into_iter()
+                .find(|more| words.len() + more.len() <= limits::MAX_MARKDOWN_BYTES)
+            {
+                words.push_str(&fits);
+            }
+        }
+        // an empty description is not a description
+        question.description = question.description.take().filter(|d| !d.is_empty());
+    }
+    moved.then_some(set)
+}
+
+/// `code` as a fenced block under `label`. The fence is longer than any run of backticks inside, so
+/// that the code cannot end its own block.
+fn code_block(label: &str, code: &str) -> String {
+    let inside = code.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(3.max(inside + 1));
+    format!("{label}:\n\n{fence}\n{}\n{fence}", code.trim_end())
+}
+
 /// `text` cut to `max` bytes on a character boundary.
 fn cut(text: &str, max: usize) -> String {
     if text.len() <= max {
@@ -316,6 +361,62 @@ mod tests {
                 .all(|o| o.explore.is_none())
         );
         assert!(read.check().is_ok());
+    }
+
+    /// [`set_json`] with a `code` on each option of its first question.
+    fn coded(first: &str, second: &str) -> QuestionSet {
+        let mut set = set_json();
+        set["questions"][0]["options"][0]["code"] = json!(first);
+        set["questions"][0]["options"][1]["code"] = json!(second);
+        QuestionsAskedData::from_value(&set).unwrap().set
+    }
+
+    #[test]
+    fn a_set_with_no_code_is_the_same_for_every_client() {
+        let set = QuestionsAskedData::from_value(&set_json()).unwrap().set;
+        assert_eq!(without_code(&set), None);
+    }
+
+    #[test]
+    fn a_client_that_does_not_read_code_sees_it_in_the_description() {
+        let set = coded("let a = 1;\n", "```\nfenced\n```");
+        let plain = without_code(&set).unwrap();
+        assert!(plain.validate().is_ok());
+        assert_eq!(
+            plain.questions[0].description.as_deref(),
+            Some("Ilomba:\n\n```\nlet a = 1;\n```\n\nFramotel:\n\n````\n```\nfenced\n```\n````")
+        );
+        assert!(
+            plain.questions[0]
+                .options()
+                .iter()
+                .all(|o| o.code.is_none())
+        );
+        // the question with no options is as it was, and so is the set itself
+        assert_eq!(plain.questions[1], set.questions[1]);
+        assert!(set.questions[0].options()[0].code.is_some());
+    }
+
+    #[test]
+    fn a_code_too_long_for_the_description_is_said_in_words() {
+        let set = coded(&"a".repeat(limits::MAX_CODE_BYTES), "let b = 2;");
+        let plain = without_code(&set).unwrap();
+        assert!(plain.validate().is_ok());
+        assert_eq!(
+            plain.questions[0].description.as_deref(),
+            Some("Ilomba: the code is too long to show here.\n\nFramotel:\n\n```\nlet b = 2;\n```")
+        );
+    }
+
+    #[test]
+    fn a_full_description_keeps_its_limit() {
+        let mut set = set_json();
+        set["questions"][0]["description"] = json!("d".repeat(limits::MAX_MARKDOWN_BYTES));
+        set["questions"][0]["options"][0]["code"] = json!("let a = 1;");
+        let set = QuestionsAskedData::from_value(&set).unwrap().set;
+        let plain = without_code(&set).unwrap();
+        assert!(plain.validate().is_ok());
+        assert_eq!(plain.questions[0].description, set.questions[0].description);
     }
 
     #[test]

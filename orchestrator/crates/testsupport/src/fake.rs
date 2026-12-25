@@ -537,6 +537,8 @@ pub struct Call {
     /// 0026). Recorded as received, so a test can assert what an agent is told, and that an agent
     /// whose card does not list the extension is told nothing.
     pub mentions: Option<Value>,
+    /// `metadata[<questions/v1 URI>]` of the message: what the client says it reads of a set.
+    pub questions: Option<Value>,
     /// `metadata[<access-tier/v1 URI>]` of the message: `{tier}`, the access tier the person picked,
     /// when it carried one (ADR 0061). Recorded as received, so a test can assert what an agent is
     /// told, and that an agent whose card does not list the extension is told nothing.
@@ -1401,6 +1403,7 @@ impl Front {
                 inline_catalogs: inline_catalogs_of(Some(message)),
                 thread_tools: thread_tools_of(Some(message)),
                 mentions: mentions_of(Some(message)),
+                questions: questions_of(Some(message)),
                 access_tier: access_tier_of(Some(message)),
                 message_metadata: metadata_of(Some(message)),
                 uploads: uploads_of(Some(message)),
@@ -2382,6 +2385,16 @@ fn mentions_of(message: Option<&Message>) -> Option<Value> {
         .map(whole_numbers)
 }
 
+/// `metadata[questions/v1]` of the message: what the client says it reads of a set.
+fn questions_of(message: Option<&Message>) -> Option<Value> {
+    message?
+        .metadata
+        .as_ref()?
+        .get(orch_core::QUESTIONS_EXTENSION)
+        .cloned()
+        .map(whole_numbers)
+}
+
 /// The whole `metadata` of the message, as an object.
 fn metadata_of(message: Option<&Message>) -> Option<Value> {
     message?
@@ -2543,6 +2556,7 @@ impl Shared {
                 inline_catalogs: inline_catalogs_of(ctx.message.as_ref()),
                 thread_tools: thread_tools_of(ctx.message.as_ref()),
                 mentions: mentions_of(ctx.message.as_ref()),
+                questions: questions_of(ctx.message.as_ref()),
                 access_tier: access_tier_of(ctx.message.as_ref()),
                 message_metadata: metadata_of(ctx.message.as_ref()),
                 uploads: uploads_of(ctx.message.as_ref()),

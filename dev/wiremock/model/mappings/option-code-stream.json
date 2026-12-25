@@ -1,0 +1,85 @@
+{
+  "mappings": [
+    {
+      "name": "option code script: ask one question whose options have code (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "option code script: ask one question whose options have code"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:option-code]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role != 'tool')]"
+          },
+          {
+            "matchesJsonPath": "$.tools[?(@.function.name == 'questions')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-option-code-1\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"index\":0,\"id\":\"option-code-call-1\",\"type\":\"function\",\"function\":{\"name\":\"questions\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-option-code-1\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"title\\\":\\\"Before I change it\\\",\\\"questions\\\":[{\\\"id\\\":\\\"fix\\\",\\\"kind\\\":\\\"single\\\",\\\"prompt\\\":\\\"Which fix?\\\",\\\"description\\\":\\\"Both stop the crash.\\\",\\\"options\\\":[{\\\"id\\\":\\\"retry\\\",\\\"label\\\":\\\"Retry three times\\\",\\\"description\\\":\\\"Slower, no change for the person\\\",\\\"code\\\":\\\"retry(3, || fetch(url))\\\"},{\\\"id\\\":\\\"fail\\\",\\\"label\\\":\\\"Fail at once\\\",\\\"code\\\":\\\"fetch(url)?;\\\"}]}]}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-option-code-1\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: {\"id\":\"chatcmpl-option-code-1\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n"
+      }
+    },
+    {
+      "name": "option code script: the person answered (stream)",
+      "priority": 0,
+      "metadata": {
+        "twinOf": "option code script: the person answered"
+      },
+      "request": {
+        "method": "POST",
+        "urlPathPattern": "(/v1)?/chat/completions",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.model",
+              "equalTo": "mock-team-lead"
+            }
+          },
+          {
+            "contains": "[mock:option-code]"
+          },
+          {
+            "matchesJsonPath": "$.messages[-1:][?(@.role == 'tool')]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.stream",
+              "equalTo": "true"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache"
+        },
+        "body": "data: {\"id\":\"chatcmpl-option-code-2\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"You chose. I will make the change.\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-option-code-2\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"id\":\"chatcmpl-option-code-2\",\"created\":1700000000,\"model\":\"mock-team-lead\",\"system_fingerprint\":\"fp_mock\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":20,\"total_tokens\":120}}\n\ndata: [DONE]\n\n"
+      }
+    }
+  ]
+}

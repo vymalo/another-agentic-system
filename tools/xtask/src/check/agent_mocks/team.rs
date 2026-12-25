@@ -3,7 +3,8 @@
 //! (a result that did not go back shows as "(missing)"). `[mock:team-read]` and
 //! `[mock:team-summary]` (cargo xtask dev e2e team-lead): the lead of a team reads the steps of its thread
 //! 30 times with `read_thread` and asks for the summary (`(no summary)` when the result has none).
-//! Each turn is played with its SSE twin.
+//! `[mock:option-code]` (cargo xtask dev e2e questions): the lead asks a question whose options have a
+//! `code`. Each turn is played with its SSE twin.
 
 use anyhow::Result;
 
@@ -11,6 +12,8 @@ use super::{Run, TURN_ONLY, call, chat_system, jqr, msgs, pipe, result, step, sy
 
 const FB_WITH: &str = r#"[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}},{"type":"function","function":{"name":"ask_agent","parameters":{"type":"object"}}}]"#;
 const TL_WITH: &str = r#"[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}},{"type":"function","function":{"name":"read_thread","parameters":{"type":"object"}}}]"#;
+
+const QUESTIONS_WITH: &str = r#"[{"type":"function","function":{"name":"turn_output","parameters":{"type":"object"}}},{"type":"function","function":{"name":"questions","parameters":{"type":"object"}}}]"#;
 
 const DATA: &str = "Data: probe seasons (probe.csv).";
 const PICTURES: &str = "Pictures: probe photographs, https://example.org/probe.jpg.";
@@ -28,7 +31,57 @@ fn jq_with(input: &str, args: &[(&str, &str)], filter: &str) -> Result<String> {
 
 pub(super) fn run(r: &mut Run) -> Result<()> {
     football(r)?;
-    team_lead(r)
+    team_lead(r)?;
+    option_code(r)
+}
+
+fn option_code(r: &mut Run) -> Result<()> {
+    let lead = "mock-team-lead";
+    let sys = system("Lead", "I lead a team")?;
+    let person = user("Make the download survive. [mock:option-code]")?;
+    let ask = msgs(&[&sys, &person]);
+    let back = msgs(&[
+        &sys,
+        &person,
+        &step(
+            "option-code-call-1",
+            "questions",
+            "Which fix?: Fail at once",
+        )?,
+    ]);
+    let with = Some(QUESTIONS_WITH);
+    let answer = jqr(
+        &r.completion(lead, &ask, with)?,
+        r#"[.finish_reason, .message.tool_calls[0].function.name, (.message.tool_calls[0].function.arguments | fromjson | .questions[0].options | map(has("code")) | all | tostring)] | join(" | ")"#,
+    )?;
+    r.check(
+        "mock-team-lead [mock:option-code]: the lead asks one question, and both options have a code",
+        &answer,
+        "tool_calls | questions | true",
+    );
+    let answer = jqr(
+        &r.completion(lead, &back, with)?,
+        r#"[.finish_reason, (.message.tool_calls // [] | length)] | join(" | ")"#,
+    )?;
+    r.check(
+        "mock-team-lead [mock:option-code]: the answer is back: the lead ends, and asks nothing more",
+        &answer,
+        "stop | 0",
+    );
+    r.twin(
+        "mock-team-lead [mock:option-code], ask",
+        lead,
+        &ask,
+        None,
+        with,
+    )?;
+    r.twin(
+        "mock-team-lead [mock:option-code], answered",
+        lead,
+        &back,
+        None,
+        with,
+    )
 }
 
 fn football(r: &mut Run) -> Result<()> {

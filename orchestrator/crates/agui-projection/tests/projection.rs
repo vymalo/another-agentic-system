@@ -437,6 +437,49 @@ fn the_interrupt_carries_the_prompt_and_the_shape_of_the_answer() {
 }
 
 #[test]
+fn a_code_in_an_option_reaches_both_the_clients_that_read_it_and_the_others() {
+    let mut events = asked();
+    let set = serde_json::json!({
+        "v": 1, "askId": "ask-1", "questions": [{
+            "id": "q1", "kind": "single", "prompt": "Which fix?", "options": [
+                {"id": "a", "label": "Retry", "code": "retry(3)"},
+                {"id": "b", "label": "Give up"}]}]
+    });
+    let asked = orch_core::QuestionsAskedData::from_value(&set).unwrap();
+    // the set is logged just before the status that waits on it
+    let at = events.len() - 2;
+    let mut said = events[at].clone();
+    said.body = EventBody::QuestionsAsked(asked);
+    events.insert(at, said);
+    for (seq, event) in (1..).zip(events.iter_mut()) {
+        event.seq = seq;
+    }
+    let metadata = support::flatten(&project(&events))
+        .iter()
+        .find_map(|f| match &f.event {
+            orch_agui_proto::Event::RunFinished(e) => match &e.outcome {
+                Some(orch_agui_proto::RunFinishedOutcome::Interrupt { interrupts }) => {
+                    interrupts[0].metadata.clone()
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .unwrap();
+    // one that reads `code` takes the set as it was asked
+    assert_eq!(metadata["vymalo.questionsWithCode"], set_as_read(&set));
+    // one that does not would refuse it: its set has the code in the description
+    let plain = &metadata["vymalo.questions"]["questions"][0];
+    assert_eq!(plain["description"], "Retry:\n\n```\nretry(3)\n```");
+    assert!(plain["options"][0].get("code").is_none());
+}
+
+/// `set` as the crate writes it back.
+fn set_as_read(set: &serde_json::Value) -> serde_json::Value {
+    serde_json::to_value(orch_core::QuestionsAskedData::from_value(set).unwrap().set).unwrap()
+}
+
+#[test]
 fn the_answer_opens_a_new_run_and_the_suspended_invocation_reappears_under_its_id() {
     let mut events = asked();
     events.push(user(5, "main"));

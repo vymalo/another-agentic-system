@@ -904,6 +904,8 @@ struct Riders<'a> {
     model: Option<&'a Value>,
     effort: Option<&'a Value>,
     uploads: Option<&'a Value>,
+    /// The card lists `questions/v1`: the message says that an option's `code` is read here.
+    questions: bool,
 }
 
 /// The extensions this message uses, by URI: release channels when a release is selected, A2UI
@@ -959,6 +961,10 @@ fn extensions_of(
     }
     if riders.uploads.is_some() {
         uris.push(UPLOADS_EXTENSION.to_owned());
+    }
+    // a message lists it with what the agent may report; a steer has no such list
+    if riders.questions && !reporting.iter().any(|uri| uri == QUESTIONS_EXTENSION) {
+        uris.push(QUESTIONS_EXTENSION.to_owned());
     }
     uris.extend(reporting.iter().cloned());
     uris
@@ -1074,6 +1080,15 @@ fn user_message(
     // the agent has the endpoint the tool is on (`crate::uploads`).
     if let Some(uploads) = riders.uploads {
         metadata.insert(UPLOADS_EXTENSION.to_owned(), uploads.clone());
+    }
+    // This build reads an option's `code` (`questions/v1`): without the word the agent puts it in the
+    // question's description. Whether the person's client reads it is not said here: the projection
+    // gives each client the form it knows.
+    if riders.questions {
+        metadata.insert(
+            QUESTIONS_EXTENSION.to_owned(),
+            json!({ "optionCode": true }),
+        );
     }
     let extensions = extensions_of(req, ui, catalog, riders, reporting);
     if !metadata.is_empty() {
@@ -1225,6 +1240,7 @@ impl AgentClient for A2aAgentClient {
             model: pick.model.as_ref(),
             effort: pick.effort.as_ref(),
             uploads: uploads.as_ref(),
+            questions: known.contains(&KnownExtension::Questions),
         };
         let mut message = user_message(&req, ui.as_ref(), catalog, riders, &reporting);
         let mut activate = extensions_of(&req, ui.as_ref(), catalog, riders, &reporting);

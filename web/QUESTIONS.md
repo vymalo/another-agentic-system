@@ -7,6 +7,7 @@ set is `metadata["vymalo.questions"]` of the interrupt. The page draws what the 
 - **The kinds.** One question at a time, of any of the six kinds.
   - `single` and `multiple` are radio buttons or check boxes. **Other** is always offered. The recommended option is chosen
     and marked at first. A search field appears past 8 options.
+    An option's `code` is drawn in its tile (`metadata["vymalo.questionsWithCode"]`, there only when an option has one).
   - `text` is a line, or a box when the question says `multiline`.
   - `number` is typed as text, so `12.5` stays exact, and shows its unit.
   - `date` and `file` follow the set.
