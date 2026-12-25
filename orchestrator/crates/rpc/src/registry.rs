@@ -1,4 +1,4 @@
-//! The procedures of the chat schema's four modules and of the public schema, from one table each.
+//! The procedures of the chat schema's five modules and of the public schema, from one table each.
 //!
 //! A row says how a procedure is served by the handlers behind it ([`Route`]); the macro writes the
 //! method of the generated `ProcedureRegistry` trait for it, so what is written by hand is the
@@ -372,19 +372,59 @@ pub mod identity_table {
     }
 }
 
-/// How many procedures `chat.cstack` has: the sum of its four modules.
+/// The routes of the `projects` module of `chat.cstack` (`schema/modules/projects.cstack`): behind the identity layer.
+pub mod projects_table {
+    use super::*;
+
+    procedures! {
+        ProjectsProcedures, PROJECTS, projects;
+        unary list_projects = "listProjects" Get "/api/projects" query [] headers [] body false;
+        unary create_project = "createProject" Post "/api/projects" query [] headers [] body true;
+        unary get_project = "getProject" Get "/api/projects/{projectId}" query [] headers [] body false;
+        unary update_project = "updateProject" Patch "/api/projects/{projectId}" query [] headers [] body true;
+        unary delete_project = "deleteProject" Delete "/api/projects/{projectId}" query ["confirm"] headers [] body false;
+        unary get_project_access = "getProjectAccess" Get "/api/projects/{projectId}/access" query ["threadId"] headers [] body false;
+        unary list_project_people = "listProjectPeople" Get "/api/projects/{projectId}/people" query [] headers [] body false;
+        unary set_project_role = "setProjectRole" Put "/api/projects/{projectId}/people/{personId}/role" query [] headers [] body true;
+        unary remove_project_person = "removeProjectPerson" Delete "/api/projects/{projectId}/people/{personId}" query [] headers [] body false;
+        unary list_project_invitations = "listProjectInvitations" Get "/api/projects/{projectId}/invitations" query [] headers [] body false;
+        unary create_project_invitation = "createProjectInvitation" Post "/api/projects/{projectId}/invitations" query [] headers [] body true;
+        unary revoke_project_invitation = "revokeProjectInvitation" Delete "/api/projects/{projectId}/invitations/{invitationId}" query [] headers [] body false;
+        unary preview_project_invitation = "previewProjectInvitation" Post "/api/project-invitations/preview" query [] headers [] body true;
+        unary accept_project_invitation = "acceptProjectInvitation" Post "/api/project-invitations" query [] headers [] body true;
+        unary get_project_pledge = "getProjectPledge" Get "/api/projects/{projectId}/pledge" query [] headers [] body false;
+        unary put_project_pledge = "putProjectPledge" Put "/api/projects/{projectId}/pledge" query [] headers [] body true;
+        unary get_project_usage = "getProjectUsage" Get "/api/projects/{projectId}/usage" query ["month"] headers [] body false;
+        unary offer_project = "offerProject" Post "/api/projects/{projectId}/offer" query [] headers [] body true;
+        unary withdraw_project_offer = "withdrawProjectOffer" Delete "/api/projects/{projectId}/offer" query [] headers [] body false;
+        unary answer_project_offer = "answerProjectOffer" Post "/api/projects/{projectId}/offer/answer" query [] headers [] body true;
+        unary list_project_threads = "listProjectThreads" Get "/api/projects/{projectId}/threads" query ["readers", "cursor", "limit"] headers [] body false;
+        unary create_project_thread = "createProjectThread" Post "/api/projects/{projectId}/threads" query [] headers [] body true;
+        unary copy_thread_to_project = "copyThreadToProject" Post "/api/projects/{projectId}/threads/copy" query [] headers [] body true;
+        unary open_project_line = "openProjectLine" Post "/api/projects/{projectId}/line" query [] headers [] body false;
+        unary list_project_proposals = "listProjectProposals" Get "/api/projects/{projectId}/proposals" query [] headers [] body false;
+        unary close_project_proposal = "closeProjectProposal" Post "/api/projects/{projectId}/proposals/{proposalId}/close" query [] headers [] body true;
+        unary list_project_agents = "listProjectAgents" Get "/api/projects/{projectId}/agents" query [] headers [] body false;
+        unary add_project_agent = "addProjectAgent" Post "/api/projects/{projectId}/agents" query [] headers [] body true;
+        unary remove_project_agent = "removeProjectAgent" Delete "/api/projects/{projectId}/agents/{agentId}" query [] headers [] body false;
+    }
+}
+
+/// How many procedures `chat.cstack` has: the sum of its five modules.
 const CHAT_LEN: usize = conversation_table::CONVERSATION.len()
     + collab_table::COLLAB.len()
     + agents_table::AGENTS.len()
-    + identity_table::IDENTITY.len();
+    + identity_table::IDENTITY.len()
+    + projects_table::PROJECTS.len();
 
-/// The routes of the four modules, one after the other.
+/// The routes of the five modules, one after the other.
 const fn chat_routes() -> [Route; CHAT_LEN] {
-    let modules: [&[Route]; 4] = [
+    let modules: [&[Route]; 5] = [
         conversation_table::CONVERSATION,
         collab_table::COLLAB,
         agents_table::AGENTS,
         identity_table::IDENTITY,
+        projects_table::PROJECTS,
     ];
     let mut out = [modules[0][0]; CHAT_LEN];
     let mut written = 0;
@@ -403,7 +443,7 @@ const fn chat_routes() -> [Route; CHAT_LEN] {
 
 const CHAT_ROUTES: [Route; CHAT_LEN] = chat_routes();
 
-/// The routes of `chat.cstack`, which the four modules add up to: one per procedure, behind the identity layer.
+/// The routes of `chat.cstack`, which the five modules add up to: one per procedure, behind the identity layer.
 pub const CHAT: &[Route] = &CHAT_ROUTES;
 
 /// The module of `chat.cstack` that serves a procedure (ADR 0125, amended 2026-12-19).
@@ -417,15 +457,18 @@ pub enum Module {
     Agents,
     /// The caller, accounts, sign-up, blocks, API keys, links, memories and model keys.
     Identity,
+    /// Shared projects: their people, chats, agents and pledge.
+    Projects,
 }
 
 impl Module {
     /// Every module, in the order of [`Module::routes`].
-    pub const ALL: [Module; 4] = [
+    pub const ALL: [Module; 5] = [
         Module::Conversation,
         Module::Collab,
         Module::Agents,
         Module::Identity,
+        Module::Projects,
     ];
 
     /// The module's name, as its schema file is named (`schema/modules/<name>.cstack`).
@@ -436,6 +479,7 @@ impl Module {
             Module::Collab => "collab",
             Module::Agents => "agents",
             Module::Identity => "identity",
+            Module::Projects => "projects",
         }
     }
 
@@ -447,6 +491,7 @@ impl Module {
             Module::Collab => collab_table::COLLAB,
             Module::Agents => agents_table::AGENTS,
             Module::Identity => identity_table::IDENTITY,
+            Module::Projects => projects_table::PROJECTS,
         }
     }
 

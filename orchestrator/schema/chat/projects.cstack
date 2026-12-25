@@ -1,0 +1,398 @@
+part of "../chat.cstack"
+
+// Shared projects (ADR 0139, `docs/api/shared-projects-v1.md`): chats, agents, teams, documents and a memory that several
+// people use together. A project has one owner, managers and members. A person who is none of them gets 404
+// `project_not_found` from every call, administrators included, so nobody learns that a project exists.
+//
+// NOT BUILT: every procedure of this file answers 404 `projects_off`. The shapes are the contract the parts are built on.
+// An API key cannot call any of them (403): a membership outlives a key.
+//
+// A person of a project is named by `personId`, which means something in that project only. No answer carries an e-mail.
+
+enum ProjectRole {
+  owner
+  manager
+  member
+}
+
+/// Who reads a chat of a project: every person of it, or only the one who started it. A chat `everyone` reads can never
+/// become `only_me`.
+enum ProjectReaders {
+  everyone
+  only_me
+}
+
+/// Why the project's agents do not answer: no pledge is signed, the month's limit is reached, or the owner's own allowance is
+/// used up. A message sent meanwhile waits.
+enum ProjectPause {
+  no_pledge
+  limit_reached
+  allowance_spent
+}
+
+/// A project as the caller sees it. `me` is the caller's own `personId`. `chatMemory` says whether chats with no named agent
+/// use the project's memory too; an agent and a team of the project always do. `offeredTo` is there while the owner waits for
+/// a person to take the project over: the owner and that person see it. The times are RFC 3339.
+type Project {
+  id String
+  name String
+  about String
+  role ProjectRole
+  me String
+  ownerName String
+  people Int
+  chatMemory Boolean
+  paused ProjectPause?
+  offeredTo String?
+  createdAt String
+  updatedAt String
+}
+
+/// `name` is one line of 1 to 80 characters, `about` at most 500 characters. `myName` is what the people of the project call
+/// the caller, 1 to 60 characters.
+type CreateProjectRequest {
+  name String
+  about String?
+  myName String
+}
+
+/// A member left out keeps its value.
+type UpdateProjectRequest {
+  name String?
+  about String?
+  chatMemory Boolean?
+}
+
+type ProjectPerson {
+  id String
+  name String
+  role ProjectRole
+  joinedAt String
+}
+
+/// `manager` or `member`: a project is handed over with `offerProject`, never with a role.
+type SetProjectRoleRequest {
+  role ProjectRole
+}
+
+/// What a service asks before it serves a person in a project. `personId` and `role` are the caller's. `ownerPersonId` is who
+/// the project's work is counted for. `readers` is there when the call named a chat.
+type ProjectAccess {
+  projectId String
+  personId String
+  role ProjectRole
+  ownerPersonId String
+  readers ProjectReaders?
+}
+
+enum ProjectInvitationState {
+  open
+  accepted
+  expired
+}
+
+/// `label` is the note of who made it, one line of at most 80 characters; the invited person never sees it. `role` is `member`
+/// or `manager`.
+type ProjectInvitation {
+  id String
+  label String
+  role ProjectRole
+  state ProjectInvitationState
+  createdAt String
+  expiresAt String
+}
+
+/// `code` starts with `pinv_` and is shown this once.
+type ProjectInvitationIssued {
+  invitation ProjectInvitation
+  code String
+}
+
+type CreateProjectInvitationRequest {
+  label String?
+  role ProjectRole?
+}
+
+type PreviewProjectInvitationRequest {
+  code String
+}
+
+/// What an invited person reads before they join.
+type ProjectInvitationPreview {
+  name String
+  about String
+  ownerName String
+  people Int
+  role ProjectRole
+  expiresAt String
+}
+
+/// `myName` is what the people of the project will call the caller, 1 to 60 characters.
+type AcceptProjectInvitationRequest {
+  code String
+  myName String
+}
+
+/// The owner's pledge: their signed word that the project's work is counted for them, up to a limit a month. `statement` is
+/// the signed envelope, base64url, made by the owner's device; the orchestrator keeps it and hands it on, and signs none of its
+/// own. The amounts are the statement's own, read back. Money is a string with six decimals.
+type ProjectPledge {
+  statement String
+  revision Int
+  monthlyLimit String
+  personLimit String?
+  currency String
+  signedAt String
+}
+
+type PutProjectPledgeRequest {
+  statement String
+}
+
+type ProjectPersonUsage {
+  personId String
+  amount String
+}
+
+/// A month (`YYYY-MM`) of a project. The owner reads every person's amount. Anybody else reads their own only, and neither
+/// `amount` nor `monthlyLimit`. No answer says in which chat an amount was used.
+type ProjectUsage {
+  month String
+  currency String?
+  amount String?
+  monthlyLimit String?
+  people ProjectPersonUsage[]
+}
+
+type OfferProjectRequest {
+  personId String
+}
+
+/// `statement` is the new owner's own pledge, and is needed to accept.
+type AnswerProjectOfferRequest {
+  accept Boolean
+  statement String?
+}
+
+/// A chat of a project. Its messages are read and sent with the procedures of any thread. `agentId` or `teamId` names whom the
+/// chat is with; a chat with neither is a normal one. `startedBy` is a `personId`.
+type ProjectThread {
+  id String
+  title String?
+  readers ProjectReaders
+  agentId String?
+  teamId String?
+  startedBy String
+  running Boolean
+  waiting Int
+  updatedAt String
+}
+
+/// Newest first. `nextCursor` is given back as `cursor` for the next page.
+type ProjectThreadPage {
+  items ProjectThread[]
+  nextCursor String?
+}
+
+/// At most one of `agentId` and `teamId`, each one of the project's own.
+type CreateProjectThreadRequest {
+  readers ProjectReaders
+  title String?
+  agentId String?
+  teamId String?
+}
+
+/// Copies a thread of the caller's own into the project, up to the message `until` (all of it when absent). The first thread
+/// stays as it is, and the copy keeps no link to it.
+type CopyThreadToProjectRequest {
+  threadId String
+  until String?
+  readers ProjectReaders
+}
+
+/// The caller's private line in the project: a thread only they read, which finds the chat a message belongs in.
+type ProjectLine {
+  threadId String
+}
+
+/// One place a message could go: a chat the caller can read (`threadId`), or a new one with a suggested title.
+type ProjectPlace {
+  threadId String?
+  title String
+  readers ProjectReaders
+  agentId String?
+  teamId String?
+  why String
+}
+
+enum ProjectProposalState {
+  open
+  sent
+  closed
+}
+
+/// What the line suggests: the words to send, which the person may change, and the places, best first, at most 4. The line's
+/// stream carries it as a `vymalo.project-proposal` activity (`replace: true`). The line sends nothing: the person's own
+/// device signs the words for the one chat they pick and sends them with `runAgent`. `sentTo` is a thread id.
+type ProjectProposal {
+  id String
+  text String
+  places ProjectPlace[]
+  state ProjectProposalState
+  sentTo String?
+}
+
+/// `sentTo` is the chat the person sent the words to; without it the proposal is closed and nothing was sent.
+type CloseProjectProposalRequest {
+  sentTo String?
+}
+
+enum ProjectAgentKind {
+  agent
+  team
+}
+
+/// An agent or a team the project's people may use in its chats. `addedBy` is a `personId`.
+type ProjectAgent {
+  id String
+  kind ProjectAgentKind
+  title String
+  description String
+  addedBy String
+  addedAt String
+}
+
+/// `id` names an agent or a team of the caller's own.
+type AddProjectAgentRequest {
+  kind ProjectAgentKind
+  id String
+}
+
+// GET /api/projects. The projects the caller is in, by name. At most 100.
+procedure listProjects(): Project[]
+  @allow(auth() != null)
+
+// POST /api/projects (201). The caller is the owner. 409 `project_limit` at 20 projects of their own.
+mutation procedure createProject(body: CreateProjectRequest): Project
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}
+procedure getProject(projectId: String): Project
+  @allow(auth() != null)
+
+// PATCH /api/projects/{projectId}. The owner's and the managers'.
+mutation procedure updateProject(projectId: String, body: UpdateProjectRequest): Project
+  @allow(auth() != null)
+
+// DELETE /api/projects/{projectId}?confirm= (204). The owner's alone. `confirm` is the project's name. Its chats, agents,
+// documents and memory go for good.
+mutation procedure deleteProject(projectId: String, confirm: String): NoContent
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/access. What the caller is to the project, and to one chat of it when `threadId` is given. 404
+// `project_not_found` for anybody who is not in the project, for a chat of another project, and for a chat the caller cannot
+// read. A service asks this with the person's own credential before it serves them, and refuses when no answer comes.
+procedure getProjectAccess(projectId: String, threadId: String?): ProjectAccess
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/people. By the day they joined, the owner first.
+procedure listProjectPeople(projectId: String): ProjectPerson[]
+  @allow(auth() != null)
+
+// PUT /api/projects/{projectId}/people/{personId}/role. The owner's alone.
+mutation procedure setProjectRole(projectId: String, personId: String, body: SetProjectRoleRequest): ProjectPerson
+  @allow(auth() != null)
+
+// DELETE /api/projects/{projectId}/people/{personId} (204). The owner removes anybody but themselves, a manager removes a
+// member, and anybody but the owner removes themselves, which is how a person leaves. They are out at their next call.
+mutation procedure removeProjectPerson(projectId: String, personId: String): NoContent
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/invitations. The owner's and the managers'. It never says who accepted.
+procedure listProjectInvitations(projectId: String): ProjectInvitation[]
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/invitations (201). The owner's and the managers'; only the owner invites a manager. 409
+// `project_pledge_missing` before the owner's first pledge, 409 `project_people_limit` at 50 people and open invitations.
+mutation procedure createProjectInvitation(projectId: String, body: CreateProjectInvitationRequest): ProjectInvitationIssued
+  @allow(auth() != null)
+
+// DELETE /api/projects/{projectId}/invitations/{invitationId} (204). Ends an invitation nobody accepted yet. A person who
+// joined stays: `removeProjectPerson`.
+mutation procedure revokeProjectInvitation(projectId: String, invitationId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/project-invitations/preview. Reads an invitation and joins nothing. 404 `project_invitation_not_found` for every
+// code that opens nothing. The code is in the body, so that no log of paths holds it.
+procedure previewProjectInvitation(body: PreviewProjectInvitationRequest): ProjectInvitationPreview
+  @allow(auth() != null)
+
+// POST /api/project-invitations. Makes the caller a person of the project. One who is already in it gets the project again and
+// the invitation stays open.
+mutation procedure acceptProjectInvitation(body: AcceptProjectInvitationRequest): Project
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/pledge. The owner's alone. 404 `project_pledge_missing` before the first.
+procedure getProjectPledge(projectId: String): ProjectPledge
+  @allow(auth() != null)
+
+// PUT /api/projects/{projectId}/pledge. The owner's alone. 409 `stale_revision` unless the statement's revision is higher than
+// the one kept, 422 `bad_statement` when it is not a pledge of this owner for this project.
+mutation procedure putProjectPledge(projectId: String, body: PutProjectPledgeRequest): ProjectPledge
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/usage?month=
+procedure getProjectUsage(projectId: String, month: String?): ProjectUsage
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/offer. The owner offers the project to one person of it. A second offer replaces the first.
+mutation procedure offerProject(projectId: String, body: OfferProjectRequest): Project
+  @allow(auth() != null)
+
+// DELETE /api/projects/{projectId}/offer (204). The owner takes the offer back.
+mutation procedure withdrawProjectOffer(projectId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/offer/answer. The person it was offered to. Accepting needs their own pledge, makes them the
+// owner and the old owner a manager. Until then the old owner's pledge holds.
+mutation procedure answerProjectOffer(projectId: String, body: AnswerProjectOfferRequest): Project
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/threads. The chats the caller can read. `readers` keeps one kind.
+procedure listProjectThreads(projectId: String, readers: ProjectReaders?, cursor: String?, limit: Int?): ProjectThreadPage
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/threads (201). An empty chat; the first message is a `runAgent` on its id.
+mutation procedure createProjectThread(projectId: String, body: CreateProjectThreadRequest): ProjectThread
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/threads/copy (201). 404 for a thread that is not the caller's own.
+mutation procedure copyThreadToProject(projectId: String, body: CopyThreadToProjectRequest): ProjectThread
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/line. The caller's line, made by the first call.
+mutation procedure openProjectLine(projectId: String): ProjectLine
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/proposals. The caller's own, newest first, at most 20.
+procedure listProjectProposals(projectId: String): ProjectProposal[]
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/proposals/{proposalId}/close. Says what the person did with it. 409 `proposal_closed` when it
+// is not open.
+mutation procedure closeProjectProposal(projectId: String, proposalId: String, body: CloseProjectProposalRequest): ProjectProposal
+  @allow(auth() != null)
+
+// GET /api/projects/{projectId}/agents
+procedure listProjectAgents(projectId: String): ProjectAgent[]
+  @allow(auth() != null)
+
+// POST /api/projects/{projectId}/agents (201). 409 `project_agent_not_shareable` for an agent that acts with its maker's own
+// accounts. 409 `project_agent_limit` at 50.
+mutation procedure addProjectAgent(projectId: String, body: AddProjectAgentRequest): ProjectAgent
+  @allow(auth() != null)
+
+// DELETE /api/projects/{projectId}/agents/{agentId} (204). Who added it, a manager or the owner. The chats with it stay and can
+// be read.
+mutation procedure removeProjectAgent(projectId: String, agentId: String): NoContent
+  @allow(auth() != null)

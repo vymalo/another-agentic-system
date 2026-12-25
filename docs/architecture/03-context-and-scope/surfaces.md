@@ -6,7 +6,7 @@ The chat's protocol is **AG-UI 1.0**, a pure projection of the event log (ADR 00
 
 ## Routes
 
-- Since 0.18 the whole chat API is **CrateStack RPC** (ADR 0125): `/rpc/procedure.<name>` sits behind the identity layer (`schema/chat.cstack`, served as four modules). `/public/rpc/procedure.<name>` has the public rate limit and no identity (`schema/public.cstack`).
+- Since 0.18 the whole chat API is **CrateStack RPC** (ADR 0125): `/rpc/procedure.<name>` sits behind the identity layer (`schema/chat.cstack`, served as five modules). `/public/rpc/procedure.<name>` has the public rate limit and no identity (`schema/public.cstack`).
 - Both speak CBOR or JSON. The four AG-UI streams are `application/cbor-seq`.
 - Since 0.33 exports, files and downloads are procedures too (ADR 0133): a file is a stream of `FileFrame`, an upload is the argument `data`.
 - Plain routes remain for probes, metrics, the OAuth callback, client metadata, the API catalogue, webhooks and `/mcp`.
