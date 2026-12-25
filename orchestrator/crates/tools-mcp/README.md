@@ -18,6 +18,10 @@ workspace entry has the server side, which the surfaces use). The server a perso
 deployment's own (`toolServers` of the configuration, [`config.md`](../../../docs/api/config/tools/tool-servers.md)),
 never one a person or an agent typed.
 
+## The person's stamp
+
+An endpoint `with_person_stamp` is sent the headers of [the stamp](../../../docs/api/thread-tools-v1/person-stamp.md) (`src/stamp.rs`) and no credential. `tests/stamp.rs` holds what every request carries and what is never sent.
+
 ## The full description
 
 The owner keeps the full text of this page in a private context repository.

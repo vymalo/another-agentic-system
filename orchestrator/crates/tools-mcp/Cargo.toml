@@ -9,6 +9,8 @@ description = "ToolServerClient over MCP (streamable HTTP, rmcp's client): the o
 readme = "README.md"
 
 [dependencies]
+# The account a stamp names (`stamp.rs`).
+orch-core.workspace = true
 orch-ports.workspace = true
 # The signed requests to a tool server that takes them (`sign.rs`, ADR 0080).
 orch-signed-request.workspace = true
@@ -35,7 +37,6 @@ tower.workspace = true
 
 [dev-dependencies]
 orch-cell.workspace = true
-orch-core.workspace = true
 # The receiving side of a signed request, to verify what the client sent (`tests/signed.rs`).
 orch-signed-request = { workspace = true, features = ["verify"] }
 orch-ports = { workspace = true, features = ["testkit"] }

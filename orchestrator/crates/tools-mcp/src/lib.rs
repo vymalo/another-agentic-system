@@ -24,6 +24,9 @@
 //! to another host; the server's final URL is the one to configure), the header values are marked
 //! sensitive, and no error holds one.
 //!
+//! A server that takes **the person's stamp** (`toolServers[].personStamp`) is sent the headers of
+//! `stamp.rs` instead of a credential, on every request, or nothing at all.
+//!
 //! # Servers people name
 //!
 //! [`McpToolClient::guarded`] is the client for a server a person typed, a stranger's URL
@@ -89,6 +92,7 @@
 
 mod peer;
 mod sign;
+mod stamp;
 mod wire;
 
 use std::borrow::Cow;
@@ -366,6 +370,12 @@ impl McpToolClient {
     ) -> Result<(RunningService<RoleClient, ()>, Cut), ToolServerError> {
         let url = self.admitted(server)?;
         let max_body = self.guard.as_ref().map(|g| g.limits.max_response_bytes);
+        // a person's own server is a stranger's: it is never told who they are
+        if self.guard.is_some() && server.person_stamp {
+            return Err(ToolServerError::Misconfigured(
+                "a server a person named takes no stamp".to_owned(),
+            ));
+        }
         let signing = Signing::of(server, &url)?;
         let wire = WireClient::new(self.http.clone(), max_body, signing);
         let cut = wire.cut();
@@ -567,6 +577,7 @@ fn transport_config(
         value.set_sensitive(true);
         headers.insert(header, value);
     }
+    headers.extend(stamp::headers(server)?);
     let mut config = StreamableHttpClientTransportConfig::with_uri(url.to_owned())
         .custom_headers(headers)
         .max_sse_event_size(MAX_EVENT_BYTES);

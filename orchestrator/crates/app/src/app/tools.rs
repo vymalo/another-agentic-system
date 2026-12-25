@@ -130,6 +130,11 @@ impl<P: Ports> App<P> {
                         "no server `{id}` is offered for attaching"
                     )));
                 }
+                Some(server) if server.per_agent => {
+                    return Err(AppError::Unprocessable(format!(
+                        "the server `{id}` belongs to the cloud agent that names it and is not attached to a thread"
+                    )));
+                }
                 Some(server) if !server.allows(agent) => {
                     return Err(AppError::Unprocessable(format!(
                         "the server `{id}` is not offered for the agent {agent}"

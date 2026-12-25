@@ -5,8 +5,8 @@
 //!
 //! | Route | Procedure | Success |
 //! |---|---|---|
-//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, skills, role, state}]` |
-//! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name}], skills: {maxSkills, maxSkillBytes, maxTotalBytes}}` |
+//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, toolBindings?, skills, role, state}]` |
+//! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name, perAgent?}], skills: {maxSkills, maxSkillBytes, maxTotalBytes}}` |
 //! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
 //! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
 //! | `DELETE /api/cloud-agents/{id}` | `deleteCloudAgent` | 204 |
@@ -23,6 +23,7 @@
 //! edge-stamp authenticator that copies the header into the `Principal` is the seam: pass its value as
 //! `stamp` below.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Extension;
@@ -95,6 +96,8 @@ struct AgentView<'a> {
     instructions: &'a str,
     model: &'a str,
     tool_servers: Vec<&'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    tool_bindings: &'a BTreeMap<String, String>,
     skills: &'a [CloudAgentSkill],
     role: &'static str,
     state: &'static str,
@@ -110,6 +113,7 @@ impl<'a> AgentView<'a> {
             instructions: &record.instructions,
             model: &record.model,
             tool_servers: record.tool_servers.iter().map(String::as_str).collect(),
+            tool_bindings: &record.tool_bindings,
             skills: &record.skills,
             role: record.role.as_str(),
             state: record.state.as_str(),
@@ -143,9 +147,12 @@ struct ModelView<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ToolServerView<'a> {
     id: &'a str,
     name: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    per_agent: bool,
 }
 
 impl<'a> OfferView<'a> {
@@ -166,6 +173,7 @@ impl<'a> OfferView<'a> {
                 .map(|t| ToolServerView {
                     id: &t.id,
                     name: &t.name,
+                    per_agent: t.per_agent,
                 })
                 .collect(),
             skills: SkillLimitsView {

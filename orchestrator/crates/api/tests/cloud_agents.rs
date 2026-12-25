@@ -73,7 +73,8 @@ fn offer() -> CloudAgentOffer {
     CloudAgentOffer {
         kinds: BTreeSet::from([CloudAgentKind::Folder]),
         models: BTreeSet::from(["m1".to_owned()]),
-        tool_servers: BTreeSet::from(["websearch".to_owned()]),
+        tool_servers: BTreeSet::from(["websearch".to_owned(), "documents".to_owned()]),
+        per_agent_tool_servers: BTreeSet::from(["documents".to_owned()]),
         skills: orch_core::SkillLimits::default(),
     }
 }
@@ -412,7 +413,10 @@ async fn the_offer_is_a_read_of_the_configuration() {
     );
     assert_eq!(
         resp.body["toolServers"],
-        json!([{"id": "websearch", "name": "Web search"}])
+        json!([
+            {"id": "documents", "name": "documents", "perAgent": true},
+            {"id": "websearch", "name": "Web search"},
+        ])
     );
     // the limits of a form's skills
     assert_eq!(
@@ -683,4 +687,45 @@ async fn an_invitation_has_a_bounded_label_and_an_agent_a_bounded_number_of_them
     let full = api.call("ana", "POST", &invitations, Some(json!({}))).await;
     assert_eq!(full.status, 409);
     assert_eq!(full.body["code"], "cloud_agent_invitation_limit");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_says_what_it_reads_on_a_server_of_its_own_address_to_its_owner() {
+    let api = start(true, false).await;
+    let offer = api
+        .call("ana", "GET", "/api/cloud-agents/offer", None)
+        .await;
+    let servers = offer.body["toolServers"].as_array().unwrap();
+    let per_agent = |id: &str| {
+        let server = servers.iter().find(|s| s["id"] == id).unwrap();
+        server.get("perAgent").cloned()
+    };
+    assert_eq!(per_agent("documents"), Some(json!(true)));
+    assert_eq!(per_agent("websearch"), None);
+
+    let mut body = form("Reader");
+    body["toolServers"] = json!(["documents"]);
+    body["toolBindings"] = json!({"documents": "../admin"});
+    let refused = api.create("ana", body.clone()).await;
+    assert_eq!(refused.status, 422, "{:?}", refused.body);
+    assert_eq!(refused.body["code"], "cloud_agent_invalid");
+
+    body["toolBindings"] = json!({"documents": "col-1"});
+    let made = api.create("ana", body.clone()).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    assert_eq!(made.body["toolBindings"], json!({"documents": "col-1"}));
+    let path = format!("/api/cloud-agents/{}", made.body["id"].as_str().unwrap());
+
+    // an app that predates the field edits the title and does not lose it
+    body.as_object_mut().unwrap().remove("toolBindings");
+    body["title"] = json!("Renamed");
+    let kept = api.call("ana", "PUT", &path, Some(body.clone())).await;
+    assert_eq!(kept.body["toolBindings"], json!({"documents": "col-1"}));
+
+    // somebody else's agent is not theirs to point anywhere
+    body["toolBindings"] = json!({"documents": "col-2"});
+    let other = api.call("ben", "PUT", &path, Some(body)).await;
+    assert_eq!(other.status, 404);
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.body[0]["toolBindings"], json!({"documents": "col-1"}));
 }

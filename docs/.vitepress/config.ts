@@ -90,7 +90,7 @@ const configurationPages = ["config", "client-version", "model-injector", "signu
 // Guides and Reference hold fixed groups; a group with no page is left out until it has one.
 const withPages = (g: { items: unknown[] }) => g.items.length > 0;
 const section = (text: string, groups: ReturnType<typeof group>[], collapsed = true) => ({ text, collapsed, items: groups.filter(withPages) });
-const ADRS = ["0001-0022", "0023-0042", "0043-0059", "0060-0073", "0074-0088", "0089-0101", "0102-0118", "0119-0131", "0132-0137"];
+const ADRS = ["0001-0022", "0023-0042", "0043-0059", "0060-0073", "0074-0088", "0089-0101", "0102-0118", "0119-0131", "0132-0138"];
 const sidebar = [
   // The overview pages (vision, status, MVP, lessons, open questions, plans) are kept outside this repository.
   { text: "Get started", items: [tree("getting-started", ["prerequisites", "start", "hello", "problems"], "Run it locally")] },

@@ -48,6 +48,11 @@ pub type Ports = PortSet<
 pub type Client = RunningService<RoleClient, ()>;
 
 pub const ALICE: &str = "alice@example.com";
+/// Two cloud agents of the harness (their ids have the shape of one).
+#[allow(dead_code)]
+pub const KOMBI: &str = "k-0123456789abcdef01234567-abc123";
+#[allow(dead_code)]
+pub const OTHER_KOMBI: &str = "k-0123456789abcdef01234567-xyz789";
 pub const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 pub const OLD_KEY: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 pub const OTHER_KEY: &str = "aaaabbbbccccddddeeeeffff0000111122223333444455556666777788889999";
@@ -143,6 +148,8 @@ impl Harness {
             entry("coder", "Coder"),
             entry("reviewer", "Reviewer"),
             entry("browser", "Browser"),
+            entry(KOMBI, "Reader"),
+            entry(OTHER_KOMBI, "Other reader"),
         ]);
         let agent = ScriptedAgent::new();
         let app = Arc::new(

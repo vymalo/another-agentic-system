@@ -71,6 +71,13 @@ impl CloudAgentsSettings {
             kinds,
             models: section.models.iter().map(|m| m.id.clone()).collect(),
             tool_servers: section.tool_servers.iter().cloned().collect(),
+            per_agent_tool_servers: valid
+                .config
+                .tool_servers
+                .iter()
+                .filter(|server| server.per_agent && section.tool_servers.contains(&server.id))
+                .map(|server| server.id.clone())
+                .collect(),
             skills: {
                 let mut limits = orch_core::SkillLimits::default();
                 if let Some(skills) = &section.skills {

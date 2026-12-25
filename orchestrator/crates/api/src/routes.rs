@@ -714,6 +714,8 @@ pub(crate) async fn list_tool_servers<P: Ports>(
         .app
         .list_tool_servers(&principal)?
         .iter()
+        // one that belongs to a cloud agent is not attached to a thread
+        .filter(|s| !s.per_agent)
         .map(|s| ToolServerView {
             id: s.id.clone(),
             name: s.name.clone(),

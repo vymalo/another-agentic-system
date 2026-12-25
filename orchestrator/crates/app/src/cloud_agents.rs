@@ -77,6 +77,8 @@ pub struct OfferedToolServer {
     pub id: String,
     /// What the app shows.
     pub name: String,
+    /// Whether the server has one address per agent, for which the form holds a binding.
+    pub per_agent: bool,
 }
 
 /// What the deployment offers a form (`getCloudAgentOffer`, ADR 0131 decision 11): a read of the
@@ -220,6 +222,8 @@ pub struct CloudAgentView {
     pub model: String,
     /// The ids of the tool servers it has on every new thread.
     pub tool_servers: BTreeSet<String>,
+    /// What it reads on each tool server with one address per agent: the owner's alone.
+    pub tool_bindings: BTreeMap<String, String>,
     /// Its skills, with their text: the owner's alone (ADR 0131, amendment 14).
     pub skills: Vec<CloudAgentSkill>,
     /// What the person uses it for: an agent made from a template, or an assistant with one long chat.
@@ -272,6 +276,7 @@ impl CloudAgentView {
             instructions: form.instructions.clone(),
             model: form.model.clone(),
             tool_servers: form.tool_servers.clone(),
+            tool_bindings: form.tool_bindings.clone().unwrap_or_default(),
             skills: form.skills.clone(),
             role: form.role(),
             state,
@@ -337,6 +342,11 @@ trait Erased: Send + Sync {
         &'a self,
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>>;
+
+    fn tool_bindings<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, String>, AppError>>;
 
     fn assistants_of<'a>(
         &'a self,
@@ -428,6 +438,16 @@ impl CloudAgentService {
     /// The store's failures.
     pub async fn kombi_of(&self, id: &str) -> Result<Option<(UserId, String)>, AppError> {
         self.inner.kombi_of(id).await
+    }
+
+    /// What the Kombi `id` reads on each tool server that has one address per agent, by the server's id,
+    /// whoever asks: only servers the deployment still offers so, and only values the form's rules pass.
+    /// Empty for an id that is no Kombi.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn tool_bindings(&self, id: &str) -> Result<BTreeMap<String, String>, AppError> {
+        self.inner.tool_bindings(id).await
     }
 
     /// The ids of the owner's Kombis that are assistants: they are no choice of the agent picker.
@@ -762,6 +782,22 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .map(|(owner, form)| (owner, form.model)))
     }
 
+    async fn tool_bindings(&self, id: &str) -> Result<BTreeMap<String, String>, AppError> {
+        let Ok(id) = CloudAgentId::parse(id) else {
+            return Ok(BTreeMap::new());
+        };
+        let Some((_, form)) = self.store.find(&id).await.map_err(store_error)? else {
+            return Ok(BTreeMap::new());
+        };
+        Ok(self
+            .settings
+            .offer
+            .per_agent_tool_servers
+            .iter()
+            .filter_map(|server| Some((server.clone(), form.tool_binding(server)?.to_owned())))
+            .collect())
+    }
+
     async fn assistants_of(&self, owner: &UserId) -> Result<BTreeSet<String>, AppError> {
         Ok(self
             .store
@@ -815,6 +851,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                         .get(id)
                         .cloned()
                         .unwrap_or_else(|| id.clone()),
+                    per_agent: settings.offer.per_agent_tool_servers.contains(id),
                 })
                 .collect(),
             skills: settings.offer.skills,
@@ -862,6 +899,13 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>> {
         Box::pin(Service::kombi_of(self, id))
+    }
+
+    fn tool_bindings<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<BTreeMap<String, String>, AppError>> {
+        Box::pin(Service::tool_bindings(self, id))
     }
 
     fn assistants_of<'a>(

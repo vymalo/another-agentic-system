@@ -3189,6 +3189,14 @@
           "minLength": 1,
           "type": "string"
         },
+        "perAgent": {
+          "description": "The server has one address per cloud agent (default false): `url` with one more path segment, which the agent's own form holds (`toolBindings`). It is not attached to a thread; it belongs to the cloud agents that name it, so it is listed in `cloudAgents.toolServers`, needs `personStamp`, and has neither `agents` nor `defaultFor`.",
+          "type": "boolean"
+        },
+        "personStamp": {
+          "description": "Send every request with the person's stamp in place of a credential (default false): the headers `x-edge-verified`, `x-edge-sub`, `x-account-id`, `x-edge-kind: orchestrator` and `x-edge-agent`, for the thread's owner and the agent that calls. For a server on the deployment's own network that reads the edge's stamp: **whoever reaches such a server can write one**, so its network policy must admit the edge and the orchestrator alone. Never sent in a thread a webhook started. Refused together with `bearer` and `signing`, and unless `auth.mode` is `edge` or `jwt_or_edge`.",
+          "type": "boolean"
+        },
         "protocol": {
           "$ref": "#/$defs/ToolServerProtocol",
           "description": "The MCP revision the server speaks, which decides how a session opens: `legacy` (the default) opens with `initialize`, `2026-07-28` with `server/discover` and no fallback. A server that speaks only `2026-07-28` refuses `initialize`."

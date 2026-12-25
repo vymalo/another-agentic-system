@@ -70,7 +70,10 @@ type CloudAgentSkill {
 /// `cloud_agent_invalid` on `kind`. `role` may be left out: a create then makes an `agent`, and an edit keeps what the agent has. An edit that
 /// names it changes it. Every call from GitHub is a GitHub run (`listHookThreads`), whatever the role; the form of
 /// release 0.52.0 held a `githubCall` setting for that, which is removed: a body that still names it is read and the
-/// word is dropped.
+/// word is dropped. `toolBindings` is what the agent reads on each server of `toolServers` whose offer says
+/// `perAgent`: an object of the server's id to 1 to 64 of `A-Z`, `a-z`, `0-9`, `_` and `-` (for a server of
+/// documents, the id of a collection). It gives no right: that server decides, at every call, whether the person may read it
+/// for this agent. An edit that leaves it out keeps what the agent has.
 type CloudAgentForm {
   kind CloudAgentKind
   title String
@@ -80,6 +83,7 @@ type CloudAgentForm {
   toolServers String[]
   skills CloudAgentSkill[]
   role CloudAgentRole?
+  toolBindings Json?
 }
 
 /// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
@@ -97,6 +101,7 @@ type CloudAgent {
   skills CloudAgentSkill[]
   role CloudAgentRole
   state CloudAgentState
+  toolBindings Json?
 }
 
 type CloudAgentOfferModel {
@@ -104,9 +109,12 @@ type CloudAgentOfferModel {
   label String
 }
 
+/// A tool server a form may name. `perAgent` is true for one that has one address per agent: a form that names it
+/// says what to read there in `toolBindings`, and without that the agent has none of its tools.
 type CloudAgentOfferToolServer {
   id String
   name String
+  perAgent Boolean?
 }
 
 /// What a form's skills may weigh: the most skills (1000), the most bytes of one skill and the most bytes of all
