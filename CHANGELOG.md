@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.56.0](https://github.com/vymalo/another-agentic-system/compare/v0.55.1...v0.56.0) (2026-12-25)
+
+
+### Features
+
+* **approvals:** hold a cloud agent's tool call until the person presses Allow or Cancel ([#1308](https://github.com/vymalo/another-agentic-system/issues/1308)) ([ee2b93d](https://github.com/vymalo/another-agentic-system/commit/ee2b93d9849c68eb9f33be970a8e8b451c95d4f3))
+* **cloud-agents:** let a creator share a cloud agent by invitation ([#1310](https://github.com/vymalo/another-agentic-system/issues/1310)) ([c8db579](https://github.com/vymalo/another-agentic-system/commit/c8db57900b1d05da5615890aafea0e04a39b4a46))
+* **limits:** limit the sandbox time of a person in a day or a month ([#1316](https://github.com/vymalo/another-agentic-system/issues/1316)) ([1b77ab8](https://github.com/vymalo/another-agentic-system/commit/1b77ab820dfc9d8c6d4cc6cb03d077579f53a19c))
+* **orchestrator:** a named service may erase one account ([#1313](https://github.com/vymalo/another-agentic-system/issues/1313)) ([07fc05e](https://github.com/vymalo/another-agentic-system/commit/07fc05ef4e44a3ed17e8e9b72ad552439bfcbe8d))
+* **orchestrator:** a service with a token of its own may block a person ([#1317](https://github.com/vymalo/another-agentic-system/issues/1317)) ([c1cd504](https://github.com/vymalo/another-agentic-system/commit/c1cd504f7f1ad0976fb5d067b19b857771fcdc5d))
+* **orchestrator:** person.block, and signup.mode verify, a proof before a first run ([#1311](https://github.com/vymalo/another-agentic-system/issues/1311)) ([68b8aaa](https://github.com/vymalo/another-agentic-system/commit/68b8aaa51403d0c7666a7d620648fc5686cf9ef9))
+* **orchestrator:** record a run a safety check stopped and alert the operators ([#1309](https://github.com/vymalo/another-agentic-system/issues/1309)) ([ff564da](https://github.com/vymalo/another-agentic-system/commit/ff564dad2a6a8abb038a64111c9c0be7d8338f6e))
+* **orchestrator:** refuse a held call nobody answers before the agent stops waiting ([#1314](https://github.com/vymalo/another-agentic-system/issues/1314)) ([2a57374](https://github.com/vymalo/another-agentic-system/commit/2a57374b50cc39c8fb427593e9fb3e96ecfde635))
+* **surface-mcp:** search, list and read a person's threads over MCP ([#1307](https://github.com/vymalo/another-agentic-system/issues/1307)) ([e64f162](https://github.com/vymalo/another-agentic-system/commit/e64f1622cff100967ffec807fc755359e0ac21d0)), closes [#404](https://github.com/vymalo/another-agentic-system/issues/404)
+
+
+### Bug Fixes
+
+* **own-keys:** only a late steer takes the job's model ([#1306](https://github.com/vymalo/another-agentic-system/issues/1306)) ([c121f8a](https://github.com/vymalo/another-agentic-system/commit/c121f8a02c26bb871cb6df88b5c5e6598e357a3b))
+
+
+### Refactoring
+
+* **xtask:** e2e-all, the token and the RPC helper are xtask jobs ([#1301](https://github.com/vymalo/another-agentic-system/issues/1301)) ([9c8490f](https://github.com/vymalo/another-agentic-system/commit/9c8490ffee1e7eea83b808a39e759e71990efea5))
+
+
+### Documentation
+
+* **roadmap:** bring the roadmap up to date with main on 2026-12-24 ([#1304](https://github.com/vymalo/another-agentic-system/issues/1304)) ([05b2c66](https://github.com/vymalo/another-agentic-system/commit/05b2c6611d5fb46d4e0e7fa0448610e5dea79353))
+
+
+### Tests
+
+* **dev:** prove a linked GitHub account end to end on mocks ([#1298](https://github.com/vymalo/another-agentic-system/issues/1298)) ([e125e74](https://github.com/vymalo/another-agentic-system/commit/e125e74a3d80cdfdf274e89b843027f8c03e0d31)), closes [#280](https://github.com/vymalo/another-agentic-system/issues/280)
+* **e2e:** a blocked person is stopped, refused and let back in ([#1315](https://github.com/vymalo/another-agentic-system/issues/1315)) ([ecf68ac](https://github.com/vymalo/another-agentic-system/commit/ecf68ac207e0d495c661ac6cac7b58b6544a1d8c))
+* **surface-agui:** a run on a busy model says the queue, then the answer ([#1305](https://github.com/vymalo/another-agentic-system/issues/1305)) ([b581d5b](https://github.com/vymalo/another-agentic-system/commit/b581d5bf4be1fff02edf437a1a9f81b4c10926f9))
+
+
+### Build System
+
+* **deps:** move adam-rs to v0.43.2 ([#1303](https://github.com/vymalo/another-agentic-system/issues/1303)) ([fe659ae](https://github.com/vymalo/another-agentic-system/commit/fe659ae8dd4fb952044b6bcafe6255483bdd684d))
+
+
+### Continuous Integration
+
+* **orchestrator:** give the pooler job's Postgres 1 GB of shared memory ([#1318](https://github.com/vymalo/another-agentic-system/issues/1318)) ([3c4fdc1](https://github.com/vymalo/another-agentic-system/commit/3c4fdc11e3d0288fd6d8ea27c5b50cb0473a0528))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-07fc05e ([150eb71](https://github.com/vymalo/another-agentic-system/commit/150eb7163fcb7f7ef96a8c0cd6552b7fa67d68e5))
+* **deploy:** bump orchestrator to sha-1b77ab8 ([286c50d](https://github.com/vymalo/another-agentic-system/commit/286c50dff254e894248faf9cddb33a84c6bcc756))
+* **deploy:** bump orchestrator to sha-9c8490f ([7975d44](https://github.com/vymalo/another-agentic-system/commit/7975d44a27323b294ff4ea405ad768a92db3058f))
+* **deploy:** bump orchestrator to sha-e64f162 ([5657d52](https://github.com/vymalo/another-agentic-system/commit/5657d5211d79f0a20cbb3ef0c2e4c630852b9f6e))
+* **deploy:** bump web to sha-1b77ab8 ([3e3690e](https://github.com/vymalo/another-agentic-system/commit/3e3690e79e453aec05b48a4aa13f4d133aa1dd6b))
+* **deploy:** bump web to sha-68b8aaa ([29b69d6](https://github.com/vymalo/another-agentic-system/commit/29b69d61a7c68da7d82651ed44faaf0cc71ee7bf))
+* **deploy:** bump web to sha-c8db579 ([ff6935f](https://github.com/vymalo/another-agentic-system/commit/ff6935f7203b81670c18fc9fee2a0ad707db0218))
+* **deploy:** bump web to sha-ff564da ([811c446](https://github.com/vymalo/another-agentic-system/commit/811c44634bf885bd08e213c8efceabea0035f3f4))
+
 ## [0.55.1](https://github.com/vymalo/another-agentic-system/compare/v0.55.0...v0.55.1) (2026-12-24)
 
 
