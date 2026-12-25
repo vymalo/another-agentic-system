@@ -1,4 +1,4 @@
-//! `comment.list`, `comment.reply` and `comment.resolve`: an agent reads the comments a person left,
+//! `comment_list`, `comment_reply` and `comment_resolve`: an agent reads the comments a person left,
 //! answers in the same thread of comments and closes it. Over the real endpoint on a real port, with the
 //! in-memory stack and tokens minted the way the A2A adapter mints them.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -58,11 +58,28 @@ async fn the_tools_are_listed_to_the_addressed_agent_of_a_thread_at_work() {
         [
             "get_ui_catalog",
             "turn_output",
-            "comment.list",
-            "comment.reply",
-            "comment.resolve"
+            "comment_list",
+            "comment_reply",
+            "comment_resolve"
         ]
     );
+}
+
+/// Adam leaves out a tool whose name a model's API refuses, so a dot in a name hides the tool from every agent.
+#[tokio::test]
+async fn each_tool_has_a_name_that_a_model_can_be_shown() {
+    let h = start().await;
+    let thread = h.working_thread("plain").await;
+    let client = client_for(&h, thread).await;
+    for name in tool_names(&client).await {
+        assert!(
+            name.len() <= 64
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'),
+            "{name}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -72,7 +89,7 @@ async fn the_agent_reads_answers_and_closes_a_thread_of_comments_on_the_persons_
     let root = person_comment(&h, thread, "is this the right file?").await;
     let client = client_for(&h, thread).await;
 
-    let listed = call(&client, "comment.list", json!({})).await;
+    let listed = call(&client, "comment_list", json!({})).await;
     assert!(!listed.is_error, "{listed:?}");
     assert_eq!(
         listed.value["comments"][0]["text"],
@@ -82,7 +99,7 @@ async fn the_agent_reads_answers_and_closes_a_thread_of_comments_on_the_persons_
 
     let answered = call(
         &client,
-        "comment.reply",
+        "comment_reply",
         json!({"commentId": root.to_string(), "text": "yes, I checked"}),
     )
     .await;
@@ -92,7 +109,7 @@ async fn the_agent_reads_answers_and_closes_a_thread_of_comments_on_the_persons_
 
     let closed = call(
         &client,
-        "comment.resolve",
+        "comment_resolve",
         json!({"commentId": root.to_string()}),
     )
     .await;
@@ -125,18 +142,18 @@ async fn a_bad_argument_is_a_protocol_error_and_a_foreign_comment_a_result_that_
     let thread = h.working_thread("plain").await;
     let client = client_for(&h, thread).await;
     for bad in [
-        ("comment.reply", json!({"text": "x"})),
-        ("comment.reply", json!({"commentId": "nope", "text": "x"})),
-        ("comment.resolve", json!({"commentId": 3})),
-        ("comment.list", json!({"state": "maybe"})),
-        ("comment.list", json!({"extra": true})),
+        ("comment_reply", json!({"text": "x"})),
+        ("comment_reply", json!({"commentId": "nope", "text": "x"})),
+        ("comment_resolve", json!({"commentId": 3})),
+        ("comment_list", json!({"state": "maybe"})),
+        ("comment_list", json!({"extra": true})),
     ] {
         let failed = try_call(&client, bad.0, bad.1.clone()).await;
         assert!(failed.is_err(), "{bad:?}");
     }
     let ghost = call(
         &client,
-        "comment.resolve",
+        "comment_resolve",
         json!({"commentId": uuid::Uuid::from_u128(4).to_string()}),
     )
     .await;
@@ -170,7 +187,7 @@ async fn on_a_team_thread_the_author_is_the_member_the_agent_runs() {
     let client = client_for(&h, thread).await;
     let answered = call(
         &client,
-        "comment.reply",
+        "comment_reply",
         json!({"commentId": root.to_string(), "text": "seen"}),
     )
     .await;

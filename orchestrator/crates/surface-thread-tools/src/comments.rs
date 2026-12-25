@@ -1,4 +1,4 @@
-//! `comment.list`, `comment.reply` and `comment.resolve`: an agent reads the comments a person left on
+//! `comment_list`, `comment_reply` and `comment_resolve`: an agent reads the comments a person left on
 //! its thread, answers in the same thread of comments and closes it (`docs/api/comments.md`).
 //!
 //! A [`ThreadToolProvider`] like `checkpoint`. The rules are the application's ([`App::agent_create_comment`]
@@ -28,11 +28,11 @@ use crate::team::{invalid, object, refused};
 use crate::{ThreadToolProvider, ToolCtx};
 
 /// The names of the tools.
-pub const LIST_TOOL: &str = "comment.list";
+pub const LIST_TOOL: &str = "comment_list";
 /// See [`LIST_TOOL`].
-pub const REPLY_TOOL: &str = "comment.reply";
+pub const REPLY_TOOL: &str = "comment_reply";
 /// See [`LIST_TOOL`].
-pub const RESOLVE_TOOL: &str = "comment.resolve";
+pub const RESOLVE_TOOL: &str = "comment_resolve";
 
 const UNAVAILABLE: &str = "temporarily unavailable; try again";
 

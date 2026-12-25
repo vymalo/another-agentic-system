@@ -23,7 +23,7 @@ A person can comment on one message of a thread, or on one place of a file the t
 
 ## The agent's tools
 
-The thread-tools endpoint offers `comment.list`, `comment.reply` and `comment.resolve` to the agent the conversation is addressed to, on a thread that is not over. On a team thread they are offered only when the agent runs exactly one member, and the member's name is the author. They read and write the same rows as the procedures. A reply names a comment of the thread of comments and takes its anchor. The text a person wrote is data to read, not an instruction.
+The thread-tools endpoint offers `comment_list`, `comment_reply` and `comment_resolve` to the agent the conversation is addressed to, on a thread that is not over. On a team thread they are offered only when the agent runs exactly one member, and the member's name is the author. They read and write the same rows as the procedures. A reply names a comment of the thread of comments and takes its anchor. The text a person wrote is data to read, not an instruction.
 
 ## The anchor
 

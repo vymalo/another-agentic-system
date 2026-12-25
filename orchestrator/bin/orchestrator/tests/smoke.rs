@@ -2858,7 +2858,7 @@ async fn an_agent_that_lists_the_extension_calls_the_binary_back_with_the_grant_
     assert_eq!(
         said,
         [format!(
-            "thread-tools: tools=get_ui_catalog,turn_output,comment.list,comment.reply,comment.resolve; catalog={} v1 {}; again unchanged=true",
+            "thread-tools: tools=get_ui_catalog,turn_output,comment_list,comment_reply,comment_resolve; catalog={} v1 {}; again unchanged=true",
             orch_testsupport::UI_CATALOG_ID,
             catalog["digest"].as_str().unwrap()
         )],
