@@ -21,11 +21,13 @@ Both are read again for each call, so turning either one off stops the next call
 | New, with any other agent | off |
 | A fork or an edit, same person and same agent | as its parent is now |
 | A fork to another agent, or by another person | as a new thread |
-| Imported | off |
+| Imported, or made with an API key | off |
 
 A thread that exists keeps its switch when a grant changes. When the settings cannot be read, the new thread starts with the switch off.
 
 ## Where memory is never on
+
+An API key never turns the switch on (403). A key that writes threads could otherwise ask an agent for the notes.
 
 Three kinds of thread have no memory, whatever their switch says: a temporary one, a helper's, and one that a repository event started. Turning it on there answers 422; turning it off always works.
 

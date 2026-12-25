@@ -788,3 +788,44 @@ async fn a_fork_keeps_the_switch_with_the_same_agent_and_starts_anew_with_anothe
     assert!(other.job.memory, "an agent the person allowed");
     drop(run);
 }
+
+/// A key that may write threads could ask an agent for the notes, so it neither turns memory on nor starts with it.
+#[tokio::test]
+async fn an_api_key_never_turns_memory_on() {
+    let w = World::new();
+    let app = app(&w, true);
+    let ana = person("ana@example.test");
+    app.set_my_memory_grant(&ana, "plain", true, true)
+        .await
+        .unwrap();
+    let key = Principal {
+        key_id: Some(orch_ports::ApiKeyId(uuid::Uuid::now_v7())),
+        key_scopes: Some(
+            ["thread.read", "thread.write", "agent.invoke"]
+                .map(str::to_owned)
+                .into(),
+        ),
+        ..ana.clone()
+    };
+    let thread = app
+        .create_thread(
+            &key,
+            NewThread {
+                title: None,
+                target: target("plain"),
+                text: "echo hi".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!thread.job.memory);
+    let refused = app
+        .set_thread_memory(&key, thread.id, true)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.class(), ErrorClass::Forbidden);
+    // the person does, and a key may still turn it off
+    app.set_thread_memory(&ana, thread.id, true).await.unwrap();
+    let off = app.set_thread_memory(&key, thread.id, false).await.unwrap();
+    assert!(!off.job.memory);
+}

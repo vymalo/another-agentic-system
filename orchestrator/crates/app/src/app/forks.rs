@@ -356,7 +356,7 @@ impl<P: Ports> App<P> {
             // The copy says the switch as it was at the cut; the fork starts with the one it is due
             // (ADR 0091), in its own log.
             let on = self
-                .fork_has_memory(user, &parent, &target.agent_id, next.job.outside_words)
+                .fork_has_memory(who, &parent, &target.agent_id, next.job.outside_words)
                 .await;
             next = switch_memory(next, &mut cmds, Actor::system(), on)?;
             // the request that made the fork is the one that created the thread

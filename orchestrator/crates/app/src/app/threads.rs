@@ -264,7 +264,7 @@ impl<P: Ports> App<P> {
         // that somebody else's words are in.
         if !inbound.temporary
             && !next.job.outside_words
-            && self.starts_with_memory(user, &req.target.agent_id).await
+            && self.starts_with_memory(who, &req.target.agent_id).await
         {
             next = switch_memory(next, &mut cmds, Actor::system(), true)?;
         }
@@ -409,7 +409,7 @@ impl<P: Ports> App<P> {
         job.thread_edge_client = who.edge_client().cloned();
         // the switch of a new thread, as for any other (ADR 0091, amended 2026-12-25)
         let mut cmds = Vec::new();
-        let on = self.starts_with_memory(user, &agent).await;
+        let on = self.starts_with_memory(who, &agent).await;
         let made = Snapshot {
             state: ThreadState::Done,
             job,
