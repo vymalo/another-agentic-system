@@ -230,6 +230,9 @@ pub struct Config {
     /// `ownKeys` of the configuration file (ADR 0137): the providers, the vault and the gateway of people's own model
     /// keys. `None` without the section: every procedure answers `model_keys_off`.
     pub own_keys: Option<crate::model_keys::OwnKeysSettings>,
+    /// `modelRelay` of the configuration file (ADR 0063): the models an agent may take from the orchestrator.
+    /// `None` without the section: no route is mounted and no agent is given one.
+    pub model_relay: Option<orch_config::ModelRelay>,
     /// `marketplace` of the configuration file: the skills catalogue, read from its folders at boot. `None`
     /// without the section: both procedures answer `skill_marketplace_off`.
     pub marketplace: Option<orch_config::Marketplace>,
@@ -400,6 +403,7 @@ impl fmt::Debug for Config {
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
             .field("own_keys", &self.own_keys)
+            .field("model_relay", &self.model_relay)
             .field("marketplace", &self.marketplace)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "surface-webhook-github-apps")]
@@ -935,6 +939,7 @@ impl Config {
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
             own_keys: resolved.own_keys,
+            model_relay: resolved.model_relay,
             marketplace: resolved.marketplace,
             provisioner: resolved.provisioner,
             #[cfg(feature = "surface-webhook-github-apps")]

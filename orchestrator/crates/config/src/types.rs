@@ -225,6 +225,13 @@ pub struct Config {
     /// `person_blocked` before any thread, message or fork is written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kill_switch: Option<KillSwitch>,
+    /// The model relay (ADR 0063, `docs/api/model-relay-v1.md`): one OpenAI-compatible chat endpoint per
+    /// thread, for an agent whose card lists `model-relay/v1` and that takes its model from the
+    /// orchestrator. **Off unless the section is written**: absent, no route is mounted and no agent is
+    /// given one. It needs `threadTools`, whose key signs its tokens and whose `url` is its address, and
+    /// `leaf.source`, which signs every call to the model gateway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_relay: Option<ModelRelay>,
     /// A person's memory (ADR 0091, `docs/api/memory-v1.md`): short notes a person writes, and which
     /// agents may read and write them. **Off unless the section is written**: absent, no store is read, no
     /// note is kept and the procedures answer 404 `memory_disabled`. Present, even as `{}`: a person may
@@ -3277,6 +3284,115 @@ pub struct SignupHook {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
 
+/// The most models `modelRelay.models` lists.
+pub const MAX_RELAY_MODELS: usize = 16;
+/// The largest value of `modelRelay.maxRequestBytes`: 64 MiB.
+pub const MAX_RELAY_REQUEST_BYTES: usize = 64 << 20;
+/// The largest value of `modelRelay.maxConcurrentPerThread`.
+pub const MAX_RELAY_CONCURRENT: usize = 64;
+/// The largest value of `modelRelay.maxCallSecs`.
+pub const MAX_RELAY_CALL_SECS: u64 = 3600;
+
+/// The model relay (`model-relay/v1`, ADR 0063). Its tokens live as long as `threadTools.tokenTtlSecs`
+/// says and are accepted under the hosts of `threadTools.allowedHosts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelRelay {
+    /// The models an agent may call and a person may pick, 1 to 16, no id twice.
+    #[schemars(length(min = 1, max = 16))]
+    pub models: Vec<ModelRelayModel>,
+    /// The id a call that names no model takes (default: the first of `models`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    /// The agents that are given the relay when their card lists it: agent ids, or `"*"` for every
+    /// agent (default `["*"]`).
+    #[serde(default = "every_agent")]
+    #[schemars(length(min = 1))]
+    pub agents: Vec<String>,
+    /// Most tokens all callers of one thread may spend through the relay, for the thread's life
+    /// (default: no bound but the person's own `limits`). A call that starts under it may end over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub thread_token_budget: Option<u64>,
+    /// The largest call an agent may send, in bytes, 1024 to 67108864 (default 8388608).
+    #[serde(default = "default_relay_request_bytes")]
+    #[schemars(range(min = 1024, max = 67_108_864))]
+    pub max_request_bytes: usize,
+    /// How many calls one thread may have open at once on one replica, 1 to 64 (default 8).
+    #[serde(default = "default_relay_concurrent")]
+    #[schemars(range(min = 1, max = 64))]
+    pub max_concurrent_per_thread: usize,
+    /// Seconds to connect to the endpoint, 1 to 3600 (default 10).
+    #[serde(default = "default_relay_connect_secs")]
+    #[schemars(range(min = 1, max = 3600))]
+    pub connect_timeout_secs: u64,
+    /// Seconds until the first byte of an answer, and for the whole of one that is not a stream, 1 to
+    /// 3600 (default 120).
+    #[serde(default = "default_relay_first_byte_secs")]
+    #[schemars(range(min = 1, max = 3600))]
+    pub first_byte_timeout_secs: u64,
+    /// Seconds between two chunks of a stream, 1 to 3600 (default 60).
+    #[serde(default = "default_relay_idle_secs")]
+    #[schemars(range(min = 1, max = 3600))]
+    pub idle_secs: u64,
+    /// Seconds a whole call may take, 1 to 3600 (default 900).
+    #[serde(default = "default_relay_call_secs")]
+    #[schemars(range(min = 1, max = 3600))]
+    pub max_call_secs: u64,
+}
+
+fn every_agent() -> Vec<String> {
+    vec!["*".to_owned()]
+}
+
+fn default_relay_request_bytes() -> usize {
+    8 << 20
+}
+
+fn default_relay_concurrent() -> usize {
+    8
+}
+
+fn default_relay_connect_secs() -> u64 {
+    10
+}
+
+fn default_relay_first_byte_secs() -> u64 {
+    120
+}
+
+fn default_relay_idle_secs() -> u64 {
+    60
+}
+
+fn default_relay_call_secs() -> u64 {
+    900
+}
+
+/// One model of the relay. The agent and the person see `id` and `label`, never the endpoint or the
+/// name the model has there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelRelayModel {
+    /// Our name of it, what a call sends: 1 to 64 characters of `a-z0-9._-`, and not one that begins with
+    /// `own.`, which names a person's own model.
+    #[schemars(length(min = 1, max = 64), regex(pattern = r"^[a-z0-9._-]+$"))]
+    pub id: String,
+    /// The name a person reads, 1 to 64 characters (default: the id).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 64))]
+    pub label: Option<String>,
+    /// The endpoint that serves it, a name of `models.endpoints`.
+    pub endpoint: String,
+    /// The name it has there.
+    #[schemars(length(min = 1))]
+    pub upstream: String,
+    /// Its context window in tokens, told to the agent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub context_window: Option<u64>,
+}
+
 /// A person's memory (ADR 0091). The section as a whole is off until it is written, and it has no key
 /// today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added
 /// without changing the file's shape. The limits (200 notes of 1,024 bytes) are the contract's, not keys.
@@ -4316,6 +4432,12 @@ pub struct AuthRole {
     /// default), no cap; only with a role that holds `agent.invoke`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_network_tier: Option<AuthNetworkTier>,
+    /// The models of `modelRelay` a person with this role may use, by id (default: all). An agent that
+    /// takes its model from the relay is offered these alone for the person's messages. A person with
+    /// several roles has the models of every role that lets them invoke the agent. An id that
+    /// `modelRelay.models` does not list is refused. Only with a role that holds `agent.invoke`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<Vec<String>>,
 }
 
 /// A network tier, as `auth.roles.<role>.maxNetworkTier` writes it (ADR 0062). The names are the

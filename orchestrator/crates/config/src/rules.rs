@@ -26,14 +26,15 @@ use crate::types::{
     MAX_ACCOUNT_KEEP_DAYS, MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS,
     MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
     MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
+    MAX_RELAY_CALL_SECS, MAX_RELAY_CONCURRENT, MAX_RELAY_MODELS, MAX_RELAY_REQUEST_BYTES,
     MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_RATE_PER_MINUTE,
     MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
-    MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS,
-    OwnKeys, Person, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush, RetentionAge,
-    RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit,
-    SharingRateLimitBackend, Signup, SignupMode, Surface, ToolServer, ToolServerSigning, UrlRef,
-    UserSecrets, UserToolServers, WebhookGithubApps,
+    MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, ModelRelay, OAUTH_CALLBACK_PATH,
+    ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, Prompt, Provisioner, ProvisionerCredentials, Push,
+    PushWebPush, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify,
+    SharingMode, SharingRateLimit, SharingRateLimitBackend, Signup, SignupMode, Surface,
+    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -585,7 +586,10 @@ impl Checker<'_> {
             self.invalid("server.listen", "not a socket address like 0.0.0.0:8080");
         }
         self.internal(cfg);
-        self.agent_listener(cfg, mounts(Surface::ThreadTools));
+        self.agent_listener(
+            cfg,
+            mounts(Surface::ThreadTools) || cfg.model_relay.is_some(),
+        );
         self.leaf(cfg);
         if let Some(listed) = &cfg.server.surfaces {
             for (i, surface) in listed.iter().enumerate() {
@@ -766,6 +770,9 @@ impl Checker<'_> {
         }
 
         // ownKeys (ADR 0137)
+        if let Some(section) = &cfg.model_relay {
+            self.model_relay(cfg, section);
+        }
         if let Some(section) = &cfg.own_keys {
             self.own_keys_section(cfg, section);
         }
@@ -1142,17 +1149,18 @@ impl Checker<'_> {
     }
 
     /// `server.agentListener` (ADR 0122): its own address, the one surface it serves, and the modes
-    /// that cannot do without it. `thread_tools` is whether the thread-tools surface is mounted.
-    fn agent_listener(&mut self, cfg: &Config, thread_tools: bool) {
+    /// that cannot do without it. `agents_call` is whether a surface the agents call is mounted: the
+    /// thread tools or the model relay.
+    fn agent_listener(&mut self, cfg: &Config, agents_call: bool) {
         let Some(section) = &cfg.server.agent_listener else {
             // The agents call the thread tools. On the listener that reads the edge's stamp, any of
             // them could write one and be any person: they get a listener of their own.
-            if cfg.auth.mode.reads_edge() && thread_tools {
+            if cfg.auth.mode.reads_edge() && agents_call {
                 self.invalid(
                     "server.agentListener",
                     format!(
-                        "required when auth.mode is {} and server.surfaces mounts thread-tools: \
-                         the agents call the thread tools, and on the listener that reads the \
+                        "required when auth.mode is {} and server.surfaces mounts thread-tools or modelRelay is set: \
+                         the agents call them, and on the listener that reads the \
                          edge's stamp any of them could write one (ADR 0122)",
                         cfg.auth.mode.as_str()
                     ),
@@ -1160,10 +1168,10 @@ impl Checker<'_> {
             }
             return;
         };
-        if !thread_tools {
+        if !agents_call {
             self.invalid(
                 "server.agentListener",
-                "only with the thread-tools surface in server.surfaces: it serves nothing else, \
+                "only with the thread-tools surface in server.surfaces, or modelRelay: it serves nothing else, \
                  so it would silently do nothing",
             );
         }
@@ -1643,7 +1651,7 @@ impl Checker<'_> {
                 );
             }
         }
-        self.roles(auth);
+        self.roles(cfg, auth);
         self.signing_clients(auth);
         self.public_origin(cfg);
         self.edge(auth);
@@ -2016,7 +2024,7 @@ impl Checker<'_> {
 
     /// `auth.roles` and `auth.defaultRole` (ADR 0033): every role can be told apart, nothing is set
     /// that its role ignores, and the default role is one of the roles.
-    fn roles(&mut self, auth: &Auth) {
+    fn roles(&mut self, cfg: &Config, auth: &Auth) {
         use AuthPermission::{AgentInvoke, AgentRead, ArtifactRead, ThreadRead, ThreadWrite};
         let mut names: Vec<&str> = Vec::new();
         match &auth.roles {
@@ -2085,6 +2093,14 @@ impl Checker<'_> {
                         self.invalid(
                             format!("{at}.maxNetworkTier"),
                             "only with a role that holds agent.invoke: it would silently do nothing",
+                        );
+                    }
+                    if let Some(models) = &role.models {
+                        self.role_models(
+                            cfg,
+                            &format!("{at}.models"),
+                            models,
+                            holds(&[AgentInvoke]),
                         );
                     }
                     if let Some(agents) = &role.agents {
@@ -3055,6 +3071,142 @@ impl Checker<'_> {
                 format!("{AT}.limits.startsPerSenderPerHour"),
                 "more than startsPerHour: the App's limit would always come first",
             );
+        }
+    }
+
+    /// `auth.roles.<role>.models` (ADR 0063): ids of the relay, and a role they can mean something for.
+    fn role_models(&mut self, cfg: &Config, at: &str, models: &[String], invokes: bool) {
+        if !invokes {
+            self.invalid(
+                at,
+                "only with a role that holds agent.invoke: it would silently do nothing",
+            );
+        }
+        if models.is_empty() {
+            self.invalid(
+                at,
+                "at least one model id; leave the key out for every model",
+            );
+        }
+        for (i, id) in models.iter().enumerate() {
+            let known = cfg
+                .model_relay
+                .as_ref()
+                .is_some_and(|relay| relay.models.iter().any(|m| &m.id == id));
+            if !known {
+                self.invalid(format!("{at}[{i}]"), "names no model of modelRelay.models");
+            }
+        }
+    }
+
+    /// `modelRelay` (ADR 0063): what it needs, its models and its bounds.
+    fn model_relay(&mut self, cfg: &Config, relay: &ModelRelay) {
+        if cfg.thread_tools.url.is_none() || cfg.thread_tools.secret.is_none() {
+            self.invalid(
+                "modelRelay",
+                "needs threadTools.url and threadTools.secret: its address is under that URL and its tokens are signed with that key",
+            );
+        }
+        if matches!(cfg.leaf.source, crate::types::LeafSourceKind::None) {
+            self.invalid(
+                "modelRelay",
+                "needs leaf.source (issuer or files): every call to the model gateway is signed with the orchestrator's own leaf, \
+                 and a process with none sends nothing",
+            );
+        }
+        if relay.models.is_empty() || relay.models.len() > MAX_RELAY_MODELS {
+            self.invalid(
+                "modelRelay.models",
+                format!("expected 1 to {MAX_RELAY_MODELS} models"),
+            );
+        }
+        for (i, model) in relay.models.iter().enumerate() {
+            let at = format!("modelRelay.models[{i}]");
+            let named = !model.id.is_empty()
+                && model.id.len() <= 64
+                && model
+                    .id
+                    .bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'.' | b'_' | b'-'));
+            if !named || model.id.starts_with("own.") {
+                self.invalid(
+                    format!("{at}.id"),
+                    "expected 1 to 64 characters of a-z, 0-9, ., _ and -, not beginning with own.",
+                );
+            }
+            if relay.models[..i].iter().any(|m| m.id == model.id) {
+                self.invalid(format!("{at}.id"), "listed twice");
+            }
+            if let Some(label) = &model.label
+                && (label.trim().is_empty()
+                    || label.chars().count() > 64
+                    || label.chars().any(char::is_control))
+            {
+                self.invalid(
+                    format!("{at}.label"),
+                    "expected 1 to 64 characters, none of them a control character",
+                );
+            }
+            if !cfg.models.endpoints.contains_key(&model.endpoint) {
+                self.invalid(
+                    format!("{at}.endpoint"),
+                    "names no endpoint of models.endpoints",
+                );
+            }
+            if model.upstream.trim().is_empty() {
+                self.invalid(
+                    format!("{at}.upstream"),
+                    "the model's name at the endpoint is not empty",
+                );
+            }
+            if model
+                .context_window
+                .is_some_and(|n| !(1..1 << 53).contains(&n))
+            {
+                self.invalid(
+                    format!("{at}.contextWindow"),
+                    "expected 1 to 9007199254740991 tokens",
+                );
+            }
+        }
+        if let Some(default) = &relay.default
+            && !relay.models.iter().any(|m| &m.id == default)
+        {
+            self.invalid("modelRelay.default", "names no model of modelRelay.models");
+        }
+        if relay.agents.is_empty() || relay.agents.iter().any(|a| a.trim().is_empty()) {
+            self.invalid(
+                "modelRelay.agents",
+                "at least one agent id, or \"*\" for every agent, and none of them empty",
+            );
+        }
+        if relay.thread_token_budget == Some(0) {
+            self.invalid("modelRelay.threadTokenBudget", "expected at least 1 token");
+        }
+        if !(1024..=MAX_RELAY_REQUEST_BYTES).contains(&relay.max_request_bytes) {
+            self.invalid(
+                "modelRelay.maxRequestBytes",
+                format!("expected 1024 to {MAX_RELAY_REQUEST_BYTES} bytes"),
+            );
+        }
+        if !(1..=MAX_RELAY_CONCURRENT).contains(&relay.max_concurrent_per_thread) {
+            self.invalid(
+                "modelRelay.maxConcurrentPerThread",
+                format!("expected 1 to {MAX_RELAY_CONCURRENT} calls"),
+            );
+        }
+        for (key, secs) in [
+            ("connectTimeoutSecs", relay.connect_timeout_secs),
+            ("firstByteTimeoutSecs", relay.first_byte_timeout_secs),
+            ("idleSecs", relay.idle_secs),
+            ("maxCallSecs", relay.max_call_secs),
+        ] {
+            if !(1..=MAX_RELAY_CALL_SECS).contains(&secs) {
+                self.invalid(
+                    format!("modelRelay.{key}"),
+                    format!("expected 1 to {MAX_RELAY_CALL_SECS} seconds"),
+                );
+            }
         }
     }
 

@@ -26,6 +26,7 @@ fn policy() -> Policy {
         ]),
         agents: AgentScope::from_patterns(["plain"]),
         max_tier: None,
+        models: None,
     };
     let mut roles = orch_authz::built_in_roles();
     roles.insert(Role::new("chat"), chat);
@@ -176,6 +177,7 @@ async fn start_job_under_a_capped_role_runs_at_the_cap_not_at_the_agents_default
         ]),
         agents: AgentScope::from_patterns(["plain"]),
         max_tier: Some(AccessTier::Edits),
+        models: None,
     };
     let mut roles = orch_authz::built_in_roles();
     roles.insert(Role::new("chat"), capped);

@@ -319,6 +319,7 @@ impl<P: Ports> App<P> {
                     },
                 )
             });
+        let access = &access;
         let lookups = entries.map(|entry| async move {
             let (description, releases, pick, input_modes) =
                 match self.live_card(&entry.endpoint).await {
@@ -327,12 +328,12 @@ impl<P: Ports> App<P> {
                         let input_modes = card
                             .offers(orch_core::KnownExtension::FileRefs)
                             .then(|| card.input_modes.clone());
-                        (
-                            card.description,
-                            card.releases,
-                            orch_core::AgentPick::of(&card.pick),
-                            input_modes,
-                        )
+                        let pick = orch_core::AgentPick::of(&self.pick_listings_of(
+                            access,
+                            &entry.endpoint.id,
+                            &card,
+                        ));
+                        (card.description, card.releases, pick, input_modes)
                     }
                     None => (None, None, None, None),
                 };

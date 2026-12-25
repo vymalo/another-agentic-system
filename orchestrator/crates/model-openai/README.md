@@ -9,5 +9,6 @@ Each call carries the person's signed prompt: the envelope and binding stored wi
 An adapter of the `ChatModel` port in [`orch-ports`](../ports/README.md) ([ADR 0009](../../../docs/architecture/09-architecture-decisions.md)). Nothing is vendor specific. Only the [binary](../../bin/orchestrator/README.md) uses it, to build the model for the utility tasks (a thread's title and description, [ADR 0035](../../../docs/architecture/09-architecture-decisions.md)). No environment variables.
 
 - [API at a glance](docs/api.md), [the request](docs/request.md)
+- The relay's calls (`relay.rs`, [`model-relay/v1`](../../../docs/api/model-relay-v1.md)): it implements `ModelForwarder` over `POST {base}/chat/completions`, signed the same way, and passes the answer on unread.
 - [Errors](docs/errors.md)
 - [Tests](docs/tests.md)

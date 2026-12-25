@@ -63,6 +63,7 @@ use crate::config::{Config, ConfigError, Surface};
 use crate::credentials::NoCredentials;
 use crate::local::{self, Agents, Local};
 use crate::model::ConfiguredModel;
+use crate::model_relay;
 use crate::run_bindings::ConfiguredRunBindings;
 use crate::user_tools::ConfiguredUserTools;
 
@@ -575,6 +576,10 @@ pub(crate) fn a2a_config(cfg: &Config) -> A2aConfig {
         // person mentioned with it.
         a2a.asks = true;
     }
+    #[cfg(feature = "surface-model-relay")]
+    {
+        a2a.model_relay = model_relay::issuer(cfg);
+    }
     // The assertion of `identity/v1` (ADR 0064): signed for an agent whose live card lists it.
     if let Some(person) = &cfg.person {
         tracing::info!(
@@ -608,6 +613,8 @@ struct Shared {
     app: Arc<App<Stack>>,
     /// The local agents (`transport: local`), when `AGENTS_FILE` lists any.
     local: Option<Local>,
+    /// The orchestrator's own leaf (ADR 0126), when `leaf.source` names one.
+    signing: Option<orch_leaf::Signing>,
 }
 
 /// The operator's sign-up hook over HTTPS. Built at startup, so that a client that cannot be made stops the
@@ -715,6 +722,9 @@ fn app_config_of(
             app_config.signup = Some(settings);
         }
     }
+    // The model relay (ADR 0063): present only when the file has a `modelRelay` section. Every role: a worker
+    // tells the agents of it, the control plane serves it.
+    app_config.model_relay = model_relay::settings(cfg)?;
     // The kill switch (issue #295): present only when the file has a `killSwitch` section, kept in the thread
     // store's own pool. Every role: schedules fire on workers. Without the section nothing is read and no
     // answer changes.
@@ -1045,7 +1055,12 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
             waiting: s.waiting,
         }]
     }));
-    Ok(Shared { store, app, local })
+    Ok(Shared {
+        store,
+        app,
+        local,
+        signing,
+    })
 }
 
 /// Binds the listen address. Every role needs it: a control plane serves its API there, a worker
@@ -1252,14 +1267,15 @@ async fn public_limit_store(
 }
 
 /// The agents' listener and its router (ADR 0122), when the configuration has
-/// `server.agentListener` and this role serves routes: the thread-tools endpoint and **nothing
-/// else** — no resource API, no probe and no identity layer, so a stamp sent here is never read.
+/// `server.agentListener` and this role serves routes: the thread-tools endpoint, the model relay
+/// when `modelRelay` is set, and **nothing else** — no resource API, no probe and no identity layer, so a stamp sent here is never read.
 /// `None` without the section, and for a role that serves no routes (a worker that shares the file
 /// binds nothing).
 async fn agent_routes(
     cfg: &Config,
     app: &Arc<App<Stack>>,
     lease_limiter: &LeaseLimiter,
+    relay: Option<SurfaceRoutes>,
 ) -> anyhow::Result<Option<(AgentListener, Router)>> {
     let Some(addr) = cfg.agent_listen else {
         return Ok(None);
@@ -1267,18 +1283,24 @@ async fn agent_routes(
     if !cfg.role.runs_control_plane() {
         return Ok(None);
     }
-    // The configuration refuses the section without the surface; the thread tools take no stream
+    // The configuration refuses the section with nothing to serve; the thread tools take no stream
     // settings, so the defaults are as good as any.
     let api = ApiConfig::default();
-    let routes = surface_routes(
-        Surface::ThreadTools,
-        app,
-        api.sse_keepalive,
-        api.sse_lifetime,
-        cfg,
-        lease_limiter,
-        &None,
-    )?;
+    let tools = cfg
+        .surfaces
+        .contains(&Surface::ThreadTools)
+        .then(|| {
+            surface_routes(
+                Surface::ThreadTools,
+                app,
+                api.sse_keepalive,
+                api.sse_lifetime,
+                cfg,
+                lease_limiter,
+                &None,
+            )
+        })
+        .transpose()?;
     // The certificate is read before the port is bound: a file that cannot be used stops the
     // process here, naming the key, and not at the first agent's call.
     let acceptor = cfg
@@ -1300,9 +1322,11 @@ async fn agent_routes(
     tracing::info!(
         addr = %bound,
         tls = matches!(listener, AgentListener::Tls(_)),
-        "the agents' listener serves the thread tools, and server.listen does not (ADR 0122)"
+        thread_tools = tools.is_some(),
+        model_relay = relay.is_some(),
+        "the agents' listener serves what the agents call, and server.listen does not (ADR 0122)"
     );
-    let router = orch_api::agent_router(vec![routes]);
+    let router = orch_api::agent_router(tools.into_iter().collect());
     let router = match &cfg.agent_verify {
         Some(settings) => {
             let check = agent_verify(settings).await?;
@@ -1315,6 +1339,14 @@ async fn agent_routes(
                 orch_agent_verify::require_agent_signature,
             ))
         }
+        None => router,
+    };
+    // The relay is for agents that do not sign their calls (ADR 0063): its token is its only check, so it is
+    // served beside the signature's and not under it.
+    let router = match relay {
+        Some(relay) => Router::new()
+            .route_service(model_relay::PATHS, orch_api::agent_router(vec![relay]))
+            .fallback_service(router),
         None => router,
     };
     Ok(Some((listener, router)))
@@ -1537,6 +1569,7 @@ fn control_plane_router(
     bound: SocketAddr,
     lease_limiter: &LeaseLimiter,
     public_limit_store: Option<orch_api::PublicLimitStore>,
+    relay: Option<SurfaceRoutes>,
 ) -> Result<Router, ConfigError> {
     // What the web signs in with (ADR 0054): the issuer is the one the tokens say, `auth.jwt.issuer`.
     let browser_auth = match (&cfg.auth.browser, &cfg.auth.jwt) {
@@ -1627,6 +1660,7 @@ fn control_plane_router(
                 &github_ledger,
             )
         })
+        .chain(relay.map(Ok))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(orch_api::router_with_surfaces(
         Arc::clone(app),
@@ -1806,7 +1840,12 @@ impl Drop for MarkStopping {
 pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Result<()> {
     install_crypto_provider();
 
-    let Shared { store, app, local } = setup(&cfg).await?;
+    let Shared {
+        store,
+        app,
+        local,
+        signing,
+    } = setup(&cfg).await?;
 
     // Arm the shutdown signal before the address is bound. A future that waits for SIGTERM installs
     // its handler the first time it is polled, and the host polls `shutdown` only once every
@@ -1833,7 +1872,13 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // be reached stops the process naming the key, and not at the first agent's call.
     let lease_limiter = lease_limiter(&cfg, &store).await?;
     let public_limit_store = public_limit_store(&cfg, &store).await?;
-    let agent_routes = agent_routes(&cfg, &app, &lease_limiter).await?;
+    // The model relay (ADR 0063) is served where the agents call: their own listener when there is one.
+    let relay = model_relay::routes(&cfg, &app, signing)?;
+    let (agent_relay, relay) = match cfg.agent_listen {
+        Some(_) => (relay, None),
+        None => (None, relay),
+    };
+    let agent_routes = agent_routes(&cfg, &app, &lease_limiter, agent_relay).await?;
     let grace = Some(cfg.shutdown_grace);
     let host = Host::new(cfg.role)
         .control_plane_drain(grace)
@@ -1843,7 +1888,8 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
     // (see below), through this token.
     let probes_stop = CancellationToken::new();
     let host = if cfg.role.runs_control_plane() {
-        let router = control_plane_router(&cfg, &app, bound, &lease_limiter, public_limit_store)?;
+        let router =
+            control_plane_router(&cfg, &app, bound, &lease_limiter, public_limit_store, relay)?;
         let mark = MarkStopping(Arc::clone(&app));
         host.control_plane("the HTTP server", move |stop| async move {
             let _mark = mark;

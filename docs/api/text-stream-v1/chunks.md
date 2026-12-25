@@ -17,7 +17,7 @@ A chunk is a `TaskArtifactUpdateEvent` whose artifact belongs to a stream:
 | `artifact.artifactId` | Required. The **stream id** `S`: 1 to 128 printable bytes, unique in the task. Also the id of the message the log will hold. |
 | `artifact.parts` | Required. **Exactly one** text part, the piece. It may be empty on the last chunk. |
 | `metadata[URI].offset` | Required. The **UTF-8 byte offset** of the piece in the whole text: 0, then the sum of the earlier pieces. A non-negative whole number. |
-| `metadata[URI].kind` | `"reasoning"` for the model's reasoning, absent for a reply. Any other value: the chunk is ignored. |
+| `metadata[URI].kind` | `"reasoning"` for the model's reasoning, `"a2ui"` for a [drawing](drawings.md), absent for a reply. Any other value: the chunk is ignored. |
 | `metadata[URI].abandoned` | `true` on the last chunk when the generation failed: **no whole text follows**. |
 | `append`, `lastChunk` | A2A's own: `false` on the first chunk, `true` on the last. |
 

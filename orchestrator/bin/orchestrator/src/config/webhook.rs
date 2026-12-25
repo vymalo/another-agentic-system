@@ -88,6 +88,8 @@ pub(super) struct Resolved {
     pub(super) cloud_agents: Option<crate::cloud_agents::CloudAgentsSettings>,
     /// `ownKeys` (ADR 0137), read as the file said it (it has no variable).
     pub(super) own_keys: Option<crate::model_keys::OwnKeysSettings>,
+    /// `modelRelay` (ADR 0063), read as the file said it (it has no variable).
+    pub(super) model_relay: Option<orch_config::ModelRelay>,
     /// `marketplace` (the skills catalogue), as the file said it (it has no variable).
     pub(super) marketplace: Option<orch_config::Marketplace>,
     /// `provisioner`, read as the file said it (it has no variable).

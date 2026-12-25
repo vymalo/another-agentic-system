@@ -334,6 +334,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             signed_prompt,
             identity: None,
             person: self.app.person_stamp(v.thread).await?,
+            model_relay: None,
         };
         self.app.record_agent_build(v.thread, &v.endpoint).await;
         match self.app.ports().agents().send_stream(request).await {

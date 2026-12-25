@@ -70,6 +70,7 @@ import { type HistoryConfig, HistoryWindow, type PageMeta } from "./history-wind
 import {
   applyLive,
   type Draft,
+  isLiveActivity,
   isLiveNow,
   type LiveEvent,
   pending,
@@ -816,6 +817,9 @@ export class ThreadAgent extends AbstractAgent {
       this.live(event);
       return;
     }
+    // An interface still being written (docs/api/agui/words/live-drawing.md): this page draws the
+    // log's surface, which follows, and never an unfinished one.
+    if (isLiveActivity(event)) return;
     this.pending.events.push(event);
     if (id === undefined) return;
     const events = this.pending.events;

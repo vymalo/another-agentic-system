@@ -22,4 +22,5 @@ A stream starts at its first chunk (offset 0) and ends at `lastChunk: true`. It 
 - [The whole text](text-stream-v1/whole-text.md) and [its purpose](text-stream-v1/purpose.md)
 - [What the orchestrator does with a chunk](text-stream-v1/relay.md)
 - [The words of a stopped reply](text-stream-v1/stopped.md)
+- [Drawings](text-stream-v1/drawings.md): an interface while it is written
 - [Reasoning and verification](text-stream-v1/6-reasoning.md)
