@@ -504,7 +504,7 @@ impl<P: Ports> App<P> {
         self.read_comments(&record, cursor, state).await
     }
 
-    /// An agent the thread runs reads the comments (`comment.list`).
+    /// An agent the thread runs reads the comments (`comment_list`).
     ///
     /// # Errors
     /// [`AppError::NotFound`] for a thread the agent does not run.
@@ -573,7 +573,7 @@ impl<P: Ports> App<P> {
             .await
     }
 
-    /// An agent the thread runs closes a thread of comments (`comment.resolve`).
+    /// An agent the thread runs closes a thread of comments (`comment_resolve`).
     ///
     /// # Errors
     /// [`AppError::NotFound`] as for [`agent_list_comments`](Self::agent_list_comments).
