@@ -10,7 +10,8 @@
 //!     ORCH_BIN=./orchestrator/target/debug/orchestrator cargo xtask chart config-check
 //!
 //! The default render is checked first, then one render per feature in `CASES` that the default
-//! leaves off (the GitHub link on each lease backend, the lease Redis CA, and `person`); every render must pass.
+//! leaves off (the GitHub link on each lease backend, the lease Redis CA, `person`, the account erase and
+//! the service that may ask for it); every render must pass.
 //!
 //! Needs helm and the binary (`cargo build -p orchestrator`); it exits 77 without either, so a
 //! workflow without a Rust toolchain skips it rather than fails.
@@ -25,7 +26,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 13] = [
+const SECRETS: [(&str, &str); 16] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -75,6 +76,18 @@ const SECRETS: [(&str, &str); 13] = [
         "check-person-lease-coder-0123456789abcdef\n",
     ),
     (
+        "orchestrator/internal-token",
+        "check-internal-token-0123456789abcdef\n",
+    ),
+    (
+        "orchestrator/internal-agent-coder-token",
+        "check-internal-agent-coder-token-0123456789abcdef\n",
+    ),
+    (
+        "orchestrator/internal-eraser-token",
+        "check-internal-eraser-token-0123456789abcdef\n",
+    ),
+    (
         "lease-redis-ca/ca.pem",
         "-----BEGIN CERTIFICATE-----\nY2hlY2stZHVtbXktY2E=\n-----END CERTIFICATE-----\n",
     ),
@@ -89,7 +102,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 7] = [
+const CASES: [Case; 8] = [
     Case {
         name: "default",
         values: &[],
@@ -132,6 +145,15 @@ const CASES: [Case; 7] = [
     Case {
         name: "account.erase on",
         values: &["account-erase.values.yaml"],
+        sets: &[],
+    },
+    Case {
+        name: "internal.eraser on",
+        values: &[
+            "internal.values.yaml",
+            "account-erase.values.yaml",
+            "eraser.values.yaml",
+        ],
         sets: &[],
     },
 ];
@@ -265,6 +287,11 @@ fn localize(config: &str, secrets: &Path) -> String {
             &format!("{{ file: /run/secrets/{rel} }}"),
             &format!("{{ file: {} }}", secrets.join(rel).display()),
         );
+        // An agent's token is named by a quoted path.
+        out = out.replace(
+            &format!("{{ file: \"/run/secrets/{rel}\" }}"),
+            &format!("{{ file: \"{}\" }}", secrets.join(rel).display()),
+        );
         // A mounted CA is a `caFile: "<path>"`, not a `{ file }` reference.
         out = out.replace(
             &format!("caFile: \"/run/secrets/{rel}\""),
@@ -339,6 +366,15 @@ mod tests {
         assert_eq!(
             foreign_ca_files(config, "/t"),
             ["caFile: \"/run/secrets/lease-redis-ca/ca.pem\""]
+        );
+    }
+
+    #[test]
+    fn the_internal_listeners_tokens_are_moved_too_quoted_or_not() {
+        let config = "eraser: { file: /run/secrets/orchestrator/internal-eraser-token }\ncoder: { file: \"/run/secrets/orchestrator/internal-agent-coder-token\" }\n";
+        assert_eq!(
+            localize(config, Path::new("/t/s")),
+            "eraser: { file: /t/s/orchestrator/internal-eraser-token }\ncoder: { file: \"/t/s/orchestrator/internal-agent-coder-token\" }\n"
         );
     }
 
