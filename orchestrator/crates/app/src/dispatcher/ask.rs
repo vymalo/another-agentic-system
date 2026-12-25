@@ -101,7 +101,7 @@ use orch_ports::{
 use tokio::time::MissedTickBehavior;
 
 use super::{DispatchError, Dispatcher, Done, env_state, plain_cap};
-use crate::app::sandbox_rejection;
+use crate::app::{refuses_started_agent, sandbox_rejection};
 use crate::{AppError, ApplyOutcome, UsageDrop};
 
 /// The error text a row carries that an earlier build parked (it could not send asks yet): its
@@ -517,16 +517,25 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => return Err(e.into()),
         }
-        // the job's sandbox caps hold the agents it starts (sys#1077); a task already sent is only followed
-        if row.task_id.is_none()
-            && let Some(caps) = self.app.job_sandbox_caps(&thread.job)
-        {
-            match self.app.check_sandbox_of(&caps, &endpoint).await {
+        // the job's sandbox caps (sys#1077) and the proof before a first run (issue #295) hold the agents it
+        // starts; a task already sent is only followed
+        if row.task_id.is_none() {
+            match self
+                .app
+                .check_started_agent(&thread, &agent, &endpoint)
+                .await
+            {
                 Ok(()) => {}
-                Err(e @ crate::AppError::LimitReached { .. }) => {
+                Err(e) if refuses_started_agent(&e) => {
                     let reason = format!("agent '{agent}' was not asked: {e}");
                     return self
-                        .ask_failed(&row, job, ask, reason, "sandbox limit".to_owned())
+                        .ask_failed(
+                            &row,
+                            job,
+                            ask,
+                            reason,
+                            "sandbox limit or no proof".to_owned(),
+                        )
                         .await;
                 }
                 Err(e) if row.counted_attempts() < self.cfg.max_attempts => {
@@ -534,8 +543,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     return self.retry(&row, after, report(&e)).await;
                 }
                 Err(e) => {
-                    let reason =
-                        format!("agent '{agent}' was not asked: its card could not be read");
+                    let reason = format!("agent '{agent}' was not asked: it could not be checked");
                     return self.ask_failed(&row, job, ask, reason, report(&e)).await;
                 }
             }

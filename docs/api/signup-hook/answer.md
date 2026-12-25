@@ -13,7 +13,8 @@ Only HTTP 200 counts. The body is one of these, at most 4096 bytes:
 
 | Status | Code | When |
 |---|---|---|
-| 403 | `signup_denied` | The hook said `deny`. |
+| 403 | `signup_denied` | The hook said `deny` to a sign-up. |
+| 403 | `verification_required` | The hook said `deny` to a first run. |
 | 503 | `signup_hook_unavailable` | Timeout, unreachable, another status or an invalid answer. `Retry-After: 5`. |
 
 ## What the client will not do

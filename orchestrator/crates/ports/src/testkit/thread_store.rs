@@ -3191,7 +3191,7 @@ pub async fn session_rows_ride_the_steer_lane_and_are_never_delegations<S: Threa
     // never a delegation: the held row is not requeued, and stays a steer-lane row in flight
     assert!(
         !store
-            .requeue_as_delegate(&lease(101, "a", 1), at(1))
+            .requeue_as_delegate(&lease(101, "a", 1), None, at(1))
             .await
             .unwrap()
     );
@@ -3214,7 +3214,7 @@ pub async fn session_rows_ride_the_steer_lane_and_are_never_delegations<S: Threa
     );
     assert!(
         !store
-            .requeue_as_delegate(&lease(102, "a", 1), at(3))
+            .requeue_as_delegate(&lease(102, "a", 1), None, at(3))
             .await
             .unwrap()
     );
@@ -3251,11 +3251,16 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
 
     // not the claim of the row: another owner, another attempt, a row that is not a steer
     for stale in [lease(101, "b", 1), lease(101, "a", 2)] {
-        assert!(!store.requeue_as_delegate(&stale, at(1)).await.unwrap());
+        assert!(
+            !store
+                .requeue_as_delegate(&stale, None, at(1))
+                .await
+                .unwrap()
+        );
     }
     assert!(
         !store
-            .requeue_as_delegate(&lease(1, "a", 1), at(1))
+            .requeue_as_delegate(&lease(1, "a", 1), None, at(1))
             .await
             .unwrap(),
         "a delegation is not a steer"
@@ -3266,7 +3271,7 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
 
     assert!(
         store
-            .requeue_as_delegate(&lease(101, "a", 1), at(1))
+            .requeue_as_delegate(&lease(101, "a", 1), None, at(1))
             .await
             .unwrap()
     );
@@ -3306,7 +3311,7 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
     );
     assert!(
         !store
-            .requeue_as_delegate(&lease(101, "a", 1), at(1))
+            .requeue_as_delegate(&lease(101, "a", 1), None, at(1))
             .await
             .unwrap()
     );
@@ -3359,13 +3364,13 @@ pub async fn a_requeued_steer_waits_behind_the_delegation_in_flight<S: ThreadSto
     assert!(second.iter().any(|r| r.id == outbox_id(201)));
     assert!(
         !store
-            .requeue_as_delegate(&lease(201, "a", 1), at(200))
+            .requeue_as_delegate(&lease(201, "a", 1), None, at(200))
             .await
             .unwrap()
     );
     assert!(
         store
-            .requeue_as_delegate(&lease(201, "b", 2), at(200))
+            .requeue_as_delegate(&lease(201, "b", 2), None, at(200))
             .await
             .unwrap()
     );
@@ -3652,6 +3657,9 @@ fn busy_job() -> Job {
         sandbox_caps: Some(orch_core::SandboxCaps {
             cpu_millis: None,
             memory_bytes: Some(1),
+        }),
+        unproven: Some(orch_core::Unproven {
+            subject: Some("idp|42".to_owned()),
         }),
         token_cap: Some(orch_core::TokenCap {
             max: 1_000,
@@ -4754,7 +4762,7 @@ pub async fn outbox_rows_keep_their_parts<S: ThreadStore>(store: S) {
     }
     // the delegation a steer becomes keeps them
     let Some(OutboxPayload::Delegate { parts: kept, .. }) =
-        steer(3, parts.clone()).payload.steer_as_delegate()
+        steer(3, parts.clone()).payload.steer_as_delegate(None)
     else {
         panic!("a delegation");
     };
@@ -4913,7 +4921,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
     // and the delegation it becomes carries them
     assert!(
         store
-            .requeue_as_delegate(&lease(101, "a", 1), at(1))
+            .requeue_as_delegate(&lease(101, "a", 1), None, at(1))
             .await
             .unwrap()
     );
@@ -4938,7 +4946,9 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
         }
     );
 
-    // the one without becomes a delegation without (another thread: its steer is its own to claim)
+    // the one without becomes a delegation without (another thread: its steer is its own to claim),
+    // on the model its job runs on, since it names none
+    let job_pick = orch_core::ModelPick::model("own.openai.gpt-5").unwrap();
     seed(&store, &alice(), 2).await;
     applied(
         store
@@ -4957,7 +4967,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
     );
     assert!(
         store
-            .requeue_as_delegate(&lease(201, "a", 1), at(2))
+            .requeue_as_delegate(&lease(201, "a", 1), Some(job_pick.clone()), at(2))
             .await
             .unwrap()
     );
@@ -4968,7 +4978,7 @@ pub async fn steer_rows_keep_their_mentions<S: ThreadStore>(store: S) {
             parts: Vec::new(),
             tier_cap: None,
             locale: None,
-            pick: None,
+            pick: Some(job_pick),
             signed_prompt: None,
             client: None,
             subject: None,

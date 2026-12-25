@@ -240,6 +240,7 @@ impl<P: Ports> App<P> {
         thread.job.after_stop_signed_prompt = None;
         thread.job.after_stop_client = None;
         thread.job.after_stop_subject = None;
+        thread.job.unproven = None;
         // The devices the edge stamped are personal data and stay in the ledger (the kinds go).
         for client in [
             &mut thread.job.edge_client,

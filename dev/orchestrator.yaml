@@ -182,7 +182,6 @@ links:
   github:
     clientId: Iv1.dev-person-link
     clientSecret: { env: GITHUB_LINK_CLIENT_SECRET }
-    leaseRenewMaxSecs: 0 # no `renewal` in the answer: the pinned coder refuses one that has it (docs/api/person-v1/the-lease.md)
     webUrl: http://mock-github-person:8080
     apiUrl: http://mock-github-person:8080
     redirectUris: [http://127.0.0.1:8080/links]

@@ -18,7 +18,7 @@ Own models work only in messages the person sends. Only the agent the person wri
 
 The model gateway spends a person's key only on a run that carries their signature. Only their own message has one. A step the orchestrator sends by itself cannot use the key. A job on an own model then **stops** and asks for a new message. This applies to a rework after a failed check or a verifier's finding. It also applies to a card action that would open a new task, and the job fails. A card action while the work is verified is written and not sent, and the checks go on. The job never goes on to another model.
 
-A rework repeats the job's pick, for everybody. So it costs the picked model's price, and it fails if the card no longer offers the model. A message that opens a new task replaces the pick. A message into a running task that names a model replaces the model and the effort. One that names only an effort keeps the model, and an own model takes none. A steered message that the agent does not take runs after the turn on the job's pick.
+A rework repeats the job's pick, for everybody. So it costs the picked model's price, and it fails if the card no longer offers the model. A message that opens a new task replaces the pick. A message into a running task that names a model replaces the model and the effort. One that names only an effort keeps the model, and an own model takes none. A steered message that the agent does not take runs after the turn on the job's pick. Any other waiting message keeps its own.
 
 ## When it is checked
 
@@ -30,3 +30,4 @@ A rework repeats the job's pick, for everybody. So it costs the picked model's p
 
 - A Kombi can wake for a schedule or a comment that is then not sent.
 - The reader's filter matches the gateway's wording. A new gateway sentence would pass until it is added.
+- A comment that the working agent does not take runs after the turn without a signature. On an own-model job the gateway refuses it, and the job fails, also during its checks.

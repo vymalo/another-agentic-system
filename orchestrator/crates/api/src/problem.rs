@@ -293,9 +293,11 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
         }
     };
     match refusal {
-        R::Off | R::NotFound | R::MarketplaceOff | R::MarketplaceItemNotFound => {
-            (coded(StatusCode::NOT_FOUND), None)
-        }
+        R::Off
+        | R::NotFound
+        | R::InvitationNotFound
+        | R::MarketplaceOff
+        | R::MarketplaceItemNotFound => (coded(StatusCode::NOT_FOUND), None),
         R::Invalid(issues) => {
             let problem = coded(StatusCode::UNPROCESSABLE_ENTITY);
             let problem = match issues.first() {
@@ -308,7 +310,7 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
             coded(StatusCode::CONFLICT).with_cloud_agent_limit(*limit, *in_use),
             None,
         ),
-        R::Busy => (coded(StatusCode::CONFLICT), None),
+        R::Busy | R::InvitationLimit | R::NotShareable => (coded(StatusCode::CONFLICT), None),
         R::Unavailable => (
             coded(StatusCode::SERVICE_UNAVAILABLE),
             Some(RETRY_AFTER_UNAVAILABLE),
@@ -390,7 +392,7 @@ fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u6
 /// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
 /// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
-/// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 403 `signup_denied` (the operator's hook said no), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` or `signup_hook_unavailable` + `Retry-After: 5` |
+/// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 403 `signup_denied` (the operator's hook said no), 403 `verification_required` (with `signup.mode: verify`, the hook did not allow the person's first run on an agent that needs a proof), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` or `signup_hook_unavailable` + `Retry-After: 5` |
 /// | a refusal of the kill switch (`AppError::Block`, issue #295) | 403 `person_blocked` (a person who is blocked starts a thread, sends a message, forks or erases their account), 404 `kill_switch_disabled`, 409 `already_blocked`, 503 `kill_switch_unavailable` + `Retry-After: 5` |
 /// | a refusal about limits (`AppError::Limits`, issue #282) | 404 `limits_disabled`, 503 `limits_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's memory (`AppError::Memory`, ADR 0091) | 404 `memory_disabled`, 400 `invalid` or `too_long` (a note's words), 409 `too_many` (200 notes) or `too_many_agents`, 503 `memory_unavailable` + `Retry-After: 5` |
@@ -1258,6 +1260,11 @@ mod tests {
                 "signup_closed",
             ),
             (
+                AppError::Signup(orch_app::SignupRefusal::Unproven),
+                403,
+                "verification_required",
+            ),
+            (
                 AppError::Block(orch_app::BlockRefusal::Blocked),
                 403,
                 "person_blocked",
@@ -1309,6 +1316,13 @@ mod model_key_problem_tests {
     use super::*;
     use orch_app::ModelKeyRefusal as R;
     use orch_ports::KeyCheckFailure;
+
+    #[test]
+    fn an_invitation_to_a_coder_is_a_409_with_its_own_code() {
+        let (problem, retry) = cloud_agent_problem(&orch_app::CloudAgentRefusal::NotShareable);
+        assert_eq!((problem.status, retry), (409, None));
+        assert_eq!(problem.code.as_deref(), Some("cloud_agent_not_shareable"));
+    }
 
     /// The in-process call of a procedure drops headers, so the `Retry-After` of the problem is read here, where it
     /// is made.

@@ -19,12 +19,13 @@ use futures::StreamExt;
 use futures::stream::BoxStream;
 use orch_a2a_mapping::{StreamMapper, sessions_news, snapshot, usage_totals, wants_task_read};
 use orch_core::{
-    ACCESS_TIER_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION, IDENTITY_EXTENSION, KnownExtension,
-    LOCALE_EXTENSION, MENTIONS_EXTENSION, MODEL_PICK_EXTENSION, PROMPT_STATEMENT_EXTENSION,
-    QUESTIONS_EXTENSION, REASONING_EXTENSION, SCHEDULES_EXTENSION, STEER_EXTENSION,
-    STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION, TRUSTED_COMPONENTS_EXTENSION,
-    TrustedComponentsOffer, UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery,
-    UiVersion, history_preamble,
+    ACCESS_TIER_EXTENSION, APPROVALS_EXTENSION, BoxError, CHILD_SESSIONS_EXTENSION,
+    IDENTITY_EXTENSION, KnownExtension, LOCALE_EXTENSION, MENTIONS_EXTENSION, MODEL_PICK_EXTENSION,
+    PROMPT_STATEMENT_EXTENSION, QUESTIONS_EXTENSION, REASONING_EXTENSION, SCHEDULES_EXTENSION,
+    STEER_EXTENSION, STEPS_EXTENSION, TEXT_STREAM_EXTENSION, THREAD_TOOLS_EXTENSION,
+    TOOL_APPROVAL_ANSWER_MEDIA_TYPE, TRUSTED_COMPONENTS_EXTENSION, TrustedComponentsOffer,
+    UI_CATALOG_EXTENSION, UPLOADS_EXTENSION, USAGE_EXTENSION, UiDelivery, UiVersion,
+    history_preamble,
 };
 use orch_identity::IdentityIssuer;
 use orch_ports::{
@@ -92,6 +93,12 @@ pub struct A2aConfig {
     /// on, `coordinate: {"tool": "ask_agent"}` is added when the card also lists `thread-tools/v1`
     /// and a grant was minted. The composition root turns it on when it mounts the tool.
     pub asks: bool,
+    /// Whether agents may hold a tool call for the person's yes in data (`approvals/v1`, ADR 0135,
+    /// `approvals.enabled`). Off (the default) the extension is never activated, an ask an agent
+    /// sends anyway is dropped, and it asks in words. On, it is activated for an agent whose live
+    /// card lists it. Turn it on only when every client draws the ask: once a call is held, the
+    /// person's words are refused until it is answered.
+    pub approvals: bool,
     /// The hosts a `url` part of an artifact may be fetched from, and the size it may have
     /// (ADR 0032, `artifacts.fetchHosts`). Without it (the default) every `url` part stays a link.
     pub fetch_files: Option<FileFetch>,
@@ -121,6 +128,7 @@ impl Default for A2aConfig {
             thread_tools: None,
             identity: None,
             asks: false,
+            approvals: false,
             fetch_files: None,
             attachment_links: None,
             child_sessions_poll: Duration::from_secs(5),
@@ -468,17 +476,27 @@ impl A2aAgentClient {
         &self,
         ep: &AgentEndpoint,
         person: Option<&PersonStamp>,
-    ) -> Result<(A2AClient<Box<dyn Transport>>, bool), AgentError> {
+    ) -> Result<(A2AClient<Box<dyn Transport>>, Believed), AgentError> {
         let card = self.fetch_card(ep).await?;
-        let activate = child_sessions_from_card(&card)
-            .map(|_| vec![CHILD_SESSIONS_EXTENSION.to_owned()])
-            .unwrap_or_default();
-        let activated = !activate.is_empty();
+        let mut activate = Vec::new();
+        if child_sessions_from_card(&card).is_some() {
+            activate.push(CHILD_SESSIONS_EXTENSION.to_owned());
+        }
+        if self.approvals_of(&extensions_from_card(&card)) {
+            activate.push(APPROVALS_EXTENSION.to_owned());
+        }
+        let activated = Believed::of(&activate);
         let who = Who {
             person,
             envelope: None,
         };
         Ok((self.client_for(ep, &card, activate, who).await?, activated))
+    }
+
+    /// Whether a call to an agent of these extensions activates `approvals/v1`: the deployment's
+    /// switch is on **and** the card read for this very call lists it (ADR 0135).
+    fn approvals_of(&self, card_extensions: &BTreeSet<KnownExtension>) -> bool {
+        self.cfg.approvals && card_extensions.contains(&KnownExtension::Approvals)
     }
 
     /// The snapshot with the links on allowed hosts turned into the files they name.
@@ -631,34 +649,45 @@ fn with_reads(mut mapped: Vec<Item>, reads: Vec<orch_ports::AgentEnvelope>) -> V
     mapped
 }
 
-/// Drops what an agent said of sessions to a call that did not ask for it (the contract: an
-/// agent says none of it to a request that did not activate the extension; one that does anyway
-/// is not believed, ADR 0008).
-fn unasked(item: &Item) -> bool {
-    matches!(
-        item,
-        Ok(orch_ports::AgentEnvelope {
-            update: Some(
-                orch_core::AgentUpdate::ChildSessions(_)
-                    | orch_core::AgentUpdate::ChildSessionsRejected(_)
-            ),
-            ..
-        })
-    )
+/// Which of the extensions that change what the log holds a call activated. An agent says nothing
+/// of an extension to a request that did not activate it; one that does anyway is not believed
+/// (ADR 0008).
+#[derive(Clone, Copy, Debug, Default)]
+struct Believed {
+    /// `child-sessions/v1`.
+    sessions: bool,
+    /// `approvals/v1`: an ask that is believed makes the person's words be refused until it is
+    /// answered, so one nobody activated must never reach the log.
+    approvals: bool,
 }
 
-/// A snapshot without what its agent said of sessions, for a call that did not activate them.
-fn without_sessions(mut snap: TaskSnapshot) -> TaskSnapshot {
-    snap.envelopes.retain(|e| {
-        !matches!(
-            e.update,
+impl Believed {
+    /// What a call that activated `uris` believes.
+    fn of(uris: &[String]) -> Self {
+        let has = |uri: &str| uris.iter().any(|u| u == uri);
+        Believed {
+            sessions: has(CHILD_SESSIONS_EXTENSION),
+            approvals: has(APPROVALS_EXTENSION),
+        }
+    }
+
+    /// Whether what the envelope says belongs to an extension the call did not activate.
+    fn refuses(self, envelope: &orch_ports::AgentEnvelope) -> bool {
+        match &envelope.update {
             Some(
                 orch_core::AgentUpdate::ChildSessions(_)
-                    | orch_core::AgentUpdate::ChildSessionsRejected(_)
-            )
-        )
-    });
-    snap
+                | orch_core::AgentUpdate::ChildSessionsRejected(_),
+            ) => !self.sessions,
+            Some(orch_core::AgentUpdate::ToolApprovalAsked(_)) => !self.approvals,
+            _ => false,
+        }
+    }
+
+    /// The snapshot without what this call did not ask for.
+    fn only(self, mut snap: TaskSnapshot) -> TaskSnapshot {
+        snap.envelopes.retain(|e| !self.refuses(e));
+        snap
+    }
 }
 
 /// Whether an item is a trusted-component request the card read for this call did not offer
@@ -678,8 +707,8 @@ struct Mapping {
     fetcher: Option<Fetcher>,
     /// Present when the call activated `usage/v1` or `child-sessions/v1`.
     reader: Option<TaskReader>,
-    /// The call activated `child-sessions/v1`: only then is anything said of sessions believed.
-    sessions: bool,
+    /// What the call activated: only that is believed.
+    believed: Believed,
     /// The card read for the call offered `trusted-components/v1` well formed: only a request for
     /// one of its components is believed (ADR 0083).
     trusted: Option<TrustedComponentsOffer>,
@@ -700,15 +729,15 @@ struct Mapping {
 /// what that update said itself and before its status. With `child-sessions/v1` the task is also read
 /// every `child_sessions_poll` while the stream is open and has carried no event, which is how a
 /// parent that sends none is followed; the card is read again before each read, and a card that no
-/// longer offers the extension stops them. What an agent says of sessions to a call that did not
-/// activate the extension is dropped.
+/// longer offers the extension stops them. What an agent says under an extension the call did not
+/// activate is dropped ([`Believed`]).
 fn map_stream(
     inner: BoxStream<'static, Result<a2a::StreamResponse, A2AError>>,
     fetcher: Option<Fetcher>,
     reader: Option<TaskReader>,
     trusted: Option<TrustedComponentsOffer>,
+    believed: Believed,
 ) -> AgentStream {
-    let sessions = reader.as_ref().is_some_and(|r| r.sessions);
     let poll = reader.as_ref().filter(|r| r.sessions).map(|r| {
         let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + r.poll, r.poll);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -718,7 +747,7 @@ fn map_stream(
         inner,
         fetcher,
         reader,
-        sessions,
+        believed,
         trusted,
         poll,
         mapper: StreamMapper::default(),
@@ -787,9 +816,7 @@ fn map_stream(
                         );
                     }
                     let mut items = with_reads(mapped, reads);
-                    if !st.sessions {
-                        items.retain(|item| !unasked(item));
-                    }
+                    items.retain(|item| !matches!(item, Ok(e) if st.believed.refuses(e)));
                     items.retain(|item| !unoffered(item, st.trusted.as_ref()));
                     st.queue.extend(items);
                 }
@@ -830,13 +857,15 @@ fn catalog_for<'r>(
 /// sends its reply as it writes it (ADR 0027), `usage/v1`, so that it reports the tokens of its
 /// model calls (ADR 0056), `child-sessions/v1`, so that it reports its helpers as sessions (ADR
 /// 0072; `child_sessions` is whether `child_sessions_from_card` read a well-formed offer from that
-/// card), and `trusted-components/v1`, so that it may ask the client to draw one (ADR 0083;
+/// card), `approvals/v1`, so that it may hold a tool call for the person's yes in data (ADR 0135;
+/// `approvals` is whether the switch is on and the card lists it), and `trusted-components/v1`, so that it may ask the client to draw one (ADR 0083;
 /// `trusted_components` is whether the card offered a component this build draws). An agent
 /// without them is plain A2A.
 fn reporting_extensions(
     card_extensions: &BTreeSet<KnownExtension>,
     child_sessions: bool,
     trusted_components: bool,
+    approvals: bool,
 ) -> Vec<String> {
     let mut uris: Vec<String> = [
         (KnownExtension::Steps, STEPS_EXTENSION),
@@ -855,6 +884,9 @@ fn reporting_extensions(
     }
     if trusted_components {
         uris.push(TRUSTED_COMPONENTS_EXTENSION.to_owned());
+    }
+    if approvals {
+        uris.push(APPROVALS_EXTENSION.to_owned());
     }
     uris
 }
@@ -950,8 +982,11 @@ fn user_message(
         // the contract asks for one text part: the prompt of a start, "close" for a close
         SendContent::SessionStart { text, .. } => Part::text(text.clone()),
         SendContent::SessionClose { .. } => Part::text("close"),
-        // refused by `send_stream` before a message is built
-        SendContent::Approval { .. } => Part::text(String::new()),
+        // the answer to a held call, by its id: the message's only part (ADR 0135)
+        SendContent::Approval { call_id, decision } => {
+            Part::data(json!({ "callId": call_id, "decision": decision }))
+                .with_media_type(TOOL_APPROVAL_ANSWER_MEDIA_TYPE)
+        }
     };
     let mut message = Message::new(Role::User, vec![part]);
     message.message_id = req.message_id.clone();
@@ -1074,13 +1109,6 @@ impl AgentClient for A2aAgentClient {
     }
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
-        // The answer to a held tool call has no A2A form yet (`approvals/v1`, ADR 0135: the
-        // embedded engine only). It is refused before anything is sent, never made into words.
-        if matches!(req.content, SendContent::Approval { .. }) {
-            return Err(AgentError::Unsupported(
-                "an answer to a tool approval is not sent to an A2A agent yet".to_owned(),
-            ));
-        }
         let card = self.fetch_card(&req.endpoint).await?;
         if req.release.is_some() && releases_from_card(&card).is_none() {
             // The card is read live for this very call: if the extension is gone, sending the
@@ -1091,6 +1119,24 @@ impl AgentClient for A2aAgentClient {
             ));
         }
         let known = extensions_from_card(&card);
+        let approvals = self.approvals_of(&known);
+        // The answer to a held tool call goes only where `approvals/v1` is activated (ADR 0135, fail
+        // closed): it is refused before anything is sent, never made into words. It names the task
+        // that waits; without one the agent would start a new task with it.
+        if matches!(req.content, SendContent::Approval { .. }) {
+            if !approvals {
+                return Err(AgentError::Unsupported(
+                    "an answer to a tool approval is sent only when approvals are enabled and the \
+                     agent lists approvals/v1"
+                        .to_owned(),
+                ));
+            }
+            if req.task_id.is_none() {
+                return Err(AgentError::Rejected(
+                    "an answer to a tool approval names no task".to_owned(),
+                ));
+            }
+        }
         // A person's start or close is sent only to an agent whose card, read for this very call,
         // offers child-sessions/v1 well formed (ADR 0008, fail closed): without it the agent would
         // take the message as a turn of the parent, or refuse it in words no one can act on.
@@ -1151,7 +1197,8 @@ impl AgentClient for A2aAgentClient {
         // a steer asks for no reporting of its own (the task keeps reporting on the stream that
         // started it), but the contract wants `child-sessions/v1` on every request about a child
         // context, and the card read for this call decides; a trusted component may be asked in
-        // answer to the steer too, so that extension is activated when the card offers one
+        // answer to the steer too, so that extension is activated when the card offers one, and so may
+        // a tool's approval
         let child = child_sessions_from_card(&card).is_some();
         let trusted = trusted_components_from_card(&card);
         let reporting = if req.steer {
@@ -1162,9 +1209,12 @@ impl AgentClient for A2aAgentClient {
             if trusted.is_some() {
                 uris.push(TRUSTED_COMPONENTS_EXTENSION.to_owned());
             }
+            if approvals {
+                uris.push(APPROVALS_EXTENSION.to_owned());
+            }
             uris
         } else {
-            reporting_extensions(&known, child, trusted.is_some())
+            reporting_extensions(&known, child, trusted.is_some(), approvals)
         };
         let riders = Riders {
             thread_tools: thread_tools.as_ref(),
@@ -1223,7 +1273,13 @@ impl AgentClient for A2aAgentClient {
                 client.send_streaming_message(&request),
             )
             .await?;
-        Ok(map_stream(stream, self.fetcher.clone(), reader, trusted))
+        Ok(map_stream(
+            stream,
+            self.fetcher.clone(),
+            reader,
+            trusted,
+            Believed::of(&reporting),
+        ))
     }
 
     async fn resubscribe(&self, task: &TaskHandle) -> Result<AgentStream, AgentError> {
@@ -1232,10 +1288,12 @@ impl AgentClient for A2aAgentClient {
         // first did.
         let card = self.fetch_card(&task.endpoint).await?;
         let trusted = trusted_components_from_card(&card);
+        let known = extensions_from_card(&card);
         let reporting = reporting_extensions(
-            &extensions_from_card(&card),
+            &known,
             child_sessions_from_card(&card).is_some(),
             trusted.is_some(),
+            self.approvals_of(&known),
         );
         let client = Arc::new(
             self.client_for(
@@ -1260,7 +1318,13 @@ impl AgentClient for A2aAgentClient {
                 client.subscribe_to_task(&request),
             )
             .await?;
-        Ok(map_stream(stream, self.fetcher.clone(), reader, trusted))
+        Ok(map_stream(
+            stream,
+            self.fetcher.clone(),
+            reader,
+            trusted,
+            Believed::of(&reporting),
+        ))
     }
 
     async fn get_task(&self, task: &TaskHandle) -> Result<TaskSnapshot, AgentError> {
@@ -1276,12 +1340,7 @@ impl AgentClient for A2aAgentClient {
             .timed("reading the task", client.get_task(&request))
             .await?;
         let snap = snapshot(&found)?;
-        self.files_of(if activated {
-            snap
-        } else {
-            without_sessions(snap)
-        })
-        .await
+        self.files_of(activated.only(snap)).await
     }
 
     async fn cancel(&self, task: &TaskHandle) -> Result<TaskSnapshot, AgentError> {
@@ -1297,12 +1356,7 @@ impl AgentClient for A2aAgentClient {
             .timed("cancelling the task", client.cancel_task(&request))
             .await?;
         let snap = snapshot(&canceled)?;
-        self.files_of(if activated {
-            snap
-        } else {
-            without_sessions(snap)
-        })
-        .await
+        self.files_of(activated.only(snap)).await
     }
 
     /// A2A 1.0 has no lookup by message id, so this lists the tasks of the context (`ListTasks`;
@@ -1534,7 +1588,7 @@ mod tests {
     fn the_trusted_components_extension_is_activated_only_when_the_card_offers_one() {
         let known = BTreeSet::new();
         let activated = |trusted| {
-            reporting_extensions(&known, false, trusted)
+            reporting_extensions(&known, false, trusted, false)
                 .contains(&TRUSTED_COMPONENTS_EXTENSION.to_owned())
         };
         assert!(!activated(false));

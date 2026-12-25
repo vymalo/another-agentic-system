@@ -79,6 +79,7 @@ mod auth;
 mod blocks;
 mod bundle;
 mod clock;
+mod cloud_agent_sharing;
 mod cloud_agent_store;
 mod cloud_agents;
 mod comments;
@@ -112,6 +113,7 @@ mod schedules;
 mod search;
 mod secrets;
 mod signup;
+mod signup_proofs;
 mod store;
 mod team_bindings;
 mod teams;
@@ -163,6 +165,10 @@ pub use blocks::{
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
+pub use cloud_agent_sharing::{
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, InviteOutcome,
+    MAX_CLOUD_AGENT_INVITATIONS, NewCloudAgentInvitation,
+};
 pub use cloud_agent_store::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentStore, CloudAgentStoreError, StoredCloudAgent,
 };
@@ -279,6 +285,7 @@ pub use signup::{
     Invitation, InvitationId, MAX_INVITE_EMAIL_CHARS, MAX_LISTED_INVITATIONS, MAX_OPEN_INVITATIONS,
     NewInvitation, SignupError, SignupInvites,
 };
+pub use signup_proofs::SignupProofs;
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
     Commit, CommitOutcome, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease, ListOrder,

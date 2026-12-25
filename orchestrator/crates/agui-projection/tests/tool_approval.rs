@@ -1,11 +1,13 @@
 //! The ask of a tool's approval (`approvals/v1`, ADR 0135): one `CUSTOM` `vymalo.approval` in the
-//! run, the pause of the same turn still ends as an interrupt, and an answer says nothing but ends
-//! that wait.
+//! run, the pause of the same turn still ends as an interrupt, and an answer is one `CUSTOM`
+//! `vymalo.approvalAnswered` that ends that wait.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 mod support;
 
-use orch_agui_projection::{Audience, CUSTOM_APPROVAL, Connect, Follow, Frame, Projector};
+use orch_agui_projection::{
+    Audience, CUSTOM_APPROVAL, CUSTOM_APPROVAL_ANSWERED, Connect, Follow, Frame, Projector,
+};
 use orch_agui_proto::testkit::assert_conforms;
 use orch_agui_proto::{Event as Agui, RunFinishedOutcome};
 use orch_core::{
@@ -127,6 +129,31 @@ fn an_ask_is_one_custom_event_with_the_events_data_and_its_time() {
 }
 
 #[test]
+fn an_answer_is_one_custom_event_in_the_run_that_continues_the_task() {
+    let frames = project(&paused(true));
+    let found: Vec<_> = frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            Agui::Custom(c) if c.name == CUSTOM_APPROVAL_ANSWERED => Some(c),
+            _ => None,
+        })
+        .collect();
+    let [custom] = found.as_slice() else {
+        panic!("not one vymalo.approvalAnswered: {frames:?}");
+    };
+    assert_eq!(custom.name, "vymalo.approvalAnswered");
+    assert_eq!(
+        custom.value,
+        json!({
+            "callId": "call-1", "decision": {"type": "allow"}, "by": "person",
+            "at": "2026-01-01T00:00:00Z"
+        })
+    );
+    // the pause ended on its interrupt, and the run the answer opened still runs
+    assert_eq!(ends(&frames), [["int-3"]]);
+}
+
+#[test]
 fn the_pause_of_the_same_turn_still_ends_the_run_as_an_interrupt() {
     let frames = project(&paused(false));
     let interrupted = frames.iter().rev().find_map(|f| match &f.event {
@@ -140,7 +167,7 @@ fn the_pause_of_the_same_turn_still_ends_the_run_as_an_interrupt() {
 }
 
 #[test]
-fn an_answer_says_nothing_yet() {
+fn an_answer_changes_nothing_of_what_was_said_before_it() {
     let without = project(&paused(false));
     let with = project(&paused(true));
     let said = |frames: &[Frame]| -> Vec<Value> {
@@ -149,7 +176,7 @@ fn an_answer_says_nothing_yet() {
             .map(|f| serde_json::to_value(&f.event).unwrap())
             .collect()
     };
-    assert_eq!(said(&with), said(&without));
+    assert!(said(&with).starts_with(&said(&without)));
     assert_eq!(approvals(&with).len(), 1);
 }
 

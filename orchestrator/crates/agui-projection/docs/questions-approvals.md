@@ -8,4 +8,4 @@ The projection keeps the set of a `questions_asked` until the `input_required` s
 
 ## Tool approvals
 
-A `tool_approval_asked` is one `CUSTOM` event named `vymalo.approval` (`CUSTOM_APPROVAL`), its value the event's data and time. The interrupt of the same pause stays as it was. The answer is not projected yet.
+A `tool_approval_asked` is one `CUSTOM` event named `vymalo.approval` (`CUSTOM_APPROVAL`), its value the event's data and time. The interrupt of the same pause stays as it was. A `tool_approval_answered` is one `CUSTOM` event named `vymalo.approvalAnswered` (`CUSTOM_APPROVAL_ANSWERED`) in the run that continues the task.

@@ -36,6 +36,7 @@ mod blocks;
 pub mod catalog;
 mod checkpoints;
 pub mod client_version;
+mod cloud_agent_sharing;
 mod cloud_agents;
 mod comments;
 pub mod cors;
@@ -683,6 +684,23 @@ pub fn router_with_surfaces<P: Ports>(
                 .route(
                     "/api/cloud-agents/{id}",
                     put(cloud_agents::update::<P>).delete(cloud_agents::delete::<P>),
+                )
+                .route(
+                    "/api/cloud-agents/{id}/access",
+                    get(cloud_agent_sharing::access::<P>),
+                )
+                .route(
+                    "/api/cloud-agents/{id}/invitations",
+                    get(cloud_agent_sharing::invitations::<P>)
+                        .post(cloud_agent_sharing::invite::<P>),
+                )
+                .route(
+                    "/api/cloud-agents/{id}/invitations/{invitation_id}",
+                    delete(cloud_agent_sharing::revoke::<P>),
+                )
+                .route(
+                    "/api/shared-cloud-agents",
+                    get(cloud_agent_sharing::shared::<P>).post(cloud_agent_sharing::accept::<P>),
                 )
                 .with_state(state.clone()),
         )

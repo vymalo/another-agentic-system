@@ -404,6 +404,8 @@ impl<P: Ports> App<P> {
         // and the same sandbox caps (sys#1077): the helper's thread may ask other agents, and its rounds
         // may be verified, with no message of a person to read the rules at
         snapshot.job.sandbox_caps = parent.job.sandbox_caps;
+        // and so must be known that the person has not proved who they are (`signup.mode: verify`)
+        snapshot.job.unproven = parent.job.unproven.clone();
         let now = self.ports.clock().now();
         let target = AgentTarget {
             agent_id: parent.target.agent_id.clone(),

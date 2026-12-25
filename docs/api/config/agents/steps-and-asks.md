@@ -3,6 +3,7 @@
 | Key | Type, default | Replaces |
 |---|---|---|
 | `steps.recordToolIo` | boolean, `true`; the bounds (4 KiB, 8 KiB, 2 MiB per job) stay the core's constants ([ADR 0030](../../../architecture/09-architecture-decisions.md)) | `ORCH_STEPS_RECORD_IO` (which also takes `1`/`0`, `yes`/`no`, `on`/`off`; the file takes `true`/`false` only) |
+| `approvals.enabled` | boolean, `false`; whether an A2A agent that lists [`approvals/v1`](../../approvals-v1.md) may hold a tool call and ask in data. Set it only when every client draws the ask: while a call waits, a message is refused `409 approval_pending` | none |
 | `asks.maxDepth` | 1 to 4, `2`; the addressed agent's ask is depth 1, so by default an asked agent may ask once more and that one cannot ask ([`ask_agent`](../../thread-tools-v1/ask-agent.md)) | `ORCH_ASK_MAX_DEPTH` |
 | `asks.maxPerJob` | 1 to 64, `16`; the asks of one job, ended ones included | `ORCH_ASK_MAX_PER_JOB` |
 | `asks.maxRunning` | 1 to 16, `4`; the asks of one thread that may run at once | `ORCH_ASK_MAX_RUNNING` |

@@ -1,6 +1,6 @@
 # The sign-up verification hook
 
-One HTTPS endpoint of the operator decides whether a new person may be admitted. Off by default.
+One HTTPS endpoint of the operator decides whether a new person may be admitted, or may start a [first run](signup/verify.md). Off by default.
 
 ## Turn it on
 
@@ -22,11 +22,13 @@ The file is refused (exit 78) for a URL that is not `https` or a timeout out of 
 
 ## When it is called
 
-When a person redeems an invitation, after the token and address check out and before the invitation is spent. An `admin` and a person already admitted are never asked.
+With `mode: invite_only`: when a person redeems an invitation, after the token and address check out and before the invitation is spent. An `admin` and a person already admitted are never asked.
 
 - **Allow.** The invitation is spent and the person is admitted.
 - **Deny.** 403 `signup_denied` and a fixed sentence. The invitation stays open. The reason code goes to the log, never to the person.
 - **No answer.** 503 `signup_hook_unavailable` with `Retry-After: 5`, invitation open. The gate fails closed.
+
+With `mode: verify` it is called before a [first run](signup/verify.md) instead, and a deny is 403 `verification_required`.
 
 ## Parts
 

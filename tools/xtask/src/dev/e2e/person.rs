@@ -31,7 +31,7 @@
 //! address of `coder-person` count, since `mock-ci` polls the same repositories.
 //!
 //! What it does not prove: the live GitHub, the web's page `/links` in a browser, and the renewal of a
-//! lease (dev/orchestrator.yaml turns it off: the pinned coder refuses an answer that offers it).
+//! lease (the answer offers it, as by default; the coder takes the answer and does not renew).
 //!
 //! It EMPTIES the request journals of `mock-github-person` and `mock-openai`, removes both links
 //! first and last, and stops and starts `mock-github-person`. Variables: `BASE_URL`, `EDGE_PORT`

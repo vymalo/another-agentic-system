@@ -14,9 +14,13 @@
 //!
 //! | Call | Needs | Where the deployment has no switch |
 //! |---|---|---|
-//! | [`block_person`](App::block_person) | `admin` | 404 `kill_switch_disabled` |
-//! | [`unblock_person`](App::unblock_person) | `admin` | 404 `kill_switch_disabled` |
-//! | [`list_blocks`](App::list_blocks) | `admin` | 404 `kill_switch_disabled` |
+//! | [`block_person`](App::block_person) | `person.block` or `admin` | 404 `kill_switch_disabled` |
+//! | [`unblock_person`](App::unblock_person) | `person.block` or `admin` | 404 `kill_switch_disabled` |
+//! | [`list_blocks`](App::list_blocks) | `person.block` or `admin` | 404 `kill_switch_disabled` |
+//!
+//! `person.block` lets a role use the switch and nothing else an `admin` may do. A person who holds it and not
+//! `admin` can be blocked like anybody, and while they are, the three calls answer 403 `person_blocked`: nobody
+//! lifts their own block.
 //!
 //! # Who is stopped
 //!
@@ -237,12 +241,21 @@ impl<P: Ports> App<P> {
         }
     }
 
-    /// Stops `person` from starting new work, for `reason`. Needs `admin`. An operator cannot block
+    /// Who may use the switch: a person whose roles hold `person.block` or `admin`, and who is not blocked.
+    async fn may_switch(&self, who: &impl Requester) -> Result<(), AppError> {
+        let access = self.access(who);
+        if !access.has(Permission::PersonBlock) && !access.has(Permission::Admin) {
+            return Err(AppError::missing_permission(Permission::PersonBlock));
+        }
+        self.check_block(&access, who).await
+    }
+
+    /// Stops `person` from starting new work, for `reason`. Needs `person.block` or `admin`. An operator cannot block
     /// themselves.
     ///
     /// # Errors
     /// [`AppError::Block`] for a deployment with no switch, a block that stands already, or a store that
-    /// fails; [`AppError::Forbidden`] without `admin`; [`AppError::Invalid`] for a bad key or reason, or for
+    /// fails; [`AppError::Forbidden`] without either permission; [`AppError::Invalid`] for a bad key or reason, or for
     /// the operator's own key.
     pub async fn block_person(
         &self,
@@ -251,7 +264,7 @@ impl<P: Ports> App<P> {
         reason: &str,
     ) -> Result<(), AppError> {
         let settings = self.kill_switch_settings()?;
-        self.require_admin(who)?;
+        self.may_switch(who).await?;
         let person = normalise_person(person)?;
         let reason = normalise_reason(reason)?;
         if &person == who.user() {
@@ -324,11 +337,11 @@ impl<P: Ports> App<P> {
         self.kill_switch_on() && self.is_blocked_now(who).await.unwrap_or(false)
     }
 
-    /// Lifts the standing block of `person`, for `reason`. Needs `admin`. A person with no standing block is
+    /// Lifts the standing block of `person`, for `reason`. Needs `person.block` or `admin`. A person with no standing block is
     /// [`AppError::NotFound`].
     ///
     /// # Errors
-    /// [`AppError::NotFound`]; [`AppError::Block`]; [`AppError::Forbidden`] without `admin`;
+    /// [`AppError::NotFound`]; [`AppError::Block`]; [`AppError::Forbidden`] without either permission;
     /// [`AppError::Invalid`] for a bad key or reason.
     pub async fn unblock_person(
         &self,
@@ -337,7 +350,7 @@ impl<P: Ports> App<P> {
         reason: &str,
     ) -> Result<(), AppError> {
         let settings = self.kill_switch_settings()?;
-        self.require_admin(who)?;
+        self.may_switch(who).await?;
         let person = normalise_person(person)?;
         let reason = normalise_reason(reason)?;
         let now = self.ports().clock().now();
@@ -354,13 +367,13 @@ impl<P: Ports> App<P> {
         Ok(())
     }
 
-    /// The newest blocks, standing and lifted. Needs `admin`.
+    /// The newest blocks, standing and lifted. Needs `person.block` or `admin`.
     ///
     /// # Errors
-    /// [`AppError::Block`]; [`AppError::Forbidden`] without `admin`.
+    /// [`AppError::Block`]; [`AppError::Forbidden`] without either permission.
     pub async fn list_blocks(&self, who: &impl Requester) -> Result<Vec<Block>, AppError> {
         let settings = self.kill_switch_settings()?;
-        self.require_admin(who)?;
+        self.may_switch(who).await?;
         settings.store.list().await.map_err(store_error)
     }
 

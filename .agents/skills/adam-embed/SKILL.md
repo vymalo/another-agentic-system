@@ -5,7 +5,7 @@ description: "Host adam-rs agents inside your own Rust program: depend on the ad
 
 # Embed adam-rs in your own process
 
-adam-rs is a library first (ADR 0001, `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0001-library-first-host-roles.md`): a host
+adam-rs is a library first (ADR 0001): a host
 binary composes crates; the shipped binaries `adam-agent` and `adam-coder` are two such
 compositions. This skill is for a repository that is not adam-rs and wants adam agents in its own
 process. If you only need to serve an agent made of files, do not embed: use `adam-agent-folder`.
@@ -68,7 +68,8 @@ the adam crates pinned in `orchestrator/Cargo.toml`.
      (`OpenAiCompatible`) needs `.with_profiles(profiles)` for a `reasoning_effort` to reach the provider: without
      it the level is dropped silently (ADR 0063 decision 6; `.models(..)` on the engine does not reach the client).
      **Subagents are started with the session tools** (ADR 0089 slice C4): `bind` gives every agent with subagents
-     `subagent_start` and the four others, and no tool named after a subagent (`adam_assembly::SubagentTool` is gone:
+     `subagent_start` and the four others (a root that declares none gets them too, with one target, `general`: a copy of
+     itself that has no session tool, ADR 0115), and no tool named after a subagent (`adam_assembly::SubagentTool` is gone:
      a breaking change); the one-shot call is `subagent_start` with `mode: one_shot` and `wait: true`. A hand-assembled
      agent gives itself `adam_llm_agent::SessionTools::new(roster).tools()` and `.session_agents(names)`, or its own
      `#[tool]` over `ToolCtx::start_one_shot_session` returning `ToolError::AwaitRun`. Details and the tool rules:
@@ -97,7 +98,7 @@ the adam crates pinned in `orchestrator/Cargo.toml`.
      with `AgentDef::bind(..)?.hooks(set)` (`adam::BoundDef::hooks`), which installs it on the root
      and every subagent; `adam_service::HooksSettings::hook_set_for(agent, scrub)` turns a
      deployment's `ADAM_HOOKS_FILE` into one (ADR 0050, slice P2).
-     https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0050-hooks-around-the-agent-loop-compiled-first-and-programs-second.md
+     ADR 0050
    * **Limiting commands in your own tools** (ADR 0065): `adam_code_tools::Governor` pairs an
      `adam_budget::Admission` (`adam-admission-local`'s `LocalAdmission` over a `Budget`) with a
      `adam_workspace::Confine`. Build the confine with `adam_confine::best_effort()` (a systemd
@@ -107,8 +108,10 @@ the adam crates pinned in `orchestrator/Cargo.toml`.
      a command takes a seat of `Pool::Processes` (a full pool is `RunError::Busy`, retryable) and
      its group is ended when it ends, so nothing it started outlives its seat. Read
      `ShellOutcome::stopped` for the limit that ended it. A confine you write passes
-     `adam_confine_testkit::confine_conformance!`. Not governed yet: background commands, language
-     servers, git. Sources: `crates/adam-code-tools/src/governor.rs`, `crates/adam-confine/`
+     `adam_confine_testkit::confine_conformance!`. With a sandbox attached (`adam_confine::sandbox_best_effort`)
+     the file tools' own git (`ls-files`, `status`, `apply`) runs in it too, network off, and fails closed:
+     `isolation() == Full` means that holds. Not governed yet: background commands, language
+     servers. Sources: `crates/adam-code-tools/src/governor.rs`, `crates/adam-confine/`
      at https://github.com/vymalo/another-adam-rs/tree/main/crates/adam-confine.
    * **A wrapper agent must delegate the split.** `adam_runtime::Agent` has provided `split`/`join`
      methods (and so does `AgentStarter`) that let a run keep its transcript in an append-only body
@@ -132,8 +135,8 @@ the adam crates pinned in `orchestrator/Cargo.toml`.
 ## In an application: `adam-engine`
 
 For an application (a desktop or a phone app) that runs adam itself, with no server, no protocol and nothing on
-the network of its own (ADR 0047, `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0047-adam-rs-can-be-embedded-in-an-application.md`:
-https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0047-adam-rs-can-be-embedded-in-an-application.md), depend on
+the network of its own (ADR 0047:
+ADR 0047), depend on
 `crates/adam-engine` instead of the crates above. The human guide is `docs/how-to/embed-in-an-app.md`:
 https://github.com/vymalo/another-adam-rs/blob/main/docs/how-to/embed-in-an-app.md.
 
@@ -144,16 +147,15 @@ https://github.com/vymalo/another-adam-rs/blob/main/docs/how-to/embed-in-an-app.
   a `SecretSource` (the default refuses every name), with `.tools(..)` a `ToolSet` of its own (`#[tool]`
   functions) that the files select with `tools:`, with `.models(..)` the deployment's `ModelProfiles` (without
   them an agent whose file sets `reasoning_effort` or `model_preset` is refused at `start`, fail closed) and with
-  `.admission(..)` the process's pools ([ADR 0065], slice 2: `adam_budget::DynAdmission`, in practice
+  `.admission(..)` the process's pools (ADR 0065, slice 2: `adam_budget::DynAdmission`, in practice
   `Arc::new(adam_admission_local::LocalAdmission::new(budget))`, which bounds the model calls and tool calls in
   flight; without it nothing is admitted), and with
   `.reasoning_effort(..)` the root's level when its file sets none — the folder's own key wins, the builder's level
   wins over the agent's `model_preset` and the profile, and it is validated when it applies (a file's own level is
-  validated instead). `Say::with_tier(tier)` (`adam_engine::adam_a2a::AccessTier`) works that message's run under an access tier (`access-tier/v1`): the agents refuse a call to a tool above it, and `.max_access_tier(..)` caps it (default `auto`; a tool a folder agent has needs at most `auto`: `adam_assembly::tier::needs`). `Say::with_model(alias)` asks that a message's run be answered by a model that has a
+  validated instead). `Say::with_tier(tier)` (`adam_engine::adam_a2a::AccessTier`) works that message's run under an access tier (`access-tier/v1`): the agents refuse a call to a tool above it, and `.max_access_tier(..)` caps it (default `auto`; a tool a folder agent has needs at most `auto`: `adam_assembly::tier::needs`). `Say::with_mode(name)` works that message's run in a mode of the folder (`agent-mode/v1`; an undeclared name is `Invalid`, `mode_not_offered`, nothing written). `Say::with_model(alias)` asks that a message's run be answered by a model that has a
   profile there (anything else is `EngineError::Invalid`, nothing written; the choice holds for the run until
   a later message names another), and a folder's `model_fallback:` is the alias a run continues on, once, when
   the endpoint refuses its model as locked (ADR 0064, amended 2026-11-23). The engine reads no environment variable.
-  [ADR 0065]: https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0065-resource-governance-admission-pools-and-os-limits.md
 * **Then** `start().await?`, `send`, `steer`, `answer`, `answer_questions`, `approve`, `cancel`, `list`, `get`, `events`, `commands` (the folder's
   `/name` commands, which a message expands), `files` and `file` (what a tool handed over, by SHA-256), `firings` (the runs
   `schedules/` fired, which `get`, `events` and `cancel` reach too), `helpers`, `start_session`, `sessions` and
@@ -176,7 +178,8 @@ https://github.com/vymalo/another-adam-rs/blob/main/docs/how-to/embed-in-an-app.
   approves only on a clear yes (`yes`, `ok`): show buttons. Approvals are not announced to A2A clients yet.
 * **A local agent over the person's directory** (ADR 0047 slice 7 part 2): `EngineBuilder::local_agent(dir)` opens
   `dir` once at `start` (a missing path, a file, or a symlink is `EngineError::Invalid`) and gives the agent the file and
-  command tools of [`adam-code-tools`] over a `PersonDir` (`read_file`, `read_files`, `write_file`, `edit_file`,
+  command tools of [`adam-code-tools`] over a `PersonDir` (`read_file`, `read_files`, `list_files`, `find_files`,
+  `search_files`, `write_file`, `edit_file`,
   `apply_patch`, `run_command`, `run`), with a host-side hook that asks before every write or command (reads are never
   asked; the five mutating tools return `Decision::Ask` always — a missing or empty argument still asks, fail-closed, so
   the run never bypasses the approval). The directory is **never owned, cleaned or restored**: a write stays, a
@@ -188,13 +191,13 @@ https://github.com/vymalo/another-adam-rs/blob/main/docs/how-to/embed-in-an-app.
   `Engine::approve` as for any other hook; the call's tool and arguments are shown through
   `EngineBuilder::step_io`'s redactor. A host that wants its own composition registers the pieces by hand:
   `adam_engine::local_agent::tool_set()` is the `ToolSet`, `adam_engine::local_agent::plugin()` is the asking
-  hook. The seven tools use the same `adam-code-tools` bodies and schemas the coder uses, with the coder's `repo`
+  hook. The tools use the same `adam-code-tools` bodies and schemas the coder uses, with the coder's `repo`
   (slot/repo) argument dropped — `PersonDir` is one place. The example `crates/adam-engine/examples/chat` takes the
   directory as `--dir <path>`.
 * **Keep the embedded set**: anything else you depend on takes `adam-a2a` without `server`, `adam-a2a-runtime` without
   `push`, `adam-assembly` (and `adam`) without `remote`, and `adam-ui` without `thread-tools`, or Cargo turns them back
-  on. adam-rs checks the engine's own tree with `tools/embedded-deps/check.sh`
-  (https://github.com/vymalo/another-adam-rs/blob/main/tools/embedded-deps/check.sh); in yours,
+  on. adam-rs checks the engine's own tree with `cargo xtask check embedded-deps`
+  (https://github.com/vymalo/another-adam-rs/blob/main/tools/xtask/src/check/embedded_deps.rs); in yours,
   `cargo tree -e features -i adam-assembly` shows what turns `remote` back on. Your own model client may bring an HTTP
   client and TLS: that is the host's choice, not adam's.
 * **The worked example** is `crates/adam-engine/examples/chat` (`main.rs` builds the engine, `app.rs` is the loop a
@@ -236,12 +239,12 @@ https://github.com/vymalo/another-adam-rs/blob/main/docs/how-to/embed-in-an-app.
   **root** run (`Emitter::emit_for`), not of the child's, under the root's step it ran under. A model client of your own says
   its `provider()` and `context_window(alias)` (both default to none), and a hand-written agent that wants the task's totals
   on its A2A task keeps `usage_totals` (`adam_runtime::UsageTotals`) in its state
-  (`https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0032-usage-per-model-call.md`), and one whose tools run commands in a sandbox it meters keeps
-  `sandbox_usage` (`adam_runtime::SandboxUsage`) beside it (`https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0043-sandbox-time-as-usage.md`).
+  (ADR 0032), and one whose tools run commands in a sandbox it meters keeps
+  `sandbox_usage` (`adam_runtime::SandboxUsage`) beside it (ADR 0043).
 
 ## See also
 
-* `docs/how-to/embed-adam.md`, `https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/architecture.md`, `crates/adam-host/README.md`, `crates/adam-service/README.md`,
+* `docs/how-to/embed-adam.md`, `docs/architecture/README.md`, `crates/adam-host/README.md`, `crates/adam-service/README.md`,
   `crates/adam/README.md`, `bin/adam-agent/README.md`.
 * `adam-agent-folder`, `adam-store-adapter`, `adam-upgrade`.
 * https://github.com/vymalo/another-adam-rs/blob/main/crates/adam-service/README.md

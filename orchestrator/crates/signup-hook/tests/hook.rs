@@ -6,8 +6,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_signup_hook::{
-    HookError, HookSettings, HttpHook, MAX_ANSWER_BYTES, NONCE_HEADER, Person, SIGNATURE_HEADER,
-    SettingsError, SignupHook, TIMESTAMP_HEADER, Verdict, parse_answer, sign,
+    FirstRun, FirstRunHook, HookError, HookSettings, HttpHook, MAX_ANSWER_BYTES, NONCE_HEADER,
+    Person, SIGNATURE_HEADER, SettingsError, SignupHook, TIMESTAMP_HEADER, Verdict, parse_answer,
+    sign,
 };
 use secrecy::SecretString;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -370,4 +371,61 @@ fn debug_shows_no_address_url_or_secret() {
     for word in ["hook.example.com", SECRET, "ada@example.com", "sub-1"] {
         assert!(!shown.contains(word), "{word} in {shown}");
     }
+}
+
+#[tokio::test]
+async fn a_first_run_is_version_2_and_leaves_out_what_is_not_known() {
+    let (url, seen) = mock(ok(r#"{"decision":"allow"}"#), Duration::ZERO).await;
+    let hook = hook(&url, 2000);
+    let mut who = FirstRun {
+        person: "idp|42".into(),
+        subject: Some("IdP|42".into()),
+        email: Some("ada@example.com".into()),
+    };
+    assert_eq!(hook.check_first_run(&who).await.unwrap(), Verdict::Allow);
+    (who.subject, who.email) = (None, None);
+    assert_eq!(hook.check_first_run(&who).await.unwrap(), Verdict::Allow);
+    let bodies: Vec<_> = seen
+        .0
+        .get()
+        .into_iter()
+        .map(|(_, body)| String::from_utf8(body).unwrap())
+        .collect();
+    assert_eq!(
+        bodies,
+        [
+            r#"{"version":2,"event":"first_run","person":"idp|42","subject":"IdP|42","email":"ada@example.com"}"#,
+            r#"{"version":2,"event":"first_run","person":"idp|42"}"#,
+        ]
+    );
+    assert!(!format!("{who:?}").contains("42"));
+    // the same signature scheme, over this body
+    let signed = hook.sign_first_run(&who, 1_700_000_000, "00112233445566778899aabbccddeeff");
+    assert_eq!(
+        signed.signature,
+        sign(&secret(), "1700000000", &signed.nonce, bodies[1].as_bytes())
+    );
+}
+
+#[tokio::test]
+async fn a_first_run_fails_closed_as_a_sign_up_does() {
+    let who = FirstRun {
+        person: "p".into(),
+        subject: None,
+        email: None,
+    };
+    let (url, _) = mock(ok(r#"{"decision":"allow"}"#), Duration::from_secs(5)).await;
+    assert_eq!(
+        hook(&url, 100).check_first_run(&who).await,
+        Err(HookError::Timeout)
+    );
+    let (url, _) = mock(
+        "HTTP/1.1 500 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+        Duration::ZERO,
+    )
+    .await;
+    assert_eq!(
+        hook(&url, 2000).check_first_run(&who).await,
+        Err(HookError::Status)
+    );
 }

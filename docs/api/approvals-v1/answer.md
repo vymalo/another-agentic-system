@@ -2,7 +2,7 @@
 
 Part of [A2A extension: approvals (v1)](../approvals-v1.md).
 
-## 3. The answer
+## 4. The answer
 
 Logged as the event `tool_approval_answered`:
 
@@ -31,6 +31,16 @@ Refusals are 409s:
 | `approval_of_helper` | The thread is a helper session's. |
 
 No idempotency key: it would turn the loser's refusal into a silent duplicate that cannot say who answered. A retry after a lost reply is `approval_answered`; the call ran at most once.
+
+## Over A2A
+
+The orchestrator sends the decision as the **only part** of a message that names the waiting task (`taskId`), with the extension activated. Its media type is `application/vnd.vymalo.approval-answer+json`:
+
+```json
+{"callId": "call-7f3a", "decision": {"type": "refuse", "reason": "not this file"}}
+```
+
+An agent refuses an answer to a call it does not hold, and takes the same `messageId` twice as one answer. If the switch or the card no longer allows the extension, nothing is sent and the delivery fails: the decision is never turned into words.
 
 ## Over the client API
 

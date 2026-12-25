@@ -197,6 +197,7 @@ pub(crate) fn signup_problem(refusal: &SignupRefusal) -> (Problem, Option<u64>) 
         }
         SignupRefusal::TooMany { .. } => (StatusCode::CONFLICT, Some("too_many_invitations"), None),
         SignupRefusal::Denied => (StatusCode::FORBIDDEN, Some("signup_denied"), None),
+        SignupRefusal::Unproven => (StatusCode::FORBIDDEN, Some("verification_required"), None),
         SignupRefusal::HookUnavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
             Some("signup_hook_unavailable"),

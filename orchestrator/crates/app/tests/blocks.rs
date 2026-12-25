@@ -44,6 +44,7 @@ fn policy() -> Policy {
         BTreeMap::from([
             (Role::new("member"), grant(&[])),
             (Role::new("operator"), grant(&[Permission::Admin])),
+            (Role::new("moderator"), grant(&[Permission::PersonBlock])),
         ]),
         Some(Role::new("member")),
     )
@@ -253,7 +254,7 @@ async fn only_an_operator_switches_and_a_bad_key_or_reason_writes_nothing() {
                 .await
                 .unwrap_err(),
             AppError::Forbidden {
-                permission: Permission::Admin,
+                permission: Permission::PersonBlock,
                 ..
             }
         ));
@@ -894,4 +895,60 @@ async fn an_agent_without_pause_is_sent_neither_call_and_its_firings_in_a_block_
         "07:00 and 11:00, not 09:00"
     );
     assert_eq!(pauses(&w), (0, 0));
+}
+
+/// Somebody who may use the switch and is no administrator.
+fn moderator(name: &str) -> Principal {
+    Principal {
+        roles: [Role::new("moderator")].into(),
+        ..Principal::of(UserId::new(name))
+    }
+}
+
+#[tokio::test]
+async fn person_block_gives_the_switch_and_nothing_else_of_admin() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let mod_a = moderator("a@example.com");
+    on.block_person(&mod_a, "alice@example.com", "mining")
+        .await
+        .unwrap();
+    blocked(&start(&on, &alice()).await.unwrap_err());
+    assert_eq!(on.list_blocks(&mod_a).await.unwrap().len(), 1);
+    on.unblock_person(&mod_a, "alice@example.com", "reviewed")
+        .await
+        .unwrap();
+    assert!(start(&on, &alice()).await.is_ok());
+    assert!(!on.access(&mod_a).has(Permission::Admin));
+}
+
+#[tokio::test]
+async fn a_blocked_moderator_cannot_use_the_switch_and_an_operator_still_can() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let (mod_a, mod_b) = (moderator("a@example.com"), moderator("b@example.com"));
+    on.block_person(&mod_a, "b@example.com", "misuse")
+        .await
+        .unwrap();
+    blocked(
+        &on.unblock_person(&mod_b, "b@example.com", "me again")
+            .await
+            .unwrap_err(),
+    );
+    blocked(
+        &on.block_person(&mod_b, "a@example.com", "revenge")
+            .await
+            .unwrap_err(),
+    );
+    blocked(&on.list_blocks(&mod_b).await.unwrap_err());
+    // an operator who is named is not stopped, and lifts what stands
+    on.block_person(&mod_a, "operator@example.com", "a try")
+        .await
+        .unwrap();
+    on.unblock_person(&operator(), "b@example.com", "reviewed")
+        .await
+        .unwrap();
+    assert!(on.list_blocks(&mod_b).await.is_ok());
 }

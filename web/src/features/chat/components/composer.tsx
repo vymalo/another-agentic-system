@@ -14,6 +14,8 @@ import { Hint } from "@/components/hint";
 import { InlineStatus } from "@/components/inline-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { HeldCallCard } from "@/features/approvals/components/held-call-card";
+import { useAnswerCall } from "@/features/approvals/hooks/use-answer-call";
 import { asksByInterface } from "@/features/chat/lib/a2ui/surfaces";
 import { SendError } from "@/features/chat/lib/agui/thread-agent";
 import type { JobView, SendMode } from "@/features/chat/lib/agui/vymalo";
@@ -32,6 +34,7 @@ import { isActive, isTerminal } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import { QuestionsHost } from "./questions/questions-host";
 import { SendSplit } from "./send-split";
+import { useThreadView } from "./thread-view";
 
 type Props = {
   /** The thread's state; undefined until known. */
@@ -170,6 +173,10 @@ export function Composer({
   // names, which words in the box cannot be. The one `text` question of a wait with no set is the box's as well.
   const asked = readSet(interrupts[0]?.metadata);
   const stepperOnly = asked !== undefined && !isTextSet(asked);
+  // A held tool call (approvals/v1) is answered by its card, never in words: a message refuses the call, then goes.
+  const { approval, threadId } = useThreadView();
+  const call = blocked ? (approval ?? null) : null;
+  const answer = useAnswerCall(threadId);
   // A wait with no set of its own, under an interface the agent drew: the interface is the question, and the box answers as before.
   const byInterface = useAuiState((s) => asksByInterface(s.thread.messages));
   const quiet = byInterface && asked !== undefined && isTextSet(asked);
@@ -177,13 +184,15 @@ export function Composer({
     ? "Answer the questions above, or choose Not now"
     : isNew
       ? "Describe a task for the agent…"
-      : blocked
-        ? "Reply…"
-        : state === "failed" || state === "cancelled"
-          ? "Tell the agent how to go on…"
-          : state === "idle"
-            ? "Tell the team how to go on…"
-            : "Send a follow-up…";
+      : call
+        ? "Sending a message cancels the call that waits for you"
+        : blocked
+          ? "Reply…"
+          : state === "failed" || state === "cancelled"
+            ? "Tell the agent how to go on…"
+            : state === "idle"
+              ? "Tell the team how to go on…"
+              : "Send a follow-up…";
 
   // While the agent works (and does not wait for an answer) a message goes out with how it is
   // delivered; the runtime's own send would be a 409 on an open run.
@@ -239,6 +248,13 @@ export function Composer({
     sendWhileWorking(mode);
   };
 
+  // The orchestrator takes no words while a call waits: the call is refused by its id, and the agent reads the message at its next
+  // step. A call answered elsewhere meanwhile waits no more, so the message goes all the same. Any other refusal keeps the words.
+  const refuseThenSend = async (callId: string) => {
+    if (!sending?.ready || answer.pending || composerEmpty) return;
+    if (await answer.send(callId, "refuse")) sendWhileWorking("steer");
+  };
+
   // With an interrupt open the runtime refuses a plain message; the text answers it instead.
   const answerInterrupt = (e: FormEvent<HTMLFormElement>) => {
     if (whileWorking) {
@@ -249,6 +265,11 @@ export function Composer({
     }
     if (stepperOnly) {
       e.preventDefault();
+      return;
+    }
+    if (call) {
+      e.preventDefault();
+      void refuseThenSend(call.callId);
       return;
     }
     if (interrupts.length === 0) {
@@ -321,7 +342,8 @@ export function Composer({
           {slashMenu.prompts.notice.text}
         </InlineStatus>
       ) : null}
-      <QuestionsHost interrupts={interrupts} waiting={blocked} quiet={quiet} />
+      {call ? <HeldCallCard key={call.callId} call={call} answer={answer} /> : null}
+      <QuestionsHost interrupts={interrupts} waiting={blocked} quiet={quiet || call !== null} />
       <ComposerPrimitive.Root
         onSubmit={answerInterrupt}
         data-slot="composer"

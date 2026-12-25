@@ -161,6 +161,41 @@ fn an_answered_wait_leaves_nothing_to_send() {
 }
 
 #[test]
+fn the_decision_of_a_held_call_ends_the_wait() {
+    let (_, _, mut events, _) = load("needs-you-then-answer");
+    events.truncate(3);
+    let mut answer = events[2].clone();
+    answer.seq = 4;
+    answer.body = orch_core::EventBody::ToolApprovalAnswered(
+        orch_core::ToolApprovalAnswered::new(
+            "call-1",
+            orch_core::ToolApprovalDecision::Refuse { reason: None },
+            orch_core::ToolApprovalBy::Person,
+        )
+        .unwrap(),
+    );
+    assert!(
+        orch_core::may_answer_notification(&answer) && !orch_core::may_make_notification(&answer)
+    );
+    let mut next = events[2].clone();
+    next.seq = 5;
+    events.push(answer);
+    events.push(next);
+    let got = fold_notifications(thread(), ThreadRole::Top, &NotifyTtl::default(), 0, &events);
+    let [
+        Notify::Intent(first),
+        Notify::Withdraw { class, .. },
+        Notify::Intent(second),
+    ] = got.as_slice()
+    else {
+        panic!("not a wait, its end and a wait: {got:?}");
+    };
+    assert_eq!(*class, NotifyClass::NeedsYou);
+    // the wait that follows is the only one: the answered one is not counted with it
+    assert_eq!((first.count, second.count), (1, 1));
+}
+
+#[test]
 fn two_waits_count_two_until_the_person_answers() {
     let (_, _, mut events, _) = load("needs-you-then-answer");
     events.truncate(3);

@@ -200,3 +200,27 @@ fn the_hook_secret_is_not_the_secret_of_another_purpose() {
         "{errors:?}"
     );
 }
+
+const VERIFY: &str = "signup:\n  mode: verify\n  hook:\n    url: https://hook.example.test/verify\n    secret: { env: HOOK_SECRET }\n";
+const BY_SUB: &str = "auth:\n  mode: jwt\n  jwt:\n    issuer: https://idp.example.test\n    audiences: [orchestrator]\n    jwksUrl: https://idp.example.test/jwks\n    userClaim: sub\n";
+
+#[test]
+fn verify_takes_people_under_any_name() {
+    for auth in ["", BY_SUB] {
+        let valid = load(&format!("{MINIMAL}{VERIFY}{auth}"), &hook_env()).unwrap();
+        assert_eq!(valid.config.signup.unwrap().mode, SignupMode::Verify);
+        assert!(valid.secrets.signup_hook_secret.is_some());
+    }
+}
+
+#[test]
+fn verify_without_a_hook_is_refused_naming_it() {
+    let errors = lines(load(
+        &format!("{MINIMAL}signup: {{ mode: verify }}\n"),
+        &env(),
+    ));
+    assert!(
+        errors.iter().any(|l| l.contains("signup.hook")),
+        "{errors:?}"
+    );
+}

@@ -39,8 +39,8 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use orch_core::{
-    AgentId, Classify, Deferral, ErrorClass, Input, RunTerms, SandboxCaps, StopFacts, ThreadState,
-    TokenCap, UserId,
+    AgentId, Classify, Deferral, ErrorClass, Input, RunTerms, SandboxCaps, SandboxDeclaration,
+    StopFacts, ThreadState, TokenCap, Unproven, UserId,
 };
 use orch_ports::{
     AgentEndpoint, Assignment, Clock as _, FileStorageMeter, LimitResource, LimitRule, LimitTable,
@@ -177,6 +177,31 @@ pub(super) fn retry_of(wait: Duration) -> Duration {
 
 fn clamp32(n: u64) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// What holds the agents a job starts, read when its message was accepted and kept on the job.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct StartedTerms {
+    /// The caps of the person's sandbox rules; `None` when none holds.
+    pub(super) sandbox: Option<SandboxCaps>,
+    /// The person has not proved who they are; `None` when they have, or nobody asks.
+    pub(super) unproven: Option<Unproven>,
+}
+
+impl StartedTerms {
+    /// What `job` keeps from its last message.
+    pub(super) fn of(job: &orch_core::Job) -> Self {
+        StartedTerms {
+            sandbox: job.sandbox_caps,
+            unproven: job.unproven.clone(),
+        }
+    }
+
+    /// Keeps the terms on `job`.
+    pub(super) fn keep_on(self, job: &mut orch_core::Job) {
+        job.sandbox_caps = self.sandbox;
+        job.unproven = self.unproven;
+    }
 }
 
 impl<P: Ports> App<P> {
@@ -401,13 +426,15 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         user: &UserId,
         deferral: Option<Deferral>,
-        sandbox: Option<SandboxCaps>,
-        had_sandbox: bool,
+        started: StartedTerms,
+        had: bool,
     ) -> Result<Option<RunTerms>, AppError> {
-        if !self.limits_on() {
-            return Ok(None);
-        }
-        let rules = Box::pin(self.limit_rules(access, user)).await?;
+        let StartedTerms { sandbox, unproven } = started;
+        let rules = if self.limits_on() {
+            Box::pin(self.limit_rules(access, user)).await?
+        } else {
+            Vec::new()
+        };
         let token_cap = rules
             .iter()
             .filter(|r| r.resource == LimitResource::Tokens)
@@ -420,14 +447,20 @@ impl<P: Ports> App<P> {
                 }
                 .to_owned(),
             });
-        // `had_sandbox`: the job holds caps from an earlier message, which terms without any clear
-        if deferral.is_none() && token_cap.is_none() && sandbox.is_none() && !had_sandbox {
+        // `had`: the job holds caps or an unproven person from an earlier message, which terms without any clear
+        if deferral.is_none()
+            && token_cap.is_none()
+            && sandbox.is_none()
+            && unproven.is_none()
+            && !had
+        {
             return Ok(None);
         }
         Ok(Some(RunTerms {
             defer: deferral,
             token_cap,
             sandbox,
+            unproven,
         }))
     }
 
@@ -469,6 +502,19 @@ impl<P: Ports> App<P> {
         job.sandbox_caps.filter(|_| self.sandbox_rules_on())
     }
 
+    /// What the agent at `endpoint` declares of its sandbox: its card, read now, else the operator's statement;
+    /// `Some(None)` when neither says. `None` when the card cannot be read.
+    pub(super) async fn declared_sandbox(
+        &self,
+        endpoint: &AgentEndpoint,
+    ) -> Option<Option<SandboxDeclaration>> {
+        let card = self.live_card(endpoint).await?;
+        Some(
+            card.sandbox
+                .or_else(|| self.agents.sandbox_of(&endpoint.id).cloned()),
+        )
+    }
+
     /// Refuses an agent whose sandbox does not fit `caps` (sys#1077): 429 `over_limit` with the cap that does not
     /// hold, and 503 `limits_unavailable` when its card cannot be read. The card is read now. What it declares wins
     /// over what the operator states of a configured agent.
@@ -477,15 +523,11 @@ impl<P: Ports> App<P> {
         caps: &SandboxCaps,
         endpoint: &AgentEndpoint,
     ) -> Result<(), AppError> {
-        let card = self
-            .live_card(endpoint)
+        let declared = self
+            .declared_sandbox(endpoint)
             .await
             .ok_or(AppError::Limits(LimitsRefusal::Unavailable))?;
-        let declared = card
-            .sandbox
-            .as_ref()
-            .or_else(|| self.agents.sandbox_of(&endpoint.id));
-        caps.check(declared)
+        caps.check(declared.as_ref())
             .map_err(|(resource, max, over)| AppError::LimitReached {
                 limit: resource.limit_name(),
                 in_use: over.size,
@@ -495,23 +537,38 @@ impl<P: Ports> App<P> {
     }
 
     /// The check before a person's work is accepted for the agent `target` (on `route` when the thread has one):
-    /// nothing is read when no sandbox rule holds for them. The answer is the caps to keep on the job.
+    /// no card is read when no sandbox rule holds for them and they need no proof (`signup.mode: verify`). The
+    /// answer is what to keep on the job.
     pub(super) async fn check_sandbox(
         &self,
         access: &Access<'_>,
-        user: &UserId,
+        who: &impl Requester,
         target: &AgentId,
         route: Option<&AgentId>,
-    ) -> Result<Option<SandboxCaps>, AppError> {
-        let Some(caps) = Box::pin(self.sandbox_caps(access, user)).await? else {
-            return Ok(None);
+    ) -> Result<StartedTerms, AppError> {
+        let user = who.user();
+        let mut started = StartedTerms {
+            sandbox: Box::pin(self.sandbox_caps(access, user)).await?,
+            unproven: self.unproven(access, who).await?,
         };
+        if started == StartedTerms::default() {
+            return Ok(started);
+        }
         let endpoint = self
             .dispatch_endpoint(user, target, route)
             .await?
             .ok_or(AppError::Limits(LimitsRefusal::Unavailable))?;
-        self.check_sandbox_of(&caps, &endpoint).await?;
-        Ok(Some(caps))
+        if let Some(caps) = &started.sandbox {
+            self.check_sandbox_of(caps, &endpoint).await?;
+        }
+        if let Some(unproven) = &started.unproven
+            && self
+                .prove_for(user, unproven, who.email(), target, &endpoint)
+                .await?
+        {
+            started.unproven = None;
+        }
+        Ok(started)
     }
 
     /// Reads, at a safe point of a running job (between two model calls), whether the person has reached the token

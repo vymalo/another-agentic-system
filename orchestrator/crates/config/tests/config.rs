@@ -4059,3 +4059,22 @@ fn follow_roles_rules_name_their_key() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn approvals_are_off_unless_the_file_turns_them_on() {
+    let absent = load(MINIMAL, &minimal_env()).unwrap();
+    assert!(!absent.config.approvals.enabled);
+    let empty = load(&format!("{MINIMAL}approvals: {{}}\n"), &minimal_env()).unwrap();
+    assert!(!empty.config.approvals.enabled);
+    let on = load(
+        &format!("{MINIMAL}approvals: {{ enabled: true }}\n"),
+        &minimal_env(),
+    )
+    .unwrap();
+    assert!(on.config.approvals.enabled);
+    let wrong = lines(load(
+        &format!("{MINIMAL}approvals: {{ enable: true }}\n"),
+        &minimal_env(),
+    ));
+    assert!(wrong.iter().any(|l| l.contains("approvals")), "{wrong:?}");
+}

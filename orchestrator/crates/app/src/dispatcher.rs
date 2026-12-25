@@ -952,10 +952,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // whatever became of the key: its answer is the person's.
         if row.sent_at.is_none()
             && let Some(pick) = match &row.payload {
-                OutboxPayload::Delegate { pick, .. } => {
-                    orch_core::ModelPick::then(thread.job.pick.clone(), pick.as_ref())
+                OutboxPayload::Delegate { pick, .. } | OutboxPayload::Steer { pick, .. } => {
+                    pick.as_ref()
                 }
-                OutboxPayload::Steer { pick, .. } => pick.clone(),
                 _ => None,
             }
             && let Some(model) = pick.model.as_ref()
@@ -1163,9 +1162,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // the row is the message whose pick names the run's model alias, and only a delegation
             // sends a task (a steer goes into one already bound)
             pick: match &row.payload {
-                OutboxPayload::Delegate { pick, .. } => {
-                    orch_core::ModelPick::then(thread.job.pick.clone(), pick.as_ref())
-                }
+                OutboxPayload::Delegate { pick, .. } => pick.clone(),
                 _ => None,
             },
             // every row of a child thread, not only the follow of a round: nothing of another
@@ -1398,20 +1395,6 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         else {
             return Ok(());
         };
-        // A row that has not gone out runs on the job's pick: a steer the agent did not take, or a message that names
-        // nothing, keeps the model of the job instead of falling back to the agent's (ADR 0137). Resetting the job's pick
-        // instead would move an own-model job to the platform without a word.
-        let mut row = row;
-        if row.sent_at.is_none()
-            && let OutboxPayload::Delegate { pick, .. } = &mut row.payload
-        {
-            *pick = orch_core::ModelPick::then(job_pick.clone(), pick.as_ref());
-        }
-        let pick = match &row.payload {
-            OutboxPayload::Delegate { pick, .. } => pick.clone(),
-            _ => pick,
-        };
-
         if state.is_terminal() {
             if row.sent_at.is_some() {
                 return self.finish(&row, OutboxFinal::Delivered).await;
@@ -2165,9 +2148,15 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// behind the one in flight and goes out after the turn.
     async fn steer_falls_back(&self, row: &OutboxItem, why: &str) -> Done {
         tracing::info!(id = %row.id, why, "the steer becomes a delegation, sent after the turn");
+        // Only here: a message that waits as a delegation from the start keeps its own pick.
+        let job_pick = self
+            .store()
+            .get_thread(None, row.thread_id)
+            .await?
+            .and_then(|thread| thread.job.pick);
         if !self
             .store()
-            .requeue_as_delegate(&self.lease(row), self.now())
+            .requeue_as_delegate(&self.lease(row), job_pick, self.now())
             .await?
         {
             tracing::warn!(id = %row.id, "row was no longer leased to us when requeueing the steer");

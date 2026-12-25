@@ -52,11 +52,11 @@ fn max_request_bytes(offer: &CloudAgentOfferView) -> usize {
     FORM_ROOM_BYTES.saturating_add(offer.skills.max_total_bytes.saturating_mul(2))
 }
 
-fn bad_request(detail: &str) -> ApiError {
+pub(crate) fn bad_request(detail: &str) -> ApiError {
     Problem::bad_request(detail).with_code("bad_request").into()
 }
 
-fn require_json(request: &Request) -> ApiResult<()> {
+pub(crate) fn require_json(request: &Request) -> ApiResult<()> {
     let json = request
         .headers()
         .get(CONTENT_TYPE)

@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use orch_core::UserId;
-use orch_ports::testkit::cloud_agent_store as kit;
-use orch_ports::{CloudAgentStore, CloudAgentStoreError};
+use orch_ports::testkit::{cloud_agent_sharing as sharing, cloud_agent_store as kit};
+use orch_ports::{CloudAgentSharing, CloudAgentStore, CloudAgentStoreError};
 use orch_store_postgres::sql::{query, query_scalar};
 use orch_store_postgres::{PgCloudAgents, PgPool};
 use support::TestDb;
@@ -37,13 +37,16 @@ async fn fresh() -> Option<PgCloudAgents> {
 
 macro_rules! case {
     ($name:ident) => {
+        case!(kit, $name);
+    };
+    ($kit:ident, $name:ident) => {
         #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
         async fn $name() {
             let Some(store) = fresh().await else {
                 eprintln!("skipped: ORCH_TEST_DATABASE_URL is unset");
                 return;
             };
-            kit::$name(store).await;
+            $kit::$name(store).await;
         }
     };
 }
@@ -57,6 +60,46 @@ case!(an_update_replaces_the_form_of_the_owners_row_alone);
 case!(a_forms_skills_are_kept_whole_and_replaced_by_an_update);
 case!(find_answers_the_owner_and_the_form_of_an_id);
 case!(the_people_are_the_owners_of_the_rows_each_once);
+
+case!(sharing, an_accepted_invitation_makes_a_member);
+case!(sharing, an_invitation_is_good_for_one_person);
+case!(sharing, what_cannot_be_accepted_is_one_answer);
+case!(sharing, a_member_does_not_spend_another_invitation);
+case!(sharing, a_revoked_member_is_out);
+case!(sharing, only_the_creator_invites_and_lists);
+case!(sharing, an_agent_has_so_many_invitations);
+case!(sharing, a_deleted_agent_has_no_members);
+case!(sharing, an_erase_ends_the_memberships_of_one_person);
+
+/// Of many people who accept one invitation at the same instant, one is a member.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn one_of_many_callers_takes_an_invitation() {
+    let Some(store) = fresh().await else {
+        eprintln!("skipped: ORCH_TEST_DATABASE_URL is unset");
+        return;
+    };
+    let (creator, agent) = (kit::person(1), kit::id(1, "aaaaaa"));
+    store
+        .insert(&creator, &agent, &kit::form("One"), kit::at(0))
+        .await
+        .unwrap();
+    store
+        .invite(&creator, &agent, &sharing::invitation(1), 50)
+        .await
+        .unwrap();
+    let calls = (2..10).map(|n| {
+        let store = store.clone();
+        async move {
+            store
+                .accept_invitation(&sharing::digest(1), &kit::person(n), kit::at(10))
+                .await
+                .unwrap()
+        }
+    });
+    let taken = futures::future::join_all(calls).await;
+    assert_eq!(taken.iter().flatten().count(), 1);
+    assert_eq!(store.members(&agent).await.unwrap().len(), 1);
+}
 
 /// A person with a thread and no agent is one of the people: the report of agents with no row asks for
 /// them too.
