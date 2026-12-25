@@ -181,6 +181,11 @@ pub struct Config {
     /// and `getSkillMarketplaceItem` answer `skill_marketplace_off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marketplace: Option<Marketplace>,
+    /// Shared projects (ADR 0139, `docs/api/shared-projects-v1.md`): chats, agents and a pledge that several people
+    /// share. **Off unless the section is written**: absent, every procedure of a project answers 404 `projects_off`.
+    /// Not finished: leave it out until the page says what is built.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projects: Option<Projects>,
     /// Optional dac-plane backend for the person's own coding agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dac_plane_provisioner: Option<DacPlaneProvisioner>,
@@ -3283,6 +3288,12 @@ pub struct SignupHook {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
+
+/// Shared projects (ADR 0139). The section's presence is the switch, and it has no key today. It is a struct, not a flag,
+/// so that a key can be added without changing the file's shape.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Projects {}
 
 /// The most models `modelRelay.models` lists.
 pub const MAX_RELAY_MODELS: usize = 16;

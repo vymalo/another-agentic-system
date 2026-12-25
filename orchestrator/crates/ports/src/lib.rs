@@ -105,6 +105,7 @@ mod person_files;
 mod person_roles;
 mod platform_credentials;
 mod profiles;
+mod project_store;
 mod prompts;
 mod provisioner;
 mod rate_limit;
@@ -258,6 +259,7 @@ pub use profiles::{
     Assignment, MAX_LISTED_ASSIGNMENTS, MAX_PROFILE_NAME_CHARS, NewAssignment, ProfileAssignments,
     ProfileError,
 };
+pub use project_store::{ProjectChange, ProjectStore};
 pub use prompts::{
     MAX_PROMPTS, PROMPT_PAGE, PromptPage, PromptRevision, PromptScope, PromptStore,
     PromptStoreError, PromptSummary, PromptViewer, StoredPrompt,

@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use orch_core::{
-    AgentId, Classify, ErrorClass, ForkError, NotDeletable, SessionRefusal, TransitionError,
+    AgentId, Classify, ErrorClass, ForkError, NotDeletable, ProjectRefusal, SessionRefusal,
+    TransitionError,
 };
 use orch_ports::{
     AgentError, AgentState, ArtifactError, ProvisionError, RegistryError, StoreError,
@@ -135,6 +136,9 @@ pub enum AppError {
     /// [`CloudAgentRefusal`].
     #[error(transparent)]
     CloudAgent(CloudAgentRefusal),
+    /// A call about a shared project is refused (ADR 0139). See [`ProjectRefusal`].
+    #[error(transparent)]
+    Project(ProjectRefusal),
     /// A call about a person's own model key is refused: the deployment offers none, a field breaks its
     /// rule, the provider did not accept the key, no such key. See [`ModelKeyRefusal`]. None holds a key.
     #[error(transparent)]
@@ -459,6 +463,7 @@ impl Classify for AppError {
                 AccountRefusal::Busy { .. } => ErrorClass::Rejected,
             },
             AppError::CloudAgent(refusal) => refusal.class(),
+            AppError::Project(refusal) => refusal.class(),
             AppError::ModelKey(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
                 PromptRefusal::NotFound => ErrorClass::NotFound,
@@ -542,6 +547,7 @@ impl Classify for AppError {
             | AppError::Limits(_)
             | AppError::Account(_)
             | AppError::CloudAgent(_)
+            | AppError::Project(_)
             | AppError::ModelKey(_)
             | AppError::Prompt(_)
             | AppError::TeamPreset(_)
@@ -652,6 +658,10 @@ mod tests {
             AppError::Account(AccountRefusal::ConfirmationMismatch),
             AppError::Account(AccountRefusal::Busy { running: 2 }),
             AppError::CloudAgent(CloudAgentRefusal::Off),
+            AppError::Project(ProjectRefusal::Off),
+            AppError::Project(ProjectRefusal::Forbidden),
+            AppError::Project(ProjectRefusal::StaleRevision),
+            AppError::Project(ProjectRefusal::BadStatement),
             AppError::ModelKey(ModelKeyRefusal::Off),
             AppError::ModelKey(ModelKeyRefusal::Invalid { field: "key" }),
             AppError::ModelKey(ModelKeyRefusal::NotFound),
@@ -774,6 +784,7 @@ mod tests {
                     AccountRefusal::Busy { .. } => ErrorClass::Rejected,
                 },
                 AppError::CloudAgent(refusal) => refusal.class(),
+                AppError::Project(refusal) => refusal.class(),
                 AppError::ModelKey(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {
                     PromptRefusal::NotFound => ErrorClass::NotFound,

@@ -1,0 +1,150 @@
+//! The rows of shared projects, as the application holds them (ADR 0139). The rules are [`orch_core::Project`]'s, and what
+//! each procedure does is in `app/projects.rs`.
+
+use std::fmt;
+use std::sync::Arc;
+
+use futures::future::BoxFuture;
+use orch_core::{Project, ProjectId, ProjectRefusal, UserId};
+use orch_ports::{KeyDigest, ProjectChange, ProjectStore, StoreError};
+
+use crate::error::AppError;
+
+impl From<ProjectRefusal> for AppError {
+    fn from(refusal: ProjectRefusal) -> Self {
+        AppError::Project(refusal)
+    }
+}
+
+type Answer<'a, T> = BoxFuture<'a, Result<T, StoreError>>;
+
+/// [`ProjectStore`], erased once.
+trait Rows: Send + Sync {
+    fn create<'a>(&'a self, project: &'a Project) -> Answer<'a, ()>;
+    fn find(&self, id: ProjectId) -> Answer<'_, Option<Project>>;
+    fn of_person<'a>(&'a self, person: &'a UserId, former: bool) -> Answer<'a, Vec<Project>>;
+    fn of_invitation<'a>(&'a self, digest: &'a KeyDigest) -> Answer<'a, Option<ProjectId>>;
+    fn change(
+        &self,
+        id: ProjectId,
+        change: ProjectChange,
+    ) -> Answer<'_, Result<Project, ProjectRefusal>>;
+}
+
+impl<S: ProjectStore> Rows for S {
+    fn create<'a>(&'a self, project: &'a Project) -> Answer<'a, ()> {
+        Box::pin(ProjectStore::create(self, project))
+    }
+
+    fn find(&self, id: ProjectId) -> Answer<'_, Option<Project>> {
+        Box::pin(ProjectStore::find(self, id))
+    }
+
+    fn of_person<'a>(&'a self, person: &'a UserId, former: bool) -> Answer<'a, Vec<Project>> {
+        Box::pin(ProjectStore::of_person(self, person, former))
+    }
+
+    fn of_invitation<'a>(&'a self, digest: &'a KeyDigest) -> Answer<'a, Option<ProjectId>> {
+        Box::pin(ProjectStore::of_invitation(self, digest))
+    }
+
+    fn change(
+        &self,
+        id: ProjectId,
+        change: ProjectChange,
+    ) -> Answer<'_, Result<Project, ProjectRefusal>> {
+        Box::pin(ProjectStore::change(self, id, change))
+    }
+}
+
+/// The shared projects of a deployment. Cheap to clone.
+#[derive(Clone)]
+pub struct Projects {
+    rows: Arc<dyn Rows>,
+}
+
+impl fmt::Debug for Projects {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Projects")
+    }
+}
+
+impl Projects {
+    /// The projects kept in `store`.
+    pub fn new<S: ProjectStore>(store: S) -> Self {
+        Projects {
+            rows: Arc::new(store),
+        }
+    }
+
+    pub(crate) async fn create(&self, project: &Project) -> Result<(), AppError> {
+        Ok(self.rows.create(project).await?)
+    }
+
+    /// The project `id`, which `person` is in.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::NotFound`] for anybody else, and the store's failures.
+    pub(crate) async fn seen_by(
+        &self,
+        person: &UserId,
+        id: ProjectId,
+    ) -> Result<Project, AppError> {
+        let project = self.rows.find(id).await?.ok_or(ProjectRefusal::NotFound)?;
+        project.person_of(person)?;
+        Ok(project)
+    }
+
+    /// The project `id`, for nobody in particular: the caller decides who may read it.
+    pub(crate) async fn find(&self, id: ProjectId) -> Result<Option<Project>, AppError> {
+        Ok(self.rows.find(id).await?)
+    }
+
+    /// The projects `person` is in, by name.
+    pub(crate) async fn of_person(&self, person: &UserId) -> Result<Vec<Project>, AppError> {
+        Ok(self.rows.of_person(person, false).await?)
+    }
+
+    /// The project an invitation's digest opens.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::InvitationNotFound`], and the store's failures.
+    pub(crate) async fn of_invitation(&self, digest: &KeyDigest) -> Result<ProjectId, AppError> {
+        Ok(self
+            .rows
+            .of_invitation(digest)
+            .await?
+            .ok_or(ProjectRefusal::InvitationNotFound)?)
+    }
+
+    /// Runs `change` on the project `id` alone, and keeps what came out.
+    ///
+    /// # Errors
+    /// What `change` refuses, and the store's failures.
+    pub(crate) async fn change(
+        &self,
+        id: ProjectId,
+        change: ProjectChange,
+    ) -> Result<Project, AppError> {
+        Ok(self.rows.change(id, change).await??)
+    }
+
+    /// Forgets `person` in every project they are or were in (an account erase), and says how many there were.
+    pub(crate) async fn forget(
+        &self,
+        person: &UserId,
+        now: orch_core::Timestamp,
+    ) -> Result<u64, AppError> {
+        let mut found = 0;
+        for project in self.rows.of_person(person, true).await? {
+            let who = person.clone();
+            let forget: ProjectChange = Box::new(move |p| Ok(p.forget(&who, now)));
+            match self.rows.change(project.id, forget).await? {
+                // Its owner deleted it since it was listed.
+                Ok(_) | Err(ProjectRefusal::NotFound) => found += 1,
+                Err(refusal) => return Err(refusal.into()),
+            }
+        }
+        Ok(found)
+    }
+}

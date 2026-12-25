@@ -22,6 +22,24 @@ stateDiagram-v2
 - **While the project is paused** (`Project.paused`), a message waits. The writer's signature is good for 24 hours. After that the writer sends it again.
 - **`getProjectUsage`** shows the owner an amount per person. It never says in which chat. Anybody else sees their own amount.
 
+## The statement
+
+It is the envelope of a [signed prompt](../agui/props/signature.md) with another payload. The payload is a deterministic CBOR array of seven members, integers in their shortest form:
+
+| Member | Value |
+|---|---|
+| 1 | the text `project-pledge/v1` |
+| 2 | the project's id, 36 characters |
+| 3 | the owner's `personId` in it, 36 characters |
+| 4 | the revision, an unsigned integer |
+| 5 | the limit a month, in millionths of the currency's unit. 0 ends the pledge |
+| 6 | the limit per person a month, in millionths. 0 for none |
+| 7 | the currency, three capital letters |
+
+- It is accepted for 300 seconds after its `iat`, and at most 60 seconds ahead of it.
+- The revision is higher than every one the same person signed for the project, also after they handed it over and got it back. The time in seconds is a good revision.
+- The orchestrator checks no signature. The model gateway does, before it counts anything for the owner.
+
 ## Handing over
 
 `offerProject` names one person of the project. Nothing changes until that person answers. To accept they send their own pledge, become the owner, and the former owner becomes a manager. If they decline, or the owner takes the offer back, all stays as it was.

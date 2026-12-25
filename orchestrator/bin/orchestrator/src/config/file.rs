@@ -1710,6 +1710,7 @@ fn project(
         own_keys: crate::model_keys::OwnKeysSettings::from_file(valid),
         model_relay: valid.config.model_relay.clone(),
         marketplace: valid.config.marketplace.clone(),
+        projects: valid.config.projects.clone(),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]
         github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),

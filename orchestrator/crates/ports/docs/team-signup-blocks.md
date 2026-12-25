@@ -6,4 +6,6 @@
 
 **`SignupProofs`.** The people the operator's hook allowed a first run (`signup.mode: verify`). Only an allow is kept; `record` is idempotent. `MemorySignupProofs`, `signup_proofs_conformance!`; `PgSignupProofs` implements it.
 
+**`ProjectStore`.** The shared projects (ADR 0139). `change` runs one closure on a whole project alone, so every rule is `orch_core::Project`'s and no caller retries. `MemoryProjectStore`, `project_store_conformance!`; `PgProjects` implements it.
+
 **`PersonBlocks`.** The kill-switch blocks. A row has the person stopped, who blocked them, when and why, and once lifted, who lifted it, when and why. A person has at most one standing block; `block` is one atomic step; `lift` keeps the row. See [pause](../schedules-pause.md). `MemoryPersonBlocks`, `blocks_conformance!`; `PgPersonBlocks` and `SqliteStore` implement it.

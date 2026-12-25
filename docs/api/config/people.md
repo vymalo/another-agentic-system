@@ -11,6 +11,7 @@ Who a person is to an agent, linked accounts and push devices.
 - [links: secrets and the lease route](people/links-lease-route.md)
 - [links: the procedures](people/links-procedures.md)
 - [links: the flow and its refusals](people/links-flow.md)
+- [Every key: projects](people/projects.md)
 - [Every key: push](people/push.md)
 - [Every key: push web push](people/push-webpush.md)
 - [push: the dispatcher and an example](people/push-dispatch.md)

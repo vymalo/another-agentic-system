@@ -1,16 +1,25 @@
-//! Shared projects (ADR 0139) are not built: every procedure of the contract answers 404 `projects_off` to a signed-in
-//! person, no cache keeps it, and nobody else learns even that.
+//! Shared projects (ADR 0139). Without them every procedure of the contract answers 404 `projects_off` to a signed-in
+//! person, no cache keeps it, and nobody else learns even that. With them: people, roles, invitations, the pledge and the
+//! hand-over, and who is refused.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_api::ApiConfig;
-use orch_app::{AgentDirectory, App, AppConfig, Policy, RoleGrant};
+use orch_app::{
+    AgentDirectory, ApiKeySettings, App, AppConfig, KillSwitchSettings, Permission, Policy,
+    Projects, RoleGrant,
+};
 use orch_core::UserId;
-use orch_ports::memory::{MemoryAuth, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
+use orch_ports::memory::{
+    MemoryApiKeys, MemoryAuth, MemoryPersonBlocks, MemoryProjectStore, MemoryStore, MemoryWakeup,
+    ScriptedAgent, SeqIds,
+};
 use orch_ports::{FixedRegistry, NoModel, PortSet, Principal, Role, SystemClock};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
 type Stack = PortSet<
@@ -36,17 +45,23 @@ impl Drop for Api {
     }
 }
 
-async fn start() -> Api {
+async fn start(on: bool) -> Api {
     let auth = MemoryAuth::new();
-    auth.allow(
-        "ana",
-        Principal {
-            roles: [Role::new("user")].into_iter().collect(),
-            ..Principal::of(UserId::new("ana-sub"))
-        },
-    );
+    for who in ["ana", "ben", "cleo", "eve"] {
+        auth.allow(
+            who,
+            Principal {
+                roles: [Role::new("user")].into_iter().collect(),
+                email: Some(format!("{who}@example.com")),
+                ..Principal::of(UserId::new(&format!("{who}-sub")))
+            },
+        );
+    }
+    let mut user = RoleGrant::user();
+    user.permissions
+        .extend([Permission::ApiKeyCreate, Permission::PersonBlock]);
     let policy = Policy::new(
-        BTreeMap::from([(Role::new("user"), RoleGrant::user())]),
+        BTreeMap::from([(Role::new("user"), user)]),
         Some(Role::new("user")),
     )
     .unwrap();
@@ -69,6 +84,9 @@ async fn start() -> Api {
             directory,
             AppConfig {
                 policy,
+                projects: on.then(|| Projects::new(MemoryProjectStore::new())),
+                api_keys: Some(ApiKeySettings::new(MemoryApiKeys::new())),
+                kill_switch: Some(KillSwitchSettings::new(MemoryPersonBlocks::new())),
                 ..AppConfig::default()
             },
         )
@@ -111,7 +129,7 @@ async fn call(api: &Api, example: &Value, token: Option<&str>) -> reqwest::Respo
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_procedure_is_projects_off() {
-    let api = start().await;
+    let api = start(false).await;
     for example in examples() {
         let name = &example["procedure"];
         let response = call(&api, &example, Some("ana")).await;
@@ -125,9 +143,539 @@ async fn every_procedure_is_projects_off() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nobody_else_is_told_that_projects_are_off() {
-    let api = start().await;
+    let api = start(false).await;
     for example in examples() {
         let response = call(&api, &example, None).await;
         assert_eq!(response.status().as_u16(), 401, "{}", example["procedure"]);
+    }
+}
+
+/// An answer: its status and its body. A procedure answers 200, whatever its route does (`docs/api/chat-rpc.md`).
+struct Answer(u16, Value);
+
+impl Answer {
+    #[track_caller]
+    fn is(self, status: u16) -> Value {
+        assert_eq!(self.0, status, "{}", self.1);
+        self.1
+    }
+
+    #[track_caller]
+    fn refused(self, status: u16, code: &str) {
+        assert_eq!(
+            (self.0, &self.1["code"]),
+            (status, &json!(code)),
+            "{}",
+            self.1
+        );
+    }
+}
+
+impl Api {
+    async fn ask(&self, who: &str, method: &str, path: &str, body: Option<Value>) -> Answer {
+        let mut example = json!({"method": method, "path": path});
+        if let Some(body) = body {
+            example["body"] = body;
+        }
+        let response = call(self, &example, Some(who)).await;
+        let status = response.status().as_u16();
+        let cache = response.headers()["cache-control"].to_str().unwrap();
+        assert!(cache.contains("no-store"), "{method} {path}: {cache}");
+        let bytes = response.bytes().await.unwrap();
+        Answer(
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    /// A project of ana's: its path, and her `personId`.
+    async fn project(&self) -> (String, String) {
+        let body = json!({"name": "Class 4b", "about": "Our work", "myName": "Ana"});
+        let made = self
+            .ask("ana", "POST", "/api/projects", Some(body))
+            .await
+            .is(200);
+        let path = format!("/api/projects/{}", made["id"].as_str().unwrap());
+        (path, made["me"].as_str().unwrap().to_owned())
+    }
+
+    /// `who` signs the pledge of the project at `path` as `person`.
+    async fn pledge(&self, who: &str, path: &str, person: &str, numbers: [u64; 3]) -> Answer {
+        let body = json!({"statement": statement(path, person, numbers)});
+        self.ask(who, "PUT", &format!("{path}/pledge"), Some(body))
+            .await
+    }
+
+    async fn invitation(&self, who: &str, path: &str, role: &str) -> Answer {
+        let body = json!({"label": "for a friend", "role": role});
+        self.ask(who, "POST", &format!("{path}/invitations"), Some(body))
+            .await
+    }
+
+    /// `who` joins the project of ana's at `path`: their `personId`.
+    async fn joins(&self, who: &str, path: &str, role: &str) -> String {
+        let code = self.invitation("ana", path, role).await.is(200)["code"].clone();
+        let body = json!({"code": code, "myName": who});
+        let joined = self
+            .ask(who, "POST", "/api/project-invitations", Some(body))
+            .await;
+        joined.is(200)["me"].as_str().unwrap().to_owned()
+    }
+}
+
+fn head(major: u8, argument: u64) -> Vec<u8> {
+    let mut v = vec![(major << 5) | 27];
+    v.extend(argument.to_be_bytes());
+    match argument {
+        0..=23 => vec![(major << 5) | u8::try_from(argument).unwrap()],
+        24..=0xff => vec![(major << 5) | 24, u8::try_from(argument).unwrap()],
+        0x100..=0xffff => [vec![(major << 5) | 25], v[7..].to_vec()].concat(),
+        0x1_0000..=0xffff_ffff => [vec![(major << 5) | 26], v[5..].to_vec()].concat(),
+        _ => v,
+    }
+}
+
+fn bstr(content: &[u8]) -> Vec<u8> {
+    [head(2, content.len() as u64), content.to_vec()].concat()
+}
+
+fn text(content: &str) -> Vec<u8> {
+    [head(3, content.len() as u64), content.as_bytes().to_vec()].concat()
+}
+
+/// The pledge of `person` for the project at `path`, signed now by nobody (no signature is checked here): a revision, a
+/// limit a month and a limit per person.
+fn statement(path: &str, person: &str, numbers: [u64; 3]) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let project = path.rsplit('/').next().unwrap();
+    let mut payload = [
+        head(4, 7),
+        text("project-pledge/v1"),
+        text(project),
+        text(person),
+    ]
+    .concat();
+    numbers.iter().for_each(|n| payload.extend(head(0, *n)));
+    payload.extend(text("EUR"));
+    let times = [
+        head(5, 2),
+        head(0, 6),
+        head(0, now),
+        head(0, 7),
+        bstr(&[9; 8]),
+    ]
+    .concat();
+    let protected = [head(5, 2), head(0, 4), bstr(&[7; 8]), head(0, 15), times].concat();
+    let parts = [
+        head(4, 4),
+        bstr(&protected),
+        head(5, 0),
+        bstr(&payload),
+        bstr(&[2; 64]),
+    ];
+    URL_SAFE_NO_PAD.encode(parts.concat())
+}
+
+const PLEDGE: [u64; 3] = [1, 20_000_000, 2_000_000];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_project_is_made_and_shared() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    let made = api.ask("ana", "GET", &path, None).await.is(200);
+    assert_eq!(made["role"], "owner");
+    assert_eq!(made["paused"], "no_pledge");
+    assert_eq!(
+        (&made["ownerName"], &made["people"]),
+        (&json!("Ana"), &json!(1))
+    );
+    api.invitation("ana", &path, "member")
+        .await
+        .refused(409, "project_pledge_missing");
+    api.ask("ana", "GET", &format!("{path}/pledge"), None)
+        .await
+        .refused(404, "project_pledge_missing");
+
+    let kept = api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    assert_eq!(kept["monthlyLimit"], "20.000000");
+    assert_eq!(kept["personLimit"], "2.000000");
+    assert_eq!(
+        (&kept["revision"], &kept["currency"]),
+        (&json!(1), &json!("EUR"))
+    );
+    let read = api
+        .ask("ana", "GET", &format!("{path}/pledge"), None)
+        .await
+        .is(200);
+    assert_eq!(read, kept);
+
+    let issued = api.invitation("ana", &path, "manager").await.is(200);
+    let code = issued["code"].as_str().unwrap();
+    assert!(code.starts_with("pinv_") && code.len() == 48, "{code}");
+    let preview = api
+        .ask(
+            "ben",
+            "POST",
+            "/api/project-invitations/preview",
+            Some(json!({"code": code})),
+        )
+        .await
+        .is(200);
+    assert_eq!(
+        (&preview["name"], &preview["role"]),
+        (&json!("Class 4b"), &json!("manager"))
+    );
+    let accept = json!({"code": code, "myName": "Ben"});
+    let joined = api
+        .ask(
+            "ben",
+            "POST",
+            "/api/project-invitations",
+            Some(accept.clone()),
+        )
+        .await;
+    let joined = joined.is(200);
+    assert_eq!(
+        (&joined["role"], &joined["people"]),
+        (&json!("manager"), &json!(2))
+    );
+    assert!(joined.get("paused").is_none());
+    // the same person again is no error; the code is good for nobody else
+    let again = api
+        .ask("ben", "POST", "/api/project-invitations", Some(accept))
+        .await
+        .is(200);
+    assert_eq!(again["me"], joined["me"]);
+    api.ask(
+        "eve",
+        "POST",
+        "/api/project-invitations",
+        Some(json!({"code": code, "myName": "Eve"})),
+    )
+    .await
+    .refused(404, "project_invitation_not_found");
+
+    let listed = api
+        .ask("ana", "GET", &format!("{path}/invitations"), None)
+        .await
+        .is(200);
+    assert_eq!(listed[0]["state"], "accepted");
+    assert!(!listed.to_string().contains("Ben") && !listed.to_string().contains(code));
+    let people = api
+        .ask("ben", "GET", &format!("{path}/people"), None)
+        .await
+        .is(200);
+    let names: Vec<&Value> = people
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| &p["name"])
+        .collect();
+    assert_eq!(names, ["Ana", "Ben"]);
+    assert!(!people.to_string().contains("example.com") && !people.to_string().contains("-sub"));
+    let access = api
+        .ask("ben", "GET", &format!("{path}/access"), None)
+        .await
+        .is(200);
+    assert_eq!(
+        (&access["ownerPersonId"], &access["personId"]),
+        (&json!(ana), &joined["me"])
+    );
+    api.ask("ben", "GET", &format!("{path}/access?threadId=t-1"), None)
+        .await
+        .refused(404, "project_not_found");
+    assert_eq!(
+        api.ask("ben", "GET", "/api/projects", None).await.is(200)[0]["role"],
+        "manager"
+    );
+}
+
+/// Every procedure of one project that is built, as a person who is not in it: one answer, whatever they send.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stranger_learns_nothing_of_a_project() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    assert_eq!(
+        api.ask("eve", "GET", "/api/projects", None).await.is(200),
+        json!([])
+    );
+    let person = format!("/people/{ana}");
+    for (method, at, body) in [
+        ("GET", "", None),
+        ("PATCH", "", Some(json!({"name": "Mine"}))),
+        ("DELETE", "?confirm=Class%204b", None),
+        ("GET", "/access", None),
+        ("GET", "/people", None),
+        (
+            "PUT",
+            &format!("{person}/role"),
+            Some(json!({"role": "member"})),
+        ),
+        ("DELETE", &person, None),
+        ("DELETE", "/people/nobody", None),
+        ("GET", "/invitations", None),
+        ("POST", "/invitations", Some(json!({}))),
+        ("DELETE", "/invitations/nothing", None),
+        ("GET", "/pledge", None),
+        ("PUT", "/pledge", Some(json!({"statement": "nonsense"}))),
+        ("POST", "/offer", Some(json!({"personId": "nobody"}))),
+        ("DELETE", "/offer", None),
+        ("POST", "/offer/answer", Some(json!({"accept": false}))),
+    ] {
+        let real = api
+            .ask("eve", method, &format!("{path}{at}"), body.clone())
+            .await;
+        let none = format!("/api/projects/00000000-0000-7000-8000-000000000999{at}");
+        let none = api.ask("eve", method, &none, body).await;
+        assert_eq!(real.1, none.1, "{method} {at}");
+        real.refused(404, "project_not_found");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_role_bounds_what_a_person_may_do() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    let ben = api.joins("ben", &path, "manager").await;
+    let cleo = api.joins("cleo", &path, "member").await;
+    let at = |rest: &str| format!("{path}{rest}");
+
+    // a member
+    let rename = Some(json!({"name": "Class 5b"}));
+    api.ask("cleo", "PATCH", &path, rename.clone())
+        .await
+        .refused(403, "forbidden");
+    api.ask("cleo", "GET", &at("/invitations"), None)
+        .await
+        .refused(403, "forbidden");
+    api.invitation("cleo", &path, "member")
+        .await
+        .refused(403, "forbidden");
+    api.ask("cleo", "DELETE", &at(&format!("/people/{ben}")), None)
+        .await
+        .refused(403, "forbidden");
+    // a manager: people and the name, and nothing that is the owner's
+    assert_eq!(
+        api.ask("ben", "PATCH", &path, rename).await.is(200)["name"],
+        "Class 5b"
+    );
+    api.invitation("ben", &path, "manager")
+        .await
+        .refused(403, "forbidden");
+    api.ask("ben", "GET", &at("/pledge"), None)
+        .await
+        .refused(403, "forbidden");
+    // told of the role, not of what is wrong with the statement
+    let nonsense = Some(json!({"statement": "nonsense"}));
+    api.ask("ben", "PUT", &at("/pledge"), nonsense.clone())
+        .await
+        .refused(403, "forbidden");
+    api.ask("ana", "PUT", &at("/pledge"), nonsense)
+        .await
+        .refused(422, "bad_statement");
+    api.ask("ben", "POST", &at("/offer"), Some(json!({"personId": ben})))
+        .await
+        .refused(403, "forbidden");
+    let role = Some(json!({"role": "manager"}));
+    api.ask(
+        "ben",
+        "PUT",
+        &at(&format!("/people/{cleo}/role")),
+        role.clone(),
+    )
+    .await
+    .refused(403, "forbidden");
+    api.ask("ben", "DELETE", &at("?confirm=Class%205b"), None)
+        .await
+        .refused(403, "forbidden");
+    // the owner
+    let made = api
+        .ask("ana", "PUT", &at(&format!("/people/{cleo}/role")), role)
+        .await
+        .is(200);
+    assert_eq!(made["role"], "manager");
+    api.ask("ana", "PATCH", &path, Some(json!({"name": " "})))
+        .await
+        .refused(422, "project_invalid");
+    api.ask("ana", "DELETE", &at("?confirm=wrong"), None)
+        .await
+        .refused(422, "project_invalid");
+    // out at the next call, and out of the list
+    api.ask("ana", "DELETE", &at(&format!("/people/{ben}")), None)
+        .await
+        .is(200);
+    api.ask("ben", "GET", &path, None)
+        .await
+        .refused(404, "project_not_found");
+    api.ask("cleo", "DELETE", &at(&format!("/people/{cleo}")), None)
+        .await
+        .is(200);
+    api.ask("ana", "DELETE", &at("?confirm=Class%205b"), None)
+        .await
+        .is(200);
+    api.ask("ana", "GET", &path, None)
+        .await
+        .refused(404, "project_not_found");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pledge_is_the_owners_own_and_never_goes_back() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    let (other, _) = api.project().await;
+    api.pledge("ana", &path, &ana, [2, 20_000_000, 0])
+        .await
+        .is(200);
+    api.pledge("ana", &path, &ana, [2, 90_000_000, 0])
+        .await
+        .refused(409, "stale_revision");
+    let someone = "00000000-0000-7000-8000-000000000999";
+    api.pledge("ana", &path, someone, [3, 1, 0])
+        .await
+        .refused(422, "bad_statement");
+    let of_other = Some(json!({"statement": statement(&other, &ana, [3, 1, 0])}));
+    api.ask("ana", "PUT", &format!("{path}/pledge"), of_other)
+        .await
+        .refused(422, "bad_statement");
+    let ended = api.pledge("ana", &path, &ana, [3, 0, 0]).await.is(200);
+    assert!(ended.get("personLimit").is_none());
+    assert_eq!(
+        api.ask("ana", "GET", &path, None).await.is(200)["paused"],
+        "no_pledge"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_project_is_handed_over_only_when_the_other_accepts() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    let ben = api.joins("ben", &path, "member").await;
+    api.joins("cleo", &path, "member").await;
+    let (offer, answer) = (format!("{path}/offer"), format!("{path}/offer/answer"));
+    let to_ben = Some(json!({"personId": ben}));
+    assert_eq!(
+        api.ask("ana", "POST", &offer, to_ben.clone()).await.is(200)["offeredTo"],
+        ben
+    );
+    // told to the two of them
+    assert_eq!(
+        api.ask("ben", "GET", &path, None).await.is(200)["offeredTo"],
+        ben
+    );
+    assert!(
+        api.ask("cleo", "GET", &path, None)
+            .await
+            .is(200)
+            .get("offeredTo")
+            .is_none()
+    );
+    let yes = |numbers| json!({"accept": true, "statement": statement(&path, &ben, numbers)});
+    api.ask("cleo", "POST", &answer, Some(yes(PLEDGE)))
+        .await
+        .refused(404, "project_offer_not_found");
+    api.ask("ben", "POST", &answer, Some(json!({"accept": true})))
+        .await
+        .refused(422, "bad_statement");
+    let as_ana = json!({"accept": true, "statement": statement(&path, &ana, PLEDGE)});
+    api.ask("ben", "POST", &answer, Some(as_ana))
+        .await
+        .refused(422, "bad_statement");
+    api.ask("ben", "POST", &answer, Some(json!({"accept": false})))
+        .await
+        .is(200);
+    assert!(
+        api.ask("ana", "GET", &path, None)
+            .await
+            .is(200)
+            .get("offeredTo")
+            .is_none()
+    );
+
+    api.ask("ana", "POST", &offer, to_ben.clone()).await.is(200);
+    api.ask("ana", "DELETE", &offer, None).await.is(200);
+    api.ask("ben", "POST", &answer, Some(yes(PLEDGE)))
+        .await
+        .refused(404, "project_offer_not_found");
+    api.ask("ana", "POST", &offer, to_ben).await.is(200);
+    let now_his = api
+        .ask("ben", "POST", &answer, Some(yes(PLEDGE)))
+        .await
+        .is(200);
+    assert_eq!(
+        (&now_his["role"], &now_his["ownerName"]),
+        (&json!("owner"), &json!("ben"))
+    );
+    assert_eq!(
+        api.ask("ana", "GET", &path, None).await.is(200)["role"],
+        "manager"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_api_key_calls_none_of_them_and_a_blocked_person_only_reads_and_leaves() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    let ben = api.joins("ben", &path, "manager").await;
+    let body = json!({"name": "CI", "scopes": ["thread.read", "thread.write"], "expiresInDays": 7});
+    let made = json!({"method": "POST", "path": "/api/me/api-keys", "body": body});
+    let made = call(&api, &made, Some("ana")).await.bytes().await.unwrap();
+    let made: Value = serde_json::from_slice(&made).unwrap();
+    let key = made["key"].as_str().unwrap();
+    api.ask(key, "GET", "/api/projects", None)
+        .await
+        .refused(403, "forbidden");
+    api.ask(key, "GET", &path, None)
+        .await
+        .refused(403, "forbidden");
+
+    let block = json!({"method": "POST", "path": "/api/admin/blocks", "body": {"person": "ben-sub", "reason": "test"}});
+    let blocked = call(&api, &block, Some("ana")).await;
+    assert!(blocked.status().is_success(), "{}", blocked.status());
+    let new = Some(json!({"name": "Mine", "myName": "Ben"}));
+    api.ask("ben", "POST", "/api/projects", new)
+        .await
+        .refused(403, "person_blocked");
+    api.invitation("ben", &path, "member")
+        .await
+        .refused(403, "person_blocked");
+    api.ask("ben", "GET", &path, None).await.is(200);
+    api.ask("ben", "DELETE", &format!("{path}/people/{ben}"), None)
+        .await
+        .is(200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_owns_at_most_twenty_projects() {
+    let api = start(true).await;
+    for _ in 0..20 {
+        api.project().await;
+    }
+    let body = json!({"name": "One more", "myName": "Ana"});
+    api.ask("ana", "POST", "/api/projects", Some(body))
+        .await
+        .refused(409, "project_limit");
+}
+
+/// What the later parts build says so, even where projects are on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_not_built_is_off() {
+    let api = start(true).await;
+    let (path, _) = api.project().await;
+    for (method, at) in [
+        ("GET", "/usage"),
+        ("GET", "/threads"),
+        ("POST", "/line"),
+        ("GET", "/agents"),
+    ] {
+        api.ask("ana", method, &format!("{path}{at}"), None)
+            .await
+            .refused(404, "projects_off");
     }
 }
