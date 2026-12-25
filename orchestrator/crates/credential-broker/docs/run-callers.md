@@ -2,7 +2,7 @@
 
 ## `SharedTokens`
 
-`SharedTokens` is today's `RunCallerAuth`. It holds one bearer token each for the orchestrator, the injector (`with_injector`, `server.internal.injector`), the meter (`with_meter`), the service that erases accounts (`with_eraser`), the service through which staff block a person (`with_blocker`) and each agent. Tokens are compared by SHA-256 digest in constant time (`subtle`). The meter's token reads an account and nothing else. The injector's reads a lease and nothing else. The eraser's asks for an erase and nothing else. The blocker's asks for a block or a lift and nothing else. S9 replaces it with a TokenReview or mTLS (ADR 0084 decision 5). The routes do not change.
+`SharedTokens` is today's `RunCallerAuth`. It holds one bearer token each for the orchestrator, each agent, the injector (`with_injector`, `server.internal.injector`) and the meter (`with_meter`). Two services may have one too: the one that erases accounts (`with_eraser`) and the one through which staff block a person (`with_blocker`). Tokens are compared by SHA-256 digest in constant time (`subtle`). The meter's token reads an account and nothing else. The injector's reads a lease and nothing else. The eraser's asks for an erase and nothing else. The blocker's asks for a block or a lift and nothing else. S9 replaces it with a TokenReview or mTLS (ADR 0084 decision 5). The routes do not change.
 
 ## `erase_router`
 
