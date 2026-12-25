@@ -912,13 +912,11 @@ impl Checker<'_> {
         }
 
         // mcp
-        if mounts(Surface::Mcp) && serves {
-            if cfg.mcp.allowed_hosts.is_none() {
-                self.invalid(
-                    "mcp.allowedHosts",
-                    "required when server.surfaces mounts mcp",
-                );
-            }
+        if mounts(Surface::Mcp) && serves && cfg.mcp.allowed_hosts.is_none() {
+            self.invalid(
+                "mcp.allowedHosts",
+                "required when server.surfaces mounts mcp",
+            );
         }
         self.hosts("mcp.allowedHosts", cfg.mcp.allowed_hosts.as_deref());
         for (i, origin) in cfg.mcp.allowed_origins.iter().enumerate() {
