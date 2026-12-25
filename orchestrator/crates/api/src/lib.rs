@@ -547,6 +547,7 @@ pub fn router_with_surfaces<P: Ports>(
         )
         .route("/api/threads", get(routes::list_threads::<P>))
         .route("/api/hook-threads", get(routes::list_hook_threads::<P>))
+        .route("/api/thread-changes", get(routes::list_thread_changes::<P>))
         .route("/api/search/threads", post(search::search_threads::<P>))
         .route(
             "/api/threads/{thread_id}",

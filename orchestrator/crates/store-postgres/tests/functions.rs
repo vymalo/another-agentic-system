@@ -71,6 +71,9 @@ const ROUTINES: &[(&str, Option<&str>)] = &[
         ),
     ),
     // 0040 (P3): when an outbox row is due.
+    // 0095: the marks `thread_changes` reads; triggers of `threads`, fired by every case that writes one.
+    ("orch_thread_changed()", None),
+    ("orch_thread_removed()", None),
     ("orch_owner_move()", None),
     ("orch_owner_report()", None),
     ("orch_owner_revert()", None),

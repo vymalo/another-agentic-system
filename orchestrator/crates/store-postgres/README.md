@@ -7,6 +7,7 @@ An adapter of the ports in [`orch-ports`](../ports/README.md), checked by its co
 No Cargo features; no environment variables of its own. `orch-pg-connect` completes a connection string from the `PG*` variables and the password file.
 
 - [Migrations](docs/migrations.md): each number and what it adds.
+- [Thread changes](docs/thread-changes.md): how a late commit is not missed.
 - [Sweeps](docs/sweeps.md): file age, inbox. [Usage](docs/usage.md).
 - [Schedules](docs/schedules.md)
 - Stores over their own tables: [keys, roles, sign-up](docs/stores.md), [account links](docs/account-links.md), [rate limit, blocks, profiles, cloud agents](docs/stores-more.md).

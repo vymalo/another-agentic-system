@@ -2899,6 +2899,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
 
     if (path === "/api/threads" && method === "GET") return listThreads(req, res, url);
+    if (path === "/api/thread-changes" && method === "GET") return listThreadChanges(req, res);
     if (path === "/api/hook-threads" && method === "GET") return listHookThreads(req, res);
     if (path === "/api/search/threads" && method === "POST") return searchThreadsRoute(req, res);
 
@@ -3226,6 +3227,16 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       "Cache-Control": "no-store",
     });
     res.end(JSON.stringify(document, null, 2));
+  }
+
+  /**
+   * `GET /api/thread-changes` (`listThreadChanges`): this mock keeps no count of changes, so every cursor is one it cannot go
+   * on from. It answers `reset`, as the orchestrator does then, and a client reads its list.
+   */
+  function listThreadChanges(req: http.IncomingMessage, res: http.ServerResponse) {
+    const me = meOf(req);
+    if (!holds(me, "thread.read")) return forbid(res, "thread.read");
+    sendJson(res, 200, { changed: [], removed: [], cursor: "mock", more: false, reset: true });
   }
 
   /**

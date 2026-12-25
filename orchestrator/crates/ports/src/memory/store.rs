@@ -17,8 +17,9 @@ use crate::{
     InboxStatus, Lease, ListOrder, MainThread, NewInbox, NewOutbox, NewThreadRecord, OutboxFinal,
     OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place, PurgeClaim,
     Received, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow, SearchRows,
-    SharingChange, StoreError, TIMER_SOURCE, ThreadListing, ThreadSearch, ThreadStore,
-    UsageBackfill, UsageLedger,
+    SharingChange, StoreError, TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark,
+    ThreadChangePage, ThreadChanges, ThreadListing, ThreadSearch, ThreadStore, UsageBackfill,
+    UsageLedger,
 };
 
 struct StoredEvent {
@@ -51,6 +52,8 @@ struct ThreadEntry {
     members: std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>,
     /// The comments and pins of the thread: the `comments` and `pins` rows, which go with the thread.
     comment_rows: super::comments::Rows,
+    /// The `changed_in` column: the tick of the thread's last change that its owner's list shows.
+    changed_in: i64,
 }
 
 impl ThreadEntry {
@@ -90,6 +93,20 @@ struct Inner {
     files_erased: HashMap<ThreadId, FilesErased>,
     /// The usage ledger (ADR 0065), written with the events and kept when a thread is erased.
     ledger: Ledger,
+    /// The count [`Inner::touch`] takes the next of: the `thread_change_clock` table of the SQLite store.
+    tick: i64,
+    /// The `thread_removals` table: whose thread went, and at which tick.
+    removals: HashMap<ThreadId, (UserId, i64)>,
+}
+
+impl Inner {
+    /// Marks `thread` as changed now, for [`ThreadStore::thread_changes`].
+    fn touch(&mut self, thread: ThreadId) {
+        self.tick += 1;
+        if let Some(entry) = self.threads.get_mut(&thread) {
+            entry.changed_in = self.tick;
+        }
+    }
 }
 
 /// The `usage_tasks` table of the Postgres store: the rows of the threads that exist, by task, and
@@ -592,6 +609,7 @@ fn write_commit(
             created_at: commit.now,
         });
     }
+    inner.touch(thread);
     Some((record, stored))
 }
 
@@ -779,6 +797,7 @@ fn insert_thread(
             pick: orch_core::ModelPick::default(),
             members: std::collections::BTreeMap::new(),
             comment_rows: super::comments::Rows::default(),
+            changed_in: 0,
         },
     );
     let (mut record, events) =
@@ -1020,7 +1039,12 @@ fn arrange(
     if let Some(rank) = rail_rank {
         entry.record.rail_rank = rank;
     }
-    Ok(entry.record.clone())
+    let record = entry.record.clone();
+    // the rank alone is nothing a client sees
+    if pin_changed || archive_changed || unnest {
+        inner.touch(id);
+    }
+    Ok(record)
 }
 
 /// Whether `rec` is already where `place` puts it, in its own section.
@@ -1110,11 +1134,20 @@ fn delete(
             )
         })
         .collect();
+    let mut touched = Vec::new();
     for entry in inner.threads.values_mut() {
         if doomed.contains(&entry.record.id) {
             continue;
         }
         let record = &mut entry.record;
+        let nested = record.rail_parent.is_some_and(|p| doomed.contains(&p));
+        let cut_from = record
+            .forked_from
+            .and_then(|f| f.thread_id)
+            .is_some_and(|p| doomed.contains(&p));
+        if nested || cut_from {
+            touched.push(record.id);
+        }
         if let Some((rank, pinned, archived)) = record.rail_parent.and_then(|p| places.get(&p)) {
             record.rail_parent = None;
             record.rail_rank.clone_from(rank);
@@ -1156,7 +1189,13 @@ fn delete(
         }
     }
     for id in threads.iter().map(|(id, _)| id).collect::<HashSet<_>>() {
-        inner.threads.remove(id);
+        if let Some(gone) = inner.threads.remove(id)
+            && !gone.record.temporary
+            && gone.record.hook.is_none()
+        {
+            inner.tick += 1;
+            inner.removals.insert(*id, (owner.clone(), inner.tick));
+        }
         inner.files_erased.remove(id);
         if !inner.purges.iter().any(|p| p.thread == *id) {
             inner.purges.push(Purge {
@@ -1169,7 +1208,74 @@ fn delete(
             });
         }
     }
+    for id in touched {
+        inner.touch(id);
+    }
     Ok(())
+}
+
+/// [`ThreadStore::thread_changes`] on the data.
+fn changes(
+    inner: &Inner,
+    owner: &UserId,
+    after: Option<&ThreadChangeCursor>,
+    limit: u32,
+    include_edits: bool,
+    now: Timestamp,
+) -> ThreadChanges {
+    const LOG: &str = "memory";
+    let floor = inner.tick + 1;
+    let Some(from) = after.filter(|c| c.is_usable(LOG, floor, now)) else {
+        return ThreadChanges {
+            changed: Vec::new(),
+            removed: Vec::new(),
+            cursor: ThreadChangeCursor {
+                log: LOG.to_owned(),
+                floor,
+                at: None,
+                issued: now,
+            },
+            more: false,
+            reset: true,
+        };
+    };
+    let changed = inner.threads.values().filter_map(|e| {
+        let r = &e.record;
+        let told =
+            &r.owner == owner && !r.temporary && r.hook.is_none() && (include_edits || !is_edit(r));
+        told.then_some(ThreadChangeMark {
+            mark: e.changed_in,
+            thread: r.id,
+            removed: false,
+        })
+    });
+    let removed = inner
+        .removals
+        .iter()
+        .filter(|(id, (whose, _))| whose == owner && !inner.threads.contains_key(id))
+        .map(|(id, (_, mark))| ThreadChangeMark {
+            mark: *mark,
+            thread: *id,
+            removed: true,
+        });
+    let mut found: Vec<ThreadChangeMark> = changed
+        .chain(removed)
+        .filter(|m| (m.mark, m.thread) > from.after())
+        .collect();
+    found.sort_by_key(|m| (m.mark, m.thread));
+    let page = ThreadChangePage::new(from, floor, now, found, limit);
+    ThreadChanges {
+        changed: page
+            .changed
+            .iter()
+            .filter_map(|id| inner.threads.get(id))
+            .map(|e| e.record.clone())
+            .collect(),
+        removed: page.removed,
+        cursor: page.cursor,
+        more: page.more,
+        reset: false,
+    }
 }
 
 /// The rows of `listing`, flat: the newest first, a row at a time.
@@ -1579,6 +1685,19 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn thread_changes(
+        &self,
+        owner: &UserId,
+        after: Option<&ThreadChangeCursor>,
+        limit: u32,
+        include_edits: bool,
+        now: Timestamp,
+    ) -> Result<ThreadChanges, StoreError> {
+        Ok(self
+            .inner
+            .with(|inner| changes(inner, owner, after, limit, include_edits, now)))
+    }
+
     async fn arrange_thread(
         &self,
         owner: &UserId,
@@ -1634,6 +1753,7 @@ impl ThreadStore for MemoryStore {
                     purge.owner = None;
                 }
             }
+            state.removals.retain(|_, (whose, _)| &*whose != owner);
         });
         Ok(())
     }
