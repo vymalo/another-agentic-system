@@ -30,26 +30,38 @@
 //! settled ([`App::settle_team`]), through the status an agent's own completion has, so the gate
 //! and the notification of a finished job are those of any other.
 //!
+//! # A person's stop
+//!
+//! [`Dispatcher::cancel_team`] works on the stop's own row: it cancels the task of every running
+//! turn, ends the turns that were not sent, and writes the end of the thread once no turn runs. While
+//! that row is open nothing new is sent, so the fan-in of a stopped fan-out runs nobody, and the end
+//! of a turn does not settle the thread. The claim that reads a member's task writes its turn's end,
+//! after the words of the reply the member was still writing ([`super::kept`]).
+//!
 //! # What is not here
 //!
 //! The push of what a member missed (its cursor and its brief), the `hand_off` tool, a person's
-//! steer and Stop & send of a running turn (T6), and the live text of a reply. A member is told the
+//! steer of a running turn (T6), and the live text of a reply. A member is told the
 //! words of the person or the note or results routed to it, with who the team is, and reads the
 //! rest with `read_thread`.
 
+use std::collections::HashSet;
+
 use futures::StreamExt;
 use orch_core::{
-    AgentId, AgentTaskState, AgentUpdate, Classify, Input, MemberName, ThreadId, ThreadRecord,
-    ToolsGrant, TransitionError, TurnEnd, TurnOutcome, report,
+    AgentId, AgentTaskState, AgentUpdate, Classify, Input, MemberName, TeamLedger, ThreadId,
+    ThreadRecord, ToolsGrant, TransitionError, TurnEnd, TurnOutcome, report,
 };
 use orch_ports::{
     AgentClient, AgentEnvelope, AgentError, AgentStream, BindingUpdate, IdemKey, MemberBinding,
-    OutboxFinal, OutboxItem, OutboxPayload, Ports, RunBindings, SendContent, SendRequest,
-    StoreError, TaskHandle, TeamBindingStore, ThreadStore,
+    OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStatus, Ports, RunBindings,
+    SendContent, SendRequest, StoreError, TaskHandle, TeamBindingStore, ThreadStore,
 };
 
 use super::ask::Answer;
-use super::{Ctx, DispatchError, Dispatcher, Done, env_state, files};
+use super::{
+    Ctx, DispatchError, Dispatcher, Done, STOPPED_WORDS_POLL, STOPPED_WORDS_WAIT, env_state, files,
+};
 use crate::app::{Settle, refuses_started_agent, sandbox_rejection};
 use crate::{AppError, ApplyOutcome, UsageDrop};
 
@@ -220,6 +232,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 .end_turn(&row, &member, TurnOutcome::Stopped, String::new(), None)
                 .await;
         };
+        // the person stopped the job before this turn was sent
+        if row.sent_at.is_none() && self.stop_asked(&thread).await? {
+            return self
+                .end_turn(&row, &member, TurnOutcome::Stopped, String::new(), None)
+                .await;
+        }
         let agent = entry.agent.clone();
         // a member that runs on an own model runs for its owner's thread alone, as any agent does
         match self.app.check_own_model_run(&thread.owner, &agent).await {
@@ -486,7 +504,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                         return Ok(Ended::ContextTaken);
                     }
                     // pieces of a reply being written are not relayed for a member
-                    if env.live.is_some() {
+                    if let Some(chunk) = &env.live {
+                        t.ctx.kept.chunk(chunk);
                         continue;
                     }
                     answer.note(&env);
@@ -582,6 +601,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 self.app
                     .record_safety_stop(t.thread, &t.agent, &env.task_id, *check)
                     .await?;
+                t.ctx.kept.withhold();
                 return Ok(());
             }
             // Not for a member yet: the status ends its turn and is the ledger's; a surface, a
@@ -603,6 +623,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             AgentUpdate::Usage(usage) => sandbox_rejection(usage),
             _ => None,
         };
+        let whole = match &update {
+            AgentUpdate::Message { message_id, .. } => Some(message_id.clone()),
+            _ => None,
+        };
         let key = match &env.key {
             IdemKey::Task(k) => k.clone(),
             IdemKey::Turn(k) => format!("turn:{}:{k}", t.row.id),
@@ -616,7 +640,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             .app
             .apply(t.thread, input, Some(key), None, Some(&t.ctx.lease))
             .await
-        {
+            .inspect(|applied| {
+                if let (Some(id), false) = (&whole, matches!(applied, ApplyOutcome::Fenced)) {
+                    t.ctx.kept.persisted(id);
+                }
+            }) {
             Ok(ApplyOutcome::Fenced) => Err(DispatchError::Fenced),
             Ok(ApplyOutcome::Applied { events, .. }) => {
                 if let Some(why) = sandbox_rejected
@@ -718,6 +746,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             AgentTaskState::Failed | AgentTaskState::Rejected => TurnOutcome::Failed,
             AgentTaskState::Canceled => TurnOutcome::Stopped,
         };
+        if state == AgentTaskState::Canceled {
+            self.log_stopped_words(&t.ctx, &t.row.id.to_string(), None)
+                .await?;
+        }
         let final_message = answer.text().unwrap_or_default();
         // the agent's own words, which the ledger keeps only for a turn that failed
         let reason = answer.ending().map(str::to_owned);
@@ -727,7 +759,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
 
     /// Writes the end of the turn of `row`, settles the thread when the team is idle, and ends the
     /// row. The write is once (its key is the member and the row), so a claim that comes again
-    /// after a crash finds it written and goes on to the settling.
+    /// after a crash finds it written and goes on to the settling. While a stop of the job is open
+    /// the thread is not settled here: the stop writes its end ([`Dispatcher::cancel_team`]).
     async fn end_turn(
         &self,
         row: &OutboxItem,
@@ -745,6 +778,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             reason,
         };
         let turn = row.id.to_string();
+        // read before the write: once no turn runs, a stop may end the job and start the next one
+        let Some(thread) = self.store().get_thread(None, row.thread_id).await? else {
+            return self.finish(row, OutboxFinal::Skipped).await;
+        };
+        let stopping = self.stop_asked(&thread).await?;
         let mut tries = 0;
         loop {
             match self
@@ -772,10 +810,169 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         } else {
             Settle::Finished
         };
-        self.app
-            .settle_team(row.thread_id, how, format!("turn:{member}:{}", row.id))
-            .await?;
+        let same_job = self
+            .store()
+            .get_thread(None, row.thread_id)
+            .await?
+            .is_some_and(|now| now.job.number == thread.job.number);
+        if !stopping && same_job {
+            self.app
+                .settle_team(row.thread_id, how, format!("turn:{member}:{}", row.id))
+                .await?;
+        }
         self.finish(row, OutboxFinal::Delivered).await
+    }
+
+    /// Whether a stop of the thread's current job is being worked.
+    async fn stop_asked(&self, thread: &ThreadRecord) -> Result<bool, DispatchError> {
+        Ok(self
+            .store()
+            .list_open_outbox(thread.id)
+            .await?
+            .iter()
+            .any(|r| {
+                matches!(&r.payload, OutboxPayload::Cancel { job }
+                    if job.is_none_or(|job| job == thread.job.number))
+            }))
+    }
+
+    /// A person's stop of a team's job (or a limit's): every running turn ends `stopped`, then the
+    /// thread is over. See the module documentation.
+    pub(super) async fn cancel_team(&self, row: &OutboxItem, agent: &AgentId, job: u32) -> Done {
+        Box::pin(self.cancel_team_body(row, agent, job)).await
+    }
+
+    /// The body of [`Self::cancel_team`], boxed by it (see [`Dispatcher::process`]).
+    async fn cancel_team_body(&self, row: &OutboxItem, agent: &AgentId, job: u32) -> Done {
+        // a message that waits for its turn (a limit's window, a retry) is not sent any more
+        self.store()
+            .skip_unsent_delegates(row.thread_id, self.now())
+            .await?;
+        let deadline = tokio::time::Instant::now() + STOPPED_WORDS_WAIT;
+        let mut asked: HashSet<OutboxId> = HashSet::new();
+        let mut why = "a member's turn is still running".to_owned();
+        loop {
+            let over = self
+                .store()
+                .get_thread(None, row.thread_id)
+                .await?
+                .is_none_or(|t| t.job.number != job || t.state.is_terminal());
+            if over {
+                return self.finish(row, OutboxFinal::Delivered).await;
+            }
+            let ledger = self.app.team_ledger(row.thread_id).await?;
+            if ledger.running().is_empty() {
+                self.apply_quiet(
+                    row,
+                    Input::CancelledBeforeStart,
+                    format!("cancelstart:{}", row.id),
+                )
+                .await?;
+                return self.finish(row, OutboxFinal::Delivered).await;
+            }
+            let open = self.store().list_open_outbox(row.thread_id).await?;
+            for member in ledger.running() {
+                let turn = open.iter().find(|r| match &r.payload {
+                    OutboxPayload::TeamTurn { member: of } => of == member,
+                    // a person's message is the lead's turn
+                    OutboxPayload::Delegate { .. } => member == ledger.lead(),
+                    _ => false,
+                });
+                if let Some(e) = self
+                    .stop_member(row, &ledger, member, turn, &mut asked)
+                    .await?
+                {
+                    tracing::debug!(id = %row.id, %member, error = %report(&e), "stopping a team member's task failed");
+                    why = e.public_detail();
+                }
+            }
+            if tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            tokio::time::sleep(STOPPED_WORDS_POLL).await;
+        }
+        if row.attempts < self.cfg.max_cancel_attempts {
+            return self.wait(row, self.cfg.cancel_retry_delay, why).await;
+        }
+        let error = why.clone();
+        self.reject_cancel(row, agent, why, true, OutboxFinal::Dead { error })
+            .await
+    }
+
+    /// Stops one running turn, whose row is `turn` when one is open. A task at the agent is
+    /// cancelled, once per claim of the stop, and the claim that reads it writes the turn's end; a
+    /// turn that nobody runs is ended here. Answers why the agent could not be asked.
+    async fn stop_member(
+        &self,
+        stop: &OutboxItem,
+        ledger: &TeamLedger,
+        member: &MemberName,
+        turn: Option<&OutboxItem>,
+        asked: &mut HashSet<OutboxId>,
+    ) -> Result<Option<AgentError>, DispatchError> {
+        if let Some(turn) = turn {
+            if let Some(task_id) = turn.task_id.clone().filter(|_| turn.sent_at.is_some()) {
+                if asked.contains(&turn.id) {
+                    return Ok(None);
+                }
+                let listed = match ledger.member(member) {
+                    Some(entry) => self.app.resolve_agent(&entry.agent).await,
+                    None => Ok(None),
+                };
+                match listed {
+                    Ok(Some(listed)) => {
+                        let stamp = self
+                            .store()
+                            .get_thread(None, stop.thread_id)
+                            .await?
+                            .map(|t| crate::app::person_stamp_of(&t));
+                        let handle = TaskHandle {
+                            endpoint: listed.endpoint,
+                            task_id,
+                            person: stamp,
+                        };
+                        asked.insert(turn.id);
+                        return match self.app.ports().agents().cancel(&handle).await {
+                            // a task that is over already ended its turn, or is about to
+                            Ok(_)
+                            | Err(AgentError::NotCancelable(_) | AgentError::TaskNotFound(_)) => {
+                                Ok(None)
+                            }
+                            Err(e) => Ok(Some(e)),
+                        };
+                    }
+                    Err(AppError::RegistryUnavailable { .. }) => return Ok(None),
+                    Err(e) => return Err(e.into()),
+                    // nothing can reach the task any more: the turn ends here
+                    Ok(None) => {}
+                }
+            } else if turn.status == OutboxStatus::Inflight
+                && turn.lease_until.is_some_and(|until| until > self.now())
+            {
+                // being sent right now, or ending: the claim sees the stop, or the next look has a task
+                return Ok(None);
+            }
+        }
+        // the key of the turn's own row, so that its claim finds the end written
+        let id = turn.map_or_else(|| format!("stop:{}", stop.id), |r| r.id.to_string());
+        let end = TurnEnd {
+            member: member.clone(),
+            outcome: TurnOutcome::Stopped,
+            final_message: String::new(),
+            tool_handoffs: Vec::new(),
+            reason: None,
+        };
+        match self.app.end_team_turn(stop.thread_id, &id, end).await {
+            Ok(_)
+            | Err(
+                AppError::Contended
+                | AppError::Blocked {
+                    code: "turn_not_running",
+                    ..
+                },
+            ) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// The member's turn failed for a reason waiting does not clear: the turn ends `failed` (the
