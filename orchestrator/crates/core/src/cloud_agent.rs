@@ -22,6 +22,8 @@ pub const MAX_DESCRIPTION_CHARS: usize = 160;
 pub const MAX_INSTRUCTIONS_BYTES: usize = 32 * 1024;
 /// The most tool servers a form may name.
 pub const MAX_TOOL_SERVERS: usize = 8;
+/// The longest value a tool binding may have, in bytes ([`is_tool_binding`]).
+pub const MAX_TOOL_BINDING_BYTES: usize = 64;
 /// The longest tier, in bytes.
 pub const MAX_TIER_BYTES: usize = 64;
 /// The most skills a Kombi may have (ADR 0131, amendment 14, row 898). They load on demand: only a
@@ -238,6 +240,12 @@ pub struct CloudAgentForm {
     /// that holds the default writes no key, so a row of a person who never set it reads as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<CloudAgentRole>,
+    /// What it reads on each tool server that has one address per agent (`toolServers[].personStamp`), by the
+    /// server's id: the last segment of the address the orchestrator calls for this agent. Not a secret and
+    /// not a right: the server decides, at every call, whether the person may read it for this agent. Absent
+    /// on an edit: what the agent has is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_bindings: Option<BTreeMap<String, String>>,
     /// The setting `githubCall` of release 0.52.0, removed: every call from GitHub is a GitHub run now. A form that
     /// names it is read and the word is dropped; it is never written.
     #[serde(default, rename = "githubCall", skip_serializing)]
@@ -255,6 +263,12 @@ impl CloudAgentForm {
     #[must_use]
     pub fn normalized(mut self) -> Self {
         self.role = self.role.filter(|r| *r != CloudAgentRole::default());
+        // a server the agent does not have any more takes its binding with it
+        let servers = &self.tool_servers;
+        self.tool_bindings = self.tool_bindings.and_then(|mut bindings| {
+            bindings.retain(|server, _| servers.contains(server));
+            (!bindings.is_empty()).then_some(bindings)
+        });
         self
     }
 
@@ -263,8 +277,29 @@ impl CloudAgentForm {
     #[must_use]
     pub fn over(mut self, current: &CloudAgentForm) -> Self {
         self.role = self.role.or(current.role);
+        self.tool_bindings = self.tool_bindings.or_else(|| current.tool_bindings.clone());
         self
     }
+
+    /// What the agent reads on the tool server `server`; `None` when nobody said, or when it is not a
+    /// value [`check_form`] passes (a row written by hand never becomes part of an address).
+    pub fn tool_binding(&self, server: &str) -> Option<&str> {
+        self.tool_servers
+            .contains(server)
+            .then_some(self.tool_bindings.as_ref()?)?
+            .get(server)
+            .map(String::as_str)
+            .filter(|value| is_tool_binding(value))
+    }
+}
+
+/// Whether `value` may be a tool binding: 1 to [`MAX_TOOL_BINDING_BYTES`] of `a-z`, `A-Z`, `0-9`, `_` and
+/// `-`. It becomes one segment of a path, so it holds no `/`, no `.` and nothing a URL would escape.
+pub fn is_tool_binding(value: &str) -> bool {
+    (1..=MAX_TOOL_BINDING_BYTES).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 /// One skill of a Kombi, in the Agent Skills format (ADR 0131, amendment 14): a `name` and a
@@ -384,6 +419,9 @@ pub struct CloudAgentOffer {
     pub models: BTreeSet<String>,
     /// The tool server ids a form may name.
     pub tool_servers: BTreeSet<String>,
+    /// Those of [`tool_servers`](Self::tool_servers) that have one address per agent, for which a form may
+    /// hold a binding.
+    pub per_agent_tool_servers: BTreeSet<String>,
     /// The limits of a form's skills.
     pub skills: SkillLimits,
 }
@@ -500,6 +538,17 @@ pub fn check_form(form: &CloudAgentForm, offer: &CloudAgentOffer) -> Result<(), 
                 FormRule::NotOffered,
             ));
         }
+    }
+    for (id, value) in form.tool_bindings.iter().flatten() {
+        let rule = if !form.tool_servers.contains(id) || !offer.per_agent_tool_servers.contains(id)
+        {
+            FormRule::NotOffered
+        } else if !is_tool_binding(value) {
+            FormRule::Format
+        } else {
+            continue;
+        };
+        issues.push(FormIssue::new(format!("toolBindings[{id}]"), rule));
     }
     check_skills(&form.skills, &offer.skills, &mut issues);
     if issues.is_empty() {
@@ -874,6 +923,7 @@ mod tests {
             kinds: [CloudAgentKind::Folder].into(),
             models: ["m1".to_owned()].into(),
             tool_servers: ["websearch".to_owned()].into(),
+            per_agent_tool_servers: Default::default(),
             skills: SkillLimits::default(),
         }
     }
@@ -888,6 +938,7 @@ mod tests {
             tool_servers: ["websearch".to_owned()].into(),
             skills: Vec::new(),
             role: None,
+            tool_bindings: None,
             removed_github_call: IgnoredKey,
         }
     }
@@ -979,6 +1030,71 @@ mod tests {
                 "{field} {rule:?} in {got:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_binding_is_one_path_segment_of_a_chosen_per_agent_server() {
+        let mut offer = offer();
+        offer.tool_servers.insert("documents".to_owned());
+        offer.per_agent_tool_servers.insert("documents".to_owned());
+        let with = |server: &str, value: &str| {
+            let mut f = form();
+            f.tool_servers.insert("documents".to_owned());
+            f.tool_bindings = Some([(server.to_owned(), value.to_owned())].into());
+            f
+        };
+        for good in ["c", "01J9ZK_col-7", &"x".repeat(MAX_TOOL_BINDING_BYTES)] {
+            let f = with("documents", good);
+            assert_eq!(check_form(&f, &offer), Ok(()), "{good}");
+            assert_eq!(f.tool_binding("documents"), Some(good));
+        }
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a%2Fb",
+            "a?b",
+            "a#b",
+            "a b",
+            "a\nb",
+            "\u{e9}",
+            &"x".repeat(MAX_TOOL_BINDING_BYTES + 1),
+        ] {
+            let f = with("documents", bad);
+            let issue = FormIssue::new("toolBindings[documents]".to_owned(), FormRule::Format);
+            assert_eq!(check_form(&f, &offer), Err(vec![issue]), "{bad:?}");
+            // and a row written by hand is no address either
+            assert_eq!(f.tool_binding("documents"), None, "{bad:?}");
+        }
+        // a server with one address for everybody, and one the agent does not have
+        for server in ["websearch", "other"] {
+            let issue = FormIssue::new(format!("toolBindings[{server}]"), FormRule::NotOffered);
+            assert_eq!(check_form(&with(server, "c"), &offer), Err(vec![issue]));
+        }
+    }
+
+    #[test]
+    fn an_edit_that_names_no_binding_keeps_it_and_one_that_drops_the_server_drops_it() {
+        let mut current = form();
+        current.tool_servers.insert("documents".to_owned());
+        current.tool_bindings = Some([("documents".to_owned(), "col-1".to_owned())].into());
+
+        let mut old_client = current.clone();
+        old_client.tool_bindings = None;
+        let kept = old_client.over(&current).normalized();
+        assert_eq!(kept.tool_binding("documents"), Some("col-1"));
+
+        let dropped = form().over(&current).normalized();
+        assert_eq!(dropped.tool_bindings, None);
+
+        let mut cleared = current.clone();
+        cleared.tool_bindings = Some(BTreeMap::new());
+        assert_eq!(cleared.over(&current).normalized().tool_bindings, None);
+
+        // a form that holds none writes no key: a replica that predates the field reads the row
+        let text = serde_json::to_string(&form().normalized()).unwrap();
+        assert!(!text.contains("toolBindings"), "{text}");
     }
 
     #[test]

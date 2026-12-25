@@ -392,8 +392,13 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         if relayed_name(server_id, tool).as_deref() != Some(name) {
             return None;
         }
-        match self.live_thread(ctx, server_id).await {
-            Live::Ours => {}
+        match self
+            .live_thread(ctx, |record| {
+                record.job.tools.iter().any(|id| id == server_id)
+            })
+            .await
+        {
+            Live::Ours(_) => {}
             Live::NotOurs => return None,
             Live::Answer(result) => return Some(Ok(result)),
         }

@@ -4636,6 +4636,17 @@ pub struct ToolServer {
     /// thread and the thread's owner. Refused together with `bearer`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signing: Option<ToolServerSigning>,
+    /// Send every request with the person's stamp in place of a credential (default false): the headers
+    /// `x-edge-verified`, `x-edge-sub`, `x-account-id`, `x-edge-kind: orchestrator` and `x-edge-agent`,
+    /// for the thread's owner and the agent that calls. For a server on the deployment's own network that
+    /// reads the edge's stamp: **whoever reaches such a server can write one**, so its network policy must
+    /// admit the edge and the orchestrator alone. Such a server has one address per cloud agent: `url` with
+    /// one more path segment, which the agent's own form holds (`toolBindings`). It is not attached to a
+    /// thread, so it is listed in `cloudAgents.toolServers` and has neither `agents` nor `defaultFor`. Never
+    /// sent in a thread somebody else has written in (a GitHub delivery, say). Refused together with
+    /// `bearer` and `signing`, and unless `auth.mode` is `edge` or `jwt_or_edge`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub person_stamp: bool,
 }
 
 fn default_tool_server_timeout_secs() -> u64 {

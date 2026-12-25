@@ -1,9 +1,11 @@
 //! The tool servers a thread may attach (ADR 0046): the listing, the checks and the commit of a thread's set.
 
+use std::collections::BTreeSet;
+
 use orch_core::{
     AgentId, Input, MAX_ATTACHED_SERVERS, ThreadId, ThreadRecord, ToolsError, UserId, check_servers,
 };
-use orch_ports::Ports;
+use orch_ports::{Ports, ThreadStore};
 use orch_user_tools::{ToolServerInfo, is_own_server_id};
 
 use super::{App, ApplyOutcome};
@@ -86,6 +88,41 @@ impl<P: Ports> App<P> {
         }
     }
 
+    /// Whether the person's stamp may leave from `thread`: nobody but its owner has written in it, nor in the thread
+    /// its helper session came from, nor in any helper of theirs. The agent of all of them is one, and what a helper
+    /// reads reaches its parent. A thread the store cannot answer about may not.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn is_the_owners_alone(&self, thread: &ThreadRecord) -> Result<bool, AppError> {
+        let store = self.ports.store();
+        let mut seen = BTreeSet::from([thread.id]);
+        let mut top = thread.clone();
+        while let Some(of) = &top.child_of {
+            // a parent that is gone took what was known of its words with it
+            let Some(parent) = store.get_thread(None, of.thread).await? else {
+                return Ok(false);
+            };
+            if !seen.insert(parent.id) {
+                break;
+            }
+            top = parent;
+        }
+        let mut read = BTreeSet::from([top.id]);
+        let mut rest = vec![top];
+        while let Some(next) = rest.pop() {
+            if next.has_outside_words() {
+                return Ok(false);
+            }
+            for child in store.child_threads(&next.owner, next.id).await? {
+                if read.insert(child.id) {
+                    rest.push(child);
+                }
+            }
+        }
+        Ok(true)
+    }
+
     /// Whether the server `id` may be attached for `agent`: the deployment offers it for that
     /// agent, or does not list it at all (a thread keeps what it has).
     fn may_attach(&self, id: &str, agent: &AgentId) -> bool {
@@ -128,6 +165,11 @@ impl<P: Ports> App<P> {
                 None => {
                     return Err(AppError::Unprocessable(format!(
                         "no server `{id}` is offered for attaching"
+                    )));
+                }
+                Some(server) if server.per_agent => {
+                    return Err(AppError::Unprocessable(format!(
+                        "the server `{id}` belongs to the cloud agent that names it and is not attached to a thread"
                     )));
                 }
                 Some(server) if !server.allows(agent) => {

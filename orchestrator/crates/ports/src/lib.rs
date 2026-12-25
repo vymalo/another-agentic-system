@@ -307,7 +307,7 @@ pub use tier::{StampTier, TierError, TierQuery, TierSource};
 pub use tools::{
     ActingFor, MAX_REMOTE_MESSAGE_BYTES, MAX_RESULT_BYTES, MAX_USER_SERVER_TOOLS,
     MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, MIN_SCRUBBABLE_SECRET_BYTES,
-    RESERVED_HEADERS, ToolCall, ToolCallOutput, ToolDef, ToolProtocol, ToolSecret,
+    RESERVED_HEADERS, STAMP_HEADERS, ToolCall, ToolCallOutput, ToolDef, ToolProtocol, ToolSecret,
     ToolServerClient, ToolServerEndpoint, ToolServerError, ToolSigning, is_reserved_header,
 };
 pub use usage_ledger::{UsageBackfill, UsageLedger};

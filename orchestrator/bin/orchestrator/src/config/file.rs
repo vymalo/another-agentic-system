@@ -2162,6 +2162,7 @@ fn tool_servers_of(servers: &[orch_config::ToolServer]) -> Vec<ToolServerInfo> {
                 .flatten()
                 .map(AgentId::new)
                 .collect(),
+            per_agent: server.person_stamp,
             timeout: Duration::from_secs(server.timeout_secs),
         })
         .collect()
@@ -2185,6 +2186,9 @@ fn tool_endpoints_of(valid: &Validated) -> Vec<ToolServerEndpoint> {
                 Some(orch_config::ToolServerProtocol::V2026_07_28) => ToolProtocol::V2026_07_28,
                 Some(orch_config::ToolServerProtocol::Legacy) | None => ToolProtocol::Legacy,
             });
+            if server.person_stamp {
+                endpoint = endpoint.with_person_stamp();
+            }
             if let Some(secrets) = valid.secrets.tool_servers.get(&server.id) {
                 if let Some(bearer) = &secrets.bearer {
                     endpoint = endpoint.with_bearer(ToolSecret::new(bearer.expose()));

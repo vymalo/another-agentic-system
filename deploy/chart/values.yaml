@@ -848,6 +848,21 @@ orchestrator:
       timeoutSecs: 60
       # As `websearch.protocol`. Context7's hosted server is left on the default.
       protocol: ""
+    # A server of people's documents on the cluster's network that reads the edge's stamp (ADR 0138, `personStamp`;
+    # docs/api/config/tools/tool-servers-person-stamp.md). Each cloud agent reads its own address under `url`, so it needs
+    # `cloudAgents.toolServers: [documents]` and `auth.mode: edge` or `jwt_or_edge`. WHOEVER REACHES IT CAN WRITE A STAMP: its own
+    # NetworkPolicy must admit this release's orchestrator and the platform's edge alone, before this is turned on.
+    documents:
+      enabled: false
+      name: Documents
+      description: Read the documents this Kombi was given.
+      # E.g. http://another-knowledge.<namespace>.svc:8310/mcp. No user name, password, query or fragment.
+      url: ""
+      icon: ""
+      # The server's own tool names the relay may expose. EMPTY: all of them.
+      tools: []
+      timeoutSecs: 60
+      protocol: "2026-07-28"
   resources:
     requests:
       cpu: 100m

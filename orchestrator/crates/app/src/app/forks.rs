@@ -327,6 +327,9 @@ impl<P: Ports> App<P> {
                 cmds.extend(detach);
             }
             next.job.route = route;
+            // the copied conversation holds them, wherever it was cut; so does one somebody else shared
+            next.job.outside_words =
+                parent.owner != *user || !self.is_the_owners_alone(&parent).await?;
             started.keep_on(&mut next.job);
             // the request that made the fork is the one that created the thread
             next.job.thread_edge_client = who.edge_client().cloned();

@@ -20,7 +20,7 @@ use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
-use orch_core::{BoxError, Classify, ErrorClass, ThreadId, UserId};
+use orch_core::{AgentId, BoxError, Classify, ErrorClass, ThreadId, UserId};
 
 use crate::EgressRefusal;
 use serde_json::{Map, Value};
@@ -141,7 +141,24 @@ pub struct ToolServerEndpoint {
     /// relay sets it on a copy of the endpoint for each request ([`with_acting_for`](Self::with_acting_for)); it
     /// is not configuration.
     pub acting_for: Option<ActingFor>,
+    /// Whether every request carries the person's stamp (`toolServers[].personStamp`), in place of a
+    /// credential: the headers of [`STAMP_HEADERS`]. A stamped request needs [`acting_for`](Self::acting_for)
+    /// and [`acting_agent`](Self::acting_agent); without them a client sends nothing.
+    pub person_stamp: bool,
+    /// The agent whose call it is, for a server that takes the stamp. Set by the relay, as `acting_for` is.
+    pub acting_agent: Option<AgentId>,
 }
+
+/// The headers of the person's stamp on a request to a tool server, all of them on every request
+/// (`docs/api/config/tools/tool-servers-person-stamp.md`): `1`; the person, twice; `orchestrator`, because
+/// no device of theirs signed this request; and the agent whose call it is.
+pub const STAMP_HEADERS: [&str; 5] = [
+    "x-edge-verified",
+    "x-edge-sub",
+    "x-account-id",
+    "x-edge-kind",
+    "x-edge-agent",
+];
 
 /// The MCP revision a tool server speaks: how the orchestrator opens a session with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -212,6 +229,8 @@ impl ToolServerEndpoint {
             protocol: ToolProtocol::Legacy,
             signing: None,
             acting_for: None,
+            person_stamp: false,
+            acting_agent: None,
         }
     }
 
@@ -234,6 +253,20 @@ impl ToolServerEndpoint {
     #[must_use]
     pub fn with_acting_for(mut self, thread: ThreadId, owner: UserId) -> Self {
         self.acting_for = Some(ActingFor { thread, owner });
+        self
+    }
+
+    /// The same endpoint, whose requests carry the person's stamp (and no credential).
+    #[must_use]
+    pub fn with_person_stamp(mut self) -> Self {
+        self.person_stamp = true;
+        self
+    }
+
+    /// The same endpoint, for a call `agent` makes. Only a server that takes the stamp is told.
+    #[must_use]
+    pub fn with_acting_agent(mut self, agent: AgentId) -> Self {
+        self.acting_agent = Some(agent);
         self
     }
 
@@ -277,6 +310,8 @@ impl fmt::Debug for ToolServerEndpoint {
             .field("protocol", &self.protocol)
             .field("signing", &self.signing)
             .field("acting_for", &self.acting_for)
+            .field("person_stamp", &self.person_stamp)
+            .field("acting_agent", &self.acting_agent)
             .finish()
     }
 }

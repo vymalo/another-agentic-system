@@ -39,6 +39,7 @@ pub fn form(title: &str) -> CloudAgentForm {
         tool_servers: BTreeSet::from(["websearch".to_owned()]),
         skills: Vec::new(),
         role: None,
+        tool_bindings: None,
         removed_github_call: orch_core::IgnoredKey,
     }
 }

@@ -460,6 +460,7 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         kinds: [CloudAgentKind::Folder].into(),
         models: ["m1".to_owned()].into(),
         tool_servers: Default::default(),
+        per_agent_tool_servers: Default::default(),
         skills: SkillLimits::default(),
     };
     let mut app_config = app_config_of(
@@ -511,6 +512,7 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         tool_servers: Default::default(),
         skills: Vec::new(),
         role: None,
+        tool_bindings: None,
         removed_github_call: orch_core::IgnoredKey,
     };
     app.create_cloud_agent(&ana, None, &form).await.unwrap();

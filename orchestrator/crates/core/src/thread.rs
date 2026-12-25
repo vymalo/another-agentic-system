@@ -281,6 +281,14 @@ pub struct ThreadRecord {
     pub updated_at: Timestamp,
 }
 
+impl ThreadRecord {
+    /// Whether somebody other than its owner has written in the thread: a webhook made it, or wrote in it since,
+    /// or in the thread it was forked or opened from ([`Job::outside_words`](crate::Job::outside_words)).
+    pub fn has_outside_words(&self) -> bool {
+        self.hook.is_some() || self.job.outside_words
+    }
+}
+
 impl Serialize for ThreadRecord {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]

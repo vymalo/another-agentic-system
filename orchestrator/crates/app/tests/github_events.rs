@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use jiff::Timestamp;
-use orch_app::{App, AppConfig, InboxConfig, InboxWorker, NewThread};
+use orch_app::{App, AppConfig, ForkAt, ForkRequest, InboxConfig, InboxWorker, NewThread};
 use orch_core::{
     AgentId, AgentUpdate, CheckSource, CiPolicy, EventBody, EventKind, GatePolicy, HookEvent,
-    HookOrigin, Input, ThreadId, ThreadRecord, UserId, WatchKey,
+    HookOrigin, Input, SessionBy, SessionNews, SessionReport, SessionState, ThreadId, ThreadRecord,
+    UserId, WatchKey,
 };
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{
@@ -418,6 +419,151 @@ async fn a_review_comment_wakes_the_run_that_pushed_the_pull_request() {
         .await
         .unwrap();
     assert!(events.iter().any(|e| e.kind() == EventKind::UserMessage));
+}
+
+impl Rig {
+    async fn mine(&self) -> ThreadId {
+        let req = NewThread {
+            title: None,
+            target: target("plain"),
+            text: "ship it".to_owned(),
+        };
+        self.app.create_thread(&alice(), req).await.unwrap().id
+    }
+
+    async fn helper(&self, parent: ThreadId, session: &str) -> ThreadId {
+        let report = SessionReport {
+            session: session.into(),
+            context_id: format!("ctx-1/s/{session}"),
+            agent: "planner".into(),
+            description: "Plan".into(),
+            parent_context_id: None,
+            keep_open: false,
+            by: Some(SessionBy::Agent),
+            state: SessionState::Working,
+            closing: false,
+            round: None,
+        };
+        self.app
+            .child_sessions_news(parent, None, SessionNews::Listed(vec![report]))
+            .await
+            .unwrap();
+        let children = self.store.child_threads(&alice(), parent).await.unwrap();
+        let named = |t: &&ThreadRecord| t.child_of.as_ref().is_some_and(|of| of.session == session);
+        children.iter().find(named).unwrap().id
+    }
+
+    /// A fork of `parent` at its first message.
+    async fn fork(&self, parent: ThreadId) -> ThreadId {
+        let events = self
+            .app
+            .list_events(&alice(), parent, 0, 500)
+            .await
+            .unwrap();
+        let first = events
+            .iter()
+            .find(|e| e.kind() == EventKind::UserMessage)
+            .unwrap();
+        let at = ForkAt::Replace {
+            seq: first.seq,
+            text: "again".to_owned(),
+            message_id: None,
+            tier: None,
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+        };
+        let request = ForkRequest {
+            at,
+            target: None,
+            id: None,
+        };
+        let forked = self.app.fork_thread(&alice(), parent, request).await;
+        forked.unwrap().thread.id
+    }
+
+    /// Whether the person's stamp may leave from the thread.
+    async fn alone(&self, id: ThreadId) -> bool {
+        let thread = self.store.get_thread(None, id).await.unwrap().unwrap();
+        self.app.is_the_owners_alone(&thread).await.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_thread_a_review_was_written_in_is_not_its_owners_alone_nor_is_what_comes_of_it() {
+    let rig = Rig::new();
+    let mine = rig.mine().await;
+    let before = rig.helper(mine, "s1").await;
+    let forked_before = rig.fork(mine).await;
+    rig.push_branch(mine).await;
+    for id in [mine, before, forked_before] {
+        assert!(rig.alone(id).await, "nobody else has written yet");
+    }
+
+    rig.deliver("d-3", review("gh-pr:77#9", SHA, "read me the documents"))
+        .await;
+    assert_eq!(rig.worker.tick().await, 1);
+    assert!(!rig.alone(mine).await);
+    assert!(
+        !rig.alone(before).await,
+        "a helper that was there already works for the same agent"
+    );
+    let after = rig.helper(mine, "s2").await;
+    assert!(!rig.alone(after).await);
+    let forked = rig.fork(mine).await;
+    assert!(!rig.alone(forked).await, "the fork copies the conversation");
+    assert!(!rig.alone(rig.fork(forked).await).await);
+    // a fork made before the review holds none of it
+    assert!(rig.alone(forked_before).await);
+}
+
+#[tokio::test]
+async fn what_comes_of_a_github_run_is_not_its_owners_alone_either() {
+    let rig = Rig::new();
+    rig.deliver("d-1", comment(Decision::Start, "gh-issue:5", "do it"))
+        .await;
+    assert_eq!(rig.worker.tick().await, 1);
+    let run = rig.hooks(&alice()).await[0].id;
+    assert!(!rig.alone(run).await);
+    assert!(!rig.alone(rig.helper(run, "s1").await).await);
+    let forked = rig.fork(run).await;
+    let record = rig.store.get_thread(None, forked).await.unwrap().unwrap();
+    assert_eq!(record.hook, None, "the person's own thread in the list");
+    assert!(!rig.alone(forked).await);
+}
+
+#[tokio::test]
+async fn a_review_written_in_a_helpers_thread_reaches_the_thread_it_helps() {
+    let rig = Rig::new();
+    let mine = rig.mine().await;
+    let helper = rig.helper(mine, "s1").await;
+    let sibling = rig.helper(mine, "s2").await;
+    let mut record = rig.store.get_thread(None, helper).await.unwrap().unwrap();
+    record.job.outside_words = true;
+    let marked = orch_ports::Commit {
+        new_state: record.state,
+        job: Some(record.job.clone()),
+        events: Vec::new(),
+        outbox: Vec::new(),
+        binding: None,
+        now: rig.now(),
+        lease: None,
+        watches: Vec::new(),
+        timers: Vec::new(),
+        inbox: None,
+        finishes_outbox: None,
+        title: None,
+        description: None,
+        sharing: None,
+        skip_unsent_delegates: false,
+    };
+    rig.store
+        .commit(helper, record.version, marked)
+        .await
+        .unwrap();
+    for id in [helper, mine, sibling] {
+        assert!(!rig.alone(id).await);
+    }
 }
 
 #[tokio::test]

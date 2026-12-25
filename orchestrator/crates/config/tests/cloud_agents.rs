@@ -337,3 +337,105 @@ fn a_form_of_the_wrong_kind_says_what_it_declares() {
         );
     }
 }
+
+/// A server of documents: the person's stamp, and one address for each agent.
+const DOCUMENTS: &str = "  - id: documents
+    name: Documents
+    url: http://documents.internal:8310/mcp
+    personStamp: true
+";
+
+fn with_documents(auth: &str, documents: &str) -> String {
+    let section = GOOD.replace("[websearch]", "[websearch, documents]");
+    format!("{BARE}{auth}{PROVISIONER}{TOOLS}{documents}{section}")
+}
+
+#[test]
+fn a_server_may_take_the_persons_stamp_at_an_address_of_each_agent() {
+    let valid = load(&with_documents(EDGE, DOCUMENTS), &env()).unwrap();
+    let [web, documents] = &valid.config.tool_servers[..] else {
+        panic!("two servers");
+    };
+    assert!(documents.person_stamp);
+    // off for a server that says nothing, and then not printed
+    assert!(!web.person_stamp);
+    let shown = serde_norway::to_string(&valid.config.effective()).unwrap();
+    assert_eq!(shown.matches("personStamp").count(), 1, "{shown}");
+}
+
+#[test]
+fn a_stamp_stands_alone_and_a_server_of_the_agents_is_theirs_alone() {
+    let more = |line: &str| format!("{DOCUMENTS}    {line}\n");
+    let cases = [
+        (
+            "a bearer",
+            EDGE,
+            more("bearer: { env: PLATFORM_CLIENT_SECRET }"),
+            "personStamp",
+            "no bearer",
+        ),
+        (
+            "people who are not the edge's",
+            JWT_SUB,
+            DOCUMENTS.to_owned(),
+            "personStamp",
+            "auth.mode",
+        ),
+        (
+            "a header of the edge's",
+            EDGE,
+            more("headers: { X-Edge-Tier: { env: PLATFORM_CLIENT_SECRET } }"),
+            "headers",
+            "personStamp sets them",
+        ),
+        (
+            "the account",
+            EDGE,
+            more("headers: { X-Account-Id: { env: PLATFORM_CLIENT_SECRET } }"),
+            "headers",
+            "personStamp sets them",
+        ),
+        (
+            "a signature",
+            EDGE,
+            more("signing: { key: { env: PLATFORM_CLIENT_SECRET }, audience: documents }"),
+            "personStamp",
+            "no signing",
+        ),
+        (
+            "agents",
+            EDGE,
+            more("agents: [chat]"),
+            "personStamp",
+            "takes no agents",
+        ),
+        (
+            "a default",
+            EDGE,
+            more("defaultFor: ['*']"),
+            "personStamp",
+            "takes no agents",
+        ),
+    ];
+    for (what, auth, documents, key, words) in cases {
+        let errors = lines(load(&with_documents(auth, &documents), &env()));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.contains(&format!("toolServers[1].{key}")) && l.contains(words)),
+            "{what}: {errors:?}"
+        );
+    }
+    // no cloud agent could name it
+    let errors = lines(load(
+        &format!("{BARE}{EDGE}{PROVISIONER}{TOOLS}{DOCUMENTS}{GOOD}"),
+        &env(),
+    ));
+    assert!(
+        errors
+            .iter()
+            .any(|l| l.contains("toolServers[1].personStamp")
+                && l.contains("cloudAgents.toolServers")),
+        "{errors:?}"
+    );
+}

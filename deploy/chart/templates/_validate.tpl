@@ -1938,9 +1938,25 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* The server of people's documents (`personStamp`, ADR 0138): the orchestrator's rules for it, and no key that would do nothing. */ -}}
+{{- $docs := .Values.orchestrator.toolServers.documents -}}
+{{- if $docs.enabled -}}
+{{- if not (regexMatch "^https?://[^/@?#[:space:]]+(/[^?#[:space:]]*)?$" (toString $docs.url)) -}}
+{{- fail "orchestrator.toolServers.documents.url must be an http(s) URL with a host and no user name, password, query or fragment" -}}
+{{- end -}}
+{{- if not (include "agentic.authEdge" .) -}}
+{{- fail "orchestrator.toolServers.documents needs auth.mode edge or jwt_or_edge: the stamp it sends names a person as the edge does" -}}
+{{- end -}}
+{{- if not (has "documents" (toStrings (default list (default dict .Values.orchestrator.cloudAgents).toolServers))) -}}
+{{- fail "orchestrator.toolServers.documents needs orchestrator.cloudAgents.toolServers to list `documents`: only a cloud agent has an address there" -}}
+{{- end -}}
+{{- range $key := list "agents" "defaultFor" "bearer" -}}
+{{- if hasKey $docs $key -}}{{- fail (printf "orchestrator.toolServers.documents.%s: the server takes the person's stamp and belongs to the cloud agents that name it, remove it" $key) -}}{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* What the orchestrator image refuses at startup (exit 78, a full outage with `Recreate`) fails the render instead:
        the rules of `toolServers` in docs/api/config.md, orch-config's rules.rs and types.rs `ToolServer`. */ -}}
-{{- range $id := list "websearch" "context7" -}}
+{{- range $id := list "websearch" "context7" "documents" -}}
 {{- $t := get $.Values.orchestrator.toolServers $id -}}
 {{- if $t.enabled -}}
 {{- $at := printf "orchestrator.toolServers.%s" $id -}}
@@ -2027,7 +2043,7 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail "orchestrator.toolServers.context7.url must be an https URL with a host and no user name, password, query or fragment: the key goes in the bearer header, never in the URL" -}}
 {{- end -}}
 {{- end -}}
-{{- if or .Values.orchestrator.toolServers.websearch.enabled .Values.orchestrator.toolServers.context7.enabled -}}
+{{- if or .Values.orchestrator.toolServers.websearch.enabled .Values.orchestrator.toolServers.context7.enabled .Values.orchestrator.toolServers.documents.enabled -}}
 {{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
 {{- fail "orchestrator.toolServers needs the thread-tools surface in orchestrator.surfaces: the relay is one of its providers (ADR 0024)" -}}
 {{- end -}}

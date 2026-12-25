@@ -25,6 +25,15 @@
 //! and never kept, and a server whose credential cannot be had is left out of the list and fails a
 //! call as a `failed` step, never a silent skip. See `own.rs` for the rules and their reasons.
 //!
+//! # The person's stamp, and a server with one address per agent
+//!
+//! A server that takes the person's stamp (`toolServers[].personStamp`) is told whose call it is, the thread's
+//! owner, and which agent makes it. It is **not served in a thread somebody else has written in**
+//! ([`App::is_the_owners_alone`]): a GitHub comment or review may steer the agent there, and its answer may be
+//! public. Such a server has one address per agent and is not attached to a thread: it is on the endpoint of the cloud agent whose
+//! form says what to read there, read again at each request, and that value is the last segment of the
+//! address.
+//!
 //! What the upstream answers is untrusted text: it goes to the agent's model and to the step as
 //! text, and is never interpreted here. The agent gets the whole result (the client cuts it at
 //! 256 KiB, and a note says so); the step keeps what ADR 0030 allows.
@@ -45,6 +54,7 @@ pub use limits::{MAX_IN_FLIGHT, MAX_PER_OWNER, PERMIT_WAIT};
 pub use own::{NEEDS_SIGN_IN, USER_SERVER_TIMEOUT};
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -151,20 +161,34 @@ struct Server {
     endpoint: ToolServerEndpoint,
 }
 
+/// One server for one request: the server, and the endpoint this request reaches it at.
+struct Reached<'a> {
+    server: &'a Server,
+    endpoint: Cow<'a, ToolServerEndpoint>,
+}
+
 impl Server {
-    /// The endpoint as a request made for `ctx`'s thread reaches the server. A server that takes **signed requests** is told
+    /// The endpoint as a request made for `ctx`'s thread reaches the server; `binding` is what the calling agent reads on
+    /// a server with one address per agent. A server that takes **signed requests** or the person's stamp is told
     /// for whom: the thread, and the thread's owner (the person the tool runs for, whoever asked the agent, and whichever
-    /// agent of the thread is calling). That is a copy of the endpoint with the two added; any other server is called with the
-    /// endpoint itself, and never learns either (`docs/api/signed-tool-requests-v1.md`).
-    fn endpoint_for(&self, ctx: &ToolCtx) -> Cow<'_, ToolServerEndpoint> {
-        if self.endpoint.signing.is_none() {
+    /// agent of the thread is calling), and with the stamp which agent that is. That is a copy of the endpoint with them
+    /// added; any other server is called with the endpoint itself, and never learns any of it
+    /// (`docs/api/signed-tool-requests-v1.md`).
+    fn endpoint_for(&self, ctx: &ToolCtx, binding: Option<&str>) -> Cow<'_, ToolServerEndpoint> {
+        if self.endpoint.signing.is_none() && !self.endpoint.person_stamp && binding.is_none() {
             return Cow::Borrowed(&self.endpoint);
         }
-        Cow::Owned(
-            self.endpoint
-                .clone()
-                .with_acting_for(ctx.claims.thread, ctx.owner.clone()),
-        )
+        let mut endpoint = self.endpoint.clone();
+        if endpoint.signing.is_some() || endpoint.person_stamp {
+            endpoint = endpoint.with_acting_for(ctx.claims.thread, ctx.owner.clone());
+        }
+        if endpoint.person_stamp {
+            endpoint = endpoint.with_acting_agent(ctx.claims.agent.clone());
+        }
+        if let Some(binding) = binding {
+            endpoint.url = format!("{}/{binding}", endpoint.url.trim_end_matches('/'));
+        }
+        Cow::Owned(endpoint)
     }
 }
 
@@ -267,13 +291,52 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         self.app.thread_for_tools(id).await
     }
 
-    /// The servers attached to the thread that are offered for `agent`, in the order of the
-    /// deployment's list.
-    fn served<'a>(&'a self, record: &ThreadRecord, agent: &AgentId) -> Vec<&'a Server> {
+    /// The servers this request may use, in the order of the deployment's list: those attached to the
+    /// thread, and those the calling agent has an address of its own on; each offered for that agent.
+    /// Per-agent servers are left out, and logged, when the agent's own setting cannot be read.
+    async fn served<'a>(&'a self, record: &ThreadRecord, ctx: &ToolCtx) -> Vec<Reached<'a>> {
+        let agent = &ctx.claims.agent;
+        let bindings = if self.servers.iter().any(|s| s.info.per_agent) {
+            self.app.tool_bindings(agent).await.unwrap_or_else(|error| {
+                tracing::warn!(thread = %ctx.claims.thread, %error, "what the agent reads on its own servers could not be read; they are left out");
+                BTreeMap::new()
+            })
+        } else {
+            BTreeMap::new()
+        };
+        let asked = self
+            .servers
+            .iter()
+            .any(|s| s.endpoint.person_stamp && (!s.info.per_agent || !bindings.is_empty()));
+        let stamped = asked && self.may_stamp(record).await.unwrap_or(false);
         self.servers
             .iter()
-            .filter(|s| record.job.tools.contains(&s.info.id) && s.info.allows(agent))
+            .filter(|s| (stamped || !s.endpoint.person_stamp) && s.info.allows(agent))
+            .filter_map(|server| {
+                let binding = if server.info.per_agent {
+                    Some(bindings.get(&server.info.id)?.as_str())
+                } else if record.job.tools.contains(&server.info.id) {
+                    None
+                } else {
+                    return None;
+                };
+                Some(Reached {
+                    server,
+                    endpoint: server.endpoint_for(ctx, binding),
+                })
+            })
             .collect()
+    }
+
+    /// Whether the person's stamp may leave from the thread; `None`, logged, when the store cannot say.
+    async fn may_stamp(&self, record: &ThreadRecord) -> Option<bool> {
+        match self.app.is_the_owners_alone(record).await {
+            Ok(alone) => Some(alone),
+            Err(error) => {
+                tracing::warn!(thread = %record.id, %error, "who wrote in the thread could not be read; no person's stamp is sent");
+                None
+            }
+        }
     }
 
     /// The step's actor: the agent whose call it is, with the revision that serves the task. An
@@ -377,7 +440,7 @@ impl<'a> Presented<'a> {
             icon: server.info.icon.as_deref(),
             timeout: server.endpoint.timeout,
             trusted: true,
-            eager: server.info.attached_by_default(agent),
+            eager: server.info.per_agent || server.info.attached_by_default(agent),
         }
     }
 
@@ -687,10 +750,12 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
                 return Vec::new();
             }
         };
-        let servers = self.served(&record, &ctx.claims.agent);
-        let deployment = join_all(servers.iter().map(|server| async move {
-            let endpoint = server.endpoint_for(ctx);
-            (*server, self.client.list_tools(&endpoint).await)
+        let servers = self.served(&record, ctx).await;
+        let deployment = join_all(servers.iter().map(|reached| async move {
+            (
+                reached.server,
+                self.client.list_tools(&reached.endpoint).await,
+            )
         }));
         // the owner's own servers, listed at the same time; the deployment's come first
         let (listings, own_tools) = futures::join!(deployment, self.list_own(ctx, &record));
@@ -750,30 +815,58 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
         {
             return None;
         }
-        match self.live_thread(ctx, server_id).await {
-            Live::Ours => {}
+        let binding = if server.info.per_agent {
+            match self.app.tool_bindings(&ctx.claims.agent).await {
+                // nobody said what this agent reads there: the name is not on its endpoint
+                Ok(mut bindings) => Some(bindings.remove(server_id)?),
+                Err(error) => {
+                    tracing::warn!(thread = %ctx.claims.thread, %error, "what the agent reads on its own server could not be read");
+                    return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE)));
+                }
+            }
+        } else {
+            None
+        };
+        let offered = |record: &ThreadRecord| {
+            server.info.per_agent || record.job.tools.iter().any(|id| id == server_id)
+        };
+        match self.live_thread(ctx, offered).await {
+            Live::Ours(record) => {
+                if server.endpoint.person_stamp {
+                    match self.may_stamp(&record).await {
+                        Some(true) => {}
+                        Some(false) => return None,
+                        None => return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE))),
+                    }
+                }
+            }
             Live::NotOurs => return None,
             Live::Answer(result) => return Some(Ok(result)),
         }
-        Some(Ok(self.relay(ctx, server, tool, args).await))
+        let endpoint = server.endpoint_for(ctx, binding.as_deref());
+        Some(Ok(self.relay(ctx, server, &endpoint, tool, args).await))
     }
 }
 
 /// What the thread of a call says about it.
 enum Live {
-    /// The call may be made: the thread is there, the server is attached, the task is running.
-    Ours,
-    /// The server is not attached to the thread (any more): the name is not on the endpoint.
+    /// The call may be made: the thread is there, the server is on it, the task is running.
+    Ours(Box<ThreadRecord>),
+    /// The server is not on the thread (any more): the name is not on the endpoint.
     NotOurs,
     /// The call is not made, and the agent is told this.
     Answer(CallToolResult),
 }
 
 impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
-    /// The thread of a call to the server `server_id`, and whether the call may be made: the thread
-    /// exists, the server is **still attached**, the task is the token's and has not ended, and an
+    /// The thread of a call to a server, and whether the call may be made: the thread
+    /// exists, the server is **still on it** (`offered`), the task is the token's and has not ended, and an
     /// asked agent's ask is still running.
-    async fn live_thread(&self, ctx: &ToolCtx, server_id: &str) -> Live {
+    async fn live_thread(
+        &self,
+        ctx: &ToolCtx,
+        offered: impl Fn(&ThreadRecord) -> bool + Send,
+    ) -> Live {
         let thread = ctx.claims.thread;
         let record = match self.thread(thread).await {
             Ok(Some(record)) => record,
@@ -784,7 +877,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             }
         };
         // A detached server is not on the endpoint any more.
-        if !record.job.tools.iter().any(|id| id == server_id) {
+        if !offered(&record) {
             return Live::NotOurs;
         }
         if record.state.is_terminal() || record.job.number != ctx.claims.job {
@@ -796,7 +889,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         {
             return Live::Answer(error_result(TASK_OVER));
         }
-        Live::Ours
+        Live::Ours(Box::new(record))
     }
 }
 
@@ -850,6 +943,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         &self,
         ctx: &ToolCtx,
         server: &Server,
+        endpoint: &ToolServerEndpoint,
         tool: &str,
         args: JsonObject,
     ) -> CallToolResult {
@@ -858,9 +952,8 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             .await;
         let call = ToolCall::new(tool).with_arguments(args);
         let bound = server.endpoint.timeout + CLIENT_GRACE;
-        let endpoint = server.endpoint_for(ctx);
         let upstream = async {
-            match tokio::time::timeout(bound, self.client.call_tool(&endpoint, &call)).await {
+            match tokio::time::timeout(bound, self.client.call_tool(endpoint, &call)).await {
                 Ok(answer) => answer,
                 Err(_) => Err(ToolServerError::TimedOut {
                     after: server.endpoint.timeout,

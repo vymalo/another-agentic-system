@@ -15,4 +15,4 @@ Built 2026-10-02; it amends [ADR 0024](../../architecture/09-architecture-decisi
 
 A bad list is exit 78. A person cannot enter a URL here; [their own servers](a-person-s-own-servers.md) come on top ([ADR 0046](../../architecture/09-architecture-decisions.md)).
 
-More: [attaching and defaults](attached-servers-attach.md).
+More: [attaching and defaults](attached-servers-attach.md), [the person's stamp](person-stamp.md).

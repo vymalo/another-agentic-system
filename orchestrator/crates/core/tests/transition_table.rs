@@ -404,6 +404,8 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
         let before = Snapshot {
             state: s,
             job: Job {
+                // somebody else wrote in the conversation: the next job is told so too
+                outside_words: true,
                 signed_prompt: None,
                 after_stop: None,
                 // ADR 0087: the signature of a held message is the job's: the next job has none
@@ -524,6 +526,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 catalog: catalog.clone(),
                 // the servers attached to the conversation go with it into the next job
                 tools: vec!["docs".into(), "websearch".into()],
+                outside_words: true,
                 // and so do the builds of the agents that worked in it
                 builds: vec![orch_core::AgentBuild::new(
                     AgentId::new("coder"),

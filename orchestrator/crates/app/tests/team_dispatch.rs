@@ -477,6 +477,7 @@ mod own_model {
                 tool_servers: BTreeSet::new(),
                 skills: Vec::new(),
                 role: None,
+                tool_bindings: None,
                 removed_github_call: orch_core::IgnoredKey,
             },
             at(),

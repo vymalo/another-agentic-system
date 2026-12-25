@@ -3626,6 +3626,8 @@ fn busy_job() -> Job {
     gate.ci.required = ["build".to_owned()].into();
     gate.verifier = Some(AgentId::new("reviewer"));
     let mut job = Job {
+        // whose words are in the conversation decides what may be read for the person: it survives a restart
+        outside_words: true,
         // ADR 0087: the latest message's prompt is the job's, saved with it
         signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..bGF0ZXN0")),
         after_stop_locale: None,

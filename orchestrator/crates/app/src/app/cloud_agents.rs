@@ -109,6 +109,22 @@ impl<P: Ports> App<P> {
         self.cloud_agent_service()?.offer_for(owner).await
     }
 
+    /// What the agent `agent` reads on each tool server that has one address per agent
+    /// (`toolServers[].personStamp`), by the server's id. Empty for an agent that is no cloud agent of the
+    /// deployment's, and with no `cloudAgents` section.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn tool_bindings(
+        &self,
+        agent: &orch_core::AgentId,
+    ) -> Result<std::collections::BTreeMap<String, String>, AppError> {
+        match &self.cfg.cloud_agents {
+            Some(service) => service.tool_bindings(agent.as_str()).await,
+            None => Ok(std::collections::BTreeMap::new()),
+        }
+    }
+
     /// `deleteCloudAgent`: deletes the caller's agent `id`. Another person's id is
     /// [`CloudAgentRefusal::NotFound`].
     ///
