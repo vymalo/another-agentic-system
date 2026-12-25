@@ -263,6 +263,7 @@ fn agent_message(
             is_final,
             purpose,
             via: None,
+            stopped: false,
         }),
     )
 }

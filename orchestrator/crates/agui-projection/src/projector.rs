@@ -78,8 +78,9 @@ use crate::vocab::{
     CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SAFETY_STOP,
     CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
     CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
-    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, WHEN_KEY, actor_metadata, message_metadata,
-    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
+    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, STOPPED_KEY, WHEN_KEY, actor_metadata,
+    message_metadata, problem_metadata, questions_metadata, response_schema, status_content,
+    user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -1409,6 +1410,9 @@ impl Projector {
         start.name = Some(inv.name.clone());
         start.subagent_run_id = Some(inv.id.clone());
         let mut metadata = message_metadata(&ev.actor, d.purpose, d.via);
+        if d.stopped {
+            metadata.insert(STOPPED_KEY.to_owned(), Value::from(true));
+        }
         if let Some(member) = self.member_of(&ev.actor).or_else(|| inv.member.clone()) {
             metadata.insert(MEMBER_KEY.to_owned(), Value::from(member));
         }

@@ -409,3 +409,136 @@ async fn a_stranger_gets_no_feed_and_a_shutdown_ends_it() {
         "the feed did not end when the process shut down"
     );
 }
+
+/// The agent messages of a log.
+fn agent_messages(events: &[orch_core::Event]) -> Vec<&orch_core::AgentMessageData> {
+    events
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::AgentMessage(m) => Some(m),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Waits until the viewers were shown exactly `text` of the first task's reply.
+async fn wait_said(live: &mut BoxStream<'static, LiveText>, text: &str) {
+    let mut heard = Vec::new();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while said(&heard, &stream_id("task-1")) != text {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the words never came: {heard:?}"
+        );
+        heard.extend(collect_for(live, Duration::from_millis(20)).await);
+    }
+}
+
+#[tokio::test]
+async fn the_words_of_a_stopped_reply_are_kept_and_marked() {
+    let w = World::new();
+    let app = w.app();
+    let mut live = w.wakeup.subscribe_live();
+    // The stop may be taken by another process than the one that reads the agent's stream.
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let other = spawn_dispatcher(&app, fast(), "d2");
+    let t = create(&app, &alice(), "plain", "stream-gate go").await;
+    let first = STREAM_PIECES[..3].concat();
+    wait_said(&mut live, &first).await;
+
+    app.cancel(&alice(), t.id).await.unwrap();
+    wait_state(&app, &alice(), t.id, ThreadState::Cancelled).await;
+
+    let ev = events(&app, &alice(), t.id).await;
+    assert_eq!(
+        shape(&ev),
+        [
+            "user_message",
+            "agent_status:working",
+            "agent_message",
+            "agent_status:canceled",
+            "thread_state:cancelled"
+        ]
+    );
+    let kept = agent_messages(&ev)[0];
+    assert_eq!(kept.text, first);
+    assert_eq!(kept.message_id, stream_id("task-1"));
+    assert!(kept.stopped && kept.is_final, "{kept:?}");
+    assert_contiguous(&ev);
+    run.shutdown().await;
+    other.shutdown().await;
+}
+
+#[tokio::test]
+async fn stop_and_send_keeps_the_words_in_the_job_they_belong_to() {
+    let w = World::new();
+    let app = w.app();
+    let mut live = w.wakeup.subscribe_live();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let t = create(&app, &alice(), "plain", "stream-gate go").await;
+    let first = STREAM_PIECES[..3].concat();
+    wait_said(&mut live, &first).await;
+
+    app.stop_and_send(&alice(), t.id, "echo do X instead".into(), None)
+        .await
+        .unwrap();
+    wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+
+    let ev = events(&app, &alice(), t.id).await;
+    assert_eq!(
+        shape(&ev)[..6],
+        [
+            "user_message",
+            "agent_status:working",
+            "user_message",
+            "agent_message",
+            "agent_status:canceled",
+            "job_started"
+        ]
+    );
+    let messages = agent_messages(&ev);
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].stopped);
+    assert_eq!(messages[0].text, first);
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_words_are_kept_when_the_connection_was_lost_before_the_stop() {
+    let w = World::new();
+    let app = w.app();
+    let mut live = w.wakeup.subscribe_live();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let t = create(&app, &alice(), "plain", "stream-drop go").await;
+    let first = STREAM_PIECES[..3].concat();
+    wait_said(&mut live, &first).await;
+    eventually("the stream is followed again", || async {
+        w.agent
+            .calls()
+            .iter()
+            .any(|c| matches!(c, orch_ports::memory::Call::Resubscribe { .. }))
+            .then_some(())
+    })
+    .await;
+
+    app.cancel(&alice(), t.id).await.unwrap();
+    wait_state(&app, &alice(), t.id, ThreadState::Cancelled).await;
+
+    let ev = events(&app, &alice(), t.id).await;
+    let messages = agent_messages(&ev);
+    assert_eq!(messages.len(), 1, "{:?}", shape(&ev));
+    assert_eq!(messages[0].text, first);
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_words_of_a_run_a_safety_check_stopped_are_not_kept() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let t = create(&app, &alice(), "plain", "stream-safety go").await;
+    wait_state(&app, &alice(), t.id, ThreadState::Cancelled).await;
+    let ev = events(&app, &alice(), t.id).await;
+    assert!(agent_messages(&ev).is_empty(), "{:?}", shape(&ev));
+    run.shutdown().await;
+}

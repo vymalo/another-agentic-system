@@ -350,7 +350,9 @@ struct Shared {
 ///   between them, the last one `Last`; `text-stream/v1`, ADR 0027), then the whole text stated
 ///   under the stream's id ([`stream_id`]) as an agent message, then `completed` with it as its
 ///   words; `stream-gate` stops after three pieces until [`ScriptedAgent::release_gate`];
-///   `stream-abandon` gives up after two pieces and `failed("the model failed")`s;
+///   `stream-abandon` gives up after two pieces and `failed("the model failed")`s; `stream-drop` is
+///   `stream-gate` on a connection that is lost after `working` and three pieces;
+///   `stream-safety` has a safety check stop the run after two pieces (as `safety-stop`);
 /// - `files`: `working`, then the updates given to [`ScriptedAgent::set_files`] (files an adapter
 ///   reports, ADR 0032: `AgentUpdate::File`, or links), each under its own key, `completed`;
 /// - `sessions <helper> [keep] [gate]`: the agent's side of `child-sessions/v1` (ADR 0072): `working`,
@@ -1595,7 +1597,21 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
                 .await;
             shared.state_reply(&task, &id);
         }
-        "stream-gate" => {
+        "stream-safety" => {
+            let id = stream_id(&task);
+            shared.stream_pieces(&task, &id, 0..2).await;
+            shared.push(
+                &task,
+                None,
+                None,
+                IdemKey::Task(format!("a2a:{task}:safety-stop:cpu_guard")),
+                Some(AgentUpdate::SafetyStopped {
+                    check: orch_core::SafetyCheck::CpuGuard,
+                }),
+            );
+            shared.push_status(&task, AgentTaskState::Canceled, Some("cpu_guard"));
+        }
+        "stream-gate" | "stream-drop" => {
             let id = stream_id(&task);
             shared.stream_pieces(&task, &id, 0..3).await;
             shared.gate.notified().await;
@@ -2498,7 +2514,11 @@ impl AgentClient for ScriptedAgent {
                 tokio::spawn(drive(Arc::clone(&self.shared), task.clone(), text, resumed));
             }
         }
-        let limit = (script == "drop").then_some(2);
+        let limit = match script.as_str() {
+            "drop" => Some(2),
+            "stream-drop" => Some(4),
+            _ => None,
+        };
         let live = self.shared.follow(task, from, limit);
         Ok(match stale {
             Some(snapshot) => futures::stream::once(async move { Ok(snapshot) })

@@ -250,6 +250,7 @@ impl Answer {
             Some(
                 AgentUpdate::Status { .. }
                 | AgentUpdate::Message { .. }
+                | AgentUpdate::Stopped { .. }
                 | AgentUpdate::Reasoning { .. }
                 | AgentUpdate::FileKept { .. }
                 | AgentUpdate::FileRefused { .. }

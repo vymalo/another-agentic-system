@@ -12,4 +12,5 @@
 | same | `metadata["vymalo.delivery"]` | `"steer"` or `"interrupt"` ([sending while an agent works](../run/send-while-working.md)) |
 | An agent message's `TEXT_MESSAGE_START` | `metadata["vymalo.purpose"]` | `"working"` or `"answer"` (ADR 0031), when the log says. No member when it does not |
 | The same `START`, beside `"answer"` | `metadata["vymalo.via"]` | `"turn_output"`: how the answer was announced when not by the status that ends the turn. Reserved: not written yet |
+| An agent message's `TEXT_MESSAGE_START` | `metadata["vymalo.stopped"]` | `true`: the agent was stopped while it wrote this, so the words are the reply's beginning ([stopped replies](../../text-stream-v1/stopped.md)). Absent otherwise |
 | The person's or agent's message start | `metadata["vymalo.at"]` | When the log event happened (RFC 3339, the event's `at`), on the person's `TEXT_MESSAGE_START` and on `SUBAGENT_STARTED`. The runtime's stamp is when the frame reached the browser, so show this one. A shared thread keeps it, also on an inert placeholder |

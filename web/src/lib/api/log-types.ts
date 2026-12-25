@@ -79,6 +79,8 @@ export type EventData = {
   networkTierCap?: "offline" | "allow-list" | "open";
   runId?: string;
   final?: boolean;
+  /** The agent was stopped while it wrote this message: the words are its beginning. */
+  stopped?: boolean;
   truncated?: boolean;
   purpose?: "working" | "answer";
   via?: "turn_output";

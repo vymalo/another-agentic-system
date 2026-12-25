@@ -144,6 +144,9 @@ pub fn describe(event: &Event) -> Option<String> {
                 )
             }
         },
+        EventBody::AgentMessage(m) if m.stopped => {
+            format!("agent message, stopped before its end: {}", m.text)
+        }
         EventBody::AgentMessage(m) if m.is_final => format!("agent message: {}", m.text),
         EventBody::AgentMessage(_) => return None,
         EventBody::AgentStatus(s) => match &s.detail {
@@ -515,6 +518,7 @@ mod tests {
             is_final: false,
             purpose: None,
             via: None,
+            stopped: false,
         });
         assert_eq!(describe(&event(2, partial)), None);
         let long = EventBody::AgentMessage(AgentMessageData {
@@ -523,6 +527,7 @@ mod tests {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         });
         let line = describe(&event(3, long)).unwrap();
         assert!(line.chars().count() <= MAX_MESSAGE_CHARS + 3, "{line}");

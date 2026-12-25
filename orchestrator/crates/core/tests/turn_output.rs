@@ -113,6 +113,7 @@ fn an_announced_answer_is_a_final_message_marked_answer_via_turn_output() {
                 is_final: true,
                 purpose: Some(MessagePurpose::Answer),
                 via: Some(AnswerVia::TurnOutput),
+                stopped: false,
             })]
         );
         match &cmds[0] {
@@ -120,6 +121,45 @@ fn an_announced_answer_is_a_final_message_marked_answer_via_turn_output() {
             other => panic!("{other:?}"),
         }
     }
+}
+
+fn cut(text: &str) -> Input {
+    Input::Agent {
+        agent: agent(),
+        revision: None,
+        update: AgentUpdate::Stopped {
+            message_id: "s-1".into(),
+            text: text.into(),
+        },
+    }
+}
+
+#[test]
+fn the_words_of_a_stopped_reply_are_logged_marked_and_move_nothing() {
+    for state in [Queued, Working, Blocked] {
+        let (next, cmds) = step(&at(state), &cut("Half a rep"));
+        assert_eq!(next.state, state);
+        assert_eq!(
+            messages(&cmds),
+            [&AgentMessageData {
+                stopped: true,
+                ..AgentMessageData::plain("s-1", "Half a rep")
+            }]
+        );
+    }
+    // a job that is being verified, or over, was not stopped in the middle of a reply
+    assert!(messages(&step(&at(Verifying), &cut("late")).1).is_empty());
+    for state in [Done, Failed, Cancelled] {
+        assert!(transition(&at(state), &cut("late")).is_err(), "{state:?}");
+    }
+}
+
+#[test]
+fn words_cut_after_an_announced_answer_are_working_text() {
+    let (snapshot, _) = step(&at(Working), &answer("The result.", 1, "j"));
+    let (_, cmds) = step(&snapshot, &cut("And no"));
+    assert_eq!(messages(&cmds)[0].purpose, Some(MessagePurpose::Working));
+    assert!(messages(&cmds)[0].stopped);
 }
 
 #[test]

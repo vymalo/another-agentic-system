@@ -36,6 +36,7 @@ fn agent_says(seq: i64, text: &str) -> Event {
             is_final: true,
             purpose: None,
             via: None,
+            stopped: false,
         }),
     )
 }
