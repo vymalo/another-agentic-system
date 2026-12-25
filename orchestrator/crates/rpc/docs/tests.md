@@ -19,7 +19,7 @@ The tests of `orch-api` and `orch-surface-agui` use it, so they keep their words
 
 `tests/dispatcher_stack.rs` runs one call of each module (`conversation`, `collab`, `agents`, `identity`, `public`) on a 1 MiB thread. A generated dispatcher whose frame grows past that aborts the test. Do not raise the budget; split the module.
 
-`tests/schema_modules.rs` keeps the [four modules](modules.md) equal to `chat.cstack`. Every part is in one module. The files are what the generator writes. The procedures and their contract digests are the same. The route tables match. A module has at most 40 procedures.
+`tests/schema_modules.rs` keeps the [five modules](modules.md) equal to `chat.cstack`. Every part is in one module. The files are what the generator writes. The procedures and their contract digests are the same. The route tables match. A module has at most 40 procedures.
 
 `tests/front.rs` runs the front router. A call reaches its module. An unknown op gets the `404` of CrateStack. A batch of one module runs, and a batch of two gets a `400`.
 
