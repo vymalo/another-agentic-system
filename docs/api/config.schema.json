@@ -1727,7 +1727,7 @@
           "type": "array"
         },
         "tokensFile": {
-          "description": "The tokens file: a YAML list of `{user, tokenEnv}`, relative to this file's directory. Required when `mcp` is mounted by a role that serves routes. Replaces `MCP_TOKENS_FILE`.",
+          "description": "The tokens file: a YAML list of `{user, tokenEnv}`, relative to this file's directory. Without one, only the API keys people make for themselves get in. Replaces `MCP_TOKENS_FILE`.",
           "minLength": 1,
           "type": "string"
         },
@@ -3016,7 +3016,7 @@
       "type": "object"
     },
     "Surface": {
-      "description": "An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs `mcp.tokensFile` and `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`: `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`). `webhook-github-apps`: `POST /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (needs `webhooks.githubApps` and `provisioner`, ADR 0136).",
+      "description": "An interaction surface: a set of HTTP routes the orchestrator can mount. `agui`: the AG-UI routes the web speaks (ADR 0012). `mcp`: the MCP server at `/mcp` (ADR 0019; needs `mcp.allowedHosts`). `thread-tools`: the per-thread MCP endpoint (`thread-tools/v1`; needs `threadTools.url` and `secret`). `webhook-generic`: `POST /webhooks/ci`, the generic signed CI report (needs `webhooks.generic`). `webhook-github`: `POST /webhooks/github`, GitHub's own deliveries (needs `webhooks.github`). `webhook-github-apps`: `POST /github/apps/{hook}/webhook`, the deliveries of each person's GitHub App (needs `webhooks.githubApps` and `provisioner`, ADR 0136).",
       "enum": [
         "agui",
         "mcp",

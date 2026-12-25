@@ -906,9 +906,6 @@ impl Checker<'_> {
 
         // mcp
         if mounts(Surface::Mcp) && serves {
-            if cfg.mcp.tokens_file.is_none() {
-                self.invalid("mcp.tokensFile", "required when server.surfaces mounts mcp");
-            }
             if cfg.mcp.allowed_hosts.is_none() {
                 self.invalid(
                     "mcp.allowedHosts",

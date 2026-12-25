@@ -634,12 +634,11 @@ impl Config {
         }
         let mcp = if surfaces.contains(&Surface::Mcp) && role.runs_control_plane() {
             Some(McpSettings {
-                tokens: parse_mcp_tokens(
-                    clean(args.mcp_tokens_file),
-                    mcp_user_rule(&resolved.auth),
-                    &get_env,
-                    &read,
-                )?,
+                // none: only the API keys people make for themselves get in
+                tokens: match clean(args.mcp_tokens_file) {
+                    None => Vec::new(),
+                    path => parse_mcp_tokens(path, mcp_user_rule(&resolved.auth), &get_env, &read)?,
+                },
                 allowed_hosts: parse_allowed_hosts(clean(args.mcp_allowed_hosts))?,
                 public_url,
                 wait_max: Duration::from_secs(mcp_wait_max_secs),

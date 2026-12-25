@@ -4,7 +4,7 @@ A person's memory is short notes about them, such as *"I deploy with Helm"*. The
 
 Memory is **tools, not context**: no note goes into a prompt. An agent reaches one through three tools of [`thread-tools/v1`](thread-tools-v1.md), each call a step of the thread.
 
-**Status:** accepted. Built: the store, the erase with the account, slice M1 (the person's own notes and settings, off unless written). Not built: slice M2 (the tools, `memory_switched`, the thread switch, the web page). Until M2 the grants change nothing.
+**Status:** accepted. Built: the store, the erase with the account, slice M1 (the person's own notes and settings, off unless written). Not built: slice M2 (the tools, `memory_switched`, the thread switch, the web page). Until M2 the grants change nothing. An outside agent can read the notes with [an API key the person made for it](api-keys.md#memory).
 
 ## Constants
 

@@ -426,10 +426,11 @@ fn the_mcp_surface_fails_closed_on_every_missing_piece() {
         env.retain(|(k, _)| *k != var);
         load_mcp(&env, TOKENS).unwrap_err()
     };
-    assert!(matches!(
-        without("MCP_TOKENS_FILE"),
-        ConfigError::Missing("MCP_TOKENS_FILE")
-    ));
+    // no tokens file is not a missing piece: nobody but the owner of an API key gets in
+    let mut keys_only = mcp_env();
+    keys_only.retain(|(k, _)| *k != "MCP_TOKENS_FILE");
+    let settings = load_mcp(&keys_only, TOKENS).unwrap().mcp.unwrap();
+    assert!(settings.tokens.is_empty());
     assert!(matches!(
         without("MCP_ALLOWED_HOSTS"),
         ConfigError::Missing("MCP_ALLOWED_HOSTS")
