@@ -70,9 +70,11 @@ fn a_note_is_said_in_the_log_and_the_thread_is_as_it_was() {
         assert_eq!(next, before, "{state:?}");
         assert_eq!(cmds.len(), 1, "{state:?}");
     }
-    let wire = serde_json::to_value(EventBody::MemoryNoted(data)).unwrap();
-    assert!(wire.to_string().contains("m-7f3a1c2e9b4d"));
-    assert!(wire.to_string().contains("saved"));
+    let wire = serde_json::to_value(&data).unwrap();
+    assert_eq!(
+        wire,
+        serde_json::json!({"note": "m-7f3a1c2e9b4d", "change": "saved"})
+    );
 }
 
 #[test]

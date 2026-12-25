@@ -486,7 +486,10 @@ async fn a_person_turns_the_memory_of_a_thread_on_and_off() {
     let one = format!("/api/threads/{}", thread.id);
     let switch = format!("{one}/memory");
     // the person let the agent read, so the thread started with it on, and says so
-    assert_eq!(api.call("ana", "GET", &one, None).await.body["memory"], true);
+    assert_eq!(
+        api.call("ana", "GET", &one, None).await.body["memory"],
+        true
+    );
 
     for on in [false, false, true] {
         let set = api
@@ -502,10 +505,7 @@ async fn a_person_turns_the_memory_of_a_thread_on_and_off() {
     }
     let on = json!({"on": true});
     // another person's thread is not found
-    assert_eq!(
-        api.call("ben", "PUT", &switch, Some(&on)).await.status,
-        404
-    );
+    assert_eq!(api.call("ben", "PUT", &switch, Some(&on)).await.status, 404);
     let off = start(false).await;
     let refused = off.call("ana", "PUT", &switch, Some(&on)).await;
     assert_eq!(refused.status, 404);

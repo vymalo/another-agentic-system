@@ -5,8 +5,10 @@
 
 mod support;
 
-use orch_app::{AppConfig, PersonMemorySettings};
-use orch_core::{EventBody, EventKind, NoteChange, StepPhase, StepState, ThreadId, UserId};
+use orch_app::{AppConfig, AskCall, PersonMemorySettings};
+use orch_core::{
+    AgentId, Caller, EventBody, EventKind, NoteChange, StepPhase, StepState, ThreadId, UserId,
+};
 use orch_ports::MemoryNoteStore as _;
 use orch_ports::memory::MemoryStore;
 use orch_surface_thread_tools::MemoryTools;
@@ -168,7 +170,13 @@ async fn a_grant_to_read_lists_the_read_alone_and_a_save_is_a_failed_step() {
         steps(&h, thread).await.last().map(|step| step.2),
         Some(StepState::Failed)
     );
-    assert!(notes.list_notes(&UserId::new(ALICE)).await.unwrap().is_empty());
+    assert!(
+        notes
+            .list_notes(&UserId::new(ALICE))
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -180,7 +188,10 @@ async fn turning_the_switch_or_the_grant_off_stops_the_very_next_call() {
     assert!(!call(&client, "memory_read", json!({})).await.is_error);
 
     let alice = UserId::new(ALICE);
-    h.app.set_thread_memory(&alice, thread, false).await.unwrap();
+    h.app
+        .set_thread_memory(&alice, thread, false)
+        .await
+        .unwrap();
     let off = call(&client, "memory_read", json!({})).await;
     assert!(off.is_error);
     assert!(off.text.contains("memory_off"), "{off:?}");
@@ -193,13 +204,30 @@ async fn turning_the_switch_or_the_grant_off_stops_the_very_next_call() {
 }
 
 #[tokio::test]
-async fn an_asked_agent_gets_none_of_it() {
+async fn an_asked_agent_is_shown_none_and_refused_by_code() {
     let (h, _) = start().await;
     grant(&h, "plain", true, true).await;
     grant(&h, "coder", true, true).await;
-    let thread = h.working_thread("plain").await;
+    let thread = h.asking_thread("plain", "slow", &["coder"]).await;
+    h.app
+        .ask(AskCall {
+            thread,
+            job: 1,
+            caller: Caller::Main,
+            asker: AgentId::new("plain"),
+            agent: AgentId::new("coder"),
+            text: "slow work".to_owned(),
+            call_id: Some("c1".to_owned()),
+            parent_step: None,
+            timeout: None,
+        })
+        .await
+        .unwrap();
     let asked = connect(&h.url(thread), &ask_token(thread, 1, "coder", 1)).await;
     assert!(memory_tools(&asked).await.is_empty());
+    let refused = call(&asked, "memory_read", json!({})).await;
+    assert!(refused.is_error);
+    assert!(refused.text.contains("not_main_caller"), "{refused:?}");
 }
 
 #[tokio::test]
@@ -213,7 +241,10 @@ async fn a_bad_input_is_refused_by_code_and_a_task_that_is_over_makes_no_call() 
         (json!({"text": "z".repeat(1025)}), "too_long"),
     ] {
         let refused = call(&client, "memory_save", input).await;
-        assert!(refused.is_error && refused.text.contains(code), "{refused:?}");
+        assert!(
+            refused.is_error && refused.text.contains(code),
+            "{refused:?}"
+        );
     }
     let done = h.thread("plain").await;
     let late = client_for(&h, done).await;

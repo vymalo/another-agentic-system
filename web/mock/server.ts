@@ -4151,7 +4151,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       to.agentId === parent.target.agentId
         ? (parent.memory ?? false)
         : startsWithMemory(registryOf(sessionOf(req)).memory, to.agentId);
-    setThreadMemory(created, memory && !created.temporary, person);
+    setThreadMemory(created, memory && !created.temporary, {
+      type: "system",
+      name: "orchestrator",
+    });
     if (kind === "edit" && typeof text === "string") {
       const message = append(forkId, "user_message", person, {
         text,
@@ -5079,7 +5082,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       // the creation commit holds the message, then the servers attached with it (ADR 0024)
       setTools(created, tools, { type: "user", name: me.user });
       const memory = !temporary && startsWithMemory(registryOf(sessionOf(req)).memory, agent.id);
-      setThreadMemory(created, memory, { type: "user", name: me.user });
+      setThreadMemory(created, memory, { type: "system", name: "orchestrator" });
       if (script.gate) gates.set(created.id, script.gate);
       runs.set(created.id, {
         timer: undefined,
