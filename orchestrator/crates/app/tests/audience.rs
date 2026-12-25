@@ -1299,3 +1299,327 @@ async fn rows_that_cannot_be_read_let_no_member_in() {
         0
     );
 }
+
+// ------------------------------------------------ what a removed member has waiting (sending is refused)
+
+impl Shared {
+    async fn revoke(&self, invitation: &str) {
+        self.app
+            .revoke_cloud_agent_invitation(&self.ann, &self.id, invitation)
+            .await
+            .unwrap();
+    }
+
+    fn dispatch(&self) -> CancellationToken {
+        let token = CancellationToken::new();
+        tokio::spawn(Dispatcher::new(Arc::clone(&self.app), fast(), "d1").run(token.clone()));
+        token
+    }
+
+    /// The agents that were sent something, in order.
+    fn sent_to(&self) -> Vec<String> {
+        let sends = self.w.agent.sends();
+        sends
+            .iter()
+            .map(|c| match c {
+                orch_ports::memory::Call::Send(sent) => sent.agent.as_str().to_owned(),
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    }
+
+    async fn state(&self, id: ThreadId) -> ThreadState {
+        self.w
+            .store
+            .get_thread(None, id)
+            .await
+            .unwrap()
+            .unwrap()
+            .state
+    }
+}
+
+#[tokio::test]
+async fn a_message_that_waits_is_not_sent_after_the_invitation_is_revoked() {
+    let s = Shared::new(None).await;
+    let (bob, cat) = (
+        person("bob@example.com", &["user"]),
+        person("cat@example.com", &["user"]),
+    );
+    let invitation = s.invite(&bob).await;
+    s.invite(&cat).await;
+    let ask = |who| s.app.create_thread(who, new_thread(&s.id, "echo hi"));
+    let (bobs, cats) = (ask(&bob).await.unwrap(), ask(&cat).await.unwrap());
+    s.revoke(&invitation).await;
+
+    let token = s.dispatch();
+    eventually("both to end", || async {
+        (s.state(bobs.id).await == ThreadState::Failed
+            && s.state(cats.id).await == ThreadState::Done)
+            .then_some(())
+    })
+    .await;
+    token.cancel();
+    assert_eq!(
+        s.sent_to(),
+        std::slice::from_ref(&s.id),
+        "only cat's message went out"
+    );
+}
+
+#[tokio::test]
+async fn a_team_does_not_reach_a_cloud_agent_after_the_invitation_is_revoked() {
+    use orch_core::{
+        CheckpointRules, EventBody, HandoffApproval, HandoffDecision, TeamMemberInput,
+        TeamPresetInput, TurnOutcome,
+    };
+
+    let s = Shared::new(None).await;
+    let bob = person("bob@example.com", &["user"]);
+    let invitation = s.invite(&bob).await;
+    let member = |name: &str, agent: &str| TeamMemberInput {
+        name: name.to_owned(),
+        target: AgentTarget {
+            agent_id: AgentId::new(agent),
+            release: None,
+        },
+        role: format!("the {name}"),
+        history: orch_core::MemberHistory::AgentKeeps,
+    };
+    let preset = s
+        .app
+        .create_team_preset(
+            &bob,
+            TeamPresetInput {
+                name: "duo".to_owned(),
+                title: "Duo".to_owned(),
+                lead: "lead".to_owned(),
+                members: vec![member("lead", "plain"), member("friend", &s.id)],
+                charter: "Build it together.".to_owned(),
+                max_handoffs: orch_core::DEFAULT_MAX_HANDOFFS,
+                handoff_approval: HandoffApproval::Ask,
+                checkpoints: CheckpointRules::default(),
+                push_tokens: orch_core::DEFAULT_PUSH_TOKENS,
+                summary: false,
+            },
+        )
+        .await
+        .unwrap();
+    let id = ThreadId(uuid::Uuid::now_v7());
+    s.app
+        .create_thread_as(
+            &bob,
+            id,
+            new_thread("plain", "plan it\n@friend build it"),
+            Inbound {
+                team: Some(preset.preset().id().clone()),
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+    let token = s.dispatch();
+    eventually("the hand-off to wait", || async {
+        (s.state(id).await == ThreadState::Blocked).then_some(())
+    })
+    .await;
+
+    s.revoke(&invitation).await;
+    s.app
+        .decide_handoff(&bob, id, 1, HandoffDecision::Approve)
+        .await
+        .unwrap();
+    let ends = || async {
+        let log = s.w.store.list_events(id, 0, 500).await.unwrap();
+        log.into_iter()
+            .filter_map(|e| match e.body {
+                EventBody::TurnFinished(d) => Some(d.outcome),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    eventually("the member's turn to end", || async {
+        (ends().await.len() >= 2).then_some(())
+    })
+    .await;
+    token.cancel();
+    assert_eq!(ends().await[1], TurnOutcome::Failed);
+    assert_eq!(s.sent_to(), ["plain"], "only the lead was sent anything");
+}
+
+#[tokio::test]
+async fn an_api_key_neither_shares_an_agent_nor_accepts_an_invitation() {
+    let s = Shared::new(None).await;
+    let bob = person("bob@example.com", &["user"]);
+    let key_of = |who: &Principal| Principal {
+        key_scopes: Some(BTreeSet::from([
+            "thread.read".to_owned(),
+            "agent.invoke".to_owned(),
+        ])),
+        ..who.clone()
+    };
+    let issued = s
+        .app
+        .create_cloud_agent_invitation(&s.ann, &s.id, "")
+        .await
+        .unwrap();
+    let id = issued.invitation.id.0.to_string();
+    let (anns, bobs) = (key_of(&s.ann), key_of(&bob));
+    let refusals = [
+        s.app
+            .create_cloud_agent_invitation(&anns, &s.id, "")
+            .await
+            .unwrap_err(),
+        s.app
+            .list_cloud_agent_invitations(&anns, &s.id)
+            .await
+            .unwrap_err(),
+        s.app
+            .revoke_cloud_agent_invitation(&anns, &s.id, &id)
+            .await
+            .unwrap_err(),
+        s.app
+            .accept_cloud_agent_invitation(&bobs, issued.code())
+            .await
+            .unwrap_err(),
+    ];
+    for refused in refusals {
+        assert_eq!(refused.class(), ErrorClass::Forbidden, "{refused:?}");
+    }
+    // the person themselves still can, and nothing was spent
+    s.app
+        .accept_cloud_agent_invitation(&bob, issued.code())
+        .await
+        .unwrap();
+}
+
+/// The agent keeps such a schedule and runs it on its own clock, so it must be told to stop.
+#[tokio::test]
+async fn a_schedule_the_cloud_agent_keeps_ends_after_the_invitation_is_revoked() {
+    use orch_app::{NewSchedule, TimetableInput};
+    use orch_core::{AgentTaskState, ScheduleState, StoppedReason};
+
+    let s = Shared::new(None).await;
+    let bob = person("bob@example.com", &["user"]);
+    let invitation = s.invite(&bob).await;
+    s.w.agent.keep_schedules(&s.id, None);
+    let schedule = s
+        .app
+        .create_schedule(
+            &bob,
+            NewSchedule {
+                agent: AgentId::new(&s.id),
+                prompt: "news".to_owned(),
+                timetable: TimetableInput::Cron {
+                    expr: "0 9 * * *".to_owned(),
+                    zone: "UTC".to_owned(),
+                },
+                source: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(s.w.agent.kept_schedule_ids(&s.id).len(), 1);
+    s.w.agent.set_firings(
+        &s.id,
+        vec![orch_ports::ScheduledFiring {
+            remote_id: s.w.agent.kept_schedule_ids(&s.id)[0].clone(),
+            due: "2026-12-06T09:00:00Z".to_owned(),
+            task_id: "t1".to_owned(),
+            state: AgentTaskState::Completed,
+            answer: "done".to_owned(),
+        }],
+    );
+    s.revoke(&invitation).await;
+
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+    assert_eq!(s.app.import_agent_firings(since, 100).await, 0);
+    s.app.import_agent_firings(since, 100).await;
+    let left = s.app.get_schedule(&bob, &schedule.id).await.unwrap();
+    assert!(
+        matches!(
+            left.state,
+            ScheduleState::Stopped {
+                reason: StoppedReason::PermissionLost,
+                ..
+            }
+        ),
+        "{:?}",
+        left.state
+    );
+    assert!(s.w.agent.kept_schedule_ids(&s.id).is_empty());
+}
+
+/// The main agent of a job may go on asking the agents its person mentioned, so the person is asked again.
+#[tokio::test]
+async fn a_mentioned_cloud_agent_is_not_asked_after_the_invitation_is_revoked() {
+    use orch_app::AskCall;
+    use orch_core::{AgentTaskState, AgentUpdate, Caller};
+
+    let s = Shared::new(None).await;
+    let bob = person("bob@example.com", &["user"]);
+    let invitation = s.invite(&bob).await;
+    let id = ThreadId(uuid::Uuid::now_v7());
+    let label = "@friend".to_owned();
+    s.app
+        .create_thread_as(
+            &bob,
+            id,
+            new_thread("plain", "ask @friend"),
+            Inbound {
+                mentions: vec![Mention {
+                    tier_cap: None,
+                    agent_id: AgentId::new(&s.id),
+                    label,
+                    start: 4,
+                    end: 11,
+                    card_url: None,
+                }],
+                ..Inbound::default()
+            },
+        )
+        .await
+        .unwrap();
+    let working = Input::Agent {
+        agent: AgentId::new("plain"),
+        revision: None,
+        update: AgentUpdate::Status {
+            state: AgentTaskState::Working,
+            detail: None,
+            tier: None,
+        },
+    };
+    s.app.apply(id, working, None, None, None).await.unwrap();
+    let call = |n: &str| AskCall {
+        thread: id,
+        job: 1,
+        caller: Caller::Main,
+        asker: AgentId::new("plain"),
+        agent: AgentId::new(&s.id),
+        text: "what do you say?".to_owned(),
+        call_id: Some(n.to_owned()),
+        parent_step: None,
+        timeout: None,
+    };
+    // asked while bob is a member, and not sent yet
+    s.app.ask(call("c1")).await.unwrap();
+    s.revoke(&invitation).await;
+    let refused = s.app.ask(call("c2")).await.unwrap_err();
+    assert!(
+        matches!(&refused, AppError::Unprocessable(why) if why.contains("no longer listed")),
+        "{refused:?}"
+    );
+    let token = s.dispatch();
+    eventually("the first ask to end", || async {
+        let thread = s.w.store.get_thread(None, id).await.unwrap().unwrap();
+        thread
+            .job
+            .asks
+            .iter()
+            .all(|a| !a.is_running())
+            .then_some(())
+    })
+    .await;
+    token.cancel();
+    assert!(!s.sent_to().contains(&s.id), "{:?}", s.sent_to());
+}

@@ -10,7 +10,7 @@ killSwitch: {}      # no key today; writing the section turns it on
 
 ## What a block stops
 
-A person with a standing block gets 403 `person_blocked` when they start a thread, send a message (an approval too) or fork. The check runs first, before the sign-up gate and the token allowance, before anything is written and before any agent is asked. It reads the person's key from the authenticated credential, so nothing in the request changes it.
+A person with a standing block gets 403 `person_blocked` when they start a thread, fork one or send a message (an approval too). Sending a team's hand-off on is refused the same way. The check runs first, before the sign-up gate and the token allowance, before anything is written and before any agent is asked. It reads the person's key from the authenticated credential, so nothing in the request changes it.
 
 They can still read their own threads and cancel a run. They cannot erase their account while the block stands: `eraseAccount` answers 403 `person_blocked` before touching anything, and works after the lift. The refusal is one fixed sentence (`this account is blocked; ask the operator of this deployment`); the operator's reason is never shown.
 

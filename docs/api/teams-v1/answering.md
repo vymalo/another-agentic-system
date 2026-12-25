@@ -16,6 +16,7 @@ The answer is 200 with `{proposal, decision, to, capped}`. `to` lists the member
 | Status and `code` | Meaning |
 |---|---|
 | 400 | An answer a person cannot give (`auto`, `expired`), a note with `approve` or `stop`, members without `redirect`, a bad note or a bad number |
+| 403 `person_blocked` | [An operator blocked](../kill-switch.md) the person. They can still answer `stop` |
 | 422 `not_team_thread` | The thread has no team |
 | 422 `bad_redirect` | `to` is empty, repeats a member, or names a stranger or the proposer |
 | 409 `no_pending_handoff` | No hand-off waits |

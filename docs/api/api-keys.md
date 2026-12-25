@@ -20,6 +20,7 @@ A key acts as the person who made it. It has the roles the person chose at creat
 - A key holds a permission only if its scopes name it **and** one of its roles grants it.
 - A key never holds `apikey.create`, `account.delete` or `tools.user.add`, even if a scope names one.
 - A key cannot make, list or revoke keys. Those calls answer 403.
+- A key cannot share a [Kombi](shared-cloud-agents-v1.md) or accept an invitation to one (403).
 - A key ends at its own `expires_at`. A stream opened with a key ends no later.
 - A change to the person's roles does not reach a `snapshot` key: revoke it. A `follow` key follows the change.
 - A key is not a signing client and attests no statement, because it carries no token subject.
