@@ -19,7 +19,8 @@ use axum::Extension;
 use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use orch_app::BlockRefusal;
+use orch_app::{App, BlockRefusal};
+use orch_core::{AccountId, UserId};
 use orch_ports::{Block, Ports, Principal};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -111,6 +112,39 @@ pub(crate) async fn list<P: Ports>(
             blocks: listed.iter().map(BlockView::of).collect(),
         },
     ))
+}
+
+#[derive(Serialize)]
+struct Switched {
+    changed: bool,
+}
+
+/// Blocks a person, or lifts the block, for the service an operator's staff use, on the internal listener. **It
+/// authenticates nobody**: mount it only behind `orch_credential_broker::block_router`, which lets that one
+/// service through. `block` blocks, else it lifts; `by` is the staff member, for the record.
+///
+/// 200 `{changed}`: `false` when the person was in that state already, so the service may ask again. Every other
+/// status means the switch is not known to be done: 400 for a bad reason or a person who names themselves, 404
+/// `kill_switch_disabled`, and 503 when something it needs cannot be reached.
+pub async fn switch_block_for_service<P: Ports>(
+    app: Arc<App<P>>,
+    block: bool,
+    person: AccountId,
+    by: UserId,
+    reason: String,
+) -> Response {
+    let done = to_the_end(async move {
+        if block {
+            app.block_person_for_service(&by, &person, &reason).await
+        } else {
+            app.unblock_person_for_service(&by, &person, &reason).await
+        }
+    })
+    .await;
+    match done {
+        Ok(changed) => no_store(StatusCode::OK, Switched { changed }),
+        Err(refused) => refused.into_response(),
+    }
 }
 
 fn no_content() -> Response {

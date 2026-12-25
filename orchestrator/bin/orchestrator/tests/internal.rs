@@ -32,6 +32,8 @@ const OTHER_TOKEN: &str = "other-run-token-0123456789abcdef0123456789abcdef";
 const INJECTOR_TOKEN: &str = "injector-run-token-0123456789abcdef0123456789abcdef";
 /// The token of the service that erases accounts (`server.internal.eraser`).
 const ERASER_TOKEN: &str = "eraser-token-0123456789abcdef0123456789abcdef0123";
+/// The token of the service through which staff block a person (`server.internal.blocker`).
+const BLOCKER_TOKEN: &str = "blocker-token-0123456789abcdef0123456789abcdef012";
 /// The deployment's key for the endpoint `default`, and what a lease of it answers.
 const AGENT: &str = "fake";
 const PERSON: &str = "4f2a9c1e-0b7d-4c55-9e1a-6d3f8a2b7c10";
@@ -184,14 +186,15 @@ struct Started {
     _scratch: Scratch,
 }
 
-/// The same file with accounts erased and an eraser. It needs people to be their `sub`, so tokens are read; the issuer
+/// The same file with accounts erased and an eraser, the kill switch and a blocker. It needs people to be their `sub`, so tokens are read; the issuer
 /// is never asked, because no test here signs a person in.
-fn config_with_eraser(scratch: &Scratch) -> PathBuf {
+fn config_with_services(scratch: &Scratch) -> PathBuf {
     let text = fs::read_to_string(config(scratch)).unwrap();
     let text = text.replace(
         "    agents:\n",
-        "    eraser: { env: ERASER_TOKEN }\n    agents:\n",
-    ) + "account: { erase: { pseudonymKeyEnv: PSEUDONYM_KEY } }
+        "    eraser: { env: ERASER_TOKEN }\n    blocker: { env: BLOCKER_TOKEN }\n    agents:\n",
+    ) + "killSwitch: {}
+account: { erase: { pseudonymKeyEnv: PSEUDONYM_KEY } }
 auth: { mode: jwt, jwt: { issuer: 'http://127.0.0.1:9/realm', audiences: [web], userClaim: sub } }
 ";
     scratch.write("config.yaml", &text)
@@ -214,6 +217,7 @@ async fn start_with(db: &pgdb::TestDb, scratch: Scratch, config: PathBuf) -> Sta
         ("OTHER_RUN_TOKEN", OTHER_TOKEN),
         ("INJECTOR_RUN_TOKEN", INJECTOR_TOKEN),
         ("ERASER_TOKEN", ERASER_TOKEN),
+        ("BLOCKER_TOKEN", BLOCKER_TOKEN),
         (
             "PSEUDONYM_KEY",
             "pseudonym-key-0123456789abcdef0123456789abcdef",
@@ -504,13 +508,14 @@ async fn the_eraser_erases_an_account_and_no_other_caller_does() {
         return;
     };
     let scratch = Scratch::new();
-    let config = config_with_eraser(&scratch);
+    let config = config_with_services(&scratch);
     let started = start_with(&db, scratch, config).await;
     let path = format!("/internal/accounts/{PERSON}");
     for (token, expected) in [
         (Some(ERASER_TOKEN), 202),
         (Some(ORCH_TOKEN), 404),
         (Some(INJECTOR_TOKEN), 404),
+        (Some(BLOCKER_TOKEN), 404),
         (Some(AGENT_TOKEN), 404),
         (None, 401),
     ] {
@@ -522,6 +527,59 @@ async fn the_eraser_erases_an_account_and_no_other_caller_does() {
         !log.contains(PERSON),
         "the account id is in the log:\n{log}"
     );
+}
+
+/// `server.internal.blocker` is wired to the store: a block is made once and lifted once, nobody else may ask, and
+/// neither the person nor the reason reaches the log.
+#[tokio::test]
+async fn the_blocker_blocks_and_lifts_and_no_other_caller_does() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let scratch = Scratch::new();
+    let config = config_with_services(&scratch);
+    let started = start_with(&db, scratch, config).await;
+    let body = serde_json::json!({"person": PERSON, "by": "zqstaff", "reason": "zqreason"});
+    let ask = async |path: &str, token| {
+        call(
+            &started,
+            reqwest::Method::POST,
+            path,
+            token,
+            Some(body.clone()),
+        )
+        .await
+    };
+    for (token, expected) in [
+        (Some(ERASER_TOKEN), 404),
+        (Some(ORCH_TOKEN), 404),
+        (Some(AGENT_TOKEN), 404),
+        (None, 401),
+    ] {
+        let (status, answer) = ask("/internal/blocks", token).await;
+        assert_eq!(status, expected, "{token:?}: {answer}");
+    }
+    for (path, changed) in [
+        ("/internal/blocks", true),
+        ("/internal/blocks", false),
+        ("/internal/blocks/lift", true),
+        ("/internal/blocks/lift", false),
+    ] {
+        let (status, answer) = ask(path, Some(BLOCKER_TOKEN)).await;
+        assert_eq!(
+            (
+                status,
+                serde_json::from_str::<serde_json::Value>(&answer).unwrap()
+            ),
+            (200, serde_json::json!({ "changed": changed })),
+            "{path}"
+        );
+    }
+    let log = started.run.borrow().log();
+    for secret in [PERSON, "zqstaff", "zqreason"] {
+        assert!(!log.contains(secret), "{secret} is in the log:\n{log}");
+    }
 }
 
 /// Without the key there is no eraser and no route.
@@ -538,6 +596,15 @@ async fn without_an_eraser_the_listener_has_no_erase_route() {
             call(&started, reqwest::Method::DELETE, &path, Some(token), None).await;
         assert_eq!((status, body.as_str()), (404, ""));
     }
+    let (status, body) = call(
+        &started,
+        reqwest::Method::POST,
+        "/internal/blocks",
+        Some(BLOCKER_TOKEN),
+        Some(serde_json::json!({"person": PERSON, "by": "s", "reason": "r"})),
+    )
+    .await;
+    assert_eq!((status, body.as_str()), (404, ""));
 }
 
 #[tokio::test]

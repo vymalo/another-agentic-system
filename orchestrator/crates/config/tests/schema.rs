@@ -103,10 +103,10 @@ fn the_only_url_that_may_be_a_reference_is_a_model_endpoints_base_url() {
 /// string of the database, with ADR 0080, the key a tool server's requests are signed with, and,
 /// with ADR 0084, the run routes' own tokens (the orchestrator's and one per agent), with ADR 0046
 /// the token of the OpenBao secret store, with ADR 0108 the token of the operator's meter, with
-/// ADR 0084 (amended 2026-11-30) the injector's token, less the model endpoints' key, which ADR 0123 removed, and, with ADR 0126, the URL of the identity provider's Redis that the agents' signatures are checked against (it holds a password). with ADR 0064, the key a person's pseudonym is made with and the signing keys of the assertion. with ADR 0077 (slice N3b), the key of the device address digests and the VAPID private key, and, with ADR 0064 (slice 3b), the client secret of the GitHub App a person links their account through. and, with the draft ADR of issue #295, the secret the sign-up hook's requests are signed with. and, with ADR 0064 (the last slice), the lease key of an agent. and, with the lease routes' rate limit (ADR 0064 amendment), the URL of the Redis of their buckets (it holds a password). and, with the public routes' rate limit (sys#1144), the URL of the Redis of their buckets (it holds a password). and the token of the service that erases accounts. A thirty-third, or a string where one of these is,
+/// ADR 0084 (amended 2026-11-30) the injector's token, less the model endpoints' key, which ADR 0123 removed, and, with ADR 0126, the URL of the identity provider's Redis that the agents' signatures are checked against (it holds a password). with ADR 0064, the key a person's pseudonym is made with and the signing keys of the assertion. with ADR 0077 (slice N3b), the key of the device address digests and the VAPID private key, and, with ADR 0064 (slice 3b), the client secret of the GitHub App a person links their account through. and, with the draft ADR of issue #295, the secret the sign-up hook's requests are signed with. and, with ADR 0064 (the last slice), the lease key of an agent. and, with the lease routes' rate limit (ADR 0064 amendment), the URL of the Redis of their buckets (it holds a password). and, with the public routes' rate limit (sys#1144), the URL of the Redis of their buckets (it holds a password). and the token of the service that erases accounts. and the token of the service through which staff block a person. A thirty-fourth, or a string where one of these is,
 /// would be a change of the contract, so it fails here first.
 #[test]
-fn the_secrets_are_the_thirty_two_the_contract_names() {
+fn the_secrets_are_the_thirty_three_the_contract_names() {
     assert_eq!(
         secret_fields(&orch_config::schema()),
         [
@@ -125,6 +125,7 @@ fn the_secrets_are_the_thirty_two_the_contract_names() {
             "Registry.token",
             "ServerAgentVerifyRedis.url",
             "ServerInternal.agents",
+            "ServerInternal.blocker",
             "ServerInternal.eraser",
             "ServerInternal.injector",
             "ServerInternal.meter",

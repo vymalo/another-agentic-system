@@ -955,3 +955,73 @@ async fn a_blocked_moderator_cannot_use_the_switch_and_an_operator_still_can() {
     assert!(on.list_blocks(&mod_b).await.is_ok());
     assert!(on.list_safety_stops(&mod_b).await.is_ok());
 }
+
+/// The service that staff use holds no role: it blocks and lifts, the record names the staff member, and a repeat
+/// is a success that changed nothing.
+#[tokio::test]
+async fn a_service_blocks_and_lifts_for_a_staff_member_and_may_ask_again() {
+    let w = World::new();
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    let person = member("sub-ana");
+    let account = orch_core::AccountId::of_user(&person.user).unwrap();
+    let staff = UserId::new("sub-staff");
+    let Creation::Created { thread, .. } = start(&on, &person).await.unwrap() else {
+        panic!("created");
+    };
+    for changed in [true, false] {
+        assert_eq!(
+            on.block_person_for_service(&staff, &account, "mining")
+                .await
+                .unwrap(),
+            changed
+        );
+    }
+    assert!(stop_rows(&w, thread.id).await >= 1, "the job is stopped");
+    blocked(&start(&on, &person).await.unwrap_err());
+    let rows = store.list().await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].blocked_by, staff);
+    for changed in [true, false] {
+        assert_eq!(
+            on.unblock_person_for_service(&staff, &account, "reviewed")
+                .await
+                .unwrap(),
+            changed
+        );
+    }
+    assert_eq!(
+        store.list().await.unwrap()[0].lifted.as_ref().unwrap().by,
+        staff
+    );
+    start(&on, &person).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_service_is_refused_without_the_switch_a_reason_or_somebody_else_to_block() {
+    let w = World::new();
+    let ana = UserId::new("sub-ana");
+    let account = orch_core::AccountId::of_user(&ana).unwrap();
+    let staff = UserId::new("sub-staff");
+    let off = app(&w, None);
+    for refused in [
+        off.block_person_for_service(&staff, &account, "x").await,
+        off.unblock_person_for_service(&staff, &account, "x").await,
+    ] {
+        assert!(matches!(
+            refused.unwrap_err(),
+            AppError::Block(BlockRefusal::Disabled)
+        ));
+    }
+    let store = MemoryPersonBlocks::new();
+    let on = app(&w, Some(&store));
+    for (by, reason) in [(&staff, " "), (&ana, "mine")] {
+        assert!(matches!(
+            on.block_person_for_service(by, &account, reason)
+                .await
+                .unwrap_err(),
+            AppError::Invalid(_)
+        ));
+    }
+    assert!(store.list().await.unwrap().is_empty());
+}

@@ -511,3 +511,72 @@ fn the_eraser_has_a_token_of_its_own_that_is_long_enough() {
         assert!(errors.iter().all(|e| !e.contains(value)), "{errors:?}");
     }
 }
+
+/// A file with the run routes on, the blocker's token, the given `auth` section and the given kill switch.
+fn with_blocker(auth: &str, kill_switch: &str) -> String {
+    with_eraser(auth, kill_switch).replace(
+        "    eraser: { env: ERASER_TOKEN }",
+        "    blocker: { env: BLOCKER_TOKEN }",
+    )
+}
+
+const SWITCH: &str = "killSwitch: {}\n";
+
+fn blocker_env() -> Fake {
+    env().env(
+        "BLOCKER_TOKEN",
+        "blocker0123456789abcdef0123456789abcdef0123456789abcdef012345678",
+    )
+}
+
+#[test]
+fn a_blocker_token_is_read_with_a_kill_switch_when_people_are_their_sub() {
+    for mode in ["jwt", "jwt_or_edge"] {
+        let auth = JWT_SUB.replace("mode: jwt", &format!("mode: {mode}"));
+        let valid = load(&with_blocker(&auth, SWITCH), &blocker_env()).unwrap();
+        let token = valid.secrets.internal_blocker_token.as_ref().unwrap();
+        assert!(token.expose().starts_with("blocker0123"));
+        let shown = format!("{valid:?}");
+        assert!(!shown.contains(token.expose()), "{shown}");
+    }
+}
+
+/// By e-mail a block would be kept under a key nobody has, and without the switch it would stop nobody.
+#[test]
+fn a_blocker_is_refused_where_it_would_block_nobody() {
+    let by_email = JWT_SUB.replace("userClaim: sub", "userClaim: email");
+    for (auth, switch, says) in [
+        ("", SWITCH, "sub"),
+        (by_email.as_str(), SWITCH, "sub"),
+        (JWT_SUB, "", "killSwitch"),
+    ] {
+        let errors = lines(load(&with_blocker(auth, switch), &blocker_env()));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("server.internal.blocker") && e.contains(says)),
+            "{auth}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn the_blocker_has_a_token_of_its_own_that_is_long_enough() {
+    let file = with_blocker(JWT_SUB, SWITCH);
+    for (name, value, says) in [
+        ("SHORT", "too-short", "shorter than"),
+        ("SAME", LONG, "same token"),
+    ] {
+        let errors = lines(load(
+            &file.replace("BLOCKER_TOKEN", name),
+            &blocker_env().env(name, value),
+        ));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("server.internal.blocker") && e.contains(says)),
+            "{name}: {errors:?}"
+        );
+        assert!(errors.iter().all(|e| !e.contains(value)), "{errors:?}");
+    }
+}

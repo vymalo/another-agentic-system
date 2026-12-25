@@ -14,7 +14,9 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::response::IntoResponse as _;
 use jiff::Timestamp;
 use orch_core::{AccountId, AgentId};
-use orch_credential_broker::{RunLeaseBroker, SharedTokens, erase_router, router};
+use orch_credential_broker::{
+    BlockAsk, RunLeaseBroker, SharedTokens, block_router, erase_router, router,
+};
 use orch_ports::memory::{MemoryModelCredentials, MemoryRunBindingStore};
 use orch_ports::{RunId, RunLeases, ToolSecret};
 use serde_json::{Value, json};
@@ -24,6 +26,7 @@ const ORCHESTRATOR: &str = "orchestrator-token";
 const INJECTOR: &str = "injector-token";
 const METER: &str = "meter-token";
 const ERASER: &str = "eraser-token";
+const BLOCKER: &str = "blocker-token";
 const CODER: &str = "coder-token";
 const CHAT: &str = "chat-token";
 const MODEL: &str = "model-x";
@@ -44,6 +47,7 @@ fn tokens() -> SharedTokens {
     .with_injector(INJECTOR)
     .with_meter(METER)
     .with_eraser(ERASER)
+    .with_blocker(BLOCKER)
 }
 
 fn broker() -> Arc<RunLeaseBroker<MemoryRunBindingStore, MemoryModelCredentials>> {
@@ -183,6 +187,7 @@ async fn the_orchestrator_the_injector_and_every_agent_are_refused_the_account()
         ("the orchestrator", ORCHESTRATOR),
         ("the injector", INJECTOR),
         ("the eraser", ERASER),
+        ("the blocker", BLOCKER),
         ("the run's own agent", CODER),
         ("another agent", CHAT),
     ] {
@@ -280,6 +285,7 @@ async fn only_the_eraser_may_ask_for_an_erase() {
         ("the orchestrator", ORCHESTRATOR),
         ("the injector", INJECTOR),
         ("the meter", METER),
+        ("the blocker", BLOCKER),
         ("an agent", CODER),
     ] {
         let (status, body) = erase(&app, PERSON, Some(token)).await;
@@ -322,6 +328,146 @@ async fn an_id_that_is_no_account_id_is_refused() {
         );
     }
     assert!(asked.with(|a| a.is_empty()));
+}
+
+#[tokio::test]
+async fn the_blocker_binds_nothing_unbinds_nothing_and_leases_nothing() {
+    let (app, _) = app();
+    bind(&app, "run-b1", "coder", &at(Duration::from_secs(60))).await;
+    assert_eq!(
+        lease(&app, "run-b1", Some(BLOCKER)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let body = bind_body("run-b2", "coder", &at(Duration::from_secs(60)));
+    for request in [
+        request("POST", "/internal/runs", Some(BLOCKER), Some(body)),
+        request("DELETE", "/internal/runs/run-b1", Some(BLOCKER), None),
+    ] {
+        assert_eq!(call(&app, request).await.0, StatusCode::FORBIDDEN);
+    }
+}
+
+const BLOCK: &str = "/internal/blocks";
+const LIFT: &str = "/internal/blocks/lift";
+
+type Asked = Arc<orch_cell::Cell<Vec<(bool, String, String, String)>>>;
+
+/// The block routes behind the door, with a switch that only records what it was asked for.
+fn block_app() -> (Router, Asked) {
+    let asked: Asked = Arc::new(orch_cell::Cell::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    let app = block_router(Arc::new(tokens()), move |ask: BlockAsk| {
+        seen.with(|asked| {
+            asked.push((
+                ask.block,
+                ask.person.to_string(),
+                ask.by.as_str().to_owned(),
+                ask.reason,
+            ));
+        });
+        std::future::ready(StatusCode::OK.into_response())
+    });
+    (app, asked)
+}
+
+async fn switch(
+    app: &Router,
+    path: &str,
+    token: Option<&str>,
+    body: Value,
+) -> (StatusCode, String) {
+    let (status, _, body) = call(app, request("POST", path, token, Some(body.to_string()))).await;
+    (status, body)
+}
+
+#[tokio::test]
+async fn only_the_blocker_may_ask_for_a_block_or_a_lift() {
+    let (app, asked) = block_app();
+    let body = json!({"person": PERSON, "by": "staff-1", "reason": "mining"});
+    for path in [BLOCK, LIFT] {
+        for (who, token) in [
+            ("the orchestrator", ORCHESTRATOR),
+            ("the injector", INJECTOR),
+            ("the meter", METER),
+            ("the eraser", ERASER),
+            ("an agent", CODER),
+        ] {
+            let (status, answer) = switch(&app, path, Some(token), body.clone()).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{who}");
+            assert!(!answer.contains(PERSON), "{who}: {answer}");
+        }
+        for token in [None, Some("not-a-token")] {
+            let (status, _) = switch(&app, path, token, body.clone()).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{token:?}");
+        }
+    }
+    assert!(asked.with(|a| a.is_empty()));
+
+    for path in [BLOCK, LIFT] {
+        let (status, _) = switch(&app, path, Some(BLOCKER), body.clone()).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    let expected = |block| {
+        (
+            block,
+            PERSON.to_owned(),
+            "staff-1".to_owned(),
+            "mining".to_owned(),
+        )
+    };
+    assert_eq!(asked.with(|a| a.clone()), [expected(true), expected(false)]);
+}
+
+#[tokio::test]
+async fn a_body_that_names_nobody_is_refused_and_not_quoted() {
+    let (app, asked) = block_app();
+    for (body, code) in [
+        (json!({"person": PERSON, "by": "staff-1"}), "invalid_block"),
+        (
+            json!({"person": PERSON, "by": " ", "reason": "zq"}),
+            "invalid_block",
+        ),
+        (
+            json!({"person": PERSON, "by": "s", "reason": " "}),
+            "invalid_block",
+        ),
+        (
+            json!({"person": 7, "by": "s", "reason": "zq"}),
+            "invalid_block",
+        ),
+        (
+            json!({"person": PERSON, "by": "s", "reason": "zq", "role": "admin"}),
+            "invalid_block",
+        ),
+        (
+            json!({"person": PERSON, "by": "s", "reason": "z".repeat(9000)}),
+            "invalid_block",
+        ),
+        (
+            json!({"person": "person@example.com", "by": "s", "reason": "zq"}),
+            "account_not_opaque",
+        ),
+    ] {
+        let (status, answer) = switch(&app, BLOCK, Some(BLOCKER), body).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            serde_json::from_str::<Value>(&answer).expect("JSON"),
+            json!({"code": code})
+        );
+    }
+    assert!(asked.with(|a| a.is_empty()));
+}
+
+/// A deployment that names no blocker has none: the token is nobody's.
+#[tokio::test]
+async fn without_a_blocker_token_nobody_is_the_blocker() {
+    let door = SharedTokens::new(ORCHESTRATOR, []);
+    let app = block_router(Arc::new(door), |_| {
+        std::future::ready(StatusCode::OK.into_response())
+    });
+    let body = json!({"person": PERSON, "by": "s", "reason": "r"});
+    let (status, _) = switch(&app, BLOCK, Some(BLOCKER), body).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 
 #[test]

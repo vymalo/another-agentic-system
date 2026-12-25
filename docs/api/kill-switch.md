@@ -21,4 +21,5 @@ A store that cannot answer refuses the person too (503 `kill_switch_unavailable`
 - [What is already going](kill-switch/running.md): running jobs, and the schedules the orchestrator keeps.
 - [Schedules an agent keeps](kill-switch/agent-schedules.md).
 - [Who switches it](kill-switch/operators.md): procedures, the record, what it does not do.
+- [A block asked by a service](kill-switch/service.md).
 - [Problems](kill-switch/problems.md).

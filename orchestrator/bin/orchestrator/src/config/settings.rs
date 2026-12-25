@@ -114,6 +114,9 @@ pub struct InternalSettings {
     /// `server.internal.eraser`: the token of the service that erases accounts, for
     /// `DELETE /internal/accounts/{account}`. Without it the route is not served.
     pub eraser_token: Option<SecretString>,
+    /// `server.internal.blocker`: the token of the service through which staff block a person, for
+    /// `POST /internal/blocks` and its lift. Without it the routes are not served.
+    pub blocker_token: Option<SecretString>,
     /// `server.internal.injector`: the model-credential injector's token, for
     /// `GET /internal/runs/{run}/lease` (ADR 0084 decision 2). Without it no caller presents as
     /// the injector and its every lookup is a `401`.
@@ -127,6 +130,7 @@ impl fmt::Debug for InternalSettings {
             .field("agents", &self.agent_tokens.keys().collect::<Vec<_>>())
             .field("meter", &self.meter_token.is_some())
             .field("eraser", &self.eraser_token.is_some())
+            .field("blocker", &self.blocker_token.is_some())
             .field("injector", &self.injector_token.is_some())
             .finish()
     }

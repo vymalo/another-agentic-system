@@ -434,3 +434,65 @@ async fn a_store_that_is_down_is_a_503_with_retry_after_and_a_run_start_fails_cl
     assert_eq!(fork.status, 503, "{}", fork.text);
     assert_eq!(fork.body["code"], "kill_switch_unavailable");
 }
+
+/// What the service through which staff block a person is answered, behind the door that lets it in.
+async fn as_service(api: &Api, path: &str, person: &str) -> (u16, bool, Value) {
+    use tower::ServiceExt as _;
+    let door = orch_credential_broker::SharedTokens::new("orchestrator", []).with_blocker("blk");
+    let app = Arc::clone(&api.app);
+    let router = orch_credential_broker::block_router(
+        Arc::new(door),
+        move |ask: orch_credential_broker::BlockAsk| {
+            orch_api::switch_block_for_service(
+                Arc::clone(&app),
+                ask.block,
+                ask.person,
+                ask.by,
+                ask.reason,
+            )
+        },
+    );
+    let body = json!({"person": person, "by": "sub-staff", "reason": "mining"});
+    let request = axum::http::Request::post(path)
+        .header("authorization", "Bearer blk")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(body.to_string()))
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    let status = response.status().as_u16();
+    let no_store = response
+        .headers()
+        .get("cache-control")
+        .is_some_and(|v| v == "no-store");
+    let bytes = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        no_store,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn a_service_hears_what_changed_and_why_nothing_did() {
+    let on = start(true).await;
+    for (path, changed) in [
+        ("/internal/blocks", true),
+        ("/internal/blocks", false),
+        ("/internal/blocks/lift", true),
+        ("/internal/blocks/lift", false),
+    ] {
+        let answer = as_service(&on, path, "sub-ana").await;
+        assert_eq!(answer, (200, true, json!({"changed": changed})), "{path}");
+    }
+    // naming oneself is refused, and so is a deployment with no switch
+    let (status, _, _) = as_service(&on, "/internal/blocks", "sub-staff").await;
+    assert_eq!(status, 400);
+    let off = start(false).await;
+    let (status, _, body) = as_service(&off, "/internal/blocks", "sub-ana").await;
+    assert_eq!(
+        (status, &body["code"]),
+        (404, &json!("kill_switch_disabled"))
+    );
+}
