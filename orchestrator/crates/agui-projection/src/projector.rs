@@ -55,13 +55,13 @@ use orch_core::{
     ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody,
     ForkedFrom, GatePolicy, HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole,
     JobStartedData, JobView, MAX_SURFACE_BYTES, MemoryNotedData, MemorySwitchedData,
-    MessagePurpose, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet, Recognised,
-    ReworkData, RunLimitAction, RunLimitedData, SessionBy, SessionOutcome, SessionState,
-    StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, TeamRoster,
+    MessagePurpose, MessageWaitedData, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
+    Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy, SessionOutcome,
+    SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, TeamRoster,
     ThreadDescribedData, ThreadForkedData, ThreadId, ThreadImportedData, ThreadState,
     ThreadSuggestedData, ThreadTitledData, ToolsData, TrustedRequestData, TurnFinishedData,
     UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
-    recognise_artifact, serialized_len, text_set,
+    WaitingOutcome, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -78,10 +78,10 @@ use crate::vocab::{
     CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
     CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SAFETY_STOP,
     CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
-    CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, INTERRUPT_CHECKPOINT,
-    INTERRUPT_HANDOFF, MEMBER_KEY, SESSION_KEY, STOPPED_KEY, WHEN_KEY, actor_metadata,
-    message_metadata, problem_metadata, questions_metadata, response_schema, status_content,
-    user_message_metadata,
+    CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, CUSTOM_WAITING,
+    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, PERSON_KEY, SESSION_KEY, STOPPED_KEY,
+    WHEN_KEY, actor_metadata, message_metadata, problem_metadata, questions_metadata,
+    response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -110,6 +110,8 @@ pub struct ThreadMeta {
     /// What started the thread when a GitHub delivery did (`ThreadRecord::hook`): read for the first message of
     /// a GitHub run whose log did not record its own origin. `None` for any other thread.
     pub hook: Option<orch_core::HookOrigin>,
+    /// The thread is a chat of a shared project (ADR 0139): its messages and runs say whose they are.
+    pub project: bool,
 }
 
 impl ThreadMeta {
@@ -128,6 +130,7 @@ impl ThreadMeta {
                 keep_open: c.keep_open,
             }),
             hook: thread.hook.clone(),
+            project: thread.job.project.is_some(),
         }
     }
 }
@@ -441,6 +444,8 @@ pub struct Projector {
     /// What that `href` starts with: the deployment's `server.basePath`, empty at the root.
     route_prefix: std::sync::Arc<str>,
     state: ThreadState,
+    /// Whose question the agent answers, in a chat of a shared project.
+    asker: Option<String>,
     run: Option<RunId>,
     invocation: Option<Invocation>,
     /// The verifier's invocation, while a verification waits for its verdict.
@@ -762,6 +767,7 @@ impl Projector {
             branch_refused: false,
             checks_failed: false,
             stopping: false,
+            asker: None,
             last_agent: None,
             last_final: None,
             answered: false,
@@ -884,6 +890,7 @@ impl Projector {
             agent: self.meta.target.agent_id.clone(),
             state: self.state,
             run_open: self.run.is_some(),
+            project: self.meta.project,
             open_interrupts: match (&self.interrupt, self.state) {
                 (Some(i), ThreadState::Blocked) => vec![i.id.clone()],
                 _ => Vec::new(),
@@ -1078,6 +1085,10 @@ impl Projector {
                 self.on_memory_noted(event, d, &mut out);
                 self.pending_error = pending_error;
             }
+            EventBody::MessageWaited(d) => {
+                self.on_message_waited(event, d, &mut out);
+                self.pending_error = pending_error;
+            }
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
             // and an `error` before it still explains the `thread_state` that follows.
             EventBody::UiCatalog(d) => {
@@ -1191,17 +1202,11 @@ impl Projector {
 
     // ---- events ------------------------------------------------------------------------
 
-    fn on_user_message(
-        &mut self,
-        ev: &Event,
-        d: &UserMessageData,
-        audience: Audience<'_>,
-        out: &mut Vec<agui::Event>,
-    ) {
-        let message_id = d
-            .message_id
-            .clone()
-            .unwrap_or_else(|| format!("evt-{}", ev.seq));
+    /// A message that is the agent's to read now: it starts the next job, or answers what the thread waits for.
+    fn on_words(&mut self, ev: &Event, out: &mut Vec<agui::Event>) {
+        if self.meta.project {
+            self.asker = Some(ev.actor.name.clone());
+        }
         // A message on a finished thread starts the next job (ADR 0020): the run it opens is the
         // new job's, and says so from its first snapshot. The `job_started` that follows in the
         // log adds the `vymalo.job` activity.
@@ -1220,6 +1225,24 @@ impl Projector {
         self.asked = None;
         self.failure = None;
         self.checks_failed = false;
+    }
+
+    fn on_user_message(
+        &mut self,
+        ev: &Event,
+        d: &UserMessageData,
+        audience: Audience<'_>,
+        out: &mut Vec<agui::Event>,
+    ) {
+        let message_id = d
+            .message_id
+            .clone()
+            .unwrap_or_else(|| format!("evt-{}", ev.seq));
+        // One that waits (ADR 0139) answers nothing and starts nothing: what the agent asked stays asked.
+        let waits = d.delivery == Some(Delivery::Wait);
+        if !waits {
+            self.on_words(ev, out);
+        }
         // A message that arrives inside an open run (a person sending while the agent works,
         // ADR 0036; an MCP client's too) ends that run and opens a run of its own: the response
         // of the POST that carried it is a run, so it starts with `RUN_STARTED`, and a viewer
@@ -1250,23 +1273,57 @@ impl Projector {
         // The log's `user_message` says which run the message opened and what words it carried
         // (ADR 0082): a resend attaches to that run, and only if it repeats those words.
         self.message_runs.insert(message_id.clone(), run_id);
-        self.message_texts
-            .insert(message_id.clone(), d.text.clone());
-        if audience.holds(&message_id) {
-            return;
+        // no words in a chat of a project: they were taken out (an account erase), and a client may still hold them
+        if !(self.meta.project && d.text.is_empty()) {
+            self.message_texts
+                .insert(message_id.clone(), d.text.clone());
         }
-        let mut start = TextMessageStartEvent::new(message_id.clone(), TextMessageRole::User);
-        start.base.metadata = Some(user_message_metadata(
-            &ev.actor,
-            d,
-            ev.at,
-            ev.thread_id,
-            ev.seq,
-            self.meta.hook.as_ref(),
-        ));
-        out.push(start.into());
-        out.push(TextMessageContentEvent::new(message_id.clone(), d.text.clone()).into());
-        out.push(TextMessageEndEvent::new(message_id).into());
+        if !audience.holds(&message_id) {
+            let mut start = TextMessageStartEvent::new(message_id.clone(), TextMessageRole::User);
+            let mut metadata = user_message_metadata(
+                &ev.actor,
+                d,
+                ev.at,
+                ev.thread_id,
+                ev.seq,
+                self.meta.hook.as_ref(),
+            );
+            if self.meta.project {
+                metadata.insert(PERSON_KEY.to_owned(), Value::from(ev.actor.name.clone()));
+            }
+            start.base.metadata = Some(metadata);
+            out.push(start.into());
+            out.push(TextMessageContentEvent::new(message_id.clone(), d.text.clone()).into());
+            out.push(TextMessageEndEvent::new(message_id).into());
+        }
+        if waits {
+            // the run it opened ends when the agent does not work
+            self.settle(ev, out);
+        }
+    }
+
+    /// What became of a message that waited (ADR 0139). One that starts opens the run of its writer.
+    fn on_message_waited(&mut self, ev: &Event, d: &MessageWaitedData, out: &mut Vec<agui::Event>) {
+        if d.outcome == WaitingOutcome::Started {
+            self.on_words(ev, out);
+            self.asker = Some(d.person.to_string());
+            if self.run.is_some() {
+                self.close_run(RunClose::Superseded, ev.seq, out);
+            }
+        }
+        let opened = self.ensure_run(ev, out);
+        let value = json!({
+            "messageId": d.message_id,
+            "person": d.person.to_string(),
+            "outcome": d.outcome.as_str(),
+            (AT_KEY): at_of(ev),
+        });
+        let mut custom = CustomEvent::new(CUSTOM_WAITING, value);
+        custom.base.metadata = Some(actor_metadata(&ev.actor));
+        out.push(custom.into());
+        if opened {
+            self.settle(ev, out);
+        }
     }
 
     /// The person decided the call the thread waited on. The pause is over, as for any answer: its
@@ -3994,7 +4051,15 @@ impl Projector {
     fn open_run(&mut self, run_id: String, snapshot: bool, out: &mut Vec<agui::Event>) {
         self.run_ids.insert(run_id.clone());
         let run = RunId::new(run_id);
-        out.push(RunStartedEvent::new(self.meta.thread_id.to_string(), run.clone()).into());
+        let mut started = RunStartedEvent::new(self.meta.thread_id.to_string(), run.clone());
+        if let Some(asker) = &self.asker {
+            started
+                .base
+                .metadata
+                .get_or_insert_default()
+                .insert(PERSON_KEY.to_owned(), Value::from(asker.clone()));
+        }
+        out.push(started.into());
         self.run = Some(run);
         if snapshot {
             out.push(self.state_snapshot());

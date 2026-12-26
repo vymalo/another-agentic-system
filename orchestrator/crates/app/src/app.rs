@@ -84,6 +84,7 @@ mod model_relay;
 pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
 mod notify;
 mod person_roles;
+mod project_chats;
 mod projects;
 mod proof;
 mod safety_stops;
@@ -123,6 +124,7 @@ pub use notify::{PresenceGuard, Told, notify_row_id};
 pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
+pub use project_chats::{ProjectThread, ProjectThreadPage};
 pub use projects::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, SeenProject};
 pub(crate) use proof::refuses_started_agent;
 pub use proof::{ProofSettings, ProofStore};
@@ -839,7 +841,12 @@ pub fn person_stamp_of(thread: &orch_core::ThreadRecord) -> PersonStamp {
         .job
         .edge_client
         .as_ref()
-        .or(thread.job.thread_edge_client.as_ref());
+        // the one kept for the thread is that of whoever started it: in a chat of a project often another person
+        .or(thread
+            .job
+            .thread_edge_client
+            .as_ref()
+            .filter(|_| thread.job.project.is_none()));
     PersonStamp {
         thread: thread.id,
         sub: thread.owner.as_str().to_owned(),

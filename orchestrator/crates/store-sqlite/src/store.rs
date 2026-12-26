@@ -2285,6 +2285,69 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> Result<(), StoreError> {
+        let id = thread.0.to_string();
+        let mut rows = Vec::with_capacity(events.len());
+        for (seq, body) in events {
+            let data = serde_json::to_string(&body.data_value())
+                .map_err(|e| StoreError::corrupt_with("cannot serialise", e))?;
+            rows.push((*seq, body.kind().as_str(), data));
+        }
+        self.call(move |conn| {
+            write(conn, |tx| {
+                for (seq, kind, data) in &rows {
+                    let changed = exec(
+                        tx,
+                        "UPDATE events SET data = ?4 WHERE thread_id = ?1 AND seq = ?2 AND kind = ?3",
+                        &[&id, seq, kind, data],
+                    )?;
+                    if changed > 0 {
+                        exec(
+                            tx,
+                            "DELETE FROM message_terms WHERE thread_id = ?1 AND seq = ?2",
+                            &[&id, seq],
+                        )?;
+                    }
+                }
+                exec(
+                    tx,
+                    "DELETE FROM outbox WHERE thread_id = ?1 AND status NOT IN ('pending', 'inflight')",
+                    &[&id],
+                )
+                .map(|_| ())
+            })
+        })
+        .await
+    }
+
+    async fn unsettled_project_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        let after = after.map_or_else(String::new, |id| id.0.to_string());
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id FROM threads WHERE owner LIKE 'project:%' AND id > ?1 \
+                   AND (state IN ('queued', 'working', 'blocked', 'verifying') \
+                        OR coalesce(json_array_length(job, '$.project.waiting'), 0) > 0) \
+                 ORDER BY id LIMIT ?2",
+                &[&after, &i64::from(limit)],
+                |row| {
+                    Ok(ThreadId(parse_id(
+                        &row.get::<_, String>(0).map_err(store_err)?,
+                    )?))
+                },
+            )
+        })
+        .await
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         let id = thread.0.to_string();
         self.call(move |conn| {

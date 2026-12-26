@@ -24,6 +24,6 @@ Part of [Shared projects (v1)](../shared-projects-v1.md).
 
 The orchestrator reads the people at every call and keeps no copy, so the person is refused at their next call. A run they started stops within a minute, and what they had waiting is not sent. Their words and documents stay, with their name. They still read their own `only_me` chats, and cannot write in them.
 
-When a person deletes their account, the text of their messages goes and their name becomes "former member". An owner hands the project over first, or it is deleted with the account.
+When a person deletes their account, the text of their messages goes ([what stays](chats.md#a-person-who-is-out)) and their name becomes "former member". An owner hands the project over first, or it is deleted with the account.
 
 A [blocked](../kill-switch.md) person still reads, leaves and deletes their own project. Every other change answers 403 `person_blocked`.

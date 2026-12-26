@@ -464,7 +464,7 @@ impl<P: Ports> App<P> {
         // `admin` is never blocked. Nothing outside has been touched yet.
         self.check_block(&self.access(who), who).await?;
         // A job refuses it before anything outside is revoked.
-        let running = self.working_threads(user).await?;
+        let running = self.working_threads(user).await? + self.working_projects_of(user).await?;
         if running > 0 {
             return Err(AccountRefusal::Busy { running }.into());
         }
@@ -572,7 +572,7 @@ impl<P: Ports> App<P> {
     }
 
     /// How many threads of `owner` cannot be deleted now.
-    async fn working_threads(&self, owner: &UserId) -> Result<usize, AppError> {
+    pub(super) async fn working_threads(&self, owner: &UserId) -> Result<usize, AppError> {
         Ok(self
             .all_threads(owner)
             .await?
@@ -699,7 +699,7 @@ impl<P: Ports> App<P> {
     /// follows it, find the rest. A thread that changed, or one made since, is read again; one that works
     /// is [`AccountRefusal::Busy`]. Returns how many threads went and how many of them have files the
     /// purge sweep still has to erase.
-    async fn erase_all_threads(&self, owner: &UserId) -> Result<(u64, u64), AppError> {
+    pub(super) async fn erase_all_threads(&self, owner: &UserId) -> Result<(u64, u64), AppError> {
         let store = self.ports.store();
         let mut erased = 0_u64;
         let mut pending = 0_u64;
@@ -753,7 +753,7 @@ impl<P: Ports> App<P> {
 
     /// Step 5a: the files of the account that no thread names (ADR 0128). A deployment with no store
     /// kept none.
-    async fn erase_account_files(&self, owner: &UserId) -> Result<u64, AppError> {
+    pub(super) async fn erase_account_files(&self, owner: &UserId) -> Result<u64, AppError> {
         match self.erase_person_files(owner).await {
             Ok(files) => Ok(files),
             Err(AppError::Attachment(crate::app::AttachmentRefusal::NoStore)) => Ok(0),

@@ -422,8 +422,9 @@ impl<P: Ports> App<P> {
     /// review), the servers of their own that the thread has are taken off it in the same commit,
     /// before the input, by the same transition [`fork_thread`](Self::fork_thread) uses
     /// (`SetTools`), so the job reads a set without them and the relay, which asks whether a server
-    /// is still attached, refuses a call to one. `who` is the thread's owner: no role acts on
-    /// another person's thread (ADR 0039), and the entry points that call this have checked that.
+    /// is still attached, refuses a call to one. `owner` is the thread's owner: `who`, for no role acts on
+    /// another person's thread (ADR 0039), or the project whose chat it is (ADR 0139). The entry points that call this
+    /// have checked that.
     ///
     /// `hook` is the origin of the GitHub delivery that wrote the message, stamped on its notification message.
     ///
@@ -433,17 +434,18 @@ impl<P: Ports> App<P> {
     pub(super) async fn apply_for_owner(
         &self,
         who: &impl Requester,
+        owner: &UserId,
         thread: ThreadId,
         input: Input,
         key: Option<String>,
         hook: Option<orch_core::HookOrigin>,
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
-        let admission = Box::pin(self.runs_limit(&access, who.user())).await?;
+        let admission = Box::pin(self.runs_limit(&access, owner)).await?;
         let claim = Claim {
-            detach_own_tools: !self.may_add_own(who),
+            detach_own_tools: owner != who.user() || !self.may_add_own(who),
             admit: admission.map(|a| Admit {
-                owner: who.user(),
+                owner,
                 limit: a.runs_at_once,
                 wait: a.wait,
             }),
@@ -598,6 +600,7 @@ impl<P: Ports> App<P> {
                     events: Vec::new(),
                 });
             };
+            let input = self.behind_unsent_words(&record, input).await?;
             // On each attempt, against the thread as it is now: a person's servers that another
             // writer attached or detached meanwhile are decided again.
             let mut snapshot = record.snapshot();
@@ -619,8 +622,10 @@ impl<P: Ports> App<P> {
                     // The same request twice at once: the first committed while this one was on
                     // its way, so the core now sees a held message and would refuse its own
                     // repeat. A recorded key says it is a repeat, which is answered as one.
-                    if refused == TransitionError::StopPending
-                        && self.is_replay_of_key(thread, key.as_deref()).await?
+                    if matches!(
+                        refused,
+                        TransitionError::StopPending | TransitionError::TooManyWaiting
+                    ) && self.is_replay_of_key(thread, key.as_deref()).await?
                     {
                         return Ok(ApplyOutcome::Duplicate);
                     }
@@ -628,6 +633,13 @@ impl<P: Ports> App<P> {
                 }
             };
             cmds.extend(more);
+            // The agent of a project's chat is free: the next message that waits starts in this very commit, so no chat rests
+            // while somebody waits in it (ADR 0139).
+            if let Some(waiting) = self.next_waiting(thread, &record.owner, &next).await? {
+                let (after, more) = transition(&next, &waiting)?;
+                next = after;
+                cmds.extend(more);
+            }
             // a GitHub delivery's words are not the owner's, and stay in the conversation
             next.job.outside_words |= key
                 .as_deref()

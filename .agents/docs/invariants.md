@@ -51,7 +51,7 @@ leave the protocol path working; if it does not, the convenience was not optiona
 
 ## 3. Stateless processes, one event log (ADR 0001)
 
-Only the job ledger and event log (the chat) persist, in Postgres.
+Only the job ledger and event log (the chat) persist, in Postgres. The log only grows, with one exception (ADR 0139). `ThreadStore::redact_events` takes an erased person's words out of a shared project's chat, and leaves each event in its place. Whoever keeps a reading of the log compares `ProjectChat::erased`.
 
 *(Amended by ADR 0015: a local agent's journal counts as job ledger. Amended by ADR 0032: the files agents hand
 over are durable outside Postgres, in an artifact store behind a port, by content hash; the log keeps only the

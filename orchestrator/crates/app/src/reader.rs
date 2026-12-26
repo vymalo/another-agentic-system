@@ -357,6 +357,7 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         // the owner's memory: the switch, and which notes an agent wrote (ADR 0091)
         | EventBody::MemorySwitched(_)
         | EventBody::MemoryNoted(_)
+        | EventBody::MessageWaited(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),

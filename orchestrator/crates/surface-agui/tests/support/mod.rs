@@ -305,6 +305,8 @@ pub struct Harness {
     /// The registry behind the static agents: empty until a test lists an agent in it, and
     /// `set_down` makes it unreachable.
     pub registry: MemoryRegistry,
+    /// The shared projects (ADR 0139).
+    pub projects: orch_ports::memory::MemoryProjectStore,
     pub app: Arc<App<Ports>>,
     server: JoinHandle<()>,
     dispatcher: JoinHandle<()>,
@@ -531,6 +533,7 @@ impl Harness {
                 directory.with_aliases([(AgentId::new("old-plain"), AgentId::new("plain"))]);
         }
         let registry = MemoryRegistry::new();
+        let projects = orch_ports::memory::MemoryProjectStore::new();
         let app = Arc::new(
             App::new(
                 PortSet {
@@ -553,6 +556,10 @@ impl Harness {
                     sharing,
                     provisioning,
                     limits,
+                    account_erase: Some(
+                        orch_app::AccountEraseSettings::new(30, "", &[7; 32]).unwrap(),
+                    ),
+                    projects: Some(orch_app::Projects::new(projects.clone())),
                     // the servers a run may attach to the thread it creates (ADR 0024); `repos` is
                     // the coder's only
                     tool_servers: vec![
@@ -595,6 +602,7 @@ impl Harness {
             agent,
             store,
             registry,
+            projects,
             app,
             server,
             dispatcher,

@@ -269,6 +269,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         description: "memory_events",
         sql: include_str!("../migrations/0046_memory_events.sql"),
     },
+    Migration {
+        version: 47,
+        description: "message_waited",
+        sql: include_str!("../migrations/0047_message_waited.sql"),
+    },
 ];
 
 /// The SHA-256 of a migration's text, lowercase hex: the `checksum` column.

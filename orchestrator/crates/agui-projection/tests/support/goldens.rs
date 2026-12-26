@@ -109,6 +109,7 @@ pub fn meta_of(name: &str, events: &[Event]) -> ThreadMeta {
         gate,
         child: child_of(name),
         hook: None,
+        project: false,
     }
 }
 

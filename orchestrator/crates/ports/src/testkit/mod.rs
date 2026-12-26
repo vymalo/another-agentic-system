@@ -164,6 +164,9 @@ macro_rules! thread_store_conformance {
             a_version_conflict_deletes_nothing
             purges_are_claimed_under_a_lease_and_finished
             a_forgotten_purge_owner_is_gone_from_their_rows_only
+            redacted_events_keep_their_place_and_lose_their_words
+            a_redaction_takes_the_finished_outbox_rows_of_its_thread
+            the_unsettled_threads_of_projects_are_found_in_pages
             purge_claimers_never_share_a_row
             a_child_thread_is_made_with_its_first_commit_and_says_whose_child_it_is
             a_session_has_one_child_and_a_second_open_writes_nothing
