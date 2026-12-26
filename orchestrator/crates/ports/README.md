@@ -10,6 +10,7 @@ One trait per infrastructure boundary, plus a conformance testkit and in-memory 
 | `AgentProvisioner` | `orch-provisioner-platform`, `orch-provisioner-dac-plane` |
 | `ArtifactStore` | `orch-artifacts-fs`, `orch-artifacts-s3` |
 | `ToolServerClient` | `orch-tools-mcp` |
+| `ModelKeyGateway`, `ProjectPayer` | `orch-model-keys-gateway` |
 
 Each port ships `*_conformance!` testkit macros and `Memory*` doubles. A new method on a trait is **provided** (a default that answers `Unsupported`) unless a page says required.
 

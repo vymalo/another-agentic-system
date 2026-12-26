@@ -1,0 +1,14 @@
+# For `cargo xtask chart render-check`: shared projects on, and the model gateway that counts their work for the owner, with a private CA mounted
+# from `provisioner.caBundles`. Placeholders only.
+orchestrator:
+  projects:
+    enabled: true
+    gateway:
+      url: https://gateway.example:8443
+      audience: gateway.example
+      caFile: /etc/orchestrator-ca/gateway/ca.crt
+  provisioner:
+    caBundles:
+      - { configMap: gateway-ca, key: ca.crt, path: /etc/orchestrator-ca/gateway/ca.crt }
+auth:
+  userClaim: sub

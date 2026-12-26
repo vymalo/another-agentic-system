@@ -20,7 +20,7 @@ stateDiagram-v2
 - **Everything counts:** the chats of both kinds, the line, and reading documents.
 - **The highest revision wins.** An older statement is refused with 409 `stale_revision`, so a former limit cannot come back.
 - **While the project is paused** (`Project.paused`), a message waits. The writer's signature is good for 24 hours. After that the writer sends it again.
-- **`getProjectUsage`** shows the owner an amount per person. It never says in which chat. Anybody else sees their own amount.
+- **`getProjectUsage`** shows the owner an amount per person. It never says in which chat. Anybody else sees their own amount, and neither the total nor the limit. The month is a UTC month, this one when none is named. It holds what the present owner pays for: what a former owner paid is not in it, and neither is what was used in another currency before the owner changed it. A person who left stays in the list when they used something. The amount of a person whose account is erased counts in the total alone.
 
 ## The statement
 
@@ -37,8 +37,29 @@ It is the envelope of a [signed prompt](../agui/props/signature.md) with another
 | 7 | the currency, three capital letters |
 
 - It is accepted for 300 seconds after its `iat`, and at most 60 seconds ahead of it.
-- The revision is higher than every one signed for the project, by its former owners too. Use the time in seconds, or the last revision plus one when that is higher. A revision more than 60 seconds ahead of the statement's own time is a 422 `bad_statement`. The next owner could not go above it.
+- The revision is at least 1, and higher than every one signed for the project, by its former owners too. Use the time in seconds, or the last revision plus one when that is higher. A revision more than 60 seconds ahead of the statement's own time is a 422 `bad_statement`. The next owner could not go above it.
 - The orchestrator checks no signature. The model gateway does, before it counts anything for the owner.
+- With [`projects.gateway`](../config/people/projects.md) the orchestrator shows the gateway a statement before it keeps it. One that the gateway refuses is 422 `bad_statement` and is not kept. While the gateway cannot be reached the statement is kept: it goes with every call, and the gateway checks it there. A limit of zero is kept whatever the gateway says, so an owner can always stop paying.
+
+```mermaid
+sequenceDiagram
+    accTitle: A pledge is checked before it is kept
+    participant A as The owner's app
+    participant O as Orchestrator
+    participant G as Model gateway
+    A->>O: putProjectPledge {statement}
+    O->>O: the caller owns the project, the form, the revision
+    O->>G: PUT /internal/projects/{id}/pledge {statement, ownerSubject}
+    alt taken
+        G-->>O: 204
+        O-->>A: 200, kept
+    else refused
+        G-->>O: 422 or 409
+        O-->>A: 422 bad_statement or 409 stale_revision
+    else no answer
+        O-->>A: 200, kept. The gateway checks it at the next call
+    end
+```
 
 ## Handing over
 

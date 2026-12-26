@@ -99,7 +99,7 @@ pub use app::{
 };
 pub use app::{
     IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectThread,
-    ProjectThreadPage, SeenProject,
+    ProjectThreadPage, ProjectUsage, SeenProject,
 };
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,

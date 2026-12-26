@@ -172,6 +172,9 @@ pub enum ProjectRefusal {
     /// The statement is not a pledge of this person for this project.
     #[error("the statement is not a pledge of yours for this project")]
     BadStatement,
+    /// Whoever counts the project's work for its owner did not answer.
+    #[error("the project's costs cannot be read right now")]
+    PayerUnavailable,
 }
 
 impl ProjectRefusal {
@@ -192,6 +195,7 @@ impl ProjectRefusal {
             ProjectRefusal::StaleRevision => "stale_revision",
             ProjectRefusal::Invalid(_) => "project_invalid",
             ProjectRefusal::BadStatement => "bad_statement",
+            ProjectRefusal::PayerUnavailable => "project_payer_unavailable",
         }
     }
 }
@@ -213,6 +217,7 @@ impl Classify for ProjectRefusal {
             | ProjectRefusal::Busy
             | ProjectRefusal::StaleRevision => ErrorClass::Rejected,
             ProjectRefusal::Invalid(_) | ProjectRefusal::BadStatement => ErrorClass::Invalid,
+            ProjectRefusal::PayerUnavailable => ErrorClass::Transient,
         }
     }
 }
@@ -672,7 +677,7 @@ impl Project {
             .signed_at
             .as_second()
             .saturating_add(REVISION_AHEAD_SECONDS);
-        if i128::from(pledge.revision) > i128::from(newest) {
+        if pledge.revision == 0 || i128::from(pledge.revision) > i128::from(newest) {
             return Err(ProjectRefusal::BadStatement);
         }
         let mut kept = self.people.iter().filter_map(|p| p.pledge.as_ref());
