@@ -7178,7 +7178,7 @@ pub async fn a_fork_copies_no_words_of_the_persons_notes<S: ThreadStore>(store: 
         .create_thread(new, commit(ThreadState::Done, events, vec![]))
         .await
         .unwrap();
-    let (_, made) = fork(
+    fork(
         &store,
         1,
         2,
@@ -7191,15 +7191,13 @@ pub async fn a_fork_copies_no_words_of_the_persons_notes<S: ThreadStore>(store: 
     .await
     .unwrap();
     let copied = store.list_events(thread_id(2), 0, 10).await.unwrap();
-    for log in [&made, &copied] {
-        let EventBody::AgentStep(memory) = &log[0].body else {
-            panic!("the step is copied")
-        };
-        assert_eq!(memory.label, "label of tool-1");
-        assert_eq!(memory.icon.as_deref(), Some(orch_core::MEMORY_STEP_ICON));
-        assert!(memory.input.is_none() && memory.output.is_none() && memory.detail.is_none());
-        assert_eq!(log[1].body, bodies[1], "another step is copied whole");
-    }
+    let EventBody::AgentStep(memory) = &copied[0].body else {
+        panic!("the step is copied")
+    };
+    assert_eq!(memory.label, "label of tool-1");
+    assert_eq!(memory.icon.as_deref(), Some(orch_core::MEMORY_STEP_ICON));
+    assert!(memory.input.is_none() && memory.output.is_none() && memory.detail.is_none());
+    assert_eq!(copied[1].body, bodies[1], "another step is copied whole");
     let parent = store.list_events(thread_id(1), 0, 10).await.unwrap();
     assert_eq!(parent[0].body, bodies[0], "the parent keeps its own");
 }

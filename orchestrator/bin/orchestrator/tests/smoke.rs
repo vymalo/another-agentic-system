@@ -2496,7 +2496,7 @@ fn write_mcp_tokens(scratch: &Scratch) -> PathBuf {
 /// connects, says which variable is missing and never prints a token.
 #[cfg(feature = "surface-mcp")]
 #[test]
-fn mcp_without_its_tokens_or_hosts_is_a_config_error() {
+fn mcp_without_its_hosts_or_a_named_token_is_a_config_error() {
     let scratch = Scratch::new();
     let agents = write_agents(&scratch, &agents_yaml("https://a.example.com/card"));
     let tokens = write_mcp_tokens(&scratch);
@@ -2511,7 +2511,6 @@ fn mcp_without_its_tokens_or_hosts_is_a_config_error() {
         ("MCP_TOKEN_SMOKE", MCP_TOKEN),
     ];
     for (missing, want) in [
-        ("MCP_TOKENS_FILE", "MCP_TOKENS_FILE is required"),
         ("MCP_ALLOWED_HOSTS", "MCP_ALLOWED_HOSTS is required"),
         ("MCP_TOKEN_SMOKE", "MCP_TOKEN_SMOKE"),
     ] {
@@ -3096,7 +3095,9 @@ async fn mcp_is_mounted_by_its_name_and_a_token_lists_the_tools() {
             "cancel_job",
             "search_threads",
             "list_threads",
-            "get_thread"
+            "get_thread",
+            "memory_scopes",
+            "memory_search"
         ]
     );
     // A tool runs as the token's user: the agent list is the configured one.

@@ -126,10 +126,10 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             limits,
             person_roles,
             api_keys,
+            // a scheduled run's thread starts with the memory switch its person's grants give it
+            memory,
             // what an account erase clears when a section is off
             erase_stores,
-            // only what a route does reads these
-            memory,
             // the same for every role, or built outside `app_config_of` and not a gate on a person
             identity: _,
             links: _,
@@ -171,24 +171,23 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             thread_retention_days: _,
             retention: _,
         } = app;
-        let needed = [
+        [
             ("killSwitch", kill_switch.is_some()),
             ("signup", signup.is_some() || proof.is_some()),
             ("limits", limits.is_some()),
             ("auth.jwt.rolesClaim", person_roles.is_some()),
             ("API keys", api_keys.is_some()),
             ("erase stores", erase_stores.is_some()),
-        ];
-        (needed, memory.is_some())
+            ("memory", memory.is_some()),
+        ]
     };
-    let (control_plane, _) = present(app_config("control-plane"));
-    let (worker, worker_memory) = present(app_config("worker"));
+    let control_plane = present(app_config("control-plane"));
+    let worker = present(app_config("worker"));
     assert!(
         control_plane.iter().all(|(_, there)| *there),
         "{control_plane:?}"
     );
     assert_eq!(worker, control_plane, "a worker misses a setting");
-    assert!(!worker_memory, "memory is read by routes only");
 }
 
 /// `modelRelay`: off without the section, and with it the same offer, agents and budget in every role.
