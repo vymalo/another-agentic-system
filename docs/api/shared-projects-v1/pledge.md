@@ -20,7 +20,7 @@ stateDiagram-v2
 - **Everything counts:** the chats of both kinds, the line, and reading documents.
 - **The highest revision wins.** An older statement is refused with 409 `stale_revision`, so a former limit cannot come back.
 - **While the project is paused** (`Project.paused`), a message waits. The writer's signature is good for 24 hours. After that the writer sends it again.
-- **`getProjectUsage`** shows the owner an amount per person. It never says in which chat. Anybody else sees their own amount, and neither the total nor the limit. The month is a UTC month, this one when none is named. It holds what the present owner pays for: what a former owner paid is not in it, and neither is what was used in another currency before the owner changed it. A person who left stays in the list when they used something. The amount of a person whose account is erased counts in the total alone.
+- **`getProjectUsage`** shows the owner an amount per person. It never says in which chat. Anybody else sees their own amount, and neither the total nor the limit. The month is a UTC month, this one when none is named. It holds only what the present owner pays for, in the pledge's present currency. What a former owner paid is not in it. A person who left stays in the list when they used something. The amount of a person whose account is erased counts in the total alone.
 
 ## The statement
 
