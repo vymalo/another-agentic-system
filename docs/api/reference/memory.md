@@ -12,3 +12,4 @@ A person's own notes and which agents may read and write them. Off unless the de
 | `deleteMyMemory` | mutation | Deletes one of the person's notes; a note that is gone is a success. | `memoryId`: `String` | `NoContent` (`{}`) |
 | `getMyMemorySettings` | query | Reads which agents may read and write the person's memory. | none | `MemorySettings` |
 | `putMyMemorySettings` | mutation | Sets what one agent may read and write of the person's memory. | `body`: `MemoryGrantRequest` | `MemorySettings` |
+| `putThreadMemory` | mutation | Turns the memory switch of one of the person's threads on or off. | `threadId`: `String`, `body`: `ThreadMemory` | `ThreadMemory` |

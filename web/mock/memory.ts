@@ -73,7 +73,7 @@ export class Memory {
     const raw = isRecord(input) ? input.text : undefined;
     if (typeof raw !== "string") throw new MemoryRefused("invalid");
     const text = raw.trim();
-    if (text === "") throw new MemoryRefused("invalid");
+    if (text === "" || text.includes("\0")) throw new MemoryRefused("invalid");
     if (byteLength(text) > MAX_NOTE_BYTES) throw new MemoryRefused("too_long");
     if (this.notes.length >= MAX_NOTES) throw new MemoryRefused("too_many");
     const note = { id, text, savedAt, writtenBy };
@@ -84,7 +84,11 @@ export class Memory {
   read(input: unknown): ReadResult {
     if (!isRecord(input)) throw new MemoryRefused("invalid");
     const q = input.query;
-    if (q !== undefined && q !== null && (typeof q !== "string" || byteLength(q) > MAX_QUERY_BYTES))
+    if (
+      q !== undefined &&
+      q !== null &&
+      (typeof q !== "string" || q.includes("\0") || byteLength(q) > MAX_QUERY_BYTES)
+    )
       throw new MemoryRefused("invalid");
     let limit = MAX_READ_NOTES;
     if (input.limit !== undefined && input.limit !== null) {

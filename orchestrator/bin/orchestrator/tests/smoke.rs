@@ -2496,7 +2496,7 @@ fn write_mcp_tokens(scratch: &Scratch) -> PathBuf {
 /// connects, says which variable is missing and never prints a token.
 #[cfg(feature = "surface-mcp")]
 #[test]
-fn mcp_without_its_tokens_or_hosts_is_a_config_error() {
+fn mcp_without_its_hosts_or_a_named_token_is_a_config_error() {
     let scratch = Scratch::new();
     let agents = write_agents(&scratch, &agents_yaml("https://a.example.com/card"));
     let tokens = write_mcp_tokens(&scratch);

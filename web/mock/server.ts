@@ -100,6 +100,8 @@ import {
   type MemoryShelf,
   newMemoryShelf,
   putMyMemorySettings,
+  startsWithMemory,
+  wantedThreadMemory,
 } from "./memory-notes";
 import { checkAgainstText, checkAgents, type MentionRef, readMentions } from "./mentions";
 import {
@@ -1407,6 +1409,34 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     }
     setTools(thread, ids, { type: "user", name: meOf(req).user });
     return sendJson(res, 200, { servers: thread.tools ?? [] });
+  }
+
+  /** Turns the thread's memory switch (ADR 0091), as one `memory_switched` of `actor`; the same value writes nothing. */
+  function setThreadMemory(thread: Thread, on: boolean, actor: Actor) {
+    if ((thread.memory ?? false) === on) return;
+    append(thread.id, "memory_switched", actor, { on });
+    if (on) thread.memory = true;
+    else delete thread.memory;
+  }
+
+  /**
+   * `PUT /api/threads/{id}/memory` (`putThreadMemory`): whether the thread's agent may use the person's notes, in any
+   * state. A 404 `memory_disabled` for a deployment without memory; turning it on is a 422 for a temporary chat and for
+   * a helper's thread, and turning it off always works.
+   */
+  async function putThreadMemory(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    thread: Thread,
+  ) {
+    const on = wantedThreadMemory(registryOf(sessionOf(req)).memory, await readBody(req));
+    if (typeof on !== "boolean") return reply(res, on);
+    if (on && (thread.temporary || thread.childOf)) {
+      const why = thread.temporary ? "a temporary" : "a helper's";
+      return problem(res, 422, "Unprocessable", `${why} conversation has no memory`);
+    }
+    setThreadMemory(thread, on, { type: "user", name: meOf(req).user });
+    return reply(res, { status: 200, body: { on: thread.memory ?? false } });
   }
 
   // ---- scripted agent ------------------------------------------------------------------
@@ -3141,7 +3171,9 @@ export function createMockServer(options: MockOptions = {}): http.Server {
         : sessions.close(req, res, id);
     }
 
-    const m = /^\/api\/threads\/([^/]+)(?:\/(cancel|export|fork|branches|tools))?$/.exec(path);
+    const m = /^\/api\/threads\/([^/]+)(?:\/(cancel|export|fork|branches|tools|memory))?$/.exec(
+      path,
+    );
     if (m) {
       const id = decodeURIComponent(m[1] ?? "");
       const sub = m[2];
@@ -3150,7 +3182,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       const acts =
         method === "PATCH" ||
         (method === "POST" && (sub === "cancel" || sub === "fork")) ||
-        (method === "PUT" && sub === "tools");
+        (method === "PUT" && (sub === "tools" || sub === "memory"));
       if (!acts && method !== "GET") return problem(res, 404, "Not found");
       const thread = accessible(req, res, id, acts);
       if (!thread) return;
@@ -3163,6 +3195,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       if (sub === "fork" && method === "POST") return forkThread(req, res, thread);
       if (sub === "branches" && method === "GET") return listBranches(res, thread);
       if (sub === "tools" && method === "PUT") return putThreadTools(req, res, thread);
+      if (sub === "memory" && method === "PUT") return putThreadMemory(req, res, thread);
     }
     return problem(res, 404, "Not found");
   }
@@ -4110,6 +4143,18 @@ export function createMockServer(options: MockOptions = {}): http.Server {
     const offered = new Set(offeredFor(req, to.agentId).map((t) => t.id));
     const kept = copied.filter((id) => offered.has(id));
     if (kept.length < copied.length) setTools(created, kept, person);
+    // the same conversation with the same agent keeps its memory switch; one that goes to another agent is a new thread
+    // (ADR 0091). The switch the copied log left is where it starts from.
+    const switched = (events.get(forkId) ?? []).filter((e) => e.kind === "memory_switched").at(-1);
+    if (switched?.data.on === true) created.memory = true;
+    const memory =
+      to.agentId === parent.target.agentId
+        ? (parent.memory ?? false)
+        : startsWithMemory(registryOf(sessionOf(req)).memory, to.agentId);
+    setThreadMemory(created, memory && !created.temporary, {
+      type: "system",
+      name: "orchestrator",
+    });
     if (kind === "edit" && typeof text === "string") {
       const message = append(forkId, "user_message", person, {
         text,
@@ -5036,6 +5081,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
       }
       // the creation commit holds the message, then the servers attached with it (ADR 0024)
       setTools(created, tools, { type: "user", name: me.user });
+      const memory = !temporary && startsWithMemory(registryOf(sessionOf(req)).memory, agent.id);
+      setThreadMemory(created, memory, { type: "system", name: "orchestrator" });
       if (script.gate) gates.set(created.id, script.gate);
       runs.set(created.id, {
         timer: undefined,

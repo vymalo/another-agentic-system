@@ -162,6 +162,11 @@ pub enum EventKind {
     /// A comment on a message was written, resolved, reopened or deleted (`comments`): ids and counts, never
     /// the text.
     CommentChanged,
+    /// The thread's memory switch changed (ADR 0091): whether its agent may use the person's notes.
+    MemorySwitched,
+    /// An agent saved or forgot one of the person's notes in this thread (ADR 0091): the note's id,
+    /// never its words.
+    MemoryNoted,
     /// What became of a message that waited in a chat of a shared project (ADR 0139).
     MessageWaited,
 }
@@ -223,6 +228,8 @@ impl EventKind {
             EventKind::TeamSummary => "team_summary",
             EventKind::RunLimited => "run_limited",
             EventKind::CommentChanged => "comment_changed",
+            EventKind::MemorySwitched => "memory_switched",
+            EventKind::MemoryNoted => "memory_noted",
             EventKind::MessageWaited => "message_waited",
         }
     }
@@ -901,6 +908,10 @@ pub enum EventBody {
     RunLimited(crate::run_limit::RunLimitedData),
     /// See [`CommentChangedData`](crate::CommentChangedData).
     CommentChanged(crate::comment::CommentChangedData),
+    /// See [`MemorySwitchedData`](crate::MemorySwitchedData).
+    MemorySwitched(crate::memory::MemorySwitchedData),
+    /// See [`MemoryNotedData`](crate::MemoryNotedData).
+    MemoryNoted(crate::memory::MemoryNotedData),
     /// See [`MessageWaitedData`](crate::MessageWaitedData).
     MessageWaited(crate::project_chat::MessageWaitedData),
     /// See [`TeamCheckpointData`].
@@ -1007,6 +1018,8 @@ impl EventBody {
             EventBody::TeamSummary(_) => EventKind::TeamSummary,
             EventBody::RunLimited(_) => EventKind::RunLimited,
             EventBody::CommentChanged(_) => EventKind::CommentChanged,
+            EventBody::MemorySwitched(_) => EventKind::MemorySwitched,
+            EventBody::MemoryNoted(_) => EventKind::MemoryNoted,
             EventBody::MessageWaited(_) => EventKind::MessageWaited,
         }
     }
@@ -1067,6 +1080,8 @@ impl EventBody {
             EventBody::TeamSummary(d) => serde_json::to_value(d),
             EventBody::RunLimited(d) => serde_json::to_value(d),
             EventBody::CommentChanged(d) => serde_json::to_value(d),
+            EventBody::MemorySwitched(d) => serde_json::to_value(d),
+            EventBody::MemoryNoted(d) => serde_json::to_value(d),
             EventBody::MessageWaited(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
@@ -1151,6 +1166,8 @@ impl EventBody {
             EventKind::TeamSummary => EventBody::TeamSummary(serde_json::from_value(data)?),
             EventKind::RunLimited => EventBody::RunLimited(serde_json::from_value(data)?),
             EventKind::CommentChanged => EventBody::CommentChanged(serde_json::from_value(data)?),
+            EventKind::MemorySwitched => EventBody::MemorySwitched(serde_json::from_value(data)?),
+            EventKind::MemoryNoted => EventBody::MemoryNoted(serde_json::from_value(data)?),
             EventKind::MessageWaited => EventBody::MessageWaited(serde_json::from_value(data)?),
         })
     }

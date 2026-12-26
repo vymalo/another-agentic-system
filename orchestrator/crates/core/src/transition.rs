@@ -407,6 +407,24 @@ pub enum Input {
         /// What changed.
         data: crate::comment::CommentChangedData,
     },
+    /// The thread's memory switch is set (ADR 0091): by the person, or by the orchestrator as a thread starts with an
+    /// agent the person allowed. Valid in every state, finished or not: the switch belongs to the conversation. A
+    /// change is logged as `memory_switched`; the same value changes nothing and logs nothing.
+    SetMemory {
+        /// Who set it.
+        actor: Actor,
+        /// Whether the switch is on.
+        on: bool,
+    },
+    /// The thread's agent saved or forgot one of the person's notes (ADR 0091). Valid in every state, and moves
+    /// nothing: the note is a row of the person's, and the log gets its id and never its words, so that a note a
+    /// person deletes is gone.
+    MemoryNoted {
+        /// The agent.
+        actor: Actor,
+        /// Which note, and what happened to it.
+        data: crate::memory::MemoryNotedData,
+    },
     /// The owner answered the hand-off or the checkpoint that waits for them (ADR 0074 decisions
     /// 10 and 11, amended 2026-12-12 and 2026-12-13). Valid in every state: the answer is the
     /// person's, and the team's own ledger, not the job's, says whether anything waited. The caller
@@ -903,6 +921,8 @@ impl Input {
             Input::WordsErased { .. } => "erased words",
             Input::Rename { .. } => "rename",
             Input::CommentChanged { .. } => "comment",
+            Input::SetMemory { .. } => "memory switch",
+            Input::MemoryNoted { .. } => "memory note",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
             Input::TeamCheckpointAsked { .. } => "team checkpoint",
@@ -3322,6 +3342,23 @@ fn decide(
                 actor.clone(),
                 EventBody::CommentChanged(data.clone()),
             )],
+        )),
+        Input::SetMemory { actor, on } => {
+            if job.memory == *on {
+                return Ok((state, vec![]));
+            }
+            job.memory = *on;
+            Ok((
+                state,
+                vec![append(
+                    actor.clone(),
+                    EventBody::MemorySwitched(crate::memory::MemorySwitchedData { on: *on }),
+                )],
+            ))
+        }
+        Input::MemoryNoted { actor, data } => Ok((
+            state,
+            vec![append(actor.clone(), EventBody::MemoryNoted(data.clone()))],
         )),
         Input::TeamDecided { user, events } => {
             let mut cmds: Vec<Command> = Vec::new();

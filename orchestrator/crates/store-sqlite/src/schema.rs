@@ -266,8 +266,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 46,
+        description: "memory_events",
+        sql: include_str!("../migrations/0046_memory_events.sql"),
+    },
+    Migration {
+        version: 47,
         description: "message_waited",
-        sql: include_str!("../migrations/0046_message_waited.sql"),
+        sql: include_str!("../migrations/0047_message_waited.sql"),
     },
 ];
 

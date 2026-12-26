@@ -373,6 +373,8 @@ impl TeamEvent {
             | EventBody::TeamSummary(_)
             | EventBody::RunLimited(_)
             | EventBody::CommentChanged(_)
+            | EventBody::MemorySwitched(_)
+            | EventBody::MemoryNoted(_)
             | EventBody::MessageWaited(_) => None,
         }
     }

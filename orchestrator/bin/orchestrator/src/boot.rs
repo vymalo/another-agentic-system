@@ -364,6 +364,14 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     let config = config.with_provider(orch_surface_thread_tools::CommentTools::new(Arc::clone(
         app,
     )));
+    // The memory tools (ADR 0091): the thread's agent reads, saves and forgets notes about the person. Only where the
+    // deployment has a `memory` section, and then only for an agent the person allowed, in a thread with the switch on.
+    let config = if app.memory_on() {
+        tracing::info!("the memory tools are on the thread-tools endpoint");
+        config.with_provider(orch_surface_thread_tools::MemoryTools::new(Arc::clone(app)))
+    } else {
+        config
+    };
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
     // it, a page at a time. Offered only to the thread's addressed agent on a team thread, and read
     // only: it writes nothing and gives no access.
@@ -743,10 +751,10 @@ fn app_config_of(
             orch_store_postgres::PgPersonBlocks::from_pool(store.pool().clone()),
         ));
     }
-    // A person's memory (ADR 0091, M1): present only when the file has a `memory` section, kept in the thread
-    // store's own pool. Only a process that serves routes: nothing a worker runs reads a note or a grant.
-    // Without the section no note is kept and no answer changes.
-    if cfg.memory.is_some() && cfg.role.runs_control_plane() {
+    // A person's memory (ADR 0091): present only when the file has a `memory` section, kept in the thread
+    // store's own pool. Every role: a scheduled run makes a thread on a worker, which starts with the switch
+    // on for an agent the person allowed. Without the section no note is kept and no answer changes.
+    if cfg.memory.is_some() {
         app_config.memory = Some(orch_app::PersonMemorySettings::new(store.clone()));
     }
     // The limits (issue #282): present only when the file has a `limits` section, with the assignments kept in

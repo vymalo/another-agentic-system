@@ -235,6 +235,13 @@ impl<P: Ports> App<P> {
         // The ledger holds the prompt signature of a message a Stop & send is waiting to deliver
         // (ADR 0087), and the client its token named. Neither is part of what a person is handed,
         // so they leave here, where every user of an export reads it from.
+        // The words of the person's notes stay with the person: a note is never copied into an export
+        // (ADR 0091, decision 7).
+        for event in &mut events {
+            if let orch_core::EventBody::AgentStep(step) = &mut event.body {
+                *step = step.clone().without_note_words();
+            }
+        }
         let mut thread = thread;
         thread.job.signed_prompt = None;
         thread.job.after_stop_signed_prompt = None;

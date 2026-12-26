@@ -216,6 +216,8 @@ pub fn describe(event: &Event) -> Option<String> {
         | EventBody::TeamSummary(_)
         | EventBody::RunLimited(_)
         | EventBody::CommentChanged(_)
+        | EventBody::MemorySwitched(_)
+        | EventBody::MemoryNoted(_)
         | EventBody::MessageWaited(_) => return None,
         // who may read the conversation, not progress of the job (ADR 0040)
         EventBody::ThreadShared(_) | EventBody::ThreadUnshared(_) => return None,

@@ -1,17 +1,19 @@
-//! The handlers behind the procedures of a person's memory (ADR 0091, `docs/api/memory-v1.md`, slice M1), over
+//! The handlers behind the procedures of a person's memory (ADR 0091, `docs/api/memory-v1.md`, slices M1 and M2), over
 //! [`orch_app::App`]. The procedures are the API (ADR 0133: procedures, not REST); these routes are the
 //! implementation they forward to.
 //!
 //! | Route | Procedure | Success |
 //! |---|---|---|
-//! | `GET /api/me/memories?limit=&offset=` | `listMyMemories` | 200 `{notes: [{id, text, savedAt, writtenBy}], total, nextOffset?}` |
+//! | `GET /api/me/memories?limit=&offset=` | `listMyMemories` | 200 `{notes: [{id, text, savedAt, writtenBy, conversationId?}], total, nextOffset?}` |
 //! | `POST /api/me/memories` | `createMyMemory` | 201 the note |
 //! | `PATCH /api/me/memories/{memoryId}` | `editMyMemory` | 200 the note |
 //! | `DELETE /api/me/memories/{memoryId}` | `deleteMyMemory` | 204, **idempotent** |
 //! | `GET /api/me/memory-settings` | `getMyMemorySettings` | 200 `{default: {read, write}, agents: {<id>: {read, write}}}` |
 //! | `PUT /api/me/memory-settings` | `putMyMemorySettings` | 200 the settings |
+//! | `PUT /api/threads/{threadId}/memory` | `putThreadMemory` | 200 `{on}`, the thread's switch |
 //!
-//! No permission is asked: a note and a grant are the person's own data (ADR 0039), and the owner is the
+//! No permission is asked for a note or a grant: they are the person's own data (ADR 0039). The switch changes a thread,
+//! so it takes `thread.write`. In each, the owner is the
 //! authenticated caller, never a member of the request. Another person's id is 404 for an edit and 204 for a
 //! delete, the answers for an id that never existed. A deployment with no `memory` section answers each route
 //! 404 `memory_disabled`.
@@ -27,7 +29,7 @@ use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::MemoryRefusal;
-use orch_core::{MemorySettings, Note};
+use orch_core::{MemorySettings, Note, ThreadId};
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -35,6 +37,7 @@ use serde_json::{Map, Value};
 use crate::ApiState;
 use crate::links::{no_store, to_the_end};
 use crate::problem::{ApiError, Problem};
+use crate::routes::parse_thread_id;
 use crate::user_tools::SecretBody;
 
 type ApiResult<T> = Result<T, ApiError>;
@@ -47,6 +50,14 @@ struct NoteView<'a> {
     text: &'a str,
     saved_at: &'a str,
     written_by: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conversation_id: Option<ThreadId>,
+}
+
+/// Contract `ThreadMemory`.
+#[derive(Serialize)]
+struct SwitchView {
+    on: bool,
 }
 
 impl<'a> NoteView<'a> {
@@ -56,6 +67,7 @@ impl<'a> NoteView<'a> {
             text: &note.text,
             saved_at: &note.saved_at,
             written_by: &note.written_by,
+            conversation_id: note.conversation,
         }
     }
 }
@@ -255,6 +267,32 @@ pub(crate) async fn put_settings<P: Ports>(
     })
     .await?;
     Ok(no_store(StatusCode::OK, SettingsView::of(&settings)))
+}
+
+/// `PUT /api/threads/{threadId}/memory` (`putThreadMemory`): `{on}`; 200 with the switch after it.
+pub(crate) async fn put_thread<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    SecretBody(mut body): SecretBody,
+) -> ApiResult<Response> {
+    let thread = parse_thread_id(&id)?;
+    let on = body.remove("on");
+    if !body.is_empty() {
+        return Err(
+            Problem::bad_request("the body has a member this request does not take").into(),
+        );
+    }
+    let Some(Value::Bool(on)) = on else {
+        return Err(Problem::bad_request("`on` is required and is true or false").into());
+    };
+    let thread = state.app.set_thread_memory(&principal, thread, on).await?;
+    Ok(no_store(
+        StatusCode::OK,
+        SwitchView {
+            on: thread.job.memory,
+        },
+    ))
 }
 
 /// The problem a refusal about memory becomes, and its `Retry-After`. Every sentence is fixed: none holds a note.

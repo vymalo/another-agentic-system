@@ -723,6 +723,13 @@ fn insert_thread(
                 .map(|s| StoredEvent {
                     event: Event {
                         thread_id: new.id,
+                        // the words of a person's notes never travel with a thread (ADR 0091)
+                        body: match &s.event.body {
+                            EventBody::AgentStep(step) => {
+                                EventBody::AgentStep(step.clone().without_note_words())
+                            }
+                            other => other.clone(),
+                        },
                         ..s.event.clone()
                     },
                     key: None,

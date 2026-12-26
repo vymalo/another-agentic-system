@@ -50,7 +50,7 @@
 
 use std::future::Future;
 
-use orch_core::{BoxError, Classify, ErrorClass, Timestamp, UserId};
+use orch_core::{BoxError, Classify, ErrorClass, ThreadId, Timestamp, UserId};
 
 use orch_core::{ForgetInput, Grant, MemorySettings, Note, ReadInput, ReadResult, SaveInput};
 pub use orch_core::{MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES};
@@ -169,7 +169,8 @@ pub struct MemoryErased {
 pub trait MemoryNoteStore: Send + Sync + 'static {
     /// Stores `text` as a note of `owner` at once (there is no approval step), written by
     /// `written_by` (an agent id, or `person`) at `at`, under `id` (the caller makes it: `m-` and
-    /// an opaque suffix). Refused in the order [`Exists`](MemoryNoteStoreError::Exists),
+    /// an opaque suffix). `conversation` is the thread an agent saved it in, kept with the note and never
+    /// checked; `None` for the person's own. Refused in the order [`Exists`](MemoryNoteStoreError::Exists),
     /// [`TooMany`](MemoryNoteStoreError::TooMany); the count and the insert are one decision, so
     /// writers racing for the last place take turns. Answers the note as a read returns it.
     fn save_note(
@@ -177,6 +178,7 @@ pub trait MemoryNoteStore: Send + Sync + 'static {
         owner: &UserId,
         text: &SaveInput,
         written_by: &str,
+        conversation: Option<ThreadId>,
         id: &str,
         at: Timestamp,
     ) -> impl Future<Output = Result<Note, MemoryNoteStoreError>> + Send;
@@ -192,7 +194,7 @@ pub trait MemoryNoteStore: Send + Sync + 'static {
     ) -> impl Future<Output = Result<ReadResult, MemoryNoteStoreError>> + Send;
 
     /// Replaces the words of `owner`'s note `id` with `text`, **for the person's own page** (an agent has
-    /// no edit). The note keeps its id, its place in the order and its `saved_at`; `written_by` becomes
+    /// no edit). The note keeps its id, its place in the order, its `saved_at` and its conversation; `written_by` becomes
     /// `person`, because the words are theirs now. Answers the note as a read returns it, or `None` for
     /// an id that is not there **or is another person's** (the same answer, so nothing is revealed).
     /// Nothing is ever written under an id the person does not hold, and no note of anybody else

@@ -1,5 +1,10 @@
--- One more event kind, `message_waited`, the SQLite form of Postgres migration 0097: `events` is rebuilt as 0039
--- rebuilt it, because SQLite cannot alter a CHECK constraint.
+-- Two more event kinds of the memory tools, the SQLite form of Postgres migration 0097: `memory_switched` (the
+-- thread's memory switch changed) and `memory_noted` (an agent saved or forgot a note: its id, never its words).
+-- This store keeps no person's notes, so there is no column to add.
+--
+-- SQLite cannot alter a CHECK constraint, so `events` is rebuilt as 0039 rebuilt it (create the new table, copy,
+-- drop, rename, recreate the index). The runner turns the foreign keys off around a migration, so dropping `events`
+-- does not cascade the rows of `message_terms` away.
 --
 -- Never edit an applied migration; add a new one.
 
@@ -20,7 +25,7 @@ CREATE TABLE events_new (
         'tool_approval_answered', 'team_formed', 'team_member_added', 'team_member_removed',
         'turn_started', 'turn_finished', 'handoff_proposed', 'handoff_decided', 'fan_in',
         'team_capped', 'team_checkpoint', 'team_summary', 'thread_imported', 'run_limited',
-        'comment_changed', 'message_waited')),
+        'comment_changed', 'memory_switched', 'memory_noted')),
     actor           TEXT NOT NULL,
     data            TEXT NOT NULL,
     idempotency_key TEXT,

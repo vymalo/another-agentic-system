@@ -54,13 +54,14 @@ use orch_core::{
     ChildSessionReportedData, ChildSessionStartAskedData, ChildSessionStartEndedData,
     ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody,
     ForkedFrom, GatePolicy, HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole,
-    JobStartedData, JobView, MAX_SURFACE_BYTES, MessagePurpose, MessageWaitedData, ModelUsageData,
-    ModelUsageTotalData, Preview, QuestionsSet, Recognised, ReworkData, RunLimitAction,
-    RunLimitedData, SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase,
-    SurfaceOp, TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
-    ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolsData,
-    TrustedRequestData, TurnFinishedData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion,
-    UserId, UserMessageData, WaitingOutcome, recognise_artifact, serialized_len, text_set,
+    JobStartedData, JobView, MAX_SURFACE_BYTES, MemoryNotedData, MemorySwitchedData,
+    MessagePurpose, MessageWaitedData, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
+    Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy, SessionOutcome,
+    SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, TeamRoster,
+    ThreadDescribedData, ThreadForkedData, ThreadId, ThreadImportedData, ThreadState,
+    ThreadSuggestedData, ThreadTitledData, ToolsData, TrustedRequestData, TurnFinishedData,
+    UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
+    WaitingOutcome, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -71,10 +72,10 @@ use crate::usage::{UsageFold, ask_number};
 use crate::vocab::{
     A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_ACTION, ACTIVITY_ARTIFACT, ACTIVITY_ASK,
     ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_COMMENT, ACTIVITY_ERROR,
-    ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_REWORK,
-    ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS,
-    ACTIVITY_TEAM, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY,
-    CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
+    ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_MEMORY,
+    ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START, ACTIVITY_STATUS, ACTIVITY_STEP,
+    ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM, ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY,
+    CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT,
     CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SAFETY_STOP,
     CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
     CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, CUSTOM_WAITING,
@@ -558,6 +559,9 @@ pub struct Projector {
     /// conversation, not to a job, so a new job keeps them. Every `STATE_SNAPSHOT` says them as
     /// `thread.tools` when there are any.
     tools: BTreeSet<String>,
+    /// The thread's memory switch now (ADR 0091), folded from `memory_switched`. Every
+    /// `STATE_SNAPSHOT` says it as `thread.memory` while it is on.
+    memory: bool,
     /// The time of the event being applied (RFC 3339), for the frames that close what is open
     /// without an event of their own to say when.
     now: String,
@@ -778,6 +782,7 @@ impl Projector {
             },
             forked_from: None,
             tools: BTreeSet::new(),
+            memory: false,
             now: String::new(),
             usage: UsageFold::default(),
         }
@@ -1068,6 +1073,16 @@ impl Projector {
             // `error` before it still explains the `thread_state` that follows.
             EventBody::CommentChanged(d) => {
                 self.on_comment_changed(event, d, &mut out);
+                self.pending_error = pending_error;
+            }
+            // The memory switch is the thread's, in every snapshot; a note an agent saved or forgot is
+            // a card (`vymalo.memory`) with its id and no words.
+            EventBody::MemorySwitched(d) => {
+                self.on_memory_switched(event, *d, &mut out);
+                self.pending_error = pending_error;
+            }
+            EventBody::MemoryNoted(d) => {
+                self.on_memory_noted(event, d, &mut out);
                 self.pending_error = pending_error;
             }
             EventBody::MessageWaited(d) => {
@@ -2482,6 +2497,46 @@ impl Projector {
         content.insert("resolved".to_owned(), Value::from(d.resolved));
         content.insert(AT_KEY.to_owned(), at_of(ev));
         let mut snapshot = ActivitySnapshotEvent::new(id, ACTIVITY_COMMENT, content);
+        snapshot.replace = Some(true);
+        snapshot.base.metadata = Some(actor_metadata(&ev.actor));
+        out.push(snapshot.into());
+        if opened {
+            self.settle(ev, out);
+        }
+    }
+
+    /// The thread's memory switch changed (ADR 0091). Said exactly as a rename is
+    /// ([`on_thread_titled`](Self::on_thread_titled)): the switch is part of the thread in every
+    /// `STATE_SNAPSHOT`.
+    fn on_memory_switched(
+        &mut self,
+        ev: &Event,
+        d: MemorySwitchedData,
+        out: &mut Vec<agui::Event>,
+    ) {
+        self.memory = d.on;
+        if self.run.is_some() {
+            out.push(self.state_snapshot());
+        } else if is_active(self.state) {
+            self.open_run(format!("run-{}", ev.seq), true, out);
+        } else {
+            self.open_run(format!("run-{}", ev.seq), false, out);
+            // the closing snapshot says the switch
+            self.settle(ev, out);
+        }
+    }
+
+    /// An agent saved or forgot one of the person's notes (`vymalo.memory`, ADR 0091): one card for each
+    /// note, the latest word on it, with its id and no words.
+    fn on_memory_noted(&mut self, ev: &Event, d: &MemoryNotedData, out: &mut Vec<agui::Event>) {
+        let opened = self.ensure_run(ev, out);
+        let id = format!("memory-{}", d.note);
+        self.message_ids.insert(id.clone());
+        let mut content = Metadata::new();
+        content.insert("noteId".to_owned(), Value::from(d.note.as_str()));
+        content.insert("change".to_owned(), Value::from(d.change.as_str()));
+        content.insert(AT_KEY.to_owned(), at_of(ev));
+        let mut snapshot = ActivitySnapshotEvent::new(id, ACTIVITY_MEMORY, content);
         snapshot.replace = Some(true);
         snapshot.base.metadata = Some(actor_metadata(&ev.actor));
         out.push(snapshot.into());
@@ -4252,6 +4307,10 @@ impl Projector {
         if !self.tools.is_empty() {
             snapshot["thread"]["tools"] =
                 Value::from(self.tools.iter().cloned().collect::<Vec<_>>());
+        }
+        // The memory switch, when it is on (ADR 0091).
+        if self.memory {
+            snapshot["thread"]["memory"] = Value::from(true);
         }
         // A run a limit deferred says when it starts, while it waits.
         if let Some(until) = self.deferred_until

@@ -345,6 +345,7 @@ async fn the_bounds_and_the_problems_are_fixed_words_that_never_echo_a_note() {
                 &UserId::new("ben@example.com"),
                 &orch_core::SaveInput(format!("note {i}")),
                 "person",
+                None,
                 &format!("m-seed-{i:06}"),
                 orch_core::Timestamp::from_second(1_700_000_000 + i).unwrap(),
             )
@@ -458,4 +459,55 @@ async fn nobody_without_credentials_reaches_memory() {
         let resp = api.call("nobody", method, path, None).await;
         assert_eq!(resp.status, 401, "{method} {path}");
     }
+}
+
+/// `PUT /api/threads/{threadId}/memory` (`putThreadMemory`), and the switch of a new thread.
+#[tokio::test]
+async fn a_person_turns_the_memory_of_a_thread_on_and_off() {
+    let api = start(true).await;
+    let grant = json!({"agent": "plain", "read": true, "write": false});
+    api.call("ana", "PUT", SETTINGS, Some(&grant)).await;
+    let ana = principal("ana@example.com", &["user"]);
+    let thread = api
+        .app
+        .create_thread(
+            &ana,
+            orch_app::NewThread {
+                title: None,
+                target: orch_core::AgentTarget {
+                    agent_id: AgentId::new("plain"),
+                    release: None,
+                },
+                text: "hello".into(),
+            },
+        )
+        .await
+        .unwrap();
+    let one = format!("/api/threads/{}", thread.id);
+    let switch = format!("{one}/memory");
+    // the person let the agent read, so the thread started with it on, and says so
+    assert_eq!(
+        api.call("ana", "GET", &one, None).await.body["memory"],
+        true
+    );
+
+    for on in [false, false, true] {
+        let set = api
+            .call("ana", "PUT", &switch, Some(&json!({"on": on})))
+            .await;
+        assert_eq!(set.status, 200, "{}", set.text);
+        assert!(set.no_store);
+        assert_eq!(set.body, json!({"on": on}));
+    }
+    for bad in [json!({}), json!({"on": "yes"})] {
+        let refused = api.call("ana", "PUT", &switch, Some(&bad)).await;
+        assert_eq!(refused.status, 400, "{}", refused.text);
+    }
+    let on = json!({"on": true});
+    // another person's thread is not found
+    assert_eq!(api.call("ben", "PUT", &switch, Some(&on)).await.status, 404);
+    let off = start(false).await;
+    let refused = off.call("ana", "PUT", &switch, Some(&on)).await;
+    assert_eq!(refused.status, 404);
+    assert_eq!(refused.body["code"], "memory_disabled");
 }

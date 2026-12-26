@@ -23,7 +23,8 @@ ALTER TABLE events ADD CONSTRAINT events_kind_check CHECK (kind IN (
     'tool_approval_asked', 'tool_approval_answered',
     'team_formed', 'team_member_added', 'team_member_removed', 'turn_started', 'turn_finished',
     'handoff_proposed', 'handoff_decided', 'fan_in', 'team_capped', 'team_checkpoint', 'team_summary',
-    'thread_imported', 'run_limited', 'comment_changed', 'message_waited')) NOT VALID;
+    'thread_imported', 'run_limited', 'comment_changed',
+    'memory_switched', 'memory_noted', 'message_waited')) NOT VALID;
 ALTER TABLE events VALIDATE CONSTRAINT events_kind_check;
 
 ALTER TABLE projects ADD COLUMN closing boolean NOT NULL DEFAULT false;

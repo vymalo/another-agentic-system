@@ -285,6 +285,8 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
             if public {
                 scrub(&mut step.label);
             }
+            // the words of the owner's notes are nobody else's, whatever the audience may see (ADR 0091)
+            step = step.without_note_words();
             if !rules.step_io {
                 step.input = None;
                 step.output = None;
@@ -352,6 +354,9 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         | EventBody::TeamSummary(_)
         | EventBody::RunLimited(_)
         | EventBody::CommentChanged(_)
+        // the owner's memory: the switch, and which notes an agent wrote (ADR 0091)
+        | EventBody::MemorySwitched(_)
+        | EventBody::MemoryNoted(_)
         | EventBody::MessageWaited(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
@@ -466,6 +471,23 @@ mod tests {
             at: Timestamp::from_second(1_790_000_000 + seq).unwrap(),
             actor,
             body,
+        }
+    }
+
+    /// The words of the owner's notes are the owner's: a reader who may have every step's input and output has none of
+    /// a memory call's (ADR 0091).
+    #[test]
+    fn a_memory_call_is_said_to_no_reader_with_its_words() {
+        let mut call = step();
+        call.icon = Some(orch_core::MEMORY_STEP_ICON.to_owned());
+        call.detail = Some("allergic to nuts".into());
+        for rules in [ReaderRules::internal(), ReaderRules::public(true, true)] {
+            let read = reader_event(&ev(1, coder(), EventBody::AgentStep(call.clone())), &rules);
+            let EventBody::AgentStep(read) = read.body else {
+                panic!("a step stays a step");
+            };
+            assert_eq!(read.label, call.label);
+            assert_eq!((read.detail, read.input, read.output), (None, None, None));
         }
     }
 

@@ -637,7 +637,6 @@ impl<P: Ports> App<P> {
     }
 
     /// The project, closed and empty, when `owner` owns it; `None` when they only are or were in it.
-
     async fn erase_person_in(
         &self,
         projects: &Projects,

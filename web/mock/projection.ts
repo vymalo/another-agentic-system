@@ -497,6 +497,8 @@ export class Projector {
    * says them as `thread.tools` (sorted, no member when there are none).
    */
   private readonly tools = new Set<string>();
+  /** The thread's memory switch (ADR 0091), folded from `memory_switched`: `thread.memory` while it is on. */
+  private memory = false;
   /** Which job of the thread the log is in (from 1; `job_started` moves it, ADR 0020). */
   private jobNumber = 1;
   /** The attempt the agent is on, and the commit it pushed in it (`job` of the snapshot). */
@@ -785,6 +787,7 @@ export class Projector {
           ...(this.catalog.current ? { uiCatalog: this.catalog.current } : {}),
           ...(this.forkedFrom ? { forkedFrom: this.forkedFrom } : {}),
           ...(this.tools.size > 0 ? { tools: [...this.tools].sort() } : {}),
+          ...(this.memory ? { memory: true } : {}),
           state: this.state,
           title: this.info.title,
           ...(this.info.description ? { description: this.info.description } : {}),
@@ -1886,6 +1889,7 @@ export class Projector {
     if (
       e.kind !== "thread_titled" &&
       e.kind !== "thread_described" &&
+      e.kind !== "memory_switched" &&
       // the suggestions are a card, not the thread's state: a run of their own changes nothing
       e.kind !== "thread_suggested" &&
       e.kind !== "ask_started" &&
@@ -2180,6 +2184,8 @@ export class Projector {
     // and so is the description (ADR 0035); an empty one is a person clearing it
     if (e.kind === "thread_described")
       this.info = { ...this.info, description: str(e.data.description) || undefined };
+    // and the memory switch (ADR 0091)
+    if (e.kind === "memory_switched") this.memory = e.data.on === true;
     // a message on a finished thread starts the next job; so does a bare `job_started` (a
     // message redelivered to the agent), whose run it opens
     const finished =
@@ -2731,7 +2737,8 @@ export class Projector {
       // description; outside any, a run of its own that holds the snapshot (said by `openRun`) and
       // ends as the thread's state ends a run, which the web drops as material-less
       case "thread_titled":
-      case "thread_described": {
+      case "thread_described":
+      case "memory_switched": {
         if (wasOpen) out.push(this.snapshot());
         else if (
           this.state !== "queued" &&

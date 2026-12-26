@@ -3673,6 +3673,8 @@ fn busy_job() -> Job {
         after_stop_network: orch_core::NetworkPin::default(),
         // whose words are in the conversation decides what may be read for the person: it survives a restart
         outside_words: true,
+        // ADR 0091: the switch is the conversation's, and survives a restart too
+        memory: true,
         // ADR 0139: who asked in a chat of a shared project and what waits there, signature and subject with it
         project: Some(Box::new(chat_of_a_project())),
         // ADR 0087: the latest message's prompt is the job's, saved with it
@@ -7166,6 +7168,73 @@ async fn fork<S: ThreadStore>(
             first,
         )
         .await
+}
+
+/// The words of a person's notes never travel with a thread (ADR 0091, decision 7): the copy of a step that called a
+/// memory tool says that it ran and holds no input, output or detail. Any other step is copied whole, and the parent
+/// keeps its own.
+pub async fn a_fork_copies_no_words_of_the_persons_notes<S: ThreadStore>(store: S) {
+    use orch_core::{AgentStepData, StepKind, StepOutput, StepPhase, StepState};
+    let step = |id: &str, icon: &str| {
+        let input = serde_json::json!({"text": "I deploy with Helm"});
+        EventBody::AgentStep(AgentStepData {
+            id: id.to_owned(),
+            path: Vec::new(),
+            kind: StepKind::Tool,
+            label: format!("label of {id}"),
+            state: StepState::Completed,
+            phase: StepPhase::End,
+            icon: Some(icon.to_owned()),
+            detail: Some("a detail".to_owned()),
+            input: input.as_object().cloned(),
+            output: Some(StepOutput {
+                text: "I deploy with Helm".to_owned(),
+                ..StepOutput::default()
+            }),
+            io_dropped: false,
+        })
+    };
+    let bodies = [
+        step("tool-1", orch_core::MEMORY_STEP_ICON),
+        step("tool-2", "read"),
+    ];
+    let events = bodies
+        .iter()
+        .map(|body| NewEvent {
+            at: at(1),
+            actor: Actor::agent(&AgentId::new("coder"), None),
+            body: body.clone(),
+            idempotency_key: None,
+        })
+        .collect();
+    let mut new = new_thread(&alice(), 1);
+    new.now = at(1);
+    store
+        .create_thread(new, commit(ThreadState::Done, events, vec![]))
+        .await
+        .unwrap();
+    fork(
+        &store,
+        1,
+        2,
+        2,
+        orch_core::ForkKind::Fork,
+        5,
+        vec![],
+        vec![],
+    )
+    .await
+    .unwrap();
+    let copied = store.list_events(thread_id(2), 0, 10).await.unwrap();
+    let EventBody::AgentStep(memory) = &copied[0].body else {
+        panic!("the step is copied")
+    };
+    assert_eq!(memory.label, "label of tool-1");
+    assert_eq!(memory.icon.as_deref(), Some(orch_core::MEMORY_STEP_ICON));
+    assert!(memory.input.is_none() && memory.output.is_none() && memory.detail.is_none());
+    assert_eq!(copied[1].body, bodies[1], "another step is copied whole");
+    let parent = store.list_events(thread_id(1), 0, 10).await.unwrap();
+    assert_eq!(parent[0].body, bodies[0], "the parent keeps its own");
 }
 
 /// A fork is a new thread whose log starts with the parent's events up to the cut, as they are,

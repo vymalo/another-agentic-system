@@ -408,13 +408,13 @@ impl<P: Ports> App<P> {
         let open = self.ports.store().list_open_outbox(thread).await?;
         Ok(open.iter().any(|row| {
             row.sent_at.is_none()
-                && match &row.payload {
+                && matches!(
+                    row.payload,
                     OutboxPayload::Delegate { .. }
-                    | OutboxPayload::Steer { .. }
-                    | OutboxPayload::Action { .. }
-                    | OutboxPayload::Approval { .. } => true,
-                    _ => false,
-                }
+                        | OutboxPayload::Steer { .. }
+                        | OutboxPayload::Action { .. }
+                        | OutboxPayload::Approval { .. }
+                )
         }))
     }
 
