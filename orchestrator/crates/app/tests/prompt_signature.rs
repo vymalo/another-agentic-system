@@ -32,6 +32,7 @@ fn signed(envelope: &str) -> SignedPrompt {
         binding: Some("binding-as-sent".to_owned().into()),
         content: None,
         forwarded_props: None,
+        pledge: None,
     }
 }
 

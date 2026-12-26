@@ -31,6 +31,8 @@
 //! - it was folded under the same [`ThreadMeta`], which is the part of the record the frames
 //!   carry (a title, a description, a gate or a helper that changed since would give other
 //!   frames for the same events);
+//! - no words were taken out of the log since (`erased`), which an account erase does in a chat of a
+//!   shared project (ADR 0139) and nothing else does anywhere;
 //! - its `seq` is at or before the thread's `last_seq`: the log only grows, and a `seq` the log
 //!   does not hold yet is an entry from a log that is not this one.
 //!
@@ -70,6 +72,9 @@ pub(crate) struct Key {
     pub(crate) created_at: Timestamp,
     /// The record the frames carry, as the projection was built with it.
     pub(crate) meta: ThreadMeta,
+    /// How often words were taken out of its log (an account erase in a chat of a shared project), the one change that is
+    /// not an event at the end.
+    pub(crate) erased: u32,
 }
 
 impl Key {
@@ -79,6 +84,7 @@ impl Key {
             id: record.id,
             created_at: record.created_at,
             meta: crate::run::meta_of(record),
+            erased: record.job.project.as_ref().map_or(0, |chat| chat.erased),
         }
     }
 }
@@ -327,11 +333,13 @@ mod tests {
             gate: orch_core::GatePolicy::default(),
             child: None,
             hook: None,
+            project: false,
         };
         Key {
             id,
             created_at: Timestamp::UNIX_EPOCH,
             meta,
+            erased: 0,
         }
     }
 

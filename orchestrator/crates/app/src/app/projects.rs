@@ -11,7 +11,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_core::{
     KeptPledge, MAX_OWNED_PROJECTS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectFate,
     ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPerson, ProjectPersonId,
-    ProjectRefusal, ProjectRole, Timestamp, UserId,
+    ProjectRefusal, ProjectRole, Timestamp, UserId, report,
 };
 use orch_ports::{Clock, IdGen, Ports, Principal, ProjectChange};
 use orch_prompt_envelope::read_pledge;
@@ -29,6 +29,9 @@ pub const PROJECT_INVITATION_DAYS: i64 = 7;
 const CODE_PREFIX: &str = "pinv_";
 /// The characters of a code: the prefix, and 32 bytes of unpadded base64url.
 const CODE_CHARS: usize = 48;
+
+/// How often the runs of a person who is out are looked for when the store fails.
+const SWEEPS: u32 = 3;
 
 /// A project, and who the caller is in it.
 #[derive(Debug, Clone)]
@@ -121,7 +124,7 @@ fn keep(
 
 impl<P: Ports> App<P> {
     /// The projects, for a caller who may read and leave them.
-    fn projects_of(&self, who: &Principal) -> Result<&Projects, AppError> {
+    pub(super) fn projects_of(&self, who: &Principal) -> Result<&Projects, AppError> {
         let projects = self.cfg.projects.as_ref().ok_or(ProjectRefusal::Off)?;
         if self.access(who).is_api_key() {
             return Err(ProjectRefusal::Forbidden.into());
@@ -130,7 +133,7 @@ impl<P: Ports> App<P> {
     }
 
     /// The projects, for a caller who starts or changes something.
-    async fn projects_for_change(&self, who: &Principal) -> Result<&Projects, AppError> {
+    pub(super) async fn projects_for_change(&self, who: &Principal) -> Result<&Projects, AppError> {
         let projects = self.projects_of(who)?;
         self.check_block(&self.access(who), who).await?;
         Ok(projects)
@@ -261,15 +264,28 @@ impl<P: Ports> App<P> {
     ) -> Result<(), AppError> {
         let projects = self.projects_of(who)?;
         let (user, id) = (who.user.clone(), project_id(id)?);
-        projects
+        let project = projects.seen_by(&user, id).await?;
+        project.check_delete(&user, &confirm)?;
+        if !project.closing && self.working_in(&project).await? > 0 {
+            return Err(ProjectRefusal::Busy.into());
+        }
+        // Closed first: nobody is let into its chats from here on, so the delete that is asked for again can always finish.
+        let owner = user.clone();
+        let closing = projects
             .change(
                 id,
-                Box::new(move |p| {
-                    p.check_delete(&user, &confirm)
-                        .map(|()| ProjectFate::Delete)
+                keep(move |p| {
+                    p.check_delete(&owner, &confirm)?;
+                    p.closing = true;
+                    Ok(())
                 }),
             )
             .await?;
+        self.erase_project_threads(&closing).await?;
+        projects
+            .change(id, Box::new(|_| Ok(ProjectFate::Delete)))
+            .await?;
+        self.erase_late_threads(&closing).await;
         tracing::info!(project = %id, "a shared project was deleted");
         Ok(())
     }
@@ -316,9 +332,18 @@ impl<P: Ports> App<P> {
             self.projects_for_change(who).await?
         };
         let (user, now) = (who.user.clone(), self.ports().clock().now());
-        projects
+        let project = projects
             .change(project_id(id)?, keep(move |p| p.remove(&user, person, now)))
             .await?;
+        // They are out already. A sweep that fails is tried again, and the dispatcher sends nothing of theirs meanwhile.
+        for left in (0..SWEEPS).rev() {
+            match self.sweep_project_person(&project, person).await {
+                Ok(()) => break,
+                Err(error) => {
+                    tracing::warn!(project = %project.id, left, error = %report(&error), "the runs of a person who is out of a shared project could not all be stopped");
+                }
+            }
+        }
         tracing::info!(project = %id, person = %person, left = me == person, "a person is out of a shared project");
         Ok(())
     }
@@ -490,6 +515,7 @@ impl<P: Ports> App<P> {
                 p.put_pledge(me, pledge)
             })
             .await?;
+        self.go_on(&seen.project).await;
         seen.me
             .pledge
             .ok_or_else(|| ProjectRefusal::NoPledge.into())
@@ -551,18 +577,104 @@ impl<P: Ports> App<P> {
             })
             .await?;
         if accepts {
+            self.go_on(&seen.project).await;
             tracing::info!(project = %id, owner = %seen.me.id, "a shared project has a new owner");
         }
         Ok(seen)
     }
 
-    /// Forgets `owner` in every project for an account erase, whether or not the deployment still has projects, and says
-    /// how many there were. The projects they own go.
-    pub(super) async fn erase_projects_of(&self, owner: &UserId) -> Result<u64, AppError> {
-        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.projects);
-        match kept.or(self.cfg.projects.as_ref()) {
-            Some(projects) => projects.forget(owner, self.ports().clock().now()).await,
-            None => Ok(0),
+    /// Starts what waited while the project was paused. The pledge is kept already: what a failure leaves starts with the next
+    /// message of its chat.
+    async fn go_on(&self, project: &Project) {
+        if let Err(error) = self.wake_project(project.id).await {
+            tracing::warn!(project = %project.id, error = %report(&error), "what waited in a paused project could not all be started");
         }
+    }
+
+    /// The projects as an account erase sees them, whether or not the deployment still has any.
+    fn projects_to_erase(&self) -> Option<&Projects> {
+        let kept = self.cfg.erase_stores.as_ref().map(|s| &s.projects);
+        kept.or(self.cfg.projects.as_ref())
+    }
+
+    /// How many threads an erase of `owner`'s account would delete in shared projects and cannot now: those of the projects
+    /// they own, and those only they read.
+    pub(super) async fn working_projects_of(&self, owner: &UserId) -> Result<usize, AppError> {
+        let Some(projects) = self.projects_to_erase() else {
+            return Ok(0);
+        };
+        let mut working = 0;
+        for project in projects.ever_of(owner).await? {
+            working += self.working_of(&project, owner).await?;
+        }
+        Ok(working)
+    }
+
+    /// Forgets `owner` in every project for an account erase and says how many there were. The projects they own go with
+    /// their threads. In the others what only they read goes, and what they wrote where everyone reads loses its words.
+    pub(super) async fn erase_projects_of(&self, owner: &UserId) -> Result<u64, AppError> {
+        let Some(projects) = self.projects_to_erase() else {
+            return Ok(0);
+        };
+        let now = self.ports().clock().now();
+        let mut closed = Vec::new();
+        for project in projects.ever_of(owner).await? {
+            closed.extend(self.erase_person_in(projects, project, owner, now).await?);
+        }
+        let found = projects.forget(owner, now).await?;
+        for project in closed {
+            self.erase_late_threads(&project).await;
+        }
+        Ok(found)
+    }
+
+    /// Erases a chat that was on its way in as `project`, which is deleted now, closed. One that works is stopped, and
+    /// [`App::settle_projects`] erases it when it has ended.
+    async fn erase_late_threads(&self, project: &Project) {
+        if let Err(error) = self.erase_project_threads(project).await {
+            tracing::warn!(project = %project.id, error = %report(&error), "a late chat of a deleted project is erased once it has ended");
+        }
+    }
+
+    /// The project, closed and empty, when `owner` owns it; `None` when they only are or were in it.
+    async fn erase_person_in(
+        &self,
+        projects: &Projects,
+        project: Project,
+        owner: &UserId,
+        now: Timestamp,
+    ) -> Result<Option<Project>, AppError> {
+        let Some(me) = project
+            .people
+            .iter()
+            .find(|p| p.user.as_ref() == Some(owner))
+        else {
+            return Ok(None);
+        };
+        if me.left_at.is_none() && me.role == ProjectRole::Owner {
+            let closing = projects
+                .change(
+                    project.id,
+                    keep(|p| {
+                        p.closing = true;
+                        Ok(())
+                    }),
+                )
+                .await?;
+            self.erase_project_threads(&closing).await?;
+            return Ok(Some(closing));
+        }
+        let (person, user) = (me.id, owner.clone());
+        let project = if me.left_at.is_none() {
+            // out first, so that nothing of theirs is written while it is erased
+            projects
+                .change(project.id, keep(move |p| p.remove(&user, person, now)))
+                .await?
+        } else {
+            project
+        };
+        self.sweep_project_person(&project, person).await?;
+        self.erase_words_of(&project, person).await?;
+        Ok(None)
     }
 }

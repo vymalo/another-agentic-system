@@ -66,7 +66,7 @@ export type EventKind =
 export type EventData = {
   text?: string;
   messageId?: string;
-  delivery?: "steer" | "interrupt";
+  delivery?: "steer" | "interrupt" | "wait";
   /** Who sent the message when it was not the person at the chat: `schedule` (issue #414). Absent for the chat. */
   origin?: "agui" | "mcp" | "schedule";
   mentions?: Mention[];

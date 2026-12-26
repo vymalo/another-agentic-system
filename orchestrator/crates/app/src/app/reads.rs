@@ -7,8 +7,8 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::stream::BoxStream;
 use orch_core::{
-    AskLimits, Event, EventKind, LiveText, PersonSaid, PersonSaidBuilder, ThreadId, ThreadRecord,
-    UiCatalogData, report,
+    AskLimits, Event, EventKind, LiveText, PersonSaid, PersonSaidBuilder, ProjectRefusal,
+    ProjectThreads, ThreadId, ThreadRecord, UiCatalogData, UserId, report,
 };
 use orch_ports::{Clock, PersonStamp, Ports, ThreadStore, Topic, Wakeup};
 use tokio::time::Instant;
@@ -62,7 +62,7 @@ impl<P: Ports> App<P> {
         after: i64,
     ) -> Result<BoxStream<'static, Event>, AppError> {
         let thread = self.thread_for_tools(id).await?.ok_or(AppError::NotFound)?;
-        Ok(self.events_after(&thread, after))
+        Ok(self.events_after(&thread, None, after))
     }
 
     /// The thread `id` for the thread-tools endpoint (`thread-tools/v1`), whatever its owner: what
@@ -117,13 +117,23 @@ impl<P: Ports> App<P> {
         &self,
         id: ThreadId,
     ) -> Result<Option<orch_core::SignedPrompt>, AppError> {
-        Ok(self
+        let statement = match self.statement_of(id).await {
+            Ok(statement) => statement,
+            // a paused project: the work counts for nobody, so no call is made
+            Err(AppError::Project(ProjectRefusal::NoPledge)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let signed = self
             .ports
             .store()
             .get_thread(None, id)
             .await?
             .and_then(|thread| thread.job.signed_prompt)
-            .filter(|signed| signed.binding.is_some()))
+            .filter(|signed| signed.binding.is_some());
+        Ok(match (signed, statement) {
+            (Some(signed), Some(statement)) => Some(signed.with_pledge(statement)),
+            (signed, _) => signed,
+        })
     }
 
     /// The person a call about thread `id` is made for, as the orchestrator vouches for them to an agent
@@ -248,6 +258,10 @@ impl<P: Ports> App<P> {
         thread.job.after_stop_client = None;
         thread.job.after_stop_subject = None;
         thread.job.unproven = None;
+        // What waits in a chat of a shared project (ADR 0139) is other people's too; the log has its words.
+        if let Some(chat) = &mut thread.job.project {
+            chat.waiting.clear();
+        }
         // The devices the edge stamped are personal data and stay in the ledger (the kinds go).
         for client in [
             &mut thread.job.edge_client,
@@ -304,7 +318,7 @@ impl<P: Ports> App<P> {
         after: i64,
     ) -> Result<BoxStream<'static, Event>, AppError> {
         let thread = self.get_thread(who, id).await?;
-        Ok(self.events_after(&thread, after))
+        Ok(self.events_after(&thread, Some(who.user()), after))
     }
 
     /// [`event_stream`](Self::event_stream) with the live text of the thread's replies mixed in
@@ -326,7 +340,7 @@ impl<P: Ports> App<P> {
         after: i64,
     ) -> Result<BoxStream<'static, FeedItem>, AppError> {
         let thread = self.get_thread(who, id).await?;
-        Ok(self.feed_of(&thread, after))
+        Ok(self.feed_of(&thread, Some(who.user()), after))
     }
 
     /// [`thread_feed`](Self::thread_feed) for a thread the caller has already decided may be read:
@@ -334,13 +348,14 @@ impl<P: Ports> App<P> {
     pub(super) fn feed_of(
         self: &Arc<Self>,
         thread: &ThreadRecord,
+        reader: Option<&UserId>,
         after: i64,
     ) -> BoxStream<'static, FeedItem> {
         let id = thread.id;
         let head = thread.last_seq;
         // Before the first read, so a piece published while the log is being read is not lost.
         let live = self.ports.wakeup().subscribe_live();
-        let events = self.events_after(thread, after);
+        let events = self.events_after(thread, reader, after);
         struct St {
             id: ThreadId,
             events: BoxStream<'static, Event>,
@@ -385,10 +400,12 @@ impl<P: Ports> App<P> {
     }
 
     /// The log of `thread` after `after`, then what is appended: the body of
-    /// [`event_stream`](Self::event_stream).
+    /// [`event_stream`](Self::event_stream). `reader` is whom it is for, when that is a person who asked for the thread as
+    /// one they may read: in a chat of a shared project (ADR 0139) it ends within [`RECHECK_ROW`] once they may not.
     fn events_after(
         self: &Arc<Self>,
         thread: &ThreadRecord,
+        reader: Option<&UserId>,
         after: i64,
     ) -> BoxStream<'static, Event> {
         let id = thread.id;
@@ -412,7 +429,13 @@ impl<P: Ports> App<P> {
             /// When the row was last looked for, so that a stream that hears nothing (a wakeup
             /// that is down, a notification missed) still finds out within `RECHECK_ROW`.
             looked_at: Instant,
+            /// The reader and the key of the project's threads, when somebody may stop being let in.
+            seat: Option<(UserId, UserId)>,
+            seated_at: Instant,
         }
+        let seat = reader
+            .filter(|_| ProjectThreads::is_key(&thread.owner))
+            .map(|reader| (reader.clone(), thread.owner.clone()));
         let st = St {
             app: Arc::clone(self),
             id,
@@ -422,9 +445,25 @@ impl<P: Ports> App<P> {
             wake_open: true,
             look_for_the_row: false,
             looked_at: Instant::now(),
+            seat,
+            seated_at: Instant::now(),
         };
         futures::stream::unfold(st, |mut st| async move {
             loop {
+                // before the next event, however fast they come
+                if let Some((reader, owner)) = &st.seat
+                    && st.seated_at.elapsed() >= RECHECK_ROW
+                {
+                    match st.app.still_reads(reader, owner).await {
+                        Ok(true) => st.seated_at = Instant::now(),
+                        Ok(false) => return None,
+                        // nothing is shown to somebody who cannot be checked: the client comes back
+                        Err(e) => {
+                            tracing::warn!(error = %report(&e), "event stream could not check its reader; ending");
+                            return None;
+                        }
+                    }
+                }
                 if let Some(event) = st.buf.pop_front() {
                     st.cursor = event.seq;
                     return Some((event, st));

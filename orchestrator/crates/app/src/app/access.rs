@@ -24,7 +24,11 @@ impl<P: Ports> App<P> {
         id: ThreadId,
     ) -> Result<Option<ThreadRecord>, AppError> {
         match self.ports.store().get_thread(None, id).await? {
-            Some(thread) => self.for_writing(&self.access(who), thread).map(Some),
+            // a chat of a project the person is in, when one lets them in
+            Some(_) => {
+                let (thread, _) = self.writable(&self.access(who), id).await?;
+                Ok(Some(thread))
+            }
             None => Ok(None),
         }
     }
@@ -69,7 +73,7 @@ impl<P: Ports> App<P> {
     /// `thread` for acting on (`thread.write`), or why not: [`AppError::Forbidden`] when no role
     /// holds it, and [`AppError::NotFound`] for a thread that is not the person's: no role acts
     /// on, or reads, another person's thread (ADR 0039).
-    fn for_writing(
+    pub(super) fn for_writing(
         &self,
         access: &Access<'_>,
         thread: ThreadRecord,
@@ -183,7 +187,8 @@ impl<P: Ports> App<P> {
             .get_thread(None, thread)
             .await?
             .ok_or(AppError::NotFound)?;
-        self.for_reading(&access, Permission::ArtifactRead, record)?;
+        self.readable(&access, Permission::ArtifactRead, record)
+            .await?;
         Ok(ReadableFile::new(
             artifact_key(thread, sha256)?,
             super::downloads::Reader::Owner,

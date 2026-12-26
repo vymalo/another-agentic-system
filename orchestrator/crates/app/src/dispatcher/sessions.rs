@@ -184,6 +184,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             Ok(network) => network,
             Err(e) => return self.start_failed(&row, &request, e).await,
         };
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&ctx.endpoint, row.thread_id, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => return self.start_failed(&row, &request, e).await,
+        };
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),

@@ -205,11 +205,8 @@ impl<P: Ports> App<P> {
             return closed(RelayClosed::PersonLimit);
         }
         Ok(RelaySeat::Open(
-            record
-                .job
-                .signed_prompt
-                .filter(|signed| signed.binding.is_some())
-                .map(Box::new),
+            // in a chat of a shared project with the owner's statement, and nothing while the project is paused
+            self.thread_signed_prompt(thread).await?.map(Box::new),
         ))
     }
 

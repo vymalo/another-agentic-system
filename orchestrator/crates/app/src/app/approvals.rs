@@ -44,8 +44,12 @@ impl<P: Ports> App<P> {
             .get_thread(None, thread)
             .await?
             .ok_or(AppError::NotFound)?;
-        let record = self.for_reading(&access, Permission::ThreadRead, record)?;
-        if &record.owner != who.user() {
+        // the person's own thread, or a chat of a project they are in: its readers see what the agent waits for, and the
+        // person who asked answers it
+        let record = self
+            .readable(&access, Permission::ThreadRead, record)
+            .await?;
+        if &record.owner != who.user() && !orch_core::ProjectThreads::is_key(&record.owner) {
             return Err(AppError::NotFound);
         }
         let Some(open) = record.job.approval.open.as_deref() else {

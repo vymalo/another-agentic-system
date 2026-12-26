@@ -640,7 +640,7 @@ impl<P: Ports> App<P> {
             .get_thread(None, id)
             .await?
             .ok_or(AppError::NotFound)?;
-        self.for_reading(&access, Permission::ThreadRead, thread)
+        self.readable(&access, Permission::ThreadRead, thread).await
     }
 
     /// Renames one of the user's threads, whatever state it is in (a finished thread too: the
@@ -659,15 +659,18 @@ impl<P: Ports> App<P> {
         id: ThreadId,
         title: &str,
     ) -> Result<ThreadRecord, AppError> {
-        let record = self.writable_thread(&self.access(who), id).await?;
+        let (record, seat) = self.writable(&self.access(who), id).await?;
         let title = check_title(title).map_err(|e| AppError::Invalid(e.to_string()))?;
         if record.title == title && record.job.title.source() == TitleSource::User {
             return Ok(record);
         }
-        let input = Input::Rename {
-            user: who.user().clone(),
-            title,
-        };
+        let input = self.sent_by(
+            seat.as_ref(),
+            Input::Rename {
+                user: who.user().clone(),
+                title,
+            },
+        );
         match self.apply(id, input, None, None, None).await? {
             ApplyOutcome::Applied { thread, .. } => Ok(thread),
             ApplyOutcome::Duplicate => Err(AppError::internal(
@@ -695,7 +698,7 @@ impl<P: Ports> App<P> {
         id: ThreadId,
         description: &str,
     ) -> Result<ThreadRecord, AppError> {
-        let record = self.writable_thread(&self.access(who), id).await?;
+        let (record, seat) = self.writable(&self.access(who), id).await?;
         let description =
             check_description(description).map_err(|e| AppError::Invalid(e.to_string()))?;
         if record.description.as_deref().unwrap_or_default() == description
@@ -703,10 +706,13 @@ impl<P: Ports> App<P> {
         {
             return Ok(record);
         }
-        let input = Input::SetDescription {
-            user: who.user().clone(),
-            description,
-        };
+        let input = self.sent_by(
+            seat.as_ref(),
+            Input::SetDescription {
+                user: who.user().clone(),
+                description,
+            },
+        );
         match self.apply(id, input, None, None, None).await? {
             ApplyOutcome::Applied { thread, .. } => Ok(thread),
             ApplyOutcome::Duplicate => Err(AppError::internal(
@@ -770,17 +776,12 @@ impl<P: Ports> App<P> {
 
     /// Requests cancellation of the thread's running work. A finished thread is a no-op.
     pub async fn cancel(&self, who: &impl Requester, id: ThreadId) -> Result<(), AppError> {
-        self.writable_thread(&self.access(who), id).await?;
-        self.apply(
-            id,
-            Input::Cancel {
-                user: who.user().clone(),
-            },
-            None,
-            None,
-            None,
-        )
-        .await?;
+        let (_, seat) = self.writable(&self.access(who), id).await?;
+        let cancel = Input::Cancel {
+            user: who.user().clone(),
+        };
+        self.apply(id, self.sent_by(seat.as_ref(), cancel), None, None, None)
+            .await?;
         Ok(())
     }
 }

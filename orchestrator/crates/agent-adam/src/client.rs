@@ -186,6 +186,8 @@ impl AgentClient for LocalAgentClient {
             input_modes: Vec::new(),
             access_tier: orch_core::TierListing::Absent,
             network_tier: orch_core::NetworkListing::Absent,
+            // a shared project is a deployment's: this agent hands no statement on
+            takes_pledge: false,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: orch_core::LocaleListing::Absent,
             pick: orch_core::PickListings::default(),

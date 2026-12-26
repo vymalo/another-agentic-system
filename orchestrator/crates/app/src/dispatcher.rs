@@ -183,6 +183,9 @@ fn is_not_found(e: &DispatchError) -> bool {
     )
 }
 
+/// How often the chats of shared projects are gone through for what no message and no row brings on ([`App::settle_projects`]).
+const SETTLE_EVERY: Duration = Duration::from_secs(30);
+
 /// How often a lookup by message id is tried before the row is retried (or the thread held, or the
 /// ask failed): a lookup that fails says nothing about whether the agent was asked.
 const FIND_TRIES: u32 = 3;
@@ -453,6 +456,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let mut wake = self.app.ports().wakeup().subscribe();
         let mut wake_open = true;
         let mut workers: JoinSet<()> = JoinSet::new();
+        // dropped, and so stopped, with this future
+        let mut settling: JoinSet<()> = JoinSet::new();
+        if self.app.has_projects() {
+            let this = Arc::clone(&self);
+            settling.spawn(async move { this.settle_projects().await });
+        }
         loop {
             while workers.try_join_next().is_some() {}
             self.app
@@ -526,6 +535,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let id = row.id;
         let attempt = row.attempts;
         let thread = row.thread_id;
+        let words = matches!(
+            row.kind,
+            OutboxKind::Delegate | OutboxKind::Steer | OutboxKind::Cancel
+        );
         let lease = self.lease(&row);
         let kept = row.clone();
         tokio::select! {
@@ -565,6 +578,24 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // The thread may have reached an end state under this row (ADR 0084): its run's binding
         // goes with it, whichever path ended the job.
         self.end_run(thread).await;
+        // The row is out of the way: in a chat of a project somebody may have waited for that (ADR 0139).
+        if words
+            && let Err(e) = self.app.settle_project_thread(thread).await
+            && !matches!(e, AppError::NotFound)
+        {
+            tracing::warn!(%thread, error = %report(&e), "a chat of a shared project could not be settled; the next pass tries again");
+        }
+    }
+
+    /// Ends what waited too long in the chats of projects, and starts and stops what nobody was there to
+    /// ([`App::settle_projects`]), every [`SETTLE_EVERY`].
+    async fn settle_projects(&self) {
+        loop {
+            tokio::time::sleep(SETTLE_EVERY).await;
+            if let Err(e) = self.app.settle_projects().await {
+                tracing::warn!(error = %report(&e), "the chats of shared projects could not be settled");
+            }
+        }
     }
 
     /// Whether the store has no such thread any more (deleted, ADR 0043). A store that cannot
@@ -1192,6 +1223,18 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 }
                 Err(e) => return Err(e.into()),
             }
+            // the same for a person who is out of the project whose chat it is (ADR 0139): the sweep of the removal may have
+            // passed before their message was written
+            if !self.app.asker_is_in(&thread).await? {
+                tracing::info!(id = %row.id, thread = %row.thread_id, "a row of a person who is out of the project");
+                self.give_up_wake(
+                    row,
+                    "the person who asked is not in this project any more".to_owned(),
+                    "project: not in it any more".to_owned(),
+                )
+                .await?;
+                return Ok(None);
+            }
         }
         let ctx = Ctx {
             row: row.clone(),
@@ -1618,6 +1661,15 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // the network tier, by the same rule (ADR 0062)
         let network = match self.app.network_for_send(&ctx.endpoint, network).await {
             Ok(network) => network,
+            Err(e) => return self.send_failed(&row, e).await,
+        };
+        // In a chat of a shared project the owner's statement goes with the run, or the run does not go (ADR 0139).
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&ctx.endpoint, row.thread_id, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
             Err(e) => return self.send_failed(&row, e).await,
         };
         // The message's data and files (ADR 0128), as the row holds them: only the words of a
@@ -2132,6 +2184,19 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 tracing::info!(id = %row.id, error = %report(&e), "the network tier of the steer cannot be decided");
                 return self
                     .steer_falls_back(&row, "the agent cannot be given its network tier")
+                    .await;
+            }
+        };
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&ctx.endpoint, row.thread_id, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => {
+                tracing::info!(id = %row.id, error = %report(&e), "the steer has no statement of the project's owner");
+                return self
+                    .steer_falls_back(&row, "the project is paused now")
                     .await;
             }
         };

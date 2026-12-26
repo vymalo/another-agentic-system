@@ -125,7 +125,8 @@ impl<P: Ports> App<P> {
             .get_thread(None, thread)
             .await?
             .ok_or(AppError::NotFound)?;
-        self.for_reading(&access, Permission::ArtifactRead, record)?;
+        self.readable(&access, Permission::ArtifactRead, record)
+            .await?;
         let store = self.ports.store();
         let mut newest_first = store
             .latest_events(thread, EventKind::Artifact, ARTIFACT_LIST_WINDOW + 1)

@@ -48,6 +48,7 @@ fn known(state: ThreadState) -> KnownThread {
         agent: AgentId::new("plain"),
         state,
         run_open: matches!(state, ThreadState::Queued | ThreadState::Working),
+        project: false,
         open_interrupts: Vec::new(),
         message_ids: BTreeSet::new(),
         message_runs: BTreeMap::new(),

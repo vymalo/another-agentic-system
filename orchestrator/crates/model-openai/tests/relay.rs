@@ -288,6 +288,7 @@ async fn the_call_is_signed_and_carries_the_person_and_no_bearer() {
         let headers = f.stub.headers.get().pop().unwrap();
         assert_eq!(headers["prompt-user-signature"], ENVELOPE);
         assert_eq!(headers["prompt-binding"], BINDING);
+        assert!(!headers.contains_key("project-pledge"));
         assert!(!headers.contains_key(header::AUTHORIZATION));
         let accept = if stream {
             "text/event-stream"
@@ -314,4 +315,16 @@ fn a_base_url_that_is_no_http_url_is_refused_by_name() {
     )
     .unwrap_err();
     assert!(matches!(&error, BuildError::BadBaseUrl { endpoint } if endpoint == "wrong"));
+}
+
+#[tokio::test]
+async fn a_call_of_a_shared_project_carries_the_statement_of_its_owner() {
+    let f = serve().await;
+    f.stub.steps.with(|s| s.push_back(ForwardStep::json("{}")));
+    let mut request = call(b"{}".to_vec(), false);
+    request.signed_prompt = request.signed_prompt.map(|s| s.with_pledge("b3duZXI"));
+    f.forwarder.forward(request).await.unwrap();
+    let headers = f.stub.headers.get().pop().unwrap();
+    assert_eq!(headers["prompt-user-signature"], ENVELOPE);
+    assert_eq!(headers["project-pledge"], "b3duZXI");
 }

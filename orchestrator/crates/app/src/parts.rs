@@ -152,6 +152,8 @@ impl<P: Ports> crate::App<P> {
         set: &orch_core::QuestionsSet,
         answers: &orch_core::QuestionAnswers,
     ) -> Result<Vec<MessagePart>, AppError> {
+        self.may_answer(who, thread).await?;
+        let owner = self.files_of(&self.access(who), thread, true).await?;
         let mut known: std::collections::BTreeMap<String, (orch_core::FileLookup, MessagePart)> =
             std::collections::BTreeMap::new();
         let mut order: Vec<String> = Vec::new();
@@ -167,7 +169,7 @@ impl<P: Ports> crate::App<P> {
             let Ok(file_id) = FileId::parse(id) else {
                 continue;
             };
-            match self.file_part(who.user(), thread, &file_id).await {
+            match self.file_part(&owner, thread, &file_id).await {
                 Ok(part @ MessagePart::File { .. }) => {
                     let media_type = match &part {
                         MessagePart::File { media_type, .. } => media_type.clone(),
@@ -217,6 +219,8 @@ impl<P: Ports> crate::App<P> {
         thread: ThreadId,
         requested: &[PartRequest],
     ) -> Result<Vec<MessagePart>, AppError> {
+        // the chat's when the thread is a project's (ADR 0139)
+        let owner = self.files_of(&self.access(who), thread, true).await?;
         let mut parts = Vec::with_capacity(requested.len());
         for part in requested {
             parts.push(match part {
@@ -224,9 +228,7 @@ impl<P: Ports> crate::App<P> {
                     media_type: media_type.clone(),
                     data: data.clone(),
                 },
-                PartRequest::File { file_id } => {
-                    self.file_part(who.user(), thread, file_id).await?
-                }
+                PartRequest::File { file_id } => self.file_part(&owner, thread, file_id).await?,
             });
         }
         Ok(parts)

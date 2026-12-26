@@ -755,6 +755,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // Read now, not when the ask was made: a message sent meanwhile replaces it. A thread whose
         // latest message carried none sends none, and the gateway then refuses the model call.
         let signed_prompt = self.app.thread_signed_prompt(a.thread).await?;
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&a.endpoint, a.thread, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => return self.ask_send_failed(a, e).await,
+        };
         // The reads above take time: an ask that ended meanwhile (the person's stop, the deadline,
         // the end of the task that asked) is not sent.
         if !self.ask_wanted(a).await {

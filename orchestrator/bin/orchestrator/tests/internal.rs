@@ -35,6 +35,8 @@ const ERASER_TOKEN: &str = "eraser-token-0123456789abcdef0123456789abcdef0123";
 /// The token of the service through which staff block a person (`server.internal.blocker`).
 const BLOCKER_TOKEN: &str = "blocker-token-0123456789abcdef0123456789abcdef012";
 /// The token of the service through which support staff list the reports (`server.internal.reportReader`).
+/// The token of the service that asks who may use a project's chat (`server.internal.projectReader`).
+const PROJECT_READER_TOKEN: &str = "project-token-0123456789abcdef0123456789abcdef012";
 const READER_TOKEN: &str = "reader-token-0123456789abcdef0123456789abcdef0123";
 /// The deployment's key for the endpoint `default`, and what a lease of it answers.
 const AGENT: &str = "fake";
@@ -194,8 +196,9 @@ fn config_with_services(scratch: &Scratch) -> PathBuf {
     let text = fs::read_to_string(config(scratch)).unwrap();
     let text = text.replace(
         "    agents:\n",
-        "    eraser: { env: ERASER_TOKEN }\n    blocker: { env: BLOCKER_TOKEN }\n    reportReader: { env: READER_TOKEN }\n    agents:\n",
+        "    eraser: { env: ERASER_TOKEN }\n    blocker: { env: BLOCKER_TOKEN }\n    reportReader: { env: READER_TOKEN }\n    projectReader: { env: PROJECT_READER_TOKEN }\n    agents:\n",
     ) + "killSwitch: {}
+projects: {}
 account: { erase: { pseudonymKeyEnv: PSEUDONYM_KEY } }
 auth: { mode: jwt, jwt: { issuer: 'http://127.0.0.1:9/realm', audiences: [web], userClaim: sub } }
 ";
@@ -221,6 +224,7 @@ async fn start_with(db: &pgdb::TestDb, scratch: Scratch, config: PathBuf) -> Sta
         ("ERASER_TOKEN", ERASER_TOKEN),
         ("BLOCKER_TOKEN", BLOCKER_TOKEN),
         ("READER_TOKEN", READER_TOKEN),
+        ("PROJECT_READER_TOKEN", PROJECT_READER_TOKEN),
         (
             "PSEUDONYM_KEY",
             "pseudonym-key-0123456789abcdef0123456789abcdef",
@@ -618,6 +622,36 @@ async fn the_report_reader_lists_the_reports_and_no_other_caller_does() {
         (BLOCKER_TOKEN, r#"{"code":"not_found"}"#),
     ] {
         let (status, body) = call(&started, reqwest::Method::GET, one, Some(token), None).await;
+        assert_eq!((status, body.as_str()), (404, expected));
+    }
+}
+
+/// `server.internal.projectReader` is wired to the projects, and nobody else may ask.
+#[tokio::test]
+async fn the_project_reader_asks_who_may_use_a_chat_and_no_other_caller_does() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    let scratch = Scratch::new();
+    let config = config_with_services(&scratch);
+    let started = start_with(&db, scratch, config).await;
+    let id = "00000000-0000-0000-0000-000000000099";
+    for (token, expected) in [
+        (PROJECT_READER_TOKEN, r#"{"code":"project_not_found"}"#),
+        (READER_TOKEN, r#"{"code":"not_found"}"#),
+        (ORCH_TOKEN, r#"{"code":"not_found"}"#),
+    ] {
+        let ask = serde_json::json!({"projectId": id, "threadId": id, "subject": PERSON});
+        let path = "/internal/projects/access";
+        let (status, body) = call(
+            &started,
+            reqwest::Method::POST,
+            path,
+            Some(token),
+            Some(ask),
+        )
+        .await;
         assert_eq!((status, body.as_str()), (404, expected));
     }
 }

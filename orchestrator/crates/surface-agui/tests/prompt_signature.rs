@@ -12,8 +12,6 @@ mod support;
 use std::io::Write;
 use std::sync::Arc;
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_cell::{Cell, OnceCell};
 use orch_prompt_envelope::{Binding, Received};
 use serde_json::{Value, json};
@@ -25,65 +23,6 @@ fn now() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs()
-}
-
-fn head(out: &mut Vec<u8>, major: u8, argument: u64) {
-    let m = major << 5;
-    match argument {
-        0..=23 => out.push(m | u8::try_from(argument).unwrap()),
-        24..=0xff => out.extend([m | 24, u8::try_from(argument).unwrap()]),
-        0x100..=0xffff => {
-            out.push(m | 25);
-            out.extend(u16::try_from(argument).unwrap().to_be_bytes());
-        }
-        _ => {
-            out.push(m | 26);
-            out.extend(u32::try_from(argument).unwrap().to_be_bytes());
-        }
-    }
-}
-
-fn bstr(out: &mut Vec<u8>, bytes: &[u8]) {
-    head(out, 2, bytes.len() as u64);
-    out.extend(bytes);
-}
-
-/// `[h'{4: kid, 15: {6: iat, 7: nonce}}', {}, p, sig]` as base64url: what a signing app sends.
-fn cose(iat: u64, p: [u8; 32]) -> String {
-    let mut protected = Vec::new();
-    head(&mut protected, 5, 2);
-    head(&mut protected, 0, 4);
-    bstr(&mut protected, &[7; 8]);
-    head(&mut protected, 0, 15);
-    head(&mut protected, 5, 2);
-    head(&mut protected, 0, 6);
-    head(&mut protected, 0, iat);
-    head(&mut protected, 0, 7);
-    bstr(&mut protected, &[9; 8]);
-    let mut v = Vec::new();
-    head(&mut v, 4, 4);
-    bstr(&mut v, &protected);
-    head(&mut v, 5, 0);
-    bstr(&mut v, &p);
-    bstr(&mut v, &[2; 64]);
-    URL_SAFE_NO_PAD.encode(v)
-}
-
-/// The preimage of `p` of a run body's first message, as the app computes it from what it sends.
-fn binding_of(agent: &str, body: &Value) -> Binding {
-    let message = &body["messages"][0];
-    Binding::of(&Received {
-        thread: body["threadId"].as_str().unwrap(),
-        agent,
-        msg: message["id"].as_str().unwrap(),
-        content: &message["content"],
-        forwarded_props: body.get("forwardedProps"),
-    })
-}
-
-/// An envelope over `body`, dated `iat`.
-fn envelope_for(agent: &str, body: &Value, iat: u64) -> String {
-    cose(iat, binding_of(agent, body).p())
 }
 
 /// A run as `client` with `header` as `Prompt-User-Signature`; JSON, or CBOR when `cbor`.

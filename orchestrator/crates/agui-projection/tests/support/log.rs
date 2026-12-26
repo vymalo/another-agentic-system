@@ -36,6 +36,7 @@ pub fn meta_under(gate: GatePolicy) -> orch_agui_projection::ThreadMeta {
         gate,
         child: None,
         hook: None,
+        project: false,
     }
 }
 

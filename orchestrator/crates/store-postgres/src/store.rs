@@ -137,6 +137,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0095_thread_changes.sql",
         "0096_projects.sql",
         "0097_memory_tools.sql",
+        "0098_message_waited.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2648,6 +2649,60 @@ impl ThreadStore for PgStore {
             .map_err(store_err)
     }
 
+    async fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> Result<(), StoreError> {
+        let seqs: Vec<i64> = events.iter().map(|(seq, _)| *seq).collect();
+        let kinds: Vec<String> = events
+            .iter()
+            .map(|(_, body)| body.kind().as_str().to_owned())
+            .collect();
+        let data: Vec<serde_json::Value> =
+            events.iter().map(|(_, body)| body.data_value()).collect();
+        // one statement, so that no words are left in the index once they are out of the log
+        query(
+            "WITH redacted AS ( \
+                 UPDATE events e SET data = r.data \
+                 FROM unnest($2::bigint[], $3::text[], $4::jsonb[]) AS r(seq, kind, data) \
+                 WHERE e.thread_id = $1 AND e.seq = r.seq AND e.kind = r.kind \
+                 RETURNING e.seq), \
+             sent AS ( \
+                 DELETE FROM outbox WHERE thread_id = $1 AND status NOT IN ('pending', 'inflight')) \
+             DELETE FROM message_terms WHERE thread_id = $1 AND seq IN (SELECT seq FROM redacted)",
+        )
+        .bind(thread.0)
+        .bind(seqs)
+        .bind(kinds)
+        .bind(data)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(store_err)
+    }
+
+    async fn unsettled_project_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        // the first condition is the one of `threads_projects_idx`
+        let found: Vec<uuid::Uuid> = query_scalar(
+            "SELECT id FROM threads WHERE owner LIKE 'project:%' \
+               AND ($1::uuid IS NULL OR id > $1) \
+               AND (state IN ('queued', 'working', 'blocked', 'verifying') \
+                    OR jsonb_array_length(coalesce(job #> '{project,waiting}', '[]')) > 0) \
+             ORDER BY id LIMIT $2",
+        )
+        .bind(after.map(|id| id.0))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        Ok(found.into_iter().map(ThreadId).collect())
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         query("DELETE FROM thread_purges WHERE thread_id = $1")
             .bind(thread.0)
@@ -3847,7 +3902,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 97);
+        assert_eq!(migrator.migrations().len(), 98);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

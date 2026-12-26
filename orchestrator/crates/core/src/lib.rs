@@ -41,6 +41,7 @@ mod parts;
 mod pick;
 mod pricing;
 mod project;
+mod project_chat;
 pub mod prompt;
 mod prompt_signature;
 mod questions;
@@ -226,6 +227,10 @@ pub use project::{
     ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause, ProjectPerson,
     ProjectPersonId, ProjectRefusal, ProjectRole,
 };
+pub use project_chat::{
+    MAX_WAITING_BYTES, MAX_WAITING_MESSAGES, MessageWaitedData, ProjectChat, ProjectReaders,
+    ProjectThreads, WAITING_FOR, WaitingMessage, WaitingOutcome,
+};
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use questions::{
     AnswerCode, AnswerError as QuestionAnswerError, AnswerOutcome, FileLookup,
@@ -320,7 +325,9 @@ pub use tools::{
     AttachedServer, MAX_ATTACHED_SERVERS, MAX_SERVER_ID_BYTES, ToolsData, ToolsError, attached_by,
     check_servers, is_valid_server_id,
 };
-pub use transition::{Command, EventDraft, Input, TransitionError, start_thread, transition};
+pub use transition::{
+    Command, EventDraft, Input, TransitionError, may_start_waiting, start_thread, transition,
+};
 pub use trusted::{
     MAX_TRUSTED_EXPIRES_IN_DAYS, MAX_TRUSTED_NAME_CHARS, MAX_TRUSTED_SCOPE_BYTES,
     MAX_TRUSTED_SCOPES, TRUSTED_COMPONENTS_EXTENSION, TrustedComponent, TrustedComponentsOffer,

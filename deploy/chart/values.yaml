@@ -537,6 +537,15 @@ orchestrator:
       tokenProperty: ""
       namespace: ""
       matchLabels: {}
+    # The one service that counts the work of a shared project's chats: it asks who may use a chat and whom the work counts for, on this port
+    # and never through the edge (`server.internal.projectReader`; projects.md). OFF by default. Needs `projects.enabled` (below),
+    # `auth.userClaim: sub` and an image that knows the key: an older one refuses it (exit 78). The token is a property of the AWS secret, at
+    # least 32 bytes and not another caller's. An empty selector is refused.
+    projectReader:
+      enabled: false
+      tokenProperty: ""
+      namespace: ""
+      matchLabels: {}
   # `ui.showDescriptions`.
   showDescriptions: true
   # `ui.languages`: the interface languages the web offers (ADR 0085, card ANR-957), each a language tag an interface
@@ -761,6 +770,10 @@ orchestrator:
   # docs/api/model-relay-v1/configuration.md; the one endpoint of this chart is `default` (`tasks.baseUrl`). It needs `leaf.enabled` and the
   # surface `thread-tools`, and an image that knows the key: an older one refuses it (exit 78).
   modelRelay: {}
+  # Shared projects (`projects` of the configuration, docs/api/shared-projects-v1.md; projects.md). OFF by default: no `projects` key, and every
+  # call about a project answers 404. Turn it on only when every replica runs an image that knows the key, and never go back to an older one.
+  projects:
+    enabled: false
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:

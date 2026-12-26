@@ -4,8 +4,8 @@ part of "../chat.cstack"
 // people use together. A project has one owner, managers and members. A person who is none of them gets 404
 // `project_not_found` from every call, administrators included, so nobody learns that a project exists.
 //
-// NOT BUILT: chats, the line, agents and usage, which answer 404 `projects_off` everywhere. The rest answers it while the
-// deployment has no `projects` section.
+// NOT BUILT: copying a chat in, the line, agents and usage, which answer 404 `projects_off` everywhere. The rest answers it
+// while the deployment has no `projects` section.
 // An API key cannot call any of them (403): a membership outlives a key.
 //
 // A person of a project is named by `personId`, which means something in that project only. No answer carries an e-mail.
@@ -363,7 +363,8 @@ mutation procedure answerProjectOffer(projectId: String, body: AnswerProjectOffe
 procedure listProjectThreads(projectId: String, readers: ProjectReaders?, cursor: String?, limit: Int?): ProjectThreadPage
   @allow(auth() != null)
 
-// POST /api/projects/{projectId}/threads (201). An empty chat; the first message is a `runAgent` on its id.
+// POST /api/projects/{projectId}/threads (201). An empty chat; the first message is a `runAgent` on its id. A project has no
+// agents of its own yet: `agentId` and `teamId` are 404 `project_agent_not_found`.
 mutation procedure createProjectThread(projectId: String, body: CreateProjectThreadRequest): ProjectThread
   @allow(auth() != null)
 
