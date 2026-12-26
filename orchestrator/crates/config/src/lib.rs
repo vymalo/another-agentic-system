@@ -83,7 +83,7 @@ pub use types::{
     MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, Marketplace,
     MarketplaceSkill, Mcp, ModelRelay, ModelRelayModel, Models, OAUTH_CALLBACK_PATH,
     ORPHAN_FILES_FLOOR_DAYS, OwnKeys, OwnKeysGateway, OwnKeysVault, Person, PersonAgent,
-    PersonClaim, PersonMemory, PersonSigning, PersonSigningKey, PoolValues, Prompt,
+    PersonClaim, PersonMemory, PersonSigning, PersonSigningKey, PoolValues, Projects, Prompt,
     ProvisionedKind, Provisioner, ProvisionerCredentials, Push, PushWebPush, ReasoningEffort,
     Recompute, Registry, Retention, RetentionAge, RetentionFiles, Role, SecretRef, SecretStoreKind,
     Server, ServerAgentListener, ServerAgentTls, ServerAgentVerify, ServerAgentVerifyRedis,

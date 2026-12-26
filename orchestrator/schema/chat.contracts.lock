@@ -58433,7 +58433,7 @@
     },
     {
       "client_contract": "b7f72041efda58371796b9bfd0666fc964f88edaeb0bf6dafd73d8fd99de872b",
-      "locked_at": "2026-12-25",
+      "locked_at": "2026-12-26",
       "note": "recorded by tests/contract_lock.rs",
       "ops": {
         "procedure.acceptCloudAgentInvitation": "374386fccbed8f18e6b7c9c43bb882eca0713674cfbd462cf93410072f8a6351",

@@ -4,7 +4,8 @@ sidebarTitle: "Shared projects (v1)"
 
 # Shared projects (v1)
 
-- **Status:** the contract only ([ADR 0139](../architecture/09-architecture-decisions.md)). Every procedure answers 404 `projects_off`, and no deployment can turn projects on yet.
+- **Status:** in work ([ADR 0139](../architecture/09-architecture-decisions.md)). Built: projects, people, invitations, the pledge and the hand-over. Not built: chats, the line, agents and usage, whose procedures answer 404 `projects_off` everywhere.
+- **Off** without the configuration's [`projects`](config/people/projects.md) section: every procedure answers 404 `projects_off`. Leave it off until the chats are built.
 - **Schema:** [`chat/projects.cstack`](../../orchestrator/schema/chat/projects.cstack). **Examples:** [one call of each procedure](examples/shared-projects/calls.json), which the tests read.
 - **Beside it:** [Projects (v1)](projects-v1.md) proposes repositories and instructions for a project. Nothing of it is built, and its members and routes are replaced by this page.
 

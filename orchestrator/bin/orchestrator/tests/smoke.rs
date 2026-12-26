@@ -3097,7 +3097,7 @@ async fn mcp_is_mounted_by_its_name_and_a_token_lists_the_tools() {
             "list_threads",
             "get_thread",
             "memory_scopes",
-            "memory_search"
+            "memory_search",
         ]
     );
     // A tool runs as the token's user: the agent list is the configured one.

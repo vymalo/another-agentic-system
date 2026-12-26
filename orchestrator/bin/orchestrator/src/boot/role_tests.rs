@@ -51,6 +51,7 @@ account:
 const SECTIONS: &str = "\
 signup: {}
 killSwitch: {}
+projects: {}
 memory: {}
 limits:
   profiles:
@@ -121,6 +122,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             model_relay: _,
             // read by what a worker runs: a schedule that fires, a job that goes on
             kill_switch,
+            projects,
             signup,
             proof,
             limits,
@@ -173,6 +175,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
         } = app;
         [
             ("killSwitch", kill_switch.is_some()),
+            ("projects", projects.is_some()),
             ("signup", signup.is_some() || proof.is_some()),
             ("limits", limits.is_some()),
             ("auth.jwt.rolesClaim", person_roles.is_some()),
@@ -580,6 +583,11 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         .await
         .unwrap();
 
+    // a project ana owns goes with her account, whether or not the deployment has projects at that moment
+    app.create_project(&ana, "Class 4b", "", "Ana")
+        .await
+        .unwrap();
+
     platform.set_unavailable(true);
     let refused = app.erase_account(&ana, key, key).await;
     assert!(
@@ -592,10 +600,13 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
     for table in ["cloud_agents", "cloud_agent_invitations", "user_memories"] {
         assert!(rows(&url, table, "owner = $1", key).await > 0, "{table}");
     }
+    let person = "owner = $1";
+    assert_eq!(rows(&url, "project_people", person, key).await, 1);
 
     platform.set_unavailable(false);
     app.erase_account(&ana, key, key).await.unwrap();
     for table in ["cloud_agents", "cloud_agent_invitations", "user_memories"] {
         assert_eq!(rows(&url, table, "owner = $1", key).await, 0, "{table}");
     }
+    assert_eq!(rows(&url, "project_people", person, key).await, 0);
 }

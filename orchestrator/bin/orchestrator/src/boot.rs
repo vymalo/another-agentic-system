@@ -636,6 +636,13 @@ fn signup_hook(
     })
 }
 
+/// The shared projects, over the thread store's own pool.
+fn projects(store: &PgStore) -> orch_app::Projects {
+    orch_app::Projects::new(orch_store_postgres::PgProjects::from_pool(
+        store.pool().clone(),
+    ))
+}
+
 /// Who may use a shared Kombi, over the thread store's own pool.
 fn kombi_sharing(store: &PgStore) -> orch_app::KombiSharing {
     orch_app::KombiSharing::new(orch_store_postgres::PgCloudAgents::from_pool(
@@ -677,7 +684,10 @@ fn app_config_of(
         orch_store_postgres::PgPersonRoles::from_pool(store.pool().clone()),
         orch_store_postgres::PgModelKeys::from_pool(store.pool().clone()),
         kombi_sharing(store),
+        projects(store),
     ));
+    // Shared projects (ADR 0139): present only when the file has a `projects` section.
+    app_config.projects = cfg.projects.as_ref().map(|_| projects(store));
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
     // Every role: a schedule fires with the roles its owner still holds, not the ones they had when they made it.

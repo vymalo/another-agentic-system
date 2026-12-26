@@ -27,26 +27,27 @@ const PAYLOAD_LEN: usize = 32;
 const SIGNATURE_LEN: usize = 64;
 
 /// A reader of the few CBOR items the profile has, strict about their form.
-struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
 }
 
 /// A CBOR item's major type and argument.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Major {
+pub(crate) enum Major {
     Unsigned,
     Bytes,
+    Text,
     Array,
     Map,
 }
 
 impl<'a> Reader<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Reader { bytes, at: 0 }
     }
 
-    fn done(&self) -> bool {
+    pub(crate) fn done(&self) -> bool {
         self.at == self.bytes.len()
     }
 
@@ -57,9 +58,10 @@ impl<'a> Reader<'a> {
         let major = match first >> 5 {
             0 => Major::Unsigned,
             2 => Major::Bytes,
+            3 => Major::Text,
             4 => Major::Array,
             5 => Major::Map,
-            // negative, text, tag, simple, float: not in the profile
+            // negative, tag, simple, float: not in the profile
             _ => return None,
         };
         let info = first & 0x1f;
@@ -85,11 +87,11 @@ impl<'a> Reader<'a> {
         (argument >= least).then_some((major, argument))
     }
 
-    fn expect(&mut self, major: Major, argument: u64) -> Option<()> {
+    pub(crate) fn expect(&mut self, major: Major, argument: u64) -> Option<()> {
         (self.head()? == (major, argument)).then_some(())
     }
 
-    fn unsigned(&mut self) -> Option<u64> {
+    pub(crate) fn unsigned(&mut self) -> Option<u64> {
         match self.head()? {
             (Major::Unsigned, n) => Some(n),
             _ => None,
@@ -106,9 +108,20 @@ impl<'a> Reader<'a> {
 
     /// A byte string of any length (the protected header's).
     fn any_bytes(&mut self) -> Option<&'a [u8]> {
-        let (Major::Bytes, len) = self.head()? else {
+        self.string(Major::Bytes)
+    }
+
+    /// A text string.
+    pub(crate) fn text(&mut self) -> Option<&'a str> {
+        std::str::from_utf8(self.string(Major::Text)?).ok()
+    }
+
+    /// A string of the major type `major`, of any length.
+    fn string(&mut self, major: Major) -> Option<&'a [u8]> {
+        let (found, len) = self.head()?;
+        if found != major {
             return None;
-        };
+        }
         let len = usize::try_from(len).ok()?;
         let slice = self.bytes.get(self.at..self.at.checked_add(len)?)?;
         self.at += len;
@@ -143,17 +156,21 @@ pub struct Envelope {
 /// Reads `value`, an envelope as base64url without padding. `None` for anything that is not the
 /// profile, a compact JWS included (it holds a dot, which base64url has not).
 pub(crate) fn parse(value: &str) -> Option<Envelope> {
+    let (iat, payload) = open(value)?;
+    let p: [u8; PAYLOAD_LEN] = payload.try_into().ok()?;
+    Some(Envelope { iat, p })
+}
+
+/// Reads `value`, an envelope whose attached payload has any length: its `iat` and the payload.
+pub(crate) fn open(value: &str) -> Option<(u64, Vec<u8>)> {
     let bytes = URL_SAFE_NO_PAD.decode(value).ok()?;
     let mut r = Reader::new(&bytes);
-    let envelope = (|| {
-        r.expect(Major::Array, 4)?;
-        let iat = protected_header(r.any_bytes()?)?;
-        r.expect(Major::Map, 0)?;
-        let p: [u8; 32] = r.bytes_of(PAYLOAD_LEN)?.try_into().ok()?;
-        r.bytes_of(SIGNATURE_LEN)?;
-        Some(Envelope { iat, p })
-    })()?;
-    r.done().then_some(envelope)
+    r.expect(Major::Array, 4)?;
+    let iat = protected_header(r.any_bytes()?)?;
+    r.expect(Major::Map, 0)?;
+    let payload = r.any_bytes()?.to_vec();
+    r.bytes_of(SIGNATURE_LEN)?;
+    r.done().then_some((iat, payload))
 }
 
 #[cfg(test)]
@@ -166,7 +183,7 @@ pub(crate) mod tests {
     }
 
     /// A head in the shortest form.
-    fn head(major: u8, argument: u64) -> Vec<u8> {
+    pub(crate) fn head(major: u8, argument: u64) -> Vec<u8> {
         let major = major << 5;
         match argument {
             0..=23 => vec![major | u8::try_from(argument).unwrap()],
@@ -205,10 +222,15 @@ pub(crate) mod tests {
 
     /// An envelope of the profile, built here and not by any decoder.
     pub(crate) fn envelope(iat: u64) -> Vec<u8> {
+        envelope_of(iat, &[1; 32])
+    }
+
+    /// An envelope with the attached payload `payload`.
+    pub(crate) fn envelope_of(iat: u64, payload: &[u8]) -> Vec<u8> {
         let mut v = head(4, 4);
         v.extend(bstr(&protected(iat)));
         v.extend(head(5, 0));
-        v.extend(bstr(&[1; 32]));
+        v.extend(bstr(payload));
         v.extend(bstr(&[2; 64]));
         v
     }

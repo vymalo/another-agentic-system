@@ -1,4 +1,4 @@
--- Two more event kinds of the memory tools, the SQLite form of Postgres migration 0096: `memory_switched` (the
+-- Two more event kinds of the memory tools, the SQLite form of Postgres migration 0097: `memory_switched` (the
 -- thread's memory switch changed) and `memory_noted` (an agent saved or forgot a note: its id, never its words).
 -- This store keeps no person's notes, so there is no column to add.
 --

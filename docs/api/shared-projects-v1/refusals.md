@@ -12,7 +12,7 @@ Part of [Shared projects (v1)](../shared-projects-v1.md).
 | 404 | `project_pledge_missing` | `getProjectPledge` before the first pledge |
 | 404 | `project_offer_not_found` | nothing is offered to the caller |
 | 409 | `project_pledge_missing` | an invitation before the first pledge |
-| 409 | `project_limit`, `project_people_limit`, `project_agent_limit` | 20 projects of one owner, 50 people and open invitations, 50 agents and teams |
+| 409 | `project_limit`, `project_people_limit`, `project_agent_limit` | 20 projects of one owner, 100 projects of one person, 50 people and open invitations, 50 agents and teams |
 | 409 | `project_agent_not_shareable` | the agent acts with its maker's own accounts |
 | 409 | `stale_revision` | the pledge's revision is not higher than the one kept |
 | 409 | `proposal_closed` | the proposal is already sent or closed |

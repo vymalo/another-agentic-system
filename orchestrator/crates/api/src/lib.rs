@@ -714,8 +714,8 @@ pub fn router_with_surfaces<P: Ports>(
                 )
                 .with_state(state.clone()),
         )
-        // Shared projects (ADR 0139): 404 `projects_off` for every route until they are built.
-        .merge(projects::routes())
+        // Shared projects (ADR 0139): 404 `projects_off` for every route while the deployment has none.
+        .merge(projects::routes(state.clone()))
         .merge(
             // A person's own model key: 404 `model_keys_off` for every route while the deployment has no
             // `cloudAgents.ownKeys` section, never kept by a cache, and no key is ever logged or answered.

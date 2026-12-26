@@ -3,6 +3,7 @@
 | Where | Key | Shape |
 |---|---|---|
 | A user message's `TEXT_MESSAGE_START` | `metadata["vymalo.mentions"]` | The mentioned agents (ADR 0026), as stored: `[{agentId, label, start, end, cardUrl?}]`, UTF-16 offsets ([mentions](../props/mentions.md)) |
+| same, and `RUN_STARTED` | `metadata["vymalo.person"]` | In a chat of a [shared project](../../shared-projects-v1/chats.md): the `personId` of the message's writer, or of the person the run works for. Never in another chat. Not built yet |
 | same | `metadata["vymalo.tier"]` | The access tier picked (ADR 0061): `plan`, `edits`, `auto` or `bypass` ([tier](../props/tier.md)) |
 | same | `metadata["vymalo.networkTier"]` | The network tier picked (ADR 0062): `offline`, `allow-list` or `open` ([network tier](../props/network-tier.md)) |
 | same | `metadata["vymalo.origin"]` | The surface the message came in through: `schedule` (a person's schedule fired it; the web labels it "Scheduled") or `mcp`. |
