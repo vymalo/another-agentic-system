@@ -292,6 +292,26 @@ async fn a_default_server_says_loading_eager_for_the_agents_it_is_a_default_of()
     );
 }
 
+/// A person's own cloud agent has the few servers its maker chose: their tools say `loading: "eager"` though the
+/// deployment attaches them to no agent by default.
+#[tokio::test]
+async fn the_servers_of_a_persons_own_cloud_agent_say_loading_eager() {
+    let r = relay().await;
+    let thread = r.h.working_thread(KOMBI).await;
+    r.attach(thread, &["websearch"]).await;
+    let tools = r
+        .client(thread, KOMBI)
+        .await
+        .list_all_tools()
+        .await
+        .unwrap();
+    let echo = tools.iter().find(|t| t.name == "websearch__echo").unwrap();
+    assert_eq!(
+        serde_json::to_value(echo.meta.as_ref().unwrap()).unwrap()["thread-tools/v1"]["loading"],
+        json!("eager")
+    );
+}
+
 /// `defaultFor: ["*"]`: the tools say `loading: "eager"` to every agent, one the deployment never
 /// named included.
 #[tokio::test]
