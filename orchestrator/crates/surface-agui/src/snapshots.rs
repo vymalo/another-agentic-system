@@ -339,6 +339,7 @@ mod tests {
             id,
             created_at: Timestamp::UNIX_EPOCH,
             meta,
+            erased: 0,
         }
     }
 
