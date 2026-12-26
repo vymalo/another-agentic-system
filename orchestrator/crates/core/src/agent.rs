@@ -118,6 +118,12 @@ pub enum AgentUpdate {
         /// day).
         retry_after_secs: Option<u32>,
     },
+    /// A limit of the shared project stopped the run (`adam.wait` of its status message). It comes right before the
+    /// `input-required` status of the same task, whose words say it to people, and writes nothing in the log.
+    ProjectStopped {
+        /// Which limit it was.
+        why: crate::ProjectStop,
+    },
     /// A safety check of the agent's host stopped the run. It comes right before the `canceled` status
     /// of the same task, is logged as a `run_limited` event with the action `stopped`, and moves
     /// nothing else: the status that follows ends the run.

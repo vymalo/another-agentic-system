@@ -279,6 +279,11 @@ impl AgentClient for LocalAgentClient {
                         .to_owned(),
                 ));
             }
+            SendContent::Resume => {
+                return Err(AgentError::Unsupported(
+                    "a local agent works in no shared project".to_owned(),
+                ));
+            }
             SendContent::SessionStart { .. } | SendContent::SessionClose { .. } => {
                 return Err(AgentError::Unsupported(
                     "a local agent does not run child sessions (child-sessions/v1)".to_owned(),

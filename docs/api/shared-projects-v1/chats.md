@@ -59,6 +59,44 @@ stateDiagram-v2
 - A project that is paused goes on with nothing. An answer to a tool call or a card is 409 `project_paused`.
 - The orchestrator looks for what is overdue every 30 seconds, so `expired` and `left` need no message to bring them on.
 
+## A run that a limit stops
+
+The service that counts the work refuses the agent's next call. The run stands still, the thread is `blocked`, and the agent's words say why. Nobody has to write for it to go on.
+
+```mermaid
+sequenceDiagram
+    accTitle: A run goes on after a higher limit
+    participant B as Ben
+    participant O as Orchestrator
+    participant A as The agent
+    participant W as The owner
+    B->>O: runAgent, message b1
+    O->>A: b1
+    A-->>O: input-required, adam.wait project_limit_reached
+    O-->>B: blocked, with the agent's words
+    W->>O: putProjectPledge, a higher limit
+    O->>A: adam.resume, no words
+    A-->>O: the answer
+    O-->>B: working, then the answer
+```
+
+```mermaid
+stateDiagram-v2
+    accTitle: A run that a limit stopped
+    [*] --> stands: a limit is met
+    stands --> tried: a new pledge or owner, a message of somebody else, or it is time
+    tried --> stands: the limit still holds, and nobody is told again
+    tried --> works: the agent answers
+    stands --> works: the person who asked writes
+    stands --> ended: a stop, 24 hours, or only the asker's own share is used and somebody waits
+    works --> [*]
+    ended --> [*]
+```
+
+- The first try follows at once. The next ones come 10, 20 and 40 minutes later, then every hour. A new pledge or a new owner starts the waits over.
+- `adam.wait` names the limit: `project_limit_reached`, `project_person_limit_reached`, `project_owner_exhausted` or `project_pledge_required`. A run of an agent that names none stays `blocked` until the person who asked writes.
+- The run works under the signature of its message, which is good for 24 hours. Then it ends, and its writer asks again.
+
 ## What a chat does not have
 
 - Tool servers, comments, forks, share links, changing a team, schedules, deleting one chat and notifications answer as for a thread that is not the caller's.

@@ -199,6 +199,12 @@ impl<P: Ports> App<P> {
                         network,
                     },
                 }),
+                Command::Resume => outbox.push(NewOutbox {
+                    id: orch_ports::OutboxId(self.ports.ids().new_id()),
+                    payload: OutboxPayload::Resume {
+                        release: target.release.clone(),
+                    },
+                }),
                 // Said by the commit itself: the store finishes the abandoned job's unsent rows in
                 // the transaction that writes this commit's, so none of those is touched.
                 Command::DropQueued { .. } => skip_unsent_delegates = true,

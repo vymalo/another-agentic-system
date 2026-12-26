@@ -423,6 +423,12 @@ pub enum OutboxPayload {
         #[serde(default, skip_serializing_if = "orch_core::NetworkPin::is_empty")]
         network: orch_core::NetworkPin,
     },
+    /// Ask the agent to go on with the task that a limit of its shared project stopped (`Command::Resume`). A `delegate`
+    /// row that says nothing, and the job never fails for one that does not arrive: a later one tries again.
+    Resume {
+        /// Selected release channel or revision.
+        release: Option<String>,
+    },
     /// Cancel. `job` is the job of the thread the person asked to stop (ADR 0020): a row claimed
     /// after that job ended and the next began is finished without calling the agent. A row
     /// written before the field existed has none and means the thread's current job. (Such a row
@@ -657,6 +663,7 @@ impl OutboxPayload {
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
             | OutboxPayload::Approval { .. }
+            | OutboxPayload::Resume { .. }
             | OutboxPayload::Observe { .. } => OutboxKind::Delegate,
             OutboxPayload::Cancel { .. } => OutboxKind::Cancel,
             OutboxPayload::Verify { .. } => OutboxKind::Verify,
@@ -714,6 +721,7 @@ impl OutboxPayload {
             OutboxPayload::Delegate { .. }
             | OutboxPayload::Action { .. }
             | OutboxPayload::Approval { .. }
+            | OutboxPayload::Resume { .. }
             | OutboxPayload::Cancel { .. }
             | OutboxPayload::Verify { .. }
             | OutboxPayload::Title { .. }

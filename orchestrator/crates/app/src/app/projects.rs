@@ -10,8 +10,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_core::{
     KeptPledge, MAX_OWNED_PROJECTS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectFate,
-    ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPerson, ProjectPersonId,
-    ProjectRefusal, ProjectRole, Timestamp, UsageMonth, UserId, report,
+    ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause, ProjectPerson,
+    ProjectPersonId, ProjectRefusal, ProjectRole, Timestamp, UsageMonth, UserId, report,
 };
 use orch_ports::{Clock, IdGen, Ports, Principal, ProjectChange, SpendQuery};
 use orch_prompt_envelope::read_pledge;
@@ -42,6 +42,8 @@ pub struct SeenProject {
     pub project: Project,
     /// The caller in it.
     pub me: ProjectPerson,
+    /// Why its agents do not answer now, as its people are told.
+    pub paused: Option<ProjectPause>,
 }
 
 /// What a project used in a month, as the caller may read it. Amounts are millionths of the currency's unit.
@@ -92,9 +94,14 @@ fn person_id(text: &str) -> Result<ProjectPersonId, AppError> {
     uuid_or(text, ProjectRefusal::PersonNotFound).map(ProjectPersonId)
 }
 
-fn seen(project: Project, person: &UserId) -> Result<SeenProject, AppError> {
+fn seen(project: Project, person: &UserId, now: Timestamp) -> Result<SeenProject, AppError> {
     let me = project.person_of(person)?.clone();
-    Ok(SeenProject { project, me })
+    let paused = project.stands_still(now);
+    Ok(SeenProject {
+        project,
+        me,
+        paused,
+    })
 }
 
 /// Reads `statement` as the pledge of `owner` for `project`.
@@ -171,7 +178,7 @@ impl<P: Ports> App<P> {
         let project = projects
             .change(project_id(id)?, keep(move |p| change(p, &user, now)))
             .await?;
-        seen(project, &who.user)
+        seen(project, &who.user, self.ports.clock().now())
     }
 
     /// Runs `change`, which keeps the pledge `statement` of the caller, after whoever counts the project's work has seen it.
@@ -250,7 +257,7 @@ impl<P: Ports> App<P> {
             .of_person(&who.user)
             .await?
             .into_iter()
-            .map(|project| seen(project, &who.user))
+            .map(|project| seen(project, &who.user, self.ports.clock().now()))
             .collect()
     }
 
@@ -279,7 +286,7 @@ impl<P: Ports> App<P> {
         self.check_project_limit(projects, &who.user, true).await?;
         self.check_project_limit(projects, &who.user, false).await?;
         projects.create(&project).await?;
-        seen(project, &who.user)
+        seen(project, &who.user, self.ports.clock().now())
     }
 
     /// `getProject`, and what the lists of its people and `getProjectAccess` read.
@@ -291,7 +298,7 @@ impl<P: Ports> App<P> {
             .projects_of(who)?
             .seen_by(&who.user, project_id(id)?)
             .await?;
-        seen(project, &who.user)
+        seen(project, &who.user, self.ports.clock().now())
     }
 
     /// `updateProject`. `None` keeps a value.
@@ -543,7 +550,7 @@ impl<P: Ports> App<P> {
             }
             joined => joined?,
         };
-        let seen = seen(project, &who.user)?;
+        let seen = seen(project, &who.user, self.ports.clock().now())?;
         tracing::info!(project = %id, person = %seen.me.id, "a person is in a shared project");
         Ok(seen)
     }
@@ -606,7 +613,7 @@ impl<P: Ports> App<P> {
         if !projects.has_payer() {
             return Err(ProjectRefusal::Off.into());
         }
-        let SeenProject { project, me } = self.get_project(who, id).await?;
+        let SeenProject { project, me, .. } = self.get_project(who, id).await?;
         let month = match month {
             Some(text) => text
                 .parse()

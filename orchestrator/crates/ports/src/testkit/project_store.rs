@@ -4,7 +4,8 @@
 
 use orch_core::{
     KeptPledge, NewProject, Project, ProjectAgentKind, ProjectFate, ProjectId, ProjectInvitation,
-    ProjectInvitationId, ProjectPersonId, ProjectRefusal, ProjectRole, Timestamp, UserId,
+    ProjectInvitationId, ProjectPersonId, ProjectRefusal, ProjectRole, ProjectStop, Timestamp,
+    UserId,
 };
 use uuid::Uuid;
 
@@ -112,6 +113,7 @@ pub async fn a_project_reads_back_whole<S: ProjectStore>(s: S) {
                 p.put_pledge(&ana, pledge(2))?;
                 p.add_agent(&ana, ProjectAgentKind::Team, "t-1", at(7))?;
                 p.add_agent(&user("mia"), ProjectAgentKind::Agent, "k-1", at(8))?;
+                p.stand_still(ProjectStop::Limit, at(9));
                 Ok(ProjectFate::Keep)
             }),
         )

@@ -7,10 +7,10 @@ mod support;
 use orch_app::{Permission, Policy, RoleGrant};
 use orch_core::{
     IdentityGrant, KeptPledge, ProjectClaim, ProjectMemory, ProjectPersonId, ProjectRole,
-    Timestamp, UserId,
+    ProjectStop, Timestamp, UserId,
 };
 use orch_ports::memory::Call;
-use orch_ports::{Principal, Role};
+use orch_ports::{Principal, Role, ThreadStore};
 use serde_json::{Value, json};
 use support::class::*;
 use support::*;
@@ -912,4 +912,140 @@ async fn a_chat_nobody_named_has_the_first_words_said_in_it() {
         .all()
         .await;
     assert_eq!(class.h.thread(CLEO, line).await["title"], "");
+}
+
+/// Bob's run, which `why` stops. It is tried once more at once, for what changed while it was refused.
+async fn limited(class: &Class, why: ProjectStop) -> String {
+    let chat = class.chat(BOB, "everyone").await;
+    class.h.agent.limit_projects(Some(why));
+    let _stops = class.says(BOB, &chat, 1, "limited work").await;
+    class.h.wait_state(BOB, &chat, "blocked").await;
+    until_tried(class, &chat, 1).await;
+    chat
+}
+
+/// Alice signs a higher limit.
+async fn higher(class: &Class, revision: u64) {
+    let signed = class
+        .signs_limit(ALICE, &class.alice, 20_000_000 * revision, revision)
+        .await;
+    assert_eq!(
+        signed.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&signed.body)
+    );
+}
+
+async fn paused(class: &Class) -> Value {
+    class.call(BOB, "GET", "", None).await.json()["paused"].clone()
+}
+
+/// Waits until the agent was asked `n` times to go on, and has answered.
+async fn until_tried(class: &Class, chat: &str, n: usize) {
+    let id = chat.parse().unwrap();
+    let tries = || {
+        let sends = class.h.agent.sends();
+        let resumes = |c: &&Call| matches!(c, Call::Send(s) if s.text == "resume");
+        sends.iter().filter(resumes).count()
+    };
+    let deadline = tokio::time::Instant::now() + T;
+    while tries() < n || !class.h.store.list_open_outbox(id).await.unwrap().is_empty() {
+        assert!(tokio::time::Instant::now() < deadline, "{} tries", tries());
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(tries(), n);
+}
+
+#[tokio::test]
+async fn a_chat_that_a_limit_stopped_goes_on_by_itself_after_a_higher_one() {
+    let class = Class::start().await;
+    let chat = limited(&class, ProjectStop::Limit).await;
+    assert_eq!(paused(&class).await, "limit_reached");
+    let _waits = class.says(CLEO, &chat, 2, "echo cleo").await;
+    until_tried(&class, &chat, 2).await;
+    let before = class.h.events(BOB, &chat).await.len();
+
+    // a higher limit that is still too low: nobody is told a second time
+    higher(&class, 2).await;
+    until_tried(&class, &chat, 3).await;
+    assert_eq!(paused(&class).await, "limit_reached");
+    assert_eq!(class.h.events(BOB, &chat).await.len(), before);
+    assert_eq!(class.h.state(BOB, &chat).await, "blocked");
+    // and the pass waits before it tries again
+    class.h.app.settle_projects().await.unwrap();
+    until_tried(&class, &chat, 3).await;
+
+    class.h.agent.limit_projects(None);
+    higher(&class, 3).await;
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+    let replies = class.replies(BOB, &chat).await;
+    let nth = |words: &str| replies.iter().position(|r| r.contains(words)).unwrap();
+    assert!(nth("went on") < nth("cleo"), "{replies:?}");
+    assert_eq!(paused(&class).await, Value::Null);
+}
+
+#[tokio::test]
+async fn a_new_owner_has_a_stopped_chat_go_on() {
+    let class = Class::start().await;
+    let chat = limited(&class, ProjectStop::OwnerSpent).await;
+    let offer = json!({"personId": CLEO_ID});
+    let offered = class.call(ALICE, "POST", "/offer", Some(offer)).await;
+    assert!(offered.status < 300);
+    class.h.agent.limit_projects(None);
+    let statement = class.statement(CLEO_ID, 20_000_000, 2);
+    let accept = json!({"accept": true, "statement": statement});
+    let taken = class
+        .call(CLEO, "POST", "/offer/answer", Some(accept))
+        .await;
+    assert_eq!(
+        taken.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&taken.body)
+    );
+    class.h.wait_state(BOB, &chat, "done").await;
+    assert_eq!(paused(&class).await, Value::Null);
+}
+
+#[tokio::test]
+async fn a_refill_needs_no_pledge_and_a_message_finds_it() {
+    let class = Class::start().await;
+    let chat = limited(&class, ProjectStop::OwnerSpent).await;
+    assert_eq!(paused(&class).await, "allowance_spent");
+    class.h.agent.limit_projects(None);
+    let _cleos = class.says(CLEO, &chat, 2, "echo cleo").await;
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+    assert!(class.replies(BOB, &chat).await[0].contains("went on"));
+}
+
+#[tokio::test]
+async fn a_run_over_one_persons_share_makes_way_for_the_others() {
+    let class = Class::start().await;
+    let chat = limited(&class, ProjectStop::PersonLimit).await;
+    assert_eq!(paused(&class).await, Value::Null, "the others can go on");
+    let _cleos = class.says(CLEO, &chat, 2, "echo cleo").await;
+    class.h.app.settle_projects().await.unwrap();
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+    let replies = class.replies(BOB, &chat).await;
+    assert!(replies.last().unwrap().contains("cleo"), "{replies:?}");
+}
+
+#[tokio::test]
+async fn an_agent_that_cannot_be_reached_does_not_fail_a_stopped_chat() {
+    let class = Class::start().await;
+    let chat = limited(&class, ProjectStop::Limit).await;
+    class
+        .h
+        .agent
+        .fail_next_sends(1, || orch_ports::AgentError::unreachable("away"));
+    let _cleos = class.says(CLEO, &chat, 2, "echo cleo").await;
+    until_tried(&class, &chat, 2).await;
+    assert_eq!(class.h.state(BOB, &chat).await, "blocked");
+    class.h.agent.limit_projects(None);
+    higher(&class, 2).await;
+    class.h.wait_state(BOB, &chat, "done").await;
 }

@@ -274,6 +274,8 @@ impl Answer {
                 | AgentUpdate::NetworkTierRejected
                 // an asked agent's wait on a busy model is its own: the ask runs on
                 | AgentUpdate::ModelBusy { .. }
+                // an asked agent's stop ends its turn, and its words say why
+                | AgentUpdate::ProjectStopped { .. }
                 // kept for the operators where the stream is read (`Dispatcher::ask_safety_stop`)
                 | AgentUpdate::SafetyStopped { .. }
                 // an asked agent's sessions are not followed (ADR 0072)

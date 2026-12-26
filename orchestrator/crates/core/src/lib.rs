@@ -232,11 +232,12 @@ pub use project::{
     MAX_PROJECT_LABEL_CHARS, MAX_PROJECT_NAME_CHARS, MAX_PROJECT_PEOPLE,
     MAX_PROJECT_PERSON_NAME_CHARS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectAgent,
     ProjectAgentKind, ProjectFate, ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause,
-    ProjectPerson, ProjectPersonId, ProjectRefusal, ProjectRole,
+    ProjectPerson, ProjectPersonId, ProjectRefusal, ProjectRole, ProjectStanding,
 };
 pub use project_chat::{
     MAX_WAITING_BYTES, MAX_WAITING_MESSAGES, MessageWaitedData, ProjectChat, ProjectChatWith,
-    ProjectReaders, ProjectThreads, WAITING_FOR, WaitingMessage, WaitingOutcome,
+    ProjectReaders, ProjectStop, ProjectThreads, StopPhase, StoppedRun, WAITING_FOR,
+    WaitingMessage, WaitingOutcome,
 };
 pub use project_copy::{
     MAX_COPIED_BYTES, MAX_COPIED_TURNS, SOURCE_COPY, copied_artifacts, copied_person_files,

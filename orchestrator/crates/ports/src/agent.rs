@@ -393,6 +393,8 @@ pub enum SendContent {
         /// Whether the session goes idle after a round instead of closing.
         keep_open: bool,
     },
+    /// Nothing is said: the task the request names, which a limit of its shared project stopped, may go on.
+    Resume,
     /// Close the session whose child context the request names (section 6 of the contract): sent
     /// with no `taskId`, to the child context; `cancel` cancels a working round first.
     SessionClose {
@@ -408,7 +410,9 @@ impl SendContent {
         match self {
             SendContent::Text(t) | SendContent::SessionStart { text: t, .. } => Some(t),
             SendContent::SessionClose { .. } => Some("close"),
-            SendContent::UiAction { .. } | SendContent::Approval { .. } => None,
+            SendContent::UiAction { .. } | SendContent::Approval { .. } | SendContent::Resume => {
+                None
+            }
         }
     }
 }

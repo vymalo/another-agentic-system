@@ -260,7 +260,11 @@ fn owner_name(project: &Project) -> &str {
 
 impl<'a> ProjectView<'a> {
     fn of(seen: &'a SeenProject) -> Self {
-        let SeenProject { project, me } = seen;
+        let SeenProject {
+            project,
+            me,
+            paused,
+        } = seen;
         // Nobody but the two of them learns that the project may be handed over.
         let offered_to = project
             .offered_to
@@ -275,7 +279,7 @@ impl<'a> ProjectView<'a> {
             people: project.present().len(),
             chat_memory: project.chat_memory,
             learning: project.learning,
-            paused: project.paused().map(orch_core::ProjectPause::as_str),
+            paused: paused.map(orch_core::ProjectPause::as_str),
             offered_to: offered_to.map(|to| to.to_string()),
             created_at: project.created_at.to_string(),
             updated_at: project.updated_at.to_string(),
@@ -604,7 +608,7 @@ async fn access<P: Ports>(
         .app
         .project_access(&principal, &id, query.thread_id.as_deref())
         .await?;
-    let SeenProject { project, me } = seen;
+    let SeenProject { project, me, .. } = seen;
     let owner = project
         .owner()
         .ok_or(orch_app::AppError::Project(ProjectRefusal::NotFound))?;

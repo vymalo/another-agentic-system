@@ -324,6 +324,7 @@ fn env_state(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::TierRejected
             | AgentUpdate::NetworkTierRejected
             | AgentUpdate::ModelBusy { .. }
+            | AgentUpdate::ProjectStopped { .. }
             | AgentUpdate::SafetyStopped { .. }
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)
@@ -815,6 +816,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             | OutboxPayload::Action { .. }
             | OutboxPayload::Approval { .. }
             | OutboxPayload::Steer { .. } => self.give_up(row, reason, operator, false).await,
+            OutboxPayload::Resume { .. } => self.finish(row, OutboxFinal::Skipped).await,
             // never here: a stop and a follow are excluded by `wakes`, and the others never call
             // `load`. Listed so that a new variant does not compile until someone decides.
             OutboxPayload::Cancel { .. }
@@ -1444,6 +1446,22 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 None,
                 None,
             ),
+            // Nothing is said, so nothing goes with it but where it goes.
+            OutboxPayload::Resume { release } => (
+                SendContent::Resume,
+                release,
+                false,
+                None,
+                Vec::new(),
+                None,
+                None,
+                orch_core::NetworkPin::default(),
+                None,
+                None,
+                None,
+                None,
+                None,
+            ),
             // taken before this function (`process`): it is followed, never sent
             OutboxPayload::Observe { .. } => {
                 return self
@@ -1608,6 +1626,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .task_state
                     .is_some_and(AgentTaskState::is_interrupted)
         });
+        // The task ended, or the person wrote, since it was asked to go on.
+        if matches!(row.payload, OutboxPayload::Resume { .. }) && continues.is_none() {
+            return self.finish(&row, OutboxFinal::Skipped).await;
+        }
         // A card action carries no signature of the person, so it opens no task of a job on their own model.
         if continues.is_none()
             && job_pick
@@ -1707,7 +1729,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         // only if the card the adapter reads lists the extension.
         // An action and an approval name no pick and continue the job: the job's holds.
         let relay_pick = match row.payload {
-            OutboxPayload::Action { .. } | OutboxPayload::Approval { .. } => job_pick.as_ref(),
+            OutboxPayload::Action { .. }
+            | OutboxPayload::Approval { .. }
+            | OutboxPayload::Resume { .. } => job_pick.as_ref(),
             _ => pick.as_ref(),
         };
         let model_relay =
@@ -1799,9 +1823,12 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             let waited = self.now().duration_since(row.created_at);
             orch_ports::AgentMetrics::global().observe_hop_first_byte(waited.as_secs_f64());
         }
-        let answered_task = matches!(row.payload, OutboxPayload::Approval { .. })
-            .then(|| binding.task_id.clone())
-            .flatten();
+        let answered_task = matches!(
+            row.payload,
+            OutboxPayload::Approval { .. } | OutboxPayload::Resume { .. }
+        )
+        .then(|| binding.task_id.clone())
+        .flatten();
         match self.app.ports().agents().send_stream(req).await {
             Ok(stream) => {
                 let guard_stale = continues.is_some();
@@ -2362,6 +2389,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// the whole chain; the chat log gets only what the agent said about the request or fixed
     /// text for the class, never transport text.
     async fn send_failed(&self, row: &OutboxItem, err: AgentError) -> Done {
+        // The run stands still as before, and is tried again by the pass over the projects' chats.
+        if matches!(row.payload, OutboxPayload::Resume { .. }) {
+            tracing::info!(id = %row.id, error = %report(&err), "a stopped run could not be asked to go on; a later try follows");
+            return self.finish(row, OutboxFinal::Skipped).await;
+        }
         let retryable = err.is_retryable();
         let operator = report(&err);
         if retryable && row.counted_attempts() < self.cfg.max_attempts {
@@ -2778,7 +2810,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 {
                     Ok(ApplyOutcome::Fenced) => Err(DispatchError::Fenced),
                     // a valid call report the core did not log: the job's bound (ADR 0056)
-                    Ok(ApplyOutcome::Applied { events, .. }) => {
+                    Ok(ApplyOutcome::Applied { events, thread }) => {
+                        if let Some(AgentUpdate::ProjectStopped { .. }) = &env.update {
+                            self.app.show_stopped(&thread).await;
+                        }
                         if call && events.is_empty() {
                             self.app.usage_dropped(
                                 UsageDrop::JobLimit,

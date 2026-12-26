@@ -46,7 +46,7 @@ impl<P: Ports> App<P> {
         readers: ProjectReaders,
     ) -> Result<ProjectThread, AppError> {
         self.projects_for_change(who).await?;
-        let SeenProject { project, me } = self.get_project(who, id).await?;
+        let SeenProject { project, me, .. } = self.get_project(who, id).await?;
         if !self.access(who).has(Permission::ThreadRead) {
             return Err(AppError::missing_permission(Permission::ThreadRead));
         }

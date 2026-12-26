@@ -27,4 +27,5 @@ Event kinds are checked on `events.kind`; a new kind widens the check.
 | `0099_project_proposal` | kind `project_proposal`: a suggestion of the line of a shared project, whole in its event ([chats](../../../../docs/api/shared-projects-v1/line.md)) |
 | `0100_project_learning` | `projects.learning`: whether runs may add to the memory of a shared project. True by default; rewrites no row |
 | `0102_project_agents` | `projects.agents`: the agents and teams the project's people may use, each as its id, its kind, who added it and when. No name and no instructions. A constant default, rewrites no row |
+| `0103_project_standing` | `projects.standing`: the limit that stopped a run of the project last, and until when that is shown. A nullable column, rewrites no row |
 | `0091_signup_proofs` | `signup_proofs`: whom the operator's hook allowed a first run (`signup.mode: verify`). No refusal is kept. `PgSignupProofs` implements `SignupProofs` (`src/signup_proofs.rs`). A new table, no change to another |

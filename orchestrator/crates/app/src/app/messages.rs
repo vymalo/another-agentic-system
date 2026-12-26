@@ -287,6 +287,7 @@ impl<P: Ports> App<P> {
             // who speaks in a chat of a project, and whose turn it is, is the application's to say
             | Input::FromPerson { .. }
             | Input::NextWaiting { .. }
+            | Input::GoOn { .. }
             | Input::WordsErased { .. }
             | Input::LimitStopped(_)
             | Input::Answer { .. }

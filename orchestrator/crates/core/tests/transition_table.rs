@@ -66,6 +66,7 @@ fn bodies(cmds: &[Command]) -> Vec<&EventBody> {
             | Command::Steer { .. }
             | Command::DropQueued { .. }
             | Command::DelegateApproval { .. }
+            | Command::Resume
             | Command::RequestCancel { .. }
             | Command::Watch { .. }
             | Command::Schedule { .. }
@@ -1680,6 +1681,7 @@ fn delivery(cmds: &[Command]) -> Option<&UiDelivery> {
         Command::Append(_)
         | Command::DropQueued { .. }
         | Command::DelegateApproval { .. }
+        | Command::Resume
         | Command::RequestCancel { .. }
         | Command::Watch { .. }
         | Command::Schedule { .. }
