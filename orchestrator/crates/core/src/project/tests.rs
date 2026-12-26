@@ -328,7 +328,8 @@ fn an_old_pledge_never_comes_back() {
     // a revision nobody could go above is none
     let ahead = Err(ProjectRefusal::BadStatement);
     assert_eq!(p.put_pledge(&ana, pledge(u64::MAX, 50)), ahead);
-    assert_eq!(p.put_pledge(&ana, pledge(86_401, 50)), ahead);
+    let second = u64::try_from(at(0).as_second()).unwrap();
+    assert_eq!(p.put_pledge(&ana, pledge(second + 86_401, 50)), ahead);
 
     let nothing = Err(ProjectRefusal::OfferNotFound);
     assert_eq!(p.answer_offer(&mia, Some(pledge(1, 9)), at(3)), nothing);

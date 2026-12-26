@@ -608,7 +608,12 @@ async fn a_project_is_handed_over_only_when_the_other_accepts() {
         .await
         .refused(409, "stale_revision");
     let now_his = api
-        .ask("ben", "POST", &answer, Some(yes([2, 20_000_000, 2_000_000])))
+        .ask(
+            "ben",
+            "POST",
+            &answer,
+            Some(yes([2, 20_000_000, 2_000_000])),
+        )
         .await
         .is(200);
     assert_eq!(
