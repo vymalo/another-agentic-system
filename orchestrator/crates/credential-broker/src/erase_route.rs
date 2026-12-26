@@ -56,7 +56,8 @@ where
             | RunCaller::Injector
             | RunCaller::Meter
             | RunCaller::Blocker
-            | RunCaller::ReportReader,
+            | RunCaller::ReportReader
+            | RunCaller::ProjectReader,
         ) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         None => return unauthenticated(),
     }

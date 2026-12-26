@@ -94,7 +94,8 @@ where
             | RunCaller::Meter
             | RunCaller::Eraser
             | RunCaller::Blocker
-            | RunCaller::ReportReader => {
+            | RunCaller::ReportReader
+            | RunCaller::ProjectReader => {
                 return Err(RunLeaseError::NotBound);
             }
         }

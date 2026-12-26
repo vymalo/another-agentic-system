@@ -72,6 +72,9 @@ pub struct SharedTokens {
     /// The token of the service through which support staff list the reports on an answer, when the deployment
     /// runs one: the only caller of that list ([`crate::report_router`]), and refused everything else.
     report_reader: Option<[u8; 32]>,
+    /// The token of the service that counts what a shared project uses, when the deployment runs one: the only
+    /// caller that may ask who may use a project's chat ([`crate::project_router`]), and refused everything else.
+    project_reader: Option<[u8; 32]>,
     agents: BTreeMap<[u8; 32], AgentId>,
 }
 
@@ -88,6 +91,7 @@ impl SharedTokens {
             eraser: None,
             blocker: None,
             report_reader: None,
+            project_reader: None,
             agents: agents
                 .into_iter()
                 .map(|(token, agent)| (digest(&token), agent))
@@ -140,6 +144,14 @@ impl SharedTokens {
         self.report_reader = Some(digest(reader));
         self
     }
+
+    /// The same scheme with the project reader's token: the caller that may ask who may use a shared project's
+    /// chat and whom the work counts for, and may do nothing else.
+    #[must_use]
+    pub fn with_project_reader(mut self, reader: &str) -> Self {
+        self.project_reader = Some(digest(reader));
+        self
+    }
 }
 
 fn digest(token: &str) -> [u8; 32] {
@@ -175,6 +187,9 @@ impl RunCallerAuth for SharedTokens {
         }
         if self.report_reader.as_ref().is_some_and(is) {
             return Some(RunCaller::ReportReader);
+        }
+        if self.project_reader.as_ref().is_some_and(is) {
+            return Some(RunCaller::ProjectReader);
         }
         self.agents.get(&presented).cloned().map(RunCaller::Agent)
     }
@@ -291,7 +306,8 @@ where
             | RunCaller::Meter
             | RunCaller::Eraser
             | RunCaller::Blocker
-            | RunCaller::ReportReader,
+            | RunCaller::ReportReader
+            | RunCaller::ProjectReader,
         ) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }
@@ -337,7 +353,8 @@ where
             | RunCaller::Meter
             | RunCaller::Eraser
             | RunCaller::Blocker
-            | RunCaller::ReportReader,
+            | RunCaller::ReportReader
+            | RunCaller::ProjectReader,
         ) => {
             return refuse(StatusCode::FORBIDDEN, "not_allowed");
         }

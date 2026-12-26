@@ -3129,6 +3129,7 @@ fn signed_prompt(envelope: &str) -> orch_core::SignedPrompt {
         binding: Some("hVgg_binding-as-sent".to_owned().into()),
         content: None,
         forwarded_props: None,
+        pledge: None,
     }
 }
 

@@ -396,6 +396,14 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
         }
         let signed_prompt = self.app.thread_signed_prompt(t.thread).await?;
+        let signed_prompt = match self
+            .app
+            .prompt_for_run(&t.ctx.endpoint, t.thread, signed_prompt)
+            .await
+        {
+            Ok(signed_prompt) => signed_prompt,
+            Err(e) => return self.member_send_failed(t, e).await,
+        };
         let identity = match self
             .app
             .identity_grant(

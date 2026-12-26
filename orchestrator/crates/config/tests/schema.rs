@@ -129,6 +129,7 @@ fn the_secrets_are_the_thirty_four_the_contract_names() {
             "ServerInternal.eraser",
             "ServerInternal.injector",
             "ServerInternal.meter",
+            "ServerInternal.projectReader",
             "ServerInternal.reportReader",
             "ServerInternal.token",
             "Sharing.previousSecret",

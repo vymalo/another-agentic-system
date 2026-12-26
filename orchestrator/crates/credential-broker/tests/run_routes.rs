@@ -15,8 +15,8 @@ use axum::response::IntoResponse as _;
 use jiff::Timestamp;
 use orch_core::{AccountId, AgentId};
 use orch_credential_broker::{
-    BlockAsk, ReportPageAsk, RunLeaseBroker, SharedTokens, block_router, erase_router,
-    report_router, router,
+    BlockAsk, ProjectAccessAsk, ReportPageAsk, RunLeaseBroker, SharedTokens, block_router,
+    erase_router, project_router, report_router, router,
 };
 use orch_ports::memory::{MemoryModelCredentials, MemoryRunBindingStore};
 use orch_ports::{RunId, RunLeases, ToolSecret};
@@ -28,6 +28,7 @@ const INJECTOR: &str = "injector-token";
 const METER: &str = "meter-token";
 const ERASER: &str = "eraser-token";
 const BLOCKER: &str = "blocker-token";
+const PROJECT_READER: &str = "project-reader-0123456789abcdef0123456789";
 const REPORT_READER: &str = "report-reader-token";
 const CODER: &str = "coder-token";
 const CHAT: &str = "chat-token";
@@ -51,6 +52,7 @@ fn tokens() -> SharedTokens {
     .with_eraser(ERASER)
     .with_blocker(BLOCKER)
     .with_report_reader(REPORT_READER)
+    .with_project_reader(PROJECT_READER)
 }
 
 fn broker() -> Arc<RunLeaseBroker<MemoryRunBindingStore, MemoryModelCredentials>> {
@@ -505,6 +507,7 @@ async fn only_the_report_reader_may_list_the_reports() {
         (Some(METER), StatusCode::NOT_FOUND),
         (Some(ERASER), StatusCode::NOT_FOUND),
         (Some(BLOCKER), StatusCode::NOT_FOUND),
+        (Some(PROJECT_READER), StatusCode::NOT_FOUND),
         (Some(CODER), StatusCode::NOT_FOUND),
         (Some("not-a-token"), StatusCode::UNAUTHORIZED),
         (None, StatusCode::UNAUTHORIZED),
@@ -1136,4 +1139,48 @@ async fn a_run_ended_past_the_bound_is_run_not_bound() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (status, _, body) = account(&app, "run-t2", Some(METER)).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+const ACCESS: &str = "/internal/projects/access";
+
+#[tokio::test]
+async fn only_the_project_reader_may_ask_who_may_use_a_chat() {
+    let app = project_router(Arc::new(tokens()), |ask: ProjectAccessAsk| {
+        let said = [ask.project_id, ask.thread_id, ask.subject].join(" ");
+        std::future::ready(said.into_response())
+    });
+    let ask = serde_json::json!({"projectId": "p", "threadId": "t", "subject": "s"});
+    for (token, expected) in [
+        (Some(ORCHESTRATOR), StatusCode::NOT_FOUND),
+        (Some(INJECTOR), StatusCode::NOT_FOUND),
+        (Some(METER), StatusCode::NOT_FOUND),
+        (Some(ERASER), StatusCode::NOT_FOUND),
+        (Some(BLOCKER), StatusCode::NOT_FOUND),
+        (Some(REPORT_READER), StatusCode::NOT_FOUND),
+        (Some(CODER), StatusCode::NOT_FOUND),
+        (Some("not-a-token"), StatusCode::UNAUTHORIZED),
+        (None, StatusCode::UNAUTHORIZED),
+    ] {
+        let (status, ..) = call(&app, request("POST", ACCESS, token, Some(ask.to_string()))).await;
+        assert_eq!(status, expected, "{token:?}");
+    }
+    let asked = request("POST", ACCESS, Some(PROJECT_READER), Some(ask.to_string()));
+    let (status, _, body) = call(&app, asked).await;
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "p t s"));
+    for bad in [
+        serde_json::json!({"projectId": "p", "threadId": "t"}),
+        serde_json::json!({"projectId": "p", "threadId": "t", "subject": ""}),
+        serde_json::json!({"projectId": "p", "threadId": "t", "subject": "s", "more": 1}),
+        serde_json::json!({"projectId": "p", "threadId": "t", "subject": "s".repeat(257)}),
+    ] {
+        let asked = request("POST", ACCESS, Some(PROJECT_READER), Some(bad.to_string()));
+        let (status, _, body) = call(&app, asked).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                r#"{"code":"invalid_ask"}"#
+            )
+        );
+    }
 }

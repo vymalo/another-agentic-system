@@ -15,7 +15,10 @@ use orch_leaf::{CALL_TTL, STREAM_HEADER, SignError, Signing, sign_call};
 use orch_ports::{ForwardAnswer, ForwardBody, ForwardError, ForwardRequest, ModelForwarder};
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 
-use crate::{BuildError, PROMPT_BINDING, PROMPT_USER_SIGNATURE, base_of, retry_after, sensitive};
+use crate::{
+    BuildError, PROJECT_PLEDGE, PROMPT_BINDING, PROMPT_USER_SIGNATURE, base_of, retry_after,
+    sensitive,
+};
 
 /// A [`ModelForwarder`] to OpenAI-compatible endpoints, one per name.
 #[derive(Clone)]
@@ -100,14 +103,24 @@ impl ModelForwarder for OpenAiForwarder {
             .urls
             .get(&request.endpoint)
             .ok_or(ForwardError::NotConfigured)?;
-        let (envelope, binding) = request
+        let (envelope, binding, pledge) = request
             .signed_prompt
             .as_ref()
-            .and_then(|signed| Some((&signed.envelope, signed.binding.as_ref()?)))
+            .and_then(|signed| {
+                Some((
+                    &signed.envelope,
+                    signed.binding.as_ref()?,
+                    signed.pledge.as_deref(),
+                ))
+            })
             .ok_or(ForwardError::NotSigned)?;
         // text a header cannot hold is no signed prompt
         let envelope = sensitive(envelope.as_str()).map_err(|_| ForwardError::NotSigned)?;
         let binding = sensitive(binding.as_str()).map_err(|_| ForwardError::NotSigned)?;
+        let pledge = pledge
+            .map(sensitive)
+            .transpose()
+            .map_err(|_| ForwardError::NotSigned)?;
         let signing = self.signing.as_ref().ok_or(ForwardError::CannotSign)?;
         let call = sign_call(
             signing,
@@ -135,6 +148,9 @@ impl ModelForwarder for OpenAiForwarder {
             .header(ACCEPT, accept)
             .header(PROMPT_USER_SIGNATURE, envelope)
             .header(PROMPT_BINDING, binding);
+        if let Some(pledge) = pledge {
+            post = post.header(PROJECT_PLEDGE, pledge);
+        }
         if let Some(head) = call.stream_header {
             post = post.header(STREAM_HEADER, head);
         }

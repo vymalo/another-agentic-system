@@ -85,6 +85,7 @@ pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
 mod notify;
 mod person_roles;
 mod project_chats;
+mod project_statement;
 mod projects;
 mod proof;
 mod safety_stops;
@@ -125,6 +126,7 @@ pub use person_roles::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };
 pub use project_chats::{ProjectThread, ProjectThreadPage};
+pub use project_statement::ProjectAccess;
 pub use projects::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, SeenProject};
 pub(crate) use proof::refuses_started_agent;
 pub use proof::{ProofSettings, ProofStore};

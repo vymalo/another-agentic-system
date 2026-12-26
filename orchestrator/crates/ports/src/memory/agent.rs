@@ -420,6 +420,18 @@ impl ScriptedAgent {
         }
     }
 
+    /// Makes `agent`'s card say nothing of a project's statement: it gets no message of a shared project's chat.
+    pub fn without_pledge(self, agent: &str) -> Self {
+        let card = AgentCardInfo {
+            takes_pledge: false,
+            ..default_card()
+        };
+        self.shared
+            .state
+            .with(|state| state.cards.insert(AgentId::new(agent), card));
+        self
+    }
+
     /// Makes `agent`'s card advertise the release-channels extension.
     pub fn with_releases(self, agent: &str, releases: Releases) -> Self {
         self.shared.state.with(|state| {
@@ -435,6 +447,7 @@ impl ScriptedAgent {
                     input_modes: Vec::new(),
                     access_tier: TierListing::Absent,
                     network_tier: orch_core::NetworkListing::Absent,
+                    takes_pledge: true,
                     locale: LocaleListing::Absent,
                     pick: PickListings::default(),
                     commands: CommandsListing::Absent,
@@ -937,6 +950,7 @@ fn default_card() -> AgentCardInfo {
         input_modes: Vec::new(),
         access_tier: TierListing::Absent,
         network_tier: orch_core::NetworkListing::Absent,
+        takes_pledge: true,
         locale: LocaleListing::Absent,
         pick: PickListings::default(),
         commands: CommandsListing::Absent,

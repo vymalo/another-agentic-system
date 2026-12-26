@@ -1965,6 +1965,11 @@ fn internal_settings(valid: &Validated) -> Result<Option<InternalSettings>, Conf
             .internal_report_reader_token
             .as_ref()
             .map(|secret| SecretString::from(secret.expose().to_owned())),
+        project_reader_token: valid
+            .secrets
+            .internal_project_reader_token
+            .as_ref()
+            .map(|secret| SecretString::from(secret.expose().to_owned())),
         injector_token: valid
             .secrets
             .internal_injector_token

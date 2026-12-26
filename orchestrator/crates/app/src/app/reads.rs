@@ -7,8 +7,8 @@ use std::sync::Arc;
 use futures::StreamExt;
 use futures::stream::BoxStream;
 use orch_core::{
-    AskLimits, Event, EventKind, LiveText, PersonSaid, PersonSaidBuilder, ProjectThreads, ThreadId,
-    ThreadRecord, UiCatalogData, UserId, report,
+    AskLimits, Event, EventKind, LiveText, PersonSaid, PersonSaidBuilder, ProjectRefusal,
+    ProjectThreads, ThreadId, ThreadRecord, UiCatalogData, UserId, report,
 };
 use orch_ports::{Clock, PersonStamp, Ports, ThreadStore, Topic, Wakeup};
 use tokio::time::Instant;
@@ -117,13 +117,23 @@ impl<P: Ports> App<P> {
         &self,
         id: ThreadId,
     ) -> Result<Option<orch_core::SignedPrompt>, AppError> {
-        Ok(self
+        let statement = match self.statement_of(id).await {
+            Ok(statement) => statement,
+            // a paused project: the work counts for nobody, so no call is made
+            Err(AppError::Project(ProjectRefusal::NoPledge)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let signed = self
             .ports
             .store()
             .get_thread(None, id)
             .await?
             .and_then(|thread| thread.job.signed_prompt)
-            .filter(|signed| signed.binding.is_some()))
+            .filter(|signed| signed.binding.is_some());
+        Ok(match (signed, statement) {
+            (Some(signed), Some(statement)) => Some(signed.with_pledge(statement)),
+            (signed, _) => signed,
+        })
     }
 
     /// The person a call about thread `id` is made for, as the orchestrator vouches for them to an agent

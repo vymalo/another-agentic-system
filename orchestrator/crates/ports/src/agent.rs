@@ -222,6 +222,10 @@ pub struct AgentCardInfo {
     pub access_tier: TierListing,
     /// What the card says about `network-tier/v1` (ADR 0062), as for `access_tier`.
     pub network_tier: orch_core::NetworkListing,
+    /// Whether the card says that the agent hands the statement of a shared project's owner on with its model
+    /// calls (`prompt-statement/v1` with `params.pledge: true`, ADR 0139). An agent that does not gets no
+    /// message of a project's chat: its calls would count for the person who wrote.
+    pub takes_pledge: bool,
     /// What the card says about `commands/v1` (ADR 0079): not listed, listed with `params` that
     /// cannot be read, or listed well formed with the prompt templates the agent serves, sorted by
     /// name. The orchestrator never sends a command and never expands one: the web draws its `/`
@@ -1184,6 +1188,7 @@ mod tests {
                 binding: Some("binding-as-sent".to_owned().into()),
                 content: None,
                 forwarded_props: None,
+                pledge: None,
             }),
             identity: None,
             person: None,

@@ -7,16 +7,18 @@
 //!
 //! **No code, name or statement is logged**, and every answer is `Cache-Control: no-store`.
 
+use std::sync::Arc;
+
 use axum::extract::{Path, Query, Request, State};
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post, put};
 use axum::{Extension, Router};
-use orch_app::{ProjectThread, SeenProject};
+use orch_app::{App, AppError, ProjectThread, SeenProject};
 use orch_core::{
     KeptPledge, Micros, Project, ProjectInvitation, ProjectPerson, ProjectReaders, ProjectRefusal,
-    ProjectRole, Timestamp,
+    ProjectRole, Timestamp, UserId,
 };
 use orch_ports::{Clock, Ports, Principal};
 use serde::de::DeserializeOwned;
@@ -743,4 +745,60 @@ async fn answer_offer<P: Ports>(
         .answer_project_offer(&principal, &id, statement)
         .await?;
     Ok(project_answer(StatusCode::OK, &seen))
+}
+
+/// Who may use a chat of a project and whom the work counts for, as the service that counts the calls reads it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ServiceAccessView {
+    project_id: String,
+    person_id: String,
+    role: &'static str,
+    owner_person_id: String,
+    owner_subject: String,
+    readers: &'static str,
+    /// `null` while the project is paused.
+    statement: Option<String>,
+}
+
+/// Whether `subject` may use the chat `thread` of `project`, for the service that counts what a project uses, on the
+/// internal listener. **It authenticates nobody**: mount it only behind `orch_credential_broker::project_router`, which
+/// lets that one service through.
+///
+/// 200 `{projectId, personId, role, ownerPersonId, ownerSubject, readers, statement}`; 404 `{"code":"project_not_found"}`
+/// for every reason it is no; 503 when the store cannot be reached.
+pub async fn project_access_for_service<P: Ports>(
+    app: Arc<App<P>>,
+    project: String,
+    thread: String,
+    subject: String,
+) -> Response {
+    #[derive(Serialize)]
+    struct Code {
+        code: &'static str,
+    }
+    match app
+        .project_access_for_service(&project, &thread, &UserId::new(&subject))
+        .await
+    {
+        Ok(access) => no_store(
+            StatusCode::OK,
+            ServiceAccessView {
+                project_id: access.project.to_string(),
+                person_id: access.person.to_string(),
+                role: access.role.as_str(),
+                owner_person_id: access.owner_person.to_string(),
+                owner_subject: access.owner.to_string(),
+                readers: access.readers.as_str(),
+                statement: access.statement,
+            },
+        ),
+        Err(AppError::Project(refusal @ ProjectRefusal::NotFound)) => no_store(
+            StatusCode::NOT_FOUND,
+            Code {
+                code: refusal.code(),
+            },
+        ),
+        Err(refused) => ApiError::from(refused).into_response(),
+    }
 }
