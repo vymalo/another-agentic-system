@@ -11,6 +11,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::first_words::first_words;
 use crate::search::words;
 use crate::{ProjectAgentKind, ProjectChatWith, ProjectReaders, ThreadId};
 
@@ -295,7 +296,7 @@ pub fn settle(
         ProjectPlace {
             thread_id: None,
             title: if title.is_empty() {
-                one_line(text, MAX_PLACE_TITLE_CHARS)
+                one_line(&first_words(text, usize::MAX), MAX_PLACE_TITLE_CHARS)
             } else {
                 title
             },
