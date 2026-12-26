@@ -1710,7 +1710,7 @@ fn project(
         own_keys: crate::model_keys::OwnKeysSettings::from_file(valid),
         model_relay: valid.config.model_relay.clone(),
         marketplace: valid.config.marketplace.clone(),
-        projects: valid.config.projects.clone(),
+        projects: crate::project_payer::ProjectsSettings::from_file(valid),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]
         github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),
@@ -4754,6 +4754,37 @@ ownKeys:
             lines(on)[0].contains("auth-edge"),
             "the build says which feature the section needs"
         );
+    }
+
+    #[test]
+    fn a_projects_section_needs_no_gateway_and_reads_one() {
+        let file =
+            "version: 1\ndatabase: { url: { env: DATABASE_URL } }\nagents:\n  file: agents.yaml\n";
+        let mut pairs = base();
+        pairs.retain(|(k, _)| *k != "THREAD_TOOLS_SECRET");
+        let bare = load_file_only(&pairs, &format!("{file}projects: {{}}\n")).unwrap();
+        assert!(bare.config.projects.unwrap().section.gateway.is_none());
+        let section = "\
+auth: { mode: edge }
+leaf: { source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }
+projects:
+  gateway: { url: 'https://gateway.internal:8443', audience: gateway.internal }
+";
+        let on = load_file_only(&pairs, &format!("{file}{section}"));
+        #[cfg(feature = "auth-edge")]
+        assert_eq!(
+            on.unwrap()
+                .config
+                .projects
+                .unwrap()
+                .section
+                .gateway
+                .unwrap()
+                .audience,
+            "gateway.internal"
+        );
+        #[cfg(not(feature = "auth-edge"))]
+        assert!(lines(on)[0].contains("auth-edge"));
     }
 
     #[test]

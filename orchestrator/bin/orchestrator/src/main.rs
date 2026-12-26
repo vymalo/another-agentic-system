@@ -25,6 +25,7 @@ mod owners;
 #[path = "../../../crates/store-postgres/tests/support/mod.rs"]
 mod pgdb;
 mod profile;
+mod project_payer;
 mod provisioner;
 #[cfg(feature = "provisioner-dac-plane")]
 mod provisioner_dac_plane;

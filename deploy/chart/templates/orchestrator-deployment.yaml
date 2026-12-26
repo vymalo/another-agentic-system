@@ -183,8 +183,8 @@ spec:
               mountPath: {{ dir (include "agentic.provisioner.tokenFile" .) }}
               readOnly: true
             {{- end }}
-            {{- /* The CA bundles are the provisioner's, and the model keys' vault and gateway name theirs from the same list. */}}
-            {{- if or (include "agentic.provisioner" .) .Values.orchestrator.ownKeys }}
+            {{- /* The CA bundles are the provisioner's, and the model keys' vault and gateway and the projects' gateway name theirs from the same list. */}}
+            {{- if or (include "agentic.provisioner" .) .Values.orchestrator.ownKeys .Values.orchestrator.projects.gateway }}
             {{- range $i, $_ := .Values.orchestrator.provisioner.caBundles }}
             - name: {{ include "agentic.provisioner.caVolume" (dict "i" $i) }}
               mountPath: {{ .path | quote }}
@@ -445,7 +445,7 @@ spec:
                   expirationSeconds: {{ int .Values.orchestrator.provisioner.token.expirationSeconds }}
                   path: {{ base (include "agentic.provisioner.tokenFile" .) }}
         {{- end }}
-        {{- if or (include "agentic.provisioner" .) .Values.orchestrator.ownKeys }}
+        {{- if or (include "agentic.provisioner" .) .Values.orchestrator.ownKeys .Values.orchestrator.projects.gateway }}
         {{- range $i, $b := .Values.orchestrator.provisioner.caBundles }}
         - name: {{ include "agentic.provisioner.caVolume" (dict "i" $i) }}
           {{- if $b.configMap }}

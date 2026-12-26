@@ -11,9 +11,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_core::{
     KeptPledge, MAX_OWNED_PROJECTS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectFate,
     ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPerson, ProjectPersonId,
-    ProjectRefusal, ProjectRole, Timestamp, UserId, report,
+    ProjectRefusal, ProjectRole, Timestamp, UsageMonth, UserId, report,
 };
-use orch_ports::{Clock, IdGen, Ports, Principal, ProjectChange};
+use orch_ports::{Clock, IdGen, Ports, Principal, ProjectChange, SpendQuery};
 use orch_prompt_envelope::read_pledge;
 use secrecy::{ExposeSecret, SecretString};
 use uuid::Uuid;
@@ -25,6 +25,8 @@ use crate::projects::Projects;
 
 /// How long an invitation can be accepted after it is made. A membership does not end with it.
 pub const PROJECT_INVITATION_DAYS: i64 = 7;
+/// The first year a usage can be asked for.
+const FIRST_USAGE_YEAR: i16 = 1970;
 /// The prefix of a code, so that a leaked one can be recognised by a scanner.
 const CODE_PREFIX: &str = "pinv_";
 /// The characters of a code: the prefix, and 32 bytes of unpadded base64url.
@@ -40,6 +42,22 @@ pub struct SeenProject {
     pub project: Project,
     /// The caller in it.
     pub me: ProjectPerson,
+}
+
+/// What a project used in a month, as the caller may read it. Amounts are millionths of the currency's unit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectUsage {
+    /// The UTC month.
+    pub month: UsageMonth,
+    /// The currency of the owner's pledge. `None` before the first one.
+    pub currency: Option<String>,
+    /// Everything the project used, by people whose account is erased too: for the owner alone.
+    pub amount: Option<u64>,
+    /// The pledge's limit a month: for the owner alone.
+    pub monthly_limit: Option<u64>,
+    /// The owner reads everybody who is in the project, and those who left and used something. Anybody else reads their
+    /// own line.
+    pub people: Vec<(ProjectPersonId, u64)>,
 }
 
 /// An invitation just made: the only value that holds its code. `Debug` shows nothing of the code.
@@ -154,6 +172,48 @@ impl<P: Ports> App<P> {
             .change(project_id(id)?, keep(move |p| change(p, &user, now)))
             .await?;
         seen(project, &who.user)
+    }
+
+    /// Runs `change`, which keeps the pledge `statement` of the caller, after whoever counts the project's work has seen it.
+    ///
+    /// - Everything `change` refuses is refused before the payer hears of it, so nobody but the person who may pay sets a
+    ///   term there.
+    /// - A statement the payer refuses is not kept. One that ends the pledge is kept all the same: an owner can always stop
+    ///   paying, and no call goes out for a project whose limit is zero.
+    /// - A payer that cannot be reached refuses nothing. It may even have taken the statement and lost its answer. The
+    ///   statement is kept and goes with every call, and the payer checks it there.
+    /// - Both runs of `change` read one time, so a statement cannot grow too old between them. An offer taken back between
+    ///   them is refused though the payer holds the next owner's terms: the owner's next pledge, which is a higher one, puts
+    ///   that right.
+    async fn change_who_pays(
+        &self,
+        who: &Principal,
+        id: &str,
+        statement: &str,
+        change: impl Fn(&mut Project, &UserId, Timestamp) -> Result<(), ProjectRefusal> + Send + 'static,
+    ) -> Result<SeenProject, AppError> {
+        let projects = self.projects_for_change(who).await?;
+        let now = self.ports().clock().now();
+        if projects.has_payer() {
+            let mut trial = projects.seen_by(&who.user, project_id(id)?).await?;
+            change(&mut trial, &who.user, now)?;
+            let ends = trial.pledge().is_some_and(|p| p.monthly_limit == 0);
+            match projects
+                .check_with_payer(trial.id, &who.user, statement)
+                .await
+            {
+                Ok(()) => {}
+                Err(AppError::Project(ProjectRefusal::PayerUnavailable)) => {
+                    tracing::warn!(project = %trial.id, "a pledge is kept that the model gateway has not checked yet");
+                }
+                Err(AppError::Project(ProjectRefusal::BadStatement)) if ends => {
+                    tracing::warn!(project = %trial.id, "a pledge of zero is kept that the model gateway refused");
+                }
+                Err(refused) => return Err(refused),
+            }
+        }
+        self.change_project(who, id, move |p, me, _| change(p, me, now))
+            .await
     }
 
     /// Refuses a caller who has as many projects as a person may. Calls at the same instant may pass it by their number: it
@@ -507,8 +567,9 @@ impl<P: Ports> App<P> {
         id: &str,
         statement: String,
     ) -> Result<KeptPledge, AppError> {
+        let text = statement.clone();
         let seen = self
-            .change_project(who, id, move |p, me, now| {
+            .change_who_pays(who, id, &text, move |p, me, now| {
                 // Only the owner is told whether a statement is a good one.
                 let owner = p.allowed(me, |role| role == ProjectRole::Owner)?.id;
                 let pledge = pledge_of(&statement, p.id, owner, now)?;
@@ -519,6 +580,80 @@ impl<P: Ports> App<P> {
         seen.me
             .pledge
             .ok_or_else(|| ProjectRefusal::NoPledge.into())
+    }
+
+    /// `getProjectUsage`: a month (`YYYY-MM`, this UTC month without one) of what the present owner pays for. What a former
+    /// owner paid is not in it.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::Off`] where nobody counts a project's work, [`ProjectRefusal::Invalid`] for a month that is not
+    /// one, [`ProjectRefusal::PayerUnavailable`], and those of [`App::get_project`].
+    pub async fn get_project_usage(
+        &self,
+        who: &Principal,
+        id: &str,
+        month: Option<&str>,
+    ) -> Result<ProjectUsage, AppError> {
+        let projects = self.projects_of(who)?;
+        if !projects.has_payer() {
+            return Err(ProjectRefusal::Off.into());
+        }
+        let SeenProject { project, me } = self.get_project(who, id).await?;
+        let month = match month {
+            Some(text) => text
+                .parse()
+                .ok()
+                .filter(|month: &UsageMonth| month.year() >= FIRST_USAGE_YEAR)
+                .ok_or(ProjectRefusal::Invalid("month"))?,
+            None => UsageMonth::of(self.ports().clock().now()),
+        };
+        let owner = project.owner().ok_or(ProjectRefusal::NotFound)?;
+        let (Some(owner_user), Some(pledge)) = (&owner.user, &owner.pledge) else {
+            return Ok(ProjectUsage {
+                month,
+                currency: None,
+                amount: None,
+                monthly_limit: None,
+                people: Vec::new(),
+            });
+        };
+        let spends = projects
+            .spends(SpendQuery {
+                project: project.id,
+                owner: owner_user,
+                currency: &pledge.currency,
+                month,
+            })
+            .await?;
+        let used = |person: &ProjectPerson| {
+            spends
+                .iter()
+                .filter(|spend| person.user.as_ref() == Some(&spend.person))
+                .fold(0_u64, |sum, spend| sum.saturating_add(spend.millionths))
+        };
+        let owns = me.role == ProjectRole::Owner;
+        let people = if owns {
+            let gone = project.people.iter().filter(|p| p.left_at.is_some());
+            let mut lines: Vec<_> = project
+                .present()
+                .into_iter()
+                .map(|p| (p.id, used(p)))
+                .collect();
+            lines.extend(gone.map(|p| (p.id, used(p))).filter(|(_, used)| *used > 0));
+            lines
+        } else {
+            vec![(me.id, used(&me))]
+        };
+        let total = spends
+            .iter()
+            .fold(0_u64, |sum, spend| sum.saturating_add(spend.millionths));
+        Ok(ProjectUsage {
+            month,
+            currency: Some(pledge.currency.clone()),
+            amount: owns.then_some(total),
+            monthly_limit: owns.then_some(pledge.monthly_limit),
+            people,
+        })
     }
 
     /// `offerProject`.
@@ -567,15 +702,21 @@ impl<P: Ports> App<P> {
             let projects = self.projects_of(who)?;
             self.check_project_limit(projects, &who.user, true).await?;
         }
-        let seen = self
-            .change_project(who, id, move |p, me, now| {
-                let person = p.person_of(me)?.id;
-                let pledge = statement
-                    .map(|statement| pledge_of(&statement, p.id, person, now))
-                    .transpose()?;
-                p.answer_offer(me, pledge, now)
-            })
-            .await?;
+        let seen = match statement {
+            Some(statement) => {
+                let text = statement.clone();
+                self.change_who_pays(who, id, &text, move |p, me, now| {
+                    let person = p.person_of(me)?.id;
+                    let pledge = pledge_of(&statement, p.id, person, now)?;
+                    p.answer_offer(me, Some(pledge), now)
+                })
+                .await?
+            }
+            None => {
+                self.change_project(who, id, |p, me, now| p.answer_offer(me, None, now))
+                    .await?
+            }
+        };
         if accepts {
             self.go_on(&seen.project).await;
             tracing::info!(project = %id, owner = %seen.me.id, "a shared project has a new owner");

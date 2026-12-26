@@ -6,13 +6,27 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use orch_core::{Project, ProjectId, ProjectRefusal, UserId};
-use orch_ports::{KeyDigest, ProjectChange, ProjectStore, StoreError};
+use orch_ports::{
+    KeyDigest, PersonSpend, ProjectChange, ProjectPayer, ProjectPayerError, ProjectStore,
+    SpendQuery, StoreError,
+};
 
 use crate::error::AppError;
 
 impl From<ProjectRefusal> for AppError {
     fn from(refusal: ProjectRefusal) -> Self {
         AppError::Project(refusal)
+    }
+}
+
+impl From<ProjectPayerError> for AppError {
+    fn from(error: ProjectPayerError) -> Self {
+        AppError::Project(match error {
+            ProjectPayerError::Refused => ProjectRefusal::BadStatement,
+            ProjectPayerError::Stale => ProjectRefusal::StaleRevision,
+            // an error added later is one nobody can act on until it is mapped
+            _ => ProjectRefusal::PayerUnavailable,
+        })
     }
 }
 
@@ -57,10 +71,43 @@ impl<S: ProjectStore> Rows for S {
     }
 }
 
+/// [`ProjectPayer`], erased once.
+trait Payer: Send + Sync {
+    fn keep<'a>(
+        &'a self,
+        project: ProjectId,
+        owner: &'a UserId,
+        statement: &'a str,
+    ) -> BoxFuture<'a, Result<(), ProjectPayerError>>;
+    fn usage<'a>(
+        &'a self,
+        query: SpendQuery<'a>,
+    ) -> BoxFuture<'a, Result<Vec<PersonSpend>, ProjectPayerError>>;
+}
+
+impl<P: ProjectPayer> Payer for P {
+    fn keep<'a>(
+        &'a self,
+        project: ProjectId,
+        owner: &'a UserId,
+        statement: &'a str,
+    ) -> BoxFuture<'a, Result<(), ProjectPayerError>> {
+        Box::pin(ProjectPayer::keep(self, project, owner, statement))
+    }
+
+    fn usage<'a>(
+        &'a self,
+        query: SpendQuery<'a>,
+    ) -> BoxFuture<'a, Result<Vec<PersonSpend>, ProjectPayerError>> {
+        Box::pin(ProjectPayer::usage(self, query))
+    }
+}
+
 /// The shared projects of a deployment. Cheap to clone.
 #[derive(Clone)]
 pub struct Projects {
     rows: Arc<dyn Rows>,
+    payer: Option<Arc<dyn Payer>>,
 }
 
 impl fmt::Debug for Projects {
@@ -74,7 +121,46 @@ impl Projects {
     pub fn new<S: ProjectStore>(store: S) -> Self {
         Projects {
             rows: Arc::new(store),
+            payer: None,
         }
+    }
+
+    /// With whoever counts a project's work for its owner. Without one, a pledge is kept unchecked by anybody else, and
+    /// `getProjectUsage` is off.
+    #[must_use]
+    pub fn with_payer<P: ProjectPayer>(mut self, payer: P) -> Self {
+        self.payer = Some(Arc::new(payer));
+        self
+    }
+
+    /// Has the payer check the pledge `statement` of `owner`, where there is a payer.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::BadStatement`], [`ProjectRefusal::StaleRevision`], [`ProjectRefusal::PayerUnavailable`].
+    pub(crate) async fn check_with_payer(
+        &self,
+        project: ProjectId,
+        owner: &UserId,
+        statement: &str,
+    ) -> Result<(), AppError> {
+        match &self.payer {
+            Some(payer) => Ok(payer.keep(project, owner, statement).await?),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether anybody counts a project's work.
+    pub(crate) fn has_payer(&self) -> bool {
+        self.payer.is_some()
+    }
+
+    /// What each person used.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::Off`] without a payer, [`ProjectRefusal::PayerUnavailable`].
+    pub(crate) async fn spends(&self, query: SpendQuery<'_>) -> Result<Vec<PersonSpend>, AppError> {
+        let payer = self.payer.as_ref().ok_or(ProjectRefusal::Off)?;
+        Ok(payer.usage(query).await?)
     }
 
     pub(crate) async fn create(&self, project: &Project) -> Result<(), AppError> {

@@ -772,8 +772,12 @@ orchestrator:
   modelRelay: {}
   # Shared projects (`projects` of the configuration, docs/api/shared-projects-v1.md; projects.md). OFF by default: no `projects` key, and every
   # call about a project answers 404. Turn it on only when every replica runs an image that knows the key, and never go back to an older one.
+  # `gateway` (empty: not written) is the model gateway that counts a project's work for its owner: it checks a pledge before it is kept and
+  # answers what each person used. It needs `leaf.enabled` and `auth.userClaim: sub`. A `caFile` is mounted from `provisioner.caBundles`.
+  #   gateway: { url: "https://gateway.example:8443", audience: "gateway.example", caFile: /etc/orchestrator-ca/gateway/ca.crt }  # audience: the gateway's identity.signedAgents.audience
   projects:
     enabled: false
+    gateway: {}
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:

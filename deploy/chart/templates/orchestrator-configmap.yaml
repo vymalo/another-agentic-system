@@ -367,9 +367,15 @@ data:
     modelRelay:
       {{- toYaml . | nindent 6 }}
     {{- end }}
-    {{- /* Only when on: the section's presence is the switch, and it has no key. */}}
+    {{- /* Only when on: the section's presence is the switch. `gateway` is written only when set. */}}
     {{- if .Values.orchestrator.projects.enabled }}
+    {{- with .Values.orchestrator.projects.gateway }}
+    projects:
+      gateway:
+        {{- toYaml . | nindent 8 }}
+    {{- else }}
     projects: {}
+    {{- end }}
     {{- end }}
     {{- if .Values.orchestrator.killSwitch.enabled }}
     killSwitch: {}

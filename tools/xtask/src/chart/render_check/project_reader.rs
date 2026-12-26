@@ -1,4 +1,5 @@
-//! Shared projects (`orchestrator.projects`) and the one service that counts their work (`orchestrator.internal.projectReader`).
+//! Shared projects (`orchestrator.projects`), the model gateway that counts their work (`orchestrator.projects.gateway`) and the one
+//! service that may ask about them (`orchestrator.internal.projectReader`).
 //!
 //! Off by default: no key and no property asked of the AWS secret. On: the service's token as a file of the
 //! orchestrator's Secret, never a value of the render, and its pods admitted to the internal port alone.
@@ -150,5 +151,88 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         "orchestrator.projects.enabled must be true or false",
         "a projects switch that is not a boolean",
         spec(&["--set-string", "orchestrator.projects.enabled=yes"]),
+    );
+    gateway(plan, chart);
+}
+
+/// `orchestrator.projects.gateway`: written only when set, and refused where the orchestrator could not call it.
+fn gateway(plan: &mut Plan, chart: &Chart) {
+    let on = chart.file("tests/projects-gateway.values.yaml");
+    let with = |sets: &[&str]| spec(&[&["-f", on.as_str()][..], sets].concat());
+
+    plan.require(spec(&["-f", &on]));
+    plan.check(
+        "projects gateway on: the section is the value as given, holds no secret, and its CA file is mounted from caBundles",
+        spec(&["-f", &on]),
+        |out| {
+            let cfg = &config_of(out, "config.yaml");
+            Ok(all_in(
+                cfg,
+                &[
+                    "^projects:$",
+                    "^  gateway:$",
+                    "^    url: https://gateway.example:8443$",
+                    "^    audience: gateway.example$",
+                    "^    caFile: /etc/orchestrator-ca/gateway/ca.crt$",
+                ],
+            )? && plain_secret_in_config(cfg)?.is_empty()
+                && all_in(
+                    &doc(out, "Deployment", "another-agentic-orchestrator"),
+                    &[r#"mountPath: "/etc/orchestrator-ca/gateway/ca.crt""#],
+                )?)
+        },
+    );
+    for (words, desc, sets) in [
+        (
+            "orchestrator.projects.gateway.url must be an http:// or https:// URL",
+            "a projects gateway address that is neither http nor https",
+            &[
+                "--set",
+                "orchestrator.projects.gateway.url=ftp://gateway.example",
+            ][..],
+        ),
+        (
+            "orchestrator.projects.gateway.audience is required",
+            "a projects gateway with no audience",
+            &["--set", "orchestrator.projects.gateway.audience="],
+        ),
+        (
+            "orchestrator.projects.gateway needs orchestrator.projects.enabled",
+            "a projects gateway without shared projects",
+            &["--set", "orchestrator.projects.enabled=false"],
+        ),
+        (
+            "orchestrator.projects.gateway needs auth.userClaim: sub",
+            "a projects gateway with people keyed by e-mail",
+            &["--set", "auth.userClaim=email"],
+        ),
+        (
+            "orchestrator.projects.gateway needs orchestrator.leaf.enabled",
+            "a projects gateway with no leaf to sign with",
+            &["--set", "orchestrator.leaf.enabled=false"],
+        ),
+        (
+            "orchestrator.projects.gateway.caFile is",
+            "a projects gateway CA file that no caBundles entry mounts",
+            &["--set-json", "orchestrator.provisioner.caBundles=[]"],
+        ),
+        (
+            "unless orchestrator.ownKeys or orchestrator.projects.gateway names the file",
+            "a CA bundle that the projects gateway does not name",
+            &["--set", "orchestrator.projects.gateway.caFile=null"],
+        ),
+    ] {
+        plan.refused_says(words, desc, with(sets));
+    }
+    // Without the values file: its CA bundle would be refused first.
+    plan.refused_says(
+        "orchestrator.projects.gateway must be a map",
+        "a projects gateway that is not a map",
+        spec(&[
+            "--set",
+            "orchestrator.projects.enabled=true",
+            "--set",
+            "orchestrator.projects.gateway=on",
+        ]),
     );
 }

@@ -1025,7 +1025,8 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         &store,
         signing.clone(),
     )?;
-    let app_config = app_config_of(
+    let payer = crate::project_payer::build(cfg.projects.as_ref(), signing.clone())?;
+    let mut app_config = app_config_of(
         cfg,
         &store,
         links,
@@ -1033,6 +1034,9 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         #[cfg(feature = "push-webpush")]
         devices,
     )?;
+    if let Some(payer) = payer {
+        app_config.projects = app_config.projects.map(|p| p.with_payer(payer));
+    }
     let app: Arc<App<Stack>> = Arc::new(
         App::new(
             PortSet {

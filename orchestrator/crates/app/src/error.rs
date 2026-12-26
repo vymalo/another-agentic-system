@@ -670,6 +670,7 @@ mod tests {
             AppError::Project(ProjectRefusal::Forbidden),
             AppError::Project(ProjectRefusal::StaleRevision),
             AppError::Project(ProjectRefusal::BadStatement),
+            AppError::Project(ProjectRefusal::PayerUnavailable),
             AppError::ModelKey(ModelKeyRefusal::Off),
             AppError::ModelKey(ModelKeyRefusal::Invalid { field: "key" }),
             AppError::ModelKey(ModelKeyRefusal::NotFound),

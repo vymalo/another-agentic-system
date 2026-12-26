@@ -127,7 +127,7 @@ pub use person_roles::{
 };
 pub use project_chats::{ProjectThread, ProjectThreadPage};
 pub use project_statement::ProjectAccess;
-pub use projects::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, SeenProject};
+pub use projects::{IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectUsage, SeenProject};
 pub(crate) use proof::refuses_started_agent;
 pub use proof::{ProofSettings, ProofStore};
 pub use safety_stops::SafetyStopStats;

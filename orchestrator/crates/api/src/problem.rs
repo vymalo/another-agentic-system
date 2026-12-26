@@ -340,6 +340,7 @@ fn project_problem(refusal: orch_core::ProjectRefusal) -> Problem {
             StatusCode::CONFLICT
         }
         R::Invalid(_) | R::BadStatement => StatusCode::UNPROCESSABLE_ENTITY,
+        R::PayerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         // a refusal added later is a bug until it is mapped
         _ => return Problem::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
     };
