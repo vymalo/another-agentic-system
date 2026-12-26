@@ -36,6 +36,9 @@ const UNREADABLE: &str = "a registry document this build cannot read";
 /// The media type of the registry document (the `profile` parameter is not read: the contract
 /// version is the document's own `profile` link).
 const MEDIA_TYPE: &str = "application/linkset+json";
+/// How old a fresh copy may be and still be believed when it does not list the agent asked for. It bounds what ids nobody
+/// lists can cost the registry: one conditional request a second.
+const ASK_AGAIN_AFTER: Duration = Duration::from_secs(1);
 
 /// How to reach the registry.
 #[derive(Clone)]
@@ -193,6 +196,8 @@ type Outcome = Result<Agents, Arc<Failure>>;
 /// The copy of the last document, and what asks the registry whether it is still good.
 struct Copy {
     agents: Agents,
+    /// When the registry was last asked about it.
+    asked_at: Instant,
     fresh_until: Instant,
     lifetime: Duration,
     validator: Option<Validator>,
@@ -331,8 +336,9 @@ impl PlatformRegistry {
         })
     }
 
-    /// The agents of the registry now: from the copy while it is fresh, else from the registry.
-    async fn read(&self) -> Outcome {
+    /// The agents of the registry now: from the copy while it is fresh and was asked for less than `within` ago, else from the
+    /// registry.
+    async fn read(&self, within: Duration) -> Outcome {
         let inner = &self.inner;
         let seen = inner.generation.load(Ordering::Acquire);
         let mut state = inner.state.lock().await;
@@ -345,6 +351,7 @@ impl PlatformRegistry {
         }
         if let Some(copy) = &state.copy
             && Instant::now() < copy.fresh_until
+            && copy.asked_at.elapsed() < within
         {
             return Ok(Arc::clone(&copy.agents));
         }
@@ -386,6 +393,7 @@ impl Inner {
                         copy.validator = policy.validator;
                     }
                 }
+                copy.asked_at = requested_at;
                 copy.fresh_until = requested_at + copy.lifetime;
                 tracing::debug!("the agent registry is unchanged (304)");
                 Ok(Arc::clone(&copy.agents))
@@ -422,6 +430,7 @@ impl Inner {
                 }
                 state.copy = Some(Copy {
                     agents: Arc::clone(&agents),
+                    asked_at: requested_at,
                     fresh_until: requested_at + policy.lifetime,
                     lifetime: policy.lifetime,
                     validator: policy.validator,
@@ -586,7 +595,7 @@ fn is_linkset_json(headers: &HeaderMap) -> bool {
 
 impl AgentRegistry for PlatformRegistry {
     async fn list(&self) -> AgentListing {
-        match self.read().await {
+        match self.read(Duration::MAX).await {
             Ok(agents) => AgentListing {
                 entries: agents.to_vec(),
                 sources: vec![SourceStatus::ok(SOURCE)],
@@ -599,10 +608,15 @@ impl AgentRegistry for PlatformRegistry {
     }
 
     async fn get(&self, id: &AgentId) -> Result<Option<RegistryEntry>, RegistryError> {
-        match self.read().await {
+        let find = |outcome: Outcome| match outcome {
             Ok(agents) => Ok(agents.iter().find(|e| e.id() == id).cloned()),
             Err(failure) => Err(RegistryError::unavailable(SOURCE, failure.detail)
                 .with_source(failure.cause.clone())),
+        };
+        match find(self.read(Duration::MAX).await)? {
+            Some(entry) => Ok(Some(entry)),
+            // A person writes to the agent they have just made, and a fresh copy may be older than it.
+            None => find(self.read(ASK_AGAIN_AFTER).await),
         }
     }
 }

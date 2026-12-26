@@ -242,6 +242,40 @@ async fn a_max_age_serves_the_copy_without_asking_again() {
     assert_eq!(server.hits(), 1, "get reads the same copy");
 }
 
+/// A person who has just made an agent writes to it at once: a fresh copy that does not list it yet is not the last word.
+#[tokio::test]
+async fn an_agent_the_fresh_copy_lacks_is_asked_about_again_at_most_once_a_second() {
+    let server = Server::start().await;
+    server.set_items(vec![item("coder", "Coder")]);
+    server.script(|s| {
+        s.cache_control = Some("private, max-age=30".into());
+        s.etag = Some("\"r-1\"".into());
+    });
+    let registry = registry_for(&server);
+    assert_eq!(served(&registry).await, ["coder"]);
+    server.push(item("writer", "Writer"));
+    server.script(|s| s.etag = Some("\"r-2\"".into()));
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert!(registry.get(&agent_id("coder")).await.unwrap().is_some());
+    assert_eq!(server.hits(), 1, "a listed agent costs no request");
+    assert!(registry.get(&agent_id("writer")).await.unwrap().is_some());
+    assert_eq!(server.hits(), 2);
+    // An id nobody lists cannot make the registry answer every call.
+    for _ in 0..5 {
+        assert!(registry.get(&agent_id("nobody")).await.unwrap().is_none());
+    }
+    assert_eq!(server.hits(), 2);
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    assert!(registry.get(&agent_id("nobody")).await.unwrap().is_none());
+    assert_eq!(server.hits(), 3);
+    assert_eq!(
+        server.journal()[2].if_none_match.as_deref(),
+        Some("\"r-2\""),
+        "asked with the validator, so an unchanged list is a 304"
+    );
+    assert_eq!(served(&registry).await, ["coder", "writer"]);
+}
+
 #[tokio::test]
 async fn no_store_and_no_max_age_ask_every_time() {
     let server = Server::start().await;
