@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.60.0](https://github.com/vymalo/another-agentic-system/compare/v0.59.1...v0.60.0) (2026-12-26)
+
+
+### Features
+
+* **skills:** each person may keep skills of their own, apart from their cloud agents ([#1382](https://github.com/vymalo/another-agentic-system/issues/1382)) ([f99c568](https://github.com/vymalo/another-agentic-system/commit/f99c56824b299527fb5aa7c8a2f96414b9bb62f0))
+
+
+### Bug Fixes
+
+* **thread-tools:** keep a Kombi's own tool servers in its first request ([#1380](https://github.com/vymalo/another-agentic-system/issues/1380)) ([0330870](https://github.com/vymalo/another-agentic-system/commit/0330870caadb4b60931660e832a9b79b546c6ab1))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-0330870 ([f7716ce](https://github.com/vymalo/another-agentic-system/commit/f7716ceae48cd51e9c2a7d72409ce539cc65d7cc))
+* **deploy:** bump orchestrator to sha-9630bf6 ([5f1f3d9](https://github.com/vymalo/another-agentic-system/commit/5f1f3d949bc7ee1af6895afa7366b787a7c91633))
+
 ## [0.59.1](https://github.com/vymalo/another-agentic-system/compare/v0.59.0...v0.59.1) (2026-12-26)
 
 
