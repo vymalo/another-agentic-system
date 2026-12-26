@@ -188,6 +188,10 @@ impl Harness {
                     memory: options
                         .memory
                         .then(|| orch_app::PersonMemorySettings::new(store.clone())),
+                    // a memory has a project's too
+                    projects: options.memory.then(|| {
+                        orch_app::Projects::new(orch_ports::memory::MemoryProjectStore::new())
+                    }),
                     api_keys: options.api_keys,
                     ..AppConfig::default()
                 },

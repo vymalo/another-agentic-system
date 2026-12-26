@@ -499,8 +499,13 @@ impl<P: Ports> App<P> {
         // the cap: only what the person holds now, and never what a key may not hold
         let access = self.access(who);
         for scope in &scopes {
-            // a place of the person's own memory needs no permission: it is their own data (ADR 0091)
-            let grantable = (self.memory_on() && MemoryScope::of_key_scope(scope).is_some())
+            // a place of a memory the person reads themselves needs no permission (ADR 0091)
+            let place = MemoryScope::of_key_scope(scope).filter(|_| self.memory_on());
+            let reads = match &place {
+                Some(place) => self.may_read_memory(who.user(), place).await?,
+                None => false,
+            };
+            let grantable = reads
                 || Permission::parse(scope).is_some_and(|permission| {
                     !never_for_a_key(permission) && access.has(permission)
                 });

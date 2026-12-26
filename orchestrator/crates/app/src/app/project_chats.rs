@@ -202,7 +202,7 @@ impl<P: Ports> App<P> {
         self.seat_of(access.user(), owner).await
     }
 
-    async fn seat_of(&self, user: &UserId, owner: &UserId) -> Result<Seat, AppError> {
+    pub(super) async fn seat_of(&self, user: &UserId, owner: &UserId) -> Result<Seat, AppError> {
         let threads = ProjectThreads::parse(owner).ok_or(AppError::NotFound)?;
         let projects = self.cfg.projects.as_ref().ok_or(AppError::NotFound)?;
         let project = projects
