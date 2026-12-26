@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.59.1](https://github.com/vymalo/another-agentic-system/compare/v0.59.0...v0.59.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **projects:** make one try at a time to go on with a stopped run ([#1377](https://github.com/vymalo/another-agentic-system/issues/1377)) ([0803637](https://github.com/vymalo/another-agentic-system/commit/0803637bac33c8ab952fdd8113a74b3501c0c675))
+
+
+### Build System
+
+* **orchestrator:** move the Adam pin to v0.47.0 ([#1379](https://github.com/vymalo/another-agentic-system/issues/1379)) ([9630bf6](https://github.com/vymalo/another-agentic-system/commit/9630bf62ab938de485f6fc06d77ecb46c6a1c4e8))
+
 ## [0.59.0](https://github.com/vymalo/another-agentic-system/compare/v0.58.1...v0.59.0) (2026-12-26)
 
 
