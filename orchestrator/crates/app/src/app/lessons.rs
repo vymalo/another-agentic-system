@@ -36,6 +36,8 @@ pub const MAX_LESSON_PAGE: usize = 100;
 const PAGES_OF_AN_AGENT: usize = 20;
 /// The conversations named of one lesson, the newest.
 const NAMED_SOURCES: usize = 20;
+/// The contexts looked up in one query.
+const CONTEXTS_AT_ONCE: usize = 500;
 /// How long one agent may take for all of a call.
 const AGENT_TIME: Duration = Duration::from_secs(15);
 
@@ -154,10 +156,10 @@ struct Asked {
 }
 
 /// What the agents of a place hold.
-struct Held {
-    lessons: Vec<Lesson>,
-    unanswered: Vec<AgentId>,
-    complete: bool,
+pub(super) struct Held {
+    pub(super) lessons: Vec<Lesson>,
+    pub(super) unanswered: Vec<AgentId>,
+    pub(super) complete: bool,
 }
 
 /// Whether an agent takes `text` as an id, a search or a cursor.
@@ -365,6 +367,63 @@ impl<P: Ports> App<P> {
         let asked = self.asked(who, place).await?;
         let call = LessonCall::ForgetAll { place: asked.place };
         self.forget(&asked, &call).await
+    }
+
+    /// What all agents learned with `who` outside a project: what they share, and what each keeps for itself.
+    pub(super) async fn learned_with(&self, who: &Principal) -> Result<Held, AppError> {
+        let shared = self.asked(who, &LessonsOf::Person).await?;
+        let own = Asked {
+            person: shared.person.clone(),
+            claim: None,
+            place: LessonPlace::Own,
+            agents: shared.agents.clone(),
+            all_agents: shared.all_agents,
+            named: shared.named.clone(),
+            owners: shared.owners.clone(),
+        };
+        let (shared, own) = futures::join!(self.held(&shared, None), self.held(&own, None));
+        let mut unanswered = shared.unanswered;
+        unanswered.extend(own.unanswered);
+        Ok(Held {
+            lessons: merged([shared.lessons, own.lessons]),
+            unanswered,
+            complete: shared.complete && own.complete,
+        })
+    }
+
+    /// Every lesson of `place`, once `who` may see it.
+    pub(super) async fn learned_in(
+        &self,
+        who: &Principal,
+        place: &LessonsOf,
+    ) -> Result<Held, AppError> {
+        let asked = self.asked(who, place).await?;
+        Ok(self.held(&asked, None).await)
+    }
+
+    /// Those of `lessons` that came from `thread`, kept under `owner`, among others or alone.
+    pub(super) async fn learned_from(
+        &self,
+        thread: ThreadId,
+        owner: &UserId,
+        mut lessons: Vec<Lesson>,
+    ) -> Result<Vec<Lesson>, AppError> {
+        let sources = lessons.iter().flat_map(|lesson| &lesson.sources);
+        let contexts: BTreeSet<String> = sources.map(|source| source.context.clone()).collect();
+        let contexts: Vec<String> = contexts.into_iter().collect();
+        let mut of_it = BTreeSet::new();
+        for some in contexts.chunks(CONTEXTS_AT_ONCE) {
+            let owners = std::slice::from_ref(owner);
+            let found = self.ports().store().threads_of_contexts(owners, some);
+            let found = found.await?.into_iter();
+            of_it.extend(
+                found
+                    .filter(|one| one.thread_id == thread)
+                    .map(|one| one.context_id),
+            );
+        }
+        lessons.retain(|lesson| lesson.sources.iter().any(|s| of_it.contains(&s.context)));
+        Ok(lessons)
     }
 
     fn lessons_on(&self, who: &Principal) -> Result<(), AppError> {

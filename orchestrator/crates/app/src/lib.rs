@@ -86,7 +86,8 @@ pub use app::{
     MemoryRefusal, PersonMemorySettings, PersonMemoryStore,
 };
 pub use app::{
-    DEFAULT_MEMORY_SEARCH, MEMORY_SCOPE_PREFIX, MemoryMatches, MemoryScope, MemorySearch,
+    DEFAULT_MEMORY_SEARCH, MEMORY_SCOPE_PREFIX, MemoryEntry, MemoryKind, MemoryMatches,
+    MemoryScope, MemorySearch,
 };
 pub use app::{
     DEFAULT_USAGE_BREAKDOWN_LIMIT, DEFAULT_USAGE_RETENTION_MONTHS, DeleteStats, DownloadMode,

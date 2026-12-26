@@ -126,7 +126,8 @@ pub use memory::{
     MemoryRefusal, PersonMemorySettings, PersonMemoryStore,
 };
 pub use memory_scopes::{
-    DEFAULT_MEMORY_SEARCH, MEMORY_SCOPE_PREFIX, MemoryMatches, MemoryScope, MemorySearch,
+    DEFAULT_MEMORY_SEARCH, MEMORY_SCOPE_PREFIX, MemoryEntry, MemoryKind, MemoryMatches,
+    MemoryScope, MemorySearch,
 };
 pub(crate) use notify::notification_ttl;
 pub use notify::{PresenceGuard, Told, notify_row_id};
