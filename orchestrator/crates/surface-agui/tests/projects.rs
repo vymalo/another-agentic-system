@@ -986,6 +986,30 @@ async fn a_chat_that_a_limit_stopped_goes_on_by_itself_after_a_higher_one() {
     assert_eq!(paused(&class).await, Value::Null);
 }
 
+/// Cleo's message has it tried, and the owner signs before that try is answered.
+#[tokio::test]
+async fn a_limit_signed_during_a_try_repeats_nothing_in_the_chat() {
+    let class = Class::start().await;
+    let chat = limited(&class, ProjectStop::Limit).await;
+    let before = class.h.events(BOB, &chat).await.len();
+    let _cleos = class.says(CLEO, &chat, 2, "echo cleo").await;
+    higher(&class, 2).await;
+    higher(&class, 3).await;
+    let id = chat.parse().unwrap();
+    let deadline = tokio::time::Instant::now() + T;
+    while !class.h.store.list_open_outbox(id).await.unwrap().is_empty() {
+        assert!(tokio::time::Instant::now() < deadline);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let events = class.h.events(BOB, &chat).await;
+    assert_eq!(events.len(), before + 1, "only what Cleo wrote: {events:?}");
+    assert_eq!(class.h.state(BOB, &chat).await, "blocked");
+    class.h.agent.limit_projects(None);
+    higher(&class, 4).await;
+    class.until_outcomes(BOB, &chat, 1).await;
+    class.h.wait_state(BOB, &chat, "done").await;
+}
+
 #[tokio::test]
 async fn a_new_owner_has_a_stopped_chat_go_on() {
     let class = Class::start().await;
