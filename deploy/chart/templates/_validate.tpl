@@ -728,6 +728,9 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (kindIs "bool" .Values.orchestrator.projects.enabled) -}}
 {{- fail (printf "orchestrator.projects.enabled must be true or false, got %v" .Values.orchestrator.projects.enabled) -}}
 {{- end -}}
+{{- if not (kindIs "bool" .Values.orchestrator.memory.enabled) -}}
+{{- fail (printf "orchestrator.memory.enabled must be true or false, got %v" .Values.orchestrator.memory.enabled) -}}
+{{- end -}}
 {{- /* The model gateway that counts a project's work: every call to it is signed with the orchestrator's leaf and names people by their `sub`. */ -}}
 {{- $pg := .Values.orchestrator.projects.gateway -}}
 {{- if not (or (kindIs "invalid" $pg) (kindIs "map" $pg)) -}}
@@ -1553,11 +1556,18 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "orchestrator.userSecrets.current %q is not the id of one of orchestrator.userSecrets.keys (%s)" (toString $us.current) (join ", " $ids)) -}}
 {{- end -}}
 {{- end -}}
-{{- /* Surfaces: the edge routes agui and the resource API; thread-tools is in-cluster. */ -}}
+{{- /* Surfaces: the edge routes agui and the resource API; thread-tools is in-cluster; mcp is routed by an edge that is not this chart's. */ -}}
 {{- range .Values.orchestrator.surfaces -}}
-{{- if not (has . (list "agui" "thread-tools")) -}}
-{{- fail (printf "orchestrator.surfaces: %q is not served by this chart: mcp and the webhooks need keys and routes of the edge it does not have yet (ADR 0041)" .) -}}
+{{- if not (has . (list "agui" "thread-tools" "mcp")) -}}
+{{- fail (printf "orchestrator.surfaces: %q is not served by this chart: the webhooks need keys and routes of the edge it does not have yet (ADR 0041)" .) -}}
 {{- end -}}
+{{- end -}}
+{{- $hosts := .Values.orchestrator.mcp.allowedHosts -}}
+{{- if and (has "mcp" .Values.orchestrator.surfaces) (not (and (kindIs "slice" $hosts) $hosts)) -}}
+{{- fail "orchestrator.mcp.allowedHosts is required with the surface mcp: the host names a client calls it by" -}}
+{{- end -}}
+{{- if and $hosts (not (has "mcp" .Values.orchestrator.surfaces)) -}}
+{{- fail "orchestrator.mcp.allowedHosts is set without mcp in orchestrator.surfaces: it would be ignored" -}}
 {{- end -}}
 {{- if not (has "agui" .Values.orchestrator.surfaces) -}}
 {{- fail "orchestrator.surfaces must include agui: it is what the web speaks" -}}

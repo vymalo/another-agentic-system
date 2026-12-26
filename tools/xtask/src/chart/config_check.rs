@@ -122,7 +122,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 14] = [
+const CASES: [Case; 15] = [
     Case {
         name: "default",
         values: &[],
@@ -195,6 +195,15 @@ const CASES: [Case; 14] = [
         name: "shared projects on alone",
         values: &[],
         sets: &["orchestrator.projects.enabled=true"],
+    },
+    Case {
+        name: "a person's memory on, and read over MCP",
+        values: &["person.values.yaml"],
+        sets: &[
+            "orchestrator.memory.enabled=true",
+            "orchestrator.surfaces={agui,thread-tools,mcp}",
+            "orchestrator.mcp.allowedHosts={api.example.com}",
+        ],
     },
     Case {
         name: "signup on, mode verify with its hook",

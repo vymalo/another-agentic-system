@@ -293,7 +293,8 @@ orchestrator:
   logFilter: ""
   # What is mounted (docs/api/config.md, `server.surfaces`). The edge routes agui and the resource API
   # to the web; thread-tools is reached by the agents inside the cluster, never through the edge.
-  # Others (mcp, webhook-*) need keys and edge routes this chart does not have yet: refused.
+  # `mcp` (memory.md) serves outside agents at `/mcp` with a person's own API key: it needs `mcp.allowedHosts`, and a route of your own edge.
+  # The webhooks need keys and edge routes this chart does not have yet: refused.
   surfaces: [agui, thread-tools]
   # The path every route of the orchestrator is served under (`server.basePath`, docs/api/config.md), so that several services can
   # share one host behind a gateway: `/chat` serves `/chat/api/...`, `/chat/agui/...` and the rest, and nothing at the old paths.
@@ -783,6 +784,14 @@ orchestrator:
     # The projects' documents, on the server `toolServers.documents` (below), which a project's agents then read too. This is where that server
     # erases a deleted project, e.g. http://another-knowledge.<namespace>.svc:8310/projects. EMPTY: a project has no documents.
     documentsEraseUrl: ""
+  # A person's memory (`memory` of the configuration, docs/api/memory-v1.md; memory.md): their notes, and the list of what agents learned. OFF by
+  # default: no `memory` key, and every call about it answers 404. An agent keeps lessons of its own only with `person` on and its own switches.
+  memory:
+    enabled: false
+  # The MCP server at `/mcp` (`mcp` of the configuration; memory.md), read only with `mcp` in `surfaces`. `allowedHosts`: the names a client calls
+  # it by, `host[:port]`. Only people's own API keys get in.
+  mcp:
+    allowedHosts: []
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:

@@ -42,6 +42,7 @@ mod github_link;
 mod injector;
 mod kill_switch;
 mod leaf;
+mod memory;
 mod migrate;
 mod mobile_links;
 mod model_relay;
@@ -168,6 +169,7 @@ pub enum Section {
     ReportReader,
     /// Shared projects, and the one service that counts their work
     ProjectReader,
+    Memory,
     /// The sign-up gate and the hook it asks
     Signup,
     /// The Platform API under /v1
@@ -688,6 +690,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::ModelRelay => model_relay::plan(plan, chart),
         Section::ReportReader => report_reader::plan(plan, chart),
         Section::ProjectReader => project_reader::plan(plan, chart),
+        Section::Memory => memory::plan(plan),
         Section::Signup => signup::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),
         Section::BinaryCheck => binary_check::plan(plan, chart),
@@ -907,7 +910,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader signup platform-api binary-check"
+             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader memory signup platform-api binary-check"
         );
     }
 

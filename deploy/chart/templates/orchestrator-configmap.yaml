@@ -389,6 +389,14 @@ data:
     {{- end }}
     {{- end }}
     {{- end }}
+    {{- if .Values.orchestrator.memory.enabled }}
+    memory: {}
+    {{- end }}
+    {{- if has "mcp" .Values.orchestrator.surfaces }}
+    mcp:
+      allowedHosts:
+        {{- toYaml .Values.orchestrator.mcp.allowedHosts | nindent 8 }}
+    {{- end }}
     {{- if .Values.orchestrator.killSwitch.enabled }}
     killSwitch: {}
     {{- end }}
