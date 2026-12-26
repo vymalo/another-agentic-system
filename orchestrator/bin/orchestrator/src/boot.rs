@@ -372,6 +372,8 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     } else {
         config
     };
+    // A person's line in a shared project (ADR 0139): listed on such a thread and no other.
+    let config = config.with_provider(orch_surface_thread_tools::LineTools::new(Arc::clone(app)));
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
     // it, a page at a time. Offered only to the thread's addressed agent on a team thread, and read
     // only: it writes nothing and gives no access.
@@ -687,7 +689,15 @@ fn app_config_of(
         projects(store),
     ));
     // Shared projects (ADR 0139): present only when the file has a `projects` section.
-    app_config.projects = cfg.projects.as_ref().map(|_| projects(store));
+    app_config.projects = cfg.projects.as_ref().map(|section| {
+        projects(store).with_line_agent(
+            section
+                .section
+                .line_agent
+                .as_deref()
+                .map(orch_core::AgentId::new),
+        )
+    });
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
     // Every role: a schedule fires with the roles its owner still holds, not the ones they had when they made it.

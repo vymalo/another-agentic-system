@@ -425,6 +425,15 @@ pub enum Input {
         /// Which note, and what happened to it.
         data: crate::memory::MemoryNotedData,
     },
+    /// The line of a person in a shared project suggested where their words belong, or the person
+    /// decided about a suggestion (ADR 0139). Valid in every state, and moves nothing: the line sends
+    /// nothing, and what the person sends is a message to another thread.
+    ProjectProposed {
+        /// Who: the line's agent, or the person.
+        actor: Actor,
+        /// The proposal as it is now.
+        proposal: crate::project_line::ProjectProposal,
+    },
     /// The owner answered the hand-off or the checkpoint that waits for them (ADR 0074 decisions
     /// 10 and 11, amended 2026-12-12 and 2026-12-13). Valid in every state: the answer is the
     /// person's, and the team's own ledger, not the job's, says whether anything waited. The caller
@@ -923,6 +932,7 @@ impl Input {
             Input::CommentChanged { .. } => "comment",
             Input::SetMemory { .. } => "memory switch",
             Input::MemoryNoted { .. } => "memory note",
+            Input::ProjectProposed { .. } => "project proposal",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
             Input::TeamCheckpointAsked { .. } => "team checkpoint",
@@ -3359,6 +3369,13 @@ fn decide(
         Input::MemoryNoted { actor, data } => Ok((
             state,
             vec![append(actor.clone(), EventBody::MemoryNoted(data.clone()))],
+        )),
+        Input::ProjectProposed { actor, proposal } => Ok((
+            state,
+            vec![append(
+                actor.clone(),
+                EventBody::ProjectProposal(proposal.clone()),
+            )],
         )),
         Input::TeamDecided { user, events } => {
             let mut cmds: Vec<Command> = Vec::new();

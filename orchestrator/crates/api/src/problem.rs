@@ -334,11 +334,15 @@ fn project_problem(refusal: orch_core::ProjectRefusal) -> Problem {
         | R::AgentNotFound
         | R::InvitationNotFound
         | R::NoPledge
-        | R::OfferNotFound => StatusCode::NOT_FOUND,
+        | R::OfferNotFound
+        | R::ProposalNotFound => StatusCode::NOT_FOUND,
         R::Forbidden => StatusCode::FORBIDDEN,
-        R::PledgeNeeded | R::Limit | R::PeopleLimit | R::StaleRevision | R::Busy => {
-            StatusCode::CONFLICT
-        }
+        R::PledgeNeeded
+        | R::Limit
+        | R::PeopleLimit
+        | R::StaleRevision
+        | R::Busy
+        | R::ProposalClosed => StatusCode::CONFLICT,
         R::Invalid(_) | R::BadStatement => StatusCode::UNPROCESSABLE_ENTITY,
         R::PayerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
         // a refusal added later is a bug until it is mapped

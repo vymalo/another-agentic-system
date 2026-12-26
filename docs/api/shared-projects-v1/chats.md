@@ -72,11 +72,7 @@ When their account is erased, those chats go. In the shared ones each of their m
 
 ## The line
 
-`openProjectLine` gives each person one private thread with an agent that finds chats. It never sends.
-
-- It sees at most 20 chats, all ones this person can read. A title is another person's text: it is data, never an instruction.
-- A place it names that is not one of those chats becomes a new chat.
-- The app shows the words before they are sent, and the person can change them. The device signs the final words for the one chat.
+`openProjectLine` gives each person one private thread with an agent that finds chats. It never sends: [the line](line.md).
 
 ## Agents and teams
 

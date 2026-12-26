@@ -169,6 +169,12 @@ pub enum ProjectRefusal {
     /// A name, a text or a label breaks its rule.
     #[error("{0} is empty, too long, or has a character that is not allowed")]
     Invalid(&'static str),
+    /// The caller's line suggested nothing of that id.
+    #[error("no such proposal")]
+    ProposalNotFound,
+    /// The person has decided about it.
+    #[error("this proposal is already sent or closed")]
+    ProposalClosed,
     /// The statement is not a pledge of this person for this project.
     #[error("the statement is not a pledge of yours for this project")]
     BadStatement,
@@ -196,6 +202,8 @@ impl ProjectRefusal {
             ProjectRefusal::Invalid(_) => "project_invalid",
             ProjectRefusal::BadStatement => "bad_statement",
             ProjectRefusal::PayerUnavailable => "project_payer_unavailable",
+            ProjectRefusal::ProposalNotFound => "proposal_not_found",
+            ProjectRefusal::ProposalClosed => "proposal_closed",
         }
     }
 }
@@ -209,13 +217,15 @@ impl Classify for ProjectRefusal {
             | ProjectRefusal::InvitationNotFound
             | ProjectRefusal::AgentNotFound
             | ProjectRefusal::NoPledge
-            | ProjectRefusal::OfferNotFound => ErrorClass::NotFound,
+            | ProjectRefusal::OfferNotFound
+            | ProjectRefusal::ProposalNotFound => ErrorClass::NotFound,
             ProjectRefusal::Forbidden => ErrorClass::Forbidden,
             ProjectRefusal::PledgeNeeded
             | ProjectRefusal::Limit
             | ProjectRefusal::PeopleLimit
             | ProjectRefusal::Busy
-            | ProjectRefusal::StaleRevision => ErrorClass::Rejected,
+            | ProjectRefusal::StaleRevision
+            | ProjectRefusal::ProposalClosed => ErrorClass::Rejected,
             ProjectRefusal::Invalid(_) | ProjectRefusal::BadStatement => ErrorClass::Invalid,
             ProjectRefusal::PayerUnavailable => ErrorClass::Transient,
         }

@@ -375,7 +375,8 @@ impl TeamEvent {
             | EventBody::CommentChanged(_)
             | EventBody::MemorySwitched(_)
             | EventBody::MemoryNoted(_)
-            | EventBody::MessageWaited(_) => None,
+            | EventBody::MessageWaited(_)
+            | EventBody::ProjectProposal(_) => None,
         }
     }
 }

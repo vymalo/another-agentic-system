@@ -1,8 +1,8 @@
 //! Shared projects (ADR 0139), over [`orch_app::App`]: the routes the procedures of `schema/chat/projects.cstack`
 //! forward to. The contract is `docs/api/shared-projects-v1.md`; the rules are [`orch_core::Project`]'s.
 //!
-//! A deployment without projects answers 404 `projects_off` on every route. The line, the agents and
-//! copying a chat in are **not built**: their routes answer that code everywhere. The parts that build them put their
+//! A deployment without projects answers 404 `projects_off` on every route. The agents and copying a chat in
+//! are **not built**: their routes answer that code everywhere. The parts that build them put their
 //! handlers in place of [`off`].
 //!
 //! **No code, name or statement is logged**, and every answer is `Cache-Control: no-store`.
@@ -76,11 +76,14 @@ pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState
             "/api/projects/{id}/threads",
             get(threads::<P>).post(create_thread::<P>),
         )
+        .route("/api/projects/{id}/line", post(open_line::<P>))
+        .route("/api/projects/{id}/proposals", get(proposals::<P>))
+        .route(
+            "/api/projects/{id}/proposals/{proposal}/close",
+            post(close_proposal::<P>),
+        )
         .with_state(state)
         .route("/api/projects/{id}/threads/copy", any(off))
-        .route("/api/projects/{id}/line", any(off))
-        .route("/api/projects/{id}/proposals", any(off))
-        .route("/api/projects/{id}/proposals/{proposal}/close", any(off))
         .route("/api/projects/{id}/agents", any(off))
         .route("/api/projects/{id}/agents/{agent}", any(off))
 }
@@ -206,6 +209,20 @@ struct AnswerBody {
     accept: bool,
     #[serde(default)]
     statement: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CloseBody {
+    #[serde(default)]
+    sent_to: Option<String>,
+}
+
+/// Contract `ProjectLine`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LineView {
+    thread_id: String,
 }
 
 /// Contract `Project`.
@@ -862,4 +879,40 @@ pub async fn project_access_for_service<P: Ports>(
         ),
         Err(refused) => ApiError::from(refused).into_response(),
     }
+}
+
+/// `openProjectLine`: 200 whether this call made the line or not, as the contract says.
+async fn open_line<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let thread = state.app.open_project_line(&principal, &id).await?;
+    let thread_id = thread.id.to_string();
+    Ok(no_store(StatusCode::OK, LineView { thread_id }))
+}
+
+/// `listProjectProposals`. A proposal is written as the contract says by [`orch_core::ProjectProposal`] itself.
+async fn proposals<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let listed = state.app.list_project_proposals(&principal, &id).await?;
+    Ok(no_store(StatusCode::OK, listed))
+}
+
+/// `closeProjectProposal`.
+async fn close_proposal<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path((id, proposal)): Path<(String, String)>,
+    request: Request,
+) -> ApiResult<Response> {
+    let body: CloseBody = read(request).await?;
+    let ended = state
+        .app
+        .close_project_proposal(&principal, &id, &proposal, body.sent_to.as_deref())
+        .await?;
+    Ok(no_store(StatusCode::OK, ended))
 }

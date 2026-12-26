@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
-use orch_core::{Project, ProjectId, ProjectRefusal, UserId};
+use orch_core::{AgentId, Project, ProjectId, ProjectRefusal, UserId};
 use orch_ports::{
     KeyDigest, PersonSpend, ProjectChange, ProjectPayer, ProjectPayerError, ProjectStore,
     SpendQuery, StoreError,
@@ -108,6 +108,7 @@ impl<P: ProjectPayer> Payer for P {
 pub struct Projects {
     rows: Arc<dyn Rows>,
     payer: Option<Arc<dyn Payer>>,
+    line_agent: Option<AgentId>,
 }
 
 impl fmt::Debug for Projects {
@@ -122,6 +123,7 @@ impl Projects {
         Projects {
             rows: Arc::new(store),
             payer: None,
+            line_agent: None,
         }
     }
 
@@ -161,6 +163,17 @@ impl Projects {
     pub(crate) async fn spends(&self, query: SpendQuery<'_>) -> Result<Vec<PersonSpend>, AppError> {
         let payer = self.payer.as_ref().ok_or(ProjectRefusal::Off)?;
         Ok(payer.usage(query).await?)
+    }
+
+    /// The same projects, whose lines are with `agent`. Without it a line is with the first agent its person may use.
+    #[must_use]
+    pub fn with_line_agent(mut self, agent: Option<AgentId>) -> Self {
+        self.line_agent = agent;
+        self
+    }
+
+    pub(crate) fn line_agent(&self) -> Option<&AgentId> {
+        self.line_agent.as_ref()
     }
 
     pub(crate) async fn create(&self, project: &Project) -> Result<(), AppError> {
