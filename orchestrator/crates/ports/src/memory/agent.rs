@@ -15,8 +15,9 @@ use tokio::sync::Notify;
 use crate::testkit::agent_client::ReceivedFile;
 use crate::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentScheduleError,
-    AgentScheduleRecord, AgentStream, AttachmentLinks, IdemKey, MentionInfo, ScheduleAnswer,
-    ScheduleCall, ScheduledFiring, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
+    AgentScheduleRecord, AgentStream, AttachmentLinks, IdemKey, Lesson, LessonAnswer, LessonCall,
+    LessonPlace, MentionInfo, ScheduleAnswer, ScheduleCall, ScheduledFiring, SendContent,
+    SendRequest, TaskHandle, TaskSnapshot, UiSupport,
 };
 
 /// The URL the scripted agent reports as a produced artifact.
@@ -84,6 +85,15 @@ pub enum Call {
         agent: AgentId,
         /// Who asked, for which project.
         grant: Box<orch_core::IdentityGrant>,
+    },
+    /// `lesson_call` that reached the agent ([`ScriptedAgent::keep_lessons`]).
+    Lessons {
+        /// Agent.
+        agent: AgentId,
+        /// Who asked, and for which project.
+        grant: Box<orch_core::IdentityGrant>,
+        /// What was asked.
+        call: LessonCall,
     },
     /// `schedule_call` that reached the agent (the card listed `schedules/v1`).
     Schedule {
@@ -220,6 +230,8 @@ struct State {
     unreachable: HashSet<AgentId>,
     /// The agents that keep what they learn in a project, and offer to forget it.
     projects: HashSet<AgentId>,
+    /// What each agent learned, and in whose place ([`ScriptedAgent::keep_lessons`]).
+    lessons: HashMap<AgentId, Vec<(LessonOf, Lesson)>>,
     fail_sends: VecDeque<AgentError>,
     fail_cancels: VecDeque<AgentError>,
     /// Runs once, inside the next send, before the message is answered ([`ScriptedAgent::on_next_send`]).
@@ -300,6 +312,20 @@ pub enum AnswerFault {
     /// The report says the agent began the session, not the person.
     ByAgent,
 }
+
+/// Whose place a lesson is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LessonOf(Option<orch_core::UserId>, LessonPlace);
+
+impl LessonOf {
+    fn new(person: &orch_core::UserId, place: LessonPlace) -> Self {
+        let shared = matches!(place, LessonPlace::Project(_));
+        LessonOf((!shared).then(|| person.clone()), place)
+    }
+}
+
+/// How many lessons a page of the scripted agent holds: few, so that a test turns pages.
+const SCRIPTED_LESSON_PAGE: usize = 2;
 
 /// A session this agent opened for a person.
 #[derive(Clone)]
@@ -552,6 +578,27 @@ impl ScriptedAgent {
         self.shared
             .state
             .with(|st| st.projects.insert(AgentId::new(agent)));
+    }
+
+    /// Makes `agent` offer `memory/v1` for a person and for a project, with nothing learned yet.
+    pub fn keep_lessons(&self, agent: &str) {
+        self.shared.state.with(|st| {
+            st.lessons.entry(AgentId::new(agent)).or_default();
+        });
+    }
+
+    /// `agent` learned `lesson` in the place `place` of `person`; a project's is everybody's in it.
+    pub fn learned(
+        &self,
+        agent: &str,
+        person: &orch_core::UserId,
+        place: LessonPlace,
+        lesson: Lesson,
+    ) {
+        self.shared.state.with(|st| {
+            let kept = st.lessons.entry(AgentId::new(agent)).or_default();
+            kept.push((LessonOf::new(person, place), lesson));
+        });
     }
 
     /// Makes `agent` keep schedules (`schedules/v1`): its card lists the extension, and
@@ -2732,6 +2779,85 @@ impl AgentClient for ScriptedAgent {
                 grant: Box::new(grant.clone()),
             });
             Ok(Some(1))
+        })
+    }
+
+    async fn lesson_call(
+        &self,
+        ep: &AgentEndpoint,
+        _person: &crate::PersonStamp,
+        grant: &orch_core::IdentityGrant,
+        call: LessonCall,
+    ) -> Result<Option<LessonAnswer>, AgentError> {
+        self.shared.state.with(|st| {
+            if st.cards_down.contains(&ep.id) || st.unreachable.contains(&ep.id) {
+                return Err(AgentError::unreachable("card unreachable"));
+            }
+            let Some(kept) = st.lessons.get_mut(&ep.id) else {
+                return Ok(None);
+            };
+            st.calls.push(Call::Lessons {
+                agent: ep.id.clone(),
+                grant: Box::new(grant.clone()),
+                call: call.clone(),
+            });
+            if let Some(LessonPlace::Project(id)) = call.place()
+                && grant.project.as_ref().is_none_or(|p| p.id != id)
+            {
+                return Err(AgentError::Rejected("no such place".to_owned()));
+            }
+            let of = |place| LessonOf::new(&grant.owner, place);
+            let count = |place| {
+                let place = of(place);
+                kept.iter().filter(|(at, _)| *at == place).count() as u64
+            };
+            Ok(Some(match call {
+                LessonCall::Counts => LessonAnswer::Counts {
+                    person: count(LessonPlace::Person),
+                    own: Some(count(LessonPlace::Own)),
+                },
+                LessonCall::List {
+                    place,
+                    search,
+                    cursor,
+                } => {
+                    let place = of(place);
+                    let from = cursor.map_or(0, |c| c.parse::<usize>().unwrap_or(usize::MAX));
+                    let found = kept.iter().filter(|(at, lesson)| {
+                        *at == place
+                            && search
+                                .as_ref()
+                                .is_none_or(|s| lesson.root_cause.contains(s))
+                    });
+                    let mut found: Vec<Lesson> = found.map(|(_, l)| l.clone()).collect();
+                    found.sort_by(|a, b| b.updated.cmp(&a.updated));
+                    let end = from.saturating_add(SCRIPTED_LESSON_PAGE);
+                    LessonAnswer::Page {
+                        next: (end < found.len()).then(|| end.to_string()),
+                        lessons: found
+                            .into_iter()
+                            .skip(from)
+                            .take(SCRIPTED_LESSON_PAGE)
+                            .collect(),
+                    }
+                }
+                LessonCall::Forget { place, id } => {
+                    let place = of(place);
+                    let this = |(at, l): &(LessonOf, Lesson)| *at == place && l.id == id;
+                    if kept.iter().any(|one| this(one) && !one.1.can_forget) {
+                        return Err(AgentError::Unsupported("not yours to forget".to_owned()));
+                    }
+                    let before = kept.len();
+                    kept.retain(|one| !this(one));
+                    LessonAnswer::Forgotten(u64::from(kept.len() < before))
+                }
+                LessonCall::ForgetAll { place } => {
+                    let place = of(place);
+                    let before = kept.len();
+                    kept.retain(|(at, l)| *at != place || !l.can_forget);
+                    LessonAnswer::Forgotten((before - kept.len()) as u64)
+                }
+            }))
         })
     }
 

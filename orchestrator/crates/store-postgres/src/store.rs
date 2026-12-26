@@ -12,17 +12,17 @@ use orch_pg_connect::PgOptions;
 use orch_pg_migrate::Migrator;
 use orch_ports::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
-    Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    Lease, ListOrder, MainThread, NewEvent, NewInbox, NewOutbox, NewThreadRecord, NewTimer,
-    OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place, PurgeClaim,
-    Received, SharingChange, StoreError, THREAD_CHANGES_KEPT_DAYS, TIMER_SOURCE,
+    Commit, CommitOutcome, ContextThread, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem,
+    InboxLease, Lease, ListOrder, MainThread, NewEvent, NewInbox, NewOutbox, NewThreadRecord,
+    NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place,
+    PurgeClaim, Received, SharingChange, StoreError, THREAD_CHANGES_KEPT_DAYS, TIMER_SOURCE,
     ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges, ThreadListing,
     ThreadStore,
 };
 use tokio_postgres::Row as PgRow;
 
 use crate::codec::{
-    binding_from_row, enum_str, event_from_row, get_ts, get_ts_opt, inbox_cols, inbox_from_row,
+    binding_from_row, enum_str, event_from_row, get, get_ts, get_ts_opt, inbox_cols, inbox_from_row,
     outbox_cols, outbox_from_row, parse_enum, thread_cols, thread_from_row, to_db, ts,
 };
 use crate::error::{SqlError, is_unique_violation, migrate_err, refused_while_starting, store_err};
@@ -3026,6 +3026,36 @@ impl ThreadStore for PgStore {
         .as_ref()
         .map(binding_from_row)
         .transpose()
+    }
+
+    async fn threads_of_contexts(
+        &self,
+        owners: &[UserId],
+        contexts: &[String],
+    ) -> Result<Vec<ContextThread>, StoreError> {
+        let owners: Vec<&str> = owners.iter().map(UserId::as_str).collect();
+        query(
+            "SELECT t.id, b.context_id, b.agent_id FROM threads t \
+             JOIN (SELECT thread_id, context_id, agent_id FROM a2a_bindings \
+                   UNION ALL \
+                   SELECT thread_id, context_id, agent_id FROM team_member_bindings) b \
+               ON b.thread_id = t.id \
+             WHERE t.owner = ANY($1) AND b.context_id = ANY($2)",
+        )
+        .bind(owners)
+        .bind(contexts)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?
+        .iter()
+        .map(|row| {
+            Ok(ContextThread {
+                thread_id: ThreadId(get(row, "id")?),
+                context_id: get(row, "context_id")?,
+                agent_id: AgentId::new(get::<String>(row, "agent_id")?),
+            })
+        })
+        .collect()
     }
 
     async fn claim_outbox(

@@ -24,12 +24,12 @@ use orch_core::{
 };
 use orch_ports::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
-    Commit, CommitOutcome, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem, InboxLease,
-    Lease, ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewInbox, NewOutbox,
-    NewThreadRecord, NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats,
-    Parking, Place, PurgeClaim, Received, SharingChange, StoreError, THREAD_CHANGES_KEPT_DAYS,
-    TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges,
-    ThreadListing, ThreadStore,
+    Commit, CommitOutcome, ContextThread, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem,
+    InboxLease, Lease, ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewInbox,
+    NewOutbox, NewThreadRecord, NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload,
+    OutboxStats, Parking, Place, PurgeClaim, Received, SharingChange, StoreError,
+    THREAD_CHANGES_KEPT_DAYS, TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage,
+    ThreadChanges, ThreadListing, ThreadStore,
 };
 use rusqlite::types::Value;
 use rusqlite::{
@@ -38,8 +38,9 @@ use rusqlite::{
 
 use crate::SqliteStore;
 use crate::codec::{
-    INBOX_COLS, OUTBOX_COLS, THREAD_COLS, binding_from_row, enum_str, event_from_row, from_db,
-    inbox_from_row, job_json, outbox_from_row, parse_enum, thread_from_row, to_db,
+    INBOX_COLS, OUTBOX_COLS, THREAD_COLS, binding_from_row, context_from_row, enum_str,
+    event_from_row, from_db, inbox_from_row, job_json, outbox_from_row, parse_enum,
+    thread_from_row, to_db,
 };
 use crate::error::{store_err, unique_on};
 use crate::{search, usage};
@@ -2610,6 +2611,31 @@ impl ThreadStore for SqliteStore {
                  FROM a2a_bindings WHERE thread_id = ?1",
                 &[&thread.0.to_string()],
                 binding_from_row,
+            )
+        })
+        .await
+    }
+
+    async fn threads_of_contexts(
+        &self,
+        owners: &[UserId],
+        contexts: &[String],
+    ) -> Result<Vec<ContextThread>, StoreError> {
+        let owners =
+            serde_json::json!(owners.iter().map(UserId::as_str).collect::<Vec<_>>()).to_string();
+        let contexts = serde_json::json!(contexts).to_string();
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT t.id, b.context_id, b.agent_id FROM threads t \
+                 JOIN (SELECT thread_id, context_id, agent_id FROM a2a_bindings \
+                       UNION ALL \
+                       SELECT thread_id, context_id, agent_id FROM team_member_bindings) b \
+                   ON b.thread_id = t.id \
+                 WHERE t.owner IN (SELECT value FROM json_each(?1)) \
+                   AND b.context_id IN (SELECT value FROM json_each(?2))",
+                &[&owners, &contexts],
+                context_from_row,
             )
         })
         .await

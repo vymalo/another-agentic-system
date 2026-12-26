@@ -48,7 +48,8 @@ mod files;
 mod handoffs;
 mod host;
 mod imports;
-pub mod limiter;
+pub mod lessons;
+mod limiter;
 mod links;
 mod memory;
 mod metrics;
@@ -893,6 +894,8 @@ pub fn router_with_surfaces<P: Ports>(
                 )
                 .with_state(state.clone()),
         )
+        // What agents learned with the person and in their projects, off with the same section.
+        .merge(lessons::routes(state.clone()))
         .merge(
             // Erasing the caller's own account (ADR 0098): answers for the caller only, is never kept by a
             // cache, and writes neither the key in its path nor `confirm` in any log. With no

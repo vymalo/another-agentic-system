@@ -2793,6 +2793,44 @@ pub async fn mark_sent_is_atomic<S: ThreadStore>(store: S) {
 /// context sets it while the binding has none, an empty one is no context, and a later one, whether
 /// the same or another, changes nothing. A thread created with a context (one that began before
 /// the agent assigned them, whose context is its own id) keeps it.
+pub async fn a_context_names_its_thread_to_its_owners_alone<S: ThreadStore>(store: S) {
+    for (n, owner, context) in [
+        (1, alice(), Some("a")),
+        (2, alice(), None),
+        (3, bob(), Some("b")),
+        (4, bob(), Some("a")),
+    ] {
+        let mut thread = new_thread(&owner, n);
+        thread.context_id = context.map(str::to_owned);
+        let first = commit(ThreadState::Working, vec![], vec![]);
+        store.create_thread(thread, first).await.unwrap();
+    }
+    let asked = |owners: Vec<UserId>, contexts: &[&str]| {
+        let contexts: Vec<String> = contexts.iter().map(|c| (*c).to_owned()).collect();
+        let store = &store;
+        async move {
+            let found = store.threads_of_contexts(&owners, &contexts).await;
+            let mut found: Vec<_> = found
+                .unwrap()
+                .into_iter()
+                .map(|f| (f.context_id, f.thread_id, f.agent_id))
+                .collect();
+            found.sort();
+            found
+        }
+    };
+    let coder = AgentId::new("coder");
+    let of = |context: &str, n| (context.to_owned(), thread_id(n), coder.clone());
+    // another person's context is not there, and the same name in two threads is told apart
+    assert_eq!(asked(vec![alice()], &["a", "b", "x"]).await, [of("a", 1)]);
+    assert_eq!(
+        asked(vec![alice(), bob()], &["a", "b"]).await,
+        [of("a", 1), of("a", 4), of("b", 3)]
+    );
+    assert_eq!(asked(vec![bob()], &[]).await, []);
+    assert_eq!(asked(vec![], &["a"]).await, []);
+}
+
 pub async fn the_binding_adopts_the_agents_context_once<S: ThreadStore>(store: S) {
     seed(&store, &alice(), 1).await;
     let context = |value: Option<&str>| BindingUpdate {

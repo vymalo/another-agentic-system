@@ -11,7 +11,8 @@ use orch_core::{
     NONCE_LEN, ShareLevel, ShareNonce, ThreadId, ThreadRecord, ThreadShare, UserId,
 };
 use orch_ports::{
-    AgentBinding, InboxId, InboxItem, OutboxId, OutboxItem, OutboxPayload, StoreError,
+    AgentBinding, ContextThread, InboxId, InboxItem, OutboxId, OutboxItem, OutboxPayload,
+    StoreError,
 };
 use rusqlite::Row;
 use serde::Serialize;
@@ -241,6 +242,15 @@ pub(crate) fn binding_from_row(row: &Row<'_>) -> Result<AgentBinding, StoreError
             .map(|s| parse_enum("task state", &s))
             .transpose()?,
         revision: get_text_opt(row, 5)?,
+    })
+}
+
+/// The thread of a context, read from `id, context_id, agent_id`.
+pub(crate) fn context_from_row(row: &Row<'_>) -> Result<ContextThread, StoreError> {
+    Ok(ContextThread {
+        thread_id: ThreadId(get_id(row, 0)?),
+        context_id: get_text(row, 1)?,
+        agent_id: AgentId::new(get_text(row, 2)?),
     })
 }
 

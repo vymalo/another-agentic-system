@@ -337,6 +337,16 @@ impl<C: AgentClient> AgentClient for MeteredAgentClient<C> {
         self.inner.forget_project(ep, person, grant)
     }
 
+    fn lesson_call(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &orch_core::IdentityGrant,
+        call: crate::LessonCall,
+    ) -> impl Future<Output = Result<Option<crate::LessonAnswer>, AgentError>> + Send {
+        self.inner.lesson_call(ep, person, grant, call)
+    }
+
     fn schedule_call(
         &self,
         ep: &AgentEndpoint,

@@ -8,7 +8,7 @@ use std::time::Duration;
 use a2a::{
     A2AError, AgentCard, CancelTaskRequest, GetTaskRequest, ListTasksRequest, Message, Part, Role,
     SVC_PARAM_EXTENSIONS, SendMessageRequest, SendMessageResponse, SubscribeToTaskRequest,
-    TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC,
+    TRANSPORT_PROTOCOL_HTTP_JSON, TRANSPORT_PROTOCOL_JSONRPC, Task,
 };
 use a2a_client::auth::AuthInterceptor;
 use a2a_client::jsonrpc::JsonRpcTransportFactory;
@@ -30,8 +30,9 @@ use orch_core::{
 use orch_identity::IdentityIssuer;
 use orch_ports::{
     AgentCardInfo, AgentClient, AgentEndpoint, AgentError, AgentScheduleError, AgentStream,
-    AgentTransport, AttachmentLinks, PersonStamp, ScheduleAnswer, ScheduleCall, ScheduledFiring,
-    SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport, Wire,
+    AgentTransport, AttachmentLinks, LessonAnswer, LessonCall, PersonStamp, ScheduleAnswer,
+    ScheduleCall, ScheduledFiring, SendContent, SendRequest, TaskHandle, TaskSnapshot, UiSupport,
+    Wire,
 };
 use orch_thread_token::{ModelRelayIssuer, ThreadToolsGrant, ThreadToolsIssuer};
 use serde_json::{Value, json};
@@ -47,9 +48,11 @@ use crate::compact::{CompactTransport, PersonEnvelope};
 use crate::errors::classify;
 use crate::extensions::{build_from_card, extensions_from_card, sandbox_from_card};
 use crate::files::{Fetcher, FileFetch};
-use crate::identity::{identity_from_card, identity_metadata, reads_project, signed};
+use crate::identity::{
+    IdentityListing, identity_from_card, identity_metadata, reads_project, signed,
+};
 use crate::locale::{locale_from_card, locale_metadata};
-use crate::memory;
+use crate::memory::{self, MemoryOffer};
 use crate::mentions::mentions_metadata;
 use crate::model_relay::relay_metadata;
 use crate::network_tier::{network_metadata, network_tier_from_card};
@@ -548,6 +551,42 @@ impl A2aAgentClient {
                 "{what} timed out after {:?}",
                 self.cfg.call_timeout
             ))),
+        }
+    }
+
+    /// Asks one operation of `memory/v1`, signed for the person of `grant`: the completed task.
+    async fn ask_memory(
+        &self,
+        ep: &AgentEndpoint,
+        card: &AgentCard,
+        issuer: &IdentityIssuer,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        request: serde_json::Value,
+    ) -> Result<Task, AgentError> {
+        let now = jiff::Timestamp::now();
+        let id = format!("memory-{}-{}", grant.thread, now.as_nanosecond());
+        let identity =
+            signed(issuer, grant, &Self::card_url(ep)?, &id, false, now).map_err(|e| {
+                AgentError::not_sent(format!("no identity assertion could be made: {e}"))
+            })?;
+        let who = Who {
+            person: Some(person),
+            envelope: None,
+        };
+        let client = self.client_for(ep, card, memory::extensions(), who).await?;
+        let request = SendMessageRequest {
+            message: memory::message(request, &id, identity),
+            configuration: None,
+            metadata: None,
+            tenant: None,
+        };
+        match self
+            .timed("asking an agent's memory", client.send_message(&request))
+            .await?
+        {
+            SendMessageResponse::Task(task) if is_completed(&task) => Ok(task),
+            _ => Err(AgentError::protocol("the answer is not a completed task")),
         }
     }
 }
@@ -1478,39 +1517,44 @@ impl AgentClient for A2aAgentClient {
         if !reads_project(&identity_from_card(&card)) {
             return Ok(None);
         }
-        if !memory::forgets_all(&card) {
+        if !MemoryOffer::of(&card).forgets_all() {
             // it may keep none, or keep some and not offer to forget it: only its operator can tell
             tracing::warn!(agent = %ep.id, "an agent that reads projects does not offer to forget one: what it keeps of a deleted project stays");
             return Ok(None);
         }
-        let now = jiff::Timestamp::now();
-        let id = format!("memory-{}-{}", grant.thread, now.as_nanosecond());
-        let identity =
-            signed(issuer, grant, &Self::card_url(ep)?, &id, false, now).map_err(|e| {
-                AgentError::not_sent(format!("no identity assertion could be made: {e}"))
-            })?;
-        let who = Who {
-            person: Some(person),
-            envelope: None,
-        };
-        let client = self
-            .client_for(ep, &card, memory::extensions(), who)
+        let request = memory::forget_project(project.id);
+        let task = self
+            .ask_memory(ep, &card, issuer, person, grant, request)
             .await?;
-        let request = SendMessageRequest {
-            message: memory::message(project.id, &id, identity),
-            configuration: None,
-            metadata: None,
-            tenant: None,
+        memory::forgotten(&task).map(Some)
+    }
+
+    async fn lesson_call(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        call: LessonCall,
+    ) -> Result<Option<LessonAnswer>, AgentError> {
+        let Some(issuer) = self.cfg.identity.as_deref() else {
+            return Ok(None);
         };
-        match self
-            .timed("forgetting a project", client.send_message(&request))
-            .await?
+        // the card read for this very call decides (ADR 0008)
+        let card = self.fetch_card(ep).await?;
+        let identity = identity_from_card(&card);
+        if !matches!(identity, IdentityListing::Listed { .. })
+            || (grant.project.is_some() && !reads_project(&identity))
         {
-            SendMessageResponse::Task(task) if is_completed(&task) => {
-                memory::forgotten(&task).map(Some)
-            }
-            _ => Err(AgentError::protocol("the answer is not a completed task")),
+            return Ok(None);
         }
+        let offer = MemoryOffer::of(&card);
+        let Some(request) = offer.request(&call) else {
+            return Ok(None);
+        };
+        let task = self
+            .ask_memory(ep, &card, issuer, person, grant, request)
+            .await?;
+        offer.read(&call, &task).map(Some)
     }
 
     async fn schedule_call(

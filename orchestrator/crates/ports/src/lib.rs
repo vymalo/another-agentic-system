@@ -91,6 +91,7 @@ mod entitlement;
 mod github_apps;
 mod inbox;
 mod key_provider;
+mod lessons;
 mod limits;
 mod link_flow;
 mod links;
@@ -210,6 +211,10 @@ pub use inbox::{
 pub use key_provider::{
     KeyFormatError, KeyProofError, KeyProver, KeyProvider, MAX_KEY_BYTES, NoKeyProver, check_format,
 };
+pub use lessons::{
+    LESSON_PAGE, Lesson, LessonAnswer, LessonCall, LessonPlace, LessonSource, LessonTier,
+    MAX_LESSON_ARGUMENT_BYTES,
+};
 pub use limits::{
     Applies, DEFAULT_QUEUE_WAIT, Level, LimitResource, LimitRule, LimitTable, LimitWindow,
     MAX_GROUP_MEMBERS, MAX_GROUPS, MAX_PROFILES, MAX_RULES, OnExceed, Subject, TableError,
@@ -298,10 +303,11 @@ pub use signup::{
 pub use signup_proofs::SignupProofs;
 pub use store::{
     Admission, AgentBinding, ArchivedFilter, Arrangement, BindingUpdate, ChildThread, ClaimOrder,
-    Commit, CommitOutcome, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease, ListOrder,
-    MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewOutbox, NewThreadRecord, OutboxFinal,
-    OutboxId, OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place, PurgeClaim,
-    SharingChange, StoreError, ThreadListing, ThreadStore, list_events_of_kind_filtering,
+    Commit, CommitOutcome, ContextThread, EVENTS_OF_KIND_PAGE, ForkOrigin, IdleThread, Lease,
+    ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewOutbox, NewThreadRecord,
+    OutboxFinal, OutboxId, OutboxItem, OutboxKind, OutboxPayload, OutboxStats, OutboxStatus, Place,
+    PurgeClaim, SharingChange, StoreError, ThreadListing, ThreadStore,
+    list_events_of_kind_filtering,
 };
 pub use team_bindings::{CONTEXT_TAKEN, MEMBER_AGENT_CHANGED, MemberBinding, TeamBindingStore};
 pub use teams::{

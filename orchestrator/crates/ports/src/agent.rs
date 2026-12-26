@@ -16,6 +16,7 @@ use crate::agent_schedules::{AgentScheduleError, ScheduleAnswer, ScheduleCall, S
 use crate::artifacts::{
     ArtifactError, ArtifactKey, ArtifactStore, PresignedGet, ResponseOverrides,
 };
+use crate::lessons::{LessonAnswer, LessonCall};
 
 /// How to reach an agent, one variant per way (ADR 0004: a closed enum, so the compiler lists
 /// every `match` a new transport must handle). It lives in the ports, not in the core, because it
@@ -1048,6 +1049,25 @@ pub trait AgentClient: Send + Sync + 'static {
         grant: &IdentityGrant,
     ) -> impl Future<Output = Result<Option<u64>, AgentError>> + Send {
         let _ = (ep, person, grant);
+        async { Ok(None) }
+    }
+
+    /// One operation of `memory/v1` (`docs/api/memory-v1/lessons.md`), for the person of `grant` and, when the
+    /// grant names one, as a person of that project: no other place of a project answers. `None` when nothing
+    /// was sent, because the live card does not offer it, or this process signs no assertion. **Not
+    /// required**: the default is `None`, for an adapter whose agents keep none.
+    ///
+    /// # Errors
+    /// [`AgentError::Unsupported`] when the person may not delete the lesson; every other when the agent
+    /// could not be asked, or did not answer as the contract says.
+    fn lesson_call(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        call: LessonCall,
+    ) -> impl Future<Output = Result<Option<LessonAnswer>, AgentError>> + Send {
+        let _ = (ep, person, grant, call);
         async { Ok(None) }
     }
 

@@ -75,6 +75,7 @@ mod cloud_agent_sharing;
 mod cloud_agents;
 mod devices;
 mod identity;
+mod lessons;
 mod limits;
 mod links;
 mod memory;
@@ -113,6 +114,10 @@ pub use devices::{
     address_digest,
 };
 pub use identity::{IdentitySettings, LinkSource};
+pub use lessons::{
+    DEFAULT_LESSON_PAGE, LessonThread, LessonsForgotten, LessonsOf, LessonsPage, LessonsPlace,
+    LessonsPlaces, ListedLesson, MAX_LESSON_PAGE,
+};
 pub use limits::{LimitsRefusal, LimitsSettings, ProfileStore};
 pub use links::{LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks};
 pub use memory::{
