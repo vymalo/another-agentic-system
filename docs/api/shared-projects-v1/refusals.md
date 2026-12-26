@@ -20,7 +20,7 @@ Part of [Shared projects (v1)](../shared-projects-v1.md).
 | 409 | `stale_revision` | the pledge's revision is not higher than the one kept |
 | 409 | `proposal_closed` | the proposal is already sent or closed |
 | 422 | `member_agent_refused` | the caller may not use an agent of the team |
-| 422 | `project_invalid` | a name, a text or a label is empty, too long or holds a control character; a month that is not `YYYY-MM` from 1970 |
+| 422 | `project_invalid` | a name, a text or a label is empty, too long or holds a control character; a month that is not `YYYY-MM` from 1970; a thread with nothing to copy, or an `until` that is no message of it |
 | 422 | `bad_statement` | the pledge is not one of this owner for this project, or the model gateway refuses it |
 | 503 | `project_payer_unavailable` | `getProjectUsage`: the model gateway, which counts a project's work, did not answer. Try again |
 

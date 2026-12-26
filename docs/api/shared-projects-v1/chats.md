@@ -9,6 +9,8 @@ A chat of a project is a [thread](../chat-rpc.md): the same procedures read it, 
 | `everyone` | Every person of the project |
 | `only_me` | The person who started it. The owner and the managers do not |
 
+A chat made with no `title` gets the first words of its first message, as [any thread](../agui/thread/titles.md) does.
+
 A chat `everyone` reads never becomes `only_me`. An `only_me` chat gets into the shared ones only by `copyThreadToProject`, which makes a copy.
 
 ## Several people in one chat
@@ -63,11 +65,25 @@ stateDiagram-v2
 - `POST /api/threads/{threadId}/attachments` is 404. Send files with [`/api/files`](../files.md).
 - The files people send belong to the chat. Every reader opens them, and nobody deletes one alone.
 
+## Copying a chat in
+
+`copyThreadToProject` makes a new chat of the project from a thread of the caller's own, or from their `only_me` chat of the same project. `until` names the last message that goes along. The first thread stays as it is, and nothing in the copy names it.
+
+| Goes along | Stays behind |
+|---|---|
+| What the person and the agents said | Reasoning, tool calls, steps and usage |
+| Pictures and files, the person's and those the agents handed over | Signatures, comments, share links |
+| The title | Messages that still wait |
+
+- The words are `thread_imported` events with the source `copy`: messages with `imported: true` and, for the person's own, `vymalo.person`. Long chats use several events, and no word is cut.
+- The chat is with the deployment's default agent. Nothing runs until somebody writes, and the agent is then told the old conversation, as after an [import](../thread-import-v1.md).
+- A temporary chat, a helper's chat and an empty one are 422 `project_invalid`. A chat that `everyone` reads is 404.
+
 ## A person who is out
 
 Their run stops, what they had waiting is `left`, and a stream they had open ends within 5 seconds. They still read their own `only_me` chats and write in none.
 
-When their account is erased, those chats go. In the shared ones each of their messages stays in its place with no words, files or answers. A file that somebody else sent on stays, and so does an upload no message ever named. While a run of theirs has not ended, the erase answers 409 and asks to be called again.
+When their account is erased, those chats go. In the shared ones each of their messages stays in its place with no words, files or answers. A title in their words goes too, and the next message gives a new one. A file that somebody else sent on stays, and so does an upload no message ever named. While a run of theirs has not ended, the erase answers 409 and asks to be called again.
 
 ## The line
 

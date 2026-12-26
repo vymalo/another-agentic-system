@@ -1,8 +1,7 @@
 //! Shared projects (ADR 0139), over [`orch_app::App`]: the routes the procedures of `schema/chat/projects.cstack`
 //! forward to. The contract is `docs/api/shared-projects-v1.md`; the rules are [`orch_core::Project`]'s.
 //!
-//! A deployment without projects answers 404 `projects_off` on every route. Copying a chat in is **not built**: its
-//! route answers that code everywhere. The part that builds it puts its handler in place of [`off`].
+//! A deployment without projects answers 404 `projects_off` on every route.
 //!
 //! **No code, name or statement is logged**, and every answer is `Cache-Control: no-store`.
 
@@ -12,7 +11,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, delete, get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
 use orch_app::{App, AppError, ProjectAgentView, ProjectThread, ProjectUsage, SeenProject};
 use orch_core::{
@@ -89,13 +88,8 @@ pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState
             "/api/projects/{id}/proposals/{proposal}/close",
             post(close_proposal::<P>),
         )
+        .route("/api/projects/{id}/threads/copy", post(copy_thread::<P>))
         .with_state(state)
-        .route("/api/projects/{id}/threads/copy", any(off))
-}
-
-/// The answer of what is not built.
-async fn off() -> Response {
-    ApiError::from(orch_app::AppError::from(ProjectRefusal::Off)).into_response()
 }
 
 async fn read<T: DeserializeOwned>(request: Request) -> ApiResult<T> {
@@ -669,6 +663,32 @@ async fn create_thread<P: Ports>(
     let made = state
         .app
         .create_project_thread(&principal, &id, body.readers, title, with)
+        .await?;
+    Ok(no_store(StatusCode::CREATED, ThreadView::of(&made)))
+}
+
+/// Contract `CopyThreadToProjectRequest`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CopyThreadBody {
+    thread_id: String,
+    #[serde(default)]
+    until: Option<String>,
+    readers: ProjectReaders,
+}
+
+/// `copyThreadToProject`.
+async fn copy_thread<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    request: Request,
+) -> ApiResult<Response> {
+    let body: CopyThreadBody = read(request).await?;
+    let until = body.until.as_deref();
+    let made = state
+        .app
+        .copy_thread_to_project(&principal, &id, &body.thread_id, until, body.readers)
         .await?;
     Ok(no_store(StatusCode::CREATED, ThreadView::of(&made)))
 }

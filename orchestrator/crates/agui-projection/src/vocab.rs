@@ -403,7 +403,7 @@ pub(crate) fn user_message_metadata(
 
 /// The `vymalo.parts` value: each part as a client names it. A file is `file-<thread>-<sha256>`,
 /// the id its upload gave it, with the size, the type and the name the log kept.
-fn parts_value(parts: &[MessagePart], thread: ThreadId) -> Value {
+pub(crate) fn parts_value(parts: &[MessagePart], thread: ThreadId) -> Value {
     Value::Array(
         parts
             .iter()

@@ -950,6 +950,15 @@ impl EventBody {
                     ..answered.clone()
                 }))
             }
+            EventBody::ThreadImported(said) => {
+                Some(EventBody::ThreadImported(said.without_words()))
+            }
+            EventBody::ThreadTitled(titled) if titled.source == crate::TitledBy::User => {
+                Some(EventBody::ThreadTitled(ThreadTitledData {
+                    title: String::new(),
+                    source: titled.source,
+                }))
+            }
             // the reason of a refusal is typed by the person
             EventBody::ToolApprovalAnswered(answered)
                 if matches!(

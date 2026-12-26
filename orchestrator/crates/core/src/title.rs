@@ -32,6 +32,14 @@ pub const MAX_TITLE_ASKS: u8 = 2;
 /// Most characters of a title the model wrote.
 pub const MAX_MODEL_TITLE_CHARS: usize = 80;
 
+/// Most characters of a title that is the first message's words.
+const MAX_FIRST_WORDS_CHARS: usize = 80;
+
+/// The title a thread has from its first message `text`.
+pub fn starting_title(text: &str) -> String {
+    crate::first_words(text, MAX_FIRST_WORDS_CHARS)
+}
+
 /// Whose words the thread's title is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -188,6 +196,11 @@ impl TitleLedger {
     /// Whose title the thread has.
     pub fn source(&self) -> TitleSource {
         self.source
+    }
+
+    /// The thread has no title any more: the next message's words are its title, as a new thread's are.
+    pub(crate) fn cleared(&mut self) {
+        self.source = TitleSource::FirstMessage;
     }
 
     /// The thread has a title that `by` wrote.

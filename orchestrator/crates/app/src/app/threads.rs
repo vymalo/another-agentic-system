@@ -17,7 +17,7 @@ use super::limits::StartedTerms;
 use super::tools::is_somebody_elses;
 use super::{
     ADMISSION_POLL, App, ApplyOutcome, Creation, Inbound, MAX_TITLE_CHARS, NewThread,
-    check_catalog, default_title, validate_text,
+    check_catalog, validate_text,
 };
 use crate::{AppError, GateLayer, Layer, Permission, Requester, Resource};
 
@@ -271,7 +271,7 @@ impl<P: Ports> App<P> {
         let title = req
             .title
             .filter(|t| !t.trim().is_empty())
-            .unwrap_or_else(|| default_title(&req.text));
+            .unwrap_or_else(|| orch_core::starting_title(&req.text));
         // The default job is what the column holds when nothing is written.
         let job = (next.job != Job::default()).then_some(next.job);
         let mut commit = self.build_commit(

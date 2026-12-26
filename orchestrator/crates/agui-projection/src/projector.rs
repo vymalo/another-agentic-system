@@ -79,9 +79,9 @@ use crate::vocab::{
     CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT,
     CODE_SAFETY_STOP, CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
     CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, CUSTOM_WAITING,
-    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, PERSON_KEY, SESSION_KEY, STOPPED_KEY,
-    WHEN_KEY, actor_metadata, message_metadata, problem_metadata, questions_metadata,
-    response_schema, status_content, user_message_metadata,
+    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, PARTS_KEY, PERSON_KEY, SESSION_KEY,
+    STOPPED_KEY, WHEN_KEY, actor_metadata, message_metadata, parts_value, problem_metadata,
+    questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -112,6 +112,8 @@ pub struct ThreadMeta {
     pub hook: Option<orch_core::HookOrigin>,
     /// The thread is a chat of a shared project (ADR 0139): its messages and runs say whose they are.
     pub project: bool,
+    /// It is a person's line in a project, whose title is never the first message's words.
+    pub line: bool,
 }
 
 impl ThreadMeta {
@@ -131,6 +133,10 @@ impl ThreadMeta {
             }),
             hook: thread.hook.clone(),
             project: thread.job.project.is_some(),
+            line: matches!(
+                orch_core::ProjectThreads::parse(&thread.owner),
+                Some(orch_core::ProjectThreads::Line(..))
+            ),
         }
     }
 }
@@ -1269,6 +1275,10 @@ impl Projector {
         if !waits {
             self.on_floor_taken(ev, out);
         }
+        // a chat of a project starts with no title, and its first message's words are it, as in the store
+        if self.meta.project && !self.meta.line && self.meta.title.is_empty() {
+            self.meta.title = orch_core::starting_title(&d.text);
+        }
         self.message_ids.insert(message_id.clone());
         // The log's `user_message` says which run the message opened and what words it carried
         // (ADR 0082): a resend attaches to that run, and only if it repeats those words.
@@ -1832,7 +1842,10 @@ impl Projector {
     /// nothing else to show for it drops. Outside a run with the thread active (its run closed
     /// early): the run opens, as it does for any event of an active thread.
     fn on_thread_titled(&mut self, ev: &Event, d: &ThreadTitledData, out: &mut Vec<agui::Event>) {
-        self.meta.title.clone_from(&d.title);
+        // an empty one was a person's whose account is erased: the thread's title is the stored one
+        if !d.title.is_empty() {
+            self.meta.title.clone_from(&d.title);
+        }
         if self.run.is_some() {
             out.push(self.state_snapshot());
         } else if is_active(self.state) {
@@ -2035,7 +2048,9 @@ impl Projector {
         out: &mut Vec<agui::Event>,
     ) {
         self.state = ThreadState::Done;
-        self.meta.title.clone_from(&d.title);
+        if !d.title.is_empty() {
+            self.meta.title.clone_from(&d.title);
+        }
         if self.run.is_some() {
             self.close_run(RunClose::Cancelled, ev.seq, out);
         }
@@ -2056,6 +2071,13 @@ impl Projector {
             }
             if let Some(at) = &turn.at {
                 metadata.insert("at".to_owned(), Value::from(at.clone()));
+            }
+            // a chat copied into a shared project: who said it there, and the files that went along (ADR 0139)
+            if self.meta.project && turn.role == ImportedRole::Person {
+                metadata.insert(PERSON_KEY.to_owned(), Value::from(ev.actor.name.clone()));
+            }
+            if !turn.parts.is_empty() {
+                metadata.insert(PARTS_KEY.to_owned(), parts_value(&turn.parts, ev.thread_id));
             }
             start.base.metadata = Some(metadata);
             out.push(start.into());

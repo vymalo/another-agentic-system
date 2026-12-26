@@ -4,7 +4,7 @@ sidebarTitle: "Shared projects (v1)"
 
 # Shared projects (v1)
 
-- **Status:** in work ([ADR 0139](../architecture/09-architecture-decisions.md)). Built: projects, people, invitations, the pledge, the hand-over, the chats, agents and teams, the line and the usage, which needs [`projects.gateway`](config/people/projects.md). Not built: copying a chat in, whose procedure answers 404 `projects_off` everywhere.
+- **Status:** in work ([ADR 0139](../architecture/09-architecture-decisions.md)). Built: projects, people, invitations, the pledge, the hand-over, the chats, copying a chat in, agents and teams, the line and the usage, which needs [`projects.gateway`](config/people/projects.md).
 - **Off** without the configuration's [`projects`](config/people/projects.md) section: every procedure answers 404 `projects_off`. Leave it off until the model gateway counts a run for the owner.
 - **Schema:** [`chat/projects.cstack`](../../orchestrator/schema/chat/projects.cstack). **Examples:** [one call of each procedure](examples/shared-projects/calls.json), which the tests read.
 - **Beside it:** [Projects (v1)](projects-v1.md) proposes repositories and instructions for a project. Nothing of it is built, and its members and routes are replaced by this page.

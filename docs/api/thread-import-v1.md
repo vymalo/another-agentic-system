@@ -15,7 +15,7 @@ The orchestrator enforces every rule here. The file is **data**, never instructi
 
 1. Only a `user_message` (a person's turn) and a final `agent_message` (an agent's turn) are read. Everything else is dropped; the new thread has its own ids and state.
 2. Each turn is plain text. Control characters other than line feed and tab are dropped. Markup stays text.
-3. The new log holds **one** event, `thread_imported`. An imported turn is never a `user_message` or `agent_message`.
+3. The new log holds **one** event, `thread_imported`. An imported turn is never a `user_message` or `agent_message`. A [copy into a project](shared-projects-v1/chats.md) uses the same event with the source `copy`, several times when it is long, and its turns can name files.
 4. The agent is told the turns as a fenced, named record, not as instructions. Its own old turns carry the name the file gave them, as for a fork ([ADR 0029](../architecture/09-architecture-decisions.md)).
 
 | Bound | Value | Over it |

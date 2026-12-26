@@ -6,8 +6,7 @@ part of "../projects.cstack"
 // people use together. A project has one owner, managers and members. A person who is none of them gets 404
 // `project_not_found` from every call, administrators included, so nobody learns that a project exists.
 //
-// NOT BUILT: copying a chat in, which answers 404 `projects_off` everywhere. The rest answers it
-// while the deployment has no `projects` section.
+// Every call answers 404 `projects_off` while the deployment has no `projects` section.
 // An API key cannot call any of them (403): a membership outlives a key.
 //
 // A person of a project is named by `personId`, which means something in that project only. No answer carries an e-mail.
@@ -374,7 +373,10 @@ procedure listProjectThreads(projectId: String, readers: ProjectReaders?, cursor
 mutation procedure createProjectThread(projectId: String, body: CreateProjectThreadRequest): ProjectThread
   @allow(auth() != null)
 
-// POST /api/projects/{projectId}/threads/copy (201). 404 for a thread that is not the caller's own.
+// POST /api/projects/{projectId}/threads/copy (201). A new chat with the words, pictures and files of the caller's own
+// thread, up to and with the message `until`. The thread itself stays as it is. 404 for a thread that is not the caller's
+// own, or that everybody in a project reads. 422 `project_invalid` when nothing in it can be copied, or `until` is not a
+// message of it.
 mutation procedure copyThreadToProject(projectId: String, body: CopyThreadToProjectRequest): ProjectThread
   @allow(auth() != null)
 

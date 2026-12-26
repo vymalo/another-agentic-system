@@ -50,7 +50,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use futures::stream::{BoxStream, StreamExt};
-use orch_agui_projection::{Audience, ChildMeta, Frame, LiveOverlay, Projector, ThreadMeta};
+use orch_agui_projection::{Audience, Frame, LiveOverlay, Projector, ThreadMeta};
 use orch_agui_proto as agui;
 pub use orch_app::PersonFile;
 use orch_app::{
@@ -755,7 +755,7 @@ impl<A: AgentClient, M: ChatModel, X: ArtifactStore, T: UserToolPorts, F: Person
     ) -> Result<BoxStream<'static, Frame>, EmbedError> {
         self.gate()?;
         let record = self.read_thread(thread).await?;
-        let projector = Projector::new(meta_of(&record));
+        let projector = Projector::new(ThreadMeta::of(&record));
         // The log is read once, by the feed, from the first event: the projector's state at `after`
         // is a fold of all that came before it. The feed also holds live pieces back until that
         // replay has reached the thread's last event, so none is shown under an old invocation.
@@ -885,21 +885,4 @@ fn is_terminal(event: &agui::Event) -> bool {
         event,
         agui::Event::RunFinished(_) | agui::Event::RunError(_)
     )
-}
-
-/// The thread as the AG-UI projection reads it.
-fn meta_of(thread: &ThreadRecord) -> ThreadMeta {
-    ThreadMeta {
-        thread_id: thread.id,
-        title: thread.title.clone(),
-        description: thread.description.clone(),
-        target: thread.target.clone(),
-        gate: thread.job.gate.clone(),
-        child: thread.job.child.as_ref().map(|child| ChildMeta {
-            agent: child.agent.clone(),
-            keep_open: child.keep_open,
-        }),
-        hook: thread.hook.clone(),
-        project: thread.job.project.is_some(),
-    }
 }

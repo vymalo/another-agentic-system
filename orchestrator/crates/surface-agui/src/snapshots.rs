@@ -334,6 +334,7 @@ mod tests {
             child: None,
             hook: None,
             project: false,
+            line: false,
         };
         Key {
             id,
