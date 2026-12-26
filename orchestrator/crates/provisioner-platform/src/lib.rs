@@ -890,7 +890,7 @@ impl PlatformProvisioner {
             .or_insert_with(|| json!({}))
             .as_object_mut()
             .ok_or(CloudAgentsError::Invalid)?;
-        files.insert("instructions.md".into(), json!(form.instructions));
+        files.insert("instructions.md".into(), json!(form.instructions_md(id)));
         // The person's skills (ADR 0131, amendment 14): `skills/<name>/SKILL.md` and the skill's own
         // files. A skill is text and sets no tag, no tool and no setting. The adapter asks again whether
         // each is plain, so a form that skipped the core's check writes nothing outside its folder, and

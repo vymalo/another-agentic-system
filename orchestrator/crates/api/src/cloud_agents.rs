@@ -5,7 +5,7 @@
 //!
 //! | Route | Procedure | Success |
 //! |---|---|---|
-//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, toolBindings?, skills, role, state}]` |
+//! | `GET /api/cloud-agents` | `listMyCloudAgents` | 200 `[{id, kind, title, description, instructions, model, toolServers, toolBindings, skills, role, state}]` |
 //! | `GET /api/cloud-agents/offer` | `getCloudAgentOffer` | 200 `{kinds, models: [{id, label}], toolServers: [{id, name, perAgent?}], skills: {maxSkills, maxSkillBytes, maxTotalBytes}}` |
 //! | `POST /api/cloud-agents` | `createCloudAgent` | 201 the agent, in state `starting` |
 //! | `PUT /api/cloud-agents/{id}` | `updateCloudAgent` | 200 the agent |
@@ -32,7 +32,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{CloudAgentOfferView, CloudAgentView};
-use orch_core::{CloudAgentForm, CloudAgentSkill};
+use orch_core::CloudAgentForm;
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
@@ -85,7 +85,17 @@ async fn read_form(request: Request, max_bytes: usize) -> ApiResult<CloudAgentFo
         .map_err(|_| bad_request("the body is not the cloud agent form of this route"))
 }
 
-/// Contract `CloudAgent`.
+/// A skill of a [`AgentView`]. It always has `files`: see [`AgentView`].
+#[derive(Serialize)]
+struct SkillView<'a> {
+    name: &'a str,
+    description: &'a str,
+    text: &'a str,
+    files: &'a BTreeMap<String, String>,
+}
+
+/// Contract `CloudAgent`. The two maps are sent when they are empty too: a generated client reads a missing one as `null`, which the
+/// installed apps refuse, and with it the person's whole list.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AgentView<'a> {
@@ -96,9 +106,8 @@ struct AgentView<'a> {
     instructions: &'a str,
     model: &'a str,
     tool_servers: Vec<&'a str>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     tool_bindings: &'a BTreeMap<String, String>,
-    skills: &'a [CloudAgentSkill],
+    skills: Vec<SkillView<'a>>,
     role: &'static str,
     state: &'static str,
 }
@@ -114,7 +123,16 @@ impl<'a> AgentView<'a> {
             model: &record.model,
             tool_servers: record.tool_servers.iter().map(String::as_str).collect(),
             tool_bindings: &record.tool_bindings,
-            skills: &record.skills,
+            skills: record
+                .skills
+                .iter()
+                .map(|s| SkillView {
+                    name: &s.name,
+                    description: &s.description,
+                    text: &s.text,
+                    files: &s.files,
+                })
+                .collect(),
             role: record.role.as_str(),
             state: record.state.as_str(),
         }

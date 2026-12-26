@@ -425,6 +425,22 @@ async fn the_offer_is_a_read_of_the_configuration() {
     );
 }
 
+/// The generated clients turn a missing member into `null`, and the apps people have installed read `toolBindings` and a
+/// skill's `files` as maps: with either one missing they can't read the list at all.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agent_always_carries_its_empty_maps() {
+    let api = start(true, false).await;
+    let mut f = form("One");
+    f["skills"] = json!([skill("greet", "Say hello.")]);
+    let made = api.create("ana", f).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    for agent in [&made.body, &list.body[0]] {
+        assert_eq!(agent["toolBindings"], json!({}));
+        assert_eq!(agent["skills"][0]["files"], json!({}));
+    }
+}
+
 fn skill(name: &str, text: &str) -> Value {
     json!({"name": name, "description": format!("Use for {name}."), "text": text})
 }
@@ -517,7 +533,7 @@ async fn a_bad_skill_is_422_with_its_field_and_rule() {
         kept.keys()
             .map(String::as_str)
             .collect::<std::collections::BTreeSet<_>>(),
-        ["description", "name", "text"].into()
+        ["description", "files", "name", "text"].into()
     );
     assert_eq!(made.body["toolServers"], json!(["websearch"]));
     assert_eq!(made.body["model"], "m1");
