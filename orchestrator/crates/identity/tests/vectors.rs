@@ -2,7 +2,7 @@
 //!
 //! The expected bytes below were computed with an implementation that shares no code with this
 //! crate (Python `cryptography`, `hmac`, `hashlib` and `json`, 2026-12-10), from the made-up,
-//! test-only seeds and subject key written here. Ed25519 is deterministic, so a token is a
+//! test-only seeds and subject key written here (the one with a project: 2026-12-26). Ed25519 is deterministic, so a token is a
 //! function of its key and its claims.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
@@ -12,7 +12,10 @@ use aws_lc_rs::signature::Ed25519KeyPair;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use orch_core::{AgentId, IdentityGrant, LinkClaim, ThreadId, UserId};
+use orch_core::{
+    AgentId, IdentityGrant, LinkClaim, ProjectClaim, ProjectId, ProjectMemory, ProjectRole,
+    ThreadId, UserId,
+};
 use orch_identity::{
     AssertionError, Expect, IdentityIssuer, IdentityKeys, JwksError, KeyError, PublicKeys,
     SigningKey, SubjectKey, verify,
@@ -39,6 +42,8 @@ const SUB_CODER_BOB: &str = "P_Nj6oPSJIAR58G7BIj-tSEOpuH-UYwXJAOIFdgGA18";
 const TOKEN_MAIN: &str = "eyJhbGciOiJFZERTQSIsInR5cCI6InBlcnNvbitqd3QiLCJraWQiOiJrMSJ9.eyJpc3MiOiJodHRwczovL29yY2hlc3RyYXRvci5leGFtcGxlLnRlc3QiLCJhdWQiOiJodHRwczovL2NvZGVyLmV4YW1wbGUudGVzdC8ud2VsbC1rbm93bi9hZ2VudC1jYXJkLmpzb24iLCJzdWIiOiJlUzBOSnNXbWJsc0RJampYOUU2MUhpelJ2dDZDU3A2bmVNbU5WZjdacmFRIiwidGhyIjoiNGZiY2Q1YjYtNWMxZS00ZDU3LTliMWUtMGE2ZjRhOWQyYzExIiwiam9iIjozLCJjYWxsZXIiOiJtYWluIiwiZGVwdGgiOjAsImp0aSI6Im1zZy0wMDAxIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAzMDB9.gJrS7wfgsJk1KCYOgywN-zmLeYDEzNTx0kYk1UXWzIXfYoCZ0ELNoL7aqBXxfRUQLwOnWySGhfADPFSe46Z0Dg";
 const TOKEN_ASK_LINKED: &str = "eyJhbGciOiJFZERTQSIsInR5cCI6InBlcnNvbitqd3QiLCJraWQiOiJrMSJ9.eyJpc3MiOiJodHRwczovL29yY2hlc3RyYXRvci5leGFtcGxlLnRlc3QiLCJhdWQiOiJodHRwczovL2NvZGVyLmV4YW1wbGUudGVzdC8ud2VsbC1rbm93bi9hZ2VudC1jYXJkLmpzb24iLCJzdWIiOiJlUzBOSnNXbWJsc0RJampYOUU2MUhpelJ2dDZDU3A2bmVNbU5WZjdacmFRIiwidGhyIjoiNGZiY2Q1YjYtNWMxZS00ZDU3LTliMWUtMGE2ZjRhOWQyYzExIiwiam9iIjozLCJjYWxsZXIiOiJhc2s6MiIsImRlcHRoIjoxLCJqdGkiOiJtc2ctMDAwMiIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMzAwLCJsaW5rcyI6eyJnaXRodWIiOnsic3RhdGUiOiJsaW5rZWQiLCJpZCI6NTgzMjMxLCJsb2dpbiI6Im9jdG9jYXQifX19.hqq0C0ATPLChQQaBd3u2GCbkF7QKiC1b_ByEmzmbihpzm9ZkPRSOo4jI2AYRqiKWGVP9sRwrwd_slEVzHI5BCw";
 const TOKEN_RELINK_K0: &str = "eyJhbGciOiJFZERTQSIsInR5cCI6InBlcnNvbitqd3QiLCJraWQiOiJrMCJ9.eyJpc3MiOiJodHRwczovL29yY2hlc3RyYXRvci5leGFtcGxlLnRlc3QiLCJhdWQiOiJodHRwczovL2NvZGVyLmV4YW1wbGUudGVzdC8ud2VsbC1rbm93bi9hZ2VudC1jYXJkLmpzb24iLCJzdWIiOiJlUzBOSnNXbWJsc0RJampYOUU2MUhpelJ2dDZDU3A2bmVNbU5WZjdacmFRIiwidGhyIjoiNGZiY2Q1YjYtNWMxZS00ZDU3LTliMWUtMGE2ZjRhOWQyYzExIiwiam9iIjozLCJjYWxsZXIiOiJtYWluIiwiZGVwdGgiOjAsImp0aSI6Im1zZy0wMDAzIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAzMDAsImxpbmtzIjp7ImdpdGh1YiI6eyJzdGF0ZSI6Im5lZWRzX3JlbGluayJ9fX0.xYKqNzcGHkmia4VlT2p3P7HLo6lEOJe6ZpPrZX1l8Ko6Hm753WjHNEkBII8f5LuSelFIw7V6nrD8w-dauaEiDQ";
+const TOKEN_PROJECT: &str = "eyJhbGciOiJFZERTQSIsInR5cCI6InBlcnNvbitqd3QiLCJraWQiOiJrMSJ9.eyJpc3MiOiJodHRwczovL29yY2hlc3RyYXRvci5leGFtcGxlLnRlc3QiLCJhdWQiOiJodHRwczovL2NvZGVyLmV4YW1wbGUudGVzdC8ud2VsbC1rbm93bi9hZ2VudC1jYXJkLmpzb24iLCJzdWIiOiJlUzBOSnNXbWJsc0RJampYOUU2MUhpelJ2dDZDU3A2bmVNbU5WZjdacmFRIiwidGhyIjoiNGZiY2Q1YjYtNWMxZS00ZDU3LTliMWUtMGE2ZjRhOWQyYzExIiwiam9iIjozLCJjYWxsZXIiOiJtYWluIiwiZGVwdGgiOjAsImp0aSI6Im1zZy0wMDA0IiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAzMDAsInByb2plY3QiOnsiaWQiOiIwYjhmMWM1Mi02ZDBlLTRiN2EtOWY0My0yYzVkN2U4YTliMTAiLCJyb2xlIjoibWVtYmVyIiwibWVtb3J5Ijoid3JpdGUifX0.Nq5t3oAm0-jR9ZJqgwvkqcHXmN8MSl_QDlzqEDPpqEYL6wX3LMM0V4QxtM4SZGszW-5CHljPoFJUTF1NbSlDCw";
+const PROJECT: &str = "0b8f1c52-6d0e-4b7a-9f43-2c5d7e8a9b10";
 const JWKS: &str = r#"{"keys":[{"kty":"OKP","crv":"Ed25519","x":"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg","kid":"k1","alg":"EdDSA","use":"sig"},{"kty":"OKP","crv":"Ed25519","x":"Kay64UG8yvCyLhqU000LxzYeUm0L_hLIl5S8kyKWbdc","kid":"k0","alg":"EdDSA","use":"sig"}]}"#;
 const CLAIMS_MAIN: &str = r#"{"iss":"https://orchestrator.example.test","aud":"https://coder.example.test/.well-known/agent-card.json","sub":"eS0NJsWmblsDIjjX9E61HizRvt6CSp6neMmNVf7ZraQ","thr":"4fbcd5b6-5c1e-4d57-9b1e-0a6f4a9d2c11","job":3,"caller":"main","depth":0,"jti":"msg-0001","iat":1800000000,"exp":1800000300}"#;
 
@@ -100,6 +105,12 @@ fn forged(header: &str, claims: &str, seed: &[u8; 32]) -> String {
     let signing_input = format!("{}.{}", b64(header.as_bytes()), b64(claims.as_bytes()));
     let signature = pair.sign(signing_input.as_bytes());
     format!("{signing_input}.{}", b64(signature.as_ref()))
+}
+
+/// `claims` with a `project` member.
+fn project(claims: &str, project: &str) -> String {
+    let open = claims.strip_suffix('}').unwrap();
+    format!("{open},\"project\":{project}}}")
 }
 
 const GOOD_HEADER: &str = r#"{"alg":"EdDSA","typ":"person+jwt","kid":"k1"}"#;
@@ -185,6 +196,38 @@ fn the_links_are_left_out_unless_the_agent_may_be_told() {
         .assertion(&grant_main(), AUD, "msg-0001", true, now())
         .unwrap();
     assert_eq!(unlinked.expose(), TOKEN_MAIN);
+}
+
+#[test]
+fn a_message_of_a_project_says_the_project_the_role_and_what_the_memory_is_for() {
+    let project = ProjectClaim {
+        id: ProjectId(PROJECT.parse().unwrap()),
+        role: ProjectRole::Member,
+        memory: Some(ProjectMemory::Write),
+    };
+    let grant = grant_main().with_project(Some(project));
+    let minted = issuer()
+        .assertion(&grant, AUD, "msg-0004", false, now())
+        .unwrap();
+    assert_eq!(minted.expose(), TOKEN_PROJECT);
+    let claims = verify(&keys(), TOKEN_PROJECT, expect(), now()).unwrap();
+    assert_eq!(claims.project, Some(project));
+    // no memory for the run: the member is left out, and reads back as none
+    let grant = grant_main().with_project(Some(ProjectClaim {
+        memory: None,
+        ..project
+    }));
+    let minted = issuer()
+        .assertion(&grant, AUD, "msg-0004", false, now())
+        .unwrap();
+    let body = minted.expose().split('.').nth(1).unwrap().to_owned();
+    let body = String::from_utf8(URL_SAFE_NO_PAD.decode(body).unwrap()).unwrap();
+    assert!(
+        body.ends_with(&format!(
+            r#""project":{{"id":"{PROJECT}","role":"member"}}}}"#
+        )),
+        "{body}"
+    );
 }
 
 #[test]
@@ -317,6 +360,26 @@ fn claims_that_disagree_or_carry_another_member_are_refused_even_when_signed() {
         with(&|c| c.replace("\"job\":3", "\"job\":0")),
         // an empty jti
         with(&|c| c.replace("msg-0001", "")),
+        // a role, a use of the memory or a member of the project that the contract does not know
+        with(&|c| {
+            project(
+                &c,
+                r#"{"id":"0b8f1c52-6d0e-4b7a-9f43-2c5d7e8a9b10","role":"guest"}"#,
+            )
+        }),
+        with(&|c| {
+            project(
+                &c,
+                r#"{"id":"0b8f1c52-6d0e-4b7a-9f43-2c5d7e8a9b10","role":"owner","memory":"all"}"#,
+            )
+        }),
+        with(&|c| {
+            project(
+                &c,
+                r#"{"id":"0b8f1c52-6d0e-4b7a-9f43-2c5d7e8a9b10","role":"owner","name":"x"}"#,
+            )
+        }),
+        with(&|c| project(&c, r#"{"id":"","role":"owner"}"#)),
         // exp before iat
         with(&|c| c.replace("1800000300", "1799999999")),
         // a link of an unknown state

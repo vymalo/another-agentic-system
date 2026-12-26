@@ -112,6 +112,7 @@ mod extensions;
 mod files;
 mod identity;
 mod locale;
+mod memory;
 mod mentions;
 mod model_relay;
 mod network_tier;

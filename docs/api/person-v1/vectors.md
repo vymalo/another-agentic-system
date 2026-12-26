@@ -14,4 +14,4 @@ The keys, with `k1` current:
 {"keys":[{"kty":"OKP","crv":"Ed25519","x":"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg","kid":"k1","alg":"EdDSA","use":"sig"},{"kty":"OKP","crv":"Ed25519","x":"Kay64UG8yvCyLhqU000LxzYeUm0L_hLIl5S8kyKWbdc","kid":"k0","alg":"EdDSA","use":"sig"}]}
 ```
 
-Tokens: [the main caller](vectors-main.md), [an asked agent](vectors-asked.md). The tests `crates/identity/tests/vectors.rs` check these exact strings.
+Tokens: [the main caller](vectors-main.md), [an asked agent](vectors-asked.md), [a message of a project](vectors-project.md). The tests `crates/identity/tests/vectors.rs` check these exact strings.

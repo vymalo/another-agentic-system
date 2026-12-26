@@ -32,7 +32,8 @@ enum ProjectPause {
 }
 
 /// A project as the caller sees it. `me` is the caller's own `personId`. `chatMemory` says whether chats with no named agent
-/// use the project's memory too; an agent and a team of the project always do. `offeredTo` is there while the owner waits for
+/// use the project's memory too; an agent and a team of the project always do. `learning` says whether a chat everyone reads
+/// adds to that memory: without it, agents and teams read it and save nothing. `offeredTo` is there while the owner waits for
 /// a person to take the project over: the owner and that person see it. The times are RFC 3339.
 type Project {
   id String
@@ -43,6 +44,7 @@ type Project {
   ownerName String
   people Int
   chatMemory Boolean
+  learning Boolean
   paused ProjectPause?
   offeredTo String?
   createdAt String
@@ -62,6 +64,7 @@ type UpdateProjectRequest {
   name String?
   about String?
   chatMemory Boolean?
+  learning Boolean?
 }
 
 type ProjectPerson {

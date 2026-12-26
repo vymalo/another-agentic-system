@@ -120,6 +120,8 @@ struct UpdateBody {
     about: Option<String>,
     #[serde(default)]
     chat_memory: Option<bool>,
+    #[serde(default)]
+    learning: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -237,6 +239,7 @@ struct ProjectView<'a> {
     owner_name: &'a str,
     people: usize,
     chat_memory: bool,
+    learning: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     paused: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -265,6 +268,7 @@ impl<'a> ProjectView<'a> {
             owner_name: owner_name(project),
             people: project.present().len(),
             chat_memory: project.chat_memory,
+            learning: project.learning,
             paused: project.paused().map(orch_core::ProjectPause::as_str),
             offered_to: offered_to.map(|to| to.to_string()),
             created_at: project.created_at.to_string(),
@@ -522,7 +526,14 @@ async fn update<P: Ports>(
     let body: UpdateBody = read(request).await?;
     let seen = state
         .app
-        .update_project(&principal, &id, body.name, body.about, body.chat_memory)
+        .update_project(
+            &principal,
+            &id,
+            body.name,
+            body.about,
+            body.chat_memory,
+            body.learning,
+        )
         .await?;
     Ok(project_answer(StatusCode::OK, &seen))
 }

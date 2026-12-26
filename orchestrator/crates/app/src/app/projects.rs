@@ -305,9 +305,11 @@ impl<P: Ports> App<P> {
         name: Option<String>,
         about: Option<String>,
         chat_memory: Option<bool>,
+        learning: Option<bool>,
     ) -> Result<SeenProject, AppError> {
         self.change_project(who, id, move |p, me, now| {
-            p.update(me, name.as_deref(), about.as_deref(), chat_memory, now)
+            let (name, about) = (name.as_deref(), about.as_deref());
+            p.update(me, name, about, chat_memory, learning, now)
         })
         .await
     }
@@ -343,6 +345,8 @@ impl<P: Ports> App<P> {
             )
             .await?;
         self.erase_project_threads(&closing).await?;
+        // after the chats, so that no run learns anything more; before the row, so that a call that fails is made again
+        self.forget_project_memory(&user, id).await?;
         projects.erase_documents(id).await?;
         projects
             .change(id, Box::new(|_| Ok(ProjectFate::Delete)))
@@ -805,6 +809,7 @@ impl<P: Ports> App<P> {
                 )
                 .await?;
             self.erase_project_threads(&closing).await?;
+            self.forget_project_memory(owner, closing.id).await?;
             projects.erase_documents(closing.id).await?;
             return Ok(Some(closing));
         }

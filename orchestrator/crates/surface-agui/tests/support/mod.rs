@@ -558,6 +558,7 @@ impl Harness {
                 directory,
                 AppConfig {
                     stream_poll: Duration::from_millis(100),
+                    identity: Some(orch_app::IdentitySettings::default()),
                     policy,
                     sharing,
                     provisioning,

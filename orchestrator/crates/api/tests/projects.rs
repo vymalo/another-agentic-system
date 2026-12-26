@@ -492,6 +492,22 @@ async fn a_role_bounds_what_a_person_may_do() {
         api.ask("ben", "PATCH", &path, rename).await.is(200)["name"],
         "Class 5b"
     );
+    // whether the project's agents learn: on until a manager says otherwise
+    let stop = Some(json!({"learning": false}));
+    api.ask("cleo", "PATCH", &path, stop.clone())
+        .await
+        .refused(403, "forbidden");
+    let seen = api.ask("cleo", "GET", &path, None).await.is(200);
+    assert_eq!(
+        (&seen["learning"], &seen["chatMemory"]),
+        (&json!(true), &json!(false))
+    );
+    api.ask("ben", "PATCH", &path, stop).await.is(200);
+    let seen = api.ask("cleo", "GET", &path, None).await.is(200);
+    assert_eq!(
+        (&seen["learning"], &seen["chatMemory"]),
+        (&json!(false), &json!(false))
+    );
     api.invitation("ben", &path, "manager")
         .await
         .refused(403, "forbidden");

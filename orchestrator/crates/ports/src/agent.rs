@@ -7,9 +7,9 @@ use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use orch_core::{
     AgentId, AgentTaskState, AgentUpdate, BoxError, ChildSessionsOffer, Classify, CommandsListing,
-    ErrorClass, ForkHistory, KnownExtension, LiveChunk, LocaleListing, PickListings, Releases,
-    SandboxDeclaration, TierListing, Timestamp, ToolsGrant, TrustedComponentsOffer, UiActionData,
-    UiDelivery, UiVersion,
+    ErrorClass, ForkHistory, IdentityGrant, KnownExtension, LiveChunk, LocaleListing, PickListings,
+    Releases, SandboxDeclaration, TierListing, Timestamp, ToolsGrant, TrustedComponentsOffer,
+    UiActionData, UiDelivery, UiVersion,
 };
 
 use crate::agent_schedules::{AgentScheduleError, ScheduleAnswer, ScheduleCall, ScheduledFiring};
@@ -1032,6 +1032,24 @@ pub trait AgentClient: Send + Sync + 'static {
         context_id: Option<&str>,
         message_id: &str,
     ) -> impl Future<Output = Result<Option<String>, AgentError>> + Send;
+
+    /// Has the agent forget everything it keeps for the project of `grant` (`forgetAll` of `memory/v1`,
+    /// `docs/api/shared-projects-v1/memory.md`), for the person of `grant`, who owns it: how many entries
+    /// went, or `None` when nothing was sent, because the agent cannot hold any (it reads no project of a
+    /// message, or this process signs no assertion) or its live card does not offer to forget. Asking
+    /// again is harmless. **Not required**: the default is `None`, for an adapter whose agents keep none.
+    ///
+    /// # Errors
+    /// [`AgentError`] when the card cannot be read, or the agent did not say that it forgot.
+    fn forget_project(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+    ) -> impl Future<Output = Result<Option<u64>, AgentError>> + Send {
+        let _ = (ep, person, grant);
+        async { Ok(None) }
+    }
 
     /// One operation of `schedules/v1` (`docs/api/schedules-v1.md`, `source: "agent"`). The adapter
     /// reads the live card for this call and answers [`AgentScheduleError::NotOffered`], sending

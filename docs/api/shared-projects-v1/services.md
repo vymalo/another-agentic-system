@@ -79,4 +79,4 @@ What a person added stays when they leave or delete their account. Their name do
 
 ## Memory
 
-A project has a memory of its own, with what one agent learned and what all of them share. Chats `everyone` reads add to it. `only_me` chats read it and add nothing. It never mixes with a person's own [memory](../memory-v1.md).
+A project has a memory of its own, with what one agent learned and what all of them share. It never mixes with a person's own [memory](../memory-v1.md). [How agents are told, and how it is deleted](memory.md).

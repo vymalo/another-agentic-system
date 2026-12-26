@@ -347,6 +347,8 @@ pub struct Project {
     pub about: String,
     /// Whether chats with no named agent use the project's memory too.
     pub chat_memory: bool,
+    /// Whether runs in chats everyone reads may add to the project's memory.
+    pub learning: bool,
     /// Whom the owner offered it to.
     pub offered_to: Option<ProjectPersonId>,
     /// It is being deleted: nobody is let into its chats, and only the delete goes on.
@@ -416,6 +418,7 @@ impl Project {
             name: line("name", new.name, MAX_PROJECT_NAME_CHARS)?,
             about: text("about", new.about, MAX_PROJECT_ABOUT_CHARS, true)?,
             chat_memory: false,
+            learning: true,
             offered_to: None,
             closing: false,
             created_at: now,
@@ -510,6 +513,7 @@ impl Project {
         name: Option<&str>,
         about: Option<&str>,
         chat_memory: Option<bool>,
+        learning: Option<bool>,
         now: Timestamp,
     ) -> Result<()> {
         self.allowed(by, ProjectRole::manages)?;
@@ -522,6 +526,7 @@ impl Project {
         self.name = name.unwrap_or_else(|| std::mem::take(&mut self.name));
         self.about = about.unwrap_or_else(|| std::mem::take(&mut self.about));
         self.chat_memory = chat_memory.unwrap_or(self.chat_memory);
+        self.learning = learning.unwrap_or(self.learning);
         self.updated_at = now;
         Ok(())
     }

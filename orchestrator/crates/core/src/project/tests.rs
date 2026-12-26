@@ -128,7 +128,10 @@ fn a_stranger_is_told_of_no_project_by_any_change() {
     let before = p.clone();
     let not_found = Err(ProjectRefusal::NotFound);
     assert_eq!(p.person_of(&eve).map(|_| ()), not_found);
-    assert_eq!(p.update(&eve, Some("x"), None, None, at(3)), not_found);
+    assert_eq!(
+        p.update(&eve, Some("x"), None, None, None, at(3)),
+        not_found
+    );
     assert_eq!(p.check_delete(&eve, "Class 4b"), not_found);
     assert_eq!(
         p.set_role(&eve, person_id(3), ProjectRole::Manager),
@@ -155,14 +158,25 @@ fn each_role_does_what_the_table_says() {
     let (ana, max, mia) = (user("ana"), user("max"), user("mia"));
     let forbidden = Err(ProjectRefusal::Forbidden);
     let mut p = full();
-    assert_eq!(p.update(&mia, Some("x"), None, None, at(3)), forbidden);
-    p.update(&max, Some("Class 5b"), None, Some(true), at(3))
+    assert_eq!(
+        p.update(&mia, Some("x"), None, None, None, at(3)),
+        forbidden
+    );
+    assert_eq!(
+        p.update(&mia, None, None, None, Some(false), at(3)),
+        forbidden
+    );
+    assert!(p.learning);
+    p.update(&max, Some("Class 5b"), None, Some(true), None, at(3))
         .unwrap();
     assert_eq!(
         (p.name.as_str(), p.about.as_str()),
         ("Class 5b", "Our work\nthis year")
     );
-    assert!(p.chat_memory && p.updated_at == at(3));
+    assert!(p.chat_memory && p.learning && p.updated_at == at(3));
+    p.update(&max, None, None, None, Some(false), at(4))
+        .unwrap();
+    assert!(p.chat_memory && !p.learning && p.updated_at == at(4));
 
     for who in [&max, &mia] {
         assert_eq!(p.check_delete(who, "Class 5b"), forbidden);

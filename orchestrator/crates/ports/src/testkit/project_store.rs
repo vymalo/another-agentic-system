@@ -91,7 +91,14 @@ pub async fn a_project_reads_back_whole<S: ProjectStore>(s: S) {
             made.id,
             Box::new(|p| {
                 let ana = user("ana");
-                p.update(&ana, Some("Class 5b"), Some(""), Some(true), at(5))?;
+                p.update(
+                    &ana,
+                    Some("Class 5b"),
+                    Some(""),
+                    Some(true),
+                    Some(false),
+                    at(5),
+                )?;
                 p.invite(&ana, invitation(1))?;
                 p.join(
                     &user("mia"),

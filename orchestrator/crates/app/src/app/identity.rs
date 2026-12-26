@@ -3,7 +3,7 @@
 //!
 //! The dispatcher gives the A2A adapter a non-secret [`IdentityGrant`]: the thread's owner and, only
 //! for an agent the deployment names, the person's link to a GitHub account, **read now**, at the
-//! send. A store that cannot be read fails the send ([`AgentError::Unavailable`], retried), and a
+//! send. In a chat of a shared project the person is who asked, and the grant names the project. A store that cannot be read fails the send ([`AgentError::Unavailable`], retried), and a
 //! failure is never turned into "unlinked": an agent told the person never linked would refuse them
 //! with a step they cannot follow, or, in a mode that lets unlinked people read, act for them
 //! (ADR 0064, "When something fails"). Nothing here records a link in the log (invariant 3, amended
@@ -15,11 +15,13 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use orch_core::{
-    AgentId, Caller, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim, ThreadId, UserId,
+    AgentId, Caller, IdentityClaim, IdentityGrant, IdentityPolicy, LinkClaim, ProjectThreads,
+    ThreadId, UserId,
 };
 use orch_ports::{AccountLinks, AgentError, LinkProvider, LinkState, Ports};
 
 use super::App;
+use super::project_memory::asker_unknown;
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -96,11 +98,14 @@ impl fmt::Debug for IdentitySettings {
 
 impl<P: Ports> App<P> {
     /// The grant of the assertion for a message to `agent` on `thread`, or `None` when the deployment
-    /// configures no assertion (`person` is absent).
+    /// configures no assertion (`person` is absent). `owner` is who the thread is kept under: in a chat of a
+    /// project the grant names the person whose message the agent answers, and the project; `None` when
+    /// they are out of it.
     ///
     /// # Errors
     /// [`AgentError::Unavailable`] when the person's link must be told to the agent and the store
-    /// cannot answer: the send waits and is retried, and nothing says "unlinked".
+    /// cannot answer, or who asks in a project cannot be read: the send waits and is retried, and
+    /// nothing says "unlinked".
     pub(crate) async fn identity_grant(
         &self,
         thread: ThreadId,
@@ -113,20 +118,33 @@ impl<P: Ports> App<P> {
         let Some(settings) = &self.cfg.identity else {
             return Ok(None);
         };
+        let (owner, project) = if ProjectThreads::is_key(owner) {
+            match self.project_asker(thread, owner).await {
+                Ok(Some((person, project))) => (person, Some(project)),
+                // no person can be named, so none is
+                Ok(None) => return Ok(None),
+                Err(error) => return Err(asker_unknown(thread, &error)),
+            }
+        } else {
+            (owner.clone(), None)
+        };
         let mut grant = IdentityGrant {
             thread,
             job,
             agent: agent.clone(),
             caller,
             depth,
-            owner: owner.clone(),
+            owner,
             github: None,
+            project,
         };
-        if let (true, Some(links)) = (
+        // never in a project: what the agent does with a person's account, everybody there would read
+        if let (None, true, Some(links)) = (
+            &grant.project,
             settings.policy.wants(agent, IdentityClaim::Github),
             &settings.links,
         ) {
-            grant.github = links.github(owner).await.map_err(|detail| {
+            grant.github = links.github(&grant.owner).await.map_err(|detail| {
                 tracing::warn!(%thread, %agent, detail, "the person's link could not be read; the send waits");
                 AgentError::Unavailable {
                     detail: "the store of account links could not be read".to_owned(),
