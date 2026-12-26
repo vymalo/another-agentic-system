@@ -198,7 +198,7 @@ const CASES: [Case; 15] = [
     },
     Case {
         name: "a person's memory on, and read over MCP",
-        values: &["person.values.yaml"],
+        values: &["links-github.values.yaml", "person.values.yaml"],
         sets: &[
             "orchestrator.memory.enabled=true",
             "orchestrator.surfaces={agui,thread-tools,mcp}",
