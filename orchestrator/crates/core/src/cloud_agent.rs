@@ -302,6 +302,21 @@ pub fn is_tool_binding(value: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
+impl CloudAgentForm {
+    /// The `instructions.md` the engine reads: a frontmatter block of the agent's id and its description, then the person's
+    /// instructions. The engine does not start on a folder whose agent has no name or no description. The block is ours and comes
+    /// first, so a block the instructions open with is text and sets nothing; the description is a YAML double-quoted string (JSON
+    /// is one), so it cannot add a key.
+    pub fn instructions_md(&self, id: &CloudAgentId) -> String {
+        let quoted = serde_json::to_string(&self.description).unwrap_or_default();
+        format!(
+            "---\nname: {}\ndescription: {quoted}\n---\n\n{}",
+            id.as_str(),
+            self.instructions
+        )
+    }
+}
+
 /// One skill of a Kombi, in the Agent Skills format (ADR 0131, amendment 14): a `name` and a
 /// `description` that sit in the prompt, and the `text` that loads when the agent uses the skill.
 ///
