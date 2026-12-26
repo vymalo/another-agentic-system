@@ -12,7 +12,7 @@
 
 `gateway` needs the orchestrator's own leaf (`leaf.source`), which signs every call, and `auth.jwt.userClaim: sub` (or the edge's stamp), by which the gateway names the owner. With it, the gateway checks a [pledge](../../shared-projects-v1/pledge.md) before it is kept, and `getProjectUsage` answers. **Without it**, nobody but the orchestrator checks a pledge before it is kept, and `getProjectUsage` answers 404 `projects_off`.
 
-Do not write it in production yet. Nothing counts a project's work for its owner yet. The [limits](../../limits.md) of a role count each project on its own, so a person has them again in every project they are in.
+Do not write it in production without `gateway`: nothing else counts a project's work for its owner. The [limits](../../limits.md) of a role count each project on its own, so a person has them again in every project they are in.
 
 Turn it on once every replica runs this version, and do not go back to an older one after. An older replica cannot read a chat of a project and loses what waits in it.
 

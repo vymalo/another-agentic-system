@@ -515,6 +515,16 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- $projectsCa := "" -}}
+{{- if kindIs "map" .Values.orchestrator.projects.gateway -}}
+{{- $projectsCa = .Values.orchestrator.projects.gateway.caFile | default "" -}}
+{{- end -}}
+{{- if $projectsCa -}}
+{{- if not (has $projectsCa $paths) -}}
+{{- fail (printf "orchestrator.projects.gateway.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $projectsCa) -}}
+{{- end -}}
+{{- $named = append $named $projectsCa -}}
+{{- end -}}
 {{- range $f := $ownCas -}}
 {{- if not (has $f $paths) -}}
 {{- fail (printf "orchestrator.ownKeys names the CA file %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $f) -}}
@@ -556,9 +566,19 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- $projectsCa := "" -}}
+{{- if kindIs "map" .Values.orchestrator.projects.gateway -}}
+{{- $projectsCa = .Values.orchestrator.projects.gateway.caFile | default "" -}}
+{{- end -}}
+{{- if and $projectsCa (not (has $projectsCa $bundlePaths)) -}}
+{{- fail (printf "orchestrator.projects.gateway.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $projectsCa) -}}
+{{- end -}}
 {{- if $prov.caBundles -}}
-{{- /* no platform to ask: the bundles are read by the model keys' vault and gateway alone, and every entry must be a file one of them names */ -}}
+{{- /* no platform to ask: the bundles are read by the model keys' vault and gateway and the projects' gateway alone, and every entry must be a file one of them names */ -}}
 {{- $ownNamed := list -}}
+{{- if $projectsCa -}}
+{{- $ownNamed = append $ownNamed $projectsCa -}}
+{{- end -}}
 {{- if kindIs "map" .Values.orchestrator.ownKeys -}}
 {{- range $where := list "vault" "gateway" -}}
 {{- $section := index $.Values.orchestrator.ownKeys $where -}}
@@ -572,7 +592,7 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail (printf "orchestrator.provisioner.caBundles[%d] must be a map of one of configMap or secret, a key and an absolute path with no '..'" $i) -}}
 {{- end -}}
 {{- if not (has $b.path $ownNamed) -}}
-{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask, unless orchestrator.ownKeys names the file" -}}
+{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask, unless orchestrator.ownKeys or orchestrator.projects.gateway names the file" -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -707,6 +727,28 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- if not (kindIs "bool" .Values.orchestrator.projects.enabled) -}}
 {{- fail (printf "orchestrator.projects.enabled must be true or false, got %v" .Values.orchestrator.projects.enabled) -}}
+{{- end -}}
+{{- /* The model gateway that counts a project's work: every call to it is signed with the orchestrator's leaf and names people by their `sub`. */ -}}
+{{- $pg := .Values.orchestrator.projects.gateway -}}
+{{- if not (or (kindIs "invalid" $pg) (kindIs "map" $pg)) -}}
+{{- fail "orchestrator.projects.gateway must be a map (empty: not written)" -}}
+{{- end -}}
+{{- if $pg -}}
+{{- if not .Values.orchestrator.projects.enabled -}}
+{{- fail "orchestrator.projects.gateway needs orchestrator.projects.enabled: without it there is no project to count for" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $pg.url) (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" $pg.url)) -}}
+{{- fail "orchestrator.projects.gateway.url must be an http:// or https:// URL with a host" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $pg.audience) $pg.audience) -}}
+{{- fail "orchestrator.projects.gateway.audience is required: it must equal the gateway's identity.signedAgents.audience" -}}
+{{- end -}}
+{{- if not (include "agentic.leaf" .) -}}
+{{- fail "orchestrator.projects.gateway needs orchestrator.leaf.enabled: true: each call to it is signed" -}}
+{{- end -}}
+{{- if ne (toString .Values.auth.userClaim) "sub" -}}
+{{- fail "orchestrator.projects.gateway needs auth.userClaim: sub: the gateway names the owner by it" -}}
+{{- end -}}
 {{- end -}}
 {{- if not (kindIs "bool" .Values.orchestrator.killSwitch.enabled) -}}
 {{- fail (printf "orchestrator.killSwitch.enabled must be true or false, got %v" .Values.orchestrator.killSwitch.enabled) -}}
