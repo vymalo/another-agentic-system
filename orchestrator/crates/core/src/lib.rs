@@ -42,6 +42,7 @@ mod pick;
 mod pricing;
 mod project;
 mod project_chat;
+mod project_line;
 pub mod prompt;
 mod prompt_signature;
 mod questions;
@@ -230,6 +231,12 @@ pub use project::{
 pub use project_chat::{
     MAX_WAITING_BYTES, MAX_WAITING_MESSAGES, MessageWaitedData, ProjectChat, ProjectReaders,
     ProjectThreads, WAITING_FOR, WaitingMessage, WaitingOutcome,
+};
+pub use project_line::{
+    DraftPlace, LineChat, MAX_LINE_CHATS, MAX_LISTED_PROPOSALS, MAX_PLACE_TITLE_CHARS,
+    MAX_PLACE_WHY_CHARS, MAX_PROPOSAL_PLACES, MAX_PROPOSAL_TEXT_BYTES, ProjectPlace,
+    ProjectProposal, ProposalRefusal, ProposalState, best_chats, drafted_thread, latest_proposals,
+    proposal_text, settle,
 };
 pub use prompt_signature::{PromptBinding, PromptSignature, SignedPrompt};
 pub use questions::{

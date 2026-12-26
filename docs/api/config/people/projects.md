@@ -6,6 +6,7 @@
 
 | Key | Meaning |
 |---|---|
+| `lineAgent` | the agent id of every person's [line](../../shared-projects-v1/line.md), which finds the chat a message belongs in. Every person must be allowed to use it. Default: the agent a person's chats start with |
 | `gateway.url` | the model gateway's internal listener, an `http` or `https` URL with a host and no user name, password, query or fragment |
 | `gateway.audience` | **required** with `gateway`. The name every signed call is bound to. It must equal the gateway's own `identity.signedAgents.audience` |
 | `gateway.caFile` | PEM certificates the gateway's certificate is checked against, besides the system's roots. Read at start |
@@ -20,6 +21,7 @@ Turning it off again keeps the rows. An account erase clears a person from them 
 
 ```yaml
 projects:
+  lineAgent: finder
   gateway:
     url: https://gateway.internal:8443
     audience: https://gateway.internal

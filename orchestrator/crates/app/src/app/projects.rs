@@ -84,7 +84,7 @@ fn uuid_or(text: &str, refusal: ProjectRefusal) -> Result<Uuid, AppError> {
         .ok_or_else(|| refusal.into())
 }
 
-fn project_id(text: &str) -> Result<ProjectId, AppError> {
+pub(super) fn project_id(text: &str) -> Result<ProjectId, AppError> {
     uuid_or(text, ProjectRefusal::NotFound).map(ProjectId)
 }
 

@@ -169,6 +169,9 @@ pub enum EventKind {
     MemoryNoted,
     /// What became of a message that waited in a chat of a shared project (ADR 0139).
     MessageWaited,
+    /// A person's line in a shared project suggested where their words belong, or the person decided
+    /// (ADR 0139): the whole proposal, each time.
+    ProjectProposal,
 }
 
 impl EventKind {
@@ -231,6 +234,7 @@ impl EventKind {
             EventKind::MemorySwitched => "memory_switched",
             EventKind::MemoryNoted => "memory_noted",
             EventKind::MessageWaited => "message_waited",
+            EventKind::ProjectProposal => "project_proposal",
         }
     }
 }
@@ -914,6 +918,8 @@ pub enum EventBody {
     MemoryNoted(crate::memory::MemoryNotedData),
     /// See [`MessageWaitedData`](crate::MessageWaitedData).
     MessageWaited(crate::project_chat::MessageWaitedData),
+    /// See [`ProjectProposal`](crate::ProjectProposal).
+    ProjectProposal(crate::project_line::ProjectProposal),
     /// See [`TeamCheckpointData`].
     TeamCheckpoint(TeamCheckpointData),
     /// See [`TeamSummaryData`].
@@ -1021,6 +1027,7 @@ impl EventBody {
             EventBody::MemorySwitched(_) => EventKind::MemorySwitched,
             EventBody::MemoryNoted(_) => EventKind::MemoryNoted,
             EventBody::MessageWaited(_) => EventKind::MessageWaited,
+            EventBody::ProjectProposal(_) => EventKind::ProjectProposal,
         }
     }
 
@@ -1083,6 +1090,7 @@ impl EventBody {
             EventBody::MemorySwitched(d) => serde_json::to_value(d),
             EventBody::MemoryNoted(d) => serde_json::to_value(d),
             EventBody::MessageWaited(d) => serde_json::to_value(d),
+            EventBody::ProjectProposal(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -1169,6 +1177,7 @@ impl EventBody {
             EventKind::MemorySwitched => EventBody::MemorySwitched(serde_json::from_value(data)?),
             EventKind::MemoryNoted => EventBody::MemoryNoted(serde_json::from_value(data)?),
             EventKind::MessageWaited => EventBody::MessageWaited(serde_json::from_value(data)?),
+            EventKind::ProjectProposal => EventBody::ProjectProposal(serde_json::from_value(data)?),
         })
     }
 }

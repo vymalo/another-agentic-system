@@ -31,7 +31,7 @@ use crate::types::{
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_RATE_PER_MINUTE,
     MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
     MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, ModelRelay, OAUTH_CALLBACK_PATH,
-    ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, ProjectsGateway, Prompt, Provisioner,
+    ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, Projects, ProjectsGateway, Prompt, Provisioner,
     ProvisionerCredentials, Push, PushWebPush, RetentionAge, RetentionFiles, SecretRef,
     SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit, SharingRateLimitBackend,
     Signup, SignupMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
@@ -784,6 +784,10 @@ impl Checker<'_> {
         }
         if let Some(gateway) = cfg.projects.as_ref().and_then(|p| p.gateway.as_ref()) {
             self.projects_gateway(cfg, gateway);
+        }
+
+        if let Some(section) = &cfg.projects {
+            self.projects(section);
         }
 
         if let Some(section) = &cfg.marketplace {
@@ -3037,6 +3041,20 @@ impl Checker<'_> {
                 "the file holds no PEM certificate (-----BEGIN CERTIFICATE-----)",
             );
             None
+        }
+    }
+
+    /// `projects` (ADR 0139): the agent of every line is named as the registry names it.
+    fn projects(&mut self, section: &Projects) {
+        if section
+            .line_agent
+            .as_deref()
+            .is_some_and(|id| !is_agent_id(id))
+        {
+            self.invalid(
+                "projects.lineAgent",
+                "not an agent id (lower-case letters, digits and `-`, starting with a letter or digit)",
+            );
         }
     }
 

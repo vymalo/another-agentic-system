@@ -15,8 +15,8 @@ use orch_core::{
     ThreadId, ThreadRecord, ThreadState, UserId, may_start_waiting, report,
 };
 use orch_ports::{
-    Clock, IdGen, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles, Ports, Principal,
-    ThreadListing, ThreadStore, Topic,
+    Clock, IdGen, MainThread, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles, Ports,
+    Principal, ThreadListing, ThreadStore, Topic,
 };
 
 use super::projects::SeenProject;
@@ -756,6 +756,7 @@ impl<P: Ports> App<P> {
             now,
         );
         let id = ThreadId(self.ports.ids().new_id());
+        let line = matches!(threads, ProjectThreads::Line(..));
         let new = NewThreadRecord {
             id,
             owner,
@@ -766,11 +767,19 @@ impl<P: Ports> App<P> {
             rail_parent: None,
             child_of: None,
             temporary: false,
-            main: false,
+            main: line,
             hook: None,
             now,
         };
-        let (thread, events) = self.ports.store().create_thread(new, commit).await?;
+        let (thread, events) = if line {
+            // two of their devices at once open the same one
+            match self.ports.store().open_main_thread(new, commit).await? {
+                MainThread::Created { thread, events } => (thread, events),
+                MainThread::Existing(thread) => return Ok(thread),
+            }
+        } else {
+            self.ports.store().create_thread(new, commit).await?
+        };
         self.count_clients(Some(who.edge_client.as_ref().and_then(|c| c.kind)), &events);
         self.notify(Topic::Thread(id)).await;
         Ok(thread)

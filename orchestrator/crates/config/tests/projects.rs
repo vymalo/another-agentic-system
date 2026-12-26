@@ -113,3 +113,24 @@ fn a_gateways_mistakes_are_named_by_their_key() {
         );
     }
 }
+
+#[test]
+fn the_agent_of_the_lines_is_named_as_the_registry_names_it() {
+    let valid = load(
+        &format!("{MINIMAL}projects: {{ lineAgent: finder }}\n"),
+        &env(),
+    )
+    .unwrap();
+    let projects = valid.config.projects.unwrap();
+    assert_eq!(projects.line_agent.as_deref(), Some("finder"));
+
+    let refused = load(
+        &format!("{MINIMAL}projects: {{ lineAgent: \"Not an id\" }}\n"),
+        &env(),
+    );
+    let errors = lines(refused);
+    assert!(
+        errors.iter().any(|l| l.contains("projects.lineAgent")),
+        "{errors:?}"
+    );
+}
