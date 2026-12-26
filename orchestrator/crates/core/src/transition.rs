@@ -17,6 +17,7 @@
 use jiff::SignedDuration;
 
 mod project_turns;
+use project_turns::Tried;
 
 use crate::access_tier::AccessTier;
 use crate::agent::{AgentTaskState, AgentUpdate, FileRefusal};
@@ -890,6 +891,14 @@ pub enum Input {
         /// The project is paused, or words of the last asker are still on their way: nothing starts.
         held: bool,
     },
+    /// The run that a limit of the project stopped may go on now ([`ProjectChat::stopped`](crate::ProjectChat)): the agent
+    /// is asked to try again. Nothing when no run stands still.
+    GoOn {
+        /// Now, from the caller's clock.
+        now: jiff::Timestamp,
+        /// Something changed (a pledge, an owner): the waits between tries start over.
+        anew: bool,
+    },
     /// The words of `person` were taken out of the log of a project's chat, because their account is erased. The caller has
     /// seen that nothing of theirs runs.
     WordsErased {
@@ -929,6 +938,7 @@ impl Input {
             Input::LimitStopped(_) => "limit stop",
             Input::FromPerson { .. } => "input of a project's person",
             Input::NextWaiting { .. } => "next waiting message",
+            Input::GoOn { .. } => "going on",
             Input::WordsErased { .. } => "erased words",
             Input::Rename { .. } => "rename",
             Input::CommentChanged { .. } => "comment",
@@ -1172,6 +1182,8 @@ pub enum Command {
         /// The network tier, or the cap to keep (ADR 0062), as for the access tier.
         network: crate::NetworkPin,
     },
+    /// Ask the agent to go on with the task that a limit of the project stopped (outbox kind `delegate`). It says nothing.
+    Resume,
     /// Ask the agent to cancel the running task (outbox kind `cancel`). `job` is the number of
     /// the job the person asked to stop: a row claimed after that job ended and the next began
     /// is finished without touching the agent (ADR 0020).
@@ -2123,6 +2135,20 @@ pub fn transition(
         | ThreadState::Cancelled => job.approval.close(),
         ThreadState::Queued | ThreadState::Working | ThreadState::Blocked => {}
     }
+    // Only a `blocked` run stands still. What stopped it is said right before the status that blocks it.
+    let says_why = matches!(
+        input,
+        Input::Agent {
+            update: AgentUpdate::ProjectStopped { .. },
+            ..
+        }
+    );
+    if state != ThreadState::Blocked
+        && !says_why
+        && let Some(chat) = &mut job.project
+    {
+        chat.stopped = None;
+    }
     // A hold explains a `blocked` thread; a thread that is anything else has none.
     match state {
         ThreadState::Blocked => {}
@@ -2790,6 +2816,7 @@ fn decide(
         Input::NextWaiting { gone, now, held } => {
             Ok(project_turns::next_waiting(state, job, gone, *now, *held))
         }
+        Input::GoOn { now, anew } => Ok((state, project_turns::go_on(state, job, *now, *anew))),
         Input::WordsErased { person, title } => {
             project_turns::words_erased(state, job, *person);
             if !*title {
@@ -3647,6 +3674,18 @@ fn agent_input(
         | ThreadState::Verifying
         | ThreadState::Blocked => {}
     }
+    match project_turns::tried_again(state, job, update) {
+        Tried::Said => {}
+        Tried::Nothing => return Ok((state, vec![])),
+        // the run goes on: it works again before it says what it has to say
+        Tried::Works => {
+            let (state, mut cmds) =
+                status_input(state, job, actor.clone(), AgentTaskState::Working, &None)?;
+            let (state, more) = agent_input(state, job, actor, update, input)?;
+            cmds.extend(more);
+            return Ok((state, cmds));
+        }
+    }
     match update {
         AgentUpdate::Artifact {
             name,
@@ -3759,6 +3798,12 @@ fn agent_input(
             | ThreadState::Failed
             | ThreadState::Cancelled => Ok((state, vec![])),
         },
+        AgentUpdate::ProjectStopped { why } => {
+            if let Some(chat) = &mut job.project {
+                chat.stopped = Some(crate::StoppedRun::new(*why));
+            }
+            Ok((state, vec![]))
+        }
         // a safety check stopped the run: the log says why, and the `canceled` status that follows ends it
         AgentUpdate::SafetyStopped { check } => match state {
             ThreadState::Queued | ThreadState::Working => Ok((

@@ -106,6 +106,7 @@ fn kinds(envs: &[AgentEnvelope]) -> Vec<String> {
             Some(AgentUpdate::NetworkTierRejected) => "network-tier-rejected".to_owned(),
             Some(AgentUpdate::ModelBusy { .. }) => "model-busy".to_owned(),
             Some(AgentUpdate::Stopped { .. }) => "stopped".to_owned(),
+            Some(AgentUpdate::ProjectStopped { .. }) => "project-stopped".to_owned(),
             Some(AgentUpdate::SafetyStopped { .. }) => "safety-stopped".to_owned(),
             Some(AgentUpdate::ChildSessions(_)) => "sessions".to_owned(),
             Some(AgentUpdate::ChildSessionsRejected(_)) => "sessions-rejected".to_owned(),

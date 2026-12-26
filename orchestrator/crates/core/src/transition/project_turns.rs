@@ -7,9 +7,12 @@ use super::{
     Command, Input, Said, TransitionError, answered_in, append, decide, deliver, job_started,
     note_pick, note_task, parts_of, user_message_event,
 };
+use crate::agent::{AgentTaskState, AgentUpdate};
 use crate::event::{Actor, Delivery, EventBody};
 use crate::gate::Job;
-use crate::project_chat::{MessageWaitedData, WaitingMessage, WaitingOutcome};
+use crate::project_chat::{
+    MessageWaitedData, ProjectStop, StopPhase, WaitingMessage, WaitingOutcome,
+};
 use crate::run_limit::RunTerms;
 use crate::thread::ThreadState;
 use crate::{ProjectChat, ProjectPersonId};
@@ -51,6 +54,8 @@ pub(super) fn from_person(
             let free = state.is_terminal() && chat.waiting.is_empty();
             if !held && (free || (asks && !state.is_terminal())) {
                 chat.asker = person;
+                chat.asked_at = Some(at);
+                chat.stopped = None;
                 return decide(state, job, input);
             }
             // a paused project keeps the answer to what the agent asked, for the job that asked it
@@ -61,7 +66,17 @@ pub(super) fn from_person(
                     call_id: call_id.clone(),
                 });
             }
-            wait(job, person, at, answers, message, terms).map(|cmds| (state, cmds))
+            let mut cmds = wait(job, person, at, answers, message, terms)?;
+            // somebody writes, so it is worth a try whether the project may go on. Not when only the asker's own share is
+            // used: their run makes way
+            let shared = job.project.as_ref().is_some_and(|chat| {
+                let why = chat.stopped.as_ref().map(|run| run.why);
+                why.is_some_and(|why| why != ProjectStop::PersonLimit)
+            });
+            if !held && shared {
+                cmds.extend(go_on(state, job, at, false));
+            }
+            Ok((state, cmds))
         }
         _ => decide(state, job, input),
     }
@@ -212,6 +227,79 @@ fn drop_waiting(job: &mut Job, gone: &[ProjectPersonId], now: Timestamp) -> Vec<
     cmds
 }
 
+/// Asks the agent to go on with the run that a limit stopped ([`Input::GoOn`]). The thread stays as it is until the agent
+/// says something new, so a try that meets the limit again shows nobody anything.
+pub(super) fn go_on(state: ThreadState, job: &mut Job, now: Timestamp, anew: bool) -> Vec<Command> {
+    let stopped = job.project.as_mut().and_then(|chat| chat.stopped.as_mut());
+    let Some(stopped) = stopped.filter(|_| state == ThreadState::Blocked) else {
+        return Vec::new();
+    };
+    if anew {
+        stopped.tries = 0;
+    } else if stopped.phase != StopPhase::Stands && !stopped.is_due(now) {
+        return Vec::new();
+    }
+    stopped.phase = StopPhase::Tries;
+    stopped.tries = stopped.tries.saturating_add(1);
+    stopped.tried_at = Some(now);
+    vec![Command::Resume]
+}
+
+/// What an update means for a run that was asked to go on.
+pub(super) enum Tried {
+    /// Nothing of its own: the update is taken as any other.
+    Said,
+    /// The run is on its way, or met a limit again: nobody is told.
+    Nothing,
+    /// The run goes on.
+    Works,
+}
+
+/// Reads `update` for a run that was asked to go on. See [`go_on`].
+pub(super) fn tried_again(state: ThreadState, job: &mut Job, update: &AgentUpdate) -> Tried {
+    let Some(chat) = job
+        .project
+        .as_mut()
+        .filter(|_| state == ThreadState::Blocked)
+    else {
+        return Tried::Said;
+    };
+    let Some(stopped) = chat
+        .stopped
+        .as_mut()
+        .filter(|stopped| stopped.phase != StopPhase::Stands)
+    else {
+        return Tried::Said;
+    };
+    match update {
+        AgentUpdate::ProjectStopped { why } => {
+            stopped.why = *why;
+            stopped.phase = StopPhase::MetAgain;
+            Tried::Nothing
+        }
+        AgentUpdate::Status {
+            state: AgentTaskState::Submitted | AgentTaskState::Working,
+            ..
+        } => {
+            stopped.phase = StopPhase::Tries;
+            Tried::Nothing
+        }
+        AgentUpdate::Status {
+            state: AgentTaskState::InputRequired,
+            ..
+        } if stopped.phase == StopPhase::MetAgain => {
+            stopped.phase = StopPhase::Stands;
+            Tried::Nothing
+        }
+        // what a task used so far says nothing of a new answer
+        AgentUpdate::Usage(_) | AgentUpdate::UsageRejected(_) => Tried::Said,
+        _ => {
+            chat.stopped = None;
+            Tried::Works
+        }
+    }
+}
+
 /// The message whose turn it is in `state`: the oldest once the agent is free, or the answer the agent waits for.
 fn turn(state: ThreadState, chat: &ProjectChat) -> Option<usize> {
     if state.is_terminal() {
@@ -260,6 +348,8 @@ pub(super) fn next_waiting(
         return (state, cmds);
     };
     chat.asker = message.person;
+    chat.asked_at = Some(message.at);
+    chat.stopped = None;
     if state.is_terminal() {
         // the job that asked is over: what answered it is a message like the others from now on
         for message in &mut chat.waiting {
@@ -695,5 +785,179 @@ mod tests {
             transition(&s, &from(BEN, 0, false, message(BEN, "more"))).unwrap_err(),
             TransitionError::TooManyWaiting
         );
+    }
+
+    fn says(update: AgentUpdate) -> Input {
+        Input::Agent {
+            agent: crate::AgentId::new("a"),
+            revision: None,
+            update,
+        }
+    }
+
+    fn status(state: AgentTaskState) -> Input {
+        says(AgentUpdate::Status {
+            state,
+            detail: Some("The limit is reached.".to_owned()),
+            tier: None,
+            network_tier: None,
+        })
+    }
+
+    fn step(snapshot: &mut Snapshot, input: &Input) -> Vec<Command> {
+        let (after, cmds) = transition(snapshot, input).unwrap();
+        *snapshot = after;
+        cmds
+    }
+
+    /// Ann's run, sent at hour 0 and stopped by `why`.
+    fn stopped(why: ProjectStop) -> Snapshot {
+        let mut now = chat(ThreadState::Idle);
+        step(&mut now, &from(ANN, 0, false, message(ANN, "a1")));
+        step(&mut now, &says(AgentUpdate::ProjectStopped { why }));
+        step(&mut now, &status(AgentTaskState::InputRequired));
+        assert_eq!(now.state, ThreadState::Blocked);
+        now
+    }
+
+    fn run(snapshot: &Snapshot) -> Option<&crate::StoppedRun> {
+        snapshot.job.project.as_ref().unwrap().stopped.as_ref()
+    }
+
+    fn go(hours: i64, anew: bool) -> Input {
+        Input::GoOn {
+            now: at(hours),
+            anew,
+        }
+    }
+
+    #[test]
+    fn a_try_that_meets_the_limit_again_is_seen_by_nobody() {
+        let mut now = stopped(ProjectStop::Limit);
+        for tries in 1..=2 {
+            assert_eq!(step(&mut now, &go(tries, false)), [Command::Resume]);
+            for input in [
+                status(AgentTaskState::Working),
+                says(AgentUpdate::ProjectStopped {
+                    why: ProjectStop::OwnerSpent,
+                }),
+                status(AgentTaskState::InputRequired),
+            ] {
+                assert_eq!(step(&mut now, &input), [], "{input:?}");
+                assert_eq!(now.state, ThreadState::Blocked);
+            }
+            let run = run(&now).unwrap();
+            assert_eq!(
+                (run.why, run.phase, i64::from(run.tries)),
+                (ProjectStop::OwnerSpent, StopPhase::Stands, tries)
+            );
+        }
+    }
+
+    #[test]
+    fn a_run_that_goes_on_works_again_before_it_says_so() {
+        for (update, ends) in [
+            (
+                AgentUpdate::Message {
+                    message_id: "m".to_owned(),
+                    text: "here it is".to_owned(),
+                    is_final: false,
+                    purpose: None,
+                },
+                ThreadState::Working,
+            ),
+            (
+                AgentUpdate::Status {
+                    state: AgentTaskState::Completed,
+                    detail: None,
+                    tier: None,
+                    network_tier: None,
+                },
+                ThreadState::Done,
+            ),
+            // a question of its own, not the limit
+            (
+                AgentUpdate::Status {
+                    state: AgentTaskState::InputRequired,
+                    detail: Some("Which file?".to_owned()),
+                    tier: None,
+                    network_tier: None,
+                },
+                ThreadState::Blocked,
+            ),
+        ] {
+            let mut now = stopped(ProjectStop::Limit);
+            step(&mut now, &go(1, false));
+            step(&mut now, &status(AgentTaskState::Working));
+            assert!(!step(&mut now, &says(update.clone())).is_empty());
+            assert_eq!(now.state, ends, "{update:?}");
+            assert_eq!(run(&now), None, "{update:?}");
+        }
+    }
+
+    #[test]
+    fn tries_wait_longer_each_time_until_something_changes() {
+        let mut run = crate::StoppedRun::new(ProjectStop::Limit);
+        assert!(run.is_due(at(0)), "the first is made at once");
+        run.tried_at = Some(at(0));
+        let mut waits = Vec::new();
+        for tries in 1..=6 {
+            run.tries = tries;
+            waits.push(run.wait().as_mins());
+        }
+        assert_eq!(waits, [10, 20, 40, 60, 60, 60]);
+        assert!(!run.is_due(at(0)) && run.is_due(at(1)));
+
+        let mut now = stopped(ProjectStop::Limit);
+        step(&mut now, &go(1, false));
+        assert_eq!(step(&mut now, &go(1, false)), [], "one is on its way");
+        assert_eq!(step(&mut now, &go(1, true)), [Command::Resume]);
+        assert_eq!(self::run(&now).unwrap().tries, 1);
+        // one that never came back does not end the tries
+        assert_eq!(step(&mut now, &go(2, false)), [Command::Resume]);
+    }
+
+    #[test]
+    fn whoever_writes_has_it_tried_and_the_asker_goes_on_themselves() {
+        let mut now = stopped(ProjectStop::Limit);
+        let held = step(&mut now.clone(), &from(BEN, 1, true, message(BEN, "b0")));
+        assert!(!held.contains(&Command::Resume), "a paused project");
+        let cmds = step(&mut now, &from(BEN, 1, false, message(BEN, "b1")));
+        assert!(cmds.contains(&Command::Resume) && sent(&cmds).is_empty());
+        let cmds = step(&mut now, &from(ANN, 2, false, message(ANN, "a2")));
+        assert_eq!(sent(&cmds).len(), 1);
+        assert_eq!((now.state, run(&now)), (ThreadState::Queued, None));
+    }
+
+    #[test]
+    fn a_stopped_run_makes_way_for_others_and_ends_with_its_signature() {
+        let way = |now: &Snapshot, hours| now.job.project.as_ref().unwrap().makes_way(at(hours));
+        let mut limit = stopped(ProjectStop::Limit);
+        let mut share = stopped(ProjectStop::PersonLimit);
+        assert!(!way(&limit, 23) && !way(&share, 23));
+        assert!(way(&limit, 24) && way(&share, 24));
+        for now in [&mut limit, &mut share] {
+            step(now, &from(BEN, 1, false, message(BEN, "b1")));
+        }
+        assert!(!way(&limit, 2), "nobody could go on");
+        assert!(way(&share, 2), "only her share is used");
+        assert!(!way(&chat(ThreadState::Working), 99), "nothing stopped it");
+    }
+
+    #[test]
+    fn nothing_goes_on_that_does_not_stand_still() {
+        for state in [
+            ThreadState::Idle,
+            ThreadState::Working,
+            ThreadState::Blocked,
+        ] {
+            let mut now = chat(state);
+            assert_eq!(step(&mut now, &go(1, true)), []);
+            assert_eq!(now.state, state);
+        }
+        // the row of a chat written before this existed
+        let old: ProjectChat =
+            serde_json::from_value(serde_json::json!({"asker": ANN, "startedBy": ANN})).unwrap();
+        assert_eq!((old.asked_at, old.stopped), (None, None));
     }
 }

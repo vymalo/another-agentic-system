@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Classify, ErrorClass, UserId};
+use crate::{Classify, ErrorClass, ProjectStop, UserId};
 
 /// The most projects one person owns.
 pub const MAX_OWNED_PROJECTS: usize = 20;
@@ -145,10 +145,25 @@ pub struct ProjectAgent {
 }
 
 /// Why a project's agents do not answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ProjectPause {
     /// The owner signed no pledge, or one with a limit of zero.
     NoPledge,
+    /// The month's limit is used.
+    LimitReached,
+    /// The owner has nothing left.
+    AllowanceSpent,
+}
+
+/// What an agent of the project was refused with last, as it is shown. Nothing is held for it: whoever writes finds out
+/// whether it still holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectStanding {
+    /// Why.
+    pub why: ProjectPause,
+    /// When it counts for nothing any more, unless a run was refused again.
+    pub until: Timestamp,
 }
 
 impl ProjectPause {
@@ -156,6 +171,8 @@ impl ProjectPause {
     pub const fn as_str(self) -> &'static str {
         match self {
             ProjectPause::NoPledge => "no_pledge",
+            ProjectPause::LimitReached => "limit_reached",
+            ProjectPause::AllowanceSpent => "allowance_spent",
         }
     }
 }
@@ -402,6 +419,8 @@ pub struct Project {
     pub closing: bool,
     /// The agents and the teams its people may use in its chats, in the order they were added.
     pub agents: Vec<ProjectAgent>,
+    /// What its agents were refused with last.
+    pub standing: Option<ProjectStanding>,
     /// When it was made.
     pub created_at: Timestamp,
     /// When its name, its settings or its owner changed last.
@@ -471,6 +490,7 @@ impl Project {
             offered_to: None,
             closing: false,
             agents: Vec::new(),
+            standing: None,
             created_at: now,
             updated_at: now,
             people: vec![ProjectPerson {
@@ -517,7 +537,16 @@ impl Project {
         self.owner().and_then(|owner| owner.pledge.as_ref())
     }
 
-    /// Why the project's agents do not answer, or `None`.
+    /// Why the project's agents do not answer, as its people are told it at `now`: [`paused`](Self::paused), or the limit
+    /// that stopped a run last.
+    pub fn stands_still(&self, now: Timestamp) -> Option<ProjectPause> {
+        self.paused().or_else(|| {
+            let standing = self.standing.filter(|standing| now < standing.until)?;
+            Some(standing.why)
+        })
+    }
+
+    /// Why nothing at all may start in the project, or `None`: what is sent waits.
     pub fn paused(&self) -> Option<ProjectPause> {
         match self.pledge() {
             Some(pledge) if pledge.monthly_limit > 0 => None,
@@ -810,7 +839,20 @@ impl Project {
             return Err(ProjectRefusal::StaleRevision);
         }
         self.present_mut(person)?.pledge = Some(pledge);
+        // refused under the statement before this one
+        self.standing = None;
         Ok(())
+    }
+
+    /// Keeps that `stop` stands in the way until `until`. A person's own share stops nobody else, so the project goes on.
+    pub fn stand_still(&mut self, stop: ProjectStop, until: Timestamp) {
+        let why = match stop {
+            ProjectStop::Limit => ProjectPause::LimitReached,
+            ProjectStop::OwnerSpent => ProjectPause::AllowanceSpent,
+            ProjectStop::PledgeMissing => ProjectPause::NoPledge,
+            ProjectStop::PersonLimit => return,
+        };
+        self.standing = Some(ProjectStanding { why, until });
     }
 
     /// Keeps the owner's next pledge.

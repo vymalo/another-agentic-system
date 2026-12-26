@@ -230,6 +230,7 @@ fn state_of(env: &AgentEnvelope) -> Option<AgentTaskState> {
             | AgentUpdate::TierRejected
             | AgentUpdate::NetworkTierRejected
             | AgentUpdate::ModelBusy { .. }
+            | AgentUpdate::ProjectStopped { .. }
             | AgentUpdate::SafetyStopped { .. }
             | AgentUpdate::ChildSessions(_)
             | AgentUpdate::ChildSessionsRejected(_)

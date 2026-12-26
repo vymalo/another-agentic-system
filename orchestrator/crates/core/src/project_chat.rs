@@ -55,6 +55,97 @@ impl ProjectReaders {
     }
 }
 
+/// How long the first try to go on with a stopped run is followed by none. Each later one waits twice as long, up to
+/// [`LONGEST_WAIT`]: every try wakes the agent.
+const FIRST_WAIT: SignedDuration = SignedDuration::from_mins(10);
+const LONGEST_WAIT: SignedDuration = SignedDuration::from_mins(60);
+
+/// The limit of a project that stopped a run, by the word of the service that counts its work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProjectStop {
+    /// The project's month is used.
+    #[serde(rename = "project_limit_reached")]
+    Limit,
+    /// The asker's own share of the month is used. The others can go on.
+    #[serde(rename = "project_person_limit_reached")]
+    PersonLimit,
+    /// The owner has nothing left.
+    #[serde(rename = "project_owner_exhausted")]
+    OwnerSpent,
+    /// No pledge of the owner holds there.
+    #[serde(rename = "project_pledge_required")]
+    PledgeMissing,
+}
+
+impl ProjectStop {
+    /// The stop `word` spells.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "project_limit_reached" => Some(ProjectStop::Limit),
+            "project_person_limit_reached" => Some(ProjectStop::PersonLimit),
+            "project_owner_exhausted" => Some(ProjectStop::OwnerSpent),
+            "project_pledge_required" => Some(ProjectStop::PledgeMissing),
+            _ => None,
+        }
+    }
+}
+
+/// How far a stopped run is with going on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopPhase {
+    /// It stands still.
+    #[default]
+    Stands,
+    /// The agent was asked to try again and has said nothing new.
+    Tries,
+    /// The try met a limit again. The status that says so follows.
+    MetAgain,
+}
+
+/// A run that a limit of the project stopped. It goes on when the limit does, though nobody writes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoppedRun {
+    /// Which limit.
+    pub why: ProjectStop,
+    /// How far it is.
+    #[serde(default)]
+    pub phase: StopPhase,
+    /// How often it was tried since something changed.
+    #[serde(default)]
+    pub tries: u32,
+    /// When it was tried last; `None` before the first try.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried_at: Option<Timestamp>,
+}
+
+impl StoppedRun {
+    /// A run `why` stopped just now.
+    pub fn new(why: ProjectStop) -> Self {
+        StoppedRun {
+            why,
+            phase: StopPhase::Stands,
+            tries: 0,
+            tried_at: None,
+        }
+    }
+
+    /// How long nothing is tried after the last try.
+    pub fn wait(&self) -> SignedDuration {
+        let doublings = self.tries.saturating_sub(1).min(3);
+        FIRST_WAIT
+            .saturating_mul(1_i32 << doublings)
+            .min(LONGEST_WAIT)
+    }
+
+    /// Whether it is time to try again at `now`.
+    pub fn is_due(&self, now: Timestamp) -> bool {
+        self.tried_at
+            .is_none_or(|at| now.duration_since(at) >= self.wait())
+    }
+}
+
 /// The threads of a project that share an owner. The owner of such a thread is a key and no person, so every check that asks
 /// whether a thread is the caller's own refuses it, and only the rule of projects lets somebody in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -163,6 +254,12 @@ pub struct ProjectChat {
     /// What the others sent meanwhile, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting: Vec<WaitingMessage>,
+    /// When the message the agent answers was sent: its writer's signature is good for [`WAITING_FOR`] from then on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at: Option<Timestamp>,
+    /// The limit of the project that stopped the run, while it stands still.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<StoppedRun>,
     /// How often words were taken out of the log of this chat (an account erase): a reading of the log kept from before is
     /// not one of the log now.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -182,8 +279,23 @@ impl ProjectChat {
             asker: person,
             with: None,
             waiting: Vec::new(),
+            asked_at: None,
+            stopped: None,
             erased: 0,
         }
+    }
+
+    /// Whether a run that a limit stopped has to make way at `now`: the signature it works under is over, or only the asker's
+    /// own share is used and somebody else waits.
+    pub fn makes_way(&self, now: Timestamp) -> bool {
+        self.stopped.as_ref().is_some_and(|stopped| {
+            let over = self
+                .asked_at
+                .is_some_and(|at| now.duration_since(at) >= WAITING_FOR);
+            let blocks = stopped.why == ProjectStop::PersonLimit
+                && self.waiting.iter().any(|m| m.person != self.asker);
+            over || blocks
+        })
     }
 
     /// Whether one more message fits.

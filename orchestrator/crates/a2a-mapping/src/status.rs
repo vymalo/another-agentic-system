@@ -2,8 +2,8 @@
 
 use a2a::{Message, PartContent, TaskStatus};
 use orch_core::{
-    AgentTaskState, AgentUpdate, MessagePurpose, SafetyCheck, TRUSTED_COMPONENTS_EXTENSION,
-    TrustedRequestData,
+    AgentTaskState, AgentUpdate, MessagePurpose, ProjectStop, SafetyCheck,
+    TRUSTED_COMPONENTS_EXTENSION, TrustedRequestData,
 };
 use orch_ports::{AgentEnvelope, IdemKey};
 use serde_json::Value;
@@ -137,6 +137,22 @@ pub(super) fn status_envelopes(
             live: None,
         });
     }
+    // A run that a limit of its shared project stopped (`adam.wait` on the `input-required` status message). It may be
+    // stopped again after it went on, by a message with the same id, so it is news of the turn, and so is its status.
+    let stopped = message
+        .filter(|_| state == Some(AgentTaskState::InputRequired))
+        .and_then(project_stop);
+    if let (Some((why, word)), Some(m)) = (stopped, message) {
+        out.push(AgentEnvelope {
+            task_id: task_id.to_owned(),
+            context_id: context_id.to_owned(),
+            task_state: None,
+            revision: revision.clone(),
+            key: IdemKey::Turn(format!("{task_id}:project-stop:{word}:{}", m.message_id)),
+            update: Some(AgentUpdate::ProjectStopped { why }),
+            live: None,
+        });
+    }
     // A run a safety check of the agent stopped (adam's `adam.stop: "cpu_guard"` on the `canceled`
     // status message): said before the status, which ends the run. Once for the task: a replay and a
     // poll collapse into it.
@@ -230,6 +246,12 @@ fn busy_wait(message: &Message) -> Option<Option<u32>> {
         .and_then(Value::as_u64)
         .map(|s| u32::try_from(s.min(MAX_WAIT_SECS)).unwrap_or(u32::MAX));
     Some(secs)
+}
+
+/// The limit of a shared project that `message` says stopped its task, with the word it says it by.
+fn project_stop(message: &Message) -> Option<(ProjectStop, &str)> {
+    let word = message.metadata.as_ref()?.get(WAIT_KEY)?.as_str()?;
+    ProjectStop::parse(word).map(|why| (why, word))
 }
 
 /// The question set a status message carries (`questions/v1`): its data part of
@@ -327,7 +349,12 @@ pub(super) fn status_envelope(
         }
         Some(state) => {
             let detail = status.message.as_ref().and_then(|m| text_of(&m.parts));
-            let key = match status.message.as_ref().filter(|m| !m.message_id.is_empty()) {
+            let said = status.message.as_ref().filter(|m| !m.message_id.is_empty());
+            let key = match said {
+                // said again after a try to go on, it is news again
+                Some(m) if state == AgentTaskState::InputRequired && project_stop(m).is_some() => {
+                    IdemKey::Turn(format!("{task_id}:status-msg:{}", m.message_id))
+                }
                 Some(m) => IdemKey::Task(format!("a2a:{task_id}:status-msg:{}", m.message_id)),
                 // a status that says the tier is not the one before it that did not: a change of
                 // tier is news, and a replay of it is the same news

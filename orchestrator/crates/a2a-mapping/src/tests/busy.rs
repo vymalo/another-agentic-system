@@ -100,3 +100,46 @@ fn only_the_busy_word_on_a_working_status_is_a_wait() {
             .is_empty()
     );
 }
+
+// ---- a limit of a shared project (adam's `adam.wait` on the `input-required` status message) ----
+
+#[test]
+fn a_run_a_projects_limit_stopped_says_which_each_time_it_stops() {
+    use orch_core::ProjectStop;
+    for (word, why) in [
+        ("project_limit_reached", ProjectStop::Limit),
+        ("project_person_limit_reached", ProjectStop::PersonLimit),
+        ("project_owner_exhausted", ProjectStop::OwnerSpent),
+        ("project_pledge_required", ProjectStop::PledgeMissing),
+    ] {
+        let out = StreamMapper::default().map(status_update(
+            TaskState::InputRequired,
+            Some(busy_message(json!(word), None)),
+        ));
+        assert_eq!(out.len(), 2, "{out:?}");
+        let (stop, status) = (out[0].as_ref().unwrap(), out[1].as_ref().unwrap());
+        assert_eq!(stop.update, Some(AgentUpdate::ProjectStopped { why }));
+        assert_eq!(stop.task_state, None);
+        assert_eq!(status.task_state, Some(AgentTaskState::InputRequired));
+        // the message has the same id when the run stops again, and that must be heard
+        for envelope in [stop, status] {
+            assert!(matches!(envelope.key, IdemKey::Turn(_)), "{envelope:?}");
+        }
+    }
+    for (state, word) in [
+        (TaskState::InputRequired, json!("model_busy")),
+        (TaskState::InputRequired, json!(7)),
+        (TaskState::Working, json!("project_limit_reached")),
+    ] {
+        let out = StreamMapper::default().map(status_update(state, Some(busy_message(word, None))));
+        let stops = |e: &Result<AgentEnvelope, AgentError>| {
+            matches!(
+                e.as_ref().unwrap().update,
+                Some(AgentUpdate::ProjectStopped { .. })
+            )
+        };
+        assert!(!out.iter().any(stops), "{out:?}");
+        let status = out.last().unwrap().as_ref().unwrap();
+        assert!(matches!(status.key, IdemKey::Task(_)), "{status:?}");
+    }
+}

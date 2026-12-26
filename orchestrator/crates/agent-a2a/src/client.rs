@@ -1024,6 +1024,10 @@ fn extensions_of(
     uris
 }
 
+/// The key of a message's metadata that wakes a task which waits on its model, and says nothing to it (adam's
+/// `adam.resume`). An agent refuses it for a task that does not wait so.
+const RESUME_KEY: &str = "adam.resume";
+
 fn user_message(
     req: &SendRequest,
     ui: Option<&UiSupport>,
@@ -1031,24 +1035,28 @@ fn user_message(
     riders: Riders<'_>,
     reporting: &[String],
 ) -> Message {
-    let part = match &req.content {
+    let parts = match &req.content {
         // The first task of a fork is told the conversation it continues, in front of the
         // message and in the same part: plain A2A, any agent reads it (ADR 0029).
-        SendContent::Text(text) => Part::text(match &req.history {
+        SendContent::Text(text) => vec![Part::text(match &req.history {
             Some(history) => format!("{}{text}", history_preamble(history)),
             None => text.clone(),
-        }),
-        SendContent::UiAction { action, at } => action_part(action, *at),
+        })],
+        SendContent::UiAction { action, at } => vec![action_part(action, *at)],
         // the contract asks for one text part: the prompt of a start, "close" for a close
-        SendContent::SessionStart { text, .. } => Part::text(text.clone()),
-        SendContent::SessionClose { .. } => Part::text("close"),
+        SendContent::SessionStart { text, .. } => vec![Part::text(text.clone())],
+        SendContent::SessionClose { .. } => vec![Part::text("close")],
         // the answer to a held call, by its id: the message's only part (ADR 0135)
         SendContent::Approval { call_id, decision } => {
-            Part::data(json!({ "callId": call_id, "decision": decision }))
-                .with_media_type(TOOL_APPROVAL_ANSWER_MEDIA_TYPE)
+            vec![
+                Part::data(json!({ "callId": call_id, "decision": decision }))
+                    .with_media_type(TOOL_APPROVAL_ANSWER_MEDIA_TYPE),
+            ]
         }
+        // the metadata says it all
+        SendContent::Resume => Vec::new(),
     };
-    let mut message = Message::new(Role::User, vec![part]);
+    let mut message = Message::new(Role::User, parts);
     message.message_id = req.message_id.clone();
     // No context for the first message of a conversation: the agent starts one and names it in its
     // answer, and the dispatcher records it (ADR 0055). An agent such as kagent refuses a context
@@ -1063,6 +1071,9 @@ fn user_message(
         message.reference_task_ids = Some(req.reference_task_ids.clone());
     }
     let mut metadata: HashMap<String, serde_json::Value> = HashMap::new();
+    if matches!(req.content, SendContent::Resume) {
+        metadata.insert(RESUME_KEY.to_owned(), true.into());
+    }
     if let Some(session) = session {
         metadata.insert(CHILD_SESSIONS_EXTENSION.to_owned(), session);
     }
@@ -1219,6 +1230,9 @@ impl AgentClient for A2aAgentClient {
                     "an answer to a tool approval names no task".to_owned(),
                 ));
             }
+        }
+        if matches!(req.content, SendContent::Resume) && req.task_id.is_none() {
+            return Err(AgentError::Rejected("no task to go on with".to_owned()));
         }
         // A person's start or close is sent only to an agent whose card, read for this very call,
         // offers child-sessions/v1 well formed (ADR 0008, fail closed): without it the agent would

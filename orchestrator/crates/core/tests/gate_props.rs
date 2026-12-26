@@ -188,6 +188,7 @@ fn appended(cmds: &[Command]) -> impl Iterator<Item = &EventBody> {
         | Command::Steer { .. }
         | Command::DropQueued { .. }
         | Command::DelegateApproval { .. }
+        | Command::Resume
         | Command::RequestCancel { .. }
         | Command::Watch { .. }
         | Command::Schedule { .. }

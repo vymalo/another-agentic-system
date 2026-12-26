@@ -230,6 +230,8 @@ struct State {
     unreachable: HashSet<AgentId>,
     /// The agents that keep what they learn in a project, and offer to forget it.
     projects: HashSet<AgentId>,
+    /// The limit that stops the script `limited` ([`ScriptedAgent::limit_projects`]).
+    project_stop: Option<orch_core::ProjectStop>,
     /// What each agent learned, and in whose place ([`ScriptedAgent::keep_lessons`]).
     lessons: HashMap<AgentId, Vec<(LessonOf, Lesson)>>,
     fail_sends: VecDeque<AgentError>,
@@ -988,6 +990,11 @@ impl ScriptedAgent {
         self.shared.gate.notify_one();
     }
 
+    /// From now on `why` stops the script `limited`, also when it is asked to go on; `None` lets it answer.
+    pub fn limit_projects(&self, why: Option<orch_core::ProjectStop>) {
+        self.shared.state.with(|state| state.project_stop = why);
+    }
+
     /// Every call so far.
     pub fn calls(&self) -> Vec<Call> {
         self.shared.state.with(|state| state.calls.clone())
@@ -1431,6 +1438,23 @@ async fn drive(shared: Arc<Shared>, task: String, text: String, resumed: bool) {
     }
     shared.push_status(&task, Working, None);
     match script.as_str() {
+        // stopped while the project's limit stands, with the same words each time, as adam says it
+        "limited" | "resume" => match shared.state.with(|state| state.project_stop) {
+            Some(why) => {
+                let key = IdemKey::Turn(format!("{task}:project-stop"));
+                let update = Some(AgentUpdate::ProjectStopped { why });
+                shared.push(&task, None, None, key, update);
+                shared.push_status(
+                    &task,
+                    InputRequired,
+                    Some("The project's limit is reached."),
+                );
+            }
+            None => {
+                shared.push_artifact(&task, "answer", format!("went on: {text}"));
+                shared.push_status(&task, Completed, None);
+            }
+        },
         "ask-again-now" => shared.push_status(&task, InputRequired, Some("Which branch?")),
         "approve-again" if !resumed => {
             shared.push_approval(&task, "again-1");
@@ -2282,6 +2306,7 @@ impl AgentClient for ScriptedAgent {
                 Some(Box::new(action.clone())),
                 Some(*at),
             ),
+            SendContent::Resume => ("resume".to_owned(), None, None),
             // scripted by the call it names, so a test reads what the dispatcher sent
             SendContent::Approval { call_id, decision } => (
                 match decision {

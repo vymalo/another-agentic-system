@@ -11,13 +11,13 @@ use std::collections::BTreeSet;
 
 use orch_core::{
     Actor, AgentId, CloudAgentId, Command, EventBody, EventDraft, Input, Job, Origin, Project,
-    ProjectAgentKind, ProjectChat, ProjectChatWith, ProjectId, ProjectPerson, ProjectPersonId,
-    ProjectReaders, ProjectRefusal, ProjectRole, ProjectThreads, ThreadId, ThreadRecord,
-    ThreadState, TransitionError, UserId, may_start_waiting, report,
+    ProjectAgentKind, ProjectChat, ProjectChatWith, ProjectFate, ProjectId, ProjectPerson,
+    ProjectPersonId, ProjectReaders, ProjectRefusal, ProjectRole, ProjectThreads, ThreadId,
+    ThreadRecord, ThreadState, TransitionError, UserId, may_start_waiting, report,
 };
 use orch_ports::{
     Clock, IdGen, MainThread, NewEvent, NewThreadRecord, OutboxKind, OutboxPayload, PersonFiles,
-    Ports, Principal, ThreadListing, ThreadStore, Topic,
+    Ports, Principal, ProjectChange, ThreadListing, ThreadStore, Topic,
 };
 
 use super::project_agents::ProjectOpening;
@@ -31,6 +31,8 @@ const PAGE: u32 = 20;
 const MAX_PAGE: u32 = 100;
 /// The threads [`App::settle_projects`] reads at once.
 const SETTLED_AT_ONCE: u32 = 200;
+/// How long after the next try a project is still shown as stopped: the pass that tries, and the agent's answer.
+const SHOWN_AFTER_A_TRY: jiff::SignedDuration = jiff::SignedDuration::from_mins(2);
 
 /// A person of a project at one of its chats.
 #[derive(Debug, Clone)]
@@ -548,8 +550,38 @@ impl<P: Ports> App<P> {
             && !(thread.state.is_terminal() && self.has_unsent_words(id).await?)
         {
             self.turn_in(id, Vec::new(), true).await?;
+        } else if chat.makes_way(now) {
+            self.stop_asker(&thread, chat.asker).await?;
+        } else if chat.stopped.as_ref().is_some_and(|run| run.is_due(now))
+            && takes_words(project.as_ref())
+            && self.ports.store().list_open_outbox(id).await?.is_empty()
+        {
+            self.apply(id, Input::GoOn { now, anew: false }, None, None, None)
+                .await?;
         }
         Ok(())
+    }
+
+    /// Shows the people of the project of `thread` that a limit stopped it, until a little after the next try: what is not
+    /// refused again by then stands in nobody's way. A failure is logged, for this changes nothing but what is shown.
+    pub(crate) async fn show_stopped(&self, thread: &ThreadRecord) {
+        let (Some(projects), Some(threads)) =
+            (&self.cfg.projects, ProjectThreads::parse(&thread.owner))
+        else {
+            return;
+        };
+        let Some(run) = thread.job.project.as_ref().and_then(|c| c.stopped.as_ref()) else {
+            return;
+        };
+        let why = run.why;
+        let until = self.ports.clock().now() + run.wait() + SHOWN_AFTER_A_TRY;
+        let change: ProjectChange = Box::new(move |project| {
+            project.stand_still(why, until);
+            Ok(ProjectFate::Keep)
+        });
+        if let Err(error) = projects.change(threads.project(), change).await {
+            tracing::warn!(thread = %thread.id, error = %report(&error), "what stopped a shared project could not be kept");
+        }
     }
 
     /// Asks the agent of `thread` to stop what `asker` asked, unless it is asked already.
@@ -753,7 +785,7 @@ impl<P: Ports> App<P> {
         limit: Option<u32>,
         cursor: Option<&str>,
     ) -> Result<ProjectThreadPage, AppError> {
-        let SeenProject { project, me } = self.get_project(who, id).await?;
+        let SeenProject { project, me, .. } = self.get_project(who, id).await?;
         self.project_threads_of(&project, me.id, readers, limit.unwrap_or(PAGE), cursor)
             .await
     }
@@ -798,7 +830,7 @@ impl<P: Ports> App<P> {
         with: Option<(ProjectAgentKind, &str)>,
     ) -> Result<ProjectThread, AppError> {
         self.projects_for_change(who).await?;
-        let SeenProject { project, me } = self.get_project(who, id).await?;
+        let SeenProject { project, me, .. } = self.get_project(who, id).await?;
         let title = title
             .map(orch_core::check_title)
             .transpose()
@@ -1019,7 +1051,7 @@ impl<P: Ports> App<P> {
         Ok(())
     }
 
-    /// Starts what waits in the chats of `project`, once it is not paused any more. What it could not reach starts with the
+    /// Starts what waits in the chats of `project`, and goes on with what a limit stopped, once it is not paused any more. What it could not reach starts with the
     /// next message of its chat.
     pub(crate) async fn wake_project(&self, id: ProjectId) -> Result<(), AppError> {
         let Some(projects) = &self.cfg.projects else {
@@ -1033,6 +1065,14 @@ impl<P: Ports> App<P> {
                 if may_start_waiting(&thread.snapshot()) {
                     // whoever is gone is found as the commit is made
                     self.turn_in(thread.id, Vec::new(), true).await?;
+                } else if thread
+                    .job
+                    .project
+                    .is_some_and(|chat| chat.stopped.is_some())
+                {
+                    let now = self.ports.clock().now();
+                    self.apply(thread.id, Input::GoOn { now, anew: true }, None, None, None)
+                        .await?;
                 }
             }
         }

@@ -240,3 +240,32 @@ async fn a_steer_activates_approvals_too() {
     assert!(steered.activates(APPROVALS_EXTENSION));
     fake.release_gate();
 }
+
+/// Adam wakes a run that waits on its model by the metadata alone (`adam.resume`, its ADR 0067).
+#[tokio::test]
+async fn a_task_is_asked_to_go_on_with_no_words_and_never_without_a_task() {
+    let fake = agent(&[]).await;
+    let ep = fake.endpoint("coder", None);
+    let c = client(false);
+    let resume = |task: Option<String>| SendRequest {
+        task_id: task,
+        ..request(&ep, "m-resume", SendContent::Resume)
+    };
+    let refused = c.send_stream(resume(None)).await;
+    assert!(matches!(refused, Err(AgentError::Rejected(_))));
+    assert!(executed(&fake).is_empty());
+
+    let first = all(&c, request(&ep, "m-1", SendContent::Text("ask".into()))).await;
+    let task = waiting(&first);
+    all(&c, resume(Some(task.clone()))).await;
+    let calls = executed(&fake);
+    assert_eq!(calls.len(), 2);
+    let resumes = |call: &Call| {
+        let metadata = call.message_metadata.as_ref()?;
+        metadata.get("adam.resume").cloned()
+    };
+    assert_eq!(resumes(&calls[0]), None);
+    assert_eq!(calls[1].requested_task, Some(task));
+    assert_eq!(resumes(&calls[1]), Some(json!(true)));
+    assert!(calls[1].parts.is_empty(), "{:?}", calls[1].parts);
+}

@@ -33,6 +33,40 @@ pub fn pledge(monthly_limit: u64, revision: u64) -> KeptPledge {
     }
 }
 
+/// The promise of `person` to answer for `project`, as its bytes are on the wire.
+pub fn statement(project: &str, person: &str, monthly_limit: u64, revision: u64) -> String {
+    use base64::Engine as _;
+    use ciborium::Value as Cbor;
+    let bytes = |value: &Cbor| {
+        let mut out = Vec::new();
+        ciborium::into_writer(value, &mut out).unwrap();
+        out
+    };
+    let int = |n: u64| Cbor::Integer(n.into());
+    let payload = bytes(&Cbor::Array(vec![
+        Cbor::Text("project-pledge/v1".to_owned()),
+        Cbor::Text(project.to_owned()),
+        Cbor::Text(person.to_owned()),
+        int(revision),
+        int(monthly_limit),
+        int(1),
+        Cbor::Text("EUR".to_owned()),
+    ]));
+    let now = u64::try_from(Timestamp::now().as_second()).unwrap();
+    let times = Cbor::Map(vec![(int(6), int(now)), (int(7), Cbor::Bytes(vec![9; 8]))]);
+    let protected = bytes(&Cbor::Map(vec![
+        (int(4), Cbor::Bytes(vec![7; 8])),
+        (int(15), times),
+    ]));
+    let signed = bytes(&Cbor::Array(vec![
+        Cbor::Bytes(protected),
+        Cbor::Map(Vec::new()),
+        Cbor::Bytes(payload),
+        Cbor::Bytes(vec![2; 64]),
+    ]));
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(signed)
+}
+
 impl Class {
     pub async fn start() -> Self {
         Self::on(Harness::start().await).await
@@ -88,6 +122,22 @@ impl Class {
                 .unwrap();
         })
         .await;
+    }
+
+    pub fn statement(&self, person: &str, monthly_limit: u64, revision: u64) -> String {
+        statement(&self.id.to_string(), person, monthly_limit, revision)
+    }
+
+    /// `who` signs a limit over HTTP, as the owner's app does. Nobody checks the signature here.
+    pub async fn signs_limit(
+        &self,
+        who: &str,
+        person: &str,
+        monthly_limit: u64,
+        revision: u64,
+    ) -> Resp {
+        let body = json!({"statement": self.statement(person, monthly_limit, revision)});
+        self.call(who, "PUT", "/pledge", Some(body)).await
     }
 
     pub fn path(&self, rest: &str) -> String {
