@@ -85,6 +85,7 @@ pub use model_relay::{ModelRelaySettings, RelayClosed, RelaySeat};
 mod notify;
 mod person_roles;
 mod project_chats;
+mod project_line;
 mod project_statement;
 mod projects;
 mod proof;

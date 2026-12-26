@@ -3299,6 +3299,10 @@ pub struct KillSwitch {}
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Projects {
+    /// The agent of every person's line, which finds the chat a message belongs in. It needs `thread-tools/v1`. Absent:
+    /// the first agent the person may use. Changing it gives everybody a new line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_agent: Option<String>,
     /// The model gateway, which counts a project's work for its owner. Absent, no pledge is checked before it is kept, and
     /// `getProjectUsage` answers 404 `projects_off`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

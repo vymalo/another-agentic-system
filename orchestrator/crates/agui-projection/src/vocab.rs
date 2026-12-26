@@ -134,6 +134,13 @@ pub const ACTIVITY_COMMENT: &str = "vymalo.comment";
 /// notes (`listMyMemories`), so a note deleted for good is not kept in the log. The actor of the frame is the agent.
 pub const ACTIVITY_MEMORY: &str = "vymalo.memory";
 
+/// Activity type of what a person's line in a shared project suggests (`vymalo.project-proposal`, ADR 0139,
+/// `docs/api/shared-projects-v1/chats.md`). Its id is `project-proposal-<id>`, and it `replace`s: the same card is
+/// `open`, then `sent` or `closed`. The content is the contract's `ProjectProposal`, whole, and `at`. The titles of its
+/// places and each `why` are **untrusted**: a client shows them as plain text. The line sent nothing: the person's device
+/// signs the words for the chat they pick.
+pub const ACTIVITY_PROJECT_PROPOSAL: &str = "vymalo.project-proposal";
+
 /// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
 /// member names only and never the note.

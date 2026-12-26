@@ -343,6 +343,8 @@ impl<P: Ports> App<P> {
             // the memory switch is checked by `set_thread_memory`, and a note is an agent's tool call
             | Input::SetMemory { .. }
             | Input::MemoryNoted { .. }
+            // a proposal is the line's tool's and its person's (`project_line`)
+            | Input::ProjectProposed { .. }
             // an agent's firing is told by the schedule worker, from the agent's own task
             | Input::ScheduleFired { .. }
             | Input::TimerFired(_) => {

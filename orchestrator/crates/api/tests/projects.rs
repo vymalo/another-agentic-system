@@ -10,20 +10,21 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_api::ApiConfig;
 use orch_app::{
-    AgentDirectory, ApiKeySettings, App, AppConfig, KillSwitchSettings, Permission, Policy,
-    Projects, RoleGrant,
+    AgentDirectory, AgentEntry, ApiKeySettings, App, AppConfig, KillSwitchSettings, Permission,
+    Policy, Projects, RoleGrant,
 };
-use orch_core::{ProjectId, UsageMonth, UserId};
+use orch_core::{AgentId, DraftPlace, ProjectId, ProjectProposal, ThreadId, UsageMonth, UserId};
 use orch_ports::memory::{
     MemoryApiKeys, MemoryAuth, MemoryPersonBlocks, MemoryProjectPayer, MemoryProjectStore,
     MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
 };
 use orch_ports::{
-    FixedRegistry, NoModel, PersonSpend, PortSet, Principal, ProjectPayerError, Role, SpendQuery,
-    SystemClock,
+    AgentEndpoint, FixedRegistry, NoModel, PersonSpend, PortSet, Principal, ProjectPayerError,
+    Role, SpendQuery, SystemClock, ThreadStore,
 };
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
+use uuid::Uuid;
 
 type Stack = PortSet<
     MemoryStore,
@@ -37,6 +38,7 @@ type Stack = PortSet<
 >;
 
 struct Api {
+    app: Arc<App<Stack>>,
     base: String,
     client: orch_rpc::testing::Client,
     server: JoinHandle<()>,
@@ -79,7 +81,15 @@ async fn start_with(projects: Option<Projects>) -> Api {
         Some(Role::new("user")),
     )
     .unwrap();
-    let directory = AgentDirectory::new(vec![]);
+    let agent = |id: &str| AgentEntry {
+        endpoint: AgentEndpoint::a2a(
+            AgentId::new(id),
+            format!("https://{id}.example.com/.well-known/agent-card.json"),
+            None,
+        ),
+        name: id.to_owned(),
+    };
+    let directory = AgentDirectory::new(vec![agent("plain"), agent("finder")]);
     let app: Arc<App<Stack>> = Arc::new(
         App::new(
             PortSet {
@@ -108,11 +118,12 @@ async fn start_with(projects: Option<Projects>) -> Api {
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let router = orch_api::router_with_surfaces(app, ApiConfig::default(), Vec::new());
+    let router = orch_api::router_with_surfaces(Arc::clone(&app), ApiConfig::default(), Vec::new());
     let server = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
     Api {
+        app,
         base,
         client: orch_rpc::testing::Client::new(),
         server,
@@ -439,6 +450,9 @@ async fn a_stranger_learns_nothing_of_a_project() {
         ("POST", "/offer", Some(json!({"personId": "nobody"}))),
         ("DELETE", "/offer", None),
         ("POST", "/offer/answer", Some(json!({"accept": false}))),
+        ("POST", "/line", None),
+        ("GET", "/proposals", None),
+        ("POST", "/proposals/nothing/close", Some(json!({}))),
     ] {
         let real = api
             .ask("eve", method, &format!("{path}{at}"), body.clone())
@@ -654,9 +668,11 @@ async fn an_api_key_calls_none_of_them_and_a_blocked_person_only_reads_and_leave
     api.ask(key, "GET", "/api/projects", None)
         .await
         .refused(403, "forbidden");
-    api.ask(key, "GET", &path, None)
-        .await
-        .refused(403, "forbidden");
+    for (method, at) in [("GET", ""), ("POST", "/line"), ("GET", "/proposals")] {
+        api.ask(key, method, &format!("{path}{at}"), None)
+            .await
+            .refused(403, "forbidden");
+    }
 
     let block = json!({"method": "POST", "path": "/api/admin/blocks", "body": {"person": "ben-sub", "reason": "test"}});
     let blocked = call(&api, &block, Some("ana")).await;
@@ -666,6 +682,9 @@ async fn an_api_key_calls_none_of_them_and_a_blocked_person_only_reads_and_leave
         .await
         .refused(403, "person_blocked");
     api.invitation("ben", &path, "member")
+        .await
+        .refused(403, "person_blocked");
+    api.ask("ben", "POST", &format!("{path}/line"), None)
         .await
         .refused(403, "person_blocked");
     api.ask("ben", "GET", &path, None).await.is(200);
@@ -691,7 +710,7 @@ async fn a_person_owns_at_most_twenty_projects() {
 async fn what_is_not_built_is_off() {
     let api = start(true).await;
     let (path, _) = api.project().await;
-    for (method, at) in [("GET", "/usage"), ("POST", "/line"), ("GET", "/agents")] {
+    for (method, at) in [("GET", "/usage"), ("GET", "/agents")] {
         api.ask("ana", method, &format!("{path}{at}"), None)
             .await
             .refused(404, "projects_off");
@@ -888,4 +907,174 @@ async fn an_outage_blocks_no_pledge_and_nothing_blocks_the_end_of_one() {
     api.pledge("ana", &other, &me, [0, 1, 0])
         .await
         .refused(422, "bad_statement");
+}
+
+fn uuid_of(text: &str) -> Uuid {
+    Uuid::parse_str(text).unwrap()
+}
+
+impl Api {
+    /// `who`'s line in the project at `path`.
+    async fn line(&self, who: &str, path: &str) -> ThreadId {
+        let line = self.ask(who, "POST", &format!("{path}/line"), None).await;
+        ThreadId(uuid_of(line.is(200)["threadId"].as_str().unwrap()))
+    }
+
+    /// A chat of the project at `path` that `who` starts.
+    async fn chat(&self, who: &str, path: &str, readers: &str, title: &str) -> ThreadId {
+        let body = json!({"title": title, "readers": readers});
+        let made = self
+            .ask(who, "POST", &format!("{path}/threads"), Some(body))
+            .await;
+        ThreadId(uuid_of(made.is(200)["id"].as_str().unwrap()))
+    }
+
+    /// What the agent of `line` suggests in the job `job`: the chat `to`, or a new one.
+    async fn suggests(&self, line: ThreadId, job: u32, to: Option<ThreadId>) -> ProjectProposal {
+        let place = DraftPlace {
+            thread_id: to.map(|id| id.to_string()),
+            title: Some("A new chat".to_owned()),
+            why: Some("It fits".to_owned()),
+            ..DraftPlace::default()
+        };
+        let agent = AgentId::new("plain");
+        self.app
+            .propose_project_chat(line, job, &agent, "Which day do we go?", &[place])
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn each_person_has_one_line_and_nobody_else_opens_it() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    api.joins("ben", &path, "member").await;
+    let line = api.line("ana", &path).await;
+    assert_eq!(api.line("ana", &path).await, line, "the same one again");
+    assert_ne!(api.line("ben", &path).await, line);
+
+    let (other, _) = api.project().await;
+    assert_ne!(api.line("ana", &other).await, line, "one in each project");
+
+    // no list of chats shows a line, and nobody opens it as a chat of theirs
+    for who in ["ana", "ben", "eve"] {
+        let mine = api.ask(who, "GET", "/api/threads", None).await.is(200);
+        assert!(!mine.to_string().contains(&line.to_string()), "{mine}");
+    }
+    for who in ["ben", "eve"] {
+        let at = format!("/api/threads/{line}");
+        let status = api.ask(who, "GET", &at, None).await.0;
+        assert_eq!(status, 404, "{who}");
+    }
+    let at = format!("/api/threads/{line}");
+    api.ask("ana", "GET", &at, None).await.is(200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_deployment_may_choose_the_agent_of_every_line() {
+    for (chosen, agent) in [(None, "plain"), (Some("finder"), "finder")] {
+        let projects = Projects::new(MemoryProjectStore::new());
+        let api = start_with(Some(projects.with_line_agent(chosen.map(AgentId::new)))).await;
+        let (path, _) = api.project().await;
+        let line = api.line("ana", &path).await;
+        let store = orch_ports::Ports::store(api.app.ports());
+        let thread = store.get_thread(None, line).await.unwrap().unwrap();
+        assert_eq!(thread.target.agent_id, AgentId::new(agent));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_suggestion_is_listed_to_its_person_and_ends_once() {
+    let api = start(true).await;
+    let (path, ana) = api.project().await;
+    api.pledge("ana", &path, &ana, PLEDGE).await.is(200);
+    let ben = api.joins("ben", &path, "member").await;
+    let listed = format!("{path}/proposals");
+    let close = |id: &str| format!("{listed}/{id}/close");
+    assert_eq!(
+        api.ask("ana", "GET", &listed, None).await.is(200),
+        json!([])
+    );
+    api.ask("ana", "POST", &close("nothing"), Some(json!({})))
+        .await
+        .refused(404, "proposal_not_found");
+
+    let trip = api.chat("ana", &path, "everyone", "Trip").await;
+    let bens = api.chat("ben", &path, "only_me", "A gift").await;
+    let line = api.line("ana", &path).await;
+    let first = api.suggests(line, 1, Some(trip)).await.id.to_string();
+    let second = api.suggests(line, 2, None).await.id.to_string();
+    let all = api.ask("ana", "GET", &listed, None).await.is(200);
+    assert_eq!(
+        (&all[0]["id"], &all[1]["id"]),
+        (&json!(second), &json!(first))
+    );
+    assert_eq!(
+        all[1]["places"][0],
+        json!({"threadId": trip.to_string(), "title": "Trip", "readers": "everyone", "why": "It fits"})
+    );
+
+    // it is ana's: ben learns nothing of it, and neither does anybody who is not in the project
+    api.line("ben", &path).await;
+    assert_eq!(
+        api.ask("ben", "GET", &listed, None).await.is(200),
+        json!([])
+    );
+    api.ask("ben", "POST", &close(&first), Some(json!({})))
+        .await
+        .refused(404, "proposal_not_found");
+    api.ask("eve", "POST", &close(&first), Some(json!({})))
+        .await
+        .refused(404, "project_not_found");
+
+    // a chat she cannot read is a chat that is not there, and the suggestion stays open
+    for sent_to in [bens.to_string(), line.to_string(), "nothing".to_owned()] {
+        api.ask(
+            "ana",
+            "POST",
+            &close(&first),
+            Some(json!({"sentTo": sent_to})),
+        )
+        .await
+        .refused(404, "project_not_found");
+    }
+    let sent = Some(json!({"sentTo": trip.to_string()}));
+    let ended = api.ask("ana", "POST", &close(&first), sent.clone()).await;
+    let ended = ended.is(200);
+    assert_eq!(
+        (&ended["state"], &ended["sentTo"]),
+        (&json!("sent"), &json!(trip.to_string()))
+    );
+    api.ask("ana", "POST", &close(&first), sent)
+        .await
+        .refused(409, "proposal_closed");
+    let dropped = api
+        .ask("ana", "POST", &close(&second), Some(json!({})))
+        .await;
+    assert_eq!(dropped.is(200)["state"], "closed");
+    let states: Vec<Value> = api
+        .ask("ana", "GET", &listed, None)
+        .await
+        .is(200)
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["state"].clone())
+        .collect();
+    assert_eq!(states, ["closed", "sent"]);
+
+    // who left finds nothing, and who comes back finds their own line again
+    let bens_line = api.line("ben", &path).await;
+    api.suggests(bens_line, 1, Some(trip)).await;
+    api.ask("ben", "DELETE", &format!("{path}/people/{ben}"), None)
+        .await
+        .is(200);
+    api.ask("ben", "GET", &listed, None)
+        .await
+        .refused(404, "project_not_found");
+    let back = api.joins("ben", &path, "member").await;
+    assert_eq!(back, ben);
+    assert_eq!(api.line("ben", &path).await, bens_line);
 }

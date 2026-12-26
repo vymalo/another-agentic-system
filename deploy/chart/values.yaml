@@ -777,6 +777,8 @@ orchestrator:
   #   gateway: { url: "https://gateway.example:8443", audience: "gateway.example", caFile: /etc/orchestrator-ca/gateway/ca.crt }  # audience: the gateway's identity.signedAgents.audience
   projects:
     enabled: false
+    # The agent of every person's private line, which finds the chat a message belongs in. EMPTY: the agent a person's chats start with.
+    lineAgent: ""
     gateway: {}
     # The projects' documents, on the server `toolServers.documents` (below), which a project's agents then read too. This is where that server
     # erases a deleted project, e.g. http://another-knowledge.<namespace>.svc:8310/projects. EMPTY: a project has no documents.

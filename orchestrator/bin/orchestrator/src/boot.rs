@@ -372,6 +372,8 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     } else {
         config
     };
+    // A person's line in a shared project (ADR 0139): listed on such a thread and no other.
+    let config = config.with_provider(orch_surface_thread_tools::LineTools::new(Arc::clone(app)));
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
     // it, a page at a time. Offered only to the thread's addressed agent on a team thread, and read
     // only: it writes nothing and gives no access.
@@ -446,7 +448,11 @@ fn with_relay<P: orch_ports::Ports>(
     let client = orch_tools_mcp::McpToolClient::new().map_err(|e| invalid(e.to_string()))?;
     let mut relay = orch_surface_thread_tools::RelayTools::new(Arc::clone(app), client, servers)
         .map_err(|e| invalid(e.to_string()))?;
-    if let Some(documents) = cfg.projects.as_ref().and_then(|p| p.section.documents.as_ref()) {
+    if let Some(documents) = cfg
+        .projects
+        .as_ref()
+        .and_then(|p| p.section.documents.as_ref())
+    {
         relay = relay
             .with_project_documents(&documents.server)
             .map_err(|e| invalid(e.to_string()))?;
@@ -646,7 +652,11 @@ fn projects(cfg: &Config, store: &PgStore) -> Result<orch_app::Projects, ConfigE
     let projects = orch_app::Projects::new(orch_store_postgres::PgProjects::from_pool(
         store.pool().clone(),
     ));
-    match cfg.projects.as_ref().and_then(|p| p.section.documents.as_ref()) {
+    match cfg
+        .projects
+        .as_ref()
+        .and_then(|p| p.section.documents.as_ref())
+    {
         Some(documents) => with_documents(projects, &documents.erase_url),
         None => Ok(projects),
     }
@@ -721,8 +731,10 @@ fn app_config_of(
         projects(cfg, store)?,
     ));
     // Shared projects (ADR 0139): present only when the file has a `projects` section.
-    if cfg.projects.is_some() {
-        app_config.projects = Some(projects(cfg, store)?);
+    if let Some(settings) = &cfg.projects {
+        let line_agent = settings.section.line_agent.as_deref();
+        app_config.projects =
+            Some(projects(cfg, store)?.with_line_agent(line_agent.map(orch_core::AgentId::new)));
     }
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.

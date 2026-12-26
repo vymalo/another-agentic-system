@@ -750,6 +750,14 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.projects.gateway needs auth.userClaim: sub: the gateway names the owner by it" -}}
 {{- end -}}
 {{- end -}}
+{{- with .Values.orchestrator.projects.lineAgent -}}
+{{- if not $.Values.orchestrator.projects.enabled -}}
+{{- fail "orchestrator.projects.lineAgent needs orchestrator.projects.enabled: without it nobody has a line" -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9][a-z0-9-]{0,62}$" (toString .)) -}}
+{{- fail "orchestrator.projects.lineAgent must be an agent id: lower-case letters, digits and `-`, starting with a letter or digit" -}}
+{{- end -}}
+{{- end -}}
 {{- with .Values.orchestrator.projects.documentsEraseUrl -}}
 {{- if not $.Values.orchestrator.projects.enabled -}}
 {{- fail "orchestrator.projects.documentsEraseUrl needs orchestrator.projects.enabled: without it there is no project" -}}

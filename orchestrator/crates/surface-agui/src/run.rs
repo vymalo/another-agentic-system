@@ -528,6 +528,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::CommentChanged { .. }
         | Input::SetMemory { .. }
         | Input::MemoryNoted { .. }
+        | Input::ProjectProposed { .. }
         | Input::Share { .. }
         | Input::Unshare { .. }
         | Input::Titled { .. }
@@ -642,6 +643,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::CommentChanged { .. }
         | Input::SetMemory { .. }
         | Input::MemoryNoted { .. }
+        | Input::ProjectProposed { .. }
         | Input::Share { .. }
         | Input::Unshare { .. }
         | Input::Titled { .. }

@@ -46,6 +46,7 @@ mod comments;
 mod guard;
 mod jwks;
 mod lease;
+mod line;
 mod memory;
 mod provider;
 mod read;
@@ -86,6 +87,10 @@ pub use lease::{
     DEFAULT_RATE_PER_MINUTE as LEASE_DEFAULT_RATE_PER_MINUTE, GithubLease, LEASE_ROUTE,
     LeaseConfigError, MAX_BODY_BYTES as LEASE_MAX_BODY_BYTES, MEDIA_TYPE as LEASE_MEDIA_TYPE,
     RENEW_ROUTE, lease_path, renew_path,
+};
+pub use line::{
+    CHATS_TOOL as PROJECT_CHATS_TOOL, LineTools, NOTICE as PROJECT_CHATS_NOTICE,
+    PROPOSE_TOOL as PROJECT_PROPOSE_TOOL,
 };
 pub use memory::MemoryTools;
 pub use provider::{ProgressSink, ThreadToolProvider, ToolCtx};

@@ -153,6 +153,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         spec(&["--set-string", "orchestrator.projects.enabled=yes"]),
     );
     gateway(plan, chart);
+    line_agent(plan);
 }
 
 /// `orchestrator.projects.gateway`: written only when set, and refused where the orchestrator could not call it.
@@ -233,6 +234,36 @@ fn gateway(plan: &mut Plan, chart: &Chart) {
             "orchestrator.projects.enabled=true",
             "--set",
             "orchestrator.projects.gateway=on",
+        ]),
+    );
+}
+
+/// `orchestrator.projects.lineAgent`: written only when set, and refused where the orchestrator would not start.
+fn line_agent(plan: &mut Plan) {
+    let projects = "orchestrator.projects.enabled=true";
+    let finder = "orchestrator.projects.lineAgent=finder";
+    plan.check(
+        "the agent of every person's line: the section names it, and nothing else",
+        spec(&["--set", projects, "--set", finder]),
+        |out| {
+            let cfg = &config_of(out, "config.yaml");
+            Ok(all_in(cfg, &["^projects:$", r#"^  lineAgent: "finder"$"#])?
+                && lacks(cfg, "^  gateway:|^  documents:")?)
+        },
+    );
+    plan.refused_says(
+        "orchestrator.projects.lineAgent needs orchestrator.projects.enabled",
+        "a line's agent without shared projects",
+        spec(&["--set", finder]),
+    );
+    plan.refused_says(
+        "orchestrator.projects.lineAgent must be an agent id",
+        "a line's agent that is no agent id",
+        spec(&[
+            "--set",
+            projects,
+            "--set",
+            "orchestrator.projects.lineAgent=Not an id",
         ]),
     );
 }

@@ -370,8 +370,11 @@ data:
     {{- /* Only when on: the section's presence is the switch. Each key is written only when set. */}}
     {{- with .Values.orchestrator.projects }}
     {{- if .enabled }}
-    {{- if or .gateway .documentsEraseUrl }}
+    {{- if or .lineAgent .gateway .documentsEraseUrl }}
     projects:
+      {{- with .lineAgent }}
+      lineAgent: {{ . | quote }}
+      {{- end }}
       {{- with .gateway }}
       gateway:
         {{- toYaml . | nindent 8 }}

@@ -2187,6 +2187,10 @@
         "gateway": {
           "$ref": "#/$defs/ProjectsGateway",
           "description": "The model gateway, which counts a project's work for its owner. Absent, no pledge is checked before it is kept, and `getProjectUsage` answers 404 `projects_off`."
+        },
+        "lineAgent": {
+          "description": "The agent of every person's line, which finds the chat a message belongs in. It needs `thread-tools/v1`. Absent: the first agent the person may use. Changing it gives everybody a new line.",
+          "type": "string"
         }
       },
       "type": "object"

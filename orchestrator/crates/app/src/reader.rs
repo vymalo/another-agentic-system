@@ -358,6 +358,7 @@ pub fn reader_event(event: &Event, rules: &ReaderRules) -> Event {
         | EventBody::MemorySwitched(_)
         | EventBody::MemoryNoted(_)
         | EventBody::MessageWaited(_)
+        | EventBody::ProjectProposal(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadShared(_)
         | EventBody::ThreadUnshared(_) => return inert(event),

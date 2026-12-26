@@ -27,3 +27,39 @@ A limit held the run: deferred to the turn of its window, or stopped mid-run ([l
   }
 }
 ```
+
+## `vymalo.project-proposal`
+
+The [line](../../shared-projects-v1/line.md) of a shared project suggests where the person's words belong. `content` is the contract's `ProjectProposal` and `at`. The message id is `project-proposal-<id>`, and the activity says `replace: true`: it comes again when the person decided.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id", "text", "places", "state", "at"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "text": { "type": "string", "description": "The words to send. The person may change them" },
+    "places": {
+      "type": "array", "minItems": 1, "maxItems": 4, "description": "Best first",
+      "items": {
+        "type": "object",
+        "required": ["title", "readers", "why"],
+        "additionalProperties": false,
+        "properties": {
+          "threadId": { "type": "string", "format": "uuid", "description": "Absent: a new chat" },
+          "title": { "type": "string" },
+          "readers": { "enum": ["everyone", "only_me"] },
+          "agentId": { "type": "string", "description": "Never sent today" },
+          "teamId": { "type": "string", "description": "Never sent today" },
+          "why": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
+    "state": { "enum": ["open", "sent", "closed"] },
+    "sentTo": { "type": "string", "format": "uuid", "description": "sent only: the chat the words went to" },
+    "at": { "type": "string", "format": "date-time" }
+  }
+}
+```
