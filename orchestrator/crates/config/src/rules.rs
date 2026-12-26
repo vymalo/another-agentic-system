@@ -31,10 +31,11 @@ use crate::types::{
     MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_RATE_PER_MINUTE,
     MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
     MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, ModelRelay, OAUTH_CALLBACK_PATH,
-    ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, Prompt, Provisioner, ProvisionerCredentials, Push,
-    PushWebPush, RetentionAge, RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify,
-    SharingMode, SharingRateLimit, SharingRateLimitBackend, Signup, SignupMode, Surface,
-    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers, WebhookGithubApps,
+    ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, ProjectsGateway, Prompt, Provisioner,
+    ProvisionerCredentials, Push, PushWebPush, RetentionAge, RetentionFiles, SecretRef,
+    SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit, SharingRateLimitBackend,
+    Signup, SignupMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
+    UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -183,6 +184,8 @@ pub struct Secrets {
     pub own_keys_vault_ca: Option<Secret>,
     /// `ownKeys.gateway.caFile`, read: the PEM text of the certificates the gateway's certificate is checked against.
     pub own_keys_gateway_ca: Option<Secret>,
+    /// `projects.gateway.caFile`, read.
+    pub projects_gateway_ca: Option<Secret>,
 }
 
 /// One key of `person.signing.keys`, resolved. `Debug` shows the reference, never the key.
@@ -775,6 +778,9 @@ impl Checker<'_> {
         }
         if let Some(section) = &cfg.own_keys {
             self.own_keys_section(cfg, section);
+        }
+        if let Some(gateway) = cfg.projects.as_ref().and_then(|p| p.gateway.as_ref()) {
+            self.projects_gateway(cfg, gateway);
         }
 
         if let Some(section) = &cfg.marketplace {
@@ -2806,6 +2812,13 @@ impl Checker<'_> {
             ),
             _ => (None, None),
         };
+        let projects_gateway = cfg.projects.as_ref().and_then(|p| p.gateway.as_ref());
+        let projects_gateway_ca = match projects_gateway {
+            Some(gateway) if serves => {
+                self.pem_file(gateway.ca_file.as_deref(), "projects.gateway.caFile")
+            }
+            _ => None,
+        };
         // The keys that must be their own, checked once every secret is resolved, so that no section is left out.
         // What they are compared with is every other secret of the file, each under its key. Not the URLs
         // (`database.url`, the Redis URLs, the model endpoints), which are addresses, nor the CA certificates.
@@ -2948,6 +2961,7 @@ impl Checker<'_> {
             github_apps_openbao_ca,
             own_keys_vault_ca,
             own_keys_gateway_ca,
+            projects_gateway_ca,
         })
     }
 
@@ -3205,6 +3219,43 @@ impl Checker<'_> {
                     format!("expected 1 to {MAX_RELAY_CALL_SECS} seconds"),
                 );
             }
+        }
+    }
+
+    /// `projects.gateway` (ADR 0139): an address and a name, a leaf to sign with, and people named as the gateway names them.
+    fn projects_gateway(&mut self, cfg: &Config, gateway: &ProjectsGateway) {
+        if matches!(cfg.leaf.source, crate::types::LeafSourceKind::None) {
+            self.invalid(
+                "projects.gateway",
+                "needs leaf.source (issuer or files): every call to the model gateway is signed with the orchestrator's own leaf",
+            );
+        }
+        if !reads_sub(&cfg.auth) {
+            self.invalid(
+                "projects.gateway",
+                "needs auth.mode jwt with auth.jwt.userClaim: sub: the model gateway names a project's owner by it",
+            );
+        }
+        let usable = Url::parse(gateway.url.trim()).is_ok_and(|u| {
+            matches!(u.scheme(), "http" | "https")
+                && u.host_str().is_some()
+                && u.username().is_empty()
+                && u.password().is_none()
+                && u.query().is_none()
+                && u.fragment().is_none()
+        });
+        if !usable {
+            self.invalid(
+                "projects.gateway.url",
+                "an http:// or https:// URL with a host and no user name, password, query or fragment",
+            );
+        }
+        let audience = &gateway.audience;
+        if audience.trim().is_empty() || audience.chars().any(char::is_control) {
+            self.invalid(
+                "projects.gateway.audience",
+                "1 to 253 characters, no control character",
+            );
         }
     }
 

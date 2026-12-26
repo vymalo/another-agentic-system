@@ -1,9 +1,9 @@
 //! Shared projects (ADR 0139), over [`orch_app::App`]: the routes the procedures of `schema/chat/projects.cstack`
 //! forward to. The contract is `docs/api/shared-projects-v1.md`; the rules are [`orch_core::Project`]'s.
 //!
-//! A deployment without projects answers 404 `projects_off` on every route. The chats, the line, the agents and the
-//! usage of a project are **not built**: their routes answer that code everywhere. The parts that build them put their
-//! handlers in place of [`off`].
+//! A deployment without projects answers 404 `projects_off` on every route. The chats, the line and the agents
+//! of a project are **not built**: their routes answer that code everywhere. The parts that build them put their handlers in
+//! place of [`off`].
 //!
 //! **No code, name or statement is logged**, and every answer is `Cache-Control: no-store`.
 
@@ -13,7 +13,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post, put};
 use axum::{Extension, Router};
-use orch_app::SeenProject;
+use orch_app::{ProjectUsage, SeenProject};
 use orch_core::{
     KeptPledge, Micros, Project, ProjectInvitation, ProjectPerson, ProjectRefusal, ProjectRole,
     Timestamp,
@@ -69,8 +69,8 @@ pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState
             post(offer::<P>).delete(withdraw_offer::<P>),
         )
         .route("/api/projects/{id}/offer/answer", post(answer_offer::<P>))
+        .route("/api/projects/{id}/usage", get(usage::<P>))
         .with_state(state)
-        .route("/api/projects/{id}/usage", any(off))
         .route("/api/projects/{id}/threads", any(off))
         .route("/api/projects/{id}/threads/copy", any(off))
         .route("/api/projects/{id}/line", any(off))
@@ -125,6 +125,12 @@ struct DeleteQuery {
 struct AccessQuery {
     #[serde(default)]
     thread_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct UsageQuery {
+    #[serde(default)]
+    month: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -330,6 +336,47 @@ impl<'a> PledgeView<'a> {
             person_limit: pledge.person_limit.map(money),
             currency: &pledge.currency,
             signed_at: pledge.signed_at.to_string(),
+        }
+    }
+}
+
+/// Contract `ProjectPersonUsage`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PersonUsageView {
+    person_id: String,
+    amount: String,
+}
+
+/// Contract `ProjectUsage`. What the caller may read of it was picked by the application.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UsageView {
+    month: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    currency: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    amount: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    monthly_limit: Option<String>,
+    people: Vec<PersonUsageView>,
+}
+
+impl UsageView {
+    fn of(usage: ProjectUsage) -> Self {
+        UsageView {
+            month: usage.month.to_string(),
+            currency: usage.currency,
+            amount: usage.amount.map(money),
+            monthly_limit: usage.monthly_limit.map(money),
+            people: usage
+                .people
+                .into_iter()
+                .map(|(person, used)| PersonUsageView {
+                    person_id: person.to_string(),
+                    amount: money(used),
+                })
+                .collect(),
         }
     }
 }
@@ -582,6 +629,20 @@ async fn put_pledge<P: Ports>(
         .put_project_pledge(&principal, &id, body.statement)
         .await?;
     Ok(no_store(StatusCode::OK, PledgeView::of(&pledge)))
+}
+
+/// `getProjectUsage`.
+async fn usage<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    Query(query): Query<UsageQuery>,
+) -> ApiResult<Response> {
+    let usage = state
+        .app
+        .get_project_usage(&principal, &id, query.month.as_deref())
+        .await?;
+    Ok(no_store(StatusCode::OK, UsageView::of(usage)))
 }
 
 /// `offerProject`.

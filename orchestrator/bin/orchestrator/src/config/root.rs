@@ -238,7 +238,7 @@ pub struct Config {
     pub marketplace: Option<orch_config::Marketplace>,
     /// `projects` of the configuration file (ADR 0139): `Some` only when the section is there. `None`: every procedure of
     /// a shared project answers `projects_off`.
-    pub projects: Option<orch_config::Projects>,
+    pub projects: Option<crate::project_payer::ProjectsSettings>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,

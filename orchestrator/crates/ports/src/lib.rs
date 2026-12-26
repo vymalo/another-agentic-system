@@ -61,6 +61,7 @@
 //!   and keeps only counts under a pseudonym for a set time (ADR 0098);
 //! - [`CloudAgents`]: a person's own cloud agents on the platform, made, listed and deleted for one
 //!   owner, the platform counting them against an optional limit (ADR 0131);
+//! - [`ProjectPayer`]: whoever counts a shared project's work for its owner (ADR 0139);
 //! - [`TierSource`]: which tier a person is on, for that limit; [`StampTier`] reads the edge's stamp;
 //! - [`Clock`], [`IdGen`]: time and identifiers.
 //!
@@ -105,6 +106,7 @@ mod person_files;
 mod person_roles;
 mod platform_credentials;
 mod profiles;
+mod project_payer;
 mod project_store;
 mod prompts;
 mod provisioner;
@@ -259,6 +261,7 @@ pub use profiles::{
     Assignment, MAX_LISTED_ASSIGNMENTS, MAX_PROFILE_NAME_CHARS, NewAssignment, ProfileAssignments,
     ProfileError,
 };
+pub use project_payer::{PersonSpend, ProjectPayer, ProjectPayerError, SpendQuery};
 pub use project_store::{ProjectChange, ProjectStore};
 pub use prompts::{
     MAX_PROMPTS, PROMPT_PAGE, PromptPage, PromptRevision, PromptScope, PromptStore,

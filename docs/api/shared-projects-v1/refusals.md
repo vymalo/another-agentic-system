@@ -5,7 +5,7 @@ Part of [Shared projects (v1)](../shared-projects-v1.md).
 | Status | Code | When |
 |---|---|---|
 | 403 | `forbidden` | the caller is in the project, and their role may not do this; an API key |
-| 404 | `projects_off` | the deployment has no projects |
+| 404 | `projects_off` | the deployment has no projects; `getProjectUsage` without `projects.gateway` |
 | 404 | `project_not_found` | no such project, or the caller is not in it; a chat of it they cannot read |
 | 404 | `project_person_not_found`, `project_agent_not_found`, `proposal_not_found` | nothing of that id in the project |
 | 404 | `project_invitation_not_found` | the code is unknown, expired, revoked or taken; no such invitation |
@@ -16,7 +16,8 @@ Part of [Shared projects (v1)](../shared-projects-v1.md).
 | 409 | `project_agent_not_shareable` | the agent acts with its maker's own accounts |
 | 409 | `stale_revision` | the pledge's revision is not higher than the one kept |
 | 409 | `proposal_closed` | the proposal is already sent or closed |
-| 422 | `project_invalid` | a name, a text or a label is empty, too long or holds a control character |
-| 422 | `bad_statement` | the pledge is not one of this owner for this project |
+| 422 | `project_invalid` | a name, a text or a label is empty, too long or holds a control character; a month that is not `YYYY-MM` from 1970 |
+| 422 | `bad_statement` | the pledge is not one of this owner for this project, or the model gateway refuses it |
+| 503 | `project_payer_unavailable` | `getProjectUsage`: the model gateway, which counts a project's work, did not answer. Try again |
 
 A message to a paused project is not refused: it waits, and the thread says why.

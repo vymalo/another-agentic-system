@@ -49,3 +49,67 @@ fn an_unknown_key_is_refused_naming_it() {
         );
     }
 }
+
+const JWT_SUB: &str = "auth: { mode: jwt, jwt: { issuer: 'https://idp.example/realms/main', audiences: [web], userClaim: sub } }\n";
+const LEAF: &str =
+    "leaf: { source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }\n";
+const GATEWAY: &str =
+    "projects: { gateway: { url: 'http://gateway.internal:3012', audience: gateway.internal } }\n";
+
+#[test]
+fn a_gateway_needs_a_leaf_and_people_named_by_their_sub() {
+    let ok = load(&format!("{MINIMAL}{JWT_SUB}{LEAF}{GATEWAY}"), &env()).unwrap();
+    let gateway = ok.config.projects.unwrap().gateway.unwrap();
+    assert_eq!(gateway.audience, "gateway.internal");
+    let by_mail = JWT_SUB.replace("userClaim: sub", "userClaim: email");
+    for (file, words) in [
+        (format!("{MINIMAL}{JWT_SUB}{GATEWAY}"), "leaf.source"),
+        (format!("{MINIMAL}{by_mail}{LEAF}{GATEWAY}"), "userClaim"),
+    ] {
+        let errors = lines(load(&file, &env()));
+        assert!(
+            errors
+                .iter()
+                .any(|l| l.contains("projects.gateway") && l.contains(words)),
+            "{words}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn a_gateways_mistakes_are_named_by_their_key() {
+    let address = "http://gateway.internal:3012";
+    for (good, bad, key) in [
+        (address, "ftp://gateway.internal", "projects.gateway.url"),
+        (
+            address,
+            "https://u:p@gateway.internal",
+            "projects.gateway.url",
+        ),
+        (
+            address,
+            "https://gateway.internal/?a=b",
+            "projects.gateway.url",
+        ),
+        (address, "gateway", "projects.gateway.url"),
+        (
+            "audience: gateway.internal",
+            "audience: ' '",
+            "projects.gateway.audience",
+        ),
+        (
+            "audience: gateway.internal",
+            "audience: g, caFile: absent.pem",
+            "projects.gateway.caFile",
+        ),
+        (", audience: gateway.internal", "", "projects.gateway"),
+        ("audience: g", "port: 1, audience: g", "projects.gateway"),
+    ] {
+        let file = format!("{MINIMAL}{JWT_SUB}{LEAF}{}", GATEWAY.replace(good, bad));
+        let errors = lines(load(&file, &env()));
+        assert!(
+            errors.iter().any(|l| l.contains(key)),
+            "{bad} should be refused naming {key}: {errors:?}"
+        );
+    }
+}

@@ -44,6 +44,7 @@ pub mod person_files;
 pub mod person_roles;
 pub mod platform_client_certificates;
 pub mod profiles;
+pub mod project_payer;
 pub mod project_store;
 pub mod prompt_store;
 pub mod provisioner;
@@ -1815,6 +1816,42 @@ macro_rules! entitlement_conformance {
                         .expect("conformance case timed out");
                     }
                     None => eprintln!("skipped: no entitlement source available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ProjectPayer` conformance case. `$make` is an
+/// `async fn() -> Option<F>` returning a fresh, isolated
+/// [`ProjectPayerFixture`](project_payer::ProjectPayerFixture) (`None` skips the suite). Each case gives
+/// up after 10 s. The calling crate needs `tokio` (with `macros`, `rt` and `time`) as a
+/// dev-dependency.
+#[macro_export]
+macro_rules! project_payer_conformance {
+    ($make:path) => {
+        $crate::project_payer_conformance!(@cases $make;
+            a_statement_arrives_whole
+            each_failure_has_its_class
+            nothing_used_is_an_empty_list
+            a_bill_is_one_owners_one_currencys_and_one_months
+            an_outage_is_no_empty_bill
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                match $make().await {
+                    Some(fixture) => {
+                        tokio::time::timeout(
+                            ::std::time::Duration::from_secs(10),
+                            $crate::testkit::project_payer::$case(fixture),
+                        )
+                        .await
+                        .expect("conformance case timed out");
+                    }
+                    None => eprintln!("skipped: no payer available"),
                 }
             }
         )*

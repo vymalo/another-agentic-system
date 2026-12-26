@@ -13,12 +13,15 @@ use orch_app::{
     AgentDirectory, ApiKeySettings, App, AppConfig, KillSwitchSettings, Permission, Policy,
     Projects, RoleGrant,
 };
-use orch_core::UserId;
+use orch_core::{ProjectId, UsageMonth, UserId};
 use orch_ports::memory::{
-    MemoryApiKeys, MemoryAuth, MemoryPersonBlocks, MemoryProjectStore, MemoryStore, MemoryWakeup,
-    ScriptedAgent, SeqIds,
+    MemoryApiKeys, MemoryAuth, MemoryPersonBlocks, MemoryProjectPayer, MemoryProjectStore,
+    MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
 };
-use orch_ports::{FixedRegistry, NoModel, PortSet, Principal, Role, SystemClock};
+use orch_ports::{
+    FixedRegistry, NoModel, PersonSpend, PortSet, Principal, ProjectPayerError, Role, SpendQuery,
+    SystemClock,
+};
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 
@@ -46,6 +49,17 @@ impl Drop for Api {
 }
 
 async fn start(on: bool) -> Api {
+    start_with(on.then(|| Projects::new(MemoryProjectStore::new()))).await
+}
+
+/// With projects, and a payer the test writes.
+async fn start_paid() -> (Api, MemoryProjectPayer) {
+    let payer = MemoryProjectPayer::new();
+    let projects = Projects::new(MemoryProjectStore::new()).with_payer(payer.clone());
+    (start_with(Some(projects)).await, payer)
+}
+
+async fn start_with(projects: Option<Projects>) -> Api {
     let auth = MemoryAuth::new();
     for who in ["ana", "ben", "cleo", "eve"] {
         auth.allow(
@@ -84,7 +98,7 @@ async fn start(on: bool) -> Api {
             directory,
             AppConfig {
                 policy,
-                projects: on.then(|| Projects::new(MemoryProjectStore::new())),
+                projects,
                 api_keys: Some(ApiKeySettings::new(MemoryApiKeys::new())),
                 kill_switch: Some(KillSwitchSettings::new(MemoryPersonBlocks::new())),
                 ..AppConfig::default()
@@ -687,4 +701,196 @@ async fn what_is_not_built_is_off() {
             .await
             .refused(404, "projects_off");
     }
+}
+
+/// What the payer of the project at `path` holds for ana, in January 2027.
+fn bill<'a>(path: &str, owner: &'a UserId) -> SpendQuery<'a> {
+    SpendQuery {
+        project: ProjectId(path.rsplit('/').next().unwrap().parse().unwrap()),
+        owner,
+        currency: "EUR",
+        month: UsageMonth::new(2027, 1).unwrap(),
+    }
+}
+
+fn spend(who: &str, millionths: u64) -> PersonSpend {
+    PersonSpend {
+        person: UserId::new(&format!("{who}-sub")),
+        millionths,
+    }
+}
+
+/// The owner reads everybody's amount, the total and the limit; a manager and a member read their own amount alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_owner_reads_what_everybody_used_and_others_their_own() {
+    let (api, payer) = start_paid().await;
+    let (path, ana) = api.project().await;
+    let usage = format!("{path}/usage?month=2027-01");
+    // before the first pledge nobody pays, so there is no currency and nothing to read
+    let before = api.ask("ana", "GET", &usage, None).await.is(200);
+    assert_eq!(before, json!({"month": "2027-01", "people": []}));
+
+    api.pledge("ana", &path, &ana, [1, 20_000_000, 0])
+        .await
+        .is(200);
+    let ben = api.joins("ben", &path, "manager").await;
+    let cleo = api.joins("cleo", &path, "member").await;
+    let owner = UserId::new("ana-sub");
+    payer.set_spends(
+        bill(&path, &owner),
+        vec![spend("ben", 2_250_000), spend("erased", 1_000_000)],
+    );
+    let whole = api.ask("ana", "GET", &usage, None).await.is(200);
+    assert_eq!(
+        whole,
+        json!({
+            "month": "2027-01", "currency": "EUR", "amount": "3.250000", "monthlyLimit": "20.000000",
+            "people": [
+                {"personId": ana, "amount": "0.000000"},
+                {"personId": ben, "amount": "2.250000"},
+                {"personId": cleo, "amount": "0.000000"},
+            ],
+        })
+    );
+    for (who, person, amount) in [("ben", &ben, "2.250000"), ("cleo", &cleo, "0.000000")] {
+        let own = api.ask(who, "GET", &usage, None).await.is(200);
+        assert_eq!(
+            own,
+            json!({"month": "2027-01", "currency": "EUR", "people": [{"personId": person, "amount": amount}]})
+        );
+    }
+    // who left keeps their line when they used something, and reads nothing any more
+    for (who, person) in [("ben", &ben), ("cleo", &cleo)] {
+        api.ask(who, "DELETE", &format!("{path}/people/{person}"), None)
+            .await;
+        api.ask(who, "GET", &usage, None)
+            .await
+            .refused(404, "project_not_found");
+    }
+    let after = api.ask("ana", "GET", &usage, None).await.is(200);
+    assert_eq!(
+        after["people"],
+        json!([
+            {"personId": ana, "amount": "0.000000"},
+            {"personId": ben, "amount": "2.250000"},
+        ])
+    );
+    api.ask("eve", "GET", &usage, None)
+        .await
+        .refused(404, "project_not_found");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_month_is_a_month_and_an_outage_is_no_empty_bill() {
+    let (api, payer) = start_paid().await;
+    let (path, ana) = api.project().await;
+    let usage = format!("{path}/usage");
+    for bad in ["2027-13", "2027-1", "now", "", "1969-12"] {
+        api.ask("ana", "GET", &format!("{usage}?month={bad}"), None)
+            .await
+            .refused(422, "project_invalid");
+    }
+    api.pledge("ana", &path, &ana, [1, 20_000_000, 0])
+        .await
+        .is(200);
+    let current = api.ask("ana", "GET", &usage, None).await.is(200);
+    assert_eq!(current["month"].as_str().unwrap().len(), 7);
+    payer.fail_with(Some(ProjectPayerError::Unavailable));
+    api.ask("ana", "GET", &usage, None)
+        .await
+        .refused(503, "project_payer_unavailable");
+}
+
+/// A pledge is kept only once the payer took it, and the payer hears of none that the project itself refuses.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_payer_takes_a_pledge_before_the_project_keeps_it() {
+    let (api, payer) = start_paid().await;
+    let (path, ana) = api.project().await;
+    let pledge = format!("{path}/pledge");
+    for (error, status, code) in [
+        (ProjectPayerError::Refused, 422, "bad_statement"),
+        (ProjectPayerError::Stale, 409, "stale_revision"),
+    ] {
+        payer.fail_with(Some(error));
+        api.pledge("ana", &path, &ana, [1, 20_000_000, 0])
+            .await
+            .refused(status, code);
+        api.ask("ana", "GET", &pledge, None)
+            .await
+            .refused(404, "project_pledge_missing");
+    }
+    payer.fail_with(None);
+    let first = 1;
+    api.pledge("ana", &path, &ana, [first, 20_000_000, 0])
+        .await
+        .is(200);
+    let ben = api.joins("ben", &path, "manager").await;
+    assert_eq!(payer.kept().len(), 1);
+    assert_eq!(payer.kept()[0].1, UserId::new("ana-sub"));
+
+    // not the owner, an old revision, somebody else's statement, a stranger, an offer nobody made
+    api.pledge("ben", &path, &ben, [first + 1, 1, 0])
+        .await
+        .refused(403, "forbidden");
+    api.pledge("ana", &path, &ana, [first, 1, 0])
+        .await
+        .refused(409, "stale_revision");
+    api.pledge("ana", &path, &ben, [first + 1, 1, 0])
+        .await
+        .refused(422, "bad_statement");
+    api.pledge("eve", &path, &ana, [first + 1, 1, 0])
+        .await
+        .refused(404, "project_not_found");
+    let answer = format!("{path}/offer/answer");
+    let accept =
+        json!({"accept": true, "statement": statement(&path, &ben, [first + 1, 5_000_000, 0])});
+    api.ask("ben", "POST", &answer, Some(accept.clone()))
+        .await
+        .refused(404, "project_offer_not_found");
+    assert_eq!(payer.kept().len(), 1, "the payer heard of a refused pledge");
+
+    // the hand-over: the payer takes the next owner's pledge first, and one it refuses leaves the owner as they were
+    let offer = json!({"personId": ben});
+    api.ask("ana", "POST", &format!("{path}/offer"), Some(offer))
+        .await
+        .is(200);
+    payer.fail_with(Some(ProjectPayerError::Refused));
+    api.ask("ben", "POST", &answer, Some(accept.clone()))
+        .await
+        .refused(422, "bad_statement");
+    let still = api.ask("ana", "GET", &path, None).await.is(200);
+    assert_eq!(still["role"], "owner");
+    payer.fail_with(None);
+    let handed = api.ask("ben", "POST", &answer, Some(accept)).await.is(200);
+    assert_eq!(handed["role"], "owner");
+    assert_eq!(payer.kept()[1].1, UserId::new("ben-sub"));
+}
+
+/// The payer may have taken a statement and lost its answer, and it checks the statement again at every call: an outage
+/// refuses no pledge. And whatever the payer says, an owner can stop paying.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_outage_blocks_no_pledge_and_nothing_blocks_the_end_of_one() {
+    let (api, payer) = start_paid().await;
+    let (path, ana) = api.project().await;
+    payer.fail_with(Some(ProjectPayerError::Unavailable));
+    let kept = api.pledge("ana", &path, &ana, [1, 20_000_000, 0]).await;
+    assert_eq!(kept.is(200)["revision"], 1);
+    let project = api.ask("ana", "GET", &path, None).await.is(200);
+    assert_eq!(project.get("paused"), None);
+    for (revision, error) in [
+        (2, ProjectPayerError::Unavailable),
+        (3, ProjectPayerError::Refused),
+    ] {
+        payer.fail_with(Some(error));
+        let ended = api.pledge("ana", &path, &ana, [revision, 0, 0]).await;
+        assert_eq!(ended.is(200)["revision"], revision);
+        let project = api.ask("ana", "GET", &path, None).await.is(200);
+        assert_eq!(project["paused"], "no_pledge");
+    }
+    // a revision no payer reads
+    payer.fail_with(None);
+    let (other, me) = api.project().await;
+    api.pledge("ana", &other, &me, [0, 1, 0])
+        .await
+        .refused(422, "bad_statement");
 }

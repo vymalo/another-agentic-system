@@ -93,7 +93,7 @@ pub(super) struct Resolved {
     /// `marketplace` (the skills catalogue), as the file said it (it has no variable).
     pub(super) marketplace: Option<orch_config::Marketplace>,
     /// `projects` (ADR 0139), as the file said it (it has no variable).
-    pub(super) projects: Option<orch_config::Projects>,
+    pub(super) projects: Option<crate::project_payer::ProjectsSettings>,
     /// `provisioner`, read as the file said it (it has no variable).
     pub(super) provisioner: Option<ProvisionerSettings>,
     /// `webhooks.githubApps` (ADR 0136), read as the file said it (it has no variable).

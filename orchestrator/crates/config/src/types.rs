@@ -3289,11 +3289,34 @@ pub struct SignupHook {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
 
-/// Shared projects (ADR 0139). The section's presence is the switch, and it has no key today. It is a struct, not a flag,
-/// so that a key can be added without changing the file's shape.
+/// Shared projects (ADR 0139). The section's presence is the switch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Projects {}
+pub struct Projects {
+    /// The model gateway, which counts a project's work for its owner. Absent, no pledge is checked before it is kept, and
+    /// `getProjectUsage` answers 404 `projects_off`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<ProjectsGateway>,
+}
+
+/// The model gateway's internal listener, which the orchestrator calls about a project's pledge and usage. Each call is
+/// signed with the orchestrator's own leaf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectsGateway {
+    /// The internal listener's address: an `http` or `https` URL with a host and no user name, password, query or
+    /// fragment.
+    #[schemars(length(min = 1, max = 2048))]
+    pub url: String,
+    /// The name every signed call is bound to. **It must equal the gateway's own `identity.signedAgents.audience`.**
+    #[schemars(length(min = 1, max = 253))]
+    pub audience: String,
+    /// A file of PEM certificates the gateway's certificate is checked against, besides the system's roots. Relative to
+    /// the configuration file's directory, read at start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(min = 1, max = 1024))]
+    pub ca_file: Option<String>,
+}
 
 /// The most models `modelRelay.models` lists.
 pub const MAX_RELAY_MODELS: usize = 16;
