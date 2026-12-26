@@ -9,7 +9,8 @@
 //! extension's URI in the message metadata, `{assertion, expiresAt}`, and the URI is activated in
 //! `A2A-Extensions` and `message.extensions`. A card that does not list it, or lists it badly, is
 //! sent the plain message the agent has always taken. A message of a project is given an assertion
-//! only when the card also says `project: true`: any other agent is told of no person there.
+//! only when the card also says `project: true`: any other agent is told of no person there. What the run may do with
+//! the agent's memory of the person goes only to a card that says `memory: true`.
 //!
 //! **`required: true` on the card is the agent saying it fails closed without a person.** Then a
 //! message of a thread that cannot carry the assertion (no signing key, or a grant that cannot be
@@ -43,12 +44,15 @@ pub enum IdentityListing {
         claims: BTreeSet<IdentityClaim>,
         /// The agent reads the `project` claim (`params.project` is `true`).
         project: bool,
+        /// The agent reads the `memory` claim (`params.memory` is `true`). Any other is not sent it: it would refuse the
+        /// assertion.
+        memory: bool,
     },
 }
 
 /// What the card says under `identity/v1`: [`IdentityListing::Absent`] when it does not list the
 /// URI exactly, [`IdentityListing::Malformed`] when `params.claims` is not a list of known claims or
-/// `params.project` is not a boolean, else the offer. `params` may be absent: the agent wants the pseudonym only.
+/// `params.project` or `params.memory` is not a boolean, else the offer. `params` may be absent: the agent wants the pseudonym only.
 pub fn identity_from_card(card: &AgentCard) -> IdentityListing {
     let Some(entry) = card
         .capabilities
@@ -69,17 +73,18 @@ pub fn identity_from_card(card: &AgentCard) -> IdentityListing {
     };
     // not a word of `claims`: an orchestrator that does not know the word would take the card for a
     // malformed one
-    let project = match entry.params.as_ref().and_then(|p| p.get("project")) {
+    let reads = |claim: &str| match entry.params.as_ref().and_then(|p| p.get(claim)) {
         None => Some(false),
         Some(value) => value.as_bool(),
     };
-    match claims.zip(project) {
-        Some((claims, project)) => IdentityListing::Listed {
+    match (claims, reads("project"), reads("memory")) {
+        (Some(claims), Some(project), Some(memory)) => IdentityListing::Listed {
             required: entry.required == Some(true),
             claims,
             project,
+            memory,
         },
-        None => IdentityListing::Malformed,
+        _ => IdentityListing::Malformed,
     }
 }
 
@@ -124,6 +129,7 @@ pub(crate) fn identity_metadata(
         required,
         claims,
         project,
+        memory,
     } = listing
     else {
         return Ok(None);
@@ -146,6 +152,10 @@ pub(crate) fn identity_metadata(
             "the agent does not read the project of a message",
         );
     }
+    let grant = match grant.memory {
+        Some(_) if !memory => &grant.clone().with_memory(None),
+        _ => grant,
+    };
     match signed(
         issuer,
         grant,
@@ -191,8 +201,8 @@ mod tests {
 
     use a2a::{AgentCapabilities, AgentExtension};
     use orch_core::{
-        AgentId, IdentityGrant, LinkClaim, ProjectClaim, ProjectId, ProjectMemory, ProjectRole,
-        ThreadId, ToolsGrant, UserId,
+        AgentId, IdentityGrant, LinkClaim, PersonMemory, ProjectClaim, ProjectId, ProjectMemory,
+        ProjectRole, ThreadId, ToolsGrant, UserId,
     };
     use orch_identity::{IdentityKeys, SigningKey, SubjectKey};
     use orch_ports::{AgentEndpoint, SendContent};
@@ -307,6 +317,7 @@ mod tests {
                 required: false,
                 claims: BTreeSet::new(),
                 project: false,
+                memory: false,
             }
         );
         assert_eq!(
@@ -315,6 +326,7 @@ mod tests {
                 required: true,
                 claims: BTreeSet::from([IdentityClaim::Github]),
                 project: false,
+                memory: false,
             }
         );
         assert_eq!(
@@ -323,8 +335,13 @@ mod tests {
                 required: false,
                 claims: BTreeSet::new(),
                 project: true,
+                memory: false,
             }
         );
+        assert!(matches!(
+            listing(false, Some(json!({"memory": true}))),
+            IdentityListing::Listed { memory: true, .. }
+        ));
         assert_eq!(
             identity_from_card(&card_with(vec![])),
             IdentityListing::Absent
@@ -352,6 +369,7 @@ mod tests {
             json!({"claims": {"github": true}}),
             json!({"claims": null}),
             json!({"project": "yes"}),
+            json!({"memory": "write"}),
             json!({"claims": ["github"], "project": null}),
         ] {
             assert_eq!(
@@ -405,6 +423,31 @@ mod tests {
             claims_of(&listing(false, Some(json!({"claims": ["github"]}))))["links"].is_object()
         );
         assert!(claims_of(&listing(false, None)).get("links").is_none());
+    }
+
+    #[test]
+    fn what_a_run_may_do_with_the_memory_is_told_only_to_an_agent_that_reads_it() {
+        let req = request(Some(grant().with_memory(Some(PersonMemory::Read))), true);
+        let told = |params: Option<Value>| {
+            let listing = listing(true, params);
+            let value =
+                identity_metadata(Some(&issuer()), &req, &listing, "http://coder/card", now())
+                    .unwrap()
+                    .unwrap();
+            let token = value["assertion"].as_str().unwrap().to_owned();
+            let body = token.split('.').nth(1).unwrap().to_owned();
+            let bytes =
+                base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, body)
+                    .unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        };
+        assert_eq!(told(Some(json!({"memory": true})))["memory"], "read");
+        // any other would refuse a claim it does not know: it gets the person, as before
+        for params in [None, Some(json!({"memory": false}))] {
+            let claims = told(params);
+            assert!(claims.get("memory").is_none());
+            assert!(claims["sub"].is_string());
+        }
     }
 
     #[test]

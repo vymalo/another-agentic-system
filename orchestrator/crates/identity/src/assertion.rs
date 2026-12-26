@@ -5,7 +5,7 @@ use std::fmt;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use orch_core::{Caller, ProjectClaim};
+use orch_core::{Caller, PersonMemory, ProjectClaim};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 
@@ -86,12 +86,16 @@ pub struct Claims {
     /// The project the message belongs to, for an agent whose card says that it reads this claim.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectClaim>,
+    /// What the run may do with the agent's memory of the person, for an agent whose card says that it reads this claim.
+    /// Never beside `project`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<PersonMemory>,
 }
 
 impl Claims {
     /// Whether the claims agree with each other and with the contract: a job from 1, `depth` 0
     /// exactly for `main` and 1 or more for an ask from 1, a non-empty `jti` and `sub`, `iss` and
-    /// `aud` that are non-empty, each at most [`MAX_CLAIM_BYTES`], and `exp` not before `iat`.
+    /// `aud` that are non-empty, each at most [`MAX_CLAIM_BYTES`], `exp` not before `iat`, and no `memory` beside a `project`.
     pub fn is_well_formed(&self) -> bool {
         let bounded = |s: &str| !s.is_empty() && s.len() <= MAX_CLAIM_BYTES;
         self.job >= 1
@@ -99,6 +103,7 @@ impl Claims {
                 Caller::Main => self.depth == 0,
                 Caller::Ask(n) => n >= 1 && self.depth >= 1,
             }
+            && (self.project.is_none() || self.memory.is_none())
             && bounded(&self.iss)
             && bounded(&self.aud)
             && bounded(&self.jti)

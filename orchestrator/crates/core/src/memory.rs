@@ -343,6 +343,50 @@ impl Memory {
 #[error("invalid")]
 pub struct InvalidSettings;
 
+/// Where an agent works, as far as a person switches learning on and off (`docs/api/memory-v1/learning.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LearningPlace {
+    /// With an agent that writes code.
+    Coding,
+    /// With a cloud agent that a person made.
+    Agents,
+    /// With any other agent of the deployment.
+    Chats,
+}
+
+/// Where agents may keep what they learn with a person. What they learned already stays, and is still recalled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Learning {
+    /// [`LearningPlace::Coding`].
+    pub coding: bool,
+    /// [`LearningPlace::Agents`].
+    pub agents: bool,
+    /// [`LearningPlace::Chats`].
+    pub chats: bool,
+}
+
+impl Default for Learning {
+    /// For a person who never touched the switches: where work repeats, and not in ordinary chats.
+    fn default() -> Self {
+        Learning {
+            coding: true,
+            agents: true,
+            chats: false,
+        }
+    }
+}
+
+impl Learning {
+    /// Whether agents learn at `place`.
+    pub fn at(self, place: LearningPlace) -> bool {
+        match place {
+            LearningPlace::Coding => self.coding,
+            LearningPlace::Agents => self.agents,
+            LearningPlace::Chats => self.chats,
+        }
+    }
+}
+
 /// A person's grants: the default, and one entry per agent they touched.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MemorySettings {

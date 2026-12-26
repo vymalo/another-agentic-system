@@ -128,6 +128,10 @@ impl<P: Ports> App<P> {
         } else {
             (owner.clone(), None)
         };
+        let memory = match &project {
+            Some(_) => None,
+            None => self.persons_memory(thread, agent).await,
+        };
         let mut grant = IdentityGrant {
             thread,
             job,
@@ -137,6 +141,7 @@ impl<P: Ports> App<P> {
             owner,
             github: None,
             project,
+            memory,
         };
         // never in a project: what the agent does with a person's account, everybody there would read
         if let (None, true, Some(links)) = (

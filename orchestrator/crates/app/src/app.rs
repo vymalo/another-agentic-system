@@ -75,6 +75,7 @@ mod cloud_agent_sharing;
 mod cloud_agents;
 mod devices;
 mod identity;
+mod learning;
 mod lessons;
 mod limits;
 mod links;

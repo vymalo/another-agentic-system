@@ -14,9 +14,10 @@ use orch_app::{
     PersonMemorySettings, Policy, RoleGrant,
 };
 use orch_core::{
-    AgentId, ChildOf, Classify, ErrorClass, EventBody, ForgetInput, Grant, MAX_NOTE_BYTES,
-    MAX_NOTES, MemoryError, MemorySettings, MemorySwitchedData, MemoryTool, Note, ReadInput,
-    ReadResult, Refusal, SaveInput, ThreadId, ThreadRecord, ThreadState, Timestamp, UserId,
+    AgentId, ChildOf, Classify, ErrorClass, EventBody, ForgetInput, Grant, Learning,
+    MAX_NOTE_BYTES, MAX_NOTES, MemoryError, MemorySettings, MemorySwitchedData, MemoryTool, Note,
+    ReadInput, ReadResult, Refusal, SaveInput, ThreadId, ThreadRecord, ThreadState, Timestamp,
+    UserId,
 };
 use orch_ports::{MemoryErased, MemoryNoteStore, MemoryNoteStoreError, Principal, Role};
 use support::*;
@@ -423,6 +424,16 @@ impl MemoryNoteStore for Down {
         _: &UserId,
         _: &str,
         _: Grant,
+    ) -> Result<(), MemoryNoteStoreError> {
+        down()
+    }
+    async fn memory_learning(&self, _: &UserId) -> Result<Learning, MemoryNoteStoreError> {
+        down()
+    }
+    async fn set_memory_learning(
+        &self,
+        _: &UserId,
+        _: Learning,
     ) -> Result<(), MemoryNoteStoreError> {
         down()
     }

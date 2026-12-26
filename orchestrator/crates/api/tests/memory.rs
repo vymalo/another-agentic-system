@@ -164,6 +164,7 @@ impl Api {
 
 const NOTES: &str = "/api/me/memories";
 const SETTINGS: &str = "/api/me/memory-settings";
+const LEARNING: &str = "/api/me/learning";
 
 fn text(words: &str) -> Value {
     json!({ "text": words })
@@ -186,6 +187,12 @@ async fn a_deployment_with_no_memory_says_so_on_every_route() {
         ("PATCH", format!("{NOTES}/m-1"), Some(text("hello"))),
         ("DELETE", format!("{NOTES}/m-1"), None),
         ("GET", SETTINGS.to_owned(), None),
+        ("GET", LEARNING.to_owned(), None),
+        (
+            "PUT",
+            LEARNING.to_owned(),
+            Some(json!({"coding": true, "agents": true, "chats": true})),
+        ),
         (
             "PUT",
             SETTINGS.to_owned(),
@@ -510,4 +517,25 @@ async fn a_person_turns_the_memory_of_a_thread_on_and_off() {
     let refused = off.call("ana", "PUT", &switch, Some(&on)).await;
     assert_eq!(refused.status, 404);
     assert_eq!(refused.body["code"], "memory_disabled");
+}
+
+#[tokio::test]
+async fn a_person_says_where_agents_learn_and_it_is_theirs_alone() {
+    let api = start(true).await;
+    let first = json!({"coding": true, "agents": true, "chats": false});
+    let read = api.call("ana", "GET", LEARNING, None).await;
+    assert_eq!((read.status, &read.body), (200, &first));
+    assert!(read.no_store);
+    let set = json!({"coding": false, "agents": true, "chats": true});
+    let put = api.call("ana", "PUT", LEARNING, Some(&set)).await;
+    assert_eq!((put.status, &put.body), (200, &set));
+    for wrong in [
+        json!({"coding": true, "agents": true}),
+        json!({"coding": true, "agents": true, "chats": "yes"}),
+    ] {
+        let refused = api.call("ana", "PUT", LEARNING, Some(&wrong)).await;
+        assert_eq!(refused.status, 400, "{wrong}");
+    }
+    assert_eq!(api.call("ana", "GET", LEARNING, None).await.body, set);
+    assert_eq!(api.call("ben", "GET", LEARNING, None).await.body, first);
 }

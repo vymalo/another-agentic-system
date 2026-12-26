@@ -10,6 +10,8 @@
 //! | `DELETE /api/me/memories/{memoryId}` | `deleteMyMemory` | 204, **idempotent** |
 //! | `GET /api/me/memory-settings` | `getMyMemorySettings` | 200 `{default: {read, write}, agents: {<id>: {read, write}}}` |
 //! | `PUT /api/me/memory-settings` | `putMyMemorySettings` | 200 the settings |
+//! | `GET /api/me/learning` | `getMyLearning` | 200 `{coding, agents, chats}`, where agents learn |
+//! | `PUT /api/me/learning` | `putMyLearning` | 200 the same, after it |
 //! | `PUT /api/threads/{threadId}/memory` | `putThreadMemory` | 200 `{on}`, the thread's switch |
 //!
 //! No permission is asked for a note or a grant: they are the person's own data (ADR 0039). The switch changes a thread,
@@ -29,7 +31,7 @@ use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::MemoryRefusal;
-use orch_core::{MemorySettings, Note, ThreadId};
+use orch_core::{Learning, MemorySettings, Note, ThreadId};
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -87,6 +89,24 @@ struct ListView<'a> {
 struct GrantView {
     read: bool,
     write: bool,
+}
+
+/// Contract `Learning`.
+#[derive(Serialize)]
+struct LearningView {
+    coding: bool,
+    agents: bool,
+    chats: bool,
+}
+
+impl From<Learning> for LearningView {
+    fn from(learning: Learning) -> Self {
+        LearningView {
+            coding: learning.coding,
+            agents: learning.agents,
+            chats: learning.chats,
+        }
+    }
 }
 
 /// Contract `MemorySettings`.
@@ -267,6 +287,48 @@ pub(crate) async fn put_settings<P: Ports>(
     })
     .await?;
     Ok(no_store(StatusCode::OK, SettingsView::of(&settings)))
+}
+
+/// `GET /api/me/learning` (`getMyLearning`).
+pub(crate) async fn learning<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+) -> ApiResult<Response> {
+    let learning = state.app.my_learning(&principal).await?;
+    Ok(no_store(StatusCode::OK, LearningView::from(learning)))
+}
+
+/// `PUT /api/me/learning` (`putMyLearning`): `{coding, agents, chats}`, all three required; 200 with the same.
+pub(crate) async fn put_learning<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    SecretBody(mut body): SecretBody,
+) -> ApiResult<Response> {
+    let mut switch = |name| match body.remove(name) {
+        Some(Value::Bool(on)) => Some(on),
+        _ => None,
+    };
+    let (Some(coding), Some(agents), Some(chats)) =
+        (switch("coding"), switch("agents"), switch("chats"))
+    else {
+        return Err(Problem::bad_request(
+            "`coding`, `agents` and `chats` are required and are true or false",
+        )
+        .into());
+    };
+    if !body.is_empty() {
+        return Err(
+            Problem::bad_request("the body has a member this request does not take").into(),
+        );
+    }
+    let learning = Learning {
+        coding,
+        agents,
+        chats,
+    };
+    let app = Arc::clone(&state.app);
+    to_the_end(async move { app.set_my_learning(&principal, learning).await }).await?;
+    Ok(no_store(StatusCode::OK, LearningView::from(learning)))
 }
 
 /// `PUT /api/threads/{threadId}/memory` (`putThreadMemory`): `{on}`; 200 with the switch after it.

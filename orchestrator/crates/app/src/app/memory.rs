@@ -33,7 +33,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use orch_core::{
-    Classify, ErrorClass, ForgetInput, Grant, MAX_NOTES, MemorySettings, Note, ReadInput,
+    Classify, ErrorClass, ForgetInput, Grant, Learning, MAX_NOTES, MemorySettings, Note, ReadInput,
     ReadResult, SaveInput, ThreadId, Timestamp, UserId,
 };
 use orch_ports::{
@@ -111,6 +111,17 @@ pub trait PersonMemoryStore: Send + Sync + 'static {
         agent: &'a str,
         grant: Grant,
     ) -> Boxed<'a, Result<(), MemoryNoteStoreError>>;
+    /// See [`MemoryNoteStore::memory_learning`].
+    fn memory_learning<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> Boxed<'a, Result<Learning, MemoryNoteStoreError>>;
+    /// See [`MemoryNoteStore::set_memory_learning`].
+    fn set_memory_learning<'a>(
+        &'a self,
+        owner: &'a UserId,
+        learning: Learning,
+    ) -> Boxed<'a, Result<(), MemoryNoteStoreError>>;
     /// See [`MemoryNoteStore::delete_all_for`].
     fn delete_all_for<'a>(
         &'a self,
@@ -179,6 +190,19 @@ impl<S: MemoryNoteStore> PersonMemoryStore for S {
         grant: Grant,
     ) -> Boxed<'a, Result<(), MemoryNoteStoreError>> {
         Box::pin(MemoryNoteStore::set_memory_grant(self, owner, agent, grant))
+    }
+    fn memory_learning<'a>(
+        &'a self,
+        owner: &'a UserId,
+    ) -> Boxed<'a, Result<Learning, MemoryNoteStoreError>> {
+        Box::pin(MemoryNoteStore::memory_learning(self, owner))
+    }
+    fn set_memory_learning<'a>(
+        &'a self,
+        owner: &'a UserId,
+        learning: Learning,
+    ) -> Boxed<'a, Result<(), MemoryNoteStoreError>> {
+        Box::pin(MemoryNoteStore::set_memory_learning(self, owner, learning))
     }
     fn delete_all_for<'a>(
         &'a self,
@@ -464,14 +488,14 @@ impl<P: Ports> App<P> {
         store.memory_settings(who.user()).await.map_err(store_error)
     }
 
-    /// Erases every note and every grant of `owner`, for the erasure of an account. How many rows.
+    /// Erases every note, every grant and the learning switches of `owner`, for the erasure of an account. How many rows.
     pub(super) async fn erase_memory_of(&self, owner: &UserId) -> Result<u64, AppError> {
         let kept = self.cfg.erase_stores.as_ref().map(|s| &s.memory);
         let Some(store) = kept.or_else(|| self.cfg.memory.as_ref().map(|s| &s.store)) else {
             return Ok(0);
         };
         let erased = store.delete_all_for(owner).await.map_err(store_error)?;
-        Ok(erased.notes + erased.grants)
+        Ok(erased.notes + erased.grants + erased.learning)
     }
 }
 

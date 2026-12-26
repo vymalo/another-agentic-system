@@ -9,8 +9,8 @@
 use std::collections::BTreeMap;
 
 use orch_core::{
-    ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTES, Memory, MemorySettings, Note, ReadInput,
-    ReadResult, SaveInput, ThreadId, Timestamp, UserId,
+    ForgetInput, Grant, Learning, MAX_MEMORY_AGENTS, MAX_NOTES, Memory, MemorySettings, Note,
+    ReadInput, ReadResult, SaveInput, ThreadId, Timestamp, UserId,
 };
 
 use super::MemoryStore;
@@ -32,6 +32,8 @@ pub(super) struct NoteShelf {
     rows: Vec<Row>,
     /// `(owner, agent)` to what the owner lets that agent do.
     grants: BTreeMap<(String, String), Grant>,
+    /// Where agents learn with a person who set it.
+    learning: BTreeMap<String, Learning>,
 }
 
 impl NoteShelf {
@@ -183,6 +185,27 @@ impl MemoryNoteStore for MemoryStore {
         })
     }
 
+    async fn memory_learning(&self, owner: &UserId) -> Result<Learning, MemoryNoteStoreError> {
+        self.memory_notes.with(|shelf| {
+            Ok(shelf
+                .learning
+                .get(owner.as_str())
+                .copied()
+                .unwrap_or_default())
+        })
+    }
+
+    async fn set_memory_learning(
+        &self,
+        owner: &UserId,
+        learning: Learning,
+    ) -> Result<(), MemoryNoteStoreError> {
+        self.memory_notes.with(|shelf| {
+            shelf.learning.insert(owner.as_str().to_owned(), learning);
+            Ok(())
+        })
+    }
+
     async fn delete_all_for(&self, owner: &UserId) -> Result<MemoryErased, MemoryNoteStoreError> {
         self.memory_notes.with(|shelf| {
             let before = shelf.rows.len();
@@ -191,7 +214,12 @@ impl MemoryNoteStore for MemoryStore {
             let before = shelf.grants.len();
             shelf.grants.retain(|(who, _), _| who != owner.as_str());
             let grants = (before - shelf.grants.len()) as u64;
-            Ok(MemoryErased { notes, grants })
+            let learning = u64::from(shelf.learning.remove(owner.as_str()).is_some());
+            Ok(MemoryErased {
+                notes,
+                grants,
+                learning,
+            })
         })
     }
 }

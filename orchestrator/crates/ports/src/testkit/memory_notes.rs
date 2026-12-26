@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::{
-    ForgetInput, Grant, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES, MAX_READ_NOTES,
+    ForgetInput, Grant, Learning, MAX_MEMORY_AGENTS, MAX_NOTE_BYTES, MAX_NOTES, MAX_READ_NOTES,
     MemorySettings, Note, ReadInput, SaveInput, ThreadId, Timestamp, UserId,
 };
 use uuid::Uuid;
@@ -522,14 +522,20 @@ pub async fn deleting_an_account_erases_its_memory_and_nobody_elses<S: MemoryNot
             .await
             .expect("set");
 
+        store
+            .set_memory_learning(&a, Learning::default())
+            .await
+            .expect("set");
+
         let erased = store.delete_all_for(&a).await.expect("erase");
         assert_eq!(
             erased,
             MemoryErased {
                 notes: 2,
-                grants: 2
+                grants: 2,
+                learning: 1
             },
-            "a's two notes and two grants went"
+            "a's two notes, two grants and learning switches went"
         );
 
         // a has nothing left, by every way of reading it
@@ -586,6 +592,30 @@ pub async fn deleting_an_account_erases_its_memory_and_nobody_elses<S: MemoryNot
                 .len(),
             1
         );
+    })
+    .await;
+}
+
+/// A person who never touched where agents learn has the defaults. What they set is kept whole, is nobody else's,
+/// and goes when their memory is erased.
+pub async fn where_agents_learn_is_kept_for_each_person<S: MemoryNoteStore>(store: S) {
+    within(async {
+        let (a, b) = (owner(), owner());
+        let of = async |who| store.memory_learning(who).await.expect("learning");
+        assert_eq!(of(&a).await, Learning::default());
+        for (coding, agents, chats) in [(false, true, true), (true, false, false)] {
+            let set = Learning {
+                coding,
+                agents,
+                chats,
+            };
+            store.set_memory_learning(&a, set).await.expect("set");
+            assert_eq!(of(&a).await, set);
+        }
+        assert_eq!(of(&b).await, Learning::default());
+        let erased = store.delete_all_for(&a).await.expect("erase");
+        assert_eq!((erased.grants, erased.learning), (0, 1));
+        assert_eq!(of(&a).await, Learning::default());
     })
     .await;
 }

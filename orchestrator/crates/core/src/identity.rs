@@ -95,6 +95,19 @@ pub enum ProjectMemory {
     Read,
 }
 
+/// What the run of a message outside a project may do with what the agent learned with this person, as the
+/// assertion says it (`memory`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PersonMemory {
+    /// It recalls and records.
+    Write,
+    /// It recalls only: the person switched learning off where the agent works.
+    Read,
+    /// It has no memory: the thread is kept nowhere, or somebody else wrote in it.
+    None,
+}
+
 /// The project a message belongs to, as the assertion says it (`project`): read from the project when
 /// the message is sent, for the person the message is for. A person who is not in the project has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +152,9 @@ pub struct IdentityGrant {
     /// The project the message belongs to. An agent whose card does not say that it reads the claim is
     /// then given **no assertion at all**: it would take the message for one of the person's own.
     pub project: Option<ProjectClaim>,
+    /// What the run may do with the agent's memory of the person, told only to an agent whose card says that it
+    /// reads the claim. `None` in a project, and in a deployment without the `memory` section.
+    pub memory: Option<PersonMemory>,
 }
 
 impl IdentityGrant {
@@ -153,6 +169,7 @@ impl IdentityGrant {
             owner,
             github: None,
             project: None,
+            memory: None,
         }
     }
 
@@ -175,6 +192,7 @@ impl IdentityGrant {
             owner,
             github: None,
             project: None,
+            memory: None,
         }
     }
 
@@ -182,6 +200,13 @@ impl IdentityGrant {
     #[must_use]
     pub fn with_project(mut self, project: Option<ProjectClaim>) -> Self {
         self.project = project;
+        self
+    }
+
+    /// This grant with what the run may do with the agent's memory of the person.
+    #[must_use]
+    pub fn with_memory(mut self, memory: Option<PersonMemory>) -> Self {
+        self.memory = memory;
         self
     }
 
@@ -193,7 +218,7 @@ impl IdentityGrant {
     }
 
     /// Whether the fields agree: a job from 1, depth 0 exactly for the addressed agent, an ask from
-    /// 1 at depth 1 or more. A grant that does not is a bug, never a condition of a request, and is
+    /// 1 at depth 1 or more, and a project's memory or the person's. A grant that does not is a bug, never a condition of a request, and is
     /// never minted.
     pub fn is_consistent(&self) -> bool {
         self.job >= 1
@@ -201,6 +226,7 @@ impl IdentityGrant {
                 Caller::Main => self.depth == 0,
                 Caller::Ask(n) => n >= 1 && self.depth >= 1,
             }
+            && (self.project.is_none() || self.memory.is_none())
     }
 }
 
@@ -214,6 +240,7 @@ impl fmt::Debug for IdentityGrant {
             .field("depth", &self.depth)
             .field("linked", &self.github.as_ref().map(|_| "…"))
             .field("project", &self.project)
+            .field("memory", &self.memory)
             .finish_non_exhaustive()
     }
 }
@@ -265,6 +292,7 @@ mod tests {
             owner: UserId::new("Ada@Example.org"),
             github: None,
             project: None,
+            memory: None,
         }
     }
 

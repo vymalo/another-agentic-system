@@ -52,7 +52,9 @@ use std::future::Future;
 
 use orch_core::{BoxError, Classify, ErrorClass, ThreadId, Timestamp, UserId};
 
-use orch_core::{ForgetInput, Grant, MemorySettings, Note, ReadInput, ReadResult, SaveInput};
+use orch_core::{
+    ForgetInput, Grant, Learning, MemorySettings, Note, ReadInput, ReadResult, SaveInput,
+};
 pub use orch_core::{MAX_MEMORY_AGENTS, MAX_NOTES, MAX_READ_NOTES};
 
 /// Why a store refused or failed. None holds a note's words or an owner.
@@ -160,6 +162,8 @@ pub struct MemoryErased {
     pub notes: u64,
     /// Grants removed.
     pub grants: u64,
+    /// 1 when the person had set where agents learn, else 0.
+    pub learning: u64,
 }
 
 /// Every person's memory: their notes and their per-agent grants.
@@ -240,7 +244,20 @@ pub trait MemoryNoteStore: Send + Sync + 'static {
         grant: Grant,
     ) -> impl Future<Output = Result<(), MemoryNoteStoreError>> + Send;
 
-    /// Erases **everything of `owner`**: every note and every grant, which is what deleting their
+    /// Where agents may keep what they learn with `owner`: [`Learning::default`] for a person who never set it.
+    fn memory_learning(
+        &self,
+        owner: &UserId,
+    ) -> impl Future<Output = Result<Learning, MemoryNoteStoreError>> + Send;
+
+    /// Sets where agents may keep what they learn with `owner`, all of it at once.
+    fn set_memory_learning(
+        &self,
+        owner: &UserId,
+        learning: Learning,
+    ) -> impl Future<Output = Result<(), MemoryNoteStoreError>> + Send;
+
+    /// Erases **everything of `owner`**: every note, every grant and where agents learn, which is what deleting their
     /// account leaves of their memory (ADR 0091: a person's memory is theirs and goes with the
     /// account). Answers how many of each went.
     ///

@@ -327,9 +327,10 @@ async fn rows(url: &str, table: &str, filter: &str, person: &str) -> i64 {
 }
 
 /// The tables whose rows name a person and that only a section's setting reads.
-const PERSON_ROWS: [(&str, &str); 6] = [
+const PERSON_ROWS: [(&str, &str); 7] = [
     ("user_memories", "owner = $1"),
     ("user_memory_settings", "owner = $1"),
+    ("user_memory_learning", "owner = $1"),
     ("signup_invitations", "email = $1"),
     ("person_profiles", "owner = $1"),
     ("person_roles", "owner = $1"),
@@ -361,6 +362,7 @@ async fn an_account_erase_removes_the_rows_of_sections_that_are_off_now() {
     on.set_my_memory_grant(&ana, "plain", true, true)
         .await
         .unwrap();
+    on.set_my_learning(&ana, Default::default()).await.unwrap();
     on.create_invitation(&operator, key).await.unwrap();
     on.assign_profile(&operator, key, "free").await.unwrap();
     on.create_api_key(

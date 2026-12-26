@@ -892,6 +892,10 @@ pub fn router_with_surfaces<P: Ports>(
                     "/api/me/memory-settings",
                     get(memory::settings::<P>).put(memory::put_settings::<P>),
                 )
+                .route(
+                    "/api/me/learning",
+                    get(memory::learning::<P>).put(memory::put_learning::<P>),
+                )
                 .with_state(state.clone()),
         )
         // What agents learned with the person and in their projects, off with the same section.
