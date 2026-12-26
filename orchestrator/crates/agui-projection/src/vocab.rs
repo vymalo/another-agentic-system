@@ -227,9 +227,18 @@ pub const STOPPED_KEY: &str = "vymalo.stopped";
 pub const SEND_KEY: &str = "vymalo.send";
 
 /// Metadata key of how a message reached an agent that was working (ADR 0036): `"steer"` or
-/// `"interrupt"`, on the `TEXT_MESSAGE_START` of a user message the core logged with that
-/// `delivery`. Absent on every other message (and on every log written before the field existed).
+/// `"interrupt"`, or `"wait"` in a chat of a shared project (ADR 0139), on the `TEXT_MESSAGE_START`
+/// of a user message the core logged with that `delivery`. Absent on every other message (and on every log written before the field existed).
 pub const DELIVERY_KEY: &str = "vymalo.delivery";
+
+/// Metadata key of a person of a shared project (ADR 0139), by their id in it: on the
+/// `TEXT_MESSAGE_START` of a message, who wrote it; on a `RUN_STARTED`, whom the run works for. Only in
+/// a chat of a project.
+pub const PERSON_KEY: &str = "vymalo.person";
+
+/// The `CUSTOM` event that says what became of a message that waited in a chat of a shared project
+/// (ADR 0139): `{messageId, person, outcome, at}`, `outcome` one of `started`, `expired`, `left`.
+pub const CUSTOM_WAITING: &str = "vymalo.waiting";
 
 /// Metadata key of the agents a person mentioned in a message (ADR 0026, `mentions/v1`): the
 /// references as the `user_message` stores them, `[{agentId, label, start, end, cardUrl?}]`

@@ -114,7 +114,7 @@ impl<P: Ports> App<P> {
         bytes: &[u8],
     ) -> Result<StoredAttachment, AppError> {
         let access = self.access(who);
-        self.writable_thread(&access, thread).await?;
+        self.writable(&access, thread).await?;
         let max = self.attachment_limit();
         if bytes.is_empty() {
             return Err(AttachmentRefusal::Empty.into());

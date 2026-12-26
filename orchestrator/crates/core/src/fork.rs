@@ -265,6 +265,7 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::TeamSummary
                 | EventKind::RunLimited
                 | EventKind::CommentChanged
+                | EventKind::MessageWaited
                 | EventKind::ThreadForked
                 | EventKind::ThreadImported => Err(ForkError::NotAMessage),
             }
@@ -748,6 +749,7 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             | EventBody::TeamSummary(_)
             | EventBody::RunLimited(_)
             | EventBody::CommentChanged(_)
+            | EventBody::MessageWaited(_)
             | EventBody::ThreadForked(_) => {}
         }
     }

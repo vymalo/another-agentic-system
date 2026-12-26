@@ -1,8 +1,8 @@
 //! Shared projects (ADR 0139), over [`orch_app::App`]: the routes the procedures of `schema/chat/projects.cstack`
 //! forward to. The contract is `docs/api/shared-projects-v1.md`; the rules are [`orch_core::Project`]'s.
 //!
-//! A deployment without projects answers 404 `projects_off` on every route. The chats, the line, the agents and the
-//! usage of a project are **not built**: their routes answer that code everywhere. The parts that build them put their
+//! A deployment without projects answers 404 `projects_off` on every route. The line, the agents, the usage and
+//! copying a chat in are **not built**: their routes answer that code everywhere. The parts that build them put their
 //! handlers in place of [`off`].
 //!
 //! **No code, name or statement is logged**, and every answer is `Cache-Control: no-store`.
@@ -13,10 +13,10 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, delete, get, post, put};
 use axum::{Extension, Router};
-use orch_app::SeenProject;
+use orch_app::{ProjectThread, SeenProject};
 use orch_core::{
-    KeptPledge, Micros, Project, ProjectInvitation, ProjectPerson, ProjectRefusal, ProjectRole,
-    Timestamp,
+    KeptPledge, Micros, Project, ProjectInvitation, ProjectPerson, ProjectReaders, ProjectRefusal,
+    ProjectRole, Timestamp,
 };
 use orch_ports::{Clock, Ports, Principal};
 use serde::de::DeserializeOwned;
@@ -69,9 +69,12 @@ pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState
             post(offer::<P>).delete(withdraw_offer::<P>),
         )
         .route("/api/projects/{id}/offer/answer", post(answer_offer::<P>))
+        .route(
+            "/api/projects/{id}/threads",
+            get(threads::<P>).post(create_thread::<P>),
+        )
         .with_state(state)
         .route("/api/projects/{id}/usage", any(off))
-        .route("/api/projects/{id}/threads", any(off))
         .route("/api/projects/{id}/threads/copy", any(off))
         .route("/api/projects/{id}/line", any(off))
         .route("/api/projects/{id}/proposals", any(off))
@@ -125,6 +128,28 @@ struct DeleteQuery {
 struct AccessQuery {
     #[serde(default)]
     thread_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ThreadsQuery {
+    #[serde(default)]
+    readers: Option<ProjectReaders>,
+    #[serde(default)]
+    cursor: Option<String>,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CreateThreadBody {
+    readers: ProjectReaders,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    agent_id: Option<String>,
+    #[serde(default)]
+    team_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -252,6 +277,46 @@ struct AccessView {
     person_id: String,
     role: &'static str,
     owner_person_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    readers: Option<ProjectReaders>,
+}
+
+/// Contract `ProjectThread`. The agent is not named: every chat has the deployment's default one until a project has its own.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ThreadView<'a> {
+    id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<&'a str>,
+    readers: ProjectReaders,
+    started_by: String,
+    running: bool,
+    waiting: usize,
+    updated_at: String,
+}
+
+impl<'a> ThreadView<'a> {
+    fn of(thread: &'a ProjectThread) -> Self {
+        let title = thread.record.title.as_str();
+        ThreadView {
+            id: thread.record.id.to_string(),
+            title: (!title.is_empty()).then_some(title),
+            readers: thread.readers,
+            started_by: thread.started_by.to_string(),
+            running: thread.running(),
+            waiting: thread.waiting,
+            updated_at: thread.record.updated_at.to_string(),
+        }
+    }
+}
+
+/// Contract `ProjectThreadPage`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ThreadPageView<'a> {
+    items: Vec<ThreadView<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_cursor: Option<&'a str>,
 }
 
 /// Contract `ProjectInvitation`.
@@ -410,16 +475,21 @@ async fn remove<P: Ports>(
     Ok(done())
 }
 
-/// `getProjectAccess`. No chat is a project's yet, so a `threadId` is one the caller cannot read.
+/// `getProjectAccess`. A `threadId` the caller cannot read is a project that is not there.
 async fn access<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<String>,
     Query(query): Query<AccessQuery>,
 ) -> ApiResult<Response> {
-    let SeenProject { project, me } = state.app.get_project(&principal, &id).await?;
-    let owner = project.owner().filter(|_| query.thread_id.is_none());
-    let owner = owner.ok_or(orch_app::AppError::Project(ProjectRefusal::NotFound))?;
+    let (seen, readers) = state
+        .app
+        .project_access(&principal, &id, query.thread_id.as_deref())
+        .await?;
+    let SeenProject { project, me } = seen;
+    let owner = project
+        .owner()
+        .ok_or(orch_app::AppError::Project(ProjectRefusal::NotFound))?;
     Ok(no_store(
         StatusCode::OK,
         AccessView {
@@ -427,8 +497,51 @@ async fn access<P: Ports>(
             person_id: me.id.to_string(),
             role: me.role.as_str(),
             owner_person_id: owner.id.to_string(),
+            readers,
         },
     ))
+}
+
+/// `listProjectThreads`.
+async fn threads<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    Query(query): Query<ThreadsQuery>,
+) -> ApiResult<Response> {
+    let cursor = query.cursor.as_deref();
+    let page = state
+        .app
+        .project_threads(&principal, &id, query.readers, query.limit, cursor)
+        .await?;
+    Ok(no_store(
+        StatusCode::OK,
+        ThreadPageView {
+            items: page.items.iter().map(ThreadView::of).collect(),
+            next_cursor: page.next_cursor.as_deref(),
+        },
+    ))
+}
+
+/// `createProjectThread`. A project has no agents or teams of its own yet, so one that is named is not there.
+async fn create_thread<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    request: Request,
+) -> ApiResult<Response> {
+    let body: CreateThreadBody = read(request).await?;
+    let title = body.title.as_deref();
+    // who the caller is comes first: a stranger learns nothing of a project's agents
+    state.app.get_project(&principal, &id).await?;
+    if body.agent_id.is_some() || body.team_id.is_some() {
+        return Err(orch_app::AppError::Project(ProjectRefusal::AgentNotFound).into());
+    }
+    let made = state
+        .app
+        .create_project_thread(&principal, &id, body.readers, title)
+        .await?;
+    Ok(no_store(StatusCode::CREATED, ThreadView::of(&made)))
 }
 
 /// `listProjectPeople`.

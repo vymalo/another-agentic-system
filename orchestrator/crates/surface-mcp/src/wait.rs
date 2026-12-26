@@ -143,6 +143,12 @@ pub fn describe(event: &Event) -> Option<String> {
                     m.origin.as_str()
                 )
             }
+            Some(Delivery::Wait) => {
+                format!(
+                    "message from {}, which waits for its turn",
+                    m.origin.as_str()
+                )
+            }
         },
         EventBody::AgentMessage(m) if m.stopped => {
             format!("agent message, stopped before its end: {}", m.text)
@@ -209,7 +215,8 @@ pub fn describe(event: &Event) -> Option<String> {
         | EventBody::TeamCheckpoint(_)
         | EventBody::TeamSummary(_)
         | EventBody::RunLimited(_)
-        | EventBody::CommentChanged(_) => return None,
+        | EventBody::CommentChanged(_)
+        | EventBody::MessageWaited(_) => return None,
         // who may read the conversation, not progress of the job (ADR 0040)
         EventBody::ThreadShared(_) | EventBody::ThreadUnshared(_) => return None,
         // the set of tools attached to the conversation, not progress of the job

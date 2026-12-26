@@ -136,6 +136,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0094_answer_reports_created.sql",
         "0095_thread_changes.sql",
         "0096_projects.sql",
+        "0097_message_waited.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2640,6 +2641,37 @@ impl ThreadStore for PgStore {
             .await
             .map(|_| ())
             .map_err(store_err)
+    }
+
+    async fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> Result<(), StoreError> {
+        let seqs: Vec<i64> = events.iter().map(|(seq, _)| *seq).collect();
+        let kinds: Vec<String> = events
+            .iter()
+            .map(|(_, body)| body.kind().as_str().to_owned())
+            .collect();
+        let data: Vec<serde_json::Value> =
+            events.iter().map(|(_, body)| body.data_value()).collect();
+        // one statement, so that no words are left in the index once they are out of the log
+        query(
+            "WITH redacted AS ( \
+                 UPDATE events e SET data = r.data \
+                 FROM unnest($2::bigint[], $3::text[], $4::jsonb[]) AS r(seq, kind, data) \
+                 WHERE e.thread_id = $1 AND e.seq = r.seq AND e.kind = r.kind \
+                 RETURNING e.seq) \
+             DELETE FROM message_terms WHERE thread_id = $1 AND seq IN (SELECT seq FROM redacted)",
+        )
+        .bind(thread.0)
+        .bind(seqs)
+        .bind(kinds)
+        .bind(data)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(store_err)
     }
 
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {

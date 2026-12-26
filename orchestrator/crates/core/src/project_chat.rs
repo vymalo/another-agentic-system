@@ -1,0 +1,333 @@
+//! A chat of a shared project: whose it is, whose question the agent answers, and who waits (ADR 0139). Pure.
+//!
+//! A chat belongs to its project and not to a person, so its owner is a key no person can sign in with
+//! ([`ProjectThreads`]). Its job keeps a [`ProjectChat`]: one person's question is answered at a time, and what
+//! somebody else sends meanwhile waits as they sent it, with their own signature.
+
+use std::fmt;
+
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    AccessTier, EdgeClient, LocaleHint, Mention, MessagePart, ModelPick, NetworkPin, Origin,
+    ProjectId, ProjectPersonId, SandboxCaps, SignedPrompt, TokenCap, Unproven, UserId,
+};
+
+/// The most messages that wait in one chat.
+pub const MAX_WAITING_MESSAGES: usize = 20;
+/// The most bytes of text that wait in one chat, all messages together.
+pub const MAX_WAITING_BYTES: usize = 256 * 1024;
+/// How long a message waits before its writer must send it again: a prompt signature lasts as long.
+pub const WAITING_FOR: SignedDuration = SignedDuration::from_hours(24);
+
+const OWNER_PREFIX: &str = "project:";
+const LINE: &str = "line";
+
+/// Who reads a chat of a project. A chat `everyone` reads can never become `only_me`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectReaders {
+    /// Every person of the project.
+    Everyone,
+    /// Only the person who started it.
+    OnlyMe,
+}
+
+impl ProjectReaders {
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ProjectReaders::Everyone => "everyone",
+            ProjectReaders::OnlyMe => "only_me",
+        }
+    }
+
+    /// The readers `word` spells.
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "everyone" => Some(ProjectReaders::Everyone),
+            "only_me" => Some(ProjectReaders::OnlyMe),
+            _ => None,
+        }
+    }
+}
+
+/// The threads of a project that share an owner. The owner of such a thread is a key and no person, so every check that asks
+/// whether a thread is the caller's own refuses it, and only the rule of projects lets somebody in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProjectThreads {
+    /// The chats every person of the project reads: `project:<project>`.
+    Everyone(ProjectId),
+    /// The chats only this person reads: `project:<project>:<person>`.
+    OnlyMe(ProjectId, ProjectPersonId),
+    /// This person's line: `project:<project>:<person>:line`. No listing of chats finds it.
+    Line(ProjectId, ProjectPersonId),
+}
+
+impl ProjectThreads {
+    /// The chats of `project` that `person` starts for `readers`.
+    pub fn of(project: ProjectId, person: ProjectPersonId, readers: ProjectReaders) -> Self {
+        match readers {
+            ProjectReaders::Everyone => ProjectThreads::Everyone(project),
+            ProjectReaders::OnlyMe => ProjectThreads::OnlyMe(project, person),
+        }
+    }
+
+    /// Whether `owner` is a key of a project's threads, a malformed one included: nobody may sign in under one.
+    pub fn is_key(owner: &UserId) -> bool {
+        owner.as_str().starts_with(OWNER_PREFIX)
+    }
+
+    /// The threads `owner` names; `None` for a person, and for a key that is not whole.
+    pub fn parse(owner: &UserId) -> Option<Self> {
+        let mut parts = owner.as_str().strip_prefix(OWNER_PREFIX)?.split(':');
+        let id = |part: &str| Uuid::parse_str(part).ok();
+        let project = ProjectId(id(parts.next()?)?);
+        let person = match parts.next() {
+            None => return Some(ProjectThreads::Everyone(project)),
+            Some(person) => ProjectPersonId(id(person)?),
+        };
+        match (parts.next(), parts.next()) {
+            (None, _) => Some(ProjectThreads::OnlyMe(project, person)),
+            (Some(LINE), None) => Some(ProjectThreads::Line(project, person)),
+            _ => None,
+        }
+    }
+
+    /// The owner the threads are kept under.
+    pub fn owner(self) -> UserId {
+        UserId::new(&match self {
+            ProjectThreads::Everyone(project) => format!("{OWNER_PREFIX}{project}"),
+            ProjectThreads::OnlyMe(project, person) => format!("{OWNER_PREFIX}{project}:{person}"),
+            ProjectThreads::Line(project, person) => {
+                format!("{OWNER_PREFIX}{project}:{person}:{LINE}")
+            }
+        })
+    }
+
+    /// The project.
+    pub fn project(self) -> ProjectId {
+        match self {
+            ProjectThreads::Everyone(project)
+            | ProjectThreads::OnlyMe(project, _)
+            | ProjectThreads::Line(project, _) => project,
+        }
+    }
+
+    /// The one person who reads them; `None` when everybody does.
+    pub fn only(self) -> Option<ProjectPersonId> {
+        match self {
+            ProjectThreads::Everyone(_) => None,
+            ProjectThreads::OnlyMe(_, person) | ProjectThreads::Line(_, person) => Some(person),
+        }
+    }
+
+    /// Who reads them.
+    pub fn readers(self) -> ProjectReaders {
+        match self {
+            ProjectThreads::Everyone(_) => ProjectReaders::Everyone,
+            ProjectThreads::OnlyMe(..) | ProjectThreads::Line(..) => ProjectReaders::OnlyMe,
+        }
+    }
+
+    /// Whether `person`, who is in the project, reads them.
+    pub fn read_by(self, person: ProjectPersonId) -> bool {
+        self.only().is_none_or(|only| only == person)
+    }
+}
+
+/// What the job of a project's chat keeps about its people. It belongs to the conversation: a new job keeps it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectChat {
+    /// Who started the chat.
+    pub started_by: ProjectPersonId,
+    /// Whose message the agent answers, or answered last.
+    pub asker: ProjectPersonId,
+    /// What the others sent meanwhile, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<WaitingMessage>,
+}
+
+impl ProjectChat {
+    /// A chat `person` starts.
+    pub fn new(person: ProjectPersonId) -> Self {
+        ProjectChat {
+            started_by: person,
+            asker: person,
+            waiting: Vec::new(),
+        }
+    }
+
+    /// Whether one more message with `text` fits.
+    pub(crate) fn has_room(&self, text: &str) -> bool {
+        let held: usize = self.waiting.iter().map(|m| m.text.len()).sum();
+        self.waiting.len() < MAX_WAITING_MESSAGES
+            && held.saturating_add(text.len()) <= MAX_WAITING_BYTES
+    }
+}
+
+/// A message that waits for its turn: what its writer sent, whole, so that it starts as if they had sent it then.
+///
+/// `signed_prompt`, `client` and `subject` are **not conversation content**: no export and no read holds them.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitingMessage {
+    /// Who wrote it.
+    pub person: ProjectPersonId,
+    /// The id the log has it under.
+    pub message_id: String,
+    /// When it was sent.
+    pub at: Timestamp,
+    /// It answers what the agent asked its writer: it goes on with that job, and starts none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub answers: bool,
+    /// The words.
+    pub text: String,
+    /// Where it came from.
+    #[serde(default)]
+    pub origin: Origin,
+    /// Its files and data.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<MessagePart>,
+    /// The agents it mentions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<Mention>,
+    /// The access tier it was sent under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<AccessTier>,
+    /// The cap kept when no tier could be given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier_cap: Option<AccessTier>,
+    /// The network tier it was sent under.
+    #[serde(default, skip_serializing_if = "NetworkPin::is_empty")]
+    pub network: NetworkPin,
+    /// The language of its writer's screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<LocaleHint>,
+    /// The model it asks for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pick: Option<ModelPick>,
+    /// Its writer's prompt signature, which covers this message alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_prompt: Option<SignedPrompt>,
+    /// The client its writer's token was issued to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    /// The subject of its writer's token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    /// The client the edge stamped on the request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge: Option<EdgeClient>,
+    /// The token allowance its writer had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_cap: Option<TokenCap>,
+    /// The caps on the sandboxes its writer had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_caps: Option<SandboxCaps>,
+    /// Set when its writer had not proved who they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unproven: Option<Unproven>,
+}
+
+impl WaitingMessage {
+    /// Whether it waited too long at `now`.
+    pub fn is_expired(&self, now: Timestamp) -> bool {
+        now.duration_since(self.at) >= WAITING_FOR
+    }
+}
+
+impl fmt::Debug for WaitingMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WaitingMessage")
+            .field("person", &self.person)
+            .field("message_id", &self.message_id)
+            .field("at", &self.at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What became of a message that waited. Closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitingOutcome {
+    /// The agent answers it now.
+    Started,
+    /// It waited a day: its writer sends it again.
+    Expired,
+    /// Its writer is not in the project any more.
+    Left,
+}
+
+impl WaitingOutcome {
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            WaitingOutcome::Started => "started",
+            WaitingOutcome::Expired => "expired",
+            WaitingOutcome::Left => "left",
+        }
+    }
+}
+
+/// Data of `message_waited`: the message, whose it is, and what became of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageWaitedData {
+    /// The message, as its `user_message` names it.
+    pub message_id: String,
+    /// Who wrote it.
+    pub person: ProjectPersonId,
+    /// What became of it.
+    pub outcome: WaitingOutcome,
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    const P: ProjectId = ProjectId(Uuid::from_u128(1));
+    const ANN: ProjectPersonId = ProjectPersonId(Uuid::from_u128(2));
+    const BEN: ProjectPersonId = ProjectPersonId(Uuid::from_u128(3));
+
+    #[test]
+    fn an_owner_key_is_read_back_as_written() {
+        for threads in [
+            ProjectThreads::Everyone(P),
+            ProjectThreads::OnlyMe(P, ANN),
+            ProjectThreads::Line(P, ANN),
+        ] {
+            let owner = threads.owner();
+            assert!(ProjectThreads::is_key(&owner));
+            assert_eq!(ProjectThreads::parse(&owner), Some(threads));
+        }
+    }
+
+    #[test]
+    fn a_person_and_a_broken_key_are_no_threads_of_a_project() {
+        let whole = ProjectThreads::OnlyMe(P, ANN).owner();
+        for owner in [
+            "ann@example.com".to_owned(),
+            "project:".to_owned(),
+            "project:ann@example.com".to_owned(),
+            format!("{whole}:other"),
+            format!("{whole}:line:more"),
+            format!("{whole}:"),
+        ] {
+            assert_eq!(ProjectThreads::parse(&UserId::new(&owner)), None, "{owner}");
+        }
+        assert!(ProjectThreads::is_key(&UserId::new("Project:anything")));
+    }
+
+    #[test]
+    fn only_their_starter_reads_the_only_me_chats() {
+        assert!(ProjectThreads::Everyone(P).read_by(BEN));
+        assert!(ProjectThreads::OnlyMe(P, ANN).read_by(ANN));
+        assert!(!ProjectThreads::OnlyMe(P, ANN).read_by(BEN));
+        assert!(!ProjectThreads::Line(P, ANN).read_by(BEN));
+    }
+}

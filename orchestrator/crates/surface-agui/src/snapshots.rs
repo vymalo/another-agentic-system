@@ -327,6 +327,7 @@ mod tests {
             gate: orch_core::GatePolicy::default(),
             child: None,
             hook: None,
+            project: false,
         };
         Key {
             id,

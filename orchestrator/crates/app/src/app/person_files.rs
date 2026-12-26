@@ -225,7 +225,7 @@ impl<P: Ports> App<P> {
         if !access.has(Permission::ThreadWrite) {
             return Err(AppError::missing_permission(Permission::ThreadWrite));
         }
-        let user = who.user();
+        let user = &self.files_of(&access, thread, true).await?;
         self.own_or_unknown_thread(user, thread).await?;
         let max = self.attachment_limit();
         if bytes.is_empty() {
@@ -291,7 +291,11 @@ impl<P: Ports> App<P> {
         if !access.has(Permission::ThreadRead) {
             return Err(AppError::missing_permission(Permission::ThreadRead));
         }
-        let key = key_of(who.user(), thread, sha256)?;
+        let key = key_of(
+            &self.files_of(&access, thread, false).await?,
+            thread,
+            sha256,
+        )?;
         // Over the ceiling a file could not have been put, so a larger one is not ours.
         let max = self.attachment_limit();
         self.ports
@@ -341,8 +345,13 @@ impl<P: Ports> App<P> {
         if !access.has(Permission::ThreadWrite) {
             return Err(AppError::missing_permission(Permission::ThreadWrite));
         }
-        let key = key_of(who.user(), thread, sha256)?;
-        self.own_or_unknown_thread(who.user(), thread).await?;
+        let owner = self.files_of(&access, thread, true).await?;
+        if owner != *who.user() {
+            // a message of somebody else may name it
+            return Err(orch_core::ProjectRefusal::Forbidden.into());
+        }
+        let key = key_of(&owner, thread, sha256)?;
+        self.own_or_unknown_thread(&owner, thread).await?;
         self.ports.files().delete(&key).await.map_err(port_error)
     }
 

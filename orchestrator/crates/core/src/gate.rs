@@ -598,6 +598,10 @@ pub struct Job {
     /// before the field existed has it off.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub rests_idle: bool,
+    /// Who the agent answers and who waits, in a chat of a shared project (ADR 0139); `None` in any other thread.
+    /// Belongs to the conversation: [`Job::next`] keeps it. A ledger stored before the field existed has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<Box<crate::ProjectChat>>,
 }
 
 /// Why a job on a person's own model stops where the orchestrator would have had to send the next step itself: the
@@ -673,6 +677,7 @@ impl Default for Job {
             unproven: None,
             limit_stopped: false,
             rests_idle: false,
+            project: None,
         }
     }
 }
@@ -750,6 +755,7 @@ impl Job {
             token_cap: self.token_cap.clone(),
             sandbox_caps: self.sandbox_caps,
             unproven: self.unproven.clone(),
+            project: self.project.clone(),
             ..Job::default()
         }
     }

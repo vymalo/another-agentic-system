@@ -1071,6 +1071,7 @@ impl ThreadStore for RacyStore {
         set_thread_pick(owner: &orch_core::UserId, thread: ThreadId, pick: orch_core::ModelPick)
             -> Result<(), StoreError>;
         forget_purge_owner(owner: &orch_core::UserId) -> Result<(), StoreError>;
+        redact_events(thread: orch_core::ThreadId, events: &[(i64, orch_core::EventBody)]) -> Result<(), StoreError>;
         finish_purge(thread: ThreadId) -> Result<(), StoreError>;
         purges_pending() -> Result<u64, StoreError>;
         delete_finished_inbox(before: orch_core::Timestamp, limit: u32) -> Result<u32, StoreError>;

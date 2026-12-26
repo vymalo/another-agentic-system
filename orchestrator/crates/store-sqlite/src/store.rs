@@ -2281,6 +2281,40 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> Result<(), StoreError> {
+        let id = thread.0.to_string();
+        let mut rows = Vec::with_capacity(events.len());
+        for (seq, body) in events {
+            let data = serde_json::to_string(&body.data_value())
+                .map_err(|e| StoreError::corrupt_with("cannot serialise", e))?;
+            rows.push((*seq, body.kind().as_str(), data));
+        }
+        self.call(move |conn| {
+            write(conn, |tx| {
+                for (seq, kind, data) in &rows {
+                    let changed = exec(
+                        tx,
+                        "UPDATE events SET data = ?4 WHERE thread_id = ?1 AND seq = ?2 AND kind = ?3",
+                        &[&id, seq, kind, data],
+                    )?;
+                    if changed > 0 {
+                        exec(
+                            tx,
+                            "DELETE FROM message_terms WHERE thread_id = ?1 AND seq = ?2",
+                            &[&id, seq],
+                        )?;
+                    }
+                }
+                Ok(())
+            })
+        })
+        .await
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         let id = thread.0.to_string();
         self.call(move |conn| {

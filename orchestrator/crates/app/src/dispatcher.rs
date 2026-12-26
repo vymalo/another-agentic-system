@@ -1192,6 +1192,18 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                 }
                 Err(e) => return Err(e.into()),
             }
+            // the same for a person who is out of the project whose chat it is (ADR 0139): the sweep of the removal may have
+            // passed before their message was written
+            if !self.app.asker_is_in(&thread).await? {
+                tracing::info!(id = %row.id, thread = %row.thread_id, "a row of a person who is out of the project");
+                self.give_up_wake(
+                    row,
+                    "the person who asked is not in this project any more".to_owned(),
+                    "project: not in it any more".to_owned(),
+                )
+                .await?;
+                return Ok(None);
+            }
         }
         let ctx = Ctx {
             row: row.clone(),

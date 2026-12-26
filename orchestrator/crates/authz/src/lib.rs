@@ -466,8 +466,17 @@ impl Policy {
     }
 
     /// What `who` may do: the union of the grants of the roles they carry that the policy knows,
-    /// or the default role's when none is known.
+    /// or the default role's when none is known. Nobody holds anything under a name the threads of a shared project are
+    /// kept under (ADR 0139): an identity provider that gives one out would give out the project's chats with it.
     pub fn access<'p>(&'p self, who: &impl Requester) -> Access<'p> {
+        if orch_core::ProjectThreads::is_key(who.user()) {
+            return Access {
+                user: who.user().clone(),
+                claims: Vec::new(),
+                roles: Vec::new(),
+                cap: Some(BTreeSet::new()),
+            };
+        }
         let mut roles: Vec<(&'p Role, &'p RoleGrant)> = who
             .roles()
             .into_iter()

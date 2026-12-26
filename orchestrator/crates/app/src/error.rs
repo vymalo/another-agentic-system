@@ -418,6 +418,11 @@ impl From<TransitionError> for AppError {
             TransitionError::ChildSessionRefused(SessionRefusal::ChildThread) => {
                 AppError::child_thread()
             }
+            // a chat of a shared project (ADR 0139)
+            TransitionError::NotTheAsker => AppError::Project(ProjectRefusal::Forbidden),
+            e @ TransitionError::TooManyWaiting => {
+                AppError::blocked("too_many_waiting", e.to_string())
+            }
             other => AppError::Transition(other),
         }
     }

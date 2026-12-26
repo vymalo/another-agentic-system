@@ -1,0 +1,578 @@
+//! Whose turn it is in a chat of a shared project (ADR 0139): the agent answers one person's question at a time, and
+//! what the others send meanwhile waits. Pure: the caller says what time it is and who is gone.
+
+use jiff::Timestamp;
+
+use super::{
+    Command, Input, Said, TransitionError, answered_in, append, decide, deliver, job_started,
+    note_pick, note_task, parts_of, user_message_event,
+};
+use crate::event::{Actor, Delivery, EventBody};
+use crate::gate::Job;
+use crate::project_chat::{MessageWaitedData, WaitingMessage, WaitingOutcome};
+use crate::run_limit::RunTerms;
+use crate::thread::ThreadState;
+use crate::{ProjectChat, ProjectPersonId};
+
+type Decision = Result<(ThreadState, Vec<Command>), TransitionError>;
+
+/// What `person` does in the chat ([`Input::FromPerson`]).
+pub(super) fn from_person(
+    state: ThreadState,
+    job: &mut Job,
+    person: ProjectPersonId,
+    at: Timestamp,
+    held: bool,
+    manages: bool,
+    input: &Input,
+) -> Decision {
+    let Some(chat) = &mut job.project else {
+        return decide(state, job, input);
+    };
+    let asks = chat.asker == person;
+    let (message, terms) = match input {
+        Input::WithTerms { terms, input } => (input.as_ref(), Some(terms)),
+        other => (other, None),
+    };
+    match message {
+        Input::Cancel { .. } if !asks && !manages => Err(TransitionError::NotTheAsker),
+        Input::UiAction { .. } | Input::Approval { .. } if !asks => {
+            Err(TransitionError::NotTheAsker)
+        }
+        Input::UserMessage { parts, .. }
+            if !asks && state == ThreadState::Blocked && answered_in(parts).is_some() =>
+        {
+            Err(TransitionError::NotTheAsker)
+        }
+        Input::UserMessage { .. } | Input::StopAndSend { .. } => {
+            let free = state.is_terminal() && chat.waiting.is_empty();
+            if !held && (free || (asks && !state.is_terminal())) {
+                chat.asker = person;
+                return decide(state, job, input);
+            }
+            // a paused project keeps the answer to what the agent asked, for the job that asked it
+            let answers = asks && state == ThreadState::Blocked;
+            wait(job, person, at, answers, message, terms).map(|cmds| (state, cmds))
+        }
+        _ => decide(state, job, input),
+    }
+}
+
+/// Logs a message that waits, and keeps it whole for its turn.
+fn wait(
+    job: &mut Job,
+    person: ProjectPersonId,
+    at: Timestamp,
+    answers: bool,
+    message: &Input,
+    terms: Option<&RunTerms>,
+) -> Result<Vec<Command>, TransitionError> {
+    let (Input::UserMessage {
+        user,
+        text,
+        message_id,
+        run_id,
+        origin,
+        catalog,
+        mentions,
+        tier,
+        tier_cap,
+        network,
+        locale,
+        pick,
+        signed_prompt,
+        client,
+        subject,
+        edge,
+        ..
+    }
+    | Input::StopAndSend {
+        user,
+        text,
+        message_id,
+        run_id,
+        origin,
+        catalog,
+        mentions,
+        tier,
+        tier_cap,
+        network,
+        locale,
+        pick,
+        signed_prompt,
+        client,
+        subject,
+        edge,
+    }) = message
+    else {
+        return Ok(Vec::new());
+    };
+    let mut cmds = drop_waiting(job, &[], at);
+    let Some(chat) = &mut job.project else {
+        return Ok(cmds);
+    };
+    // without an id of its own nobody could be told what became of it
+    let id = message_id
+        .clone()
+        .or_else(|| run_id.clone())
+        .unwrap_or_else(|| format!("waiting-{person}-{}", at.as_microsecond()));
+    if !chat.has_room(text) {
+        return Err(TransitionError::TooManyWaiting);
+    }
+    let parts = parts_of(message).to_vec();
+    let none = RunTerms::default();
+    let terms = terms.unwrap_or(&none);
+    chat.waiting.push(WaitingMessage {
+        person,
+        message_id: id.clone(),
+        at,
+        answers,
+        text: text.clone(),
+        origin: *origin,
+        parts: parts.clone(),
+        mentions: mentions.clone(),
+        tier: *tier,
+        tier_cap: *tier_cap,
+        network: *network,
+        locale: locale.clone(),
+        pick: pick.clone(),
+        signed_prompt: signed_prompt.clone(),
+        client: client.clone(),
+        subject: subject.clone(),
+        edge: edge.clone(),
+        token_cap: terms.token_cap.clone(),
+        sandbox_caps: terms.sandbox,
+        unproven: terms.unproven.clone(),
+    });
+    // the screen's catalog is the chat's from now on; the message is sent with the one it finds at its turn
+    let (record, _) = deliver(job, user, catalog.as_ref());
+    cmds.extend(record);
+    cmds.push(user_message_event(
+        &Said {
+            user,
+            text,
+            message_id: &Some(id),
+            run_id,
+            origin: *origin,
+            catalog,
+            mentions,
+            parts: &parts,
+            tier: *tier,
+            tier_cap: *tier_cap,
+            network: *network,
+            locale: locale.clone(),
+            pick: pick.clone(),
+            signed_prompt: signed_prompt.as_ref(),
+            client: client.as_ref(),
+            subject: subject.as_ref(),
+            edge: edge.as_ref(),
+        },
+        Some(Delivery::Wait),
+    ));
+    Ok(cmds)
+}
+
+fn waited(message: &WaitingMessage, outcome: WaitingOutcome) -> Command {
+    append(
+        Actor::system(),
+        EventBody::MessageWaited(MessageWaitedData {
+            message_id: message.message_id.clone(),
+            person: message.person,
+            outcome,
+        }),
+    )
+}
+
+/// Drops what the people in `gone` sent and what waited too long, and says so.
+fn drop_waiting(job: &mut Job, gone: &[ProjectPersonId], now: Timestamp) -> Vec<Command> {
+    let Some(chat) = &mut job.project else {
+        return Vec::new();
+    };
+    let mut cmds = Vec::new();
+    chat.waiting.retain(|message| {
+        let outcome = if gone.contains(&message.person) {
+            WaitingOutcome::Left
+        } else if message.is_expired(now) {
+            WaitingOutcome::Expired
+        } else {
+            return true;
+        };
+        cmds.push(waited(message, outcome));
+        false
+    });
+    cmds
+}
+
+/// The message whose turn it is in `state`: the oldest once the agent is free, or the answer the agent waits for.
+fn turn(state: ThreadState, chat: &ProjectChat) -> Option<usize> {
+    if state.is_terminal() {
+        return (!chat.waiting.is_empty()).then_some(0);
+    }
+    if state != ThreadState::Blocked {
+        return None;
+    }
+    chat.waiting
+        .iter()
+        .position(|m| m.answers && m.person == chat.asker)
+}
+
+/// Whether [`Input::NextWaiting`] could start something: what the application asks before it reads the project.
+pub(super) fn may_start(state: ThreadState, job: &Job) -> bool {
+    job.project
+        .as_ref()
+        .is_some_and(|chat| turn(state, chat).is_some())
+}
+
+/// The turn of the next waiting message ([`Input::NextWaiting`]).
+pub(super) fn next_waiting(
+    state: ThreadState,
+    job: &mut Job,
+    gone: &[ProjectPersonId],
+    now: Timestamp,
+    held: bool,
+) -> (ThreadState, Vec<Command>) {
+    let mut cmds = drop_waiting(job, gone, now);
+    if state.is_terminal()
+        && job
+            .project
+            .as_ref()
+            .is_some_and(|c| gone.contains(&c.asker))
+    {
+        // nothing goes on with what they asked: neither their words nor their signature is needed again
+        job.task = None;
+        job.signed_prompt = None;
+    }
+    let next = job
+        .project
+        .as_mut()
+        .filter(|_| !held)
+        .and_then(|chat| turn(state, chat).map(|index| (chat.waiting.remove(index), chat)));
+    let Some((message, chat)) = next else {
+        return (state, cmds);
+    };
+    chat.asker = message.person;
+    cmds.push(waited(&message, WaitingOutcome::Started));
+    if state.is_terminal() {
+        *job = job.next();
+        cmds.push(job_started(job));
+    } else if job.hold.take().is_some() {
+        job.pick = None;
+    }
+    if message.answers
+        && let Some(answered) = answered_in(&message.parts)
+    {
+        let who = crate::UserId::new(&message.person.to_string());
+        cmds.push(append(
+            Actor::user(&who),
+            EventBody::QuestionsAnswered(answered),
+        ));
+    }
+    job.answer.reset();
+    job.edge_client = message.edge;
+    job.tier = message.tier;
+    job.tier_cap = message.tier_cap;
+    job.network = message.network;
+    note_pick(job, message.pick.as_ref());
+    job.signed_prompt.clone_from(&message.signed_prompt);
+    job.token_cap = message.token_cap;
+    job.sandbox_caps = message.sandbox_caps;
+    job.unproven = message.unproven;
+    note_task(job, &message.text);
+    job.note_mentions(&message.mentions);
+    cmds.push(Command::Delegate {
+        text: message.text,
+        catalog: job.catalog.redelivery(),
+        mentions: message.mentions,
+        parts: message.parts,
+        tier: message.tier,
+        tier_cap: message.tier_cap,
+        network: message.network,
+        locale: message.locale,
+        pick: message.pick,
+        signed_prompt: message.signed_prompt,
+        client: message.client,
+        subject: message.subject,
+    });
+    (ThreadState::Queued, cmds)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::{Origin, Snapshot, UserId, transition};
+
+    const ANN: ProjectPersonId = ProjectPersonId(Uuid::from_u128(2));
+    const BEN: ProjectPersonId = ProjectPersonId(Uuid::from_u128(3));
+    const CLEO: ProjectPersonId = ProjectPersonId(Uuid::from_u128(4));
+
+    fn at(hours: i64) -> Timestamp {
+        Timestamp::from_second(1_800_000_000 + hours * 3600).unwrap()
+    }
+
+    fn chat(state: ThreadState) -> Snapshot {
+        Snapshot {
+            state,
+            job: Job {
+                project: Some(Box::new(ProjectChat::new(ANN))),
+                ..Job::default()
+            },
+        }
+    }
+
+    fn message(person: ProjectPersonId, id: &str) -> Input {
+        Input::UserMessage {
+            user: UserId::new(&person.to_string()),
+            text: format!("words of {id}"),
+            message_id: Some(id.to_owned()),
+            run_id: None,
+            origin: Origin::Agui,
+            catalog: None,
+            mentions: Vec::new(),
+            parts: Vec::new(),
+            tier: None,
+            tier_cap: None,
+            network: crate::NetworkPin::default(),
+            locale: None,
+            pick: None,
+            signed_prompt: Some(crate::SignedPrompt::new(
+                format!("signature-{id}"),
+                "a".repeat(43),
+            )),
+            client: None,
+            subject: Some(format!("subject-{id}")),
+            edge: None,
+        }
+    }
+
+    fn from(person: ProjectPersonId, hours: i64, held: bool, input: Input) -> Input {
+        Input::FromPerson {
+            person,
+            at: at(hours),
+            held,
+            manages: false,
+            input: Box::new(input),
+        }
+    }
+
+    fn next(hours: i64) -> Input {
+        Input::NextWaiting {
+            gone: Vec::new(),
+            now: at(hours),
+            held: false,
+        }
+    }
+
+    fn sent(cmds: &[Command]) -> Vec<(String, Option<String>)> {
+        cmds.iter()
+            .filter_map(|c| match c {
+                Command::Delegate { text, subject, .. } | Command::Steer { text, subject, .. } => {
+                    Some((text.clone(), subject.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn outcomes(cmds: &[Command]) -> Vec<(String, WaitingOutcome)> {
+        cmds.iter()
+            .filter_map(|c| match c {
+                Command::Append(d) => match &d.body {
+                    EventBody::MessageWaited(w) => Some((w.message_id.clone(), w.outcome)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_message_of_another_person_waits_and_starts_with_its_own_signature() {
+        let (s, cmds) = transition(
+            &chat(ThreadState::Working),
+            &from(BEN, 0, false, message(BEN, "b1")),
+        )
+        .unwrap();
+        assert_eq!(s.state, ThreadState::Working);
+        assert!(sent(&cmds).is_empty(), "nothing reaches the agent");
+        assert!(
+            cmds.iter().any(|c| matches!(c, Command::Append(d)
+            if matches!(&d.body, EventBody::UserMessage(m) if m.delivery == Some(Delivery::Wait))))
+        );
+        // it is not Ben's turn while Ann's run is on
+        let (s, cmds) = transition(&s, &next(1)).unwrap();
+        assert!(cmds.is_empty());
+        let done = Snapshot {
+            state: ThreadState::Done,
+            ..s
+        };
+        assert!(may_start(done.state, &done.job));
+        let (s, cmds) = transition(&done, &next(1)).unwrap();
+        assert_eq!(s.state, ThreadState::Queued);
+        assert_eq!(s.job.number, 2);
+        assert_eq!(
+            sent(&cmds),
+            [("words of b1".to_owned(), Some("subject-b1".to_owned()))]
+        );
+        assert_eq!(
+            outcomes(&cmds),
+            [("b1".to_owned(), WaitingOutcome::Started)]
+        );
+        let project = s.job.project.unwrap();
+        assert_eq!((project.asker, project.started_by), (BEN, ANN));
+        assert!(project.waiting.is_empty());
+    }
+
+    #[test]
+    fn the_asker_steers_and_stop_and_send_of_another_person_stops_nothing() {
+        let working = chat(ThreadState::Working);
+        let (s, cmds) = transition(&working, &from(ANN, 0, false, message(ANN, "a2"))).unwrap();
+        assert_eq!(sent(&cmds).len(), 1);
+        let Input::UserMessage {
+            user,
+            text,
+            message_id,
+            ..
+        } = message(BEN, "b1")
+        else {
+            unreachable!()
+        };
+        let stop = Input::StopAndSend {
+            user,
+            text,
+            message_id,
+            run_id: None,
+            origin: Origin::Agui,
+            catalog: None,
+            mentions: Vec::new(),
+            tier: None,
+            tier_cap: None,
+            network: crate::NetworkPin::default(),
+            locale: None,
+            pick: None,
+            signed_prompt: None,
+            client: None,
+            subject: None,
+            edge: None,
+        };
+        let (s, cmds) = transition(&s, &from(BEN, 0, false, stop)).unwrap();
+        assert!(
+            !cmds
+                .iter()
+                .any(|c| matches!(c, Command::RequestCancel { .. }))
+        );
+        assert_eq!(s.job.project.unwrap().waiting.len(), 1);
+    }
+
+    #[test]
+    fn only_the_asker_or_a_manager_stops_the_run() {
+        let cancel = || Input::Cancel {
+            user: UserId::new("x"),
+        };
+        let working = chat(ThreadState::Working);
+        assert_eq!(
+            transition(&working, &from(BEN, 0, false, cancel())).unwrap_err(),
+            TransitionError::NotTheAsker
+        );
+        for (person, manages) in [(ANN, false), (BEN, true)] {
+            let input = Input::FromPerson {
+                person,
+                at: at(0),
+                held: false,
+                manages,
+                input: Box::new(cancel()),
+            };
+            let (_, cmds) = transition(&working, &input).unwrap();
+            assert!(matches!(cmds[..], [Command::RequestCancel { .. }]));
+        }
+    }
+
+    #[test]
+    fn a_question_stays_open_for_the_person_it_was_asked() {
+        let blocked = chat(ThreadState::Blocked);
+        let (s, cmds) = transition(&blocked, &from(BEN, 0, false, message(BEN, "b1"))).unwrap();
+        assert_eq!(s.state, ThreadState::Blocked);
+        assert!(sent(&cmds).is_empty());
+        assert!(!may_start(s.state, &s.job), "Ben's words are no answer");
+        let (s, cmds) = transition(&s, &from(ANN, 0, false, message(ANN, "a2"))).unwrap();
+        assert_eq!(s.state, ThreadState::Queued);
+        assert_eq!(sent(&cmds).len(), 1);
+        assert_eq!(s.job.number, 1);
+    }
+
+    #[test]
+    fn a_paused_project_keeps_every_message_until_it_goes_on() {
+        let done = chat(ThreadState::Done);
+        let (s, cmds) = transition(&done, &from(ANN, 0, true, message(ANN, "a1"))).unwrap();
+        assert_eq!(s.state, ThreadState::Done);
+        assert!(sent(&cmds).is_empty());
+        let held = Input::NextWaiting {
+            gone: Vec::new(),
+            now: at(1),
+            held: true,
+        };
+        assert!(transition(&s, &held).unwrap().1.is_empty());
+        let (s, _) = transition(&s, &from(BEN, 1, false, message(BEN, "b1"))).unwrap();
+        let (s, cmds) = transition(&s, &next(1)).unwrap();
+        assert_eq!(
+            outcomes(&cmds),
+            [("a1".to_owned(), WaitingOutcome::Started)]
+        );
+        assert_eq!(s.job.project.unwrap().waiting.len(), 1);
+    }
+
+    #[test]
+    fn the_answer_given_while_paused_goes_on_with_the_same_job() {
+        let blocked = chat(ThreadState::Blocked);
+        let (s, _) = transition(&blocked, &from(BEN, 0, false, message(BEN, "b1"))).unwrap();
+        let (s, _) = transition(&s, &from(ANN, 0, true, message(ANN, "a2"))).unwrap();
+        let (s, cmds) = transition(&s, &next(1)).unwrap();
+        assert_eq!(
+            outcomes(&cmds),
+            [("a2".to_owned(), WaitingOutcome::Started)]
+        );
+        assert_eq!((s.state, s.job.number), (ThreadState::Queued, 1));
+    }
+
+    #[test]
+    fn what_waited_a_day_and_what_a_removed_person_sent_is_dropped() {
+        let mut s = chat(ThreadState::Working);
+        for (person, hours, id) in [(BEN, 0, "old"), (CLEO, 20, "gone"), (BEN, 21, "new")] {
+            s = transition(&s, &from(person, hours, false, message(person, id)))
+                .unwrap()
+                .0;
+        }
+        s.state = ThreadState::Cancelled;
+        let input = Input::NextWaiting {
+            gone: vec![CLEO],
+            now: at(24),
+            held: false,
+        };
+        let (s, cmds) = transition(&s, &input).unwrap();
+        assert_eq!(
+            outcomes(&cmds),
+            [
+                ("old".to_owned(), WaitingOutcome::Expired),
+                ("gone".to_owned(), WaitingOutcome::Left),
+                ("new".to_owned(), WaitingOutcome::Started),
+            ]
+        );
+        assert!(s.job.project.unwrap().waiting.is_empty());
+    }
+
+    #[test]
+    fn a_full_queue_refuses_the_next_one() {
+        let mut s = chat(ThreadState::Working);
+        for n in 0..crate::MAX_WAITING_MESSAGES {
+            s = transition(&s, &from(BEN, 0, false, message(BEN, &n.to_string())))
+                .unwrap()
+                .0;
+        }
+        assert_eq!(
+            transition(&s, &from(BEN, 0, false, message(BEN, "more"))).unwrap_err(),
+            TransitionError::TooManyWaiting
+        );
+    }
+}

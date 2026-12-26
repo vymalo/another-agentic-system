@@ -343,6 +343,11 @@ impl<P: Ports> App<P> {
                 failed.get_or_insert(e);
             }
         }
+        // and what they asked in the chats of shared projects (ADR 0139): the runs of the others there go on
+        if let Err(e) = self.sweep_projects_of(person).await {
+            tracing::warn!(error = %orch_core::report(&e), "the runs of a blocked person in shared projects could not all be stopped");
+            failed.get_or_insert(e);
+        }
         failed.map_or(Ok(()), Err)
     }
 

@@ -3627,6 +3627,39 @@ fn catalog_data(version: u32, tag: &str) -> UiCatalogData {
     }
 }
 
+/// A chat of a shared project in which one message waits, with every field of it.
+fn chat_of_a_project() -> orch_core::ProjectChat {
+    let person = |n| orch_core::ProjectPersonId(uuid::Uuid::from_u128(n));
+    let mut chat = orch_core::ProjectChat::new(person(1));
+    chat.asker = person(2);
+    chat.waiting.push(orch_core::WaitingMessage {
+        person: person(3),
+        message_id: "m-9".to_owned(),
+        at: "2027-01-01T00:00:00.000001Z".parse().unwrap(),
+        answers: true,
+        text: "and the bus?".to_owned(),
+        origin: orch_core::Origin::Agui,
+        parts: Vec::new(),
+        mentions: Vec::new(),
+        tier: Some(orch_core::AccessTier::Edits),
+        tier_cap: Some(orch_core::AccessTier::Plan),
+        network: orch_core::NetworkPin::default(),
+        locale: None,
+        pick: Some(ModelPick::model("fast").unwrap()),
+        signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..d2FpdHM")),
+        client: Some("another-direct".to_owned()),
+        subject: Some("subject-of-the-waiting-message".to_owned()),
+        edge: Some(orch_core::EdgeClient::from_stamp(Some("web"), None)),
+        token_cap: Some(orch_core::TokenCap {
+            max: 5,
+            code: "over_limit".to_owned(),
+        }),
+        sandbox_caps: None,
+        unproven: None,
+    });
+    chat
+}
+
 /// A job that uses every field of the ledger.
 fn busy_job() -> Job {
     let mut catalog = UiCatalogLedger::default();
@@ -3640,6 +3673,8 @@ fn busy_job() -> Job {
         after_stop_network: orch_core::NetworkPin::default(),
         // whose words are in the conversation decides what may be read for the person: it survives a restart
         outside_words: true,
+        // ADR 0139: who asked in a chat of a shared project and what waits there, signature and subject with it
+        project: Some(Box::new(chat_of_a_project())),
         // ADR 0087: the latest message's prompt is the job's, saved with it
         signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..bGF0ZXN0")),
         after_stop_locale: None,
@@ -9025,6 +9060,46 @@ fn claim_of(n: u128, owner: Option<UserId>) -> PurgeClaim {
         thread: thread_id(n),
         owner,
     }
+}
+
+/// The words of a person whose account is erased leave the log and the search; the events keep their place, and nothing else
+/// changes. An event of another kind and one that is not there are passed over.
+pub async fn redacted_events_keep_their_place_and_lose_their_words<S: ThreadStore>(store: S) {
+    seed(&store, &alice(), 1).await;
+    seed(&store, &alice(), 2).await;
+    let before = store.list_events(thread_id(1), 0, 100).await.unwrap();
+    let said = before
+        .iter()
+        .find(|e| matches!(&e.body, EventBody::UserMessage(m) if !m.text.is_empty()))
+        .expect("the seed says something");
+    let bare = said.body.without_words().unwrap();
+    let other = EventBody::ThreadTitled(orch_core::ThreadTitledData {
+        title: "x".to_owned(),
+        source: orch_core::TitledBy::User,
+    });
+    let wrong_kind = before
+        .iter()
+        .find(|e| e.seq != said.seq)
+        .map_or(900, |e| e.seq);
+    let changes = [(said.seq, bare.clone()), (wrong_kind, other), (901, bare)];
+    for _ in 0..2 {
+        store.redact_events(thread_id(1), &changes).await.unwrap();
+        let after = store.list_events(thread_id(1), 0, 100).await.unwrap();
+        assert_eq!(after.len(), before.len());
+        for (old, new) in before.iter().zip(&after) {
+            assert_eq!((old.seq, old.at, &old.actor), (new.seq, new.at, &new.actor));
+            if old.seq == said.seq {
+                assert!(matches!(&new.body, EventBody::UserMessage(m) if m.text.is_empty()));
+            } else {
+                assert_eq!(old.body, new.body);
+            }
+        }
+    }
+    assert_eq!(
+        store.list_events(thread_id(2), 0, 100).await.unwrap().len(),
+        before.len(),
+        "another thread is left alone"
+    );
 }
 
 /// An account erase takes a person's name off their purge rows and nobody else's; the rows stay.

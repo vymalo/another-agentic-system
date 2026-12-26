@@ -1758,6 +1758,25 @@ impl ThreadStore for MemoryStore {
         Ok(())
     }
 
+    async fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> Result<(), StoreError> {
+        self.inner.with(|state| {
+            let Some(entry) = state.threads.get_mut(&thread) else {
+                return;
+            };
+            for (seq, body) in events {
+                let found = entry.events.iter_mut().find(|s| s.event.seq == *seq);
+                if let Some(stored) = found.filter(|s| s.event.body.kind() == body.kind()) {
+                    stored.event.body = body.clone();
+                }
+            }
+        });
+        Ok(())
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         self.inner
             .with(|state| state.purges.retain(|p| p.thread != thread));

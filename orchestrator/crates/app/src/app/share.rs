@@ -609,7 +609,7 @@ impl<P: Ports> App<P> {
                 nonce: read.nonce,
                 needs,
             },
-            inner: self.feed_of(&read.thread, after),
+            inner: self.feed_of(&read.thread, None, after),
             rules: read.rules,
             due: Instant::now() + self.cfg.sharing.recheck(),
         };

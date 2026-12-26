@@ -38,6 +38,8 @@ async fn the_kind_comment_changed_is_logged_and_the_tables_follow_their_thread()
     };
     insert(1, "comment_changed", Some("comment:x")).unwrap();
     insert(2, "run_limited", None).unwrap();
+    // migration 0046 (ADR 0139), rebuilt the same way
+    insert(5, "message_waited", None).unwrap();
     assert!(insert(3, "comment_lunch", None).is_err());
     assert!(
         insert(4, "comment_changed", Some("comment:x")).is_err(),

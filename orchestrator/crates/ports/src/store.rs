@@ -1434,6 +1434,16 @@ pub trait ThreadStore:
         owner: &UserId,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
+    /// Replaces the bodies of events of `thread` that hold the words of a person whose account is erased
+    /// ([`EventBody::without_words`](orch_core::EventBody::without_words)), and takes those events out of the search
+    /// index. The one write that changes a log: `seq`, time, actor and kind stay as they are, and an event that is not
+    /// there, or is of another kind, is passed over. Idempotent.
+    fn redact_events(
+        &self,
+        thread: ThreadId,
+        events: &[(i64, orch_core::EventBody)],
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
     /// Removes the purge row of `thread`: its files are gone. Idempotent: a thread with no row
     /// (finished already, by the inline purge or by another worker) is `Ok`. It checks no lease:
     /// erasing the files is idempotent, so two workers that both finish do no harm.
