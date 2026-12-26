@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.58.1](https://github.com/vymalo/another-agentic-system/compare/v0.58.0...v0.58.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **store:** count the 96th migration, so the server image is published ([#1354](https://github.com/vymalo/another-agentic-system/issues/1354)) ([376e6e7](https://github.com/vymalo/another-agentic-system/commit/376e6e766499f20e9074a71ebf0da9f546f7a78d))
+
 ## [0.58.0](https://github.com/vymalo/another-agentic-system/compare/v0.57.0...v0.58.0) (2026-12-26)
 
 
